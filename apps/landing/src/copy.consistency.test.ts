@@ -131,7 +131,12 @@ describe("узгодженість копії між сторінками", () =
       expect(src, file).not.toMatch(
         /закономірність тримається|впевненість висока/,
       );
-      expect(src, file).toMatch(/CONFIDENCE\./);
+      if (file === "pages/HomePage.tsx") {
+        expect(src).toContain("4 завершені тижні");
+        expect(src).not.toMatch(/CONFIDENCE\./);
+      } else {
+        expect(src, file).toMatch(/CONFIDENCE\./);
+      }
     }
   });
 

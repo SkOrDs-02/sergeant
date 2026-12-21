@@ -817,7 +817,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         leftovers = await inspectAnonymousLeftoversOnLogout();
       } else {
         const loss = await checkLogoutLoss();
-        if (loss.lost > 0 && !(await askUnsyncedLoss(loss))) return false;
+        if (!(await askUnsyncedLoss(loss))) return false;
         leftovers = loss.leftovers;
       }
 
@@ -1105,11 +1105,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       {children}
       {unsyncedPrompt && (
         <Suspense fallback={null}>
-          <UnsyncedLossDialog
-            pending={unsyncedPrompt.pending}
-            anonymous={unsyncedPrompt.anonymous}
-            onResolve={unsyncedPrompt.resolve}
-          />
+          <UnsyncedLossDialog {...unsyncedPrompt} />
         </Suspense>
       )}
     </AuthContext.Provider>

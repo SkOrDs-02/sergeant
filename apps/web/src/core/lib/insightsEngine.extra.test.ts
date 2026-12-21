@@ -140,12 +140,12 @@ describe("generateInsights — cross-module insights", () => {
     inner.push({
       id: "hidden1",
       amount: -999999,
-      time: Math.floor(Date.now() / 1000),
+      time: Math.floor((Date.now() - weekMidDaysAgo(2) * DAY) / 1000),
     });
     inner.push({
       id: "transfer1",
       amount: -999999,
-      time: Math.floor(Date.now() / 1000),
+      time: Math.floor((Date.now() - weekMidDaysAgo(2) * DAY) / 1000),
     });
 
     __setFinykMonoMirrorCacheForTests({ transactions: inner as never[] });

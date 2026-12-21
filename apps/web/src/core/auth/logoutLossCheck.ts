@@ -15,23 +15,24 @@ import {
 import { flushPendingSyncOpsBeforeLogout } from "../syncEngine/flushBeforeLogout";
 
 export interface LogoutLossCheck {
-  /** Скільки записів зникне (для діалогу); `0` — питати нема про що. */
+  readonly unknown: boolean;
+  /** Відома кількість записів під ризиком. Нуль безпечний лише за перевіреної черги. */
   readonly lost: number;
   /** Скільки з них анонімні рядки, які ще не перенесено в профіль. */
   readonly anonymousRows: number;
   /**
    * Незавершений перенос цього акаунта, якщо він є. `logout()` стирає його
-   * лише після згоди людини (або коли `lost === 0`).
+   * лише після згоди людини (або коли `!unknown && lost === 0`).
    */
   readonly leftovers: AnonymousLeftovers | null;
 }
 
 export async function checkLogoutLoss(): Promise<LogoutLossCheck> {
   const { pending, unknown } = await flushPendingSyncOpsBeforeLogout();
-  // `unknown` — fail-open, як і раніше: черга недостовірна й рахується як 0.
   const queued = unknown ? 0 : pending;
   const leftovers = await inspectAnonymousLeftoversOnLogout();
   return {
+    unknown,
     lost: countLogoutLoss(queued, leftovers),
     anonymousRows: leftovers?.rows ?? 0,
     leftovers,

@@ -78,9 +78,7 @@ export interface FlushBeforeLogoutResult {
    * `true`, якщо не вдалося прочитати чергу (або перевірка впала ще ДО
    * першого успішного підрахунку; збій самої доставки після нього дає
    * останнє відоме `pending`, а не `unknown`). Тоді
-   * `pending` недостовірний і трактується як `0` (fail-open): краще
-   * випустити людину з акаунта, ніж заблокувати вихід через зламану
-   * телеметрію.
+   * `pending` недостовірний. Перед очищенням треба попередити про ризик.
    */
   readonly unknown: boolean;
 }
@@ -175,8 +173,7 @@ export async function flushPendingSyncOpsBeforeLogout(
       );
       // Перерахунок не вклався навіть у мінімальний бюджет, але ми ВЖЕ знаємо,
       // що `left > 0` і доставку ніщо не підтвердило. Консервативно віддаємо
-      // останнє відоме число (діалог покажеться), а не `unknown` (діалогу
-      // немає, і logout мовчки стирає чергу).
+      // останнє відоме число, щоб людина могла оцінити ризик.
       if (after === null) return { pending: left, unknown: false };
       if (after === 0) return SAFE;
       const progressed = after < left;
@@ -190,8 +187,7 @@ export async function flushPendingSyncOpsBeforeLogout(
   } catch (err) {
     logger.warn("[auth.logout] pre-wipe sync flush failed", err);
     if (known !== null && known > 0) return { pending: known, unknown: false };
-    // Fail-open: збій цієї перевірки не має ставати причиною, через яку
-    // людина не може вийти з акаунта.
+    // Людина вирішує, чи вийти попри невизначеність.
     return { pending: 0, unknown: true };
   }
 }

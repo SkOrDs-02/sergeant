@@ -30,6 +30,23 @@ describe("correlationsFromSeries", () => {
   // Зигзаг проти рампи: |r| ≈ 0.17, тобто впевнено під NOTABLE_R.
   const ZIGZAG_10 = [1, 2, 1, 2, 1, 2, 1, 2, 1, 2];
 
+  it("does not mistake a volume correlation for greater spending on workout days", () => {
+    // 208 ₴ за тренувальний день проти 300 ₴ за решту, але r обсягу = +0,79.
+    const out = correlationsFromSeries(
+      series(
+        {
+          workout_volume: [1000, 100, 100, 100, 100, 0, 0, 0, 0, 0],
+          workouts: [1, 1, 1, 1, 1, 0, 0, 0, 0, 0],
+          spending: [1000, 10, 10, 10, 10, 300, 300, 300, 300, 300],
+        },
+        10,
+      ),
+    );
+    expect(out).toEqual([
+      "більший обсяг тренувань збігається з більшими витратами (r=0.79, 10 дн)",
+    ]);
+  });
+
   it("emits the positive phrase for a strong workout_volume↔spending link", () => {
     const out = correlationsFromSeries(
       series(
@@ -41,7 +58,9 @@ describe("correlationsFromSeries", () => {
       ),
     );
     expect(out).toHaveLength(1);
-    expect(out[0]).toContain("в дні тренувань ти витрачаєш більше");
+    expect(out[0]).toContain(
+      "більший обсяг тренувань збігається з більшими витратами",
+    );
     expect(out[0]).toContain("r=1.00");
   });
 
@@ -56,7 +75,9 @@ describe("correlationsFromSeries", () => {
       ),
     );
     expect(out).toHaveLength(1);
-    expect(out[0]).toContain("в дні тренувань ти витрачаєш менше");
+    expect(out[0]).toContain(
+      "більший обсяг тренувань збігається з меншими витратами",
+    );
   });
 
   it("skips pairs with fewer than MIN_N common days", () => {

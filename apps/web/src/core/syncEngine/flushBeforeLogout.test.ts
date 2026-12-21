@@ -335,7 +335,7 @@ describe("flushPendingSyncOpsBeforeLogout", () => {
     expect(result).toEqual({ pending: 1, unknown: false });
   });
 
-  it("fails open when the outbox cannot be read — logout must never be blocked", async () => {
+  it("signals an unreadable outbox so the caller can warn before wiping", async () => {
     sqliteState.client = {
       ...client,
       all: () => {
@@ -345,7 +345,7 @@ describe("flushPendingSyncOpsBeforeLogout", () => {
 
     const result = await flushPendingSyncOpsBeforeLogout();
 
-    // `unknown: true` → викликач НЕ показує діалог і випускає людину.
+    // `unknown: true` → викликач попереджає про невідомий стан черги.
     expect(result).toEqual({ pending: 0, unknown: true });
   });
 

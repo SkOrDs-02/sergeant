@@ -79,8 +79,8 @@ export function DashboardSection() {
       </SettingsSubGroup>
       <SettingsSubGroup variant="bounded" title="Розділи на головній">
         <p className="text-style-body text-subtle leading-snug">
-          Вимкнені лишаються в панелі модулів, але не потрапляють у «Закрито
-          сьогодні».
+          На головній і в підсумку «Закрито сьогодні» видно лише ввімкнені
+          модулі.
         </p>
         {/* Огляд 2026-09-04: тут стояв нативний чекбокс 16px, тоді як
             решта «увімкнути/вимкнути» на сторінці — `Switch`. Один

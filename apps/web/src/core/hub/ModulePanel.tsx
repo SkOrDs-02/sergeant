@@ -1,11 +1,10 @@
 /**
- * Панель модулів хаба (мова H, redesign v3): чотири рядки 44 px у панелі -
+ * Панель модулів хаба (мова H, redesign v3): рядки 44 px у панелі -
  * свотч 10 px у hue модуля, назва, бар 5 px (лише коли значення не нуль) і
  * значення дня табличними цифрами. Заміна рейка пігулок під шапкою; тап по
  * рядку відкриває модуль.
  *
- * Неактивний модуль лишається рядком (форма панелі стала), але веде в
- * налаштування дашборда, як і раніше рейок.
+ * Показуємо тільки увімкнені в налаштуваннях модулі.
  *
  * Last validated: 2026-11-19
  * Status: Active
@@ -13,10 +12,7 @@
 import { useMemo } from "react";
 import { cn } from "@shared/lib/ui/cn";
 import { hapticTap } from "@shared/lib/adapters/haptic";
-import {
-  openHubModule,
-  openHubSettingsSection,
-} from "@shared/lib/modules/hubNav";
+import { openHubModule } from "@shared/lib/modules/hubNav";
 import { MODULE_LABELS } from "@shared/lib/modules/moduleLabels";
 import { coreMessages } from "@shared/i18n/uk.core";
 import { isFinykBalanceHidden } from "@finyk/lib/balanceVisibility";
@@ -42,17 +38,19 @@ export function ModulePanel({ activeModules, storageBump }: ModulePanelProps) {
   const rows = useMemo(() => {
     void storageBump;
     void kyivNow;
-    return MODULE_ORDER.map((id) => ({
-      id,
-      preview: readModulePreview(id),
-    }));
-  }, [storageBump, kyivNow]);
+    return MODULE_ORDER.filter((id) => activeModules.includes(id)).map(
+      (id) => ({
+        id,
+        preview: readModulePreview(id),
+      }),
+    );
+  }, [activeModules, storageBump, kyivNow]);
+  if (!rows.length) return null;
 
   return (
     <nav aria-label={coreMessages.hub.moduleRail} data-testid="module-panel">
       <ul className="rounded-panel bg-panel px-4">
         {rows.map(({ id, preview }, i) => {
-          const enabled = activeModules.includes(id);
           const label = MODULE_LABELS[id];
           const progress =
             typeof preview.progress === "number"
@@ -62,18 +60,9 @@ export function ModulePanel({ activeModules, storageBump }: ModulePanelProps) {
             <li key={id} className={cn(i > 0 && "border-t border-line")}>
               <button
                 type="button"
-                data-inactive={enabled ? undefined : "true"}
-                aria-label={
-                  enabled
-                    ? `Перейти до модуля ${label}`
-                    : `${label}: неактивний, увімкнути в налаштуваннях`
-                }
+                aria-label={`Перейти до модуля ${label}`}
                 onClick={() => {
                   hapticTap();
-                  if (!enabled) {
-                    openHubSettingsSection("dashboard");
-                    return;
-                  }
                   openHubModule(id, undefined, "module_rail");
                 }}
                 className="flex h-11 w-full items-center gap-3 text-left focus-ring"
@@ -85,12 +74,7 @@ export function ModulePanel({ activeModules, storageBump }: ModulePanelProps) {
                     MODULE_HUE[id],
                   )}
                 />
-                <span
-                  className={cn(
-                    "w-24 shrink-0 truncate text-style-body font-semibold",
-                    enabled ? "text-text" : "text-subtle",
-                  )}
-                >
+                <span className="w-24 shrink-0 truncate text-style-body font-semibold text-text">
                   {label}
                 </span>
                 {/* Порожня доріжка при нулі читалась як «немає даних» у всіх

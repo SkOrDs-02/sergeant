@@ -59,6 +59,14 @@ vi.mock("../syncEngine/flushBeforeLogout.js", () => ({
   flushPendingSyncOpsBeforeLogout: () => flushPendingSyncOpsMock(),
 }));
 
+// Ці тести керують чергою вручну. Ізолюємо перевірку від запуску SQLite у jsdom.
+vi.mock("../durability/anonymousLeftoversOnLogout", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../durability/anonymousLeftoversOnLogout")
+  >()),
+  inspectAnonymousLeftoversOnLogout: async () => null,
+}));
+
 import { SessionsSection } from "./SessionsSection";
 
 function renderSection(online: boolean) {
@@ -359,6 +367,19 @@ describe("SessionsSection — L-18 unsynced-loss gate for current-session revoke
       },
     });
     logoutMock.mockResolvedValue(undefined);
+  });
+
+  it("не відкликає поточну сесію без згоди, якщо чергу прочитати не вдалося", async () => {
+    flushPendingSyncOpsMock.mockResolvedValue({ pending: 0, unknown: true });
+    renderSection(true);
+    fireEvent.click(await screen.findByRole("button", { name: /Завершити/i }));
+    expect(
+      await screen.findByText("Не вдалося перевірити синхронізацію"),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Залишитись" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(revokeSessionMock).not.toHaveBeenCalled();
+    expect(logoutMock).not.toHaveBeenCalled();
   });
 
   it("shows the «Є незбережені записи» dialog BEFORE revoking anything, and does NOT navigate while it's open", async () => {

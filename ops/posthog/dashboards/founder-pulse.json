@@ -166,18 +166,18 @@
       "key": "activation-rate",
       "name": "Activation rate (D1)",
       "name_uk": "Рівень активації (D1)",
-      "description_uk": "Частка користувачів, що зробили першу реальну дію протягом 24 год після реєстрації. Стискає всю воронку в одне число — чи виконана обіцянка продукту на першій сесії. Ціль: ≥ 30%; падіння на ≥ 10 п.п. за тиждень — тривога.",
+      "description_uk": "Частка людей, що додали запис у перші 24 години від реєстрації. Враховано лише когорти, де це вікно закрилося для всіх. Ціль ≥ 30%.",
       "type": "hogql",
       "size": "narrow",
-      "description": "Share of users who completed any `first_action_completed` event within 24h of `signup_completed`. Computed daily for the last 28 days and plotted as a line — the curve is the canary for onboarding regressions.",
-      "rationale": "Activation rate compresses the funnel into a single percentage. Crossing the D1 boundary is the textbook signal that the FTUX promise was kept on session-1. Below, the AARRR funnel collapses regardless of upstream signup volume.",
+      "description": "Share of each complete signup cohort recording a transaction, meal, completed workout or habit within 24 hours of signup.",
+      "rationale": "Count activity after signup even if a guest had previously recorded an entry.",
       "targets": {
         "D1 activation": "≥30% (P2 below 20%, P1 below 10%)",
-        "regression alert": "drops ≥10pp WoW → P1 (page on-call; likely deploy regression in `first_action_completed` instrumentation or KV-flag namespace drift)"
+        "regression alert": "drops ≥10pp WoW → P1 (check signup and record event coverage)"
       },
       "query": {
         "kind": "HogQLQuery",
-        "query": "WITH signups AS (SELECT distinct_id, min(timestamp) AS signed_at FROM events WHERE event = 'signup_completed' AND timestamp >= now() - INTERVAL 28 DAY GROUP BY distinct_id), first_actions AS (SELECT distinct_id, min(timestamp) AS acted_at FROM events WHERE event = 'first_action_completed' GROUP BY distinct_id) SELECT toDate(s.signed_at) AS cohort_day, count() AS signups, countIf(fa.acted_at IS NOT NULL AND fa.acted_at <= s.signed_at + INTERVAL 1 DAY) AS activated, round(activated * 1.0 / signups, 4) AS d1_activation_rate FROM signups s LEFT JOIN first_actions fa ON s.distinct_id = fa.distinct_id GROUP BY cohort_day ORDER BY cohort_day"
+        "query": "WITH signups AS ( SELECT distinct_id, min(timestamp) AS signed_at FROM events WHERE event = 'signup_completed' GROUP BY distinct_id HAVING toDate(signed_at, 'Europe/Kyiv') >= toDate(now(), 'Europe/Kyiv') - 28 ), entries AS ( SELECT distinct_id, timestamp AS acted_at FROM events WHERE timestamp >= now() - INTERVAL 1 DAY - INTERVAL 28 DAY AND (event IN ('expense_added', 'income_added', 'nutrition_meal_logged', 'fizruk_workout_finished') OR (event = 'routine_habit_checked' AND properties.state = 'done' AND coalesce(properties.source, '') != 'auto')) ) SELECT toDate(s.signed_at, 'Europe/Kyiv') AS cohort_day, uniqExact(s.distinct_id) AS signups, uniqExactIf(s.distinct_id, e.acted_at >= s.signed_at AND e.acted_at < s.signed_at + INTERVAL 24 HOUR) AS activated, round(activated / signups, 4) AS d1_activation_rate FROM signups s LEFT JOIN entries e ON s.distinct_id = e.distinct_id WHERE toDate(s.signed_at, 'Europe/Kyiv') + 1 < toDate(now(), 'Europe/Kyiv') GROUP BY cohort_day ORDER BY cohort_day"
       }
     },
     {
@@ -202,24 +202,19 @@
       "key": "retention-d1-d7-d30",
       "name": "Cohort retention — D1 / D7 / D30",
       "name_uk": "Утримання когорт — D1 / D7 / D30",
-      "description_uk": "Скільки людей повертаються через 1 / 7 / 30 днів після реєстрації — форма «дірявого відра». D1: повернувся взагалі; D7: обіцянка втрималася далі цікавості; D30: вікно конверсії в підписку. Цілі: D1 ≥ 35%, D7 ≥ 15%, D30 ≥ 8%.",
-      "type": "retention",
+      "description_uk": "Частка людей із новим записом саме на 1-й, 7-й чи 30-й день після реєстрації. Порожня клітинка означає, що день іще триває або не настав. Цілі D1 ≥ 35%, D7 ≥ 15%, D30 ≥ 8%.",
+      "type": "hogql",
       "size": "wide",
-      "description": "Retention from `signup_completed` cohort. Returning event = any event (matches DAU contract). Cohort granularity = day, period = 30 days back, 30 days forward.",
-      "rationale": "Three retention floors gate the entire growth thesis: D1 (came back at all), D7 (FTUX promise sustained beyond curiosity), D30 (subscription-conversion window). Together they describe the shape of the leaky bucket — same metric the AARRR canon and Reichheld retention math use.",
+      "description": "Share of each signup cohort recording a transaction, meal, completed workout or habit on calendar day 1, 7 or 30. Incomplete days are null.",
+      "rationale": "Measure continued use of recording flows. A page view or background event alone cannot qualify.",
       "targets": {
         "D1": "≥35%",
         "D7": "≥15%",
         "D30": "≥8% (baseline TBD post-billing; update with first 90 days of data)"
       },
-      "cohortizing_event": "signup_completed",
-      "returning_event": "$any_event",
-      "period": "day",
-      "total_intervals": 31,
-      "breakdown": {
-        "type": "person_property",
-        "key": "vibe",
-        "comment": "Same vibe segmentation as funnel-overall — keeps retention readable per onboarding intent."
+      "query": {
+        "kind": "HogQLQuery",
+        "query": "WITH signups AS ( SELECT distinct_id, min(timestamp) AS signed_at FROM events WHERE event = 'signup_completed' GROUP BY distinct_id HAVING toDate(signed_at, 'Europe/Kyiv') >= toDate(now(), 'Europe/Kyiv') - 60 ), entries AS ( SELECT distinct_id, timestamp AS acted_at FROM events WHERE timestamp >= now() - INTERVAL 1 DAY - INTERVAL 60 DAY AND (event IN ('expense_added', 'income_added', 'nutrition_meal_logged', 'fizruk_workout_finished') OR (event = 'routine_habit_checked' AND properties.state = 'done' AND coalesce(properties.source, '') != 'auto')) ) SELECT toDate(s.signed_at, 'Europe/Kyiv') AS cohort_day, uniqExact(s.distinct_id) AS signups, if(cohort_day + 1 < toDate(now(), 'Europe/Kyiv'), round(uniqExactIf(s.distinct_id, toDate(e.acted_at, 'Europe/Kyiv') = cohort_day + 1) / signups, 4), NULL) AS d1, if(cohort_day + 7 < toDate(now(), 'Europe/Kyiv'), round(uniqExactIf(s.distinct_id, toDate(e.acted_at, 'Europe/Kyiv') = cohort_day + 7) / signups, 4), NULL) AS d7, if(cohort_day + 30 < toDate(now(), 'Europe/Kyiv'), round(uniqExactIf(s.distinct_id, toDate(e.acted_at, 'Europe/Kyiv') = cohort_day + 30) / signups, 4), NULL) AS d30 FROM signups s LEFT JOIN entries e ON s.distinct_id = e.distinct_id WHERE toDate(s.signed_at, 'Europe/Kyiv') + 1 < toDate(now(), 'Europe/Kyiv') GROUP BY cohort_day ORDER BY cohort_day"
       }
     },
     {

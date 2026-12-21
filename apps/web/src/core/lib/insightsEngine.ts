@@ -135,6 +135,16 @@ const WORKOUTS_GEN_FORMS = {
   many: "тренувань",
 };
 
+/** Від межі поточного тижня крокуємо за київськими понеділками, включно з переходами часу. */
+function completedKyivWeeks() {
+  let end = getKyivWeekStart(Date.now()).getTime();
+  return Array.from({ length: 16 }, () => {
+    const nextWeekStartMs = end;
+    end = getKyivWeekStart(nextWeekStartMs - 1).getTime();
+    return { weekStartMs: end, nextWeekStartMs };
+  });
+}
+
 /**
  * Insight 2: Weekly spending in active weeks (≥3 workouts) vs rest weeks.
  * Requires ≥ 4 weeks with spending data AND ≥ 2 weeks in each group.
@@ -153,17 +163,8 @@ function activeWeeksSpendingInsight(): Insight | null {
 
   if (workouts.length < 6) return null;
 
-  const DAY_MS = 86_400_000;
-  const nowMs = Date.now();
-
   const weekStats: Array<{ wCount: number; spending: number }> = [];
-  for (let i = 0; i < 16; i++) {
-    // Kyiv-anchored Monday→Monday window (half-open). getKyivWeekStart is
-    // DST-safe; the +8d probe lands firmly in the next week before snapping.
-    const weekStartMs = getKyivWeekStart(nowMs - i * 7 * DAY_MS).getTime();
-    const nextWeekStartMs = getKyivWeekStart(
-      weekStartMs + 8 * DAY_MS,
-    ).getTime();
+  for (const { weekStartMs, nextWeekStartMs } of completedKyivWeeks()) {
     const inWeek = (ms: number) => ms >= weekStartMs && ms < nextWeekStartMs;
 
     const wCount = workouts.filter((w) =>
@@ -208,23 +209,15 @@ function activeWeeksSpendingInsight(): Insight | null {
   const diffPct = Math.round(((avgRest - avgActive) / avgRest) * 100);
   if (Math.abs(diffPct) < 5) return null;
 
-  if (diffPct > 0) {
-    return {
-      id: "active_weeks_spending",
-      iconName: "lightbulb",
-      title: "Менші витрати в тижні з 3+ тренуваннями",
-      stat: `−${diffPct}%`,
-      detail: `${formatNumberUk(Math.round(avgActive))} ₴ проти ${formatNumberUk(Math.round(avgRest))} ₴ витрат/тиж.`,
-    };
-  }
-
-  const morePct = Math.abs(diffPct);
   return {
     id: "active_weeks_spending",
     iconName: "lightbulb",
-    title: "Більші витрати в тижні з 3+ тренуваннями",
-    stat: `+${morePct}%`,
-    detail: `${formatNumberUk(Math.round(avgActive))} ₴ проти ${formatNumberUk(Math.round(avgRest))} ₴ витрат/тиж.`,
+    title:
+      diffPct > 0
+        ? "Менші витрати в тижні з 3+ тренуваннями"
+        : "Більші витрати в тижні з 3+ тренуваннями",
+    stat: `${diffPct > 0 ? "−" : "+"}${Math.abs(diffPct)}%`,
+    detail: `${formatNumberUk(Math.round(avgActive))} ₴ проти ${formatNumberUk(Math.round(avgRest))} ₴ витрат/тиж. За останні 16 завершених тижнів порівняно ${activeWeeks.length} з 3+ тренуваннями та ${restWeeks.length} з меншою кількістю.`,
   };
 }
 
@@ -401,15 +394,9 @@ function habitWeeksKcalInsight(): Insight | null {
   const completions = state.completions || {};
   if (habits.length === 0) return null;
 
-  const DAY_MS = 86_400_000;
-  const nowMs = Date.now();
   const weekStats: Array<{ habitPct: number; avgKcal: number }> = [];
 
-  for (let i = 0; i < 16; i++) {
-    // Kyiv-anchored Monday start; build the 7 day keys from a midday probe of
-    // each day so a DST transition inside the week can't drift the key.
-    const weekStartMs = getKyivWeekStart(nowMs - i * 7 * DAY_MS).getTime();
-
+  for (const { weekStartMs } of completedKyivWeeks()) {
     const dates: string[] = [];
     for (let d = 0; d < 7; d++) {
       dates.push(getKyivDayKey(weekStartMs + (d * 24 + 12) * 3_600_000));
@@ -468,7 +455,7 @@ function habitWeeksKcalInsight(): Insight | null {
         ? `У тижні з 70%+ звичок ти їси на ${formatNumberUk(Math.abs(diff))} ккал більше`
         : `У тижні з 70%+ звичок ти їси на ${formatNumberUk(Math.abs(diff))} ккал менше`,
     stat: `${sign}${formatNumberUk(diff)} ккал`,
-    detail: `${formatNumberUk(avgKcalHigh)} проти ${formatNumberUk(avgKcalLow)} ккал/день`,
+    detail: `${formatNumberUk(avgKcalHigh)} проти ${formatNumberUk(avgKcalLow)} ккал/день. За останні 16 завершених тижнів порівняно ${highHabitWeeks.length} із виконанням від 70% та ${lowHabitWeeks.length} нижче 70%.`,
   };
 }
 

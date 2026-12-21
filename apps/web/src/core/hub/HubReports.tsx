@@ -237,10 +237,7 @@ export function HubReports() {
             content: trustedReportHtml(`<p>${esc(label)}</p>`),
           },
           {
-            // Вікно в заголовку названо прямо: інсайти рахуються за весь час
-            // спостережень, а не за вибраний період, і сусідство з секцією
-            // «Період» раніше натякало на протилежне.
-            title: `Закономірності за весь час (${insights.length})`,
+            title: `Закономірності (${insights.length})`,
             content: trustedReportHtml(insightsContent),
           },
         ],
@@ -252,7 +249,7 @@ export function HubReports() {
     <div className="space-y-6">
       {/*
         Три блоки з ТРЬОМА різними вікнами, і кожен названий один раз:
-        звʼязки (60 днів), закономірності (весь час), звіти (тиждень або
+        звʼязки (60 днів), закономірності (різні періоди), звіти (тиждень або
         місяць за перемикачем). До 2026-09-03 сторінка мала лише два кікери
         на три блоки, а третій — перемикач періоду — плавав над аркушами без
         імені, тож підписи перших двох мусили пояснювати, що перемикач
@@ -282,7 +279,7 @@ export function HubReports() {
       */}
       {insights.length > 0 && (
         <section className="space-y-1">
-          <SectionHeading as="h2" size="lg" meta="За весь час">
+          <SectionHeading as="h2" size="lg">
             Закономірності
           </SectionHeading>
           <ul className="divide-y divide-line">
