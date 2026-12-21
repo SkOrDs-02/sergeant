@@ -128,13 +128,13 @@ export function setupCacheRoutes(): void {
   installFetchDiagListener();
   addPlugins([createFetchDiagPlugin("precache")]);
   cleanupOutdatedCaches();
-  // Cache the exact worker URL so offline startup keeps the SQLite option.
+  // Keep the bare URL for older tabs and the configured URL for offline startup.
   precacheAndRoute(
-    self.__WB_MANIFEST.map((entry) => {
+    self.__WB_MANIFEST.flatMap((entry) => {
       const path = typeof entry === "string" ? entry : entry.url;
-      if (!/(?:^|\/)sqliteWorker-[\w-]+\.js$/.test(path)) return entry;
+      if (!/(?:^|\/)sqliteWorker-[\w-]+\.js$/.test(path)) return [entry];
       const url = path + "?opfs-disable=1";
-      return typeof entry === "string" ? url : { ...entry, url };
+      return [entry, typeof entry === "string" ? url : { ...entry, url }];
     }),
   );
 
