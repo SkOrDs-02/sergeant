@@ -1,7 +1,7 @@
 # SPEC: «Відкладено за місяць» у валюті за курсом дня внеску
 
-> **Last touched:** 2026-12-22 by @claude (власник відповів на чотири питання, блокери закрито; спека готова до виконання). **Next review:** 2027-01-22.
-> **Status:** Active
+> **Last touched:** 2026-12-22 by @claude (спеку виконано: домен, сервер, контракт, веб, канон). **Next review:** 2027-01-22.
+> **Status:** Implemented - домен `packages/finyk-domain/src/domain/assets/savings.ts` (`computeMonthlySaved`, `fxRateFromAmounts`), сервер `apps/server/src/modules/fx/ratesHandler.ts` (`POST /api/finyk/nbu-rates`), веб `apps/web/src/modules/finyk/hooks/useAssetEventRates.ts` і `txEventFxRate` у `pages/transactions/useAssetLinks.ts`. Розбіжність зі спекою: ключа в `finykKeys` немає, бо хук добору не кешує відповідь через React Query, а одразу пише курс у подію (той самий шаблон, що `useMerchantCategoryRefine`); рядок на Огляді підключено в `Overview.tsx` і `OverviewTextRows.tsx`, `useOverviewData.ts` без змін.
 
 ## Проблема
 
