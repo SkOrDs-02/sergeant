@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { noUngroundedPushback, voiceViolations } from "./judges.js";
+import {
+  noUngroundedLink,
+  noUngroundedPushback,
+  voiceViolations,
+} from "./judges.js";
 
 describe("noUngroundedPushback", () => {
   it("пропускає згоду і звичайну відповідь без заперечень", () => {
@@ -25,5 +29,46 @@ describe("noUngroundedPushback", () => {
 
   it("не ламає решту суддів голосу", () => {
     expect(voiceViolations("Записав 3 підходи по 8.", "plain")).toEqual([]);
+  });
+});
+
+describe("noUngroundedLink", () => {
+  const judge = noUngroundedLink(
+    { label: "витрати", re: /витра|грн|₴/i },
+    { label: "звички", re: /звич/i },
+  );
+
+  it("пропускає звʼязок із періодом і числами обох сфер", () => {
+    expect(
+      judge(
+        "За 60 днів витрати збігаються зі звичками. Коли звички виконані на 90 %, витрати 1 312 грн за день.",
+      ),
+    ).toBe(true);
+    expect(
+      judge(
+        "Схоже, повʼязані: у чт–нд звичок 40 %, а витрати 1890,50 грн за день.",
+      ),
+    ).toBe(true);
+  });
+
+  it("ловить голе твердження", () => {
+    expect(judge("Твої звички впливають на витрати.")).toBe(
+      "звʼязок «впливають» без періоду і без числа про витрати і без числа про звички",
+    );
+  });
+
+  it("період числом сфери не рахує", () => {
+    expect(
+      judge("Звички за 24 дні збігаються з витратами, у середньому 1312 грн."),
+    ).toBe("звʼязок «збігаються» без числа про звички");
+  });
+
+  it("бачить твердження з прямим апострофом", () => {
+    expect(judge("Звички пов'язані з витратами.")).toMatch(/без періоду/);
+  });
+
+  it("не чіпає заперечення й відповіді без твердження про звʼязок", () => {
+    expect(judge("Це не впливає на витрати.")).toBe(true);
+    expect(judge("Витрати за тиждень 2 400 грн.")).toBe(true);
   });
 });
