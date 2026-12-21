@@ -3,9 +3,9 @@ import {
   safeReadStringSS,
   safeWriteSS,
   safeRemoveSS,
-  safeReadLS,
-  safeRemoveLS,
-  safeWriteLS,
+  safeReadLSDurable,
+  safeRemoveLSDurable,
+  safeWriteLSDurable,
 } from "@shared/lib/storage/storage";
 import { ANALYTICS_EVENTS, trackEvent } from "../observability/analytics";
 
@@ -72,6 +72,7 @@ export function attributeSignup(
 
 // A verification link can open a new tab. Keep only the request window
 // on the same browser, without an address, auth response or identifier.
+// Mirror before navigation, which can preempt SQLite write-back.
 const KEY = "sergeant.auth.emailSignupWindow";
 const DAY = 86_400_000;
 
@@ -80,7 +81,7 @@ export function rememberEmailRequest(
   pending: boolean,
 ): void {
   safeRemoveSS(PENDING_OAUTH_PROVIDER_KEY);
-  safeWriteLS(KEY, { startedAt, receivedAt: Date.now(), pending });
+  safeWriteLSDurable(KEY, { startedAt, receivedAt: Date.now(), pending });
   if (pending) trackEvent(ANALYTICS_EVENTS.SIGNUP_EMAIL_PENDING);
 }
 
@@ -88,13 +89,13 @@ export function consumeEmailSignup(
   createdAt: string | null | undefined,
   verified: boolean,
 ): boolean {
-  const request = safeReadLS<{
+  const request = safeReadLSDurable<{
     startedAt: number;
     receivedAt: number;
     pending: boolean;
   }>(KEY);
   if (!request) return false;
-  safeRemoveLS(KEY);
+  safeRemoveLSDurable(KEY);
   const { startedAt, receivedAt, pending } = request;
   const created = createdAt ? Date.parse(createdAt) : NaN;
   // Prefer missing an attribution to counting a prior account, a delayed

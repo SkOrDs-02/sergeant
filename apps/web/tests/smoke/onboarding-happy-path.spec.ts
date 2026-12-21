@@ -242,40 +242,35 @@ test("@critical onboarding: welcome wizard → hub-overview → sign-up fires on
   await page.fill("#auth-password", password);
   await page.getByRole("button", { name: "Зареєструватися" }).click();
 
-  // sec-46: з межею `EMAIL_VERIFICATION_REQUIRED_FROM` реєстрація лишає на
-  // /sign-in з «Перевір пошту». Буфер аналітики живе в памʼяті документа,
-  // тож читаємо його ДО навігації підтвердження (крок 5a), а підтверджуємо
-  // після.
-  await waitForSignUpOutcome(page);
-
-  // -----------------------------------------------------------------
-  // 5a. Assert `signup_completed` in the JS context that fired it.
-  //     `window.__hubAnalytics` is assigned synchronously inside
-  //     `trackEvent()` (before the 500 ms debounce), so the event is
-  //     available as soon as the URL change confirms sign-up.
-  // -----------------------------------------------------------------
-  const signupBuffer = await page.evaluate(() => {
-    const w = window as Window & { __hubAnalytics?: unknown[] };
-    return (w.__hubAnalytics ?? []) as AnalyticsEvent[];
-  });
-  const signupCompleted = signupBuffer.find(
-    (e) => e.eventName === "signup_completed",
-  );
-  expect(
-    signupCompleted,
-    `signup_completed event missing — WF-60 funnel head broken. Console events seen:\n${analyticsConsoleEvents.join("\n")}`,
-  ).toBeDefined();
-  // Regression guard for the WF-60 head-of-funnel bug: `AuthContext` must
-  // pass the real signup method, not a hardcoded/omitted value — the OAuth
-  // paths (`loginWithGoogle`/`loginWithApple`) fire the same event with
-  // `method: "google" | "apple"` via `consumePendingOAuthSignup()`, but a
-  // full OAuth redirect round-trip isn't exercisable in this smoke stack
-  // (no live Google/Apple provider) — covered by unit tests on
-  // `AuthContext` instead.
-  expect(signupCompleted!.payload).toMatchObject({ method: "email" });
-
-  // 5b. Сесія: без межі вона вже є, з межею її дає клік у листі.
+  // Verification starts a new document. The ring buffer may restore older events.
+  const signupEvents = () =>
+    page.evaluate(() => {
+      const w = window as Window & { __hubAnalytics?: AnalyticsEvent[] };
+      return (w.__hubAnalytics ?? [])
+        .filter(
+          (e) =>
+            e.eventName === "signup_completed" ||
+            e.eventName === "signup_email_pending",
+        )
+        .map(({ eventName, payload }) => ({ eventName, payload }));
+    });
+  if ((await waitForSignUpOutcome(page)) === "check-email") {
+    // Opaque registration replies must never count as a confirmed signup.
+    expect(await signupEvents()).toEqual([
+      { eventName: "signup_email_pending", payload: {} },
+    ]);
+  }
   await completeSignUp(page, email);
+  // The callback must resolve a live profile before this event is emitted.
+  await expect
+    .poll(
+      async () =>
+        (await signupEvents()).filter(
+          (e) => e.eventName === "signup_completed",
+        ),
+      { timeout: 15000 },
+    )
+    .toEqual([{ eventName: "signup_completed", payload: { method: "email" } }]);
 
   // -----------------------------------------------------------------
   // 6. Regression guard (аудит 2026-08-04, знахідка 5 / `88dbb3a`):
