@@ -1,6 +1,6 @@
 # Service Worker (apps/web)
 
-> **Last touched:** 2026-11-19 by @claude (Шар 2: перевірка оновлення при поверненні PWA з фону, iOS заморожує інтервал); 2026-10-09 by @claude (Шар 3: idle-reload не руйнує форми, зокрема інлайн-поля; пізня активація поважає реєстр; reload лише у вкладці-ініціаторі). **Next review:** 2026-12-16.
+> **Last touched:** 2026-12-21 by @codex (Firefox, відновлення після скасованого імпорту). 2026-11-19 by @claude (Шар 2: перевірка оновлення при поверненні PWA з фону, iOS заморожує інтервал); 2026-10-09 by @claude (Шар 3: idle-reload не руйнує форми, зокрема інлайн-поля; пізня активація поважає реєстр; reload лише у вкладці-ініціаторі). **Next review:** 2027-01-21.
 > **Status:** Active
 
 Внутрішня документація стратегії оновлення Service Worker-а у `apps/web`. Базовий entry-point — [`apps/web/src/sw.ts`](../../../apps/web/src/sw.ts) (через `vite-plugin-pwa`). Build-id інжектиться у клієнт через `import.meta.env.VITE_BUILD_ID` (Vite `define`-pattern), а на сервері — через cascade `SENTRY_RELEASE → GIT_SHA → SOURCE_COMMIT → VERCEL_GIT_COMMIT_SHA → GITHUB_SHA → BUILD_ID` ([`apps/server/src/http/buildIdHeader.ts`](../../../apps/server/src/http/buildIdHeader.ts); `GIT_SHA` запікає `Dockerfile.api` (`${GIT_SHA:-${SOURCE_COMMIT}}`), `SOURCE_COMMIT` дає Coolify, що збирає образ з репо, ADR-0102 — `RAILWAY_GIT_COMMIT_SHA` знято разом із Railway, ADR-0074).
@@ -94,6 +94,10 @@ Waiting-SW тоді лишається, а користувач бачить man
 - **Звіт.** У момент спрацювання мережі немає, тому сторож кладе JSON у `sessionStorage["sergeant.boot_watchdog_report"]`; на наступному буті [`bootWatchdogReport.ts`](../../../apps/web/src/core/observability/bootWatchdogReport.ts) (виклик у `main.tsx` після `initSentry()`) шле його в Sentry (`boot watchdog: #root stayed empty`, теги `boot_watchdog.*`) і видаляє.
 - **Відновлення.** Не частіше раз на хвилину (мітка `sergeant.boot_watchdog_at`; без `sessionStorage` не діє зовсім). Контрольована сторінка, що застрягла в `loading` або має завислі SW-fetch: `unregister()` усіх реєстрацій і reload (мережа повз SW; `registerSW` на наступному буті поставить воркер заново). Інакше простий reload, як і раніше.
 - **CSP.** `script-src` без `'unsafe-inline'`, тож хеш тіла скрипта (`'sha256-…'`) стоїть у `<meta>` CSP `index.html` і в заголовку `vercel.json`. Змінив текст скрипта — онови обидва хеші; [`bootWatchdog.test.ts`](../../../apps/web/src/core/lib/bootWatchdog.test.ts) падає з підказкою нового значення. `<!-- prettier-ignore -->` над скриптом обовʼязковий: форматування змінило б байти й хеш.
+
+## Перехід між сторінками у Firefox
+
+Під час виходу зі сторінки Firefox може скасувати фоновий імпорт модуля. Якщо Vite повідомляє про це через `vite:preloadError`, перезавантаження старої сторінки перериває перехід користувача. Тому [chunkReload.ts](../../../apps/web/src/core/lib/chunkReload.ts) після `beforeunload` на 2 секунди призупиняє автоматичне відновлення без витрати ліміту спроб. Подія `pageshow` знімає паузу відразу. Обмеження часу потрібне на випадок, якщо вихід скасовано і `pageshow` не надійде.
 
 ## Тести
 

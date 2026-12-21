@@ -372,6 +372,33 @@ describe("installChunkLoadRecover", () => {
     });
   });
 
+  it("не перериває вихід зі сторінки через скасований імпорт", () => {
+    installChunkLoadRecover();
+    window.dispatchEvent(new Event("beforeunload"));
+    window.dispatchEvent(new Event("vite:preloadError", { cancelable: true }));
+    expect(reloadSpy).not.toHaveBeenCalled();
+    expect(sessionStorage.length).toBe(0);
+
+    window.dispatchEvent(new Event("pageshow"));
+    window.dispatchEvent(new Event("vite:preloadError", { cancelable: true }));
+    expect(reloadSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("відновлює обробку помилок після скасованої навігації", () => {
+    vi.useFakeTimers();
+    try {
+      installChunkLoadRecover();
+      window.dispatchEvent(new Event("beforeunload"));
+      vi.advanceTimersByTime(3000);
+      window.dispatchEvent(
+        new Event("vite:preloadError", { cancelable: true }),
+      );
+      expect(reloadSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("reloads on vite:preloadError and prevents default", () => {
     installChunkLoadRecover();
     const event = new Event("vite:preloadError", { cancelable: true });
