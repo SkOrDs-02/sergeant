@@ -602,19 +602,17 @@ export async function webhookHandler(
   // після відповіді Monobank. У тиху годину push не йде зовсім, без
   // зведення (Б-1 (А)); операція вже записана і видна у Фініку.
   const verdict = await loadMonoPushVerdict(userId, new Date());
-  // Push Фініка про ліміт 80 % / 100 % (Ф-4 (б)): лише нова гривнева
-  // витрата може перетнути поріг; надходження чи повтор доставки ні.
-  // Окремий тумблер, стеля й тихі години (`finyk/push/limitPush.ts`),
-  // незалежно від вердикту push про саму операцію.
-  // Валюта РАХУНКУ, не операції: валютна покупка гривневою карткою це
-  // гривнева витрата (`amount` уже в гривні), а гривнева покупка доларовою
-  // карткою ні.
+  // Push Фініка про ліміт 80 % / 100 % (Ф-4 (б)): лише нова витрата може
+  // перетнути поріг; надходження чи повтор доставки ні. Окремий тумблер,
+  // стеля й тихі години (`finyk/push/limitPush.ts`), незалежно від вердикту
+  // push про саму операцію. Витрата з валютної картки теж: її гривневу суму
+  // до добору `amount_uah` рахує сам запит push (`finyk/push/spendData.ts`).
   const dbAccountCurrency = Number(upsertAccountCurrency);
   const accountCurrencyCode =
     Number.isInteger(dbAccountCurrency) && dbAccountCurrency > 0
       ? dbAccountCurrency
       : stubAccountCurrencyCode(item);
-  if (item.amount < 0 && accountCurrencyCode === CURRENCY.UAH) {
+  if (item.amount < 0) {
     void runFinykLimitPushQuietly(
       finykPushDbFromQuery(query),
       userId,

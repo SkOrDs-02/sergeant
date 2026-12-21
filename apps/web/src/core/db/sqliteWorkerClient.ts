@@ -22,6 +22,7 @@
  * означало б порвати запис посередині. Межу тут ставить смерть воркера, а
  * не годинник.
  */
+import workerUrl from "./sqliteWorker?worker&url";
 import type {
   KvvfsSnapshot,
   SqliteWorkerBind,
@@ -123,7 +124,11 @@ function spawnWorker(): Worker {
   if (typeof Worker === "undefined") {
     throw new Error("sqlite-worker: Worker is unavailable");
   }
-  return new Worker(new URL("./sqliteWorker.ts", import.meta.url), {
+  // Skip only the optional async OPFS proxy (4 s timeout per worker in WebKit).
+  // sqliteWorkerHandler installs the independent SAH pool explicitly.
+  const url = new URL(workerUrl, window.location.href);
+  url.searchParams.set("opfs-disable", "1");
+  return new Worker(url, {
     type: "module",
   });
 }
