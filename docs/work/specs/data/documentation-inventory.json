@@ -1656,6 +1656,13 @@
       "canonical_owner": "docs/governance/adr/0107-chat-tool-lifecycle-as-practiced.md"
     },
     {
+      "old_path": "docs/governance/adr/0108-sync-stream-log.md",
+      "new_path": "docs/governance/adr/0108-sync-stream-log.md",
+      "action": "keep",
+      "genre": "adr",
+      "canonical_owner": "docs/governance/adr/0108-sync-stream-log.md"
+    },
+    {
       "old_path": "docs/governance/adr/README.md",
       "new_path": "docs/governance/adr/README.md",
       "action": "keep",
