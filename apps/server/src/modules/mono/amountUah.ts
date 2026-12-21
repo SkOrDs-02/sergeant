@@ -12,6 +12,8 @@
  * Добирається при читанні (`/api/mono/transactions`), а не на вебхуку:
  * вебхук не має чекати на зовнішній API, а читання й так добирає старі
  * рядки. Курсу немає - `amount_uah` лишається NULL, рядок у підсумки не йде.
+ * Виняток: push ліміту Фініка до добору рахує такий рядок за останнім курсом
+ * із кешу (`finyk/push/spendData.ts`).
  */
 import { toKyivISODate } from "@sergeant/shared";
 import { query } from "../../db.js";
@@ -22,18 +24,9 @@ import {
   type FetchLike,
   type NbuRatePair,
 } from "../fx/nbuRate.js";
+import { TWO_DECIMAL_ACCOUNT_CURRENCIES } from "../fx/accountCurrencies.js";
 
 const UAH = 980;
-
-/**
- * Валюти рахунку з двома знаками після коми (мінорна одиниця = 1/100), для
- * яких `amount × курс` дає копійки. Інші коди (і `0` у stub-рахунку з
- * невідомою валютою) не перераховуються: краще «курс ще не підтягнувся»,
- * ніж не та сума. Monobank відкриває валютні картки в USD, EUR, PLN, GBP.
- */
-const TWO_DECIMAL_ACCOUNT_CURRENCIES: ReadonlySet<number> = new Set([
-  840, 978, 985, 826, 756, 203,
-]);
 
 /** Стеля рядків на одне читання: решта добереться наступним. */
 export const AMOUNT_UAH_FILL_LIMIT = 500;

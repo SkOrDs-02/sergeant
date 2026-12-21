@@ -168,10 +168,77 @@ describe("push ліміту Фініка", () => {
     ]);
   });
 
+  // Рішення 2026-12-16: вебхук не чекає на НБУ, тож нова операція валютної
+  // картки ще без `amount_uah`. У ліміт вона йде одразу за останнім курсом
+  // із кешу `nbu_fx_rate`, а точна сума з читання не дає другого push.
+  it("валютна картка без amount_uah: одразу за останнім відомим курсом, після уточнення тиша", async () => {
+    await seedUser(USER_A);
+    await pool.query(
+      `INSERT INTO mono_account (user_id, mono_account_id, currency_code)
+       VALUES ($1, 'acct-usd', 840)`,
+      [USER_A],
+    );
+    // Курс на сьогодні ще не закешовано: є лише вчорашній і старіший.
+    await pool.query(
+      `INSERT INTO nbu_fx_rate (currency_code, rate_date, uah_per_unit, source_date)
+       VALUES (840, '2026-11-18', 41.25, '2026-11-18'),
+              (840, '2026-11-10', 30, '2026-11-10')`,
+    );
+    const budgetId = await seedLimit(USER_A, 1000);
+    const txId = randomUUID();
+    // 20.00 $ за курсом 41.25 = 825 ₴, тобто 82.5 % ліміту.
+    await pool.query(
+      `INSERT INTO mono_transaction
+         (user_id, mono_account_id, mono_tx_id, time, amount, operation_amount,
+          currency_code, mcc, description, raw, source, category_slug)
+       VALUES ($1, 'acct-usd', $2, $3, -2000, -2000, 840, 5411, 'Shop',
+               '{}'::jsonb, 'webhook', 'food')`,
+      [USER_A, txId, new Date(NOON.getTime() - 60_000)],
+    );
+
+    expect(await runFinykLimitPush(db, USER_A, NOON, "mono_webhook")).toBe(
+      "sent",
+    );
+    expect(await logKeys(USER_A)).toContain(
+      `finyk_limit_${budgetId}_2026-11_80`,
+    );
+
+    // Читання дібрало точний курс дня: 41.40, сума 828 ₴.
+    await pool.query(
+      `UPDATE mono_transaction SET amount_uah = -82800 WHERE mono_tx_id = $1`,
+      [txId],
+    );
+    expect(await runFinykLimitPush(db, USER_A, NOON, "sync")).toBe("nothing");
+    expect(sendToUserQuietly).toHaveBeenCalledTimes(1);
+  });
+
+  it("гривнева покупка валютною карткою без amount_uah рахується за сумою операції", async () => {
+    await seedUser(USER_A);
+    await pool.query(
+      `INSERT INTO mono_account (user_id, mono_account_id, currency_code)
+       VALUES ($1, 'acct-usd', 840)`,
+      [USER_A],
+    );
+    await seedLimit(USER_A, 1000);
+    // 850 ₴ у магазині, з картки 20.60 $; курсу в кеші немає зовсім.
+    await pool.query(
+      `INSERT INTO mono_transaction
+         (user_id, mono_account_id, mono_tx_id, time, amount, operation_amount,
+          currency_code, mcc, description, raw, source, category_slug)
+       VALUES ($1, 'acct-usd', $2, $3, -2060, -85000, 980, 5411, 'Сільпо',
+               '{}'::jsonb, 'webhook', 'food')`,
+      [USER_A, randomUUID(), new Date(NOON.getTime() - 60_000)],
+    );
+
+    expect(await runFinykLimitPush(db, USER_A, NOON, "mono_webhook")).toBe(
+      "sent",
+    );
+  });
+
   // Спека finyk-fx-nbu.md: витрата доларовою карткою йде в ліміт гривневою
-  // сумою за курсом НБУ (`amount_uah`); без курсу не рахується зовсім, а
-  // центи не стають копійками.
-  it("валютна картка: у ліміт іде amount_uah, рядок без курсу не рахується", async () => {
+  // сумою за курсом НБУ (`amount_uah`); без жодного курсу в кеші не рахується
+  // зовсім, а центи не стають копійками.
+  it("валютна картка: у ліміт іде amount_uah, рядок без жодного курсу не рахується", async () => {
     await seedUser(USER_A);
     await pool.query(
       `INSERT INTO mono_account (user_id, mono_account_id, currency_code)
