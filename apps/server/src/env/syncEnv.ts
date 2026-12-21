@@ -17,6 +17,8 @@ export const syncEnvShape = {
    * документує значення.
    */
   SYNC_V2_STREAM_ENABLED: boolFromEnv(false),
+  // Для кількох процесів API, лише разом з увімкненим SSE.
+  SYNC_V2_STREAM_LOG: boolFromEnv(false),
 
   /**
    * Рубильник `GET /api/v2/sync/state-hash` (ADR-0106, аудит `data-38`).

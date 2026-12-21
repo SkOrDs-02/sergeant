@@ -1,3 +1,5 @@
+import { followStreamLog, type StreamRow } from "./syncV2StreamLog.js";
+import { boolFromProcessEnv } from "../../env/envHelpers.js";
 import EventEmitter from "node:events";
 import type { Request, Response } from "express";
 import { parseQuery } from "../../http/validate.js";
@@ -51,12 +53,8 @@ import { selectPullPage } from "./syncV2Pull.js";
  *     `SYNC_V2_STREAM_MAX_WRITABLE_BYTES` або `write()` повернув false без
  *     `drain` до наступного emit), закривається з reason `backpressure`.
  *
- * Single-process замітка: емітер in-memory; multi-instance деплоймент
- * у майбутньому потребуватиме cross-process fan-out. Рішення зафіксовано
- * в `docs/governance/adr/0065-sync-op-log-retention-and-multi-instance-fanout.md`
- * (PG `LISTEN/NOTIFY` обрано над Redis; реалізація gated на реальний
- * multi-instance тригер — roadmap PR #050). Railway-сетап Sergeant-а зараз
- * single-instance, тому fan-out тривіальний; cross-process — наступний шар.
+ * Типово живі події надсилає локальний емітер. З SYNC_V2_STREAM_LOG
+ * кожен процес читає спільний журнал PostgreSQL після replay (ADR-0065).
  *
  * `X-Origin-Device-Id` (опціональний header) виключає ops із тим самим
  * device-id, симетрично з `/pull` — клієнт не реплеїть власні writes.
@@ -268,17 +266,7 @@ export function notifySyncV2OpsApplied(
   }
 }
 
-interface PullRow {
-  id: string;
-  table_name: string;
-  op: "insert" | "update" | "delete";
-  row: unknown;
-  client_ts: Date;
-  server_ts: Date;
-  origin_device_id: string | null;
-}
-
-function rowToStreamOp(r: PullRow): SyncV2StreamOp {
+function rowToStreamOp(r: StreamRow): SyncV2StreamOp {
   // Hard rule #1: BIGSERIAL `id` повертається з `pg` як string. Coerce.
   return {
     id: Number(r.id),
@@ -500,6 +488,7 @@ export async function syncV2Stream(req: Request, res: Response): Promise<void> {
     awaitingDrain = false;
   });
   const channel = `user:${user.id}`;
+  const useLog = boolFromProcessEnv("SYNC_V2_STREAM_LOG", false);
   const onOps = (
     applied: readonly SyncV2StreamOp[],
     frames?: readonly string[],
@@ -512,7 +501,11 @@ export async function syncV2Stream(req: Request, res: Response): Promise<void> {
     for (const [i, op] of applied.entries()) {
       // Симетрично з backlog-replay: ops з тим самим origin device id
       // не реплеються власному клієнту.
-      if (originDeviceId != null && op.origin_device_id === originDeviceId) {
+      if (
+        !useLog &&
+        originDeviceId != null &&
+        op.origin_device_id === originDeviceId
+      ) {
         continue;
       }
       if (res.writableLength > SYNC_V2_STREAM_MAX_WRITABLE_BYTES) {
@@ -525,12 +518,23 @@ export async function syncV2Stream(req: Request, res: Response): Promise<void> {
           awaitingDrain = true;
         }
       } catch {
+        if (useLog) closeStream("backpressure");
         // socket-помилка → cleanup-handler нижче (req.on('close')).
         return;
       }
     }
   };
-  opLogEmitter.on(channel, onOps);
+  const stopLog = useLog
+    ? followStreamLog({
+        userId: user.id,
+        device: originDeviceId,
+        since: lastReplayedId,
+        // Після 410 і snapshot клієнт при перепідключенні перечитає курсор.
+        expired: () => cleanup(),
+        send: (row) => onOps([rowToStreamOp(row)]),
+      })
+    : undefined;
+  if (!useLog) opLogEmitter.on(channel, onOps);
 
   // 3. Heartbeat. Нагадування keep-alive для idle-проксі. setTimeout-based
   //    замість setInterval — щоб не накопичувати pending event-loop tick-ів,
@@ -575,7 +579,8 @@ export async function syncV2Stream(req: Request, res: Response): Promise<void> {
     clearInterval(heartbeatTimer);
     clearTimeout(maxAgeTimer);
     unregisterStream(user.id, handle);
-    opLogEmitter.off(channel, onOps);
+    stopLog?.();
+    if (!useLog) opLogEmitter.off(channel, onOps);
     if (activeCounted) {
       try {
         syncStreamConnectionsActive.dec({ module: "v2" });
