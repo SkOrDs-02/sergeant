@@ -7,7 +7,6 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
 import { ContentRow } from "@shared/components/ui/ContentGroup";
-import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
 import { useToast } from "@shared/hooks/useToast";
 import { messages } from "@shared/i18n/uk";
 import { mapApiErrorToUserCopy } from "@shared/lib/api/mapApiErrorToUserCopy";
@@ -22,7 +21,8 @@ import {
   type SessionItem,
 } from "../auth/authClient";
 import { checkLogoutLoss } from "../auth/logoutLossCheck";
-import { pluralize } from "../hub/useHubDashboardState";
+import UnsyncedLossDialog from "../auth/UnsyncedLossDialog";
+import { useUnsyncedLossPrompt } from "../auth/useUnsyncedLossPrompt";
 
 const COPY = messages.profileSessions;
 
@@ -65,19 +65,7 @@ export function SessionsSection({ online }: { online: boolean }) {
   // ОТРИМАЛИ підтверджений список від сервера хоч раз — до цього офлайн
   // повинен показувати "не вдалося завантажити", а не "порожньо".
   const [everLoaded, setEverLoaded] = useState(false);
-  // L-18: гейт "є незбережене" для завершення ПОТОЧНОЇ сесії — той самий
-  // механізм, що й у кнопки «Вийти» на `ProfilePage` (`logout()` приймає
-  // `confirmUnsyncedLoss` і сам вирішує, коли питати: лише якщо після
-  // спроби доставити чергу синхронізації щось лишилось недоставленим).
-  // Без цього «Завершити» на своєму ж пристрої стирало локальну SQLite
-  // (разом із чергою) без жодного попередження — на відміну від «Вийти»
-  // поруч, який це попередження вже мав.
-  const [unsyncedPrompt, setUnsyncedPrompt] = useState<{
-    pending: number;
-    /** `data-46`: скільки з них анонімні рядки незавершеного переносу. */
-    anonymous: number;
-    resolve: (proceed: boolean) => void;
-  } | null>(null);
+  const { unsyncedPrompt, askUnsyncedLoss } = useUnsyncedLossPrompt();
 
   // Converted from async/await to explicit .then()/.catch() so that all
   // setState calls live inside nested callback functions. The React Compiler
@@ -154,20 +142,7 @@ export function SessionsSection({ online }: { online: boolean }) {
         // copy stays true when it's shown.
         // `data-46`: той самий лічильник, що й у `logout()`, тобто черга
         // синку плюс анонімні рядки незавершеного переносу цього акаунта.
-        const loss = await checkLogoutLoss();
-        if (loss.lost > 0) {
-          const proceed = await new Promise<boolean>((resolve) => {
-            setUnsyncedPrompt({
-              pending: loss.lost,
-              anonymous: loss.anonymousRows,
-              resolve: (p) => {
-                setUnsyncedPrompt(null);
-                resolve(p);
-              },
-            });
-          });
-          if (!proceed) return;
-        }
+        if (!(await askUnsyncedLoss(await checkLogoutLoss()))) return;
       }
 
       // Сервер більше не віддає сирий `token` у `listSessions` (аудит
@@ -311,39 +286,12 @@ export function SessionsSection({ online }: { online: boolean }) {
         </div>
       </div>
 
-      {/* F1/L-18: той самий діалог, що й «Вийти» на ProfilePage — зʼявляється
-          ПЕРЕД тим, як сесію взагалі торкнулись (гейт тепер стоїть перед
-          `revokeSession` у `handleRevoke`), лише коли спроба доставити
-          чергу синхронізації лишила щось недоставленим. На живій мережі
-          цей блок ніколи не рендериться. */}
-      <ConfirmDialog
-        open={unsyncedPrompt !== null}
-        danger
-        title="Є незбережені записи"
-        description={
-          <>
-            {/* F6 (review): the old `=== 1 ? … : …` ternary's "else"
-                branch used "N записів" for EVERY non-1 count, including
-                2–4 — Ukrainian plural requires "N записи" there
-                (`pluralize` covers all three forms). */}
-            {unsyncedPrompt?.pending ?? 0}{" "}
-            {pluralize(
-              unsyncedPrompt?.pending ?? 0,
-              "запис",
-              "записи",
-              "записів",
-            )}{" "}
-            ще не збережено на сервері. Якщо завершити сесію зараз, вони
-            зникнуть назавжди. Підключись до мережі й зачекай кілька секунд.
-            {(unsyncedPrompt?.anonymous ?? 0) > 0 &&
-              ` ${messages.unsyncedLoss.anonymousHint}`}
-          </>
-        }
-        confirmLabel="Все одно завершити"
-        cancelLabel="Залишитись"
-        onConfirm={() => unsyncedPrompt?.resolve(true)}
-        onCancel={() => unsyncedPrompt?.resolve(false)}
-      />
+      {unsyncedPrompt && (
+        <UnsyncedLossDialog
+          {...unsyncedPrompt}
+          confirmLabel={messages.unsyncedLoss.confirmRevoke}
+        />
+      )}
     </Card>
   );
 }

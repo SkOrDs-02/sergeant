@@ -199,17 +199,30 @@ describe("logout() — обов'язкове підтвердження втра
     expect(wipeMock).toHaveBeenCalledTimes(1);
   });
 
-  it("не питає, коли стан черги невідомий (fail-open: вихід не блокується)", async () => {
-    flushMock.mockResolvedValue({ pending: 0, unknown: true });
+  it("невідомий стан черги вимагає згоди, після відмови можна перевірити знову", async () => {
+    flushMock
+      .mockResolvedValueOnce({ pending: 0, unknown: true })
+      .mockResolvedValue({ pending: 0, unknown: false });
     mountProvider();
-
-    let done: boolean | undefined;
+    let pending!: Promise<boolean>;
     await act(async () => {
-      done = await auth.logout();
+      pending = auth.logout();
     });
-
-    expect(done).toBe(true);
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    const warning = await screen.findByRole("alertdialog", {
+      name: "Не вдалося перевірити синхронізацію",
+    });
+    expect(warning).not.toHaveTextContent("0 записів");
+    expect(wipeMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Залишитись" }));
+    await act(async () => {
+      expect(await pending).toBe(false);
+    });
+    expect(signOutMock).not.toHaveBeenCalled();
+    await act(async () => {
+      expect(await auth.logout()).toBe(true);
+    });
+    expect(flushMock).toHaveBeenCalledTimes(2);
+    expect(wipeMock).toHaveBeenCalledTimes(1);
   });
 
   it("skipUnsyncedLossPrompt не чіпає чергу й не питає (сесію вже відкликано / акаунт видалено)", async () => {

@@ -68,9 +68,55 @@ test("schema rejects a funnel panel without steps", () => {
 
 test("schema rejects a retention panel without cohortizing_event", () => {
   const bad = clone(founderPulse);
-  const retention = bad.panels.find((p) => p.type === "retention");
+  const retention = bad.panels.find((p) => p.key === "retention-d1-d7-d30");
+  retention.type = "retention";
+  delete retention.query;
+  retention.cohortizing_event = "signup_completed";
+  assert.equal(validate(bad), true);
   delete retention.cohortizing_event;
   assert.equal(validate(bad), false);
+});
+
+test("Founder Pulse counts records after signup and leaves incomplete retention days blank", () => {
+  const sql = (key) =>
+    founderPulse.panels.find((p) => p.key === key).query.query;
+  const activation = sql("activation-rate");
+  const retention = sql("retention-d1-d7-d30");
+  for (const query of [activation, retention]) {
+    assert.ok(query.includes("toDate(s.signed_at, 'Europe/Kyiv')"));
+    assert.match(query, /uniqExactIf\(s\.distinct_id/);
+    assert.doesNotMatch(
+      query,
+      /\$any_event|first_action_completed|first_real_entry/,
+    );
+    for (const event of [
+      "expense_added",
+      "income_added",
+      "nutrition_meal_logged",
+      "fizruk_workout_finished",
+      "routine_habit_checked",
+    ]) {
+      assert.ok(query.includes(event));
+    }
+    assert.ok(query.includes("properties.state = 'done'"));
+    assert.ok(query.includes("!= 'auto'"));
+  }
+  assert.ok(
+    activation.includes(
+      "e.acted_at >= s.signed_at AND e.acted_at < s.signed_at + INTERVAL 24 HOUR",
+    ),
+  );
+  for (const day of [1, 7, 30]) {
+    assert.ok(
+      retention.includes(`cohort_day + ${day} < toDate(now(), 'Europe/Kyiv')`),
+    );
+    assert.ok(
+      retention.includes(
+        `toDate(e.acted_at, 'Europe/Kyiv') = cohort_day + ${day})`,
+      ),
+    );
+    assert.ok(retention.includes(`NULL) AS d${day}`));
+  }
 });
 
 test("schema rejects a panel without targets", () => {

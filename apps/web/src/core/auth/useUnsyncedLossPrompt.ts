@@ -11,10 +11,11 @@ import type { LogoutLossCheck } from "./logoutLossCheck";
 
 export interface UnsyncedLossPromptState {
   /** Скільки записів зникне (черга синку + анонімні рядки переносу). */
+  readonly unknown: boolean;
   readonly pending: number;
   /** Скільки з них анонімні рядки незавершеного переносу. */
   readonly anonymous: number;
-  readonly resolve: (proceed: boolean) => void;
+  readonly onResolve: (proceed: boolean) => void;
 }
 
 export function useUnsyncedLossPrompt() {
@@ -24,12 +25,14 @@ export function useUnsyncedLossPrompt() {
   const askUnsyncedLoss = useCallback(
     (loss: LogoutLossCheck): Promise<boolean> => {
       if (openRef.current) return Promise.resolve(false);
+      if (!loss.unknown && loss.lost === 0) return Promise.resolve(true);
       openRef.current = true;
       return new Promise<boolean>((resolve) => {
         setUnsyncedPrompt({
+          unknown: loss.unknown,
           pending: loss.lost,
           anonymous: loss.anonymousRows,
-          resolve: (proceed) => {
+          onResolve: (proceed) => {
             openRef.current = false;
             setUnsyncedPrompt(null);
             resolve(proceed);

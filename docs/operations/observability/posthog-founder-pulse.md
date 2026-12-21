@@ -1,6 +1,6 @@
 # PostHog Founder Pulse dashboard — runbook
 
-> **Last touched:** 2026-09-17 by @claude (емітер `subscription_started` → `stripeLifecycle.ts`; `plan` union; renewed/canceled уже емітяться). **Next review:** 2026-12-16.
+> **Last touched:** 2026-12-21 by @codex (активація й повернення до записів). **Next review:** 2027-03-21.
 > **Status:** Active
 
 > **⚠️ Дашборд не працює станом на 2026-07-26 — цифрам не вір.**
@@ -89,7 +89,7 @@ funnel breakdown, D1/D7/D30 retention, activation rate, new-MRR і
 
 Усі HogQL-запити нижче — це нормативний текст. Manifest у `ops/posthog/dashboards/founder-pulse.json` містить байт-у-байт ті самі стрінги в `panels[].query.query`. **Розсинхронізація → fail-the-PR через manual review.**
 
-Усі timestamp-операції припускають PostHog default UTC; для daily-buckets ми робимо `toDate(timestamp)` — це теж UTC. **Не міняй на `Europe/Kyiv`** на event-level — це створить shift на 3 години і D-1 retention зіб'ється для нічних реєстрацій. Kyiv timezone — для UI display only.
+Для когорт у §3.4 і §3.6 обчислюємо дату явно за Europe/Kyiv незалежно від часового поясу проєкту. Це працює й до переходу з §10. Решта запитів використовує часовий пояс проєкту. Мітки часу подій залишаються без змін.
 
 ### 3.1 Active users — DAU / WAU / MAU
 
@@ -156,46 +156,33 @@ WHERE timestamp >= toStartOfDay(now() - INTERVAL 30 DAY)
 - Per-module signup → first_action: кожен з finyk/fizruk/routine/nutrition ≥40% within 7 days (P2 below).
 - Module skew: якщо один модуль ловить >70% first_actions, а інший <10% — recommendation engine ламається. P2, file Linear ticket.
 
-### 3.4 Activation rate (D1)
+### 3.4 Активація за добу
 
-**Type:** HogQL (Trends-style daily curve) · **Time range:** Last 28 days.
+Для кожного `distinct_id` беремо першу реєстрацію та шукаємо запис у наступні 24 години, включно з початком і без правої межі. Дія гостя до реєстрації не зараховується й не перекриває пізніший запис. У вибірці останні 28 календарних днів за Києвом. Пропускаємо сьогодні й учора, щоб усі мали повну добу.
 
-**HogQL:**
+В обох панелях запис означає додану витрату або дохід, прийом їжі, завершене тренування чи виконану звичку без автоматичних відміток. Першу появу раніше збережених даних та перегляд екрана не враховуємо. Дії без відповідної події в аналітиці не видно. Після зміни визначення базову лінію потрібно виміряти повторно.
 
 ```sql
 WITH signups AS (
   SELECT distinct_id, min(timestamp) AS signed_at
-  FROM events
-  WHERE event = 'signup_completed'
-    AND timestamp >= now() - INTERVAL 28 DAY
+  FROM events WHERE event = 'signup_completed'
   GROUP BY distinct_id
-),
-first_actions AS (
-  SELECT distinct_id, min(timestamp) AS acted_at
-  FROM events
-  WHERE event = 'first_action_completed'
-  GROUP BY distinct_id
+  HAVING toDate(signed_at, 'Europe/Kyiv') >= toDate(now(), 'Europe/Kyiv') - 28
+), entries AS (
+  SELECT distinct_id, timestamp AS acted_at
+  FROM events WHERE timestamp >= now() - INTERVAL 1 DAY - INTERVAL 28 DAY
+    AND (event IN ('expense_added', 'income_added', 'nutrition_meal_logged', 'fizruk_workout_finished') OR (event = 'routine_habit_checked' AND properties.state = 'done' AND coalesce(properties.source, '') != 'auto'))
 )
-SELECT
-  toDate(s.signed_at) AS cohort_day,
-  count() AS signups,
-  countIf(
-    fa.acted_at IS NOT NULL
-    AND fa.acted_at <= s.signed_at + INTERVAL 1 DAY
-  ) AS activated,
-  round(activated * 1.0 / signups, 4) AS d1_activation_rate
-FROM signups s
-LEFT JOIN first_actions fa ON s.distinct_id = fa.distinct_id
-GROUP BY cohort_day
-ORDER BY cohort_day
+SELECT toDate(s.signed_at, 'Europe/Kyiv') AS cohort_day,
+  uniqExact(s.distinct_id) AS signups,
+  uniqExactIf(s.distinct_id, e.acted_at >= s.signed_at AND e.acted_at < s.signed_at + INTERVAL 24 HOUR) AS activated,
+  round(activated / signups, 4) AS d1_activation_rate
+FROM signups s LEFT JOIN entries e ON s.distinct_id = e.distinct_id
+WHERE toDate(s.signed_at, 'Europe/Kyiv') + 1 < toDate(now(), 'Europe/Kyiv')
+GROUP BY cohort_day ORDER BY cohort_day
 ```
 
-**Чому:** activation rate компресує funnel у single percentage. Crossing D1 — textbook signal, що FTUX-обіцянка виконана на session-1. Below it — AARRR funnel колапсує незалежно від upstream signup-volume.
-
-**Targets:**
-
-- D1 activation: ≥30% (P2 below 20%, P1 below 10%).
-- Regression alert: drops ≥10pp WoW → P1 (page on-call; likely deploy regression в `first_action_completed` instrumentation або KV-flag namespace drift).
+Ціль ≥ 30%. Нижче 20% — P2, нижче 10% або спад від 10 відсоткових пунктів за тиждень — P1.
 
 ### 3.5 New subscriptions — count + new MRR
 
@@ -229,23 +216,32 @@ ORDER BY day, cadence
 - New-MRR run-rate: ≥$50/місяць aggregated over trailing 7 days (P2 below; baseline tracked in [`docs/work/specs/launch/business/01-monetization-and-pricing.md`](../../work/specs/launch/business/01-monetization-and-pricing.md)).
 - `subscription_started` ZEROES: якщо new subs = 0 over 7 days while signups/day average > 10 → Stripe webhook regression. P1.
 
-### 3.6 Cohort retention — D1 / D7 / D30
+### 3.6 Повернення до записів на D1, D7 і D30
 
-**Type:** Retention · **Cohortizing event:** `signup_completed` (`distinct_id` first-seen) · **Returning event:** `$any_event` · **Granularity:** Day · **Period:** 30 днів назад, 30 днів уперед · **Breakdown:** person-property `vibe`.
+Беремо когорти за останні 60 днів. У чисельнику люди, які внесли запис саме у відповідний календарний день за Києвом після реєстрації. Кожен ідентифікатор рахується один раз за день. Знаменник — усі зареєстровані в когорті. Поки день не завершився, значення порожнє.
 
-**Чому:** три retention floors-gate-ять весь growth thesis:
+```sql
+WITH signups AS (
+  SELECT distinct_id, min(timestamp) AS signed_at
+  FROM events WHERE event = 'signup_completed'
+  GROUP BY distinct_id
+  HAVING toDate(signed_at, 'Europe/Kyiv') >= toDate(now(), 'Europe/Kyiv') - 60
+), entries AS (
+  SELECT distinct_id, timestamp AS acted_at
+  FROM events WHERE timestamp >= now() - INTERVAL 1 DAY - INTERVAL 60 DAY
+    AND (event IN ('expense_added', 'income_added', 'nutrition_meal_logged', 'fizruk_workout_finished') OR (event = 'routine_habit_checked' AND properties.state = 'done' AND coalesce(properties.source, '') != 'auto'))
+)
+SELECT toDate(s.signed_at, 'Europe/Kyiv') AS cohort_day,
+  uniqExact(s.distinct_id) AS signups,
+  if(cohort_day + 1 < toDate(now(), 'Europe/Kyiv'), round(uniqExactIf(s.distinct_id, toDate(e.acted_at, 'Europe/Kyiv') = cohort_day + 1) / signups, 4), NULL) AS d1,
+  if(cohort_day + 7 < toDate(now(), 'Europe/Kyiv'), round(uniqExactIf(s.distinct_id, toDate(e.acted_at, 'Europe/Kyiv') = cohort_day + 7) / signups, 4), NULL) AS d7,
+  if(cohort_day + 30 < toDate(now(), 'Europe/Kyiv'), round(uniqExactIf(s.distinct_id, toDate(e.acted_at, 'Europe/Kyiv') = cohort_day + 30) / signups, 4), NULL) AS d30
+FROM signups s LEFT JOIN entries e ON s.distinct_id = e.distinct_id
+WHERE toDate(s.signed_at, 'Europe/Kyiv') + 1 < toDate(now(), 'Europe/Kyiv')
+GROUP BY cohort_day ORDER BY cohort_day
+```
 
-- D1 — came back at all (FTUX session-1 не зламано).
-- D7 — FTUX-обіцянка sustain-нулася beyond curiosity.
-- D30 — subscription-conversion window (PRO-trial typically 7d, потім D30 — перший renewal mark).
-
-Razom описують shape of the leaky bucket — те саме, що AARRR canon і Reichheld retention math.
-
-**Targets:**
-
-- D1: ≥35%.
-- D7: ≥15%.
-- D30: ≥8% (baseline TBD post-billing; оновити з перших 90 днів даних).
+Орієнтири D1 ≥ 35%, D7 ≥ 15%, D30 ≥ 8%. Порівнюй когорти з однаковим визначенням повернення.
 
 ### 3.7 Funnel ZEROES canary
 

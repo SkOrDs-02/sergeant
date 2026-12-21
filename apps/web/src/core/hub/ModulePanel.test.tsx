@@ -105,3 +105,14 @@ describe("ModulePanel day rollover", () => {
     expect(row().textContent).not.toMatch(/1\s?234/);
   });
 });
+
+it("shows only selected modules and follows settings changes", () => {
+  const { rerender } = render(<ModulePanel activeModules={["finyk"]} />);
+  expect(screen.getAllByRole("button")).toHaveLength(1);
+  expect(screen.queryByText("Рутина")).toBeNull();
+  rerender(<ModulePanel activeModules={["routine"]} />);
+  expect(screen.queryByText("Фінік")).toBeNull();
+  expect(screen.getByText("Рутина")).toBeVisible();
+  rerender(<ModulePanel activeModules={[]} />);
+  expect(screen.queryByRole("navigation")).toBeNull();
+});

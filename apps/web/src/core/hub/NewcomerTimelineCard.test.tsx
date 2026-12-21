@@ -20,7 +20,9 @@ describe("NewcomerTimelineCard", () => {
     expect(screen.getByText("Три факти з історії банку")).toBeTruthy();
     expect(screen.getByText("Звіт тижня")).toBeTruthy();
     expect(
-      screen.getByText("Після 10 днів із записами у двох сферах"),
+      screen.getByText(
+        "Щоб перевірити звʼязок, потрібно 10 днів із записами у двох сферах",
+      ),
     ).toBeTruthy();
     expect(screen.getByText("0 з 10 днів")).toBeTruthy();
     // Смуги «Модулів увімкнено» більше немає.
@@ -38,7 +40,7 @@ describe("NewcomerTimelineCard", () => {
     expect(
       screen.getByText("14 днів уже є, помітного звʼязку поки немає"),
     ).toBeTruthy();
-    expect(screen.queryByText(/Після 10 днів/)).toBeNull();
+    expect(screen.queryByText(/Щоб перевірити звʼязок/)).toBeNull();
     expect(screen.queryByText("10 з 10 днів")).toBeNull();
   });
 

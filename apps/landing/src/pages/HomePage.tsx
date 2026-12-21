@@ -9,7 +9,6 @@ import {
   ClosingCta,
 } from "../components/HomeSections";
 import { ROUTE_META, usePageMeta } from "../lib/pageMeta";
-import { CONFIDENCE } from "../content/confidenceLevels";
 import { THREADS_URL, TELEGRAM_BOT_URL } from "../lib/links";
 import { ORGANIZATION_ID } from "../lib/jsonLd";
 
@@ -18,12 +17,11 @@ import { ORGANIZATION_ID } from "../lib/jsonLd";
  * рамках телефонів і нотатка-інсайт, яку Sergeant ніби лишив поверх них.
  * Кадри знімає `apps/web/tests/__shots__/landing.spec.ts` зі світу
  * `landing-world`, тож hero не малює UI, якого в продукті немає. Дані в
- * нотатці ілюстративні (підпис каже про це); рівень впевненості береться з
- * канонічної шкали (`CONFIDENCE`). До lg – два кадри в ряд і нотатка під
+ * нотатці ілюстративні (підпис каже про це). До lg – два кадри в ряд і нотатка під
  * ними, на lg – absolute-розкладка з легкими нахилами.
  */
-const HERO_NOTE = "У тижні з трьома тренуваннями витрати на доставку нижчі";
-const HERO_META = `${CONFIDENCE.stable} · 6 тижнів даних`;
+const HERO_NOTE = "У тижні з 3+ тренуваннями витрати були нижчі";
+const HERO_META = "700 ₴ проти 900 ₴ на тиждень · 4 завершені тижні";
 
 function PhoneFrame({
   src,

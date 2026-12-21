@@ -16,7 +16,7 @@ import {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-10-15T12:00:00Z"));
+  vi.setSystemTime(new Date("2026-10-19T12:00:00Z"));
   localStorage.clear();
   __setFizrukSqliteCacheForTests({
     workouts: [0, 1].flatMap((week) =>
@@ -54,4 +54,32 @@ it("uses canonical expenses with no legacy LS shards to calculate active-week sp
   expect(
     generateInsights().find((r) => r.id === "active_weeks_spending"),
   ).toMatchObject({ stat: "−90%" });
+});
+
+it("does not compare the current Kyiv week with completed weeks", () => {
+  vi.setSystemTime(new Date("2026-10-18T20:59:59Z"));
+  expect(
+    generateInsights().find((r) => r.id === "active_weeks_spending"),
+  ).toBeUndefined();
+  vi.setSystemTime(new Date("2026-10-18T21:00:00Z"));
+  expect(
+    generateInsights().find((r) => r.id === "active_weeks_spending")?.stat,
+  ).toBe("−90%");
+});
+
+it("constant daily spending never produces a Monday spike", () => {
+  const start = Date.parse("2026-10-05T10:00:00Z");
+  // 3 + 3 тренування, тиждень відпочинку і лише понеділок з четвертого тижня.
+  const daily = Array.from({ length: 22 }, (_, i) => ({
+    id: String(i),
+    date: new Date(start + i * 86400000).toISOString().slice(0, 10),
+    amount: 100,
+    category: "food",
+    description: "Обід",
+  }));
+  __setFinykSqliteStateCacheForTests({ manualExpenses: daily });
+  vi.setSystemTime(new Date("2026-10-26T12:00:00Z"));
+  expect(
+    generateInsights().find((r) => r.id === "active_weeks_spending"),
+  ).toBeUndefined();
 });

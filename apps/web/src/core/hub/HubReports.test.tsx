@@ -185,7 +185,9 @@ describe("HubReports — render smoke (F23)", () => {
         title: "Sergeant · звіт",
         sections: expect.arrayContaining([
           expect.objectContaining({ title: "Період" }),
-          expect.objectContaining({ title: "Закономірності за весь час (0)" }),
+          expect.objectContaining({
+            title: "Закономірності за різні періоди (0)",
+          }),
         ]),
       }),
     );
