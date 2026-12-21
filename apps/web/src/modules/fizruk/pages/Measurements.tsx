@@ -37,6 +37,8 @@ const HISTORY_ROW_FIELD_LIMIT = 4;
 
 export function Measurements() {
   const [guideOpen, setGuideOpen] = useState(false);
+  // Історія може надійти з SQLite, коли перший замір уже вводять.
+  const [inlineDraft, setInlineDraft] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const { entries, addEntry, deleteEntry, restoreEntry } = useMeasurements();
   const { entries: dailyLogEntries } = useDailyLog();
@@ -54,15 +56,8 @@ export function Measurements() {
     [entries, deleteEntry, restoreEntry, toast],
   );
 
-  // Guide-view scroll/focus management (defect #9). Both the guide branch
-  // and the main branch render the same top-level `.flex-1.overflow-y-auto`
-  // element in the same position, so React reconciles them onto ONE DOM
-  // node across the `guideOpen` toggle and its `scrollTop` survives the
-  // swap — reset it explicitly on every toggle. Move focus to the new
-  // view's entry point too, otherwise a keyboard/SR user is left pointing
-  // at a node that just left the DOM (WCAG 2.4.3 focus order): the guide's
-  // own `<h2>` when opening, the trigger button when closing (return focus
-  // to the invoker — the main view has no page-level heading to target).
+  // Спільний контейнер зберігає прокрутку. При зміні режиму повертаємо
+  // її на початок і переносимо фокус на заголовок або кнопку інструкції.
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const guideTriggerRef = useRef<HTMLButtonElement>(null);
   const isInitialGuideRender = useRef(true);
@@ -179,9 +174,9 @@ export function Measurements() {
     </button>
   );
 
-  if (guideOpen) {
-    return (
-      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto">
+  return (
+    <div ref={scrollContainerRef} className="flex-1 overflow-y-auto">
+      {guideOpen && (
         <article className="max-w-2xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7">
           <button
             type="button"
@@ -285,13 +280,12 @@ export function Measurements() {
             </div>
           </Card>
         </article>
-      </div>
-    );
-  }
-
-  return (
-    <div ref={scrollContainerRef} className="flex-1 overflow-y-auto">
-      <div className="max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7">
+      )}
+      {/* Приховуємо форму без демонтажу, щоб інструкція не стирала чернетку. */}
+      <div
+        hidden={guideOpen}
+        className="max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7"
+      >
         {/* Сторінка не мала ЖОДНОГО `<h1>` — лише `SectionHeading as="div"`
             по картках (axe `page-has-heading-one`, замір свіпу 2026-09-16).
             Видимий заголовок за зразком сусідніх сторінок модуля
@@ -306,7 +300,7 @@ export function Measurements() {
               {messages.fizruk.progress.measurementsSubtitle}
             </p>
           </div>
-          {latest && (
+          {latest && !inlineDraft && (
             <Button
               variant="solid"
               tone="neutral"
@@ -332,7 +326,13 @@ export function Measurements() {
           </p>
         )}
 
-        {!latest && <AddMeasurementForm addEntry={addEntry} />}
+        {(!latest || inlineDraft) && (
+          <AddMeasurementForm
+            addEntry={addEntry}
+            onDraftChange={setInlineDraft}
+            onSaved={() => setInlineDraft(false)}
+          />
+        )}
 
         {summary && (
           <Card prominence="hero" tone="fizruk" padding="none">
