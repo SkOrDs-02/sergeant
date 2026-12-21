@@ -191,6 +191,10 @@ function installChannelListener(): void {
 
 /** Закрити базу й віддати лок. Після цього вкладка - послідовник. */
 async function yieldOwnership(): Promise<void> {
+  // Закриття скидає SQLite-синглтон ще до звільнення лока. Нові запити
+  // не мають повторно відкрити OPFS за кешованою відповіддю «leader».
+  // Наступне лідерство починається з reload у waitForOwnership.
+  claimPromise = Promise.resolve<DbOwnership>("follower");
   for (const handler of beforeYieldHandlers) {
     try {
       handler();
