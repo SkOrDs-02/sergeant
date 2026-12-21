@@ -50,8 +50,13 @@ export function WorkoutHistory({
           <div className="flex-1">
             <h1 className="text-style-headline text-text">{copy.title}</h1>
             <p className="text-style-caption text-subtle mt-0.5">
-              {evidenceDate && formatShortDayKey(evidenceDate) + " · "}
-              {copy.subtitlePrefix} {finishedCount}
+              {evidenceDate &&
+                formatShortDayKey(evidenceDate) + (loaded ? " · " : "")}
+              {loaded && (
+                <>
+                  {copy.subtitlePrefix} {finishedCount}
+                </>
+              )}
             </p>
           </div>
         </div>

@@ -17,13 +17,14 @@ import type { Workout } from "@sergeant/fizruk-domain";
 
 const mockWorkouts: Workout[] = [];
 let mockReadFailed = false;
+let mockLoading = false;
 const mockDeleteWorkout = vi.fn();
 const mockRestoreWorkout = vi.fn();
 
 vi.mock("../hooks/useWorkouts", () => ({
   useWorkouts: () => ({
     workouts: mockWorkouts,
-    loaded: !mockReadFailed,
+    loaded: !mockReadFailed && !mockLoading,
     readFailed: mockReadFailed,
     deleteWorkout: mockDeleteWorkout,
     restoreWorkout: mockRestoreWorkout,
@@ -61,6 +62,7 @@ afterEach(() => {
   vi.clearAllMocks();
   mockWorkouts.length = 0;
   mockReadFailed = false;
+  mockLoading = false;
 });
 
 function makeWorkout(override: Partial<Workout> = {}): Workout {
@@ -78,6 +80,15 @@ function makeWorkout(override: Partial<Workout> = {}): Workout {
 }
 
 describe("WorkoutHistory page", () => {
+  it("не показує кількість до завершення читання", () => {
+    mockLoading = true;
+    renderWithToast(<WorkoutHistory onNavigate={vi.fn()} />);
+    expect(
+      screen.getByRole("status", { name: "Завантажую тренування" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Завершено:/)).toBeNull();
+  });
+
   it("не показує нуль завершених занять при помилці читання", () => {
     mockReadFailed = true;
     const navigate = vi.fn();
