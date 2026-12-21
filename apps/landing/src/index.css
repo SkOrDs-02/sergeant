@@ -3,9 +3,11 @@
 /*
   Sergeant landing – напрям «Порядок без крику».
 
-  Гібрид двох затверджених гіпотез (2026-08-27): тепла паперова основа з
-  «рукописними» нотатками-інсайтами + бренд-характер Сержанта (Unbounded,
-  кольорові блоки модулів, статут, гострі кути).
+  З 2026-12-22 сайт говорить мовою H застосунку (рішення власника): майже
+  біла сторінка, світло-сірі панелі, тонкі лінії, Manrope без капсу,
+  заокруглені кнопки. Від попереднього паперового напряму лишились нахилені
+  нотатки «Звʼязки». Чому змінили: скріншоти продукту на кремовому папері
+  виглядали чужими.
 
   Значення НЕ вигадуються тут: кожен модульний акцент дзеркалить
   `moduleColors` з `packages/design-tokens/tokens.js`, а бренд-акцент –
@@ -24,24 +26,21 @@
      зсуваються. */
   --font-sans:
     "Manrope Variable", "Manrope Fallback", ui-sans-serif, system-ui, sans-serif;
-  --font-display:
-    "Unbounded", "Unbounded Fallback", "Manrope Variable", ui-sans-serif,
-    system-ui, sans-serif;
 
-  /* Surfaces – теплий папір (темніший за колишній крем, щоб білі картки
-     і жовті нотатки читались як окремі шари, а не зливались із фоном) */
-  --color-background: #f3ede2;
-  --color-surface: #faf7f1;
+  /* Поверхні мови H (`--c-*` у apps/web theme.css): сторінка, панель і лінія.
+     Синхронність тримає `tokens.drift.test.ts`. */
+  --color-background: #fbfbfa;
+  --color-surface: #f2f2f0;
   --color-card: #ffffff;
-  --color-note: #fbf3df;
-  --color-cardline: #ddd2bf;
-  --color-cardline-strong: #c9bda5;
+  --color-note: #ffffff;
+  --color-cardline: #e3e3e0;
+  --color-cardline-strong: #c9c9c5;
 
-  /* Text – warm black */
-  --color-foreground: #1c1917;
-  --color-foreground-strong: #0a0a09;
-  --color-muted: #57534e;
-  --color-subtle: #6f6862;
+  /* Текст – чорнило мови H */
+  --color-foreground: #1c1c1e;
+  --color-foreground-strong: #1c1c1e;
+  --color-muted: #55555a;
+  --color-subtle: #6e6e73;
 
   /* Brand – emerald-700 / -800 (brandColors.emerald) */
   --color-accent: #047857;
@@ -68,10 +67,10 @@
 
   /*
     Акцент Рутини на світлих поверхнях. Rose-400 `#eb7691` тримає лише
-    великі заливки (кольоровий блок модуля); як текст на папері чи нотатці
+    великі заливки (кольоровий блок модуля); як текст на сторінці чи нотатці
     він дає ~2.6:1. Для підписів пар модулів у нотатках і мітки модуля на
-    /zvychky – темніший щабель тієї ж рампи: `#b8395e` дає 5.0:1 на
-    `--color-note` і 4.75:1 на `--color-background`. Попереднє `#d3506e`
+    /zvychky – темніший щабель тієї ж рампи: `#b8395e` дає 5.55:1 на
+    `--color-note` і 5.36:1 на `--color-background`. Попереднє `#d3506e`
     давало 3.7:1 і 3.5:1 (axe-core, аудит 2026-09-01) при коментарі, що
     обіцяв ≥4.5:1, – тобто число в коментарі ніхто не міряв.
   */
@@ -123,8 +122,8 @@
   --color-nutrition-tint: #f0f6e2;
   --color-routine-kicker: #8d4256;
 
-  /* Гострі кути – частина напряму: 6px лише для «паперових» карток. */
-  --radius-card: 6px;
+  /* Панелі, плитки модулів і нотатки. Кнопки – `rounded-xl` (12px). */
+  --radius-card: 16px;
 }
 
 html {
@@ -140,8 +139,7 @@ html {
 }
 
 /*
-  Заголовки капсом часто лишали на останньому рядку одне слово («…ЯКІ ВІН /
-  ПОМІЧАЄ»), абзаци – одне «є» (аудит сайту 2026-10-08, V16). Браузер без
+  Заголовки часто лишали на останньому рядку одне слово, абзаци – одне «є» (аудит сайту 2026-10-08, V16). Браузер без
   підтримки властивості просто її ігнорує.
 */
 h1,
@@ -163,13 +161,17 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Тінь «паперової» картки колажу – тепла, без синяви дефолтних shadow. */
+/* Тінь нотатки: легка, щоб білий аркуш відділявся від майже білої сторінки. */
 .paper-shadow {
-  box-shadow: 0 14px 34px rgb(28 25 23 / 13%);
+  box-shadow:
+    0 1px 2px rgb(28 28 30 / 8%),
+    0 6px 18px rgb(28 28 30 / 7%);
 }
 
 .paper-shadow-lg {
-  box-shadow: 0 16px 36px rgb(28 25 23 / 16%);
+  box-shadow:
+    0 1px 2px rgb(28 28 30 / 8%),
+    0 10px 26px rgb(28 28 30 / 10%);
 }
 
 @media (prefers-reduced-motion: reduce) {

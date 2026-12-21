@@ -23,10 +23,10 @@ const ACCESS_TABLE = [
 export default function MonoAccessTable() {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_130px]">
-      <span className="border-b border-cardline-strong py-2.5 pr-4 text-xs font-semibold uppercase tracking-wide text-subtle">
+      <span className="border-b border-cardline-strong py-2.5 pr-4 text-xs font-semibold tracking-wide text-subtle">
         Дані
       </span>
-      <span className="border-b border-cardline-strong py-2.5 text-xs font-semibold uppercase tracking-wide text-subtle">
+      <span className="border-b border-cardline-strong py-2.5 text-xs font-semibold tracking-wide text-subtle">
         Доступ
       </span>
       {ACCESS_TABLE.map((row) => (

@@ -83,7 +83,7 @@ export default function ObitsyankyPage() {
 
   return (
     <SiteLayout mainClassName="mx-auto w-full max-w-6xl px-5 pb-24 pt-12 sm:px-8 sm:pt-16">
-      <h1 className="font-display text-4xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-5xl">
+      <h1 className="text-4xl font-bold tracking-tight text-foreground-strong sm:text-5xl">
         Що обіцяю
       </h1>
       <p className="mt-5 max-w-xl leading-relaxed text-muted">
@@ -95,11 +95,9 @@ export default function ObitsyankyPage() {
         {RULES.map((rule) => (
           <div
             key={rule.n}
-            className="grid gap-2 border-t-2 border-foreground-strong py-6 sm:grid-cols-[90px_minmax(0,1fr)] sm:gap-6 lg:grid-cols-[90px_minmax(0,1fr)_420px]"
+            className="grid gap-2 border-t border-cardline py-6 sm:grid-cols-[90px_minmax(0,1fr)] sm:gap-6 lg:grid-cols-[90px_minmax(0,1fr)_420px]"
           >
-            <span className="font-display text-sm font-bold text-subtle">
-              {rule.n}
-            </span>
+            <span className="text-sm font-bold text-subtle">{rule.n}</span>
             <h2 className="text-2xl font-bold leading-tight text-foreground-strong sm:text-[27px]">
               {rule.title}
             </h2>
@@ -128,8 +126,8 @@ export default function ObitsyankyPage() {
         ))}
       </div>
 
-      <div className="mt-12 border-t-2 border-foreground-strong pt-8">
-        <h2 className="font-display text-2xl font-extrabold uppercase tracking-tight text-foreground-strong">
+      <div className="mt-12 border-t border-cardline pt-8">
+        <h2 className="text-2xl font-bold tracking-tight text-foreground-strong">
           Що перевірити, коли отримаєш доступ
         </h2>
         <ul className="mt-5 flex max-w-2xl flex-col gap-3">
@@ -140,7 +138,7 @@ export default function ObitsyankyPage() {
             >
               <span
                 aria-hidden="true"
-                className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
+                className="h-1.5 w-1.5 shrink-0 -translate-y-0.5 rounded-full bg-foreground-strong"
               />
               {check}
             </li>

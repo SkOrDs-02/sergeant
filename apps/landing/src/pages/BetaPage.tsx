@@ -61,10 +61,8 @@ export default function BetaPage() {
   return (
     <SiteLayout>
       <section className="mx-auto w-full max-w-6xl px-5 pb-14 pt-12 sm:px-8 sm:pt-16">
-        <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-subtle">
-          Закрита бета
-        </p>
-        <h1 className="mt-4 max-w-3xl font-display text-3xl font-extrabold uppercase leading-[1.08] tracking-tight text-balance text-foreground-strong sm:text-5xl">
+        <p className="text-sm font-medium text-subtle">Закрита бета</p>
+        <h1 className="mt-4 max-w-3xl text-3xl font-bold leading-[1.08] tracking-tight text-balance text-foreground-strong sm:text-5xl">
           Бета відкривається хвилями
         </h1>
         <p className="mt-6 max-w-xl text-lg leading-relaxed text-pretty text-muted">
@@ -81,7 +79,7 @@ export default function BetaPage() {
 
       <section className="mx-auto grid w-full max-w-6xl gap-10 px-5 pb-16 sm:grid-cols-2 sm:gap-14 sm:px-8">
         <div>
-          <h2 className="border-b-2 border-foreground-strong pb-2.5 font-display text-xs font-bold uppercase tracking-[0.08em] text-foreground-strong">
+          <h2 className="border-b border-cardline pb-2.5 text-sm font-semibold text-foreground-strong">
             Що отримуєш
           </h2>
           <ul className="mt-4 flex flex-col gap-4">
@@ -92,7 +90,7 @@ export default function BetaPage() {
               >
                 <span
                   aria-hidden="true"
-                  className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
+                  className="h-1.5 w-1.5 shrink-0 -translate-y-0.5 rounded-full bg-foreground-strong"
                 />
                 {item}
               </li>
@@ -100,7 +98,7 @@ export default function BetaPage() {
           </ul>
         </div>
         <div>
-          <h2 className="border-b-2 border-cardline-strong pb-2.5 font-display text-xs font-bold uppercase tracking-[0.08em] text-subtle">
+          <h2 className="border-b border-cardline pb-2.5 text-sm font-semibold text-subtle">
             Що прошу натомість
           </h2>
           <p className="mt-4 max-w-md text-[15px] leading-relaxed text-muted">
@@ -111,7 +109,7 @@ export default function BetaPage() {
 
       <section className="bg-ink py-16 sm:py-20">
         <div className="mx-auto w-full max-w-6xl px-5 sm:px-8">
-          <h2 className="font-display text-2xl font-extrabold uppercase tracking-tight text-ink-text sm:text-3xl">
+          <h2 className="text-2xl font-bold tracking-tight text-ink-text sm:text-3xl">
             Черга в бету
           </h2>
           <p className="mt-4 max-w-lg leading-relaxed text-ink-muted">
@@ -129,7 +127,7 @@ export default function BetaPage() {
       </section>
 
       <section className="mx-auto grid w-full max-w-6xl gap-8 px-5 py-16 sm:px-8 sm:py-20 lg:grid-cols-[320px_minmax(0,1fr)] lg:gap-16">
-        <h2 className="font-display text-2xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-3xl">
+        <h2 className="text-2xl font-bold tracking-tight text-foreground-strong sm:text-3xl">
           Коротко про бету
         </h2>
         <div className="border-b border-cardline">
