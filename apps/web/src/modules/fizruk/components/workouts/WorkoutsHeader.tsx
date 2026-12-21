@@ -10,6 +10,7 @@ export interface WorkoutsHeaderProps {
   view: WorkoutsView;
   activeWorkout: Workout | null;
   finishedCount: number;
+  readFailed?: boolean;
   onBack: () => void;
   onAddCatalog: () => void;
   /**
@@ -35,6 +36,7 @@ export function WorkoutsHeader({
   view,
   activeWorkout,
   finishedCount,
+  readFailed,
   onBack,
   onAddCatalog,
   routeOwnsBack = false,
@@ -82,7 +84,7 @@ export function WorkoutsHeader({
       ) : null}
       <div className="flex-1">
         <h1 className="text-style-headline text-text">{title}</h1>
-        {view === "home" ? (
+        {view === "home" && !readFailed ? (
           <p className="text-style-caption text-subtle mt-0.5">
             {homeSubtitle}
           </p>

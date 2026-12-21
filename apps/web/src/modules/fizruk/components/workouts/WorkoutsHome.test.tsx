@@ -31,6 +31,28 @@ function baseHandlers() {
 
 describe("WorkoutsHome", () => {
   beforeEach(cleanup);
+  it("залишає каталог без удаваної порожньої історії та старту після збою", () => {
+    const handlers = baseHandlers();
+    render(
+      <WorkoutsHome
+        activeWorkout={null}
+        activeDuration={null}
+        recentWorkouts={[]}
+        readFailed
+        {...handlers}
+      />,
+    );
+    expect(screen.queryByText("Немає активного тренування")).toBeNull();
+    expect(screen.queryByText("Останні тренування")).toBeNull();
+    expect(screen.queryByText("Почати тренування")).toBeNull();
+    expect(screen.queryByText("Записати проведене")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Не вдалося відкрити журнал",
+    );
+    expect(screen.queryByRole("button", { name: /Імпорт Strong/ })).toBeNull();
+    fireEvent.click(screen.getByText("Каталог вправ"));
+    expect(handlers.onOpenCatalog).toHaveBeenCalledOnce();
+  });
 
   it("shows the active-workout card with duration and item count when a workout is in flight", () => {
     const handlers = baseHandlers();

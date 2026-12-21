@@ -36,11 +36,13 @@ interface ProgramsProps {
   ) => void;
   activeProgramId: string | null;
   activeProgram: TrainingProgramDef | null;
+  readFailed?: boolean;
   activateProgram: (id: string) => void;
   deactivateProgram: () => void;
 }
 
 export function Programs({
+  readFailed = false,
   onStartWorkout,
   activeProgramId,
   activeProgram,
@@ -62,6 +64,9 @@ export function Programs({
   return (
     <div className="flex-1 overflow-y-auto">
       <div className="max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7">
+        {readFailed && (
+          <p role="alert">{messages.fizruk.session.journalLoadFailed}</p>
+        )}
         <div className="flex items-center justify-between gap-3">
           <div>
             <h1 className="text-style-headline text-text">
@@ -73,7 +78,7 @@ export function Programs({
                 : messages.fizruk.programs.subtitleDefault}
             </p>
           </div>
-          {activeProgram && (
+          {!readFailed && activeProgram && (
             <Button
               variant="outline"
               size="sm"
@@ -211,7 +216,7 @@ export function Programs({
                     </p>
                   )}
                   <div className="flex gap-2 mt-3">
-                    {!isActive ? (
+                    {readFailed ? null : !isActive ? (
                       <button
                         type="button"
                         className="focus-ring min-h-[44px] flex-1 py-2.5 rounded-lg border border-line text-text text-style-label"

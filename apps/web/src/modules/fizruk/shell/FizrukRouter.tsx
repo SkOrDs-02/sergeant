@@ -83,6 +83,7 @@ export interface FizrukRouterProps {
   atlasMuscleId?: string | undefined;
   activeProgramId: string | null;
   activeProgram: TrainingProgramDef | null;
+  readFailed?: boolean;
   activateProgram: (id: string) => void;
   deactivateProgram: () => void;
   todaySession: RouterTodaySession | null;
@@ -222,6 +223,7 @@ function renderPage(props: FizrukRouterProps) {
           onStartWorkout={onStartProgramWorkout}
           activeProgramId={activeProgramId}
           activeProgram={activeProgram}
+          readFailed={!!props.readFailed}
           activateProgram={activateProgram}
           deactivateProgram={deactivateProgram}
         />

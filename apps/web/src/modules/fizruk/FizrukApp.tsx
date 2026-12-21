@@ -112,8 +112,14 @@ function FizrukAppBody({
   useFizrukSqliteReadBoot();
 
   const monthlyPlan = useMonthlyPlan();
-  const { workouts, createWorkout, addItem, endWorkout, deleteWorkout } =
-    useWorkouts();
+  const {
+    workouts,
+    readFailed,
+    createWorkout,
+    addItem,
+    endWorkout,
+    deleteWorkout,
+  } = useWorkouts();
   // Журнал веде курсор програми (П-10): сьогоднішня сесія — слот після
   // останнього повноцінного тренування програми, а не день тижня.
   const {
@@ -314,6 +320,7 @@ function FizrukAppBody({
                 atlasMuscleId={atlasMuscleId}
                 activeProgramId={activeProgramId}
                 activeProgram={activeProgram}
+                readFailed={readFailed}
                 activateProgram={activateProgram}
                 deactivateProgram={deactivateProgram}
                 todaySession={todaySession}

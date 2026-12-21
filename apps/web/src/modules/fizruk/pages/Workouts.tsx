@@ -255,6 +255,7 @@ export function Workouts({
       >
         {!activeOnly && (
           <WorkoutsHeader
+            readFailed={!!o.journalQuery?.isError}
             view={o.view}
             activeWorkout={o.activeWorkout}
             finishedCount={o.finishedCount}
@@ -268,6 +269,7 @@ export function Workouts({
 
         {o.view === "home" ? (
           <WorkoutsHome
+            readFailed={!!o.journalQuery?.isError}
             activeWorkout={o.activeWorkout}
             activeDuration={activeDurationClock}
             recentWorkouts={o.recentWorkouts}
@@ -301,7 +303,7 @@ export function Workouts({
 
         {o.view === "home" ? (
           <QuickStartSheet
-            open={quickStartOpen}
+            open={quickStartOpen && !o.journalQuery?.isError}
             onClose={() => setQuickStartOpen(false)}
             exercises={o.exercises}
             search={o.search}
@@ -326,7 +328,7 @@ export function Workouts({
 
         {o.view === "home" ? (
           <LogPastWorkoutSheet
-            open={o.logPastOpen}
+            open={o.logPastOpen && !o.journalQuery?.isError}
             onClose={() => o.setLogPastOpen(false)}
             onSubmit={(payload) => {
               // Позначка ДО консюмерського шляху: подію емітить закриття
