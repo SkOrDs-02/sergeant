@@ -7,9 +7,7 @@
  * in `useWorkouts` / `useExerciseCatalog` / `useMeasurements` overlay
  * from the local `fizruk_*` SQLite tables instead of LS.
  *
- * Fire-and-forget — boot failures fall back to LS silently (console
- * warning only). The caller does NOT need to gate rendering on the
- * boot promise.
+ * Журнал відрізняє незавершене читання від збою без даних у кеші.
  */
 
 import { useEffect, useRef } from "react";
@@ -41,16 +39,24 @@ import { notifyFizrukSqliteCacheRefresh } from "../lib/sqliteReadGate";
  * `getSqliteDb()` перекидає помилку далі (`core/db/sqlite.ts:260-266`), а
  * поруч у тому ж `try` стоїть `migrateFizruk`.
  */
-let bootInFlight = false;
+let pendingBoots = 0;
+let bootSettled = false;
 
-/** @see bootInFlight */
+// Журнал розрізняє очікування першої спроби й завершення без даних.
+// Одночасно стартувати можуть і FizrukApp, і фоновий FizrukBootCluster.
+export function hasFizrukReadBootSettled(): boolean {
+  return bootSettled && pendingBoots === 0;
+}
+
+/** @see pendingBoots */
 export function isFizrukReadBootInFlight(): boolean {
-  return bootInFlight;
+  return pendingBoots > 0;
 }
 
 /** Тест-хелпер: виставити прапорець польоту (і скинути між специфікаціями). */
 export function __setFizrukReadBootInFlightForTests(value: boolean): void {
-  bootInFlight = value;
+  pendingBoots = value ? 1 : 0;
+  bootSettled = !value;
 }
 
 export function useFizrukSqliteReadBoot(): void {
@@ -67,9 +73,10 @@ export function useFizrukSqliteReadBoot(): void {
     if (didBoot.current || !userId) return;
     didBoot.current = true;
 
-    bootInFlight = true;
+    pendingBoots += 1;
     const settle = () => {
-      bootInFlight = false;
+      pendingBoots -= 1;
+      bootSettled = true;
       // Повідомляємо ЗАВЖДИ, не лише при успіху: скелетон дашборда
       // тримається саме на цьому прапорці, і без сигналу про невдачу
       // людина лишилась би дивитись на нього до перезавантаження.

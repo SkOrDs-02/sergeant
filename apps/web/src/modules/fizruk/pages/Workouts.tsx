@@ -365,17 +365,19 @@ export function Workouts({
             <DataState
               query={o.journalQuery}
               skeleton={workoutsLoadingSkeleton}
-              errorAction={
-                // R2-UX-18 · If a retry of the journal query keeps failing
-                // (e.g. corrupted local cache after a bad sync), a full
-                // reload is the reliable second path out.
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => window.location.reload()}
-                >
-                  {messages.actions.reload}
-                </Button>
+              error={
+                <div role="alert" className="space-y-3 p-4">
+                  <p>{sessionCopy.journalLoadFailed}</p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      onNavigate ? onNavigate("workouts") : o.setView("home")
+                    }
+                  >
+                    {messages.fizruk.workoutSummary.backToWorkouts}
+                  </Button>
+                </div>
               }
             >
               {() => (
