@@ -37,6 +37,8 @@ const HISTORY_ROW_FIELD_LIMIT = 4;
 
 export function Measurements() {
   const [guideOpen, setGuideOpen] = useState(false);
+  // Історія може надійти з SQLite, коли перший замір уже вводять.
+  const [inlineDraft, setInlineDraft] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const { entries, addEntry, deleteEntry, restoreEntry } = useMeasurements();
   const { entries: dailyLogEntries } = useDailyLog();
@@ -306,7 +308,7 @@ export function Measurements() {
               {messages.fizruk.progress.measurementsSubtitle}
             </p>
           </div>
-          {latest && (
+          {latest && !inlineDraft && (
             <Button
               variant="solid"
               tone="neutral"
@@ -332,7 +334,13 @@ export function Measurements() {
           </p>
         )}
 
-        {!latest && <AddMeasurementForm addEntry={addEntry} />}
+        {(!latest || inlineDraft) && (
+          <AddMeasurementForm
+            addEntry={addEntry}
+            onDraftChange={setInlineDraft}
+            onSaved={() => setInlineDraft(false)}
+          />
+        )}
 
         {summary && (
           <Card prominence="hero" tone="fizruk" padding="none">

@@ -69,6 +69,45 @@ function getSaveButton() {
 }
 
 describe("Measurements page", () => {
+  it("зберігає початий замір, коли історія догружається під час введення", () => {
+    const { rerender } = render(<Measurements />);
+    const weight = screen.getByLabelText(/Вага · кг/);
+    fireEvent.change(weight, { target: { value: "83,7" } });
+    mockEntries = [
+      { id: "previous", at: "2026-12-01T12:00:00Z", weightKg: 78.5 },
+    ];
+    rerender(<Measurements />);
+    expect(
+      screen.getByRole("button", { name: "Видалити замір" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/Вага · кг/)).toHaveValue("83,7");
+    expect(
+      screen.queryByRole("button", { name: "Додати замір" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(getSaveButton());
+    expect(addEntry).toHaveBeenCalledWith({ weightKg: 83.7 });
+    expect(
+      screen.getByRole("button", { name: "Додати замір" }),
+    ).toBeInTheDocument();
+  });
+  it("після очищення останнього поля повертає кнопку додавання без запису", () => {
+    const { rerender } = render(<Measurements />);
+    const weight = screen.getByLabelText(/Вага · кг/);
+    const waist = screen.getByLabelText(/Талія · см/);
+    fireEvent.change(weight, { target: { value: "80" } });
+    fireEvent.change(waist, { target: { value: "85" } });
+    mockEntries = [
+      { id: "previous", at: "2026-12-01T12:00:00Z", weightKg: 78.5 },
+    ];
+    rerender(<Measurements />);
+    fireEvent.change(weight, { target: { value: "" } });
+    expect(screen.getByLabelText(/Талія · см/)).toHaveValue("85");
+    fireEvent.change(waist, { target: { value: "" } });
+    expect(
+      screen.getByRole("button", { name: "Додати замір" }),
+    ).toBeInTheDocument();
+    expect(addEntry).not.toHaveBeenCalled();
+  });
   it("mounts without crashing", () => {
     expect(() => render(<Measurements />)).not.toThrow();
   });

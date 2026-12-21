@@ -65,12 +65,14 @@ interface AddMeasurementFormProps {
   addEntry: (entry: Partial<MeasurementEntry>) => MeasurementEntry;
   /** В аркуші заголовок уже несе сам `Sheet`, тож картка й власний заголовок зайві. */
   inSheet?: boolean;
+  onDraftChange?: (filled: boolean) => void;
   onSaved?: () => void;
 }
 
 export function AddMeasurementForm({
   addEntry,
   inSheet = false,
+  onDraftChange,
   onSaved,
 }: AddMeasurementFormProps) {
   const [form, setForm] = useState<Record<string, string>>(() =>
@@ -96,7 +98,9 @@ export function AddMeasurementForm({
   const secondaryVisible = secondaryOpen || hasFilledSecondaryValue;
 
   const onFieldChange = (fieldId: string, value: string) => {
-    setForm((s) => ({ ...s, [fieldId]: value }));
+    const nextForm = { ...form, [fieldId]: value };
+    setForm(nextForm);
+    onDraftChange?.(Object.values(nextForm).some((raw) => raw.trim() !== ""));
     setFieldErrors((prev) => {
       if (!prev[fieldId]) return prev;
       const next = { ...prev };
