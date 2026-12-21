@@ -281,6 +281,50 @@ describe("useAssetEventRates", () => {
     expect(getNbuRates).not.toHaveBeenCalled();
   });
 
+  it("курс НБУ не губиться, коли той самий прогін ще й ставить курс з операції", async () => {
+    mirror.transactions = [{ id: "t1", amount: -415_000, time: 1_772_700_000 }];
+    getNbuRates.mockResolvedValue({ rates: [rate(840, "2026-03-11", 42)] });
+    const hook = setup([
+      usd([
+        contribution("a", "2026-03-10", { txId: "t1" }),
+        contribution("b", "2026-03-11"),
+      ]),
+    ]);
+    await waitFor(() =>
+      expect(
+        eventsOf(hook.result.current.assets).map((e) => e.fxRate?.uahPerUnit),
+      ).toEqual([41.5, 42]),
+    );
+    expect(getNbuRates).toHaveBeenCalledTimes(1);
+  });
+
+  it("новий внесок на вже запитану дату отримує курс без другого запиту", async () => {
+    getNbuRates.mockResolvedValue({ rates: [rate(840, "2026-03-10", 41)] });
+    const hook = setup([usd([contribution("a", "2026-03-10")])]);
+    await waitFor(() =>
+      expect(eventsOf(hook.result.current.assets)[0]?.fxRate?.uahPerUnit).toBe(
+        41,
+      ),
+    );
+    act(() =>
+      hook.result.current.setAssets((list) =>
+        list.map((a) => ({
+          ...a,
+          events: [
+            ...(a["events"] as object[]),
+            contribution("c", "2026-03-10"),
+          ],
+        })),
+      ),
+    );
+    await waitFor(() =>
+      expect(eventsOf(hook.result.current.assets)[1]?.fxRate?.uahPerUnit).toBe(
+        41,
+      ),
+    );
+    expect(getNbuRates).toHaveBeenCalledTimes(1);
+  });
+
   it("привʼязана подія отримує курс операції без запиту до сервера", async () => {
     mirror.transactions = [{ id: "t1", amount: -415_000, time: 1_772_700_000 }];
     const hook = setup([

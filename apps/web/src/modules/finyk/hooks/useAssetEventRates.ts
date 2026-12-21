@@ -113,6 +113,10 @@ export function applyEventRates(
   return anyChanged ? next : assets;
 }
 
+function pairKey(pair: NbuRatePair): string {
+  return `${pair.currencyCode}:${pair.date}`;
+}
+
 /** Унікальні пари порціями, у кожній не більше 14 різних дат. */
 export function chunkRatePairs(pairs: Iterable<NbuRatePair>): NbuRatePair[][] {
   const unique = new Map<string, NbuRatePair>();
@@ -180,6 +184,10 @@ export function useAssetEventRates({
   // Пари, про які сервер уже питали в цьому відкритті: без курсу у відповіді
   // вони чекають наступного відкриття, а не крутять запит по колу.
   const askedRef = useRef(new Set<string>());
+  // Курси, які сервер уже віддав: новий внесок на ту саму дату бере курс
+  // звідси, без другого запиту.
+  const knownRef = useRef(new Map<string, AssetFxRate>());
+  const needsRef = useRef<EventRateNeeds | null>(null);
 
   const needs = useMemo(
     () =>
@@ -192,34 +200,42 @@ export function useAssetEventRates({
 
   useEffect(() => {
     if (!storageReady) return;
-    if (needs.fromTx.size > 0) {
-      setManualAssets((list) => applyEventRates(list, needs.fromTx));
-    }
+    needsRef.current = needs;
+    // Читає потреби на момент виклику, а не запиту: відповідь, що прийшла
+    // після зміни активів, однаково лягає в події, яким вона потрібна.
+    const applyKnown = () => {
+      const current = needsRef.current;
+      if (!current) return;
+      const rates = new Map(current.fromTx);
+      for (const [eventId, pair] of current.fromNbu) {
+        const rate = knownRef.current.get(pairKey(pair));
+        if (rate) rates.set(eventId, rate);
+      }
+      if (rates.size > 0) {
+        setManualAssets((list) => applyEventRates(list, rates));
+      }
+    };
+    applyKnown();
     if (!hasSession || !online) return;
     const fresh = new Map(
-      [...needs.fromNbu].filter(
-        ([, p]) => !askedRef.current.has(`${p.currencyCode}:${p.date}`),
-      ),
+      [...needs.fromNbu].filter(([, p]) => !askedRef.current.has(pairKey(p))),
     );
     if (fresh.size === 0) return;
-    for (const p of fresh.values()) {
-      askedRef.current.add(`${p.currencyCode}:${p.date}`);
-    }
-    let cancelled = false;
+    for (const p of fresh.values()) askedRef.current.add(pairKey(p));
     void import("@shared/api")
       .then(({ apiClient }) =>
         fetchEventRates(fresh, (body) => apiClient.finyk.getNbuRates(body)),
       )
       .then((rates) => {
-        if (cancelled || rates.size === 0) return;
-        setManualAssets((list) => applyEventRates(list, rates));
+        for (const [eventId, pair] of fresh) {
+          const rate = rates.get(eventId);
+          if (rate) knownRef.current.set(pairKey(pair), rate);
+        }
+        applyKnown();
       })
       .catch(() => {
         // Чанк клієнта не завантажився: події лишаються без курсу.
       });
-    return () => {
-      cancelled = true;
-    };
     // `needs` відстежується через `needsKey`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [needsKey, hasSession, online, storageReady, setManualAssets]);
