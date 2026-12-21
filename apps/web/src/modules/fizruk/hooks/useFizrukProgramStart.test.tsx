@@ -22,7 +22,12 @@ type SetupWorkout = {
   items?: Array<{
     exerciseId?: string;
     type?: string;
-    sets?: Array<{ weightKg?: number; reps?: number }>;
+    sets?: Array<{
+      weightKg?: number;
+      reps?: number;
+      done?: boolean;
+      setType?: string;
+    }>;
   }>;
 };
 
@@ -126,6 +131,38 @@ describe("useFizrukProgramStart", () => {
     expect(cardio?.sets).toEqual([{ weightKg: 0, reps: 0 }]);
   });
 
+  it("не підвищує вагу за невиконаними підходами і розминкою", () => {
+    const { start, added } = setup([
+      {
+        endedAt: "2026-07-01T10:00:00.000Z",
+        items: [
+          {
+            exerciseId: "bench",
+            sets: [
+              { weightKg: 60, reps: 5, done: true },
+              { weightKg: 100, reps: 5, done: false },
+              { weightKg: 80, reps: 5, setType: "warmup" },
+            ],
+          },
+        ],
+      },
+    ]);
+    start({ exerciseIds: ["bench"], progressionKg: 2.5 });
+    expect(added[0]?.sets?.[0]?.weightKg).toBe(62.5);
+  });
+
+  it("пропускає останню сесію без виконаних підходів вправи", () => {
+    const { start, added } = setup(
+      [100, 60].map((weightKg, i) => ({
+        endedAt: "2026-07-01T10:00:00.000Z",
+        items: [
+          { exerciseId: "bench", sets: [{ weightKg, reps: 5, done: i === 1 }] },
+        ],
+      })),
+    );
+    start({ exerciseIds: ["bench"], progressionKg: 2.5 });
+    expect(added[0]?.sets?.[0]?.weightKg).toBe(62.5);
+  });
   it("applies progression to the last-used weight for strength exercises", () => {
     const { start, added } = setup([
       {
