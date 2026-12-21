@@ -183,6 +183,62 @@ describe("перший pull: бекоф і фаза порожнього ста�
     expect(pull).toHaveBeenCalledTimes(4);
   });
 
+  it("online під час невдалого мережевого запиту повторює його один раз після завершення", async () => {
+    let fail!: (error: Error) => void;
+    const pending = new Promise<never>((_, reject) => {
+      fail = reject;
+    });
+    const pull = vi
+      .fn<ReaderDeps["pull"]>()
+      .mockResolvedValue({ ops: [], next_cursor: null })
+      .mockResolvedValueOnce({ ops: [], next_cursor: null })
+      .mockReturnValueOnce(pending);
+    const { runtime, eventTarget } = makeRuntime({ seeded: true, pull });
+    runtime.start();
+    await settle();
+    const second = runtime.pullOnce();
+    await settle();
+    eventTarget.dispatchEvent(new Event("online"));
+    eventTarget.dispatchEvent(new Event("online"));
+    expect(pull).toHaveBeenCalledTimes(2);
+    fail(new TypeError("Failed to fetch"));
+    await expect(second).rejects.toThrow("Failed to fetch");
+    await settle();
+    expect(pull).toHaveBeenCalledTimes(3);
+    runtime.stop();
+  });
+  it.each(["stop", "server", "retry-after"])(
+    "не повторює запит після online за умови %s",
+    async (reason) => {
+      let fail!: (error: Error) => void;
+      const pending = new Promise<never>((_, reject) => {
+        fail = reject;
+      });
+      const pull = vi
+        .fn<ReaderDeps["pull"]>()
+        .mockResolvedValueOnce({ ops: [], next_cursor: null })
+        .mockReturnValueOnce(pending);
+      const { runtime, eventTarget } = makeRuntime({ seeded: true, pull });
+      runtime.start();
+      await settle();
+      const second = runtime.pullOnce();
+      await settle();
+      eventTarget.dispatchEvent(new Event("online"));
+      if (reason === "stop") runtime.stop();
+      fail(
+        Object.assign(
+          new Error(reason === "server" ? "500" : "Failed to fetch"),
+          {
+            retryAfterMs: reason === "retry-after" ? 30_000 : undefined,
+          },
+        ),
+      );
+      await expect(second).rejects.toThrow();
+      await settle();
+      expect(pull).toHaveBeenCalledTimes(2);
+      runtime.stop();
+    },
+  );
   it("503 з Retry-After на першому pull: повтор не раніше, ніж просить сервер", async () => {
     const outage = Object.assign(new Error("503"), {
       status: 503,
