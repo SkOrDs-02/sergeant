@@ -591,6 +591,23 @@ describe("createSyncEngineReaderRuntime", () => {
     await expect(runtime.pullOnce()).resolves.toMatchObject({ rejected: 1 });
   });
 
+  it("після повернення мережі читає зміни без таймера й прибирає слухач після stop", async () => {
+    const eventTarget = new EventTarget();
+    const pull = vi.fn().mockResolvedValue({ ops: [], next_cursor: null });
+    const runtime = createSyncEngineReaderRuntime(
+      makeDeps({ eventTarget, pull }),
+    );
+    runtime.start();
+    await runtime.pullOnce();
+    expect(pull).toHaveBeenCalledTimes(1);
+    eventTarget.dispatchEvent(new Event("online"));
+    eventTarget.dispatchEvent(new Event("online"));
+    await vi.waitFor(() => expect(pull).toHaveBeenCalledTimes(2));
+    runtime.stop();
+    eventTarget.dispatchEvent(new Event("online"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(pull).toHaveBeenCalledTimes(2);
+  });
   it("start/stop wires interval, visibility listener, and is idempotent", async () => {
     const intervalHandle = { id: 1 };
     const setInterval = vi.fn(() => intervalHandle);
