@@ -126,7 +126,8 @@ teal-700 (`tokens.drift.test.ts:16-18`).
 ### Типографіка
 
 Одна родина, самохостинг: Manrope Variable, канонічний шрифт продукту
-(`src/fonts/`, `scripts/subset-fonts.mjs`). Unbounded прибрано 2026-12-22.
+(`apps/landing/src/fonts/`,
+`apps/landing/scripts/subset-fonts.mjs`). Unbounded прибрано 2026-12-22.
 Капсу й розрядки (`uppercase`, `tracking-[…em]`) на сайті немає. Google Fonts
 прибрано раніше: зовнішній запит віддавав IP відвідувача. Ролей
 `.text-style-*` тут немає, це preset `apps/web`; власна шкала:
