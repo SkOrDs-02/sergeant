@@ -12,7 +12,10 @@ import {
   type WorkoutTemplate,
 } from "./useWorkoutTemplates";
 import { useWorkouts } from "./useWorkouts";
-import { isFizrukReadBootInFlight } from "./useFizrukSqliteReadBoot";
+import {
+  hasFizrukReadBootSettled,
+  isFizrukReadBootInFlight,
+} from "./useFizrukSqliteReadBoot";
 import { restoreRemovedItem } from "../lib/sessionItemOps";
 import {
   useActiveWorkoutIdPersistence,
@@ -418,6 +421,7 @@ export function useWorkoutsOrchestrator(
 
   // Кеш уже може мати refreshedAt, поки початкове читання ще не
   // сповістило журнал. Не показуємо «не знайдено» для такого посилання.
+  const journalFailed = !workoutsLoaded && hasFizrukReadBootSettled();
   const journalLoading =
     !workoutsLoaded ||
     (!!options.requestedWorkoutId &&
@@ -425,7 +429,8 @@ export function useWorkoutsOrchestrator(
       isFizrukReadBootInFlight());
   const journalQuery: DataStateQueryLike<readonly Workout[]> = {
     data: journalLoading ? undefined : workouts,
-    isLoading: journalLoading,
+    isLoading: journalLoading && !journalFailed,
+    isError: journalFailed,
   };
 
   /**

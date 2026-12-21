@@ -25,6 +25,7 @@ vi.mock("../lib/sqliteReadGate", () => ({
 import { logger } from "@shared/lib";
 import {
   useFizrukSqliteReadBoot,
+  hasFizrukReadBootSettled,
   isFizrukReadBootInFlight,
 } from "./useFizrukSqliteReadBoot";
 
@@ -33,6 +34,46 @@ beforeEach(() => {
 });
 
 describe("useFizrukSqliteReadBoot", () => {
+  it("чекає на другу спробу, якщо перша завершилась без даних", async () => {
+    useAuthMock.mockReturnValue({ user: { id: "u1" } });
+    let finish!: (value: boolean) => void;
+    const second = new Promise<boolean>((resolve) => {
+      finish = resolve;
+    });
+    bootMock.mockResolvedValueOnce(false).mockReturnValueOnce(second);
+    renderHook(() => useFizrukSqliteReadBoot());
+    renderHook(() => useFizrukSqliteReadBoot());
+    await waitFor(() => expect(notifyMock).toHaveBeenCalled());
+    expect(isFizrukReadBootInFlight()).toBe(true);
+    expect(hasFizrukReadBootSettled()).toBe(false);
+    finish(false);
+    await waitFor(() => expect(hasFizrukReadBootSettled()).toBe(true));
+    expect(isFizrukReadBootInFlight()).toBe(false);
+  });
+
+  it("сповіщає журнал про повторне читання до його завершення", async () => {
+    useAuthMock.mockReturnValue({ user: { id: "u1" } });
+    bootMock.mockResolvedValueOnce(false);
+    const first = renderHook(() => useFizrukSqliteReadBoot());
+    await waitFor(() => expect(hasFizrukReadBootSettled()).toBe(true));
+    first.unmount();
+    notifyMock.mockClear();
+    let finish!: (value: boolean) => void;
+    bootMock.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    renderHook(() => useFizrukSqliteReadBoot());
+    try {
+      expect(notifyMock).toHaveBeenCalledTimes(1);
+      expect(hasFizrukReadBootSettled()).toBe(false);
+    } finally {
+      finish(false);
+      await waitFor(() => expect(hasFizrukReadBootSettled()).toBe(true));
+    }
+  });
+
   it("does not boot while the session is still resolving", () => {
     useAuthMock.mockReturnValue({ user: null, status: "loading" });
     renderHook(() => useFizrukSqliteReadBoot());

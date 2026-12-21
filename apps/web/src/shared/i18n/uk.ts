@@ -332,8 +332,8 @@ export const messages = {
   // surface. Taglines are kept short (~5-7 words each) so the cards stay
   // scannable at the 2-col mobile breakpoint without truncation.
   welcomeModulePicker: {
-    heading: "З чого почнеш?",
-    subtitle: "Обери одну справу або кілька.",
+    heading: "Обери першу справу",
+    subtitle: "Можна вибрати кілька.",
     gridAriaLabel: "Модулі для старту",
     cta: "Почати",
     startAll: "Почати з усіма",

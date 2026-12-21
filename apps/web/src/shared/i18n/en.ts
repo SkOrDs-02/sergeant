@@ -405,8 +405,8 @@ export const messagesEn: Partial<{
   },
 
   welcomeModulePicker: {
-    heading: "Where would you like to start?",
-    subtitle: "Choose one or more things to do.",
+    heading: "Choose your first activity",
+    subtitle: "You can choose more than one.",
     gridAriaLabel: "Starter modules",
     cta: "Get started",
     startAll: "Start with all modules",

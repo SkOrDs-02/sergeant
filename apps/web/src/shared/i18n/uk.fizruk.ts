@@ -169,6 +169,8 @@ export const fizrukPageMessages = {
   // Сесійний режим активного тренування — список вправ → екран вправи
   // (спека `docs/work/specs/fizruk-active-session.md`).
   session: {
+    journalLoadFailed:
+      "Не вдалося відкрити журнал тренувань. Спробуй відкрити його пізніше.",
     collapse: "Згорнути",
     finish: "Завершити",
     finishLong: "Завершити тренування",

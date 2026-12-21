@@ -144,10 +144,11 @@ const mockAddItem = vi.fn(() => "item-id-1");
 const mockUpdateItem = vi.fn();
 const mockRemoveItem = vi.fn();
 
+let mockWorkoutsLoaded = true;
 vi.mock("./useWorkouts", () => ({
   useWorkouts: vi.fn(() => ({
     workouts: mockWorkoutsList,
-    loaded: true,
+    loaded: mockWorkoutsLoaded,
     createWorkout: mockCreateWorkout,
     createWorkoutWithTimes: mockCreateWorkoutWithTimes,
     updateWorkout: mockUpdateWorkout,
@@ -305,6 +306,38 @@ describe("useWorkoutsOrchestrator – initial state", () => {
       expect(result.current.journalQuery.isLoading).toBe(false);
       expect(result.current.journalQuery.data).toEqual([]);
     } finally {
+      __setFizrukReadBootInFlightForTests(false);
+    }
+  });
+
+  it("показує помилку після завершення читання без даних і прибирає її після відновлення", () => {
+    mockWorkoutsLoaded = false;
+    __setFizrukReadBootInFlightForTests(true);
+    try {
+      const { result, rerender } = renderHook(() =>
+        useWorkoutsOrchestrator({
+          requestedWorkoutId: "pending",
+          initialView: "log",
+        }),
+      );
+      expect(result.current.journalQuery).toMatchObject({
+        isLoading: true,
+        isError: false,
+      });
+      __setFizrukReadBootInFlightForTests(false);
+      rerender();
+      expect(result.current.journalQuery).toMatchObject({
+        isLoading: false,
+        isError: true,
+      });
+      mockWorkoutsLoaded = true;
+      rerender();
+      expect(result.current.journalQuery).toMatchObject({
+        isLoading: false,
+        isError: false,
+      });
+    } finally {
+      mockWorkoutsLoaded = true;
       __setFizrukReadBootInFlightForTests(false);
     }
   });
