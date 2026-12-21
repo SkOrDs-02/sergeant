@@ -41,6 +41,7 @@ import {
 import { ManualExpenseSheet } from "./components/ManualExpenseSheet";
 import { FORM_DRAFT_IDS, peekFormDraft } from "@shared/lib/storage/formDrafts";
 import { FinykLoginScreen } from "./components/FinykLoginScreen";
+import { FinykAddLayout, FinykAddSlot } from "./components/FinykAddAction";
 import { FinykScanEntryPoints } from "./components/FinykScanEntryPoints";
 import { NAV_ICONS, NAV_IDS, NAV_ITEMS } from "./components/finykNav";
 import { useFinykRoute, useFinykQueryParam } from "./hooks/useFinykRoute";
@@ -512,64 +513,66 @@ export default function App({
           тож змінну для портальованих `Sheet` має виставити саме він:
           маршрутна оболонка (`core/app/ModuleShell`) навігації не володіє. */}
       <MeshBackground className="bottom-nav-height-var">
-        <ModuleHeader
-          module="finyk"
-          switcher="finyk"
-          onOpenSettings={onOpenSettings}
-          left={
-            typeof onGoToHub === "function" ? (
-              <ModuleHeaderHubButton onClick={onGoToHub} />
-            ) : (
-              <FinykHeaderIcon />
-            )
-          }
-          title="Фінік"
-          right={
-            <div className="flex items-center gap-2 shrink-0">
-              {showSyncPill ? <SyncPill syncTone={syncTone} /> : null}
-              {/* «Приховати суми» переїхало в Налаштування → Фінік
+        <FinykAddLayout page={page}>
+          <ModuleHeader
+            module="finyk"
+            switcher="finyk"
+            onOpenSettings={onOpenSettings}
+            left={
+              typeof onGoToHub === "function" ? (
+                <ModuleHeaderHubButton onClick={onGoToHub} />
+              ) : (
+                <FinykHeaderIcon />
+              )
+            }
+            title="Фінік"
+            right={
+              <div className="flex items-center gap-2 shrink-0">
+                {showSyncPill ? <SyncPill syncTone={syncTone} /> : null}
+                {/* «Приховати суми» переїхало в Налаштування → Фінік
                   (`core/settings/FinykSection.tsx`, рішення власника
                   2026-10-08, анти-слоп раунд 4, Q5): шість контролів у
                   шапці на 375px лишали назві модуля 27px, і «Фінік /
                   Фінанси» різалось до «Фі… / Фіна…». */}
-              <ModuleHeaderAssistantButton />
-            </div>
-          }
-        />
-
-        <FinykManualExpenseConflictBanner />
-
-        <SwipePages
-          ids={NAV_IDS}
-          activeId={page}
-          onChange={(next) => {
-            preloadFinykPage(next);
-            navigate(next);
-          }}
-        >
-          <Suspense fallback={<ModulePageLoader module="finyk" />}>
-            {renderPage()}
-          </Suspense>
-        </SwipePages>
-
-        {!showLoginOverlay && (
-          <FinykScanEntryPoints
-            scanRequested={pwaAction === "scan_receipt"}
-            onScanHandled={onPwaActionConsumed}
-            onAddExpense={() => {
-              setEditingManualExpenseId(null);
-              setShowExpenseSheet(true);
-            }}
-            storage={storage}
-            onReceiptLinked={receiptLinks.recordReceiptLink}
-            customCategories={storage.customCategories}
-            bulkImportOpen={showBulkImport}
-            onBulkImportOpenChange={setShowBulkImport}
-            onOpenAuth={onOpenAuth}
-            showCorner={page !== "assets" && page !== "budgets"}
+                <FinykAddSlot />
+                <ModuleHeaderAssistantButton />
+              </div>
+            }
           />
-        )}
 
+          <FinykManualExpenseConflictBanner />
+
+          <SwipePages
+            ids={NAV_IDS}
+            activeId={page}
+            onChange={(next) => {
+              preloadFinykPage(next);
+              navigate(next);
+            }}
+          >
+            <Suspense fallback={<ModulePageLoader module="finyk" />}>
+              {renderPage()}
+            </Suspense>
+          </SwipePages>
+
+          {!showLoginOverlay && (
+            <FinykScanEntryPoints
+              scanRequested={pwaAction === "scan_receipt"}
+              onScanHandled={onPwaActionConsumed}
+              onAddExpense={() => {
+                setEditingManualExpenseId(null);
+                setShowExpenseSheet(true);
+              }}
+              storage={storage}
+              onReceiptLinked={receiptLinks.recordReceiptLink}
+              customCategories={storage.customCategories}
+              bulkImportOpen={showBulkImport}
+              onBulkImportOpenChange={setShowBulkImport}
+              onOpenAuth={onOpenAuth}
+              showCorner={page !== "assets" && page !== "budgets"}
+            />
+          )}
+        </FinykAddLayout>
         {mono.authError && (
           <AuthErrorBanner
             authError={mono.authError}

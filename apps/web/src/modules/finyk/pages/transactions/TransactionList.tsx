@@ -1,3 +1,4 @@
+import { FinykContentEnd } from "../../components/FinykAddAction";
 import { messages } from "@shared/i18n";
 import { txEpochMs } from "../../lib/monthWindow";
 import { getKyivDayKey } from "@shared/lib/time/kyivTime";
@@ -421,7 +422,8 @@ export function TransactionList({
     );
 
   const content = (
-    <div className="max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad">
+    <div className="relative max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad">
+      {!selectMode && <FinykContentEnd />}
       <h1 className="text-style-headline text-text mb-4">
         {messages.finykRedesign.transactionsTitle}
       </h1>

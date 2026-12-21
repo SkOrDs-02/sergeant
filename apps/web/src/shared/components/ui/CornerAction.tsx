@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import {
   useEffect,
   useId,
@@ -34,6 +35,8 @@ import { Sheet } from "./Sheet";
 export interface CornerActionProps {
   /** Окрема смуга поза прокруткою SwipePages. */
   docked?: boolean;
+  /** Місце для компактної дії, коли під плаваючою кнопкою є дані. */
+  compactSlot?: HTMLElement | null;
   label: string;
   onClick: () => void;
   /** Іконка «+» перед підписом: лише для «Додати». */
@@ -87,11 +90,7 @@ function useHideOnScrollDown(enabled: boolean): boolean {
       }
       // Базу зсуваємо лише на прийнятому русі: інакше повільна прокрутка
       // дрібними кроками ніколи не набрала б порогу (ревю PR #1912).
-      const prev = last.get(t);
-      if (prev === undefined) {
-        last.set(t, y);
-        return;
-      }
+      const prev = last.get(t) ?? 0;
       const dy = y - prev;
       if (Math.abs(dy) < SCROLL_JITTER_PX) return;
       last.set(t, y);
@@ -114,6 +113,7 @@ const FAB_ROW_GAP_PX = 12;
 
 export function CornerAction({
   docked = false,
+  compactSlot = null,
   label,
   onClick,
   plus = false,
@@ -151,9 +151,44 @@ export function CornerAction({
       observer?.disconnect();
       root.style.removeProperty(FAB_WIDTH_VAR);
     };
-  }, [kbOpen, docked, label, plus, iconOnly]);
+  }, [kbOpen, docked, label, plus, iconOnly, compactSlot]);
+  useLayoutEffect(() => {
+    if (focused) buttonRef.current?.focus({ preventScroll: true });
+  }, [compactSlot, focused]);
   if (kbOpen) return null;
 
+  const button = (
+    <button
+      ref={buttonRef}
+      type="button"
+      aria-label={iconOnly || compactSlot ? label : undefined}
+      // Лише фокус із клавіатури тримає кнопку видимою: після тапу чи кліку
+      // вона лишається у фокусі, і FAB більше не ховався б (ревю PR #1912).
+      onFocus={(e) => setFocused(e.currentTarget.matches(":focus-visible"))}
+      onBlur={() => setFocused(false)}
+      className={cn(
+        "inline-flex items-center rounded-lg bg-text text-style-body font-semibold text-bg shadow-[0_2px_8px_rgba(0,0,0,0.18)] hover:bg-text/90 active:bg-text/80 focus-ring",
+        // Ховаємо саму кнопку, а не обгортку: обгортку міряє
+        // `useBottomInsetVar`, і трансформ зсунув би запас для тостів.
+        "motion-safe:transition-[transform,opacity,background-color] duration-base",
+        hidden
+          ? "pointer-events-none translate-y-4 opacity-0"
+          : "pointer-events-auto",
+        compactSlot
+          ? "size-11 justify-center"
+          : iconOnly
+            ? "h-14 w-14 justify-center"
+            : "h-11 gap-1.5 px-4",
+      )}
+      onClick={() => {
+        hapticTap();
+        onClick();
+      }}
+    >
+      {(plus || iconOnly) && <Icon name="plus" size="lg" aria-hidden />}
+      {!iconOnly && !compactSlot && label}
+    </button>
+  );
   return (
     <div
       ref={ref}
@@ -161,38 +196,14 @@ export function CornerAction({
       className={cn(
         "pointer-events-none fixed inset-x-0 z-40 mx-auto flex max-w-lg justify-end px-4 pb-3.5",
         "bottom-[max(var(--sgt-bottom-nav-inset,0px),var(--sgt-consent-banner-inset,0px))]",
+        // Висота плаваючої кнопки з тач-мінімумом не має змінюватись
+        // при переході в шапку, інакше кінець списку стрибає.
+        compactSlot && "before:h-11 before:min-h-[44px] before:content-['']",
         docked && "border-t border-line bg-bg py-1.5",
         className,
       )}
     >
-      {/* Свій `<button>`, а не `Button`: плаваюча кнопка має тінь і 16 / 600
-          підпис, яких шкала `Button` не дає. */}
-      <button
-        ref={buttonRef}
-        type="button"
-        aria-label={iconOnly ? label : undefined}
-        // Лише фокус із клавіатури тримає кнопку видимою: після тапу чи кліку
-        // вона лишається у фокусі, і FAB більше не ховався б (ревю PR #1912).
-        onFocus={(e) => setFocused(e.currentTarget.matches(":focus-visible"))}
-        onBlur={() => setFocused(false)}
-        className={cn(
-          "inline-flex items-center rounded-lg bg-text text-style-body font-semibold text-bg shadow-[0_2px_8px_rgba(0,0,0,0.18)] hover:bg-text/90 active:bg-text/80 focus-ring",
-          // Ховаємо саму кнопку, а не обгортку: обгортку міряє
-          // `useBottomInsetVar`, і трансформ зсунув би запас для тостів.
-          "motion-safe:transition-[transform,opacity,background-color] duration-base",
-          hidden
-            ? "pointer-events-none translate-y-4 opacity-0"
-            : "pointer-events-auto",
-          iconOnly ? "h-14 w-14 justify-center" : "h-11 gap-1.5 px-4",
-        )}
-        onClick={() => {
-          hapticTap();
-          onClick();
-        }}
-      >
-        {(plus || iconOnly) && <Icon name="plus" size="lg" aria-hidden />}
-        {!iconOnly && label}
-      </button>
+      {compactSlot ? createPortal(button, compactSlot) : button}
     </div>
   );
 }
@@ -219,10 +230,15 @@ export function AddAction({
   sources,
   gatedHint,
   lead,
+  docked = true,
+  compactSlot = null,
   hidden = false,
   iconOnly = false,
   className,
 }: {
+  /** false — плаваюча кнопка з відступом лише наприкінці списку. */
+  docked?: boolean;
+  compactSlot?: HTMLElement | null;
   sources: readonly AddSource[];
   gatedHint?: string | undefined;
   lead?: ((close: () => void) => ReactNode) | undefined;
@@ -245,7 +261,8 @@ export function AddAction({
     <>
       {!hidden && (
         <CornerAction
-          docked
+          docked={docked}
+          compactSlot={compactSlot}
           label={title}
           plus
           iconOnly={iconOnly}
