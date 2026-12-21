@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { useHistoryDismiss } from "@shared/hooks/useHistoryDismiss";
 import { act, renderHook } from "@testing-library/react";
 import {
   MemoryRouter,
@@ -152,6 +153,51 @@ describe("useHubNavigation", () => {
     expect(result.current.hubPending).toBe(false);
   });
 
+  it.each([false, true])(
+    "перехід на хаб після діалогу, Back уже почався %s",
+    (started) => {
+      const { Wrapper } = makeWrapper(["/routine"]);
+      const { result } = renderHook(() => useHubNavigation(), {
+        wrapper: Wrapper,
+      });
+      const previous = history.state;
+      const back = vi.spyOn(history, "back").mockImplementation(() => {});
+      vi.useFakeTimers();
+      try {
+        history.replaceState({ idx: 3 }, "");
+        const dialog = renderHook(
+          ({ open }) => useHistoryDismiss(open, () => {}),
+          { initialProps: { open: true } },
+        );
+        dialog.rerender({ open: false });
+        if (started)
+          act(() => {
+            vi.advanceTimersByTime(500);
+          });
+        navCalls.length = 0;
+        act(() => result.current.goToHub());
+        if (started) {
+          expect(navCalls).toHaveLength(0);
+          act(() => {
+            window.dispatchEvent(new PopStateEvent("popstate"));
+          });
+        }
+        act(() => {
+          vi.advanceTimersByTime(1500);
+        });
+        expect(back).toHaveBeenCalledTimes(started ? 1 : 0);
+        expect(navCalls).toContainEqual([
+          "/",
+          { replace: !started, flushSync: false },
+        ]);
+        expect(history.state.idx).toBe(4);
+      } finally {
+        history.replaceState(previous, "");
+        back.mockRestore();
+        vi.useRealTimers();
+      }
+    },
+  );
   it("goToHub комітить хаб синхронно лише на теплому маршруті хаба", () => {
     const { Wrapper } = makeWrapper(["/finyk"]);
     const { result } = renderHook<HubNavigation, void>(

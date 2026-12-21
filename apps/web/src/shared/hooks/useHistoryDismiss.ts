@@ -140,9 +140,17 @@ export function useHistoryDismiss(open: boolean, onClose: () => void): void {
     // Адреса на момент push-у: якщо до відкату вона змінилась, застосунок
     // кудись перейшов, і чіпати історію вже не можна.
     const hrefAtPush = window.location.href;
-    if (replaceDismissed)
-      window.history.replaceState({ [MARKER]: entryId }, "");
-    else window.history.pushState({ [MARKER]: entryId }, "");
+    // Router рахує наступний idx з поточного запису. Втрата idx
+    // у діалозі дає NaN під час переходу прямо з пошуку.
+    const idx: unknown = window.history.state?.idx;
+    const state = {
+      [MARKER]: entryId,
+      ...(typeof idx === "number" && Number.isFinite(idx)
+        ? { idx: replaceDismissed ? idx : idx + 1 }
+        : {}),
+    };
+    if (replaceDismissed) window.history.replaceState(state, "");
+    else window.history.pushState(state, "");
 
     const handlePopState = (event: PopStateEvent) => {
       // Стос діалогів: `popstate` летить УСІМ відкритим. Коли вкладений аркуш
