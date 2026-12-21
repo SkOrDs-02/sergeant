@@ -96,6 +96,25 @@ describe("ManualExpenseSheet — useApiForm + zod (Item #8 round-13)", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("перший ввід до завершення відкриття не скидається", async () => {
+    const onSave = vi.fn();
+    render(<ManualExpenseSheet open onClose={vi.fn()} onSave={onSave} />);
+    const amount = screen.getByLabelText("Сума ₴");
+    fireEvent.input(amount, { target: { value: "27.15" } });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(amount).toHaveValue("27.15");
+    fireEvent.change(screen.getByPlaceholderText("Назва"), {
+      target: { value: "Кава" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Додати витрату" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0]![0]).toMatchObject({
+      amount: 27.15,
+      description: "Кава",
+    });
+  });
   it("submits with normalized number amount + ISO date and closes", async () => {
     const onSave = vi.fn();
     const onClose = vi.fn();

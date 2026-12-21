@@ -1,10 +1,11 @@
 /**
- * Last validated: 2026-11-29
+ * Last validated: 2026-12-21
  * Status: Active
  *
  * Ініціалізація форми `ManualExpenseSheet` при відкритті (і скид при закритті),
- * винесена з аркуша заради Hard Rule #18 (`max-lines: 600`). Логіка ефекту
- * перенесена без змін, окрім розв'язки з чернеткою замку.
+ * винесена з аркуша заради Hard Rule #18 (`max-lines: 600`). Перше відкриття нового
+ * запису зберігає ввід, зроблений до завершення ініціалізації. При заміні
+ * запису чи закритті поля скидаються, щоб не змішати різні операції.
  */
 import {
   useEffect,
@@ -187,7 +188,9 @@ export function useManualExpenseOpenInit({
         if (init.tags) setDraftTags(init.tags);
         setRestoredKind(init.restoredKind);
         setBaseline(init.baseline);
-        reset(init.values);
+        // Перший ввід може випередити цей мікротаск. Зберігаємо лише
+        // змінені поля нового запису, не переносимо їх при зміні контексту.
+        reset(init.values, { keepDirtyValues: prevOpenInitKey === "" });
       }
       setDescFocused(false);
       setAiAppliedCategory(null);
