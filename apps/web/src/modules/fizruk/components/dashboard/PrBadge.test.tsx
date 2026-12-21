@@ -27,7 +27,7 @@ describe("PrBadge", () => {
       />,
     );
     // First word of the exercise name is shown, with the rounded weight.
-    expect(screen.getByText(/PR · Жим · 100/)).toBeInTheDocument();
+    expect(screen.getByText(/Рекорд · Жим · 100/)).toBeInTheDocument();
   });
 
   it("keeps a meaningful decimal for non-integer weight", () => {

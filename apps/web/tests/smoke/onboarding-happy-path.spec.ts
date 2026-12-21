@@ -20,7 +20,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
  *   1. A cold anonymous visitor opens `/welcome`. `WelcomeScreen`
  *      mounts `WelcomeModulePicker` (Phase 7 D4); all four module cards
  *      start pre-selected.
- *   2. The visitor clicks the primary CTA ("Почати").
+ *   2. The visitor clicks the primary CTA ("Почати з усіма").
  *      `WelcomeScreen.handlePicksComplete()` fires
  *      `ANALYTICS_EVENTS.ONBOARDING_COMPLETED` with
  *      `intent: "preset_picker"`, persists picks +
@@ -79,11 +79,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
  *  - We do NOT seed the `hub_first_action_done_v1` /
  *    `hub_vibe_picks_v1` keys. The wizard itself owns those writes;
  *    pre-seeding them here would mask regressions in `finish()`.
- *  - Phase 7 D4: all four module cards default to picked
- *    (`aria-pressed="true"`) so the primary CTA ("Почати") is enabled
- *    at mount. The happy-path invariant is "founder lands in the hub
- *    after clicking the CTA" — per-module chip interaction lives in
- *    a dedicated spec.
+ *  - No preselected modules. The explicit all-modules shortcut still takes one click.
  */
 
 const FRESH_USER_LS: Record<string, string> = {
@@ -159,14 +155,14 @@ test("@critical onboarding: welcome wizard → hub-overview → sign-up fires on
 
   // -----------------------------------------------------------------
   // 2. Phase 7 D4 WelcomeModulePicker is visible.
-  //    All four module cards default to picked (aria-pressed="true").
-  //    The primary CTA ("Почати") is enabled from the start because
-  //    picks.length > 0 at mount.  No interaction needed before
-  //    clicking — just assert the picker rendered and submit.
+  //    Start with all modules without preselecting any of the cards.
   //    Source: apps/web/src/core/app/WelcomeModulePicker.tsx +
   //            apps/web/src/shared/i18n/uk.ts § welcomeModulePicker.
   // -----------------------------------------------------------------
-  const splashCta = page.getByRole("button", { name: "Почати" });
+  const splashCta = page.getByRole("button", {
+    name: "Почати з усіма",
+    exact: true,
+  });
   await expect(splashCta).toBeVisible({ timeout: 10_000 });
   await expect(splashCta).toBeEnabled();
   await splashCta.click();

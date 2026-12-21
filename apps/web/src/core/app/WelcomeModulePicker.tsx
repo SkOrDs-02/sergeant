@@ -1,31 +1,22 @@
 /**
  * Phase 7 D4 — WelcomeScreen preset picker.
  *
- * Replaces the row-based onboarding wizard as the cold-start surface
- * on `/welcome`: the user picks 1-4 modules from a 2x2 (mobile) / 4-col
- * (tablet+) grid before landing on the Hub. The picker IS the tour —
- * see `docs/design/design/redesign-v2/phase-7-product-decisions-2026-05-22.md`
- * D4 for the locked product call.
- *
+ * Pick one or more goals from checkbox rows, or start with all modules.
  * Storage contract: this component is presentational. The host
  * (`WelcomeScreen`) owns persistence (vibePicks, onboarding-done flag,
  * analytics, navigation). Picker just bubbles the final selection up
  * via `onComplete(picks)`.
  *
  * Visual contract:
- *   - H.1: neutral text rows; a 22px check shows the picked state.
- *   - Tap target ≥44px (Hard Rule #11). Card body itself is the button.
+ *   - ChoiceGroup supplies accessible touch targets and selection state.
  *   - Рух на hover/press знято мовою H; вибір показується станом.
- *   - All four cards default to *picked* on mount. Matches the
- *     existing onboarding A/B "all" arm (post-S6.1 default) so legacy
- *     users who already saw the row-based wizard observe identical
- *     downstream behaviour.
+ *   - Choose one or more goals, or explicitly start with every module.
  */
 
 import { useCallback, useState } from "react";
 import { cn } from "@shared/lib/ui/cn";
 import { Button } from "@shared/components/ui/Button";
-import { Icon } from "@shared/components/ui/Icon";
+import { ChoiceGroup } from "@shared/components/ui/Choice";
 import { BrandLogo } from "./BrandLogo";
 import { ALL_MODULES } from "../onboarding/vibePicks";
 import type { DashboardModuleId } from "@sergeant/shared";
@@ -37,8 +28,7 @@ export interface WelcomeModulePickerProps {
   /**
    * Fired when the user taps the primary CTA. `picks` is a non-empty,
    * deduplicated, order-preserved subset of {@link ALL_MODULES}; the
-   * CTA is disabled until the user has at least one pick, so callers
-   * never receive `[]`.
+   * CTA names the all-modules shortcut when no goals are selected.
    */
   onComplete: (picks: DashboardModuleId[]) => void;
   /** Returning-user escape hatch. Routes to the sign-in page. */
@@ -48,33 +38,18 @@ export interface WelcomeModulePickerProps {
 /**
  * Preset-first welcome surface.
  *
- * Defaults to all four modules picked so a user who taps through
- * without changing anything keeps the current "populated Hub"
- * experience. Tapping a card toggles its pick state; CTA is disabled
- * while the selection is empty.
+ * The first tap selects the intended goal. Starting with all four is explicit.
  */
 export function WelcomeModulePicker({
   onComplete,
   onOpenAuth,
 }: WelcomeModulePickerProps) {
-  const [picks, setPicks] = useState<readonly DashboardModuleId[]>(() => [
-    ...ALL_MODULES,
-  ]);
-
-  const togglePick = useCallback((id: DashboardModuleId) => {
-    setPicks((prev) =>
-      prev.includes(id)
-        ? prev.filter((x) => x !== id)
-        : ALL_MODULES.filter((x) => prev.includes(x) || x === id),
-    );
-  }, []);
+  const [picks, setPicks] = useState<readonly DashboardModuleId[]>([]);
 
   const handleStart = useCallback(() => {
-    if (picks.length === 0) return;
-    onComplete([...picks]);
+    onComplete(picks.length ? [...picks] : [...ALL_MODULES]);
   }, [picks, onComplete]);
 
-  const ctaDisabled = picks.length === 0;
   const copy = messages.welcomeModulePicker;
 
   return (
@@ -90,9 +65,6 @@ export function WelcomeModulePicker({
         >
           {copy.heading}
         </h2>
-        <p className="text-style-body text-muted leading-relaxed text-balance max-w-xs mx-auto">
-          {copy.subtitle}
-        </p>
         {/* Один приклад звʼязку між сферами (С-4 (а)): вітання більше не
             мовчить про те, що продукт бачить згори. Без чисел: перший екран
             не показує цифр до першого запису. */}
@@ -102,7 +74,7 @@ export function WelcomeModulePicker({
           data-testid="welcome-link-example"
         >
           {!picks[0]
-            ? copy.gridAriaLabel
+            ? copy.subtitle
             : !picks.includes("finyk") || !picks.includes("fizruk")
               ? coreMessages.hub.firstLocalResult[picks[0]]
               : coreMessages.hub.welcomeLinkExample.replace(
@@ -112,53 +84,19 @@ export function WelcomeModulePicker({
         </p>
       </div>
 
-      <div
-        role="group"
-        aria-label={copy.gridAriaLabel}
-        className="w-full divide-y divide-line"
-      >
-        {ALL_MODULES.map((id) => {
-          const active = picks.includes(id);
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => togglePick(id)}
-              aria-pressed={active}
-              className={cn(
-                "relative w-full min-h-11 py-3 text-left pr-9",
-                "transition-colors",
-                "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45",
-              )}
-            >
-              <span
-                aria-hidden
-                className={cn(
-                  "absolute top-3 right-0 w-[22px] h-[22px] rounded-check border border-control",
-                  "flex items-center justify-center",
-                  "transition-colors",
-                  active
-                    ? "bg-ink text-bg border-ink"
-                    : "bg-bg text-transparent",
-                )}
-              >
-                <Icon name="check" size="xs" strokeWidth={3} />
-              </span>
-              <span
-                className={cn(
-                  "block text-style-label transition-colors",
-                  active ? "text-text" : "text-muted",
-                )}
-              >
-                {MODULE_LABELS[id]}
-              </span>
-              <span className="mt-1 block text-style-caption text-muted leading-snug">
-                {copy.taglines[id]}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      <ChoiceGroup
+        multiple
+        variant="rows"
+        className="w-full text-left"
+        ariaLabel={copy.gridAriaLabel}
+        items={ALL_MODULES.map((value) => ({
+          value,
+          label: MODULE_LABELS[value],
+          description: copy.taglines[value],
+        }))}
+        value={picks}
+        onChange={setPicks}
+      />
 
       <Button
         type="button"
@@ -166,18 +104,11 @@ export function WelcomeModulePicker({
         variant="solid"
         size="lg"
         className="w-full"
-        disabled={ctaDisabled}
       >
-        {copy.cta}
+        {picks.length ? copy.cta : copy.startAll}
       </Button>
 
-      <p
-        className="text-style-caption text-muted -mt-2"
-        role={ctaDisabled ? "status" : undefined}
-        aria-live={ctaDisabled ? "polite" : undefined}
-      >
-        {ctaDisabled ? copy.emptyHint : copy.lateHint}
-      </p>
+      <p className="text-style-caption text-muted -mt-2">{copy.lateHint}</p>
 
       {/* До 2026-09-16 це був ручний `<button>` із власною фокус-рамкою і
           власним 44px-підлогою — борг дизайн-контракту онбордингу. Канон

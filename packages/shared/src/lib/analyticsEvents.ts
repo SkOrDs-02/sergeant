@@ -40,6 +40,8 @@ export const ANALYTICS_EVENTS = Object.freeze({
   PAYWALL_VIEWED: "paywall_viewed",
   FIRST_EXPENSE_ADDED: "first_expense_added",
   FIRST_INSIGHT_SEEN: "first_insight_seen",
+  // Explicit vote after opening the underlying days. Only { helpful: boolean }.
+  CROSS_MODULE_LINK_RATED: "cross_module_link_rated",
 
   // FTUX: first action → preset → first real entry
   ONBOARDING_FIRST_ACTION_SHOWN: "onboarding_first_action_shown",
@@ -193,6 +195,7 @@ export const ANALYTICS_EVENTS = Object.freeze({
   // lands within ~2 minutes of the redirect return while a repeat login's
   // `createdAt` is however old the account already is. See
   // `consumePendingOAuthSignup` in `apps/web/src/core/auth/AuthContext.tsx`.
+  SIGNUP_EMAIL_PENDING: "signup_email_pending",
   SIGNUP_COMPLETED: "signup_completed",
 
   // Subscription / billing — placeholders. Білінг поки не підключено;
@@ -416,6 +419,8 @@ export const ANALYTICS_EVENTS = Object.freeze({
   //
   // `error_boundary_retried` знято 2026-11-21: call site не з'явився.
   ERROR_BOUNDARY_REQUEST_ID_COPIED: "error_boundary_request_id_copied",
+  // { module, reason: "chunk" | "render", offline }. Never include error text or URLs.
+  MODULE_LOAD_FAILED: "module_load_failed",
 
   // UX-roast 2026-Q2 — Permissions (PR-7): `permissions_settings_opened` і
   // `permission_status_changed` знято 2026-11-21, call site-ів не було.

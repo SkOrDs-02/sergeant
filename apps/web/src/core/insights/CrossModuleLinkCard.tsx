@@ -29,7 +29,12 @@
  * причина); нейтральний місток (текстовий/приглушений колір), акцент —
  * лише на полюсах, по одному на модуль (module-accent containment).
  */
-import { useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
+import {
+  getAnalyticsConsent,
+  subscribeAnalyticsConsent,
+} from "../observability/analyticsConsent";
+import { ANALYTICS_EVENTS, trackEvent } from "../observability/analytics";
 import type { DailyMetric } from "../lib/chatActions/crossActions/dailySeries";
 import { EvidenceDayRow, evidenceReturn } from "./EvidenceDayRow";
 import { Button } from "@shared/components/ui/Button";
@@ -435,6 +440,19 @@ export function CrossModuleLinkCard({
   days,
 }: CrossModuleLinkCardProps) {
   const tier = gradeCrossModuleLink(observations, strength, checks);
+  const consent = useSyncExternalStore(
+    subscribeAnalyticsConsent,
+    getAnalyticsConsent,
+    () => false,
+  );
+  const focusThanks = useRef(false);
+  const [rated, setRated] = useState(false);
+  const rate = (helpful: boolean) => {
+    if (rated || !getAnalyticsConsent()) return;
+    focusThanks.current = true;
+    setRated(true);
+    trackEvent(ANALYTICS_EVENTS.CROSS_MODULE_LINK_RATED, { helpful });
+  };
   const [daysOpen, setDaysOpen] = useState(() =>
     Boolean(evidenceReturn(poleA, poleB)),
   );
@@ -511,6 +529,47 @@ export function CrossModuleLinkCard({
               {daysOpen && (
                 <EvidenceDays days={days} poleA={poleA} poleB={poleB} />
               )}
+              {daysOpen &&
+                consent &&
+                (rated ? (
+                  <p
+                    role="status"
+                    tabIndex={-1}
+                    ref={(node) => {
+                      if (node && focusThanks.current) {
+                        focusThanks.current = false;
+                        node.focus({ preventScroll: true });
+                      }
+                    }}
+                    className="mt-2 text-style-label text-muted focus-ring"
+                  >
+                    {messages.crossModuleLink.rated}
+                  </p>
+                ) : (
+                  <div
+                    role="group"
+                    aria-label={messages.crossModuleLink.ratePrompt}
+                    className="mt-3 flex flex-wrap items-center gap-2"
+                  >
+                    <span className="text-style-label text-muted">
+                      {messages.crossModuleLink.ratePrompt}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => rate(true)}
+                    >
+                      {messages.crossModuleLink.helpful}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => rate(false)}
+                    >
+                      {messages.crossModuleLink.notHelpful}
+                    </Button>
+                  </div>
+                ))}
             </>
           )}
         </>
