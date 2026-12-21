@@ -8,9 +8,10 @@
  * - Привʼязана як `income` (купон, відсотки на картку) лишається доходом;
  *   її категорію ставить писач (`in_assets`), тут вона лише перелічується.
  * - «Відкладено за місяць» = внески − повернення в усіх активах (у гривнях
- *   за курсом активу) + чисте поповнення власних банок Monobank.
+ *   за курсом дня події, спека `finyk-saved-fx-at-contribution.md`) + чисте
+ *   поповнення власних банок Monobank.
  */
-import type { AssetEvent, ManualAsset } from "./types.js";
+import type { AssetEvent, AssetFxRate, ManualAsset } from "./types.js";
 import { dayNumber, toUahMinor } from "./valuation.js";
 
 /**
@@ -143,8 +144,22 @@ export interface MonthlySaved {
   jarsMinor: number;
   /** По активах, лише ненульові. */
   byAsset: { assetId: string; name: string; minor: number }[];
-  /** Негривневі активи з рухом за місяць, але без курсу — не пораховані. */
-  unconvertedCount: number;
+  /** Внески й повернення негривневих активів без курсу: не пораховані. */
+  noRateEventCount: number;
+}
+
+/**
+ * Фактичний курс події з цілих сум: гривнева сума операції / сума у валюті
+ * активу. `Math.round(assetMinor × курс)` повертає рівно `uahMinor`.
+ */
+export function fxRateFromAmounts(
+  uahMinor: number,
+  assetMinor: number,
+  asOf: string,
+): AssetFxRate | null {
+  if (!(uahMinor > 0) || !(assetMinor > 0)) return null;
+  const uahPerUnit = uahMinor / assetMinor;
+  return Number.isFinite(uahPerUnit) ? { uahPerUnit, asOf } : null;
 }
 
 /**
@@ -155,7 +170,7 @@ export function computeMonthlySaved(input: MonthlySavedInput): MonthlySaved {
   const fromDay = dayNumber(input.from);
   const toDay = dayNumber(input.to);
   const byAsset = new Map<string, { name: string; minor: number }>();
-  const unconverted = new Set<string>();
+  let noRateEventCount = 0;
   if (fromDay !== null && toDay !== null) {
     eachEvent(input.assets, (asset, e) => {
       if (e.type !== "contribution" && e.type !== "withdrawal") return;
@@ -163,9 +178,13 @@ export function computeMonthlySaved(input: MonthlySavedInput): MonthlySaved {
       if (day === null || day < fromDay || day >= toDay) return;
       const amount = Number(e.amountMinor) || 0;
       const signed = e.type === "contribution" ? amount : -amount;
-      const uah = toUahMinor(asset, signed);
+      // Курс події, не активу: правка курсу активу не переписує минуле.
+      const uah = toUahMinor(
+        { currency: asset.currency, fxRate: e.fxRate },
+        signed,
+      );
       if (uah === null) {
-        unconverted.add(asset.id);
+        noRateEventCount += 1;
         return;
       }
       const prev = byAsset.get(asset.id) ?? { name: asset.name, minor: 0 };
@@ -190,7 +209,7 @@ export function computeMonthlySaved(input: MonthlySavedInput): MonthlySaved {
     assetsMinor,
     jarsMinor,
     byAsset: list,
-    unconvertedCount: unconverted.size,
+    noRateEventCount,
   };
 }
 

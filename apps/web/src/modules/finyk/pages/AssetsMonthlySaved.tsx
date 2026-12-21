@@ -57,7 +57,7 @@ export function AssetsMonthlySaved({
     });
   }, [manualAssets, jars, transactions, nowMs]);
 
-  if (saved.totalMinor === 0 && saved.unconvertedCount === 0) return null;
+  if (saved.totalMinor === 0 && saved.noRateEventCount === 0) return null;
   const money = (minor: number) =>
     showBalance ? <Money amount={minor / 100} signed tone="inherit" /> : "••••";
   return (
@@ -79,9 +79,9 @@ export function AssetsMonthlySaved({
           {t.jars} {money(saved.jarsMinor)}
         </p>
       )}
-      {saved.unconvertedCount > 0 && (
+      {saved.noRateEventCount > 0 && (
         <p className="text-style-caption text-muted">
-          {t.unconverted.replace("{n}", String(saved.unconvertedCount))}
+          {t.unconverted.replace("{n}", String(saved.noRateEventCount))}
         </p>
       )}
     </Card>
