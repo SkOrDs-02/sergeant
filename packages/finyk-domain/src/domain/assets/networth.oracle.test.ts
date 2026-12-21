@@ -5,6 +5,7 @@ import {
   countExcludedManualAssets,
   sumManualAssetsUAH,
 } from "./aggregates.js";
+import { getMonoTotals } from "../../lib/accounts.js";
 import { computeMonthlySaved } from "./savings.js";
 import { toUahMinor, valueAsset } from "./valuation.js";
 import type {
@@ -43,7 +44,8 @@ const accounts: MonoAccount[] = [
   },
   // дебетова в мінусі: борг 15.50
   { id: "overdraft", balance: -1_550, creditLimit: 0, currencyCode: UAH },
-  // валютні рахунки поза капіталом (канон §4): ні в активи, ні в пасиви
+  // валютні рахунки входять за курсом НБУ (рішення власника 2026-12-16);
+  // без курсу лишаються поза капіталом: ні в активи, ні в пасиви
   { id: "usd-card", balance: 500_000, creditLimit: 0, currencyCode: USD },
   { id: "eur-minus", balance: -10_000, creditLimit: 0, currencyCode: EUR },
   // прихований рахунок не входить нікуди
@@ -52,7 +54,7 @@ const accounts: MonoAccount[] = [
 
 const jars: MonoJarLike[] = [
   { id: "jar-uah", balance: 250_000, currencyCode: UAH }, // 2 500
-  { id: "jar-usd", balance: 100_000, currencyCode: USD }, // поза капіталом
+  { id: "jar-usd", balance: 100_000, currencyCode: USD }, // 1 000 $, за курсом
   { id: "jar-minus", balance: -500, currencyCode: UAH }, // 0
   { id: "jar-null", balance: null, currencyCode: UAH }, // 0
 ];
@@ -199,7 +201,7 @@ describe("оракул капіталу: змішаний валютний по�
     expect(countExcludedManualAssets(manualAssets)).toBe(1);
   });
 
-  it("валютний рахунок і валютна банка Monobank не змінюють жодного числа", () => {
+  it("без курсу НБУ валютний рахунок і валютна банка не змінюють жодного числа", () => {
     const withoutForeign = computeAssetsSummary({
       ...base,
       accounts: accounts.filter((a) => a.currencyCode === UAH),
@@ -234,6 +236,78 @@ describe("оракул капіталу: змішаний валютний по�
     expect(v.resultMinor).toBe(20_000); // +200 $
     expect(v.resultPct).toBeCloseTo(19.0476, 3); // 200 / 1 050
     expect(v.uahMinor).toBe(5_000_000); // 50 000 ₴
+  });
+});
+
+describe("оракул капіталу: валютні рахунки й банки Monobank за курсом НБУ", () => {
+  // Курс НБУ: гривень за одиницю, ключ - числовий код валюти рахунку.
+  const fxRates = { [USD]: 41.5, [EUR]: 48.2 };
+
+  it("валютний рахунок, мінус на ньому і валютна банка входять за курсом", () => {
+    const s = computeAssetsSummary({ ...base, fxRates });
+
+    // 32 345.67 + 5 000 $ × 41.5 (207 500)
+    expect(s.monoBalance).toBeCloseTo(239_845.67, 2);
+    // 20 015.50 + 100 € × 48.2 (4 820)
+    expect(s.monoDebt).toBeCloseTo(24_835.5, 2);
+    // 2 500 + 1 000 $ × 41.5 (41 500)
+    expect(s.jarsTotal).toBeCloseTo(44_000, 2);
+    // ручні активи курсу НБУ не бачать: у них свій, введений вручну
+    expect(s.manualAssetTotal).toBeCloseTo(158_209.63, 2);
+
+    // 239 845.67 + 158 209.63 + 500 + 44 000 + 450.50
+    expect(s.totalAssets).toBeCloseTo(443_005.8, 2);
+    // 24 835.50 + 3 799.60
+    expect(s.totalLiabilities).toBeCloseTo(28_635.1, 2);
+    expect(s.networth).toBeCloseTo(414_370.7, 2);
+  });
+
+  it("валюта без курсу лишається поза сумою, центи копійками не стають", () => {
+    const onlyUsd = computeAssetsSummary({ ...base, fxRates: { [USD]: 41.5 } });
+    expect(onlyUsd.monoBalance).toBeCloseTo(239_845.67, 2);
+    expect(onlyUsd.monoDebt).toBeCloseTo(20_015.5, 2); // мінус у € не увійшов
+
+    for (const bad of [0, -41.5, Number.NaN, Infinity]) {
+      const s = computeAssetsSummary({
+        ...base,
+        fxRates: { [USD]: bad, [EUR]: bad },
+      });
+      expect(s).toEqual(computeAssetsSummary(base));
+    }
+  });
+
+  it("прихований валютний рахунок не входить і з курсом", () => {
+    const s = computeAssetsSummary({
+      ...base,
+      hiddenAccounts: ["hidden", "usd-card", "eur-minus"],
+      fxRates,
+    });
+    expect(s.monoBalance).toBeCloseTo(32_345.67, 2);
+    expect(s.monoDebt).toBeCloseTo(20_015.5, 2);
+  });
+
+  it("половина копійки округлюється вгору, одним округленням на рахунок", () => {
+    // 100.10 $ × 41.25 = 412 912.5 коп. → 4 129.13 ₴
+    const totals = getMonoTotals(
+      [{ id: "u", balance: 10_010, creditLimit: 0, currencyCode: USD }],
+      [],
+      { [USD]: 41.25 },
+    );
+    expect(totals.balance).toBe(4_129.13);
+  });
+
+  it("валютна кредитка: власні понад ліміт в активи, борг у пасиви, обидва за курсом", () => {
+    // ліміт 1 000 $, баланс 400 $ → борг 600 $ × 40 = 24 000 ₴, власних 0
+    // ліміт 1 000 $, баланс 1 250 $ → власних 250 $ × 40 = 10 000 ₴, боргу 0
+    const totals = getMonoTotals(
+      [
+        { id: "c1", balance: 40_000, creditLimit: 100_000, currencyCode: USD },
+        { id: "c2", balance: 125_000, creditLimit: 100_000, currencyCode: USD },
+      ],
+      [],
+      { [USD]: 40 },
+    );
+    expect(totals).toEqual({ balance: 10_000, debt: 24_000 });
   });
 });
 
