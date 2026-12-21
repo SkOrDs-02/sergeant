@@ -37,6 +37,7 @@ type WorkoutShape = {
 };
 
 export interface WorkoutsHomeProps {
+  readFailed?: boolean;
   activeWorkout: WorkoutShape | null;
   activeDuration: ReactNode;
   recentWorkouts: ReadonlyArray<WorkoutShape>;
@@ -97,6 +98,7 @@ export interface WorkoutsHomeProps {
 }
 
 export function WorkoutsHome({
+  readFailed = false,
   activeWorkout,
   activeDuration,
   recentWorkouts,
@@ -116,7 +118,9 @@ export function WorkoutsHome({
 
   return (
     <div className="space-y-4">
-      {hasActive ? (
+      {readFailed ? (
+        <p role="alert">{messages.fizruk.session.journalLoadFailed}</p>
+      ) : hasActive ? (
         <div className="rounded-panel bg-fizruk-tint p-4">
           <div className="flex items-center justify-between gap-3">
             <div>
@@ -197,44 +201,47 @@ export function WorkoutsHome({
         </div>
       )}
 
-      <Card as="section" aria-label="Останні тренування">
-        {/* Заголовки карток верхнього рівня 20 / 700, як той самий блок на
+      {!readFailed && (
+        <Card as="section" aria-label="Останні тренування">
+          {/* Заголовки карток верхнього рівня 20 / 700, як той самий блок на
             «Огляді» (рішення власника 2026-12-14: два рівні заголовків). */}
-        <div className="flex items-baseline justify-between gap-2 mb-3">
-          <SectionHeading as="h2" size="lg">
-            Останні тренування
-          </SectionHeading>
+          <div className="flex items-baseline justify-between gap-2 mb-3">
+            <SectionHeading as="h2" size="lg">
+              Останні тренування
+            </SectionHeading>
+            {recentWorkouts.length > 0 ? (
+              <Button variant="text" size="sm" onClick={onOpenJournal}>
+                Усі
+              </Button>
+            ) : null}
+          </div>
           {recentWorkouts.length > 0 ? (
-            <Button variant="text" size="sm" onClick={onOpenJournal}>
-              Усі
-            </Button>
-          ) : null}
-        </div>
-        {recentWorkouts.length > 0 ? (
-          <ul className="flex flex-col gap-2">
-            {recentWorkouts.map((w) => (
-              <li key={w.id}>
-                <button
-                  type="button"
-                  className="w-full text-left border-b border-line px-3 py-3 flex items-center justify-between hover:bg-panelHi transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-                  onClick={() =>
-                    onOpenWorkout ? onOpenWorkout(w.id) : onOpenJournal()
-                  }
-                >
-                  <RecentWorkoutSummary workout={w} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          // bv-first-pull-gaps: на новому пристрої журнал ще їде з хмари.
-          <FirstCloudPullGate compact>
-            <div className="py-3 text-style-body text-subtle text-center">
-              Після першого завершеного тренування тут зʼявляться останні сесії.
-            </div>
-          </FirstCloudPullGate>
-        )}
-      </Card>
+            <ul className="flex flex-col gap-2">
+              {recentWorkouts.map((w) => (
+                <li key={w.id}>
+                  <button
+                    type="button"
+                    className="w-full text-left border-b border-line px-3 py-3 flex items-center justify-between hover:bg-panelHi transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+                    onClick={() =>
+                      onOpenWorkout ? onOpenWorkout(w.id) : onOpenJournal()
+                    }
+                  >
+                    <RecentWorkoutSummary workout={w} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            // bv-first-pull-gaps: на новому пристрої журнал ще їде з хмари.
+            <FirstCloudPullGate compact>
+              <div className="py-3 text-style-body text-subtle text-center">
+                Після першого завершеного тренування тут зʼявляться останні
+                сесії.
+              </div>
+            </FirstCloudPullGate>
+          )}
+        </Card>
+      )}
 
       <Card as="section" aria-label="Довідники">
         <SectionHeading as="h2" size="lg" className="mb-3">
@@ -292,6 +299,7 @@ export function WorkoutsHome({
           <button
             type="button"
             className="border-b border-line py-3 text-left hover:bg-panelHi transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            hidden={readFailed}
             onClick={onOpenStrongImport}
           >
             <div className="flex items-center gap-3">

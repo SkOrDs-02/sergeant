@@ -76,6 +76,16 @@ afterEach(() => {
 });
 
 describe("Programs page", () => {
+  it("при збої журналу лишає деталі без активації програми", () => {
+    render(<Programs {...baseProps()} readFailed />);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Не вдалося відкрити журнал",
+    );
+    expect(screen.queryByRole("button", { name: "Активувати" })).toBeNull();
+    const details = screen.getAllByRole("button", { name: "Деталі" })[0]!;
+    fireEvent.click(details);
+    expect(details).toHaveAttribute("aria-expanded", "true");
+  });
   it("mounts without crashing", () => {
     expect(() => render(<Programs {...baseProps()} />)).not.toThrow();
   });
