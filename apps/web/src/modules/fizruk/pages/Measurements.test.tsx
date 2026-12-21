@@ -80,6 +80,13 @@ describe("Measurements page", () => {
     expect(
       screen.getByRole("button", { name: "Видалити замір" }),
     ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Як правильно робити заміри/ }),
+    );
+    expect(
+      screen.queryByRole("textbox", { name: /Вага · кг/ }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Назад до замірів" }));
     expect(screen.getByLabelText(/Вага · кг/)).toHaveValue("83,7");
     expect(
       screen.queryByRole("button", { name: "Додати замір" }),
