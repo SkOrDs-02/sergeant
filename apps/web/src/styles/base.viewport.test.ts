@@ -75,11 +75,7 @@ describe("app viewport shell CSS contract", () => {
    * 200% кореневого тексту (low-vision).
    */
   it("тримає відступи над нав-баром на виміряній висоті, а 60px лишає нижньою межею", () => {
-    for (const name of [
-      "fizruk-above-tabbar",
-      "above-bottom-nav-pb",
-      "bottom-nav-height-var",
-    ]) {
+    for (const name of ["fizruk-above-tabbar", "bottom-nav-height-var"]) {
       const block = utilitiesCss
         .split(`@utility ${name}`)[1]
         ?.split("@utility")[0];

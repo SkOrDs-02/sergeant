@@ -54,7 +54,7 @@ const OPERATIONS_GENITIVE = {
 } as const;
 
 /**
- * Floating bottom toolbar that appears while the user is in batch
+ * In-flow bottom toolbar that appears while the user is in batch
  * select-mode, plus the bottom-sheet category picker that opens from
  * its "Категорія" action. Both pieces share the same enter / exit
  * lifecycle, so they live together.
@@ -100,17 +100,15 @@ export function TransactionsBatchToolbar({
   return (
     <>
       {selectMode && selectedSize > 0 && (
-        <div className="fixed bottom-0 left-0 right-0 z-60 safe-area-pb">
-          {/* Clears the nav: `above-bottom-nav-pb` = 60px track + 0.375rem
-              shell top padding (round-3 UI audit — reverted the round-2
-              2*env() term together with the shell's env() top mirror) +
-              0.5rem breathing room, or the MEASURED nav band when that is
-              taller (the track grows with scaled text, so with 60px alone
-              the toolbar card would sit on top of the nav at 200% root text);
-              the outer
-              `safe-area-pb` already covers the nav's bottom inset. */}
-          <div className="max-w-4xl mx-auto px-4 above-bottom-nav-pb pt-3">
-            <div className="bg-panel border border-line rounded-panel shadow-float px-4 py-3 flex items-center justify-between gap-3">
+        <div
+          role="region"
+          aria-label="Дії з вибраними операціями"
+          className="max-h-[40%] shrink-0 overflow-y-auto overscroll-contain"
+        >
+          {/* Сусід списку у flex-колонці. На вузькому екрані дії переносяться
+              і прокручуються окремо, тож останній рядок залишається доступним. */}
+          <div className="max-w-4xl mx-auto px-4 py-3">
+            <div className="bg-panel border border-line rounded-panel shadow-float px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <span className="text-style-label text-text">
                 {selectedSize} обрано
               </span>
@@ -118,7 +116,7 @@ export function TransactionsBatchToolbar({
                 <button
                   type="button"
                   onClick={onOpenCatPicker}
-                  className="text-style-label px-4 py-2 rounded-lg bg-primary text-bg min-h-[40px] transition-colors"
+                  className="text-style-label px-4 py-2 rounded-lg bg-primary text-bg min-h-[44px] transition-colors"
                 >
                   Категорія
                 </button>
@@ -143,7 +141,7 @@ export function TransactionsBatchToolbar({
                   <button
                     type="button"
                     onClick={onApplyInclude}
-                    className="text-style-label px-4 py-2 rounded-lg border border-line bg-panel text-text min-h-[40px] transition-colors hover:border-muted"
+                    className="text-style-label px-4 py-2 rounded-lg border border-line bg-panel text-text min-h-[44px] transition-colors hover:border-muted"
                   >
                     {opsCopy.includeInStats}
                   </button>
@@ -152,7 +150,7 @@ export function TransactionsBatchToolbar({
                     type="button"
                     onClick={onApplyExclude}
                     aria-label="Не враховувати у статистиці"
-                    className="text-style-label px-4 py-2 rounded-lg border border-line bg-panel text-text min-h-[40px] transition-colors hover:border-muted"
+                    className="text-style-label px-4 py-2 rounded-lg border border-line bg-panel text-text min-h-[44px] transition-colors hover:border-muted"
                   >
                     Не враховувати
                   </button>
