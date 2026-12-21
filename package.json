@@ -268,7 +268,8 @@
       "cross-spawn@>=7.0.0 <7.1.1": "^7.1.2"
     },
     "patchedDependencies": {
-      "@expo/cli@0.22.28": "patches/@expo__cli@0.22.28.patch"
+      "@expo/cli@0.22.28": "patches/@expo__cli@0.22.28.patch",
+      "@sqlite.org/sqlite-wasm@3.51.2-build9": "patches/@sqlite.org__sqlite-wasm@3.51.2-build9.patch"
     }
   }
 }
