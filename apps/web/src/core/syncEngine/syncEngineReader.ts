@@ -625,6 +625,12 @@ export function createSyncEngineReaderRuntime(
     }, delay);
   }
 
+  // Під час короткого розриву SSE може лишитися відкритим, а pull за
+  // його сигналом — не пройти. Не чекаємо наступного хвилинного тіка.
+  const onOnline = (): void => {
+    if (retryHandle === null) scheduleTick();
+  };
+
   const onVisibility = (): void => {
     if (
       typeof document !== "undefined" &&
@@ -641,6 +647,7 @@ export function createSyncEngineReaderRuntime(
       scheduleTick();
       intervalHandle = deps.setInterval(scheduleTick, deps.intervalMs);
       deps.eventTarget.addEventListener("visibilitychange", onVisibility);
+      deps.eventTarget.addEventListener("online", onOnline);
     },
     stop() {
       if (!started) return;
@@ -653,6 +660,7 @@ export function createSyncEngineReaderRuntime(
         intervalHandle = null;
       }
       deps.eventTarget.removeEventListener("visibilitychange", onVisibility);
+      deps.eventTarget.removeEventListener("online", onOnline);
     },
     pullOnce,
     async pause() {

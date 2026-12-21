@@ -45,6 +45,7 @@ function makeRuntime(opts: { seeded: boolean; pull: ReaderDeps["pull"] }) {
   const client = makeClient(opts.seeded);
   const timers: { handler: () => void; ms: number }[] = [];
   const clearTimeoutMock = vi.fn();
+  const eventTarget = new EventTarget();
   const runtime = createSyncEngineReaderRuntime({
     pull: opts.pull,
     resolveClient: async () => client,
@@ -57,11 +58,11 @@ function makeRuntime(opts: { seeded: boolean; pull: ReaderDeps["pull"] }) {
       return timers.length;
     },
     clearTimeout: clearTimeoutMock,
-    eventTarget: { addEventListener: vi.fn(), removeEventListener: vi.fn() },
+    eventTarget,
     intervalMs: 60_000,
     limit: 100,
   });
-  return { runtime, timers, clearTimeoutMock, client };
+  return { runtime, timers, clearTimeoutMock, client, eventTarget };
 }
 
 /** Дочекатися, поки тік (і його `.catch`) повністю відпрацює. */
@@ -188,9 +189,15 @@ describe("перший pull: бекоф і фаза порожнього ста�
       retryAfterMs: 30_000,
     });
     const pull = vi.fn<ReaderDeps["pull"]>().mockRejectedValue(outage);
-    const { runtime, timers } = makeRuntime({ seeded: false, pull });
+    const { runtime, timers, eventTarget } = makeRuntime({
+      seeded: false,
+      pull,
+    });
 
     runtime.start();
+    await settle();
+    expect(pull).toHaveBeenCalledTimes(1);
+    eventTarget.dispatchEvent(new Event("online"));
     await settle();
     expect(pull).toHaveBeenCalledTimes(1);
     expect(timers.map((t) => t.ms)).toEqual([30_000]);
