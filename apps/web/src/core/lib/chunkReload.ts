@@ -137,6 +137,21 @@ export class ChunkPersistentError extends Error {
   }
 }
 
+// Firefox при виході скасовує фоновий import і вже після beforeunload
+// надсилає vite:preloadError. Reload старого документа тоді скасовує
+// сам перехід. Якщо вихід скасовано, pageshow може не бути, тож
+// обмежуємо паузу й не витрачаємо бюджет відновлення.
+const NAVIGATION_GRACE_MS = 2000;
+let leavingUntil = 0;
+
+function onBeforeUnload(): void {
+  leavingUntil = performance.now() + NAVIGATION_GRACE_MS;
+}
+
+function onPageShow(): void {
+  leavingUntil = 0;
+}
+
 export interface ReloadOnceOptions {
   /**
    * Чи відмовляти в reload, коли у вкладці є незбережений ввід
@@ -178,6 +193,8 @@ export function reloadOnceForChunkError(
   options: ReloadOnceOptions = {},
 ): boolean {
   if (typeof window === "undefined") return false;
+
+  if (performance.now() < leavingUntil) return false;
 
   // Офлайн reload не лікує нічого: перезавантаження без мережі дасть або той
   // самий провал, або взагалі порожню сторінку замість уже відрендереного
@@ -264,6 +281,8 @@ export function installChunkLoadRecover(): void {
   if (installed) return;
   if (typeof window === "undefined") return;
   installed = true;
+  window.addEventListener("beforeunload", onBeforeUnload);
+  window.addEventListener("pageshow", onPageShow);
 
   // Vite виставляє `vite:preloadError` на window коли `<link
   // rel="modulepreload">` хелпер не може догрузити чанк.
@@ -293,4 +312,5 @@ export function installChunkLoadRecover(): void {
 /** Test-only reset, expose як named export для unit-тестів. */
 export function __resetChunkReloadInstalledForTests(): void {
   installed = false;
+  leavingUntil = 0;
 }
