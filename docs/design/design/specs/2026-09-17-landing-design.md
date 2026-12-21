@@ -73,7 +73,7 @@ teal-700 (`tokens.drift.test.ts:16-18`).
 ## Палітра і тон поверхні
 
 Лендінг бере поверхні й чорнило мови H застосунку, бренд emerald-700, а
-модулі показує тинтами продукту. Темні CTA-смуги — «Чорнило». Усе визначено в
+модулі показує тинтами продукту. Темні CTA-смуги - «Чорнило». Усе визначено в
 `@theme` у `index.css`; у `className` hex немає (гейт
 `check-design-conventions.mjs`, allowlist порожній).
 
@@ -101,7 +101,7 @@ teal-700 (`tokens.drift.test.ts:16-18`).
 `--color-subtle`, `--color-routine-strong` `#b8395e`, `--color-ink-line`,
 `--radius-card: 16px`. Контраст на сторінці / панелі: `muted` 7.2 / 6.6,
 `subtle` 4.9 / 4.5, `routine-strong` 5.4 / 5.0. Додаєш `--color-ink-*` чи
-модульний токен — додавай рядок у тест.
+модульний токен, додавай рядок у тест.
 
 ### Ролі кольорів
 
@@ -110,14 +110,14 @@ teal-700 (`tokens.drift.test.ts:16-18`).
 | Сторінка                           | `bg-background` + `text-foreground` + `font-sans`; `theme-color` = той самий `#fbfbfa` (`index.html`).                                                                                                                                                                                                        |
 | Шапка / підвал, роздільники секцій | Тонка лінія `border-b` / `border-t border-cardline`. Чорних ліній 2px немає.                                                                                                                                                                                                                                  |
 | Панель                             | `rounded-[var(--radius-card)] bg-surface` без рамки й тіні: «Коротка відповідь» у гайдах.                                                                                                                                                                                                                     |
-| Нотатки «Звʼязки»                  | `bg-note` (білий), `rounded-[var(--radius-card)]`, `paper-shadow`, нахил до 1.5°. Нахил лише в нотаток і в цитати на `/about`. Порожня нотатка — `border-2 border-dashed border-cardline-strong` без тіні: право мовчати, показане версткою.                                                                  |
-| Скріншоти                          | Рамка телефона на головній без нахилу; на сторінках модулів — `border border-cardline-strong` і `paper-shadow`.                                                                                                                                                                                               |
+| Нотатки «Звʼязки»                  | `bg-note` (білий), `rounded-[var(--radius-card)]`, `paper-shadow`, нахил до 1.5°. Нахил лише в нотаток і в цитати на `/about`. Порожня нотатка - `border-2 border-dashed border-cardline-strong` без тіні: право мовчати, показане версткою.                                                                  |
+| Скріншоти                          | Рамка телефона на головній без нахилу; на сторінках модулів - `border border-cardline-strong` і `paper-shadow`.                                                                                                                                                                                               |
 | Блоки модулів на головній          | Окремі плитки `rounded-[var(--radius-card)] bg-<m>-tint text-tint-ink` з проміжком `gap-3`; колір модуля лише в кікері (module-accent containment).                                                                                                                                                           |
-| Мітка модуля на своїй сторінці     | `text-sm font-semibold` звичайним регістром, кольором модуля: `text-finyk`, `text-fizruk`, `text-nutrition`, а для Рутини — **`text-routine-strong`** (`HroshiPage.tsx:115`, `TrenuvanniaPage.tsx:53`, `YizhaPage.tsx:65`, `ZvychkyPage.tsx:52`): rose-500 як текст на папері дає ~2.6:1 (`index.css:65-73`). |
+| Мітка модуля на своїй сторінці     | `text-sm font-semibold` звичайним регістром, кольором модуля: `text-finyk`, `text-fizruk`, `text-nutrition`, а для Рутини - **`text-routine-strong`** (`HroshiPage.tsx:115`, `TrenuvanniaPage.tsx:53`, `YizhaPage.tsx:65`, `ZvychkyPage.tsx:52`): rose-500 як текст на папері дає ~2.6:1 (`index.css:65-73`). |
 | Підписи пар у нотатках звʼязків    | Той самий принцип: `text-fizruk` / `text-nutrition` / `text-finyk` / `text-routine-strong`, `aria-hidden` (`HomeSections.tsx:131-138,150-154,166-171`).                                                                                                                                                       |
 | Бренд-акцент `text-accent`         | Лише як семантичний «так/добре»: код `404` (`NotFoundPage.tsx:20`), клітинки «Бачить» у `MonoAccessTable.tsx:35`, чек-таблиця гайда (`GuideChekyPage.tsx:86`). Кнопок брендом не фарбують.                                                                                                                    |
-| Помилка / «Не бачить»              | `text-danger` (`MonoAccessTable.tsx:35`) — власний семантичний токен, ніколи модульний (`index.css:76-83`).                                                                                                                                                                                                   |
-| «Чорнило»                          | `bg-ink text-ink-text` для CTA-смуг (`HomeSections.tsx:275`, `BetaPage.tsx:80`, `AboutPage.tsx:137`); підписи на чорнилі — `text-ink-muted`.                                                                                                                                                                  |
+| Помилка / «Не бачить»              | `text-danger` (`MonoAccessTable.tsx:35`) - власний семантичний токен, ніколи модульний (`index.css:76-83`).                                                                                                                                                                                                   |
+| «Чорнило»                          | `bg-ink text-ink-text` для CTA-смуг (`HomeSections.tsx:275`, `BetaPage.tsx:80`, `AboutPage.tsx:137`); підписи на чорнилі - `text-ink-muted`.                                                                                                                                                                  |
 
 **[борг]** `index.css:78` посилається на «Hard Rule #12 у apps/web» —
 правило retired рішенням ADR-0081 (`AGENTS.md § Hard rules`); чинна назва
@@ -150,8 +150,8 @@ teal-700 (`tokens.drift.test.ts:16-18`).
 ### Форма, радіус, motion
 
 - **Радіуси.** Кнопки `rounded-xl`, панелі, плитки й нотатки
-  `--radius-card: 16px`. Сітка «01/02/03» — `gap-px bg-cardline` з клітинками
-  `bg-background`. Маркер списку — крапка 6px, а не квадрат. Врізка
+  `--radius-card: 16px`. Сітка «01/02/03» - `gap-px bg-cardline` з клітинками
+  `bg-background`. Маркер списку - крапка 6px, а не квадрат. Врізка
   `border-l-2` лише кольором `cardline-strong`; їхню кількість рахує
   `copy.slop.test.ts`.
 - **Motion — мінімальний, з reduced-motion.** `scroll-behavior: smooth`
@@ -172,16 +172,16 @@ devDependency для тесту дрейфу (`:31`). Кнопки — це `<a>
 класом. Канон `apps/web` `(variant, tone)` (`04-components.md:58-63`) сюди не
 переноситься; власний канон лендінга — дві «кнопки» і один тип посилання:
 
-| Елемент                               | Канон                                                                                                                                                                                                                                          | Стан у коді                                                                                                                                                             |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CTA «ink» (на сторінці)               | `inline-flex min-h-12 items-center justify-center rounded-xl px-6 py-3 text-base font-semibold bg-foreground-strong text-background hover:bg-ink-hi`, фокус `focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink` | так — `TelegramCta.tsx:46-49,64`; той самий клас руками на `HomePage.tsx:219`, `NotFoundPage.tsx:31`, у шапці `SiteHeader.tsx:109,115,172` (там `min-h-11` + `text-xs`) |
-| CTA «inverse» (на чорнилі)            | Те саме, палітра `bg-background text-foreground-strong hover:bg-card`, фокус `focus-visible:outline-ink-text`                                                                                                                                  | так — `TelegramCta variant="inverse"` (`HomeSections.tsx:288-292`, `BetaPage.tsx:90-94`)                                                                                |
-| Текстове посилання в прозі            | `font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current` + той самий фокус                                                                                                  | так — `HomeSections.tsx:205,233,256`, `GuideHomeModule.tsx:17`, `StanPage.tsx:70-71`, `PytannyaPage.tsx:86`                                                             |
-| Навігаційне посилання (шапка)         | `text-sm font-semibold text-foreground` + `hover:text-foreground-strong` + фокус                                                                                                                                                               | так, але без `min-h` (`SiteHeader.tsx:83-84`) — див. [борг] нижче                                                                                                       |
-| Навігаційне посилання (мобільне меню) | `flex min-h-11 items-center border-t border-cardline text-base font-semibold`                                                                                                                                                                  | так — `SiteHeader.tsx:86-87`                                                                                                                                            |
-| Посилання підвалу                     | `inline-flex min-h-11 items-center` + hover/фокус                                                                                                                                                                                              | так — `SiteFooter.tsx:5-6`                                                                                                                                              |
-| Бургер                                | `<button aria-expanded aria-controls="mobile-nav" aria-label>` `min-h-11 min-w-11`, шлях іконки міняється за станом                                                                                                                            | так — `SiteHeader.tsx:119-143`                                                                                                                                          |
-| FAQ                                   | Нативний `<details name="faq">` + `<summary>` `min-h-11` з `<h2>` усередині, маркер прихований                                                                                                                                                 | так — `PytannyaPage.tsx:43-69`                                                                                                                                          |
+| Елемент                               | Канон                                                                                                                                                                                                                                          | Стан у коді                                                                                                                                                            |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CTA «ink» (на сторінці)               | `inline-flex min-h-12 items-center justify-center rounded-xl px-6 py-3 text-base font-semibold bg-foreground-strong text-background hover:bg-ink-hi`, фокус `focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink` | так: `TelegramCta.tsx:46-49,64`; той самий клас руками на `HomePage.tsx:219`, `NotFoundPage.tsx:31`, у шапці `SiteHeader.tsx:109,115,172` (там `min-h-11` + `text-xs`) |
+| CTA «inverse» (на чорнилі)            | Те саме, палітра `bg-background text-foreground-strong hover:bg-card`, фокус `focus-visible:outline-ink-text`                                                                                                                                  | так: `TelegramCta variant="inverse"` (`HomeSections.tsx:288-292`, `BetaPage.tsx:90-94`)                                                                                |
+| Текстове посилання в прозі            | `font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current` + той самий фокус                                                                                                  | так: `HomeSections.tsx:205,233,256`, `GuideHomeModule.tsx:17`, `StanPage.tsx:70-71`, `PytannyaPage.tsx:86`                                                             |
+| Навігаційне посилання (шапка)         | `text-sm font-semibold text-foreground` + `hover:text-foreground-strong` + фокус                                                                                                                                                               | так, але без `min-h` (`SiteHeader.tsx:83-84`), див. [борг] нижче                                                                                                       |
+| Навігаційне посилання (мобільне меню) | `flex min-h-11 items-center border-t border-cardline text-base font-semibold`                                                                                                                                                                  | так: `SiteHeader.tsx:86-87`                                                                                                                                            |
+| Посилання підвалу                     | `inline-flex min-h-11 items-center` + hover/фокус                                                                                                                                                                                              | так: `SiteFooter.tsx:5-6`                                                                                                                                              |
+| Бургер                                | `<button aria-expanded aria-controls="mobile-nav" aria-label>` `min-h-11 min-w-11`, шлях іконки міняється за станом                                                                                                                            | так: `SiteHeader.tsx:119-143`                                                                                                                                          |
+| FAQ                                   | Нативний `<details name="faq">` + `<summary>` `min-h-11` з `<h2>` усередині, маркер прихований                                                                                                                                                 | так: `PytannyaPage.tsx:43-69`                                                                                                                                          |
 
 Фокус скрізь — `outline`, не `ring`, і лише `focus-visible:` (гейт
 `focusVariant`, `check-design-conventions.mjs:92-95`; у `apps/landing/src`
@@ -361,7 +361,7 @@ https://eu-assets.i.posthog.com` (з 2026-12-14, гейт `src/lib/csp.test.ts`)
 
 - Не повертати кремовий фон, капс, Unbounded чи чорні лінії 2px: їх знято рішенням 2026-12-22.
 - Не тягнути `MeshBackground`, `Card`/`Button`/`Icon` чи
-  `.text-style-*` з `apps/web` — спільного рантайму немає.
+  `.text-style-*` з `apps/web`: спільного рантайму немає.
 - Не імпортувати `tailwind-preset.js` заради восьми кольорів: мостити
   Tailwind 3 ↔ 4 дорожче за тест дрейфу (`index.css:15-18`).
 - Не додавати `--color-*`, що дзеркалить `tokens.js`, без рядка в
@@ -369,7 +369,7 @@ https://eu-assets.i.posthog.com` (з 2026-12-14, гейт `src/lib/csp.test.ts`)
 - Не писати hex у `className` і не використовувати `focus:` — гейт
   `check-design-conventions.mjs` сканує `apps/landing/src`.
 - Не фарбувати помилку модульним акцентом і не брати `text-routine` як
-  текст на сторінці — лише `-strong` (`index.css:65-83`).
+  текст на сторінці - лише `-strong` (`index.css:65-83`).
 - Не повертати email-форму, cookie-persistence, autocapture чи
   session-recording — це ламає cookieless-позицію і політику приватності.
 - Не додавати якорі в шапку і секції без власного URL (`SiteHeader.tsx:4-8`).

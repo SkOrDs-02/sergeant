@@ -37,7 +37,7 @@ function PairArrow() {
  */
 export function ModulesSection() {
   const label = "text-sm font-semibold";
-  const title = "text-2xl font-bold ";
+  const title = "text-2xl font-bold";
   const body = "mt-1.5 text-sm leading-relaxed";
 
   return (
