@@ -17,6 +17,7 @@ import {
   useFizrukIntendedSlice,
 } from "../lib/fizrukDualWriteIntent";
 import { getCachedFizrukSqliteState } from "../lib/sqliteReader";
+import { hasFizrukReadBootSettled } from "./useFizrukSqliteReadBoot";
 import { useFizrukSqliteReadTick } from "../lib/sqliteReadGate";
 import {
   clearPendingRetroEnd,
@@ -343,6 +344,7 @@ export function useWorkouts() {
   return {
     workouts: sorted,
     loaded,
+    readFailed: !loaded && hasFizrukReadBootSettled(),
     createWorkout,
     createWorkoutWithTimes,
     updateWorkout,

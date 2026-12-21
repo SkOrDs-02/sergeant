@@ -492,6 +492,22 @@ describe("Exercise page — footer navigation", () => {
 // the whole page so a cold boot never flashes a FINAL empty state that then
 // gets replaced with real content once the cache warms up.
 describe("Exercise page — loading state (defects #2, #3)", () => {
+  it("відрізняє збій читання від відсутньої вправи", () => {
+    useExerciseCatalog.mockReturnValue(CATALOG);
+    useWorkouts.mockReturnValue({
+      loaded: false,
+      workouts: [],
+      readFailed: true,
+    });
+    render(
+      <Exercise exerciseId="unknown_exercise_xyz" onNavigate={onNavigate} />,
+    );
+    expect(screen.queryByText("Вправу не знайдено")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Не вдалося відкрити журнал",
+    );
+  });
+
   it("renders a skeleton instead of 'Вправу не знайдено' while the cache is still warming up", () => {
     useExerciseCatalog.mockReturnValue(CATALOG);
     useWorkouts.mockReturnValue({ loaded: false, workouts: [] });

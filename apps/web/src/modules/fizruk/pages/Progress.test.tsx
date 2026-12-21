@@ -84,6 +84,21 @@ afterEach(() => {
 });
 
 describe("Progress page", () => {
+  it("показує вихід після невдалого завантаження прогресу", () => {
+    setHooks({});
+    useWorkouts.mockReturnValue({
+      workouts: [],
+      loaded: false,
+      readFailed: true,
+    });
+    render(<Progress onNavigate={onNavigate} />);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Не вдалося відкрити журнал",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "До тренувань" }));
+    expect(onNavigate).toHaveBeenCalledWith("workouts");
+  });
+
   it("mounts without crashing on empty data", () => {
     setHooks({});
     expect(() => render(<Progress onNavigate={onNavigate} />)).not.toThrow();
