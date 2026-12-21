@@ -120,9 +120,12 @@ export function Workouts({
   // `view === "home"`, тож перехід на іншу вкладку з відкритою формою — це
   // теж кинута композиція, і без цієї кон'юнкції вона зникла б зі
   // знаменника мовчки.
+  const homeLoading = o.view === "home" && o.journalQuery?.isLoading;
+  const homeReady = o.view === "home" && !o.journalQuery?.isLoading;
+  const logPastVisible = homeReady && !o.journalQuery?.isError && o.logPastOpen;
   useComposeTelemetry({
     key: FIZRUK_PAST_WORKOUT_COMPOSE_KEY,
-    open: o.view === "home" && o.logPastOpen,
+    open: logPastVisible,
     module: "fizruk",
     entryKind: "past_workout",
     surface: "workouts_home",
@@ -253,7 +256,8 @@ export function Workouts({
           activeOnly ? "" : "max-w-4xl mx-auto px-4 pt-4 page-tabbar-pad"
         }
       >
-        {!activeOnly && (
+        {homeLoading && workoutsLoadingSkeleton}
+        {!activeOnly && !homeLoading && (
           <WorkoutsHeader
             readFailed={!!o.journalQuery?.isError}
             view={o.view}
@@ -267,7 +271,7 @@ export function Workouts({
           />
         )}
 
-        {o.view === "home" ? (
+        {homeReady ? (
           <WorkoutsHome
             readFailed={!!o.journalQuery?.isError}
             activeWorkout={o.activeWorkout}
@@ -301,7 +305,7 @@ export function Workouts({
           />
         ) : null}
 
-        {o.view === "home" ? (
+        {homeReady ? (
           <QuickStartSheet
             open={quickStartOpen && !o.journalQuery?.isError}
             onClose={() => setQuickStartOpen(false)}
@@ -326,9 +330,9 @@ export function Workouts({
           />
         ) : null}
 
-        {o.view === "home" ? (
+        {homeReady ? (
           <LogPastWorkoutSheet
-            open={o.logPastOpen && !o.journalQuery?.isError}
+            open={logPastVisible}
             onClose={() => o.setLogPastOpen(false)}
             onSubmit={(payload) => {
               // Позначка ДО консюмерського шляху: подію емітить закриття

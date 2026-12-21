@@ -481,6 +481,19 @@ describe("Workouts page — home view", () => {
     );
   });
 
+  it("waits for the initial journal read before offering workout actions", () => {
+    const initial = makeOrchestrator("home") as unknown as ReturnType<
+      typeof useWorkoutsOrchestrator
+    >;
+    mockedOrchestrator.mockReturnValueOnce({
+      ...initial,
+      journalQuery: { ...initial.journalQuery, isLoading: true },
+    });
+    renderWorkouts();
+    expect(screen.queryByTestId("workouts-home")).toBeNull();
+    expect(screen.getByRole("status")).toBeInTheDocument();
+  });
+
   it("renders WorkoutsHome in home view", () => {
     renderWorkouts();
     expect(screen.getByTestId("workouts-home")).toBeInTheDocument();
