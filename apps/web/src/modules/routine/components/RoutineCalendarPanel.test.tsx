@@ -422,49 +422,81 @@ describe("RoutineCalendarPanel", () => {
     expect(setListQuery).toHaveBeenCalledWith("");
   });
 
-  it("фільтрує лише невиконані звички без «Не зміг» і повертає список дня", () => {
-    const events = [
-      makeEvent(),
-      makeEvent({ id: "e2", habitId: "h2", title: "Біг", completed: true }),
-      makeEvent({ id: "e3", habitId: "h3", title: "Йога" }),
-    ];
-    dataFixture.mockReturnValue(
-      baseData({
+  describe("порядок одного дня", () => {
+    const skips = {
+      h3: { "2026-06-23": { reason: "busy", at: "2026-06-23T09:00:00Z" } },
+    };
+    const day = (over: Partial<RoutineCalendarData> = {}) => {
+      const events = [
+        makeEvent({ id: "e2", habitId: "h2", title: "Біг", completed: true }),
+        makeEvent({ id: "e3", habitId: "h3", title: "Йога" }),
+        makeEvent(),
+        makeEvent({ id: "e4", habitId: "h4", title: "Читання" }),
+      ];
+      return baseData({
         timeMode: "today",
         listIsEmpty: false,
         filtered: events,
         grouped: [["Будь-коли", events]],
-        routine: {
-          ...defaultRoutineState(),
-          skips: {
-            h3: {
-              "2026-06-23": { reason: "busy", at: "2026-06-23T09:00:00Z" },
-            },
-          },
-        },
-      }),
-    );
-    render(<RoutineCalendarPanel />);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Лише невиконані · 1" }),
-    );
-    expect(screen.getByText("Пити воду")).toBeVisible();
-    expect(screen.queryByText("Біг")).toBeNull();
-    expect(screen.queryByText("Йога")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Показати всі" }));
-    expect(screen.getByText("Біг")).toBeVisible();
-    expect(screen.getByText("Йога")).toBeVisible();
-  });
+        routine: { ...defaultRoutineState(), skips },
+        ...over,
+      } as Partial<RoutineCalendarData>);
+    };
+    const titles = () =>
+      screen
+        .getAllByRole("button", { name: /^Деталі: / })
+        .map((b) => b.getAttribute("aria-label")?.replace("Деталі: ", ""));
 
-  it("renders the bulk-mark CTA and wires it when canBulkMark is true", () => {
-    dataFixture.mockReturnValue(baseData({ canBulkMark: true }));
-    render(<RoutineCalendarPanel />);
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Відмітити всі",
-      }),
-    );
-    expect(onBulkMarkDay).toHaveBeenCalledTimes(1);
+    it("невиконане першим, далі «Не зміг», виконане останнім", () => {
+      dataFixture.mockReturnValue(day());
+      render(<RoutineCalendarPanel />);
+      expect(titles()).toEqual(["Пити воду", "Читання", "Йога", "Біг"]);
+      expect(screen.getByRole("heading", { name: "Лишилося" })).toBeVisible();
+      expect(screen.getByRole("heading", { name: "Решта дня" })).toBeVisible();
+      expect(screen.queryByText("Будь-коли")).toBeNull();
+    });
+
+    it("«Не зміг» має власний знак, без причини, і тап веде до звіту", () => {
+      dataFixture.mockReturnValue(day());
+      render(<RoutineCalendarPanel />);
+      const mark = screen.getByRole("button", {
+        name: "Не зміг, змінити: Йога",
+      });
+      expect(mark).toHaveAttribute("data-habit-state", "skip");
+      expect(screen.queryByText(/busy|Не було часу/)).toBeNull();
+      fireEvent.click(mark);
+      expect(onToggleHabit).not.toHaveBeenCalled();
+      expect(screen.getByTestId("day-report-sheet")).toBeInTheDocument();
+    });
+
+    it("майбутній день каже «Заплановано», а минулий «Без відмітки»", () => {
+      dataFixture.mockReturnValue(day({ todayKey: "2026-06-22" }));
+      render(<RoutineCalendarPanel />);
+      expect(
+        screen.getByRole("heading", { name: "Заплановано" }),
+      ).toBeVisible();
+      cleanup();
+      dataFixture.mockReturnValue(day({ todayKey: "2026-06-24" }));
+      render(<RoutineCalendarPanel />);
+      expect(
+        screen.getByRole("heading", { name: "Без відмітки" }),
+      ).toBeVisible();
+    });
+
+    it("«Відмітити всі» лише коли невиконаних дві або більше", () => {
+      dataFixture.mockReturnValue(day({ canBulkMark: true }));
+      render(<RoutineCalendarPanel />);
+      fireEvent.click(screen.getByRole("button", { name: "Відмітити всі" }));
+      expect(onBulkMarkDay).toHaveBeenCalledTimes(1);
+      cleanup();
+      dataFixture.mockReturnValue(
+        day({ canBulkMark: true, grouped: [["Будь-коли", [makeEvent()]]] }),
+      );
+      render(<RoutineCalendarPanel />);
+      expect(
+        screen.queryByRole("button", { name: "Відмітити всі" }),
+      ).toBeNull();
+    });
   });
 
   /**
@@ -494,18 +526,6 @@ describe("RoutineCalendarPanel", () => {
       expect(
         before(row, screen.getByRole("button", { name: "Попередній тиждень" })),
       ).toBe(true);
-    });
-
-    it("«Відмітити всі» стоїть над списком тихою дією, не великою кнопкою", () => {
-      dataFixture.mockReturnValue(withHabits());
-      render(<RoutineCalendarPanel />);
-      const bulk = screen.getByRole("button", {
-        name: "Відмітити всі",
-      });
-      expect(before(bulk, screen.getByText("Пити воду"))).toBe(true);
-      expect(bulk.className).not.toMatch(/w-full/);
-      fireEvent.click(bulk);
-      expect(onBulkMarkDay).toHaveBeenCalledTimes(1);
     });
 
     it("вечірній банер «N звичок чекають» тут не показується", () => {

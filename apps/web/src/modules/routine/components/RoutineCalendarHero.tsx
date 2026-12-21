@@ -28,7 +28,7 @@ import { claimStreakShownOnce, markStreakSeen } from "../lib/streakExposure";
  * показано, а конкретну дату чи діапазон дає заголовок під ним.
  */
 const SLICE_LABEL: Record<RoutineTimeMode, string> = {
-  today: "Сьогоднішні звички",
+  today: "Звички на сьогодні",
   tomorrow: "Звички на завтра",
   day: "Звички за день",
   week: "Звички за тиждень",
@@ -63,6 +63,8 @@ export interface RoutineCalendarHeroProps {
   activeHabitsCount: number;
   completionRate: { rate: number; completed: number; scheduled: number };
   currentStreak: number;
+  /** Скільки звичок цього дня позначено «Не зміг». */
+  skippedCount?: number;
   onOpenDayReport: () => void;
 }
 
@@ -74,6 +76,7 @@ export function RoutineCalendarHero({
   dayProgress,
   activeHabitsCount,
   currentStreak,
+  skippedCount = 0,
   onOpenDayReport,
 }: RoutineCalendarHeroProps) {
   // «N з M виконано» тут не пишемо: те саме число вже стоїть у прогресі,
@@ -142,12 +145,16 @@ export function RoutineCalendarHero({
       <DayProgress
         completed={dayProgress.completed}
         scheduled={dayProgress.scheduled}
+        skipped={skippedCount}
         onClick={onOpenDayReport}
         pending={bootPending}
       />
-      <p className="mt-3 text-style-label text-muted">{headlineDate}</p>
+      {/* «Сьогодні» вже сказано назвою зрізу, дата потрібна іншим дням. */}
+      {timeMode !== "today" && (
+        <p className="mt-3 text-style-label text-muted">{headlineDate}</p>
+      )}
       {metaText && (
-        <p className="mt-1 text-style-label text-muted">{metaText}</p>
+        <p className="mt-3 text-style-label text-muted">{metaText}</p>
       )}
       {timeMode === "today" && (
         <RoutineMomentLine target={DAY_TARGET} className="mt-2" />

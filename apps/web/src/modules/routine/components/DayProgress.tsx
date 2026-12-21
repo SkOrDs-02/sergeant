@@ -1,9 +1,15 @@
+import { pluralUa } from "@sergeant/shared";
 import { messages } from "@shared/i18n/uk";
 import { ROUTINE_LOCAL_LOADING_TITLE } from "./RoutineEmptyGate";
+
+const pluralSkips = (n: number) =>
+  pluralUa(n, { one: "пропуск", few: "пропуски", many: "пропусків" });
 
 export interface DayProgressProps {
   completed: number;
   scheduled: number;
+  /** Заявлені «Не зміг» за день: поза знаменником, але на виду. */
+  skipped?: number;
   onClick?: () => void;
   /** База ще читається: «нічого не заплановано» було б неправдою. */
   pending?: boolean;
@@ -13,10 +19,12 @@ export interface DayProgressProps {
 export function DayProgress({
   completed,
   scheduled,
+  skipped = 0,
   onClick,
   pending = false,
 }: DayProgressProps) {
   const ratio = scheduled > 0 ? Math.min(1, completed / scheduled) : 0;
+  const skipsText = skipped > 0 ? `${skipped} ${pluralSkips(skipped)}` : "";
   return (
     <button
       type="button"
@@ -29,6 +37,7 @@ export function DayProgress({
             ? messages.routine.progressAria
                 .replace("{done}", String(completed))
                 .replace("{total}", String(scheduled))
+                .replace("{skips}", skipsText ? `, ${skipsText}` : "")
             : messages.routine.dayProgressEmptyAria
       }
     >
@@ -38,11 +47,12 @@ export function DayProgress({
             {scheduled > 0 ? completed : "–"}
           </span>
           {scheduled > 0 && (
-            <span className="text-style-title break-all">
+            <span className="text-style-body break-words">
               {messages.routine.progressOf.replace(
                 "{total}",
                 String(scheduled),
               )}
+              {skipsText && ` · ${skipsText}`}
             </span>
           )}
         </span>

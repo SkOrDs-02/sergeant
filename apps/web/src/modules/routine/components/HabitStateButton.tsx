@@ -1,18 +1,22 @@
 import type { ButtonHTMLAttributes } from "react";
+import { Icon } from "@shared/components/ui/Icon";
 import { cn } from "@shared/lib/ui/cn";
 
 /** Доступне імʼя заблокованого кружка майбутнього дня. */
 export const FUTURE_DAY_LABEL = "Відмітити можна в сам день";
 
-/** Кружок — стан звички; 22px всередині зони натиску 44×44. */
+/** Кружок — стан звички; 26px всередині зони натиску 44×44. */
 export function HabitStateButton({
   completed,
   paused = false,
   futureDay = false,
+  skipped = false,
   className,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   completed: boolean;
+  /** «Не зміг»: тап веде до звіту, а не ставить відмітку. */
+  skipped?: boolean;
   paused?: boolean;
   /**
    * День у майбутньому. Постановку відмітки домен відхиляє мовчки
@@ -22,7 +26,7 @@ export function HabitStateButton({
    */
   futureDay?: boolean;
 }) {
-  const locked = futureDay && !completed;
+  const locked = futureDay && !completed && !skipped;
   return (
     <button
       {...props}
@@ -34,23 +38,37 @@ export function HabitStateButton({
         locked && "cursor-not-allowed opacity-50",
         className,
       )}
-      aria-pressed={completed}
+      aria-pressed={skipped ? undefined : completed}
       data-habit-state={
-        paused ? "pause" : completed ? "done" : locked ? "future" : "open"
+        paused
+          ? "pause"
+          : completed
+            ? "done"
+            : skipped
+              ? "skip"
+              : locked
+                ? "future"
+                : "open"
       }
     >
       <span
         aria-hidden="true"
         className={cn(
-          "flex h-[22px] w-[22px] items-center justify-center rounded-full border text-style-caption font-bold",
+          "flex h-[26px] w-[26px] items-center justify-center rounded-full border",
           paused
             ? "border-dashed border-muted"
             : completed
               ? "border-text bg-text text-bg"
-              : "border-muted",
+              : skipped
+                ? "border-dashed border-muted text-muted"
+                : "border-muted",
         )}
       >
-        {completed ? "✓" : null}
+        {completed ? (
+          <Icon name="check" size="sm" aria-hidden />
+        ) : skipped ? (
+          <Icon name="minus" size="sm" aria-hidden />
+        ) : null}
       </span>
     </button>
   );
