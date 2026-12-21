@@ -84,7 +84,7 @@ export function WelcomeModulePicker({
         </p>
       </div>
 
-      <ChoiceGroup
+      <ChoiceGroup<DashboardModuleId>
         multiple
         variant="rows"
         className="w-full text-left"

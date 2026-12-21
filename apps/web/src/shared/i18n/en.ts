@@ -234,6 +234,8 @@ export const messagesEn: Partial<{
       sectionFailed:
         "This section crashed, but the rest of the module is working.",
       moduleFailed: "Module error",
+      moduleOffline:
+        "The module could not load offline. Reconnect and reload the page.",
       backToModulePicker: "Back to module picker",
       imageFailed: "Image failed to load",
       requestIdLabel: "Error code:",
@@ -404,18 +406,17 @@ export const messagesEn: Partial<{
 
   welcomeModulePicker: {
     heading: "Where would you like to start?",
-    subtitle:
-      "Choose the modules you want to begin with. You can add more later.",
+    subtitle: "Choose one or more things to do.",
     gridAriaLabel: "Starter modules",
     cta: "Get started",
-    emptyHint: "Select at least one module to continue.",
+    startAll: "Start with all modules",
     lateHint: "You can change this in settings.",
     haveAccount: "I already have an account",
     taglines: {
-      finyk: "Expenses, budgets and trends",
-      fizruk: "Workouts, progress and measurements",
-      routine: "Habits, streaks and reminders",
-      nutrition: "Calories, AI photo analysis and plans",
+      finyk: "Record an expense",
+      fizruk: "Start a workout",
+      routine: "Check off a habit",
+      nutrition: "Log a meal",
     },
   },
 
