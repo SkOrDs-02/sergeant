@@ -1,3 +1,4 @@
+import { FinykContentEnd } from "../../components/FinykAddAction";
 import { CardGroup } from "@shared/components/ui/CardGroup";
 import { getFinykDayPlan } from "../../lib/dayPlan";
 import { useRefundContext } from "../../hooks/useRefundContext";
@@ -66,7 +67,7 @@ import type {
 } from "@sergeant/finyk-domain/domain/types";
 import type { MonoJarDto } from "@shared/api";
 import { messages } from "@shared/i18n/uk";
-import { AddAction } from "@shared/components/ui/CornerAction";
+import { FinykAddAction } from "../../components/FinykAddAction";
 
 // Mirrors `useStorage`'s MonthlyPlan shape (required income/expense/
 // savings, each a raw input value). Replicated inline here to avoid
@@ -660,7 +661,8 @@ export function Budgets({
     >
       {() => (
         <div className="flex-1 overflow-y-auto">
-          <div className="max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7">
+          <div className="relative max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7">
+            <FinykContentEnd />
             <h1 className="text-style-headline text-text">
               {messages.finykRedesign.planningTitle}
             </h1>
@@ -754,7 +756,7 @@ export function Budgets({
                 (redesign v3.2, позиція 03): одна дія на екран, без другого
                 тригера внизу списку. */}
             {!showForm && (
-              <AddAction
+              <FinykAddAction
                 sources={[
                   {
                     id: "subscription",

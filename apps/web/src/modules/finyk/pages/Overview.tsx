@@ -1,3 +1,4 @@
+import { FinykContentEnd } from "../components/FinykAddAction";
 import { TodayOperations } from "./overview/TodayOperations";
 import { useMemo } from "react";
 import { ModuleOverviewSkeleton } from "@shared/components/ui/ModulePageLoader";
@@ -170,7 +171,8 @@ export function Overview({
         >
           {() => (
             <div className="flex-1">
-              <div className="px-5 pt-4 page-tabbar-pad space-y-7 max-w-4xl mx-auto">
+              <div className="relative px-5 pt-4 page-tabbar-pad space-y-7 max-w-4xl mx-auto">
+                <FinykContentEnd />
                 {/* Статус синку лише в не-«ок» станах (redesign v3.2, 07):
                   «Синхронізовано · 14:22» над hero нічого не повідомляло. */}
                 {(d.syncState?.status === "error" ||

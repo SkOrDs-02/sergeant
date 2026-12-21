@@ -27,7 +27,7 @@ import {
   safeRemoveSS,
 } from "@shared/lib/storage/storage";
 import { Suspense, useEffect, useState } from "react";
-import { AddAction } from "@shared/components/ui/CornerAction";
+import { FinykAddAction } from "./FinykAddAction";
 import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
 import { SectionErrorBoundary } from "@shared/components/ui/SectionErrorBoundary";
 import { Spinner } from "@shared/components/ui/Spinner";
@@ -155,9 +155,7 @@ export function FinykScanEntryPoints({
   return (
     <>
       {showCorner && (
-        <AddAction
-          // Колонки Фініка `max-w-4xl`; без цього кнопка висить посеред списку.
-          className="max-w-4xl"
+        <FinykAddAction
           gatedHint={isAnonymous ? src.accountRequiredHint : undefined}
           sources={[
             { id: "manual", ...src.manual, onSelect: onAddExpense },

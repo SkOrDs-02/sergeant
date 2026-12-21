@@ -1,5 +1,5 @@
 import { Card } from "@shared/components/ui/Card";
-import { AddAction } from "@shared/components/ui/CornerAction";
+import { FinykAddAction } from "../components/FinykAddAction";
 import { Money } from "@shared/components/ui/Money";
 import { FinykStatsStrip } from "../components/FinykStatsStrip";
 import { SectionBar } from "./AssetsBars";
@@ -66,7 +66,7 @@ export function AssetsTable({
           (2026-09-03): «Активи» — це баланс, майбутнє живе поруч із планом.
           Додавання - лише кутова кнопка з аркушем джерел (redesign v3.2,
           позиція 02), без «+ Актив» / «+ Пасив» над списком. */}
-      <AddAction
+      <FinykAddAction
         hidden={state.showAssetForm || state.showDebtForm || state.showRecvForm}
         sources={[
           {
