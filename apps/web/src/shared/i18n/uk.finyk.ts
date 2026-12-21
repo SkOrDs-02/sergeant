@@ -97,13 +97,6 @@ export const finykPageMessages = {
    * `paceOver`/`dayScope`) прибрано разом із `TodaySummaryCard` — той
    * бокс-варіант картки більше не рендериться ніде.
    */
-  todaySummary: {
-    title: "Сьогодні",
-    // Без гліфа «→»: стрілку малює `Icon name="chevron-right"` на call-site
-    // (`OverviewTextRows`) — та сама причина, що в `debtTxLink.back`.
-    operations: "Операції",
-    openAria: "Відкрити операції за сьогодні",
-  },
   /**
    * Рядок 2 «Місяць» під hero (`OverviewTextRows`) — те, що лишилось від
    * `MonthPulseCard` після видалення: дохід місяця й прогноз. Витрати

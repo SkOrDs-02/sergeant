@@ -100,6 +100,7 @@ const MonthStripImpl = function MonthStrip({
 }: MonthStripProps) {
   const monthLabel = days[0] ? monthGenitive(days[0].dayKey) : "";
   const lastDay = days.length;
+  const todayNumber = days.findIndex((d) => d.dayKey === todayKey) + 1;
 
   // Roving tabindex: смуга — ОДНА зупинка табуляції, стрілки ходять по днях.
   //
@@ -165,7 +166,13 @@ const MonthStripImpl = function MonthStrip({
         ref={stripRef}
         role="group"
         aria-label={`${messages.finyk.monthStrip.groupAriaPrefix} ${monthLabel}`}
-        className="flex items-end gap-px h-11"
+        className={cn(
+          "flex h-11 items-end gap-[3px]",
+          // Пунктир угорі: денна норма, з якою порівнюються стовпчики.
+          dayBudget !== null &&
+            dayBudget > 0 &&
+            "border-t border-dashed border-text/60",
+        )}
       >
         {days.map((day) => {
           const isFuture = day.dayKey > todayKey;
@@ -176,7 +183,7 @@ const MonthStripImpl = function MonthStrip({
               <div
                 key={day.dayKey}
                 aria-hidden="true"
-                className="flex-1 min-w-0 h-full rounded-[1px] border border-dashed border-line bg-transparent"
+                className="h-full min-w-0 flex-1 border-b border-border-strong"
               />
             );
           }
@@ -206,17 +213,16 @@ const MonthStripImpl = function MonthStrip({
                 // аудиту контрасту 2026-10-01). Чорнило hero-картки тримає ≥4.7:1
                 // проти кожної зупинки в обох темах.
                 "focus-visible:outline focus-visible:outline-2 focus-visible:outline-hero-ink",
-                isToday && "ring-2 ring-text ring-offset-1 ring-offset-bg",
               )}
             >
-              {/* Трек — окремий шар з `overflow-hidden` лише для скруглення
-                бару, що росте знизу. */}
-              <span className="absolute inset-0 rounded-[1px] bg-line/50 overflow-hidden">
+              <span className="absolute inset-0 overflow-hidden border-b border-border-strong">
                 <span
                   aria-hidden="true"
                   className={cn(
-                    "absolute inset-x-0 bottom-0 transition-[height]",
-                    day.over120 ? "bg-chart-finyk" : "bg-chart-finyk/50",
+                    "absolute inset-x-0 bottom-0 rounded-t-[1.5px] transition-[height]",
+                    isToday || day.over120
+                      ? "bg-chart-finyk"
+                      : "bg-chart-finyk/50",
                   )}
                   style={{ height: `${fillPct}%` }}
                 />
@@ -233,15 +239,23 @@ const MonthStripImpl = function MonthStrip({
         })}
       </div>
       {/* Вісь днів. Без неї стрічка читалась як абстрактна гістограма —
-          «що це за стовпчики?» (звіт власника 2026-09-03). Три мітки, а не
+          «що це за стовпчики?» (звіт власника 2026-09-03). Краї й сьогодні, а не
           31: числа під кожною клітинкою на 10 px ширини не вміщаються. */}
       {lastDay > 0 && (
         <div
           aria-hidden="true"
-          className="mt-1 flex justify-between text-style-caption text-text tabular-nums"
+          className="relative mt-1 flex justify-between text-style-caption text-text tabular-nums"
         >
           <span>1</span>
-          <span>{Math.ceil(lastDay / 2)}</span>
+          {/* Сьогодні під своїм стовпчиком; біля країв сперечалось би з ними. */}
+          {todayNumber > 3 && todayNumber < lastDay - 2 && (
+            <span
+              className="absolute -translate-x-1/2 font-bold"
+              style={{ left: `${((todayNumber - 0.5) / lastDay) * 100}%` }}
+            >
+              {todayNumber}
+            </span>
+          )}
           <span>{lastDay}</span>
         </div>
       )}

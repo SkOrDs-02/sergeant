@@ -223,16 +223,6 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
     ],
   );
   const income = monthlySummary.income;
-  const todaySummary = useMemo(() => {
-    const todayTransactions = txForStats.filter((tx) => {
-      const ms = txEpochMs(tx);
-      return ms != null && getKyivDayKey(ms) === todayKey;
-    });
-    return getMonthlySummary(todayTransactions, {
-      excludedTxIds,
-      txSplits,
-    });
-  }, [txForStats, excludedTxIds, txSplits, todayKey]);
   // Борг і підписку можна привʼязати й до ручного запису, тож залишки й
   // суми рахуються з того самого набору, що й картки в Плануванні.
   const linkableTx = useMemo(
@@ -587,12 +577,6 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
     }),
     // Computed values
     networth,
-    capitalSources: [
-      { label: "Ручні активи", amount: assetsSummary.manualAssetTotal },
-      { label: "Готівка", amount: assetsSummary.cashOnHandTotal },
-      { label: "Банки Monobank", amount: assetsSummary.jarsTotal },
-      { label: "Мені винні", amount: assetsSummary.receivableTotal },
-    ],
     monoTotal,
     totalDebt,
     nonUahManualAssetCount,
@@ -610,7 +594,6 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
     income,
     savedThisMonth,
     todaySpent,
-    todayIncome: todaySummary.incomeMinor / 100,
     dailyPlan,
     showMonthForecast,
     projectedSpend,

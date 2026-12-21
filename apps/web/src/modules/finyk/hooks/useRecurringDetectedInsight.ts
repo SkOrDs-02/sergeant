@@ -108,8 +108,8 @@ export function useRecurringDetectedInsight({
     return {
       id: "finyk-recurring-detected",
       module: "finyk",
-      title: `Знайшов повторення: ${merchantName}`,
-      subtitle: `~${amountDisplay} ${symbol} ${cadence.every}. Зробити регулярним платежем?`,
+      title: merchantName,
+      subtitle: `~${amountDisplay} ${symbol} ${cadence.every}. Регулярний платіж?`,
       askAiPrompt: `Схоже, зʼявився регулярний платіж "${merchantName}" ~${amountDisplay} ${symbol}/${cadence.per}. Підкажи, як його краще обліковувати і чи не дублюється він із наявними.`,
       // AI-CONTEXT: до 2026-09-13 вело на `/finyk/assets` — сторінку, де
       // підписки й «Можливі підписки» жили ДО переносу 2026-09-03
