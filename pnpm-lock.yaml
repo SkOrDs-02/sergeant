@@ -53,6 +53,9 @@ patchedDependencies:
   '@expo/cli@0.22.28':
     hash: abaug3oj7ww6mgfhur3j3qc7fm
     path: patches/@expo__cli@0.22.28.patch
+  '@sqlite.org/sqlite-wasm@3.51.2-build9':
+    hash: pjafdj2b63o3gbv6q2fw3mdxda
+    path: patches/@sqlite.org__sqlite-wasm@3.51.2-build9.patch
 
 importers:
 
@@ -673,7 +676,7 @@ importers:
         version: link:../../packages/tabular-import
       '@sqlite.org/sqlite-wasm':
         specifier: 3.51.2-build9
-        version: 3.51.2-build9
+        version: 3.51.2-build9(patch_hash=pjafdj2b63o3gbv6q2fw3mdxda)
       '@tanstack/query-async-storage-persister':
         specifier: ^5.101.2
         version: 5.101.2
@@ -17301,7 +17304,7 @@ snapshots:
       color: 5.0.3
       text-hex: 1.0.0
 
-  '@sqlite.org/sqlite-wasm@3.51.2-build9': {}
+  '@sqlite.org/sqlite-wasm@3.51.2-build9(patch_hash=pjafdj2b63o3gbv6q2fw3mdxda)': {}
 
   '@standard-schema/spec@1.1.0': {}
 

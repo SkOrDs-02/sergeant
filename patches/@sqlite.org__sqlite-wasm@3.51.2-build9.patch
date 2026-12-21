@@ -1,0 +1,44 @@
+diff --git a/dist/index.mjs b/dist/index.mjs
+index 10f1304afc1f86b0d1fe08ca3ce0933147d08a42..b97be0eabfb1c02058de08d7b5520d7ee733b9a5 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -15227,8 +15227,15 @@ async function sqlite3InitModule(moduleArg = {}) {
+ 			const apiVersionCheck = async () => {
+ 				const dh = await navigator.storage.getDirectory();
+ 				const fn = ".opfs-sahpool-sync-check-" + getRandomName();
+-				const close = (await (await dh.getFileHandle(fn, { create: true })).createSyncAccessHandle()).close();
+-				await close;
++				const probe = await dh.getFileHandle(fn, { create: true });
++				let close;
++				try {
++					close = (await probe.createSyncAccessHandle()).close();
++					await close;
++				} catch (error) {
++					await dh.removeEntry(fn).catch(() => {});
++					throw error;
++				}
+ 				await dh.removeEntry(fn);
+ 				if (close?.then) toss("The local OPFS API is too old for opfs-sahpool:", "it has an async FileSystemSyncAccessHandle.close() method.");
+ 				return true;
+diff --git a/dist/sqlite3-worker1.mjs b/dist/sqlite3-worker1.mjs
+index bd0136d7ca1e6b530310caea713cc27dfcf982ce..79a5847449732ff9ba7f1c0f3a5c2d09b61967ae 100644
+--- a/dist/sqlite3-worker1.mjs
++++ b/dist/sqlite3-worker1.mjs
+@@ -15041,8 +15041,15 @@ async function sqlite3InitModule(moduleArg = {}) {
+ 			const apiVersionCheck = async () => {
+ 				const dh = await navigator.storage.getDirectory();
+ 				const fn = ".opfs-sahpool-sync-check-" + getRandomName();
+-				const close = (await (await dh.getFileHandle(fn, { create: true })).createSyncAccessHandle()).close();
+-				await close;
++				const probe = await dh.getFileHandle(fn, { create: true });
++				let close;
++				try {
++					close = (await probe.createSyncAccessHandle()).close();
++					await close;
++				} catch (error) {
++					await dh.removeEntry(fn).catch(() => {});
++					throw error;
++				}
+ 				await dh.removeEntry(fn);
+ 				if (close?.then) toss("The local OPFS API is too old for opfs-sahpool:", "it has an async FileSystemSyncAccessHandle.close() method.");
+ 				return true;
