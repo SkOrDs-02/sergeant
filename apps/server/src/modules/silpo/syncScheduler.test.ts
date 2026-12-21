@@ -16,12 +16,20 @@ const EMPTY = {
   matched: 0,
 };
 
+const redis = vi.hoisted(() => vi.fn());
+vi.mock("../../lib/redis.js", () => ({ getRedis: redis }));
+vi.mock("../../env/env.js", () => ({
+  env: { SILPO_ENABLED: false, REDIS_URL: undefined },
+}));
+vi.mock("./syncAll.js", () => ({ syncAllConnectedUsers: vi.fn() }));
+
 afterEach(() => {
+  redis.mockReset();
   vi.useRealTimers();
 });
 
 describe("SilpoSyncPoller", () => {
-  it("мовчить, коли інтеграція вимкнена — дефолт і поточний стан проду", () => {
+  it("мовчить, коли інтеграція вимкнена", () => {
     const run = vi.fn();
     const poller = new SilpoSyncPoller({ enabled: false, run });
 
@@ -128,5 +136,43 @@ describe("SilpoSyncPoller", () => {
     vi.advanceTimersByTime(120_000);
 
     expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe("одночасний обхід Сільпо на кількох репліках", () => {
+  it("пропускає зайнятий ключ і звільняє лише власний після помилки", async () => {
+    const set = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce("OK");
+    const release = vi.fn().mockResolvedValue(1);
+    redis.mockReturnValue({ set, eval: release });
+    const run = vi.fn().mockRejectedValue(new Error("provider unavailable"));
+    const poller = new SilpoSyncPoller({ enabled: true, run });
+    expect(await poller.tick()).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+    expect(release).not.toHaveBeenCalled();
+    expect(await poller.tick()).toBeNull();
+    expect(run).toHaveBeenCalledTimes(1);
+    const [key, owner] = set.mock.calls[1]!;
+    expect(set).toHaveBeenLastCalledWith(key, owner, "PX", 3600000, "NX");
+    expect(release).toHaveBeenCalledWith(
+      expect.stringContaining("ARGV[1]"),
+      1,
+      key,
+      owner,
+    );
+    expect(owner).not.toBe(set.mock.calls[0]![1]);
+  });
+  it("не запускає паралельний обхід при збої Redis та зберігає підсумок при помилці звільнення", async () => {
+    const set = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockResolvedValueOnce("OK");
+    const release = vi.fn().mockRejectedValue(new Error("timeout"));
+    redis.mockReturnValue({ set, eval: release });
+    const run = vi.fn().mockResolvedValue(EMPTY);
+    const poller = new SilpoSyncPoller({ enabled: true, run });
+    expect(await poller.tick()).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+    expect(await poller.tick()).toEqual(EMPTY);
+    expect(run).toHaveBeenCalledTimes(1);
   });
 });
