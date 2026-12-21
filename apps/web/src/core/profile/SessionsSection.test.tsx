@@ -59,14 +59,9 @@ vi.mock("../syncEngine/flushBeforeLogout.js", () => ({
   flushPendingSyncOpsBeforeLogout: () => flushPendingSyncOpsMock(),
 }));
 
-// Ці тести керують чергою вручну. Ізолюємо перевірку від запуску SQLite у jsdom.
-vi.mock("../durability/anonymousLeftoversOnLogout", async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import("../durability/anonymousLeftoversOnLogout")
-  >()),
-  inspectAnonymousLeftoversOnLogout: async () => null,
-}));
-
+// Завантажуємо справжній модуль до кліку. Холодний імпорт усередині перевірки
+// перенесення даних може зайняти довше за таймер waitFor.
+import "../db/sqlite";
 import { SessionsSection } from "./SessionsSection";
 
 function renderSection(online: boolean) {
