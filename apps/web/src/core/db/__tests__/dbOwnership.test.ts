@@ -104,6 +104,24 @@ describe("власність локальної бази", () => {
     expect(closed).toHaveBeenCalledOnce();
   });
 
+  it("під час закриття бази та після передачі повторний запит уже не повертає лідерство", async () => {
+    const locks = installLocks();
+    const duringClose = vi.fn();
+    onYieldRequested(async () => {
+      duringClose(await claimDbOwnership());
+    });
+    await expect(claimDbOwnership()).resolves.toBe("leader");
+    const channel = new BroadcastChannel("sergeant-db-ownership");
+    try {
+      channel.postMessage({ type: "claim" });
+      await vi.waitFor(() => expect(readDbOwnership()).toBe("follower"));
+      expect(duringClose).toHaveBeenCalledWith("follower");
+      await expect(claimDbOwnership()).resolves.toBe("follower");
+      expect(locks.requests).toHaveLength(1);
+    } finally {
+      channel.close();
+    }
+  });
   // D4 аудиту живучості 2026-09-28: вкладка, що віддала базу, лишалась
   // заблокованою й після закриття сусідки. Тепер вона стає в чергу за локом,
   // коли людина до неї повертається, але не раніше.
