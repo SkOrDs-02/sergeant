@@ -127,7 +127,7 @@ export default function VyhidPage() {
           часу, не чекаючи попередження.
         </p>
 
-        <h3 className={h3}>Чого не станеться</h3>
+        <h3 className={h3}>Дані після зупинки</h3>
         <p className={body}>{NO_SALE_CLAIM}: ні зараз, ні після зупинки.</p>
         <p className={body}>
           Застереження одне: щоб працював Сержант, частина даних їде до

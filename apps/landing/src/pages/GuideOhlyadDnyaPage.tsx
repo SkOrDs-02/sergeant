@@ -23,11 +23,6 @@ const SOURCES = [
   },
 ];
 
-const LIMITS = [
-  "Календар не редагує дані інших модулів. Виняток один: тренування дня можна запланувати прямо з Рутини, відкриється аркуш Фізрука. Решту тренувань міняють у Фізруку, платежі у Фініку.",
-  "Тумблер вимикає лише показ у календарі Рутини: тренування й платежі лишаються у своїх модулях.",
-];
-
 export default function GuideOhlyadDnyaPage() {
   usePageMeta({
     ...ROUTE_META["/guides/ohlyad-dnya"],
@@ -121,29 +116,21 @@ export default function GuideOhlyadDnyaPage() {
               <p className="mt-1.5 text-[15px] leading-relaxed text-muted">
                 У налаштуваннях: «Рутина» → «Календар», тумблери «Тренування з
                 Фізрука» і «Підписки з Фініка». Вимкнений тумблер прибирає
-                джерело зі стрічки й сітки.
+                джерело зі стрічки й сітки, а тренування й платежі лишаються у
+                своїх модулях.
               </p>
             </li>
           </ol>
         </section>
 
         <section>
-          <h2 className={h2}>Що тут не можна</h2>
-          <ul className="mt-5 flex flex-col gap-3">
-            {LIMITS.map((item) => (
-              <li
-                key={item}
-                className="flex items-baseline gap-2.5 text-[15px] leading-relaxed text-muted"
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
-                />
-                {item}
-              </li>
-            ))}
-          </ul>
-          <p className="mt-5 leading-relaxed text-muted">
+          <h2 className={h2}>Де змінювати тренування і платежі</h2>
+          <p className="mt-4 leading-relaxed text-muted">
+            Календар не редагує дані інших модулів. Тренування міняють у
+            Фізруку, платежі у Фініку. Виняток один: тренування дня можна
+            запланувати прямо з Рутини, відкриється аркуш Фізрука.
+          </p>
+          <p className="mt-4 leading-relaxed text-muted">
             Дотик до тренування відкриває план дня Фізрука, кнопка «Фінік» біля
             платежу веде у Фінік.
           </p>

@@ -23,12 +23,6 @@ const WAYS = [
   },
 ];
 
-const BOUNDARIES = [
-  "Списку справ: проєктів, строків і підзадач немає. Разову подію на день додати можна.",
-  "Коучингу: програм на кшталт «21 день» тут немає.",
-  "Ліміту на кількість звичок.",
-];
-
 const GUIDES = [
   {
     href: "/guides/pauza-i-propusk",
@@ -105,7 +99,8 @@ export default function ZvychkyPage() {
         </div>
         <p className="mt-6 max-w-2xl text-sm leading-relaxed text-subtle">
           Сьогоднішній день ще триває, тому зранку серія не падає в нуль до
-          першої відмітки.
+          першої відмітки. Кількість звичок не обмежена, готових програм на
+          кшталт «21 день» немає.
         </p>
       </section>
 
@@ -163,26 +158,9 @@ export default function ZvychkyPage() {
           на цей день.
         </p>
         <p className={body}>
-          Дотик до тренування відкриває план дня Фізрука просто в Рутині.
+          Дотик до тренування відкриває план дня Фізрука просто в Рутині. Разову
+          подію на день додати можна, а проєктів, строків і підзадач тут немає.
         </p>
-      </section>
-
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
-        <h2 className={h2}>Чого тут немає</h2>
-        <ul className="mt-6 flex max-w-2xl flex-col gap-3">
-          {BOUNDARIES.map((item) => (
-            <li
-              key={item}
-              className="flex items-baseline gap-2.5 text-[15px] leading-relaxed text-muted"
-            >
-              <span
-                aria-hidden="true"
-                className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
-              />
-              {item}
-            </li>
-          ))}
-        </ul>
       </section>
 
       <section className="mt-14 border-t-2 border-foreground-strong pt-8">

@@ -3,8 +3,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   ANTITHESIS,
+  CALQUE,
+  CHATBOT_RESIDUE,
   CYRILLIC_LETTER,
+  FALSE_RANGE,
   META_HONESTY,
+  SIGNPOST,
 } from "@sergeant/shared/lib/copySlop";
 import { describe, expect, it } from "vitest";
 import routeMeta from "./lib/routeMeta.json";
@@ -216,6 +220,10 @@ describe("тон сайту в межах порогів аудиту копії
         0,
       );
       check("мета-чесності", count(text, META_HONESTY), 0);
+      check("анонсів думки", count(text, SIGNPOST), 0);
+      check("залишків чат-бота", count(text, CHATBOT_RESIDUE), 0);
+      check("хибних діапазонів", count(text, FALSE_RANGE), 0);
+      check("кальок", count(text, CALQUE), 0);
       check(
         "жаргону зі стоп-списку",
         count(text, JARGON) + count(text, JARGON_LOWER),
