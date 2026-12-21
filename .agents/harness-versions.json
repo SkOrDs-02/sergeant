@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.32.0",
+  "current": "8.32.1",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -1152,6 +1152,14 @@
       "releasedAt": "2026-12-20",
       "changes": [
         "Додано перевірку паралельних worktree у скілі E2E. Розділено короткі інструкції web і server та їхні довідники."
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.32.1": {
+      "releasedAt": "2026-12-21",
+      "changes": [
+        "bump from 8.32.0 -> 8.32.1: typo / link / freshness-only change"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null
