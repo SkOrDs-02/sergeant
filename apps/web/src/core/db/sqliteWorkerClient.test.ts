@@ -42,7 +42,8 @@ let live: FakeWorker | null = null;
 function installWorker(respond: Responder): void {
   Object.defineProperty(globalThis, "Worker", {
     configurable: true,
-    value: function FakeWorkerCtor(this: unknown) {
+    value: function FakeWorkerCtor(this: unknown, url: URL) {
+      expect(url.searchParams.get("opfs-disable")).toBe("1");
       const seen: SqliteWorkerRequest[] = [];
       const worker: FakeWorker = {
         onmessage: null,

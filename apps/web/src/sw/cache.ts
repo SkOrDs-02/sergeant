@@ -128,7 +128,15 @@ export function setupCacheRoutes(): void {
   installFetchDiagListener();
   addPlugins([createFetchDiagPlugin("precache")]);
   cleanupOutdatedCaches();
-  precacheAndRoute(self.__WB_MANIFEST);
+  // Keep the bare URL for older tabs and the configured URL for offline startup.
+  precacheAndRoute(
+    self.__WB_MANIFEST.flatMap((entry) => {
+      const path = typeof entry === "string" ? entry : entry.url;
+      if (!/(?:^|\/)sqliteWorker-[\w-]+\.js$/.test(path)) return [entry];
+      const url = path + "?opfs-disable=1";
+      return [entry, typeof entry === "string" ? url : { ...entry, url }];
+    }),
+  );
 
   registerRoute(
     new NavigationRoute(
