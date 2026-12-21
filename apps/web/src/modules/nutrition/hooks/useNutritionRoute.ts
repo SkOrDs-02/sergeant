@@ -5,6 +5,10 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { isValidDayKey } from "@sergeant/nutrition-domain";
 import { useLocation, useNavigate } from "react-router-dom";
+import {
+  navigateAfterDialogBack,
+  takeDismissedEntryForNavigation,
+} from "@shared/hooks/useHistoryDismiss";
 import { useBrowserLocation } from "../../../core/hooks/useBrowserLocation";
 import {
   buildNutritionPath,
@@ -96,11 +100,6 @@ export function useNutritionRoute(): UseNutritionRouteResult {
     navigate(target, { replace: true });
   }, [navigate]);
 
-  // Path-based navigation. `replace: false` everywhere — sub-tab
-  // switches need a back-button entry, same as the previous hash
-  // behaviour (`window.location.hash = ...` always pushes a history
-  // entry).
-  //
   // AI-CONTEXT: the same-path no-op guard compares against
   // `routerLocation.pathname` (raw `useLocation()`), NOT the resolved
   // `location.pathname` from `useBrowserLocation`. That resolver freezes
@@ -112,13 +111,26 @@ export function useNutritionRoute(): UseNutritionRouteResult {
   // nutrition-overview-01). `routerLocation` is what actually drives
   // `navigate()`'s target resolution, so comparing against it keeps the
   // guard correct by construction.
+  const goToPath = useCallback(
+    (target: string) => {
+      if (routerLocation.pathname === target) return;
+      // Закрита форма ще може займати верхній запис історії. Замінюємо
+      // його або чекаємо на вже запущений Back, щоб він не скасував перехід.
+      const enter = (replace: boolean) => {
+        void navigate(target, { replace });
+      };
+      if (navigateAfterDialogBack(() => enter(false))) return;
+      enter(takeDismissedEntryForNavigation());
+    },
+    [routerLocation.pathname, navigate],
+  );
+
   const navigateToPage = useCallback(
     (page: NutritionPage, subTab?: string) => {
       const target = nutritionRoutePath(page, subTab);
-      if (routerLocation.pathname === target) return;
-      navigate(target, { replace: false });
+      goToPath(target);
     },
-    [routerLocation.pathname, navigate],
+    [goToPath],
   );
 
   // `setActivePage` historically did NOT update the URL — only
@@ -148,10 +160,9 @@ export function useNutritionRoute(): UseNutritionRouteResult {
         sub === "items" ? undefined : sub,
       );
       const target = suffix ? `/nutrition/${suffix}` : "/nutrition";
-      if (routerLocation.pathname === target) return;
-      navigate(target, { replace: false });
+      goToPath(target);
     },
-    [routerLocation.pathname, navigate],
+    [goToPath],
   );
 
   const setMenuSubTab = useCallback(
@@ -161,10 +172,9 @@ export function useNutritionRoute(): UseNutritionRouteResult {
         sub === "plan" ? undefined : sub,
       );
       const target = suffix ? `/nutrition/${suffix}` : "/nutrition";
-      if (routerLocation.pathname === target) return;
-      navigate(target, { replace: false });
+      goToPath(target);
     },
-    [routerLocation.pathname, navigate],
+    [goToPath],
   );
 
   return {
