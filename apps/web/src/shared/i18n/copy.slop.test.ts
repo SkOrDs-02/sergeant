@@ -5,9 +5,13 @@ import { fileURLToPath } from "node:url";
 import {
   AI_CLICHE,
   APHORISM,
+  CALQUE,
+  CHATBOT_RESIDUE,
+  FALSE_RANGE,
   META_HONESTY,
   NEGATIVE_PARALLELISM,
   NEGATION_STACK,
+  SIGNPOST,
 } from "@sergeant/shared/lib/copySlop";
 import { describe, expect, it } from "vitest";
 import {
@@ -310,7 +314,9 @@ describe("копія без суфлера", () => {
  *  - негативний паралелізм «не X, а Y», «X, а не Y», «Це не X. Це Y»;
  *  - афоризм-закривач («Слухай себе.», «саме так це й лагодиться»);
  *  - стос заперечень («Без X. Без Y.», «без X, без Y»);
- *  - кліше генератора й мета-чесність («чесні серії», «інсайти»).
+ *  - кліше генератора й мета-чесність («чесні серії», «інсайти»);
+ *  - друга хвиля (ресьорч 2026-12-22): анонс думки, залишок чат-бота,
+ *    хибний діапазон, кальки.
  *
  * Обхід той самий, що в інших тестах копії (`webCopySources`: без
  * `core/DesignShowcase` і юридичного `core/legal`), плюс текст JSX між
@@ -322,6 +328,10 @@ const AI_PATTERNS: ReadonlyArray<readonly [string, RegExp]> = [
   ["стос заперечень", NEGATION_STACK],
   ["кліше", AI_CLICHE],
   ["мета-чесність", META_HONESTY],
+  ["анонс думки", SIGNPOST],
+  ["залишок чат-бота", CHATBOT_RESIDUE],
+  ["хибний діапазон", FALSE_RANGE],
+  ["калька", CALQUE],
 ];
 
 /** Файл → чому його рядки не є копією для людини. Лише текст для моделі. */

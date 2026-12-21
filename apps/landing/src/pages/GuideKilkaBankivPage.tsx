@@ -90,7 +90,8 @@ export default function GuideKilkaBankivPage() {
                 Зручно раз на місяць, коли банк уже сформував повний період.
                 Читаються CSV, XLSX і .xls, який банк віддає як HTML-таблицю.
                 PDF-виписку Фінік не читає: візьми в банку той самий період у
-                CSV або XLSX.
+                CSV або XLSX. Баланс другої карти в реальному часі виписка не
+                показує, у ній лише період, що минув.
               </p>
             </li>
             <li className="border-t border-cardline pt-4">
@@ -99,8 +100,10 @@ export default function GuideKilkaBankivPage() {
               </h3>
               <p className="mt-1.5 text-[15px] leading-relaxed text-muted">
                 У таблиці видно підказану категорію кожного рядка і схожі на вже
-                записані, вони без галочки. Зберігається лише те, що ти
-                підтвердив, а кнопка «Скасувати імпорт» прибирає весь імпорт.
+                записані, вони без галочки. Якщо у виписці немає ні категорії,
+                ні її коду, а в описі лише цифри, підказки не буде. Зберігається
+                лише те, що ти підтвердив, а кнопка «Скасувати імпорт» прибирає
+                весь імпорт.
               </p>
             </li>
           </ol>
@@ -115,27 +118,6 @@ export default function GuideKilkaBankivPage() {
             впізнати такі пари сам, остаточне рішення за тобою в таблиці
             перевірки.
           </p>
-        </section>
-
-        <section>
-          <h2 className={h2}>Чого цей спосіб не дає</h2>
-          <ul className="mt-5 flex flex-col gap-3">
-            {[
-              "Балансу другої карти в реальному часі: виписка показує період, що минув.",
-              "Категорій там, де опис нічого не каже: якщо у виписці немає ні категорії, ні її коду, а в описі лише цифри, підказки не буде.",
-            ].map((item) => (
-              <li
-                key={item}
-                className="flex items-baseline gap-2.5 text-[15px] leading-relaxed text-muted"
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
-                />
-                {item}
-              </li>
-            ))}
-          </ul>
         </section>
 
         <section>

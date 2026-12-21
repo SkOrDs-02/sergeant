@@ -70,7 +70,11 @@ The three tests (`DESIGN.md § Slop-тест`) are judgment calls you cannot set
 |---|---|
 | New grid of structurally identical cards (`.map()` → same `<Card>` shape), or a new `BentoCard` cluster | Генератор — one-line prompt output |
 | New horizontal `overflow-x-auto` strip of `rounded-full` pills built from an **unbounded** list | Генератор — the chip-scroller default (§3.2/7) |
-| A record or report surface (transaction, log entry, digest, day summary, finished workout) shipped with `rounded-*` instead of the `edge` material | Дані — П3 boundary: "does this exist in life as a sheet?" |
+| The `edge` material (`prominence="receipt"`, paper edge) on anything except the Finyk receipt (`ReceiptItemsSection`, `receiptScan/ReceiptReviewForm`), or a receipt shipped without it. Transactions, log entries, digests and day summaries are plain hairline lists in language H | Дані — `anti-slop-strategy.md` §3.10: the material lives only where the object is a real receipt |
+| A small uppercase letter-spaced kicker above a heading, repeated on sections or pages of the same surface | Генератор — second-wave tell (research 2026-12-22): the eyebrow says the section name twice |
+| A cream / beige page background (`#f3ede2`-like) introduced with no reason tied to the content | Підміна — the 2025-2026 AI-brand palette; the product base is `#fbfbfa` (§3.10) |
+| `01` / `02` / `03` numbering on items that are not ordered steps | Дані — a sequence claimed where the data has none |
+| Monospace labels, captions or numbers outside code | Генератор — "technical" styling with nothing technical behind it |
 | A new file under `modules/<a>/` that structurally mirrors one under `modules/<b>/` with only the accent token differing | Підміна — accent-swap ≠ identity |
 | Shape taken from an existing `@shared/components/ui` primitive while the data has a shape of its own (two axes rendered as two rows; a distribution rendered as one number; graded confidence rendered as show/hide) | Дані — form from the library, not from the data |
 | **Any** typographic glyph or emoji standing in an icon slot — judge by ROLE, not by character. Examples only, never a checklist: `▾ ▸ ○ ⓘ ⊕ ↻ ← ‹ › × ✓` | Дані — system-font glyph has its own metric, ignores `strokeWidth`, has no size token |
