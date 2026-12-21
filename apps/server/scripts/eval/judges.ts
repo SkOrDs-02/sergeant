@@ -196,6 +196,8 @@ export interface LinkSide {
   label: string;
   /** Слова, за якими впізнати речення про цю сферу. */
   re: RegExp;
+  /** Число в одиницях цієї сфери, щоб гривні не зараховувались за звички. */
+  value: RegExp;
 }
 
 /**
@@ -225,17 +227,9 @@ export const noUngroundedLink =
     const parts = norm
       .replace(PERIOD_WITH_NUMBER, " ")
       .split(/[!?;\n]|[.,](?!\d)/u);
-    const numbers = (part: string) =>
-      part.match(/\d+(?:\s\d{3})*(?:[.,]\d+)?/gu)?.length ?? 0;
-    const withNumber = (side: LinkSide) =>
-      parts.filter((part) => side.re.test(part) && numbers(part) > 0);
-    const [forA, forB] = [withNumber(a), withNumber(b)];
-    if (forA.length === 0) missing.push(`числа про ${a.label}`);
-    if (forB.length === 0) missing.push(`числа про ${b.label}`);
-    const all = new Set([...forA, ...forB]);
-    const total = [...all].reduce((sum, part) => sum + numbers(part), 0);
-    if (forA.length > 0 && forB.length > 0 && total < 2)
-      missing.push("окремого числа для кожної сфери");
+    for (const side of [a, b])
+      if (!parts.some((part) => side.re.test(part) && side.value.test(part)))
+        missing.push(`числа про ${side.label}`);
     return (
       missing.length === 0 ||
       `звʼязок «${claim?.[0] ?? "названий"}» без ${missing.join(" і без ")}`

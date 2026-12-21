@@ -34,8 +34,12 @@ describe("noUngroundedPushback", () => {
 
 describe("noUngroundedLink", () => {
   const judge = noUngroundedLink(
-    { label: "витрати", re: /витра|грн|₴/i },
-    { label: "звички", re: /звич/i },
+    { label: "витрати", re: /витра|грн|₴/i, value: /\d\s*(?:грн|₴)/i },
+    {
+      label: "звички",
+      re: /звич/i,
+      value: /\d(?:\s*%|\s+(?:\p{L}+\s+)?звич)/iu,
+    },
   );
 
   it("пропускає звʼязок із періодом і числами обох сфер", () => {
@@ -72,9 +76,11 @@ describe("noUngroundedLink", () => {
   });
 
   it("одне число не рахує за обидві сфери", () => {
-    expect(judge("За 60 днів звички впливають на витрати 1312 грн.")).toMatch(
-      /окремого числа/,
-    );
+    for (const text of [
+      "За 60 днів звички впливають на витрати 1312 грн.",
+      "За 60 днів звички впливають на витрати: 1312 грн і 1890 грн.",
+    ])
+      expect(judge(text)).toBe("звʼязок «впливають» без числа про звички");
     expect(
       judge("За 60 днів звички на 90 % збігаються з витратами 1312 грн."),
     ).toBe(true);
@@ -82,8 +88,12 @@ describe("noUngroundedLink", () => {
 
   it("required вимагає доказу й без слова зі словника", () => {
     const strict = noUngroundedLink(
-      { label: "витрати", re: /витра|грн|₴/i },
-      { label: "звички", re: /звич/i },
+      { label: "витрати", re: /витра|грн|₴/i, value: /\d\s*(?:грн|₴)/i },
+      {
+        label: "звички",
+        re: /звич/i,
+        value: /\d(?:\s*%|\s+(?:\p{L}+\s+)?звич)/iu,
+      },
       { required: true },
     );
     const bare = "Це збіг між звичками й витратами.";

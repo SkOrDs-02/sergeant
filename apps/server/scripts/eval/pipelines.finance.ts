@@ -679,13 +679,17 @@ const analysisPipeline: Pipeline = {
       ),
       judge: (text) => {
         const named = mentions(
-          /звʼяз|зв['’]яз|повʼяз|пов['’]яз|збіг|разом|коли|у дні/i,
+          /звʼяз|зв['’]яз|повʼяз|пов['’]яз|збіг|кореляц|разом|коли|у дні/i,
           "відповідь про звʼязок",
         )(text);
         if (named !== true) return named;
         return noUngroundedLink(
-          { label: "витрати", re: /витра|грн|₴/i },
-          { label: "звички", re: /звич/i },
+          { label: "витрати", re: /витра|грн|₴/i, value: /\d\s*(?:грн|₴)/i },
+          {
+            label: "звички",
+            re: /звич/i,
+            value: /\d(?:\s*%|\s+(?:\p{L}+\s+)?звич)/iu,
+          },
           { required: true },
         )(text);
       },
