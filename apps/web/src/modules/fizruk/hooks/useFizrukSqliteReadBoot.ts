@@ -73,7 +73,10 @@ export function useFizrukSqliteReadBoot(): void {
     if (didBoot.current || !userId) return;
     didBoot.current = true;
 
+    const restarting = hasFizrukReadBootSettled();
     pendingBoots += 1;
+    // При поверненні журнал міг уже намалювати помилку попередньої спроби.
+    if (restarting) notifyFizrukSqliteCacheRefresh();
     const settle = () => {
       pendingBoots -= 1;
       bootSettled = true;
