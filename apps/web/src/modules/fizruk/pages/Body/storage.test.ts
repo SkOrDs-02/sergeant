@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryKVStore } from "@sergeant/shared/test-utils";
+import { getActiveSqliteKvStore } from "../../../../core/db/kvStoreBoot";
+
+vi.mock("../../../../core/db/kvStoreBoot", () => ({
+  getActiveSqliteKvStore: vi.fn(() => null),
+}));
 import {
+  JOURNAL_ENTRY_OPEN_PREFIX,
   JOURNAL_OPEN_STORAGE_KEY,
   TREND_STORAGE_PREFIX,
   readPersistedOpen,
@@ -10,6 +17,26 @@ import {
 
 describe("Body/storage helpers", () => {
   beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.mocked(getActiveSqliteKvStore).mockReturnValue(null);
+  });
+
+  it("зберігає згортання журналу при зміні сховища й читає перемикання з іншої вкладки", () => {
+    const kv = createMemoryKVStore();
+    vi.mocked(getActiveSqliteKvStore).mockReturnValue(kv);
+    writePersistedOpen(JOURNAL_OPEN_STORAGE_KEY, false);
+    expect(kv.getString(JOURNAL_OPEN_STORAGE_KEY)).toBe("0");
+    const entryKey = JOURNAL_ENTRY_OPEN_PREFIX + "synthetic";
+    writePersistedOpen(entryKey, true);
+    expect(kv.getString(entryKey)).toBe("1");
+    expect(localStorage.getItem(entryKey)).toBeNull();
+    expect(localStorage.getItem(JOURNAL_OPEN_STORAGE_KEY)).toBe("0");
+    vi.mocked(getActiveSqliteKvStore).mockReturnValue(createMemoryKVStore());
+    expect(readPersistedOpen(JOURNAL_OPEN_STORAGE_KEY, true)).toBe(false);
+    localStorage.setItem(JOURNAL_OPEN_STORAGE_KEY, "1");
+    vi.mocked(getActiveSqliteKvStore).mockReturnValue(kv);
+    expect(readPersistedOpen(JOURNAL_OPEN_STORAGE_KEY, false)).toBe(true);
+  });
 
   describe("readTrendOpen", () => {
     it("returns true only when the stored value is '1'", () => {
