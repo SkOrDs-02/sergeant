@@ -4,6 +4,7 @@
  * Status: Active
  * Unit tests for `useNutritionRoute` — URL-derived nutrition tab state.
  */
+import { useHistoryDismiss } from "@shared/hooks/useHistoryDismiss";
 import { renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -173,3 +174,35 @@ describe("useNutritionRoute same-path guard vs. a stale useBrowserLocation snaps
     vi.doUnmock("../../../core/hooks/useBrowserLocation");
   });
 });
+
+it.each([false, true])(
+  "не залишає запис форми перед журналом, Back уже почався %s",
+  (started) => {
+    const { result } = renderHook(() => useNutritionRoute());
+    const previous = history.state;
+    const back = vi.spyOn(history, "back").mockImplementation(() => {});
+    vi.useFakeTimers();
+    try {
+      history.replaceState({ idx: 3 }, "");
+      const form = renderHook(({ open }) => useHistoryDismiss(open, () => {}), {
+        initialProps: { open: true },
+      });
+      form.rerender({ open: false });
+      if (started) vi.advanceTimersByTime(500);
+      result.current.setActivePageAndHash("log");
+      if (started) {
+        expect(navigateMock).not.toHaveBeenCalled();
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      }
+      vi.advanceTimersByTime(1500);
+      expect(back).toHaveBeenCalledTimes(started ? 1 : 0);
+      expect(navigateMock).toHaveBeenCalledExactlyOnceWith("/nutrition/log", {
+        replace: !started,
+      });
+    } finally {
+      history.replaceState(previous, "");
+      back.mockRestore();
+      vi.useRealTimers();
+    }
+  },
+);
