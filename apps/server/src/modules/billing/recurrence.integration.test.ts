@@ -981,7 +981,27 @@ describe("data-21: подія замінених Stripe/LiqPay-підписок 
       status: "active",
     });
 
-    // Власний unsubscribe Y працює як завжди.
+    expect(rows[0]?.cancel_at_period_end).toBe(false);
+
+    // Скасування Y зупиняє продовження, але зберігає оплачений доступ.
+    await liqpayProvider.processWebhook(
+      harness.pool,
+      cb(orderY, "unsubscribed", "unsubscribe"),
+    );
+    expect(await liveRow()).toEqual([
+      {
+        provider: "liqpay",
+        provider_subscription_id: orderY,
+        status: "active",
+        cancel_at_period_end: true,
+      },
+    ]);
+
+    // Окрема подія після завершення періоду вже закриває доступ.
+    await harness.pool.query(
+      "UPDATE subscriptions SET current_period_end = NOW() - INTERVAL '1 minute' WHERE user_id = $1 AND provider_subscription_id = $2",
+      [USER, orderY],
+    );
     await liqpayProvider.processWebhook(
       harness.pool,
       cb(orderY, "unsubscribed", "unsubscribe"),
