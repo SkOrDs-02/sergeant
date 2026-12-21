@@ -142,6 +142,11 @@ function visibleText(src: string): string {
     .join("\n");
 }
 
+/** Один рядок з одинарними пробілами: фразу не ховають ні тег, ні перенос. */
+function flat(text: string): string {
+  return text.replace(/\s+/g, " ");
+}
+
 function count(text: string, re: RegExp): number {
   return (text.match(re) ?? []).length;
 }
@@ -169,6 +174,13 @@ describe("регекси ловлять рівно ті конструкції, 
     expect(count("Серія це переживає, а ти нічого не робиш.", ANTITHESIS)).toBe(
       0,
     );
+  });
+  it.each([
+    "<p>Ось що важливо: записів мало.</p>",
+    "<p>Ось що <strong>важливо</strong>: записів мало.</p>",
+    "<p>\n  Ось що\n  важливо: записів мало.\n</p>",
+  ])("фразу видно крізь тег і перенос: %j", (src) => {
+    expect(count(flat(visibleText(src)), SIGNPOST)).toBe(1);
   });
   it("мета-чесність і жаргон", () => {
     expect(count("Скажу прямо: фото у платному плані.", META_HONESTY)).toBe(1);
@@ -220,10 +232,10 @@ describe("тон сайту в межах порогів аудиту копії
         0,
       );
       check("мета-чесності", count(text, META_HONESTY), 0);
-      check("анонсів думки", count(text, SIGNPOST), 0);
-      check("залишків чат-бота", count(text, CHATBOT_RESIDUE), 0);
-      check("хибних діапазонів", count(text, FALSE_RANGE), 0);
-      check("кальок", count(text, CALQUE), 0);
+      check("анонсів думки", count(flat(text), SIGNPOST), 0);
+      check("залишків чат-бота", count(flat(text), CHATBOT_RESIDUE), 0);
+      check("хибних діапазонів", count(flat(text), FALSE_RANGE), 0);
+      check("кальок", count(flat(text), CALQUE), 0);
       check(
         "жаргону зі стоп-списку",
         count(text, JARGON) + count(text, JARGON_LOWER),

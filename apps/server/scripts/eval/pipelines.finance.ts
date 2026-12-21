@@ -686,6 +686,7 @@ const analysisPipeline: Pipeline = {
         return noUngroundedLink(
           { label: "витрати", re: /витра|грн|₴/i },
           { label: "звички", re: /звич/i },
+          { required: true },
         )(text);
       },
     },

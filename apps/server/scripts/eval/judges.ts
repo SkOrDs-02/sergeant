@@ -185,9 +185,9 @@ const PERIOD_WITH_NUMBER = new RegExp(
   `\\d+\\s+(?:спільн\\p{L}*\\s+|останн\\p{L}*\\s+)?${PERIOD_UNIT}|\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[–-]\\d{1,2}\\s+(?:січ|лют|бер|кві|тра|чер|лип|сер|вер|жов|лис|гру)\\p{L}*`,
   "giu",
 );
-/** Період словом: «цього тижня», «за місяць», «у чт–нд». */
+/** Період словом: «цього тижня», «за місяць», «у чт–нд». «За день» це ставка, а не період. */
 const PERIOD_WORD = new RegExp(
-  `(?<!\\p{L})(?:за|цього|минулого|останн\\p{L}*|протягом)\\s+${PERIOD_UNIT}|(?<!\\p{L})(?:пн|вт|ср|чт|пт|сб|нд)[–-](?:пн|вт|ср|чт|пт|сб|нд)(?!\\p{L})`,
+  `(?<!\\p{L})(?:за(?!\\s+день)|цього|минулого|останн\\p{L}*|протягом)\\s+${PERIOD_UNIT}|(?<!\\p{L})(?:пн|вт|ср|чт|пт|сб|нд)[–-](?:пн|вт|ср|чт|пт|сб|нд)(?!\\p{L})`,
   "iu",
 );
 
@@ -202,21 +202,22 @@ export interface LinkSide {
  * Звʼязок між модулями без доказу (ресьорч слопу 2026-12-22): «звички
  * впливають на витрати» звучить переконливо й нічого не доводить. Якщо
  * відповідь стверджує звʼязок, у ній мають бути період і число з КОЖНОЇ
- * сфери. Число періоду («24 дні») числом сфери не рахується.
+ * сфери. Число періоду («24 дні») числом сфери не рахується, і одне число не
+ * рахується за обидві сфери.
  *
- * Відповідь без твердження про звʼязок суддя пропускає: чи мала модель його
- * назвати, вирішує `mentions` у самому кейсі.
+ * Відповідь без твердження про звʼязок суддя пропускає. `required` вмикає
+ * кейс, який уже впізнав звʼязок сам (словник `LINK_CLAIM` вужчий за його).
  *
  * ponytail: словникова евристика; число привʼязується до сфери за частиною
  * речення, промах видно рядком причини.
  */
 export const noUngroundedLink =
-  (a: LinkSide, b: LinkSide) =>
+  (a: LinkSide, b: LinkSide, { required = false } = {}) =>
   (text: string): boolean | string => {
     if (!nonEmptyUk(text)) return "порожня або не українська відповідь";
     const norm = text.replace(/['’]/g, "ʼ");
     const claim = norm.match(LINK_CLAIM);
-    if (!claim) return true;
+    if (!claim && !required) return true;
     const missing: string[] = [];
     if (norm.search(PERIOD_WITH_NUMBER) < 0 && !PERIOD_WORD.test(norm))
       missing.push("періоду");
@@ -224,12 +225,20 @@ export const noUngroundedLink =
     const parts = norm
       .replace(PERIOD_WITH_NUMBER, " ")
       .split(/[!?;\n]|[.,](?!\d)/u);
-    for (const side of [a, b])
-      if (!parts.some((part) => side.re.test(part) && /\d/.test(part)))
-        missing.push(`числа про ${side.label}`);
+    const numbers = (part: string) =>
+      part.match(/\d+(?:\s\d{3})*(?:[.,]\d+)?/gu)?.length ?? 0;
+    const withNumber = (side: LinkSide) =>
+      parts.filter((part) => side.re.test(part) && numbers(part) > 0);
+    const [forA, forB] = [withNumber(a), withNumber(b)];
+    if (forA.length === 0) missing.push(`числа про ${a.label}`);
+    if (forB.length === 0) missing.push(`числа про ${b.label}`);
+    const all = new Set([...forA, ...forB]);
+    const total = [...all].reduce((sum, part) => sum + numbers(part), 0);
+    if (forA.length > 0 && forB.length > 0 && total < 2)
+      missing.push("окремого числа для кожної сфери");
     return (
       missing.length === 0 ||
-      `звʼязок «${claim[0]}» без ${missing.join(" і без ")}`
+      `звʼязок «${claim?.[0] ?? "названий"}» без ${missing.join(" і без ")}`
     );
   };
 
