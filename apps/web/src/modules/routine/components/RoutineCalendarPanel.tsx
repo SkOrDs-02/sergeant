@@ -291,8 +291,8 @@ export function RoutineCalendarPanel({
                 }
               >
                 {onlyRemaining
-                  ? "Показати всі"
-                  : `Показати решту · ${remaining.size}`}
+                  ? messages.routine.showAll
+                  : `${messages.routine.onlyPending} · ${remaining.size}`}
               </Button>
             )}
             {canBulkMark && !onlyRemaining && (

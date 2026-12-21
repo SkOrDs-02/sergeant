@@ -206,17 +206,17 @@ describe("WeekKcalCard", () => {
     expect(screen.queryByText(/макс/)).toBeNull();
   });
 
-  it("тримає колонки поза 44px-флором через data-compact", () => {
-    // Сім колонок фізично не влазять по 44px на мобільному — опт-аут
-    // мусить бути на кожній, інакше падає гейт Mobile UI audit.
-    const { container } = render(
+  it("залишає сім днів під захистом мінімальної зони дотику", () => {
+    render(
       <WeekKcalCard
         rows={WEEK}
         goalsByDay={flat(2000, WEEK)}
         todayIso={TODAY}
       />,
     );
-    expect(container.querySelectorAll("button[data-compact]").length).toBe(7);
+    const days = screen.getByRole("group").querySelectorAll("button");
+    expect(days).toHaveLength(7);
+    for (const day of days) expect(day).not.toHaveAttribute("data-compact");
   });
 
   it("дає кнопці журналу працювати", () => {

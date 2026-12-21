@@ -1,3 +1,4 @@
+import { useRepeatExpense } from "../../hooks/useManualExpenseDuplicate";
 import { useCallback, useMemo, useState } from "react";
 import { useRemoveUrlParam } from "../../hooks/useUrlStateSync";
 import { useToast } from "@shared/hooks/useToast";
@@ -328,6 +329,7 @@ export function Transactions({
     exitSelectMode: selection.exitSelectMode,
     toast,
   });
+  const repeatExpense = useRepeatExpense(storage, onDuplicateManualExpense);
   const duplicateSource =
     onDuplicateManualExpense && batchManual.selectedManual.length === 1
       ? batchManual.selectedManual[0]
@@ -411,6 +413,7 @@ export function Transactions({
         onSwipeHideTx={selection.stableSwipeHideTx}
         onSwipeDeleteManual={selection.stableSwipeDeleteManual}
         onOpenTransaction={handleOpenTransaction}
+        onRepeatExpense={repeatExpense}
         onConnectBank={onConnectBank}
         onRefresh={handlePullRefresh}
         searchEmpty={

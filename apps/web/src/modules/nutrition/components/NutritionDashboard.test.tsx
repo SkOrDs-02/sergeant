@@ -166,7 +166,12 @@ describe("NutritionDashboard", () => {
       screen.getByRole("button", { name: /^Обід, 1000 ккал/ }),
     ).toBeInTheDocument();
     expect(screen.getByText("Білки")).toBeInTheDocument();
-    expect(screen.getByTestId("water-card")).toBeInTheDocument();
+    const water = screen.getByTestId("water-card");
+    expect(
+      water.compareDocumentPosition(
+        screen.getByRole("group", { name: "Калорії за тиждень" }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("hero has no ProgressRing/MacroRings — the meal strip replaces both (anti-slop Q3/F6)", () => {

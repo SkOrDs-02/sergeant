@@ -301,12 +301,11 @@ export function NutritionDashboard({
 
   return (
     <div
-      className="grid min-w-0 gap-7 pb-[calc(10rem+env(safe-area-inset-bottom,0px))]"
+      className="grid min-w-0 gap-3 pb-[calc(10rem+env(safe-area-inset-bottom,0px))] sm:gap-7"
       data-testid="nutrition-dashboard"
     >
-      {/* The start screen has a fixed add-meal FAB 96px above the bottom nav.
-          Keep the last card scrollable past its 56px hit area instead of
-          leaving water controls under the button on a phone viewport. */}
+      {/* На телефоні коротші проміжки залишають місце для кнопок води над
+          смугою «Додати». Нижній запас потрібний для менших висот екрана. */}
       {/* ── Hero card ── */}
       {/* `min-w-0`: grid-item за дефолтом має `min-width:auto`, тобто його
           мінімальна ширина = min-content вмісту. Досить одного широкого
@@ -385,6 +384,8 @@ export function NutritionDashboard({
         </div>
       </Card>
 
+      <WaterTrackerCard goalMl={prefs.waterGoalMl ?? 2000} />
+
       <AdaptiveGoalCard state={adaptiveGoal} />
 
       {pantry && <SilpoPantryOffersCard {...pantry} />}
@@ -428,8 +429,6 @@ export function NutritionDashboard({
         }
         onGoToLog={onGoToLog}
       />
-
-      <WaterTrackerCard goalMl={prefs.waterGoalMl ?? 2000} />
     </div>
   );
 }

@@ -178,6 +178,7 @@ export interface TransactionListProps {
   onSwipeHideTx: (id: string) => void;
   onSwipeDeleteManual: (tx: Transaction) => void;
   /** Row tap opens the canonical editor for either transaction source. */
+  onRepeatExpense?: ((manualId: string) => void) | undefined;
   onOpenTransaction: (tx: Transaction) => void;
   /** Bottom-of-list "still loading…" text shown when refreshing a non-
    * empty list. */
@@ -248,6 +249,7 @@ export function TransactionList({
   onToggleSelect,
   onSwipeHideTx,
   onSwipeDeleteManual,
+  onRepeatExpense,
   onOpenTransaction,
   trailing,
   header,
@@ -538,6 +540,7 @@ export function TransactionList({
                       onSwipeHideTx={onSwipeHideTx}
                       onSwipeDeleteManual={handleSwipeDeleteManual}
                       onOpenDetails={handleOpenDetails}
+                      onRepeatExpense={onRepeatExpense}
                     />
                   </DayCardShell>
                 );

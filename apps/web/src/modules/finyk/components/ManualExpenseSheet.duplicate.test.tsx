@@ -88,6 +88,31 @@ describe("«Дублювати»: prefill форми додавання", () => 
     expect(toKyivISODate()).toBe("2026-11-30");
   });
 
+  it("записує відредаговану суму повторної витрати лише після підтвердження", async () => {
+    const onSave = vi.fn();
+    render(
+      <ManualExpenseSheet
+        open
+        onClose={noop}
+        onSave={onSave}
+        initialAmount={90}
+        initialKind="expense"
+        initialDescription="Ринок"
+        initialCategory="other"
+      />,
+    );
+    await waitFor(() => expect(amountField().value).toBe("90"));
+    fireEvent.change(amountField(), { target: { value: "110" } });
+    expect(onSave).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Додати витрату" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0]?.[0]).toMatchObject({
+      amount: 110,
+      description: "Ринок",
+      kind: "expense",
+    });
+  });
+
   it("prefill-сесія не затирає справжню чернетку", async () => {
     const view = render(<ManualExpenseSheet open onClose={noop} />);
     fireEvent.change(amountField(), { target: { value: "250" } });

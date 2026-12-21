@@ -55,7 +55,10 @@ import {
   safeWriteLS,
 } from "@shared/lib/storage/storage";
 import { ReceiptScanSheet } from "./ReceiptScanSheet";
-import { FINYK_PHOTO_PRIVACY_ACK_KEY } from "./FinykPhotoPrivacyNotice";
+import {
+  RECEIPT_PHOTO_PRIVACY_ACK_KEY,
+  BANK_PHOTO_PRIVACY_ACK_KEY,
+} from "./FinykPhotoPrivacyNotice";
 import { DPS_QR_SCAN_ENABLED } from "./dpsQrGate";
 import type { ReceiptSaveStorageSlice } from "../../hooks/useReceiptSave";
 
@@ -95,7 +98,7 @@ beforeEach(() => {
   onDetectedRef.current = null;
   // Більшість тестів перевіряє сам vision-флоу, тож нотіс уже підтверджено;
   // гейт приватності має власний describe нижче й скидає ack.
-  safeWriteLS(FINYK_PHOTO_PRIVACY_ACK_KEY, true);
+  safeWriteLS(RECEIPT_PHOTO_PRIVACY_ACK_KEY, true);
 });
 
 function renderSheet(
@@ -664,7 +667,7 @@ describe("ReceiptScanSheet — попередження «Куди їде фот
   // До ack фото чека не їде в AI; після тапу аналіз іде для вже вибраного
   // файлу. Ключ окремий від Харчування.
   beforeEach(() => {
-    safeRemoveLS(FINYK_PHOTO_PRIVACY_ACK_KEY);
+    safeRemoveLS(RECEIPT_PHOTO_PRIVACY_ACK_KEY);
     decodeQrFromImageFileMock.mockResolvedValue(null);
     analyzeReceiptMock.mockResolvedValue({
       draft: draft({ source: "vision", fiscalNum: null, store: "Сільпо" }),
@@ -680,6 +683,63 @@ describe("ReceiptScanSheet — попередження «Куди їде фот
   const jpg = (name: string) =>
     new File([new Uint8Array(10)], name, { type: "image/jpeg" });
 
+  it("після дозволу на скрін дає замінити чек і звільняє локальні URL без надсилання", () => {
+    safeWriteLS(BANK_PHOTO_PRIVACY_ACK_KEY, true);
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal(
+      "URL",
+      Object.assign(class extends URL {}, {
+        createObjectURL: (file: File) => "blob:" + file.name,
+        revokeObjectURL,
+      }),
+    );
+    try {
+      renderSheet();
+      pick([jpg("чек.jpg")]);
+      expect(screen.getByAltText("чек.jpg")).toHaveAttribute(
+        "src",
+        "blob:чек.jpg",
+      );
+      const input = screen.getByLabelText("Завантажити фото чеків");
+      const selectFile = vi.spyOn(input, "click");
+      fireEvent.click(screen.getByRole("button", { name: "Змінити фото" }));
+      expect(selectFile).toHaveBeenCalledTimes(1);
+      pick([jpg("інший.jpg")]);
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:чек.jpg");
+      expect(screen.getByAltText("інший.jpg")).toHaveAttribute(
+        "src",
+        "blob:інший.jpg",
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Скасувати" }));
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:інший.jpg");
+      expect(analyzeReceiptMock).not.toHaveBeenCalled();
+      expect(safeReadLS(RECEIPT_PHOTO_PRIVACY_ACK_KEY, null)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+      safeRemoveLS(BANK_PHOTO_PRIVACY_ACK_KEY);
+    }
+  });
+
+  it("не дозволяє аналіз, якщо хоч один кадр не відкрився", () => {
+    renderSheet();
+    pick([jpg("ok.jpg"), jpg("bad.jpg")]);
+    const analyze = () =>
+      screen.getByRole("button", { name: "Зрозуміло, аналізувати" });
+    fireEvent.load(screen.getByAltText("ok.jpg"));
+    expect(analyze()).toBeDisabled();
+    fireEvent.error(screen.getByAltText("bad.jpg"));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Не вдалося відкрити фото",
+    );
+    expect(analyze()).toBeDisabled();
+    expect(analyzeReceiptMock).not.toHaveBeenCalled();
+    expect(safeReadLS(RECEIPT_PHOTO_PRIVACY_ACK_KEY, null)).toBeNull();
+    pick([jpg("new.jpg")]);
+    fireEvent.load(screen.getByAltText("new.jpg"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(analyze()).toBeEnabled();
+  });
+
   it("без ack одне фото не викликає analyzeReceipt і показує текст нотіса", async () => {
     renderSheet();
 
@@ -689,7 +749,9 @@ describe("ReceiptScanSheet — попередження «Куди їде фот
 
     expect(analyzeReceiptMock).not.toHaveBeenCalled();
     expect(screen.getByText("Куди їде фото")).toBeInTheDocument();
-    expect(screen.getByText(/цифри картки, баланс, імена/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/адреса магазину й цифри картки/),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Зрозуміло, аналізувати" }),
     ).toBeInTheDocument();
@@ -702,6 +764,7 @@ describe("ReceiptScanSheet — попередження «Куди їде фот
     });
     expect(analyzeReceiptMock).not.toHaveBeenCalled();
 
+    fireEvent.load(screen.getByAltText("chek.jpg"));
     await act(async () => {
       fireEvent.click(
         screen.getByRole("button", { name: "Зрозуміло, аналізувати" }),
@@ -709,7 +772,9 @@ describe("ReceiptScanSheet — попередження «Куди їде фот
     });
 
     await waitFor(() => expect(analyzeReceiptMock).toHaveBeenCalledTimes(1));
-    expect(safeReadLS<boolean>(FINYK_PHOTO_PRIVACY_ACK_KEY, false)).toBe(true);
+    expect(safeReadLS<boolean>(RECEIPT_PHOTO_PRIVACY_ACK_KEY, false)).toBe(
+      true,
+    );
     // Ключ Харчування не зачеплено: його ack не покривав чеки.
     expect(
       safeReadLS("sergeant.nutrition.photoPrivacyAck.v1", null),
@@ -740,6 +805,9 @@ describe("ReceiptScanSheet — попередження «Куди їде фот
 
     expect(analyzeReceiptMock).not.toHaveBeenCalled();
     expect(screen.queryByText("Чеки пачкою")).not.toBeInTheDocument();
+    expect(screen.getByAltText("a.jpg")).toBeInTheDocument();
+    fireEvent.load(screen.getByAltText("a.jpg"));
+    fireEvent.load(screen.getByAltText("b.jpg"));
 
     await act(async () => {
       fireEvent.click(
@@ -752,7 +820,7 @@ describe("ReceiptScanSheet — попередження «Куди їде фот
   });
 
   it("з уже наявним ack нотіса немає і фото аналізується одразу", async () => {
-    safeWriteLS(FINYK_PHOTO_PRIVACY_ACK_KEY, true);
+    safeWriteLS(RECEIPT_PHOTO_PRIVACY_ACK_KEY, true);
     renderSheet();
 
     expect(screen.queryByText("Куди їде фото")).not.toBeInTheDocument();
