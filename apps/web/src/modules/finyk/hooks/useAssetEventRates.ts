@@ -202,23 +202,31 @@ export function useAssetEventRates({
       ),
     );
     if (fresh.size === 0) return;
-    for (const p of fresh.values()) {
-      askedRef.current.add(`${p.currencyCode}:${p.date}`);
-    }
+    const pairKeys = [...fresh.values()].map(
+      (p) => `${p.currencyCode}:${p.date}`,
+    );
+    const asked = askedRef.current;
+    for (const k of pairKeys) asked.add(k);
     let cancelled = false;
+    let settled = false;
     void import("@shared/api")
       .then(({ apiClient }) =>
         fetchEventRates(fresh, (body) => apiClient.finyk.getNbuRates(body)),
       )
       .then((rates) => {
-        if (cancelled || rates.size === 0) return;
+        if (cancelled) return;
+        settled = true;
+        if (rates.size === 0) return;
         setManualAssets((list) => applyEventRates(list, rates));
       })
       .catch(() => {
         // Чанк клієнта не завантажився: події лишаються без курсу.
+        settled = true;
       });
     return () => {
       cancelled = true;
+      // Відповідь відкинуто: пари треба спитати знову в наступному прогоні.
+      if (!settled) for (const k of pairKeys) asked.delete(k);
     };
     // `needs` відстежується через `needsKey`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
