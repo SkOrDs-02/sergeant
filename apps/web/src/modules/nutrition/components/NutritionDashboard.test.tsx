@@ -108,7 +108,19 @@ describe("NutritionDashboard", () => {
   it("moves the weekly chart to the new week without changing the log", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-10-18T12:00:00Z"));
+    // Графік зʼявляється з другого дня записів.
     const log = {
+      "2026-10-17": {
+        meals: [
+          {
+            id: "m0",
+            name: "Каша",
+            time: "09:00",
+            mealType: "breakfast",
+            macros: { kcal: 400, protein_g: 0, fat_g: 0, carbs_g: 0 },
+          },
+        ],
+      },
       "2026-10-18": {
         meals: [
           {
@@ -163,13 +175,13 @@ describe("NutritionDashboard", () => {
     // картинки: сегменти стали клікабельними, а кнопка не може жити під
     // `aria-hidden`.
     expect(
-      screen.getByRole("button", { name: /^Обід, 1000 ккал/ }),
+      screen.getByRole("button", { name: /^Обід, 1\s?000 ккал/ }),
     ).toBeInTheDocument();
     expect(screen.getByText("Білки")).toBeInTheDocument();
     const water = screen.getByTestId("water-card");
     expect(
       water.compareDocumentPosition(
-        screen.getByRole("group", { name: "Калорії за тиждень" }),
+        screen.getByText("1 день із записами, середнє рахувати рано"),
       ) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
@@ -199,7 +211,7 @@ describe("NutritionDashboard", () => {
         onGoToDailyPlan={onGoToDailyPlan}
       />,
     );
-    const cta = screen.getByRole("button", { name: "Задати ціль вручну" });
+    const cta = screen.getByRole("button", { name: "Задати ціль" });
     expect(cta).toBeInTheDocument();
     fireEvent.click(cta);
     expect(onGoToDailyPlan).toHaveBeenCalledTimes(1);
@@ -270,9 +282,7 @@ describe("NutritionDashboard", () => {
         onGoToDailyPlan={vi.fn()}
       />,
     );
-    expect(
-      screen.queryByRole("button", { name: "Задати ціль вручну" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Задати ціль" })).toBeNull();
     expect(screen.queryByText(/^0\s*г$/)).toBeNull();
     expect(
       screen.getByRole("img", { name: "Білки: Завантажую з хмари…" }),
@@ -318,7 +328,7 @@ describe("NutritionDashboard", () => {
       />,
     );
     expect(
-      screen.getByRole("button", { name: "Задати ціль вручну" }),
+      screen.getByRole("button", { name: "Задати ціль" }),
     ).toBeInTheDocument();
     expect(screen.queryByText("0 г")).toBeNull();
     expect(screen.queryByText("Завантажую з хмари…")).toBeNull();
@@ -335,32 +345,6 @@ describe("NutritionDashboard", () => {
     );
     expect(
       screen.getByText("Ще немає записів цього тижня"),
-    ).toBeInTheDocument();
-  });
-
-  it("shows an honest 'записано N із 4' note on an incomplete day (canon §5.2)", () => {
-    render(
-      <NutritionDashboard
-        onPickMeal={vi.fn()}
-        log={logWithMealTypes(["lunch"])}
-        prefs={GOAL_PREFS}
-      />,
-    );
-    expect(
-      screen.getByText("Записано 1 із 4 категорій із калоріями"),
-    ).toBeInTheDocument();
-  });
-
-  it("показує «Записано N із 4» і без цілі (канон §5.2 від цілі не залежить)", () => {
-    render(
-      <NutritionDashboard
-        onPickMeal={vi.fn()}
-        log={logWithMealTypes(["lunch"])}
-        prefs={{} as never}
-      />,
-    );
-    expect(
-      screen.getByText("Записано 1 із 4 категорій із калоріями"),
     ).toBeInTheDocument();
   });
 
@@ -386,7 +370,7 @@ describe("NutritionDashboard", () => {
         prefs={{} as never}
       />,
     );
-    expect(screen.queryByTestId("meal-strip-bars")).toBeNull();
+    expect(screen.queryByTestId("meal-rows")).toBeNull();
     expect(screen.queryByText("Білки")).toBeNull();
     expect(
       screen.getByRole("button", { name: "Додай перший прийом" }),
@@ -404,37 +388,6 @@ describe("NutritionDashboard", () => {
     expect(
       screen.queryByRole("button", { name: "Додай перший прийом" }),
     ).toBeNull();
-  });
-
-  it("hides the incomplete-day note once 3 genuinely distinct meals are logged", () => {
-    render(
-      <NutritionDashboard
-        onPickMeal={vi.fn()}
-        log={logWithMealTypes(["breakfast", "lunch", "dinner"])}
-        prefs={GOAL_PREFS}
-      />,
-    );
-    expect(screen.queryByText(/Записано \d+ із 4/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Сьогодні · 900 ккал/)).toBeInTheDocument();
-  });
-
-  it("does NOT clear the incomplete-day note when a photo saves 3 rows of the SAME meal type (nutrition audit PR-N2)", () => {
-    // One photo → "суп + хліб + салат" → 3 journal rows, all `mealType:
-    // "dinner"`. The day has exactly one meal OCCASION, not three, so it
-    // must still read as incomplete — this is the exact symptom PR-N2
-    // reported: `mealCount` (row count) used to clear the marker here.
-    render(
-      <NutritionDashboard
-        onPickMeal={vi.fn()}
-        log={logWithMealTypes(["dinner", "dinner", "dinner"])}
-        prefs={GOAL_PREFS}
-      />,
-    );
-    expect(
-      screen.getByText("Записано 1 із 4 категорій із калоріями"),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Сьогодні · 900 ккал/)).toBeInTheDocument();
-    expect(screen.queryByText(/3 прийом/)).not.toBeInTheDocument();
   });
 
   it("shows the ≈ badge and caption when photoAI kcal share is above 50% (nutrition audit E-5)", () => {

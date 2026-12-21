@@ -182,7 +182,7 @@ describe("WeekKcalCard", () => {
   it("фарбує перебір понад ціль у warning, а не в колір модуля", () => {
     render(
       <WeekKcalCard
-        rows={[row("2026-08-10", 3000)]}
+        rows={[row("2026-08-10", 3000), row("2026-08-11", 1500)]}
         goalsByDay={flat(2000, WEEK)}
         todayIso={TODAY}
       />,
