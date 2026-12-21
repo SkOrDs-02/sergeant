@@ -2,6 +2,7 @@
  * Last validated: 2026-05-14
  * Status: Active
  */
+import { WorkoutReadError } from "../components/workouts/WorkoutReadError";
 import { formatMeasureSets } from "../lib/measureFormat";
 import { useMemo, useState } from "react";
 import type { FizrukPage } from "../shell/fizrukRoute";
@@ -78,7 +79,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
   // warm, which used to read as "Вправу не знайдено" / "Немає силових
   // сетів" for a flash (defects #2, #3). Gate the whole page on this flag
   // instead of trusting an empty array as a final answer.
-  const { workouts, loaded } = useWorkouts();
+  const { workouts, readFailed, loaded } = useWorkouts();
   const { all: injuryMarks } = useInjuries();
   const [visibleHistoryCount, setVisibleHistoryCount] =
     useState(HISTORY_PAGE_SIZE);
@@ -218,6 +219,8 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
   // blink for anyone opening a deep-link to a custom exercise. Show a
   // skeleton instead and defer every data-dependent branch below until the
   // cache is actually warm.
+  if (readFailed)
+    return <WorkoutReadError onBack={() => onNavigate("workouts")} />;
   if (!loaded) {
     return (
       <div className="flex-1 overflow-y-auto">

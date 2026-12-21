@@ -1,3 +1,4 @@
+import { WorkoutReadError } from "../components/workouts/WorkoutReadError";
 import { formatShortDayKey } from "../lib/dateFmt";
 import { entriesForDay } from "../lib/evidenceDay";
 /**
@@ -28,7 +29,10 @@ export function WorkoutHistory({
   onNavigate,
   evidenceDate,
 }: WorkoutHistoryProps) {
-  const { workouts, loaded, deleteWorkout, restoreWorkout } = useWorkouts();
+  const { workouts, readFailed, loaded, deleteWorkout, restoreWorkout } =
+    useWorkouts();
+  if (readFailed)
+    return <WorkoutReadError onBack={() => onNavigate("workouts")} />;
   const copy = messages.fizruk.workoutHistory;
   const visible = evidenceDate
     ? entriesForDay(workouts, evidenceDate, (w) => w.startedAt)

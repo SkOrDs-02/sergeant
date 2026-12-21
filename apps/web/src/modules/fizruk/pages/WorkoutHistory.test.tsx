@@ -16,13 +16,15 @@ import { ToastProvider } from "@shared/hooks/useToast";
 import type { Workout } from "@sergeant/fizruk-domain";
 
 const mockWorkouts: Workout[] = [];
+let mockReadFailed = false;
 const mockDeleteWorkout = vi.fn();
 const mockRestoreWorkout = vi.fn();
 
 vi.mock("../hooks/useWorkouts", () => ({
   useWorkouts: () => ({
     workouts: mockWorkouts,
-    loaded: true,
+    loaded: !mockReadFailed,
+    readFailed: mockReadFailed,
     deleteWorkout: mockDeleteWorkout,
     restoreWorkout: mockRestoreWorkout,
   }),
@@ -58,6 +60,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   mockWorkouts.length = 0;
+  mockReadFailed = false;
 });
 
 function makeWorkout(override: Partial<Workout> = {}): Workout {
@@ -75,6 +78,18 @@ function makeWorkout(override: Partial<Workout> = {}): Workout {
 }
 
 describe("WorkoutHistory page", () => {
+  it("не показує нуль завершених занять при помилці читання", () => {
+    mockReadFailed = true;
+    const navigate = vi.fn();
+    renderWithToast(<WorkoutHistory onNavigate={navigate} />);
+    expect(screen.queryByText(/Завершено:/)).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Не вдалося відкрити журнал",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "До тренувань" }));
+    expect(navigate).toHaveBeenCalledWith("workouts");
+  });
+
   it("does not duplicate the filled-state start controls", () => {
     mockWorkouts.push(makeWorkout());
     renderWithToast(<WorkoutHistory onNavigate={vi.fn()} />);

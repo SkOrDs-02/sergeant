@@ -2,6 +2,7 @@
  * Last validated: 2026-06-05
  * Status: Active
  */
+import { WorkoutReadError } from "../components/workouts/WorkoutReadError";
 import { PullToRefresh } from "@shared/components/ui/PullToRefresh";
 import { useEffect, useMemo, useState } from "react";
 import { Skeleton } from "@shared/components/ui/Skeleton";
@@ -366,18 +367,11 @@ export function Workouts({
               query={o.journalQuery}
               skeleton={workoutsLoadingSkeleton}
               error={
-                <div role="alert" className="space-y-3 p-4">
-                  <p>{sessionCopy.journalLoadFailed}</p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      onNavigate ? onNavigate("workouts") : o.setView("home")
-                    }
-                  >
-                    {messages.fizruk.workoutSummary.backToWorkouts}
-                  </Button>
-                </div>
+                <WorkoutReadError
+                  onBack={() =>
+                    onNavigate ? onNavigate("workouts") : o.setView("home")
+                  }
+                />
               }
             >
               {() => (

@@ -2,6 +2,7 @@
  * Last validated: 2026-08-08
  * Status: Active
  */
+import { WorkoutReadError } from "../components/workouts/WorkoutReadError";
 import { useMemo, useState } from "react";
 import type { FizrukPage } from "../shell/fizrukRoute";
 import { Button } from "@shared/components/ui/Button";
@@ -59,7 +60,7 @@ export function Progress({ onNavigate }: ProgressProps) {
   // dashes, muscle-volume and PR-board empties) during the cold-start
   // window before the cache warmed — a false "nothing here" flash on every
   // fresh boot (defect П1).
-  const { workouts, loaded } = useWorkouts();
+  const { workouts, readFailed, loaded } = useWorkouts();
   const { entries } = useMeasurements();
   // W1-WEIGHT-SOT стадія 1: «Тренд ваги» читав тільки `fizruk_measurements`,
   // тому зважування з екрана «Тіло» (daily_log) сюди не потрапляли.
@@ -296,6 +297,8 @@ export function Progress({ onNavigate }: ProgressProps) {
     setPrFilter("all");
   }
 
+  if (readFailed)
+    return <WorkoutReadError onBack={() => onNavigate("workouts")} />;
   const hasAny =
     (workouts?.length || 0) > 0 ||
     (entries?.length || 0) > 0 ||
