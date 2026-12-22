@@ -24,8 +24,9 @@ interface TodayOperationsProps {
 }
 
 function nameOf(tx: Transaction): string {
-  if (!tx._manual) return "Операція";
-  return tx.amount > 0 ? "Ручне надходження" : "Ручна витрата";
+  const copy = messages.finykRedesign;
+  if (!tx._manual) return copy.operation;
+  return tx.amount > 0 ? copy.manualIncome : copy.manualExpense;
 }
 
 /**

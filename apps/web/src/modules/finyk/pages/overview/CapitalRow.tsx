@@ -39,9 +39,9 @@ export const CapitalRow = memo(function CapitalRow({
             {copy.capitalNoRate.replace("{n}", String(excludedAssets)).replace(
               "{assets}",
               pluralUa(excludedAssets, {
-                one: "валютного активу",
-                few: "валютних активів",
-                many: "валютних активів",
+                one: copy.capitalAssetOne,
+                few: copy.capitalAssetMany,
+                many: copy.capitalAssetMany,
               }),
             )}
           </span>
