@@ -6,7 +6,11 @@ import { Suspense, useSyncExternalStore } from "react";
 import { lazyDefault } from "../lib/lazyImport";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
-import { isLegalRoutePath, isOnboardingPath } from "../app/appPaths";
+import {
+  isLegalRoutePath,
+  isOnboardingPath,
+  SIGN_IN_PATH,
+} from "../app/appPaths";
 import {
   getAnalyticsDecision,
   isAnalyticsServerHydrated,
@@ -35,6 +39,10 @@ const AnalyticsConsentBanner = lazyDefault(
  * «Про приватність» веде якраз туди, і фіксований банер лишався б поверх самого
  * тексту політики. Рішення при цьому не ухвалюється — на решті маршрутів банер
  * з'явиться, доки згоди немає.
+ *
+ * На вході (`/sign-in`) так само: банер накривав кнопку «Увійти», а рішення
+ * залогіненої людини однаково приїжджає з сервера після входу (фідбек власника
+ * 2026-12-22).
  */
 export function AnalyticsConsentGate() {
   const { pathname } = useLocation();
@@ -53,6 +61,7 @@ export function AnalyticsConsentGate() {
   if (decision !== null) return null;
   if (isOnboardingPath(pathname)) return null;
   if (isLegalRoutePath(pathname)) return null;
+  if (pathname === SIGN_IN_PATH) return null;
   if (status === "loading") return null;
   if (status === "authenticated" && !hydrated) return null;
 

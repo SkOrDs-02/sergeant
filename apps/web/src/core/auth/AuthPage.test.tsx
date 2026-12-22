@@ -645,3 +645,19 @@ describe("AuthPage — прапорець соцвходу", () => {
     ).toBeTruthy();
   });
 });
+
+it("форма входу йде першою, «Поки що пропустити» під нею", () => {
+  const onSkip = vi.fn();
+  render(
+    <MemoryRouter>
+      <AuthPage onContinueWithoutAccount={onSkip} />
+    </MemoryRouter>,
+  );
+  const skip = screen.getByRole("button", { name: "Поки що пропустити" });
+  const submit = screen.getByRole("button", { name: "Увійти" });
+  expect(
+    submit.compareDocumentPosition(skip) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  fireEvent.click(skip);
+  expect(onSkip).toHaveBeenCalledOnce();
+});
