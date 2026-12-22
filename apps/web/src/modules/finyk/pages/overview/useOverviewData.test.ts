@@ -600,6 +600,47 @@ describe("useOverviewData", () => {
     });
   });
 
+  // Рішення власника 2026-12-16: валютні рахунки й банки Monobank входять у
+  // капітал за курсом НБУ, який сервер дописав кожному з них.
+  describe("валютні рахунки й банки в капіталі", () => {
+    const fxRate = { uahPerUnit: 41.5, date: "2026-12-21" };
+    const usdAccount = { id: "usd", balance: 500_000, currencyCode: 840 };
+    const usdJar = {
+      monoJarId: "jar-usd",
+      balance: 100_000,
+      currencyCode: 840,
+    };
+    const overview = (withRate: boolean) =>
+      renderHook(() =>
+        useOverviewData({
+          mono: buildMono({
+            accounts: [
+              mkMonoAccount("a1", 123_400),
+            ] as UseOverviewDataParams["mono"]["accounts"],
+            foreignAccounts: [
+              withRate ? { ...usdAccount, fxRate } : usdAccount,
+            ] as UseOverviewDataParams["mono"]["foreignAccounts"],
+            jars: [
+              withRate ? { ...usdJar, fxRate } : usdJar,
+            ] as UseOverviewDataParams["mono"]["jars"],
+          }),
+          storage: buildStorage(),
+        }),
+      ).result.current;
+
+    it("з курсом рахує їх у гривні: 1 234 + 5 000 $ × 41.5 + 1 000 $ × 41.5", () => {
+      const r = overview(true);
+      expect(r.monoTotal).toBe(208_734);
+      expect(r.networth).toBe(250_234);
+    });
+
+    it("без курсу лишає їх поза сумою, центи копійками не стають", () => {
+      const r = overview(false);
+      expect(r.monoTotal).toBe(1_234);
+      expect(r.networth).toBe(1_234);
+    });
+  });
+
   describe("hasAnyData", () => {
     it("hasAnyData is true when manualExpenses has entries", () => {
       const manualExpenses = [

@@ -58,7 +58,7 @@ it("переносить одну дію між шапкою і вільним �
   });
   container.scrollTop = 150;
   fireEvent.scroll(container);
-  expect(add()).toHaveClass("opacity-0", "pointer-events-none");
+  expect(add()).not.toHaveClass("opacity-0");
   container.scrollTop = 85;
   fireEvent.scroll(container);
   expect(add()).not.toHaveClass("opacity-0");

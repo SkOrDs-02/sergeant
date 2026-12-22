@@ -6,6 +6,7 @@ import {
   getDebtEffectiveTotal,
 } from "../utils";
 import { sumMonoCardPaid } from "@sergeant/finyk-domain/domain/monoCardDebt";
+import { monoMinorToUahMinor } from "@sergeant/finyk-domain/lib/accounts";
 import { getAccountVisual } from "../lib/accountVisual";
 import { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
@@ -42,6 +43,7 @@ export function AssetsLiabilitiesSection({ state }: { state: State }) {
     debtNameInputRef,
     setTxPicker,
     showBalance,
+    fxRates,
   } = state;
 
   const activeDebts = manualDebts.filter((d) => !isArchived(d));
@@ -183,7 +185,13 @@ export function AssetsLiabilitiesSection({ state }: { state: State }) {
           linkedIds,
           a.id ?? "",
         );
-        const remaining = getMonoDebt(a);
+        // Гривнями, як у підсумку пасивів: борг валютної картки за курсом НБУ.
+        const remaining =
+          (monoMinorToUahMinor(
+            Math.round(getMonoDebt(a) * 100),
+            a.currencyCode,
+            fxRates,
+          ) ?? 0) / 100;
         const volatileTotal = paidFromLinked + remaining;
         const visual = getAccountVisual(a);
         return (

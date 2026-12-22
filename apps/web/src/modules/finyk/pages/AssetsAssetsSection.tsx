@@ -79,6 +79,7 @@ export function AssetsAssetsSection({
     cashDepositTxIds,
     toggleCashIgnoreDeposit,
     setCashFlowOption,
+    fxRates,
   } = state;
 
   // «Вказати курс» з банера капіталу: розгорнути групу, показати весь список
@@ -253,9 +254,10 @@ export function AssetsAssetsSection({
         toggleHideAccount={toggleHideAccount}
         showBalance={showBalance}
         onConnectBank={onConnectBank}
+        fxRates={fxRates}
       />
 
-      <AssetsMonoJars jars={jars} showBalance={showBalance} />
+      <AssetsMonoJars jars={jars} showBalance={showBalance} fxRates={fxRates} />
 
       {createCashOnHand && setCashActualAmount && (
         <AssetsCashOnHand

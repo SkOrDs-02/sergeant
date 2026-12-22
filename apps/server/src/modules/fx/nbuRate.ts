@@ -198,3 +198,51 @@ export async function getNbuRates(
   }
   return rates;
 }
+
+/**
+ * Поточний курс НБУ кожної валюти, для балансів валютних рахунків і банок:
+ * сьогоднішній, а якщо НБУ його не віддав (збій, курс ще не встановлено),
+ * найсвіжіший із кешу за останні {@link NBU_FALLBACK_DAYS} днів. Старішого
+ * курсу не беремо: баланс за ним був би вигадкою, а не оцінкою.
+ *
+ * ponytail: поки НБУ лежить, кожен виклик чекає до NBU_FETCH_TIMEOUT_MS;
+ * памʼять про збій у процесі додати, якщо це стане помітно на читанні.
+ */
+export async function getLatestNbuRates(
+  currencyCodes: readonly number[],
+  options: { fetchImpl?: FetchLike; today?: string } = {},
+): Promise<Map<number, NbuRate>> {
+  const out = new Map<number, NbuRate>();
+  const codes = [...new Set(currencyCodes)];
+  if (codes.length === 0) return out;
+  const today = options.today ?? toKyivISODate(Date.now());
+  const fresh = await getNbuRates(
+    codes.map((currencyCode) => ({ currencyCode, date: today })),
+    { ...options, today },
+  );
+  for (const code of codes) {
+    const rate = fresh.get(nbuRateKey(code, today));
+    if (rate) out.set(code, rate);
+  }
+  const missing = codes.filter((code) => !out.has(code));
+  if (missing.length === 0) return out;
+
+  const { rows } = await query<CachedRow>(
+    `SELECT DISTINCT ON (currency_code)
+            currency_code, rate_date::text AS rate_date,
+            uah_per_unit, source_date::text AS source_date
+       FROM nbu_fx_rate
+      WHERE currency_code = ANY($1::smallint[])
+        AND rate_date BETWEEN $2::date - $3::int AND $2::date
+      ORDER BY currency_code, rate_date DESC`,
+    [missing, today, NBU_FALLBACK_DAYS],
+    { op: "nbu_fx_rate_latest" },
+  );
+  for (const row of rows) {
+    out.set(Number(row.currency_code), {
+      uahPerUnit: Number(row.uah_per_unit),
+      sourceDate: row.source_date,
+    });
+  }
+  return out;
+}

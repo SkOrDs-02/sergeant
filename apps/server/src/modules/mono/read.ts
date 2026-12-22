@@ -16,7 +16,12 @@ import {
   type MonoTransactionRow,
 } from "../../lib/normalizers/index.js";
 import { refreshJarsFromMono } from "./jars.js";
-import { fillMissingAmountUah } from "./amountUah.js";
+import {
+  convertibleAccountCurrency,
+  fillMissingAmountUah,
+} from "./amountUah.js";
+import { getLatestNbuRates } from "../fx/nbuRate.js";
+import { logger } from "../../obs/logger.js";
 
 interface AuthedRequest extends Request {
   user?: { id: string };
@@ -25,6 +30,40 @@ interface AuthedRequest extends Request {
 // AI-NOTE: coerce bigint→number here; pg returns int8 as string, breaking `!a.creditLimit` checks. See AGENTS.md rule #1.
 // Coercion helpers extracted to lib/normalizers/mono.ts — toNumberOrNull,
 // normalizeMonoAccount, normalizeMonoTransaction.
+
+/**
+ * Дописує курс НБУ рядкам у валюті: за ним клієнт рахує баланс валютного
+ * рахунку чи банки в капіталі (рішення власника 2026-12-16). Гривневі рядки
+ * і валюти, які не перераховуються (`convertibleAccountCurrency`), лишаються
+ * без поля, тож відповідь користувача без валюти не змінюється.
+ */
+async function withFxRate<T extends { currencyCode: number }>(
+  rows: readonly T[],
+): Promise<Array<T & { fxRate?: { uahPerUnit: number; date: string } }>> {
+  let rates: Awaited<ReturnType<typeof getLatestNbuRates>>;
+  try {
+    rates = await getLatestNbuRates(
+      rows.map((r) => r.currencyCode).filter(convertibleAccountCurrency),
+    );
+  } catch (err) {
+    // Курс тут допоміжний: без нього клієнт показує рахунок поза капіталом,
+    // а без списку рахунків не показує нічого.
+    logger.warn({
+      msg: "mono_fx_rate_enrich_failed",
+      reason: err instanceof Error ? err.message : "unknown",
+    });
+    return [...rows];
+  }
+  return rows.map((row) => {
+    const rate = rates.get(row.currencyCode);
+    return rate
+      ? {
+          ...row,
+          fxRate: { uahPerUnit: rate.uahPerUnit, date: rate.sourceDate },
+        }
+      : row;
+  });
+}
 
 /**
  * GET /api/mono/accounts — returns user's Monobank accounts from DB.
@@ -72,7 +111,9 @@ export async function accountsHandler(
   // shipping a typed lie to the client.
   res.json(
     MonoAccountsResponseSchema.parse(
-      rows.map((r) => normalizeMonoAccount(r as MonoAccountRow)),
+      await withFxRate(
+        rows.map((r) => normalizeMonoAccount(r as MonoAccountRow)),
+      ),
     ),
   );
 }
@@ -113,7 +154,7 @@ export async function jarsHandler(req: Request, res: Response): Promise<void> {
   // same pattern as `accountsHandler`.
   res.json(
     MonoJarsResponseSchema.parse(
-      rows.map((r) => normalizeMonoJar(r as MonoJarRow)),
+      await withFxRate(rows.map((r) => normalizeMonoJar(r as MonoJarRow))),
     ),
   );
 }

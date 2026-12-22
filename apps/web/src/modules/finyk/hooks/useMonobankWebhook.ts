@@ -169,7 +169,7 @@ export function useMonobankWebhook({
   );
 
   const webhookAccounts = accountsQuery.data;
-  const accounts = useMemo(
+  const allAccounts = useMemo(
     () =>
       // Shape-guard: `webhookAccounts` is typed `MonoAccountDto[]` (the
       // contracted `/api/mono/accounts` response) but nothing here actually
@@ -180,29 +180,38 @@ export function useMonobankWebhook({
       // `TypeError: ... .filter is not a function`, tripping the
       // `SectionErrorBoundary` around the Assets page. Same defensive
       // pattern as `usePrivatbank.ts`'s `Array.isArray(data) ? data : []`.
-      (Array.isArray(webhookAccounts) ? webhookAccounts : [])
-        .filter((a) => a.currencyCode === CURRENCY.UAH)
-        .map((a) => ({
-          id: a.monoAccountId,
-          lastSeenAt: a.lastSeenAt,
-          sendId: a.sendId ?? undefined,
-          currencyCode: a.currencyCode,
-          cashbackType: a.cashbackType ?? undefined,
-          balance: a.balance ?? undefined,
-          creditLimit: a.creditLimit ?? undefined,
-          maskedPan: a.maskedPan,
-          type: a.type ?? undefined,
-          iban: a.iban ?? undefined,
-        })),
+      (Array.isArray(webhookAccounts) ? webhookAccounts : []).map((a) => ({
+        id: a.monoAccountId,
+        lastSeenAt: a.lastSeenAt,
+        sendId: a.sendId ?? undefined,
+        currencyCode: a.currencyCode,
+        cashbackType: a.cashbackType ?? undefined,
+        balance: a.balance ?? undefined,
+        creditLimit: a.creditLimit ?? undefined,
+        maskedPan: a.maskedPan,
+        type: a.type ?? undefined,
+        iban: a.iban ?? undefined,
+        fxRate: a.fxRate ?? undefined,
+      })),
     [webhookAccounts],
+  );
+  // AI-CONTEXT: `accounts` лишається гривневим, бо від нього залежать
+  // дзеркало, фільтри, аналітика й підписи операцій. Валютні рахунки йдуть
+  // окремим списком лише туди, де рахується капітал (Активи, Огляд): там
+  // вони входять у суму за курсом НБУ (рішення власника 2026-12-16).
+  const accounts = useMemo(
+    () => allAccounts.filter((a) => a.currencyCode === CURRENCY.UAH),
+    [allAccounts],
+  );
+  const foreignAccounts = useMemo(
+    () => allAccounts.filter((a) => a.currencyCode !== CURRENCY.UAH),
+    [allAccounts],
   );
   // Jars are included: their operations land in mono_transaction under the
   // jar id, so a USD/EUR jar's top-up would otherwise stay in the mirror as
   // hryvnia income.
   const foreignAccountIdsKey = [
-    ...(Array.isArray(webhookAccounts) ? webhookAccounts : [])
-      .filter((a) => a.currencyCode !== CURRENCY.UAH)
-      .map((a) => a.monoAccountId),
+    ...foreignAccounts.map((a) => a.id),
     ...jars
       .filter((j) => j.currencyCode !== CURRENCY.UAH)
       .map((j) => j.monoJarId),
@@ -704,6 +713,7 @@ export function useMonobankWebhook({
       token: "",
       clientInfo,
       accounts,
+      foreignAccounts,
       jars,
       transactions: overlayTransactions,
       realTx: overlayTransactions,
@@ -739,6 +749,7 @@ export function useMonobankWebhook({
     [
       clientInfo,
       accounts,
+      foreignAccounts,
       jars,
       overlayTransactions,
       connecting,

@@ -123,9 +123,12 @@ export function CornerAction({
   const ref = useRef<HTMLDivElement>(null);
   const kbOpen = useVisualKeyboardInset(true) > 0;
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const scrolledAway = useHideOnScrollDown(!docked);
+  // У шапці кнопка нічого не перекриває, тож ховати її нема від чого: на довгій
+  // сторінці дія зникала аж до кінця списку (фідбек власника 2026-12-22).
+  const floating = !docked && !compactSlot;
+  const scrolledAway = useHideOnScrollDown(floating);
   const [focused, setFocused] = useState(false);
-  const hidden = !docked && scrolledAway && !focused;
+  const hidden = floating && scrolledAway && !focused;
   useBottomInsetVar(ref, FAB_INSET_VAR, !kbOpen);
   useBottomInsetVar(ref, "--sgt-add-inset", docked && !kbOpen);
   // Ширину міряємо, а не рахуємо: підпис змінний («Додати», «Запланувати»).

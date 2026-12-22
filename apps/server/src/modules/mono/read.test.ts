@@ -14,7 +14,13 @@ vi.mock("./jars.js", () => ({
 }));
 
 const fillMissingAmountUah = vi.hoisted(() => vi.fn(async () => {}));
-vi.mock("./amountUah.js", () => ({ fillMissingAmountUah }));
+vi.mock("./amountUah.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./amountUah.js")>()),
+  fillMissingAmountUah,
+}));
+
+const getLatestNbuRates = vi.hoisted(() => vi.fn());
+vi.mock("../fx/nbuRate.js", () => ({ getLatestNbuRates }));
 
 import { query as _query } from "../../db.js";
 import { accountsHandler, jarsHandler, transactionsHandler } from "./read.js";
@@ -57,6 +63,7 @@ function makeReq(
 
 beforeEach(() => {
   vi.clearAllMocks();
+  getLatestNbuRates.mockResolvedValue(new Map());
 });
 
 describe("accountsHandler", () => {
@@ -249,6 +256,99 @@ describe("accountsHandler", () => {
     await accountsHandler(makeReq(), res);
 
     expect(res.body).toMatchSnapshot();
+  });
+});
+
+// Рішення власника 2026-12-16: валютні рахунки й банки входять у капітал
+// за курсом НБУ. Курс їде у відповіді, щоб клієнт не залежав від того, чи
+// була цього місяця операція у валюті.
+describe("курс НБУ для валютних рахунків і банок", () => {
+  const usdRate = new Map([
+    [840, { uahPerUnit: 41.5, sourceDate: "2026-12-21" }],
+  ]);
+  const account = (monoAccountId: string, currencyCode: number) => ({
+    userId: "user_1",
+    monoAccountId,
+    sendId: null,
+    type: "black",
+    currencyCode,
+    cashbackType: null,
+    maskedPan: [],
+    iban: null,
+    balance: "500000",
+    creditLimit: "0",
+    lastSeenAt: new Date("2026-12-22T00:00:00Z"),
+  });
+
+  it("дописує курс валютному рахунку і не чіпає гривневий", async () => {
+    queryMock.mockResolvedValueOnce({
+      rows: [account("uah", 980), account("usd", 840), account("jpy", 392)],
+    });
+    getLatestNbuRates.mockResolvedValueOnce(usdRate);
+
+    const res = makeRes();
+    await accountsHandler(makeReq(), res);
+
+    // Єна має нуль знаків після коми: `мінорні × курс` дав би не ту суму.
+    expect(getLatestNbuRates).toHaveBeenCalledWith([840]);
+    const body = res.body as Array<Record<string, unknown>>;
+    expect(body[0]).not.toHaveProperty("fxRate");
+    expect(body[1]!["fxRate"]).toEqual({
+      uahPerUnit: 41.5,
+      date: "2026-12-21",
+    });
+    expect(body[2]).not.toHaveProperty("fxRate");
+  });
+
+  it("дописує курс валютній банці", async () => {
+    queryMock.mockResolvedValueOnce({
+      rows: [
+        {
+          userId: "user_1",
+          monoJarId: "jar_usd",
+          sendId: null,
+          title: "Подушка",
+          description: null,
+          currencyCode: 840,
+          balance: "100000",
+          goal: null,
+          lastSeenAt: new Date("2026-12-22T00:00:00Z"),
+        },
+      ],
+    });
+    getLatestNbuRates.mockResolvedValueOnce(usdRate);
+
+    const res = makeRes();
+    await jarsHandler(makeReq(), res);
+
+    const body = res.body as Array<Record<string, unknown>>;
+    expect(body[0]!["balance"]).toBe(100000);
+    expect(body[0]!["fxRate"]).toEqual({
+      uahPerUnit: 41.5,
+      date: "2026-12-21",
+    });
+  });
+
+  it("без курсу поле не зʼявляється: рахунок лишається поза капіталом", async () => {
+    queryMock.mockResolvedValueOnce({ rows: [account("usd", 840)] });
+
+    const res = makeRes();
+    await accountsHandler(makeReq(), res);
+
+    expect((res.body as unknown[])[0]).not.toHaveProperty("fxRate");
+  });
+
+  it("збій курсу не забирає список рахунків: рядки йдуть без курсу", async () => {
+    queryMock.mockResolvedValueOnce({ rows: [account("usd", 840)] });
+    getLatestNbuRates.mockRejectedValueOnce(new Error("nbu_fx_rate down"));
+
+    const res = makeRes();
+    await accountsHandler(makeReq(), res);
+
+    expect(res.statusCode).toBe(200);
+    const body = res.body as Array<Record<string, unknown>>;
+    expect(body[0]!["monoAccountId"]).toBe("usd");
+    expect(body[0]).not.toHaveProperty("fxRate");
   });
 });
 

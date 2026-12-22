@@ -32,6 +32,7 @@ import {
   countExcludedManualAssets,
 } from "@sergeant/finyk-domain/domain/assets/aggregates";
 import { computeMonthlySaved } from "@sergeant/finyk-domain/domain/assets/savings";
+import { monoHoldingFxRates } from "@sergeant/finyk-domain/lib/accounts";
 import { toDomainAsset } from "../../lib/manualAssetAdapter";
 import { filterToKyivMonth, txEpochMs } from "../../lib/monthWindow";
 import { useRecurringHistory } from "../../hooks/useRecurringHistory";
@@ -41,6 +42,10 @@ import { KYIV_TIME_ZONE, formatDayMonth } from "@shared/lib/time/formatDate";
 
 type StorageLike = ReturnType<typeof useStorage>;
 type MergedMonoLike = ReturnType<typeof useUnifiedFinanceData>["mergedMono"];
+
+// Модульна константа, а не `= []` у деструктуризації: свіжий літерал на
+// кожен рендер ламав би мемо капіталу.
+const NO_FOREIGN_ACCOUNTS: MergedMonoLike["foreignAccounts"] = [];
 
 // ── Pure helpers ────────────────────────────────────────────────────
 
@@ -58,6 +63,7 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
     loadingTx,
     clientInfo,
     accounts,
+    foreignAccounts = NO_FOREIGN_ACCOUNTS,
     transactions,
     syncState,
     lastUpdated,
@@ -229,18 +235,25 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
     () => withManualExpenses(transactions, manualExpenses),
     [transactions, manualExpenses],
   );
+  // Валютні рахунки й банки Monobank входять у капітал за поточним курсом
+  // НБУ, який сервер дописав кожному з них (рішення власника 2026-12-16).
+  const holdingFxRates = useMemo(
+    () => monoHoldingFxRates([...foreignAccounts, ...(jars ?? [])]),
+    [foreignAccounts, jars],
+  );
   const assetsSummary = useMemo(
     () =>
       computeAssetsSummary({
-        accounts: accounts
-          .filter(
+        accounts: [
+          ...accounts.filter(
             (a): a is Extract<typeof a, { _source: "monobank" }> =>
               a._source === "monobank",
-          )
-          .filter(
-            (a): a is typeof a & { balance: number } =>
-              typeof a.balance === "number",
           ),
+          ...foreignAccounts,
+        ].filter(
+          (a): a is typeof a & { balance: number } =>
+            typeof a.balance === "number",
+        ),
         hiddenAccounts,
         // Увесь запис: тип, журнал і курс рахунку-активу теж визначають
         // вартість (спека finyk-savings-assets).
@@ -250,9 +263,11 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
         transactions: linkableTx,
         jars,
         cashOnHandMinor: cashBalanceMinor,
+        fxRates: holdingFxRates,
       }),
     [
       accounts,
+      foreignAccounts,
       hiddenAccounts,
       manualAssets,
       manualDebts,
@@ -260,6 +275,7 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
       linkableTx,
       jars,
       cashBalanceMinor,
+      holdingFxRates,
     ],
   );
   const monoTotal = assetsSummary.monoBalance + privatTotal;

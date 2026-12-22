@@ -11,6 +11,7 @@
 
 import type { MonoAccount } from "../../lib/accounts.js";
 import type { Debt, Receivable } from "../debtEngine.js";
+import type { FxRates } from "../subscriptionUtils.js";
 import type { Transaction } from "../types.js";
 
 export type { MonoAccount };
@@ -156,13 +157,16 @@ export interface MonoJarLike {
 
 /** Aggregated totals used by the Assets page networth header. */
 export interface AssetsSummary {
-  /** Mono (real-bank) UAH balance sum — excludes hidden accounts. */
+  /**
+   * Власні кошти на рахунках Monobank у гривнях: гривневі як є, валютні за
+   * курсом НБУ (без курсу не входять). Приховані рахунки не входять.
+   */
   monoBalance: number;
-  /** Mono credit-card debt in UAH. */
+  /** Борг на рахунках Monobank у гривнях, за тим самим правилом валюти. */
   monoDebt: number;
   /** Sum of UAH-denominated manual assets. */
   manualAssetTotal: number;
-  /** Sum of UAH-denominated Monobank jar ("банка") balances. */
+  /** Банки Monobank у гривнях: гривневі як є, валютні за курсом НБУ. */
   jarsTotal: number;
   /** Sum of manual-debt remaining amounts (≥ 0 per row). */
   manualDebtTotal: number;
@@ -199,4 +203,10 @@ export interface AssetsSummaryInput {
    * сьогодні за годинником пристрою.
    */
   today?: string | undefined;
+  /**
+   * Курси НБУ (гривень за одиницю) за числовим кодом валюти: ними валютні
+   * рахунки й банки Monobank входять у капітал. Без курсу валюти її рахунки
+   * в суму не йдуть. Ручних активів не стосується: у них свій `fxRate`.
+   */
+  fxRates?: FxRates | null | undefined;
 }

@@ -22,13 +22,24 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { measureElement, useVirtualizer } from "@tanstack/react-virtual";
 import { cn } from "@shared/lib/ui/cn";
 
 export interface VirtualListProps<T> {
   items: readonly T[];
   /** Estimated row height in px (used for initial layout). */
   estimateSize: number | ((index: number) => number);
+  /**
+   * Вид рядка для навчання оцінки: середня виміряна висота виду замінює
+   * `estimateSize` для ще не виміряних рядків.
+   *
+   * AI-CONTEXT: на iOS віртуалізатор не чіпає `scrollTop` під час інерції, а
+   * накопичує різницю «виміряне мінус оцінка» рядків над екраном і застосовує
+   * її одним рухом після зупинки. Статична оцінка розходиться з реальною
+   * висотою (розмір шрифту, coarse pointer), і сторінка «прострибувала»
+   * (фідбек власника 2026-12-22).
+   */
+  sizeKind?: (index: number) => string;
   /** Fixed viewport height. Omit when using an external scroll parent. */
   height?: number | string;
   /**
@@ -49,6 +60,7 @@ export interface VirtualListProps<T> {
 export function VirtualList<T>({
   items,
   estimateSize,
+  sizeKind,
   height,
   maxHeight,
   scrollElement,
@@ -62,6 +74,7 @@ export function VirtualList<T>({
   const listRef = useRef<HTMLDivElement | null>(null);
   const getScrollElement = () => scrollElement ?? internalRef.current;
   const [scrollMargin, setScrollMargin] = useState(0);
+  const measuredKinds = useRef(new Map<string, { sum: number; n: number }>());
 
   useLayoutEffect(() => {
     const list = listRef.current;
@@ -96,10 +109,29 @@ export function VirtualList<T>({
   const virtualizer = useVirtualizer({
     count: items.length,
     getScrollElement,
-    estimateSize:
-      typeof estimateSize === "function" ? estimateSize : () => estimateSize,
+    estimateSize: (index) => {
+      const seen = sizeKind && measuredKinds.current.get(sizeKind(index));
+      if (seen) return seen.sum / seen.n;
+      return typeof estimateSize === "function"
+        ? estimateSize(index)
+        : estimateSize;
+    },
     overscan,
     scrollMargin,
+    ...(sizeKind
+      ? {
+          measureElement: (el, entry, instance) => {
+            const size = measureElement(el, entry, instance);
+            const kind = sizeKind(instance.indexFromElement(el));
+            const seen = measuredKinds.current.get(kind) ?? { sum: 0, n: 0 };
+            measuredKinds.current.set(kind, {
+              sum: seen.sum + size,
+              n: seen.n + 1,
+            });
+            return size;
+          },
+        }
+      : {}),
     // Conditional spread avoids passing `getItemKey: undefined` which
     // @tanstack/react-virtual rejects under `exactOptionalPropertyTypes`.
     ...(getItemKey

@@ -10,6 +10,7 @@
  */
 import type {
   AssetEvent,
+  AssetFxRate,
   AssetKind,
   ManualAsset,
   OvdpParams,
@@ -540,6 +541,26 @@ export function toUahMinor(
   if (asset.currency === "UAH") return minor;
   const rate = Number(asset.fxRate?.uahPerUnit);
   return Number.isFinite(rate) && rate > 0 ? Math.round(minor * rate) : null;
+}
+
+/**
+ * Скільки днів курс ручного активу вважається свіжим. НБУ встановлює курс на
+ * кожен робочий день, тож тиждень покриває вихідні й свята; на стільки ж
+ * сервер відступає по курс у кеші НБУ (`NBU_FALLBACK_DAYS`).
+ */
+export const FX_RATE_FRESH_DAYS = 7;
+
+/**
+ * Курс активу старший за {@link FX_RATE_FRESH_DAYS} днів. Лише позначка для
+ * екрана: вартість далі рахується за цим самим курсом (`toUahMinor`).
+ */
+export function isFxRateStale(
+  fxRate: AssetFxRate | null | undefined,
+  today: string,
+): boolean {
+  const from = dayNumber(fxRate?.asOf);
+  const to = dayNumber(today);
+  return from !== null && to !== null && to - from > FX_RATE_FRESH_DAYS;
 }
 
 export interface AssetValuation {

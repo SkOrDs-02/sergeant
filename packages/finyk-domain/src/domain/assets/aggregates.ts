@@ -12,8 +12,13 @@
  */
 
 import { calcDebtRemaining, calcReceivableRemaining } from "../debtEngine.js";
-import { getMonoTotals, filterVisibleAccounts } from "../../lib/accounts.js";
+import {
+  getMonoTotals,
+  filterVisibleAccounts,
+  monoMinorToUahMinor,
+} from "../../lib/accounts.js";
 import { CURRENCY, CURRENCY_SYMBOL } from "../../constants.js";
+import type { FxRates } from "../subscriptionUtils.js";
 import type { Transaction } from "../types.js";
 import {
   assetValueMinor,
@@ -94,22 +99,27 @@ export function sumReceivablesRemaining(
 }
 
 /**
- * Sum UAH-denominated Monobank jar ("банка") balances. Mirrors
- * {@link sumManualAssetsUAH}'s currency-guard semantics — non-UAH jars are
- * out-of-scope for networth until a live FX rate is wired up. `balance`
- * is nullable on the DTO (Monobank hasn't reported it yet) and is
- * treated as `0`; a negative balance (shouldn't happen for a jar, but
- * defensive) is clamped to `0` so a jar can never *reduce* the total.
+ * Сума банок Monobank у гривнях. Гривнева банка йде як є, валютна за
+ * курсом НБУ з `fxRates` (рішення власника 2026-12-16), а без курсу в суму
+ * не входить. Банка без коду валюти вважається гривневою. `balance` на DTO
+ * може бути `null` (Monobank ще не віддав) і рахується як `0`; відʼємний
+ * баланс теж `0`, щоб банка ніколи не зменшувала підсумок.
  */
 export function sumJarsUAH(
   jars: readonly MonoJarLike[] | null | undefined,
+  fxRates?: FxRates | null,
 ): number {
   if (!jars) return 0;
-  return jars
-    .filter(
-      (j) => (j.currencyCode ?? (CURRENCY.UAH as number)) === CURRENCY.UAH,
-    )
-    .reduce((sum, j) => sum + Math.max(0, j.balance ?? 0) / 100, 0);
+  let minor = 0;
+  for (const j of jars) {
+    minor +=
+      monoMinorToUahMinor(
+        Math.max(0, j.balance ?? 0),
+        j.currencyCode ?? (CURRENCY.UAH as number),
+        fxRates,
+      ) ?? 0;
+  }
+  return minor / 100;
 }
 
 // `filterVisibleAccounts` re-exported for callers that already import the
@@ -158,15 +168,17 @@ export function computeAssetsSummary(input: AssetsSummaryInput): AssetsSummary {
     jars,
     cashOnHandMinor,
     today,
+    fxRates,
   } = input;
 
   const { balance: monoBalance, debt: monoDebt } = getMonoTotals(
     accounts,
     hiddenAccounts,
+    fxRates,
   );
 
   const manualAssetTotal = sumManualAssetsUAH(manualAssets, today);
-  const jarsTotal = sumJarsUAH(jars);
+  const jarsTotal = sumJarsUAH(jars, fxRates);
   const manualDebtTotal = sumDebtsRemaining(manualDebts, transactions);
   const receivableTotal = sumReceivablesRemaining(receivables, transactions);
   // «Готівка на руках» входить у капітал (Р2.8); зняття його не змінює,

@@ -54,6 +54,9 @@ export const finykSavingsMessages = {
     investedLine: "Вкладено {invested} · {result} ({pct}%)",
     investedOnly: "Вкладено {invested}",
     fxLine: "≈ {uah} за курсом {rate} від {date}",
+    /** Курс старший за тиждень: дата виходить із рядка в позначку поруч. */
+    fxLineStale: "≈ {uah} за курсом {rate}",
+    fxStaleMark: "курс від {date}",
     noFxLine: "Без курсу: не входить у капітал",
     depositMeta: "{rate}% річних",
     depositUntil: "{rate}% річних · до {date}",
@@ -81,6 +84,12 @@ export const finykSavingsMessages = {
     linkedTx: "з операції",
     rateUpdate: "Курс, ₴",
     rateApply: "Оновити курс",
+  },
+  /** Валютні картки й банки Monobank у капіталі (рішення власника 2026-12-16). */
+  monoFx: {
+    approx: "≈",
+    byNbu: "за курсом НБУ",
+    noRate: "Без курсу НБУ: не входить у капітал",
   },
   assetLink: {
     title: "Відкладення",
