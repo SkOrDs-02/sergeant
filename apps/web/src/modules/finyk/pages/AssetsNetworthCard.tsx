@@ -1,15 +1,16 @@
 import { Card } from "@shared/components/ui/Card";
 import { FirstCloudPullGate } from "@shared/components/ui/EmptyState";
-import { pluralUa } from "@sergeant/shared";
+import { formatNumberUk } from "@sergeant/shared";
 
 import { Button } from "@shared/components/ui/Button";
 import { Money } from "@shared/components/ui/Money";
 import { messages } from "@shared/i18n/uk";
+import { finykPagesMessages } from "@shared/i18n/uk.finykPages";
 import { cn } from "@shared/lib/ui/cn";
-import { AssetsLiabilitiesBar } from "./AssetsBars";
 import type { useAssetsState } from "./useAssetsState";
 
 const debtAssets = messages.finyk.debtAssets;
+const t = finykPagesMessages.assets;
 
 type State = ReturnType<typeof useAssetsState>;
 
@@ -18,23 +19,22 @@ export function AssetsNetworthCard({
   totalAssets,
   totalDebt,
   showBalance,
-  nonUahManualAssetCount = 0,
-  onSetFxRate,
+  excluded = [],
   onAddAsset,
 }: Pick<State, "networth" | "totalAssets" | "totalDebt" | "showBalance"> & {
-  nonUahManualAssetCount?: number;
-  /** «Вказати курс» на банері виключеного валютного активу. */
-  onSetFxRate?: (() => void) | undefined;
+  /** Валютні активи без курсу: у капітал не входять, картка їх називає. */
+  excluded?: State["excludedAssets"];
   /** «Додати актив» під рядком-поясненням для порожнього капіталу. */
   onAddAsset?: (() => void) | undefined;
 }) {
   const isEmpty = totalAssets + totalDebt === 0;
   const body = (
     <div className="relative">
+      <p className="text-style-overline text-finyk-tint-label">{t.capital}</p>
       {/* H.2: число й підписи на тинті чорнилом; ієрархію несуть розмір і вага. */}
       <div
         className={cn(
-          "text-style-display tnum flex items-center gap-1.5",
+          "mt-1 text-style-display tnum flex items-center gap-1.5",
           "text-text",
           !showBalance && "tracking-widest",
         )}
@@ -63,27 +63,17 @@ export function AssetsNetworthCard({
           "\u2022\u2022\u2022\u2022\u2022\u2022"
         )}
       </div>
-      <p className="text-style-label text-text mt-1 inline-flex items-center gap-1.5">
-        Загальний капітал
-      </p>
-      {nonUahManualAssetCount > 0 && (
-        // Кнопка окремим рядком, як у пояснення порожнього капіталу нижче:
-        // у потоці речення вона переносилась посеред тексту, і «капіталі»
-        // лишалось дрібним сиротою поруч із більшим підписом дії.
-        <div className="mt-1 space-y-1">
-          <p className="text-style-caption text-text">
-            {nonUahManualAssetCount}{" "}
-            {pluralUa(
-              nonUahManualAssetCount,
-              messages.finyk.nonUahAssetsExcluded,
-            )}
-          </p>
-          {onSetFxRate && (
-            <Button variant="outline" size="sm" onClick={onSetFxRate}>
-              {debtAssets.fxExcludedAction}
-            </Button>
-          )}
-        </div>
+      {excluded.length > 0 && (
+        <p className="mt-1 text-style-label font-medium">
+          {showBalance
+            ? t.excluded.replace(
+                "{amounts}",
+                excluded
+                  .map((x) => `${formatNumberUk(x.amount)} ${x.symbol}`)
+                  .join(` ${t.and} `),
+              )
+            : t.excludedHidden}
+        </p>
       )}
       {isEmpty && onAddAsset && (
         <div className="mt-2 space-y-1">
@@ -95,17 +85,8 @@ export function AssetsNetworthCard({
           </Button>
         </div>
       )}
-      {/* Розкладки «Активи / Пасиви» з сумами тут більше немає: ті самі
-          суми стоять у рядках секцій одразу під карткою, і з даними число
-          капіталу читалось тричі (рішення власника 2026-12-14, аудит
-          екранів з даними). */}
       {isEmpty || showBalance ? null : (
         <p className="text-style-caption text-text mt-3">Суми приховано</p>
-      )}
-      {/* Бар лише коли обидві частини ненульові: «100 % / 0 %» нічого не
-            каже (redesign v3.2, позиція 02). */}
-      {showBalance && totalAssets > 0 && totalDebt > 0 && (
-        <AssetsLiabilitiesBar assets={totalAssets} liabilities={totalDebt} />
       )}
     </div>
   );
@@ -113,8 +94,8 @@ export function AssetsNetworthCard({
     <Card
       prominence={isEmpty ? "panel" : "hero"}
       tone="finyk"
-      padding="lg"
-      className="mb-3 text-text"
+      padding="md"
+      className="text-text"
     >
       {/* bv-first-pull-gaps: «0 ₴ Загальний капітал» на новому пристрої
           виглядав як правдивий нуль, поки рахунки ще їдуть з хмари. */}

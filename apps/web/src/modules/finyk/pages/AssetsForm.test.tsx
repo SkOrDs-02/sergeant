@@ -578,13 +578,13 @@ describe("DebtForm", () => {
         debtNameInputRef={createRef()}
       />,
     );
-    expect(screen.getByText("Новий пасив")).toBeInTheDocument();
+    expect(screen.getByText("Новий борг")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Початкова сума ₴")).toBeInTheDocument();
     const dueDate = screen.getByLabelText("Дата погашення");
     expect(dueDate).toHaveClass("w-full");
     expect(screen.getByRole("button", { name: "Додати" })).toBeDisabled();
     expect(
-      screen.getByText("Заповни назву та вкажи суму пасиву більше нуля."),
+      screen.getByText("Заповни назву та вкажи суму боргу більше нуля."),
     ).toBeInTheDocument();
   });
 
@@ -632,7 +632,7 @@ describe("DebtForm", () => {
       />,
     );
 
-    fireEvent.change(screen.getByLabelText("Назва пасиву (кредит, борг)"), {
+    fireEvent.change(screen.getByLabelText("Назва боргу (кредит, позика)"), {
       target: { value: "Розстрочка" },
     });
     fireEvent.change(screen.getByLabelText("Початкова сума боргу у гривнях"), {

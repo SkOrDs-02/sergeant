@@ -7,7 +7,7 @@ import { kyivCalendarDaysBetween, pluralDays } from "@sergeant/shared";
 import { Money } from "@shared/components/ui/Money";
 import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
 import { fmtDate } from "../utils";
-import { getSubscriptionDueDate } from "../lib/upcomingSchedule";
+import { getSubscriptionDueDate } from "@sergeant/finyk-domain/domain/flowSchedule";
 import { cn } from "@shared/lib/ui/cn";
 import { searchFieldProps } from "@shared/lib/ui/searchFieldProps";
 import { messages } from "@shared/i18n";

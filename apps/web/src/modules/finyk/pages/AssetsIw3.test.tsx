@@ -62,7 +62,7 @@ describe("AssetsInflows", () => {
 
 describe("AssetsCashOnHand: готівка в мінусі", () => {
   const noop = () => {};
-  it("пише пояснення й дає «Звірити»", () => {
+  it("пише пояснення в рядку й дає вказати фактичну суму", () => {
     render(
       <AssetsCashOnHand
         balanceMinor={-5000}
@@ -74,7 +74,10 @@ describe("AssetsCashOnHand: готівка в мінусі", () => {
     expect(
       screen.getByText("Витрат більше, ніж було готівки: перевір залишок"),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Звірити" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Готівка на руках/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Вказати фактичну суму" }),
+    );
     expect(screen.getByLabelText(/Фактична сума/)).toBeInTheDocument();
   });
 
@@ -89,7 +92,8 @@ describe("AssetsCashOnHand: готівка в мінусі", () => {
         onToggleOption={onToggleOption}
       />,
     );
-    expect(screen.queryByTestId("finyk-cash-negative")).toBeNull();
+    expect(screen.queryByText(/Витрат більше/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Готівка на руках/ }));
     const flow = screen.getByTestId("finyk-cash-flow");
     fireEvent.click(within(flow).getAllByRole("switch")[0]!);
     expect(onToggleOption).toHaveBeenCalledWith("countDeposits", true);
@@ -97,20 +101,23 @@ describe("AssetsCashOnHand: готівка в мінусі", () => {
 });
 
 describe("AssetsNetworthCard: копія", () => {
-  it("«Вказати курс» на банері виключеного активу", () => {
-    const onSetFxRate = vi.fn();
-    render(
-      <AssetsNetworthCard
-        networth={100}
-        totalAssets={100}
-        totalDebt={0}
-        showBalance
-        nonUahManualAssetCount={1}
-        onSetFxRate={onSetFxRate}
-      />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Вказати курс" }));
-    expect(onSetFxRate).toHaveBeenCalled();
+  it("називає суми без курсу, а з прихованими сумами лише факт", () => {
+    const props = {
+      networth: 100,
+      totalAssets: 100,
+      totalDebt: 0,
+      excluded: [
+        { symbol: "$", amount: 1200 },
+        { symbol: "€", amount: 300 },
+      ],
+    };
+    const { rerender } = render(<AssetsNetworthCard {...props} showBalance />);
+    expect(
+      screen.getByText(/^Без 1\s200 \$ і 300 €: для них немає курсу$/),
+    ).toBeInTheDocument();
+    rerender(<AssetsNetworthCard {...props} showBalance={false} />);
+    expect(screen.getByText(/Частина активів без курсу/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/200/);
   });
 
   it("новачку під нулями: пояснення й «Додати актив»", () => {
@@ -145,6 +152,7 @@ describe("Закриття активу без глухого кута", () => {
         />
       </ToastProvider>,
     );
+    fireEvent.click(screen.getByRole("button", { name: /^Депозит ПУМБ/ }));
     return onChange;
   };
 
@@ -180,7 +188,9 @@ describe("Закриття активу без глухого кута", () => {
 
   it("рядок: символ ₴ замість UAH, копійки парою", () => {
     renderRow(deposit);
-    expect(screen.getByText(/Депозит · ₴/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^Депозит ПУМБ/ }),
+    ).toHaveTextContent(/₴/);
     expect(screen.queryByText(/UAH/)).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { isMonoDebt } from "../utils";
 import {
   monoHoldingFxRates,
@@ -8,11 +8,15 @@ import {
   computeAssetsSummary,
   countExcludedManualAssets,
   filterVisibleAccounts,
+  getManualAssetCurrencySymbol,
 } from "@sergeant/finyk-domain/domain/assets/aggregates";
+import {
+  assetValueMinor,
+  localTodayKey,
+} from "@sergeant/finyk-domain/domain/assets";
 import type { CashFlowOptions } from "@sergeant/finyk-domain/domain/cashOnHand";
 import type { CashFlowOptionKey } from "../lib/cashFlowOptions";
 import { toDomainAsset } from "../lib/manualAssetAdapter";
-import { computeFinykSchedule, startOfToday } from "../lib/upcomingSchedule";
 import { useDebtAutoLink } from "../hooks/useDebtAutoLink";
 import { motionScrollBehavior } from "@shared/lib/ui/motion";
 import type { AssetKind } from "./AssetKindChoice";
@@ -119,8 +123,6 @@ export type AssetsProps = {
 
 export type SectionOpenState = {
   subscriptions: boolean;
-  assets: boolean;
-  liabilities: boolean;
 };
 
 export function useAssetsState({
@@ -217,13 +219,8 @@ export function useAssetsState({
     | { type: "monoDebt"; id: string }
     | null;
   const [txPicker, setTxPicker] = useState<TxPicker>(null);
-  // Актив, до поля курсу якого треба дістатись (дія «Вказати курс» на
-  // банері виключеного валютного активу, IW3 п.7).
-  const [rateFocusAssetId, setRateFocusAssetId] = useState<string | null>(null);
   const [open, setOpen] = useState<SectionOpenState>({
     subscriptions: initialOpenSubscriptions,
-    assets: false,
-    liabilities: initialOpenDebt,
   });
   const assetFormRef = useRef<HTMLElement | null>(null);
   const assetNameInputRef = useRef<HTMLInputElement | null>(null);
@@ -268,9 +265,20 @@ export function useAssetsState({
   } = assetsSummary;
   // Той самий предикат, що в `sumManualAssetsUAH`: негривневий актив без
   // курсу в капітал не йде, і картка капіталу мусить назвати його вголос.
-  const nonUahManualAssetCount = countExcludedManualAssets(
-    manualAssets.map(toDomainAsset),
-  );
+  const excludedBySymbol = new Map<string, number>();
+  for (const asset of manualAssets.map(toDomainAsset)) {
+    if (countExcludedManualAssets([asset]) === 0) continue;
+    const symbol = getManualAssetCurrencySymbol(String(asset.currency));
+    excludedBySymbol.set(
+      symbol,
+      (excludedBySymbol.get(symbol) ?? 0) +
+        assetValueMinor(asset, localTodayKey()) / 100,
+    );
+  }
+  const excludedAssets = [...excludedBySymbol].map(([symbol, amount]) => ({
+    symbol,
+    amount,
+  }));
   const monoDebtAccounts = filterVisibleAccounts(
     monoAccounts,
     hiddenAccounts,
@@ -278,22 +286,6 @@ export function useAssetsState({
     // Борг валютного рахунку без курсу в пасиви не входить, тож і рядка немає.
     (a) =>
       isMonoDebt(a) && monoMinorToUahMinor(0, a.currencyCode, fxRates) !== null,
-  );
-
-  const [todayStart] = useState<Date>(startOfToday);
-
-  const { urgentLiability, subsMonthly } = useMemo(
-    () =>
-      computeFinykSchedule({
-        subscriptions,
-        manualDebts,
-        receivables,
-        // Ручні записи теж: підписку й борг можна привʼязати до них, і
-        // картки нижче вже рахують з цього ж набору.
-        transactions: linkableTransactions,
-        todayStart,
-      }),
-    [subscriptions, manualDebts, receivables, linkableTransactions, todayStart],
   );
 
   // Єдиний вхід у кожну форму — quick-action-ряд угорі сторінки. Раніше
@@ -306,7 +298,6 @@ export function useAssetsState({
     setShowSubForm(true);
   };
   const openAssetForm = () => {
-    setOpen((v) => ({ ...v, assets: true }));
     setEditingAssetId(null);
     setNewAsset({ name: "", amount: "", currency: "UAH", emoji: "" });
     setShowAssetForm(true);
@@ -338,22 +329,12 @@ export function useAssetsState({
       setShowAssetForm(true);
     }
   };
-  const clearRateFocus = useCallback(() => setRateFocusAssetId(null), []);
-  const openFxRateEditor = () => {
-    const target = manualAssets
-      .filter((a) => a["status"] !== "closed")
-      .find((a) => countExcludedManualAssets([toDomainAsset(a)]) > 0);
-    if (!target) return;
-    setOpen((v) => ({ ...v, assets: true }));
-    setRateFocusAssetId(target.id);
-  };
   const openRecvForm = () => {
     setEditingRecvId(null);
     setNewRecv({ name: "", emoji: "", amount: "", note: "", dueDate: "" });
     setShowRecvForm(true);
   };
   const openDebtForm = () => {
-    setOpen((v) => ({ ...v, liabilities: true }));
     setEditingDebtId(null);
     setNewDebt({
       name: "",
@@ -366,7 +347,7 @@ export function useAssetsState({
   };
 
   useEffect(() => {
-    if (!showAssetForm || !open.assets) return;
+    if (!showAssetForm) return;
     const frame = requestAnimationFrame(() => {
       assetFormRef.current?.scrollIntoView({
         behavior: motionScrollBehavior(),
@@ -379,10 +360,10 @@ export function useAssetsState({
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [showAssetForm, open.assets]);
+  }, [showAssetForm]);
 
   useEffect(() => {
-    if (!showDebtForm || !open.liabilities) return;
+    if (!showDebtForm) return;
     const frame = requestAnimationFrame(() => {
       debtFormRef.current?.scrollIntoView({
         behavior: motionScrollBehavior(),
@@ -395,7 +376,7 @@ export function useAssetsState({
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [showDebtForm, open.liabilities]);
+  }, [showDebtForm]);
 
   return {
     // Raw data from props
@@ -447,11 +428,8 @@ export function useAssetsState({
     totalReceivable,
     manualAssetTotal,
     networth,
-    nonUahManualAssetCount,
+    excludedAssets,
     totalAssets,
-    todayStart,
-    urgentLiability,
-    subsMonthly,
 
     // Section toggle state
     open,
@@ -493,9 +471,6 @@ export function useAssetsState({
     txPicker,
     setTxPicker,
 
-    rateFocusAssetId,
-    clearRateFocus,
-    openFxRateEditor,
     fxRates,
 
     // Quick-action openers

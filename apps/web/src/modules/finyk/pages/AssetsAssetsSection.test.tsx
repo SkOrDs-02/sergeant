@@ -81,6 +81,7 @@ vi.mock("@shared/lib/ui/undoToast", () => ({
 }));
 
 import { AssetsAssetsSection } from "./AssetsAssetsSection";
+import { AssetsReceivables } from "./AssetsReceivables";
 import type { useAssetsState } from "./useAssetsState";
 import { __resetBalanceFirstPaintMirrorForTests } from "../lib/balanceVisibility";
 
@@ -152,88 +153,36 @@ function makeState(overrides: Partial<State> = {}): State {
     txPicker: null,
     networth: 0,
     totalAssets: 0,
+    totalReceivable: 0,
     totalDebt: 0,
-    upcomingSchedule: [],
     ...overrides,
   } as unknown as State;
 }
 
 describe("AssetsAssetsSection", () => {
-  it("renders the Картки Monobank section heading", () => {
-    render(wrap(<AssetsAssetsSection state={makeState()} />));
-    expect(screen.getByText("Картки Monobank")).toBeInTheDocument();
-  });
-
-  it("renders the Мені винні section heading", () => {
-    render(wrap(<AssetsAssetsSection state={makeState()} />));
-    expect(screen.getByText("Мені винні")).toBeInTheDocument();
-  });
-
-  it("renders the Інші активи section heading", () => {
-    render(wrap(<AssetsAssetsSection state={makeState()} />));
-    expect(screen.getByText("Інші активи")).toBeInTheDocument();
-  });
-
-  it("collapses and expands both user-managed asset blocks", () => {
-    render(wrap(<AssetsAssetsSection state={makeState()} />));
-
-    const receivablesToggle = screen.getByRole("button", {
-      name: /Мені винні/,
-    });
-    fireEvent.click(receivablesToggle);
-    expect(receivablesToggle).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByText(/Зберігай облік боргів/)).not.toBeVisible();
-
-    const assetsToggle = screen.getByRole("button", { name: /Інші активи/ });
-    fireEvent.click(assetsToggle);
-    expect(assetsToggle).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByText(/Готівка, заощадження/)).not.toBeVisible();
-  });
-
-  it("shows the empty-state placeholder for receivables", () => {
-    render(wrap(<AssetsAssetsSection state={makeState()} />));
-    expect(
-      screen.getByText(/Зберігай облік боргів і дат повернення/),
-    ).toBeInTheDocument();
-  });
-
-  it("shows the empty-state chips for manual assets", () => {
-    render(wrap(<AssetsAssetsSection state={makeState()} />));
-    // Multiple elements may contain "Готівка" (the placeholder <p> and the chip
-    // span) — use getAllByText and assert at least one element exists.
-    expect(screen.getAllByText(/Готівка/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Депозит/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Інвестиції/).length).toBeGreaterThan(0);
-  });
-
-  it("does not render its own add buttons — the quick-action picker owns them", () => {
-    render(wrap(<AssetsAssetsSection state={makeState()} />));
-    expect(screen.queryByText("+ Додати актив «мені винні»")).toBeNull();
-    expect(screen.queryByText("+ Додати актив")).toBeNull();
-  });
-
-  it("re-expands a collapsed group when its form is shown", () => {
-    const { rerender } = render(
-      wrap(<AssetsAssetsSection state={makeState()} />),
+  it("«Що є» рахує без «Мені винні»: вони стоять нижче, у «Боргах»", () => {
+    render(
+      wrap(
+        <AssetsAssetsSection
+          state={makeState({ totalAssets: 15000, totalReceivable: 5000 })}
+        />,
+      ),
     );
-    fireEvent.click(screen.getByRole("button", { name: /Мені винні/ }));
-    expect(screen.queryByText(/Зберігай облік боргів/)).not.toBeVisible();
+    expect(screen.getByRole("heading", { name: "Що є" })).toBeInTheDocument();
+    expect(moneyText(/^10\u00a0000\u202f₴$/)).toBe(true);
+  });
 
-    // Quick-action «+ Актив → Мені винні» ставить showRecvForm — група має
-    // розгорнутись сама, інакше форма лишиться невидимою.
-    rerender(
-      wrap(<AssetsAssetsSection state={makeState({ showRecvForm: true })} />),
-    );
-    expect(screen.getByTestId("receivable-form")).toBeVisible();
-    expect(screen.getByRole("button", { name: /Мені винні/ })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
+  it("порожні «Мені винні»: «Нічого не записано» і «Додати»", () => {
+    const openRecvForm = vi.fn();
+    render(wrap(<AssetsReceivables state={makeState({ openRecvForm })} />));
+    expect(screen.getByText("Нічого не записано")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /мені винні/ }));
+    expect(openRecvForm).toHaveBeenCalledTimes(1);
   });
 
   it("renders ReceivableForm when showRecvForm is true", () => {
     render(
-      wrap(<AssetsAssetsSection state={makeState({ showRecvForm: true })} />),
+      wrap(<AssetsReceivables state={makeState({ showRecvForm: true })} />),
     );
     expect(screen.getByTestId("receivable-form")).toBeInTheDocument();
   });
@@ -253,7 +202,7 @@ describe("AssetsAssetsSection", () => {
       ] as unknown as State["receivables"],
     });
 
-    render(wrap(<AssetsAssetsSection state={state} />));
+    render(wrap(<AssetsReceivables state={state} />));
 
     fireEvent.click(screen.getByText("close-receivable-form"));
     expect(state.setShowRecvForm).toHaveBeenCalledWith(false);
@@ -383,7 +332,7 @@ describe("AssetsAssetsSection", () => {
     });
     render(wrap(<AssetsAssetsSection state={state} />));
     // Balance masked with bullets
-    expect(screen.getByText("••••")).toBeInTheDocument();
+    expect(screen.getAllByText("••••")[0]).toBeInTheDocument();
   });
 
   it("renders manual assets when present", () => {
@@ -407,6 +356,7 @@ describe("AssetsAssetsSection", () => {
     const state = makeState({ manualAssets: [asset] });
 
     render(wrap(<AssetsAssetsSection state={state} />));
+    fireEvent.click(screen.getByRole("button", { name: /^Готівка/ }));
     fireEvent.click(
       screen.getByRole("button", { name: "Редагувати актив Готівка" }),
     );
@@ -423,14 +373,14 @@ describe("AssetsAssetsSection", () => {
 
   it("expands long receivable and manual-asset lists", () => {
     const state = makeState({
-      receivables: Array.from({ length: 4 }, (_, index) => ({
+      receivables: Array.from({ length: 7 }, (_, index) => ({
         id: `recv-${index + 1}`,
         name: `Борг ${index + 1}`,
         emoji: "",
         amount: 1000,
         linkedTxIds: [],
       })) as unknown as State["receivables"],
-      manualAssets: Array.from({ length: 4 }, (_, index) => ({
+      manualAssets: Array.from({ length: 7 }, (_, index) => ({
         id: `asset-${index + 1}`,
         name: `Актив ${index + 1}`,
         emoji: "",
@@ -439,16 +389,23 @@ describe("AssetsAssetsSection", () => {
       })) as unknown as State["manualAssets"],
     });
 
-    render(wrap(<AssetsAssetsSection state={state} />));
+    render(
+      wrap(
+        <>
+          <AssetsAssetsSection state={state} />
+          <AssetsReceivables state={state} />
+        </>,
+      ),
+    );
 
-    expect(screen.queryByText("Борг 4")).not.toBeInTheDocument();
-    expect(screen.queryByText("Актив 4")).not.toBeInTheDocument();
+    expect(screen.queryByText("Борг 7")).not.toBeInTheDocument();
+    expect(screen.queryByText("Актив 7")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByText("Показати всі (4)")[0]!);
-    fireEvent.click(screen.getAllByText("Показати всі (4)")[0]!);
+    fireEvent.click(screen.getAllByText("Показати всі (7)")[0]!);
+    fireEvent.click(screen.getAllByText("Показати всі (7)")[0]!);
 
-    expect(screen.getByText("Борг 4")).toBeInTheDocument();
-    expect(screen.getByText("Актив 4")).toBeInTheDocument();
+    expect(screen.getByText("Борг 7")).toBeInTheDocument();
+    expect(screen.getByText("Актив 7")).toBeInTheDocument();
   });
 
   it("edits, links, and deletes receivables through DebtCard actions", () => {
@@ -480,7 +437,7 @@ describe("AssetsAssetsSection", () => {
       ] as unknown as State["receivables"],
     });
 
-    render(wrap(<AssetsAssetsSection state={state} />));
+    render(wrap(<AssetsReceivables state={state} />));
 
     fireEvent.click(screen.getByRole("button", { name: /^Повернення/ }));
     fireEvent.click(
@@ -533,6 +490,7 @@ describe("AssetsAssetsSection", () => {
 
     render(wrap(<AssetsAssetsSection state={state} />));
 
+    fireEvent.click(screen.getByRole("button", { name: /^Готівка/ }));
     fireEvent.click(
       screen.getByRole("button", { name: "Видалити актив Готівка" }),
     );

@@ -489,7 +489,7 @@ export function DebtForm({
     >
       <div>
         <div className="text-style-label text-danger-strong dark:text-danger">
-          {editingId ? "Редагування пасиву" : "Новий пасив"}
+          {editingId ? "Редагування боргу" : "Новий борг"}
         </div>
         <div className="text-style-caption text-muted mt-0.5">
           Кредит, борг або інше зобовʼязання.
@@ -498,9 +498,9 @@ export function DebtForm({
       <div className="flex gap-2">
         <Input
           ref={debtNameInputRef as React.Ref<HTMLInputElement>}
-          aria-label="Назва пасиву (кредит, борг)"
+          aria-label="Назва боргу (кредит, позика)"
           className="flex-1"
-          placeholder="Назва пасиву"
+          placeholder="Назва боргу"
           maxLength={NAME_MAX_LEN}
           showCharCount={false}
           value={newDebt.name}
@@ -510,7 +510,7 @@ export function DebtForm({
           module="finyk"
           size="md"
           label="Голосовий ввід"
-          promptHint="Пасив у гривнях: кредит 50000, борг 12000, іпотека."
+          promptHint="Борг у гривнях: кредит 50000, борг 12000, іпотека."
           onResult={(transcript) => {
             const parsed = parseExpenseVoice(transcript);
             if (!parsed) return;
@@ -592,7 +592,7 @@ export function DebtForm({
       />
       {(!newDebt.name.trim() || !isPositiveFinite(newDebt.totalAmount)) && (
         <p className="text-style-caption text-subtle" role="status">
-          Заповни назву та вкажи суму пасиву більше нуля.
+          Заповни назву та вкажи суму боргу більше нуля.
         </p>
       )}
       <div className="flex gap-2">

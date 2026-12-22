@@ -84,7 +84,7 @@ describe("ManualAssetRow для рахунку-активу", () => {
         />
       </ToastProvider>,
     );
-    expect(screen.getByText(/Депозит · ₴/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Депозит ПУМБ/ }));
     expect(
       screen.getByText(/15% річних · до 10\.04\.2026/),
     ).toBeInTheDocument();
@@ -123,6 +123,9 @@ describe("ManualAssetRow для рахунку-активу", () => {
           onChange={onChange}
         />
       </ToastProvider>,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Депозит ПУМБ.*Строк минув/ }),
     );
     const status = screen.getByRole("status");
     expect(within(status).getByText(/Строк минув/)).toBeInTheDocument();

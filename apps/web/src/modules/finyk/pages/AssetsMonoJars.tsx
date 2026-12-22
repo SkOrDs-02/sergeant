@@ -1,4 +1,3 @@
-import { AssetsGroupCard, usePersistedGroupOpen } from "./AssetsGroupCard";
 import { Money } from "@shared/components/ui/Money";
 import { messages } from "@shared/i18n/uk";
 import type { JarLike } from "./useAssetsState";
@@ -37,19 +36,10 @@ export function AssetsMonoJars({
   /** Курси НБУ за кодом валюти: ними валютна банка входить у капітал. */
   fxRates?: FxRates | null | undefined;
 }) {
-  const [groupOpen, toggleGroup] = usePersistedGroupOpen(
-    "finyk_assets_mono_jars_open_v1",
-  );
   if (!jars || jars.length === 0) return null;
 
   return (
-    <AssetsGroupCard
-      title={t.sectionTitle}
-      iconName="piggy-bank"
-      iconClassName="text-muted"
-      open={groupOpen}
-      onToggle={toggleGroup}
-    >
+    <>
       {jars.map((j, i) => {
         const id = j.monoJarId ?? j.id ?? String(i);
         const balance = j.balance ?? 0;
@@ -59,22 +49,22 @@ export function AssetsMonoJars({
             ? Math.min(100, Math.round((balance / goal) * 100))
             : null;
         return (
-          <div key={id} className="border-b border-line py-3 last:border-0">
+          <div key={id} className="min-h-[52px] border-b border-line py-2">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="min-w-0">
                   <div className="text-style-body font-semibold truncate">
                     {j.title?.trim() || t.fallbackName}
                   </div>
-                  {goalPct !== null && (
-                    <div className="text-style-caption text-subtle mt-0.5">
-                      {goalPct}% {t.goalCaptionSuffix}
-                    </div>
-                  )}
+                  <div className="text-style-caption text-muted">
+                    {goalPct !== null
+                      ? `${t.bankLabel} · ${goalPct}% ${t.goalCaptionSuffix}`
+                      : t.bankLabel}
+                  </div>
                 </div>
               </div>
               <div className="text-right shrink-0">
-                <div className="text-style-body font-medium tabular-nums text-text">
+                <div className="text-style-body font-semibold tabular-nums text-text">
                   {showBalance ? (
                     // Копійки увімкнено з тієї ж причини, що й на картках:
                     // це залишок на рахунку банку, а не зведена сума.
@@ -98,6 +88,6 @@ export function AssetsMonoJars({
           </div>
         );
       })}
-    </AssetsGroupCard>
+    </>
   );
 }
