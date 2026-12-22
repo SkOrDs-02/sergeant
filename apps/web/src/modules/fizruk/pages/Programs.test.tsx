@@ -17,18 +17,8 @@
  * clock — proving the page reads the device day, not Kyiv's.
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import {
-  render,
-  screen,
-  cleanup,
-  fireEvent,
-  within,
-} from "@testing-library/react";
-import {
-  BUILTIN_PROGRAMS,
-  PROGRAM_EQUIPMENT_UK,
-  PROGRAM_LEVEL_UK,
-} from "@sergeant/fizruk-domain";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { BUILTIN_PROGRAMS } from "@sergeant/fizruk-domain";
 import type { FizrukData } from "@sergeant/fizruk-domain";
 
 const mockWeekdayIndex = vi.fn<() => number>(() => 0);
@@ -75,6 +65,17 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+/** Програма відкривається рядком, деталі й дія всередині. */
+function openProgram(prog = firstProgram) {
+  const row = screen
+    .getAllByRole("button")
+    .find(
+      (b) => b.firstElementChild?.firstElementChild?.textContent === prog.name,
+    )!;
+  fireEvent.click(row);
+  return row;
+}
+
 describe("Programs page", () => {
   it("при збої журналу лишає деталі без активації програми", () => {
     render(<Programs {...baseProps()} readFailed />);
@@ -82,9 +83,8 @@ describe("Programs page", () => {
       "Не вдалося відкрити журнал",
     );
     expect(screen.queryByRole("button", { name: "Активувати" })).toBeNull();
-    const details = screen.getAllByRole("button", { name: "Деталі" })[0]!;
-    fireEvent.click(details);
-    expect(details).toHaveAttribute("aria-expanded", "true");
+    expect(openProgram()).toHaveAttribute("aria-expanded", "true");
+    expect(screen.queryByRole("button", { name: "Активувати" })).toBeNull();
   });
   it("mounts without crashing", () => {
     expect(() => render(<Programs {...baseProps()} />)).not.toThrow();
@@ -97,45 +97,50 @@ describe("Programs page", () => {
     }
   });
 
-  it("показує на кожній картці мітки рівня й обладнання з контекстом для скрінрідера", () => {
+  it("рядок каже місце й рівень, групи йдуть від найменшої кількості днів", () => {
     render(<Programs {...baseProps()} />);
-    for (const prog of BUILTIN_PROGRAMS) {
-      const card = screen
-        .getByRole("heading", { name: prog.name })
-        .closest(".rounded-panel") as HTMLElement;
-      expect(card.textContent).toContain(
-        `Рівень: ${PROGRAM_LEVEL_UK[prog.level]}`,
-      );
-      expect(card.textContent).toContain(
-        `Обладнання: ${PROGRAM_EQUIPMENT_UK[prog.equipment]}`,
-      );
-    }
-    const kettlebell = screen
-      .getByRole("heading", { name: "Гиря: все тіло" })
-      .closest(".rounded-panel") as HTMLElement;
-    expect(within(kettlebell).getByText("Гиря")).toBeTruthy();
-    expect(within(kettlebell).getByText("Початковий")).toBeTruthy();
-    const labelsRow = within(kettlebell).getByText("Гиря").parentElement!;
-    expect(labelsRow.textContent).toContain("дн/тиждень");
-    expect(within(labelsRow).queryByRole("heading")).toBeNull();
+    const kettlebell = screen.getByRole("button", { name: /Гиря: все тіло/ });
+    expect(kettlebell).toHaveTextContent("Гиря · для початку");
+    const groups = screen
+      .getAllByRole("heading", { level: 2 })
+      .map((h) => h.textContent);
+    expect(groups[0]).toBe("2 дні на тиждень");
+    expect(groups[groups.length - 1]).toBe("6 днів на тиждень");
   });
 
-  it("shows an Активувати CTA for an inactive program", () => {
+  it("фільтри звужують список, порожній результат можна скинути", () => {
     render(<Programs {...baseProps()} />);
+    const pick = (name: string, value: string) =>
+      fireEvent.change(screen.getByRole("combobox", { name }), {
+        target: { value },
+      });
+    pick("Місце", "kettlebell");
+    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(1);
     expect(
-      screen.getAllByRole("button", { name: "Активувати" }).length,
-    ).toBeGreaterThan(0);
+      screen.getByRole("button", { name: /Гиря: все тіло/ }),
+    ).toBeInTheDocument();
+    pick("Днів", "6");
+    expect(
+      screen.getByText("Під такі умови програми немає"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Скинути фільтри" }));
+    expect(screen.getAllByRole("heading", { level: 2 }).length).toBeGreaterThan(
+      1,
+    );
   });
 
-  it("fires activateProgram when Активувати is clicked", () => {
+  it("активує програму з розкритого рядка", () => {
     const props = baseProps();
     render(<Programs {...props} />);
-    fireEvent.click(screen.getAllByRole("button", { name: "Активувати" })[0]!);
-    expect(props.activateProgram).toHaveBeenCalledWith(BUILTIN_PROGRAMS[0]!.id);
+    expect(screen.queryByRole("button", { name: "Активувати" })).toBeNull();
+    openProgram();
+    fireEvent.click(screen.getByRole("button", { name: "Активувати" }));
+    expect(props.activateProgram).toHaveBeenCalledWith(firstProgram.id);
   });
 
   it("gives each day-strip a screen-reader schedule summary (F16)", () => {
     render(<Programs {...baseProps()} />);
+    openProgram();
     const strips = screen.getAllByRole("img", {
       name: new RegExp(`Розклад програми ${firstProgram.name}`),
     });
@@ -206,45 +211,12 @@ describe("Programs page", () => {
   it("expands program details and shows the missing-exercises fallback", () => {
     render(<Programs {...baseProps()} />);
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Деталі" })[0]!);
-
-    expect(
-      screen.getAllByRole("button", { name: "Деталі" })[0],
-    ).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("Розклад та вправи")).toBeInTheDocument();
+    expect(openProgram()).toHaveAttribute("aria-expanded", "true");
     expect(
       screen.getAllByText(
         "Вправ програми немає в каталозі. Додай їх вручну з тими самими ID.",
       ).length,
     ).toBeGreaterThan(0);
-  });
-
-  it("uses ти-звертання for on-page copy, not ви-form (style-guide.uk.md)", () => {
-    render(<Programs {...baseProps()} />);
-    // No active program → subtitle prompts in the ти-form ("Обери", not
-    // "Оберіть").
-    expect(screen.getByText("Обери тренувальну програму")).toBeInTheDocument();
-    expect(
-      screen.queryByText("Оберіть тренувальну програму"),
-    ).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getAllByRole("button", { name: "Деталі" })[0]!);
-    expect(
-      screen.getAllByText(
-        "Вправ програми немає в каталозі. Додай їх вручну з тими самими ID.",
-      ).length,
-    ).toBeGreaterThan(0);
-  });
-
-  it("ties the Деталі toggle to its region via aria-controls/id (a11y)", () => {
-    render(<Programs {...baseProps()} />);
-    const toggle = screen.getAllByRole("button", { name: "Деталі" })[0]!;
-    const controlsId = toggle.getAttribute("aria-controls");
-    expect(controlsId).toBeTruthy();
-
-    fireEvent.click(toggle);
-
-    expect(document.getElementById(controlsId!)).toBeInTheDocument();
   });
 
   it("renders resolved exercise names inside expanded program details", () => {
@@ -263,7 +235,7 @@ describe("Programs page", () => {
     ]);
 
     render(<Programs {...baseProps()} />);
-    fireEvent.click(screen.getAllByRole("button", { name: "Деталі" })[0]!);
+    openProgram();
 
     expect(screen.getAllByText("Тестова вправа").length).toBeGreaterThan(0);
   });
@@ -280,16 +252,12 @@ describe("Programs page", () => {
       },
     ]);
     render(<Programs {...baseProps()} />);
-    const strengthIdx = BUILTIN_PROGRAMS.findIndex(
-      (p) => p.id === "strength_5x5",
-    );
-    const pplIdx = BUILTIN_PROGRAMS.findIndex((p) => p.id === "ppl");
-    const toggles = screen.getAllByRole("button", { name: "Деталі" });
+    const byId = (id: string) => BUILTIN_PROGRAMS.find((p) => p.id === id)!;
     // Розкрита одна програма за раз.
-    fireEvent.click(toggles[strengthIdx]!);
+    openProgram(byId("strength_5x5"));
     // 5×5 A, 5×5 B, 5×5 A у розкладі — присідання в кожній.
     expect(screen.getAllByText("5×5")).toHaveLength(3);
-    fireEvent.click(toggles[pplIdx]!);
+    openProgram(byId("ppl"));
     // PPL Legs двічі на тиждень: штанга → 3×5–8.
     expect(screen.getAllByText("3×5–8")).toHaveLength(2);
     expect(screen.queryByText("5×5")).toBeNull();

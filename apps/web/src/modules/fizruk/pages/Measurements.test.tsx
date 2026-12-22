@@ -20,7 +20,6 @@ import {
   fireEvent,
   within,
 } from "@testing-library/react";
-import { messages } from "@shared/i18n/uk";
 
 const addEntry = vi.fn();
 const deleteEntry = vi.fn();
@@ -78,7 +77,7 @@ describe("Measurements page", () => {
     ];
     rerender(<Measurements />);
     expect(
-      screen.getByRole("button", { name: "Видалити замір" }),
+      screen.getByRole("button", { name: /1 грудня.*78,5 кг/ }),
     ).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", { name: /Як правильно робити заміри/ }),
@@ -117,45 +116,6 @@ describe("Measurements page", () => {
   });
   it("mounts without crashing", () => {
     expect(() => render(<Measurements />)).not.toThrow();
-  });
-
-  it("не показує тайли статистики, поки записів немає", () => {
-    // Три плитки «Записів 0 / Останній – / Полів 0» подають нулі як
-    // результат (критика екранів 2026-09-23). До першого запису їм нема
-    // що казати, тож їх нема.
-    render(<Measurements />);
-    expect(screen.queryByText("Записів")).toBeNull();
-    expect(screen.queryByText("Полів")).toBeNull();
-  });
-
-  it("кнопка гайду стоїть в акценті модуля, а не в success", () => {
-    // Довідка про заміри не є «успіхом»: зелений усередині cyan-модуля
-    // ламає module-accent containment (критика екранів 2026-09-23).
-    render(<Measurements />);
-    const trigger = screen.getByRole("button", {
-      name: /Як правильно робити заміри/,
-    });
-    expect(trigger.querySelector('[class*="success"]')).toBeNull();
-    expect(trigger.querySelector('[class*="text-text"]')).not.toBeNull();
-  });
-
-  it("підпис «Мануал» і назва гайду стоять окремими рядками", () => {
-    // На 390 px кнопка читалась «МануалЯк правильно робити заміри»: обидва
-    // рядки були `inline-flex`, тож ставали в один рядок без пробілу, а
-    // `mt-0.5` на інлайн-боксі нічого не розділяв (скрин 2026-11-17).
-    // jsdom не верстає, тож перевіряємо саме те, що це спричинило: жоден із
-    // двох рядків не є інлайн-боксом.
-    render(<Measurements />);
-    const trigger = screen.getByRole("button", {
-      name: /Як правильно робити заміри/,
-    });
-    for (const text of [
-      messages.fizruk.measurements.manual,
-      messages.fizruk.measurements.manualLink,
-    ]) {
-      const line = within(trigger).getByText(text);
-      expect(line.className).not.toMatch(/(^|\s)inline(-flex|-block)?(\s|$)/);
-    }
   });
 
   it("opens the internal measurement guide with primary-source links", () => {
@@ -287,24 +247,53 @@ describe("Measurements page", () => {
       { id: "a", at: "2026-05-07T08:00:00Z", weightKg: 80 },
     ];
     render(<Measurements />);
-    // +3.0 kg delta surfaced in the "Останній замір" card.
     expect(screen.getByText(/\+3,0/)).toBeInTheDocument();
   });
 
-  it("delete button exposes an accessible name and touch-target sizing (F8)", () => {
-    mockEntries = [{ id: "a", at: "2026-05-14T08:00:00Z", weightKg: 80 }];
+  it("історія показує один обхват, рядок розкриває весь запис і видалення", () => {
+    mockEntries = [
+      { id: "b", at: "2026-05-14T08:00:00Z", waistCm: 85, chestCm: 100 },
+      { id: "a", at: "2026-05-07T08:00:00Z", waistCm: 86 },
+    ];
     render(<Measurements />);
-    const del = screen.getByRole("button", { name: "Видалити замір" });
-    expect(del.className).toContain("touch-target");
-    // Semantic danger token, not a raw opacity-on-saturated-fill.
-    expect(del.className).toContain("text-danger-strong");
-  });
-
-  it("invokes the delete handler when the delete button is clicked", () => {
-    mockEntries = [{ id: "a", at: "2026-05-14T08:00:00Z", weightKg: 80 }];
-    render(<Measurements />);
+    const history = within(screen.getByRole("region", { name: "Історія" }));
+    expect(
+      history.getByRole("button", { name: /14 травня.*85 см/ }),
+    ).toBeInTheDocument();
+    const older = history.getByRole("button", { name: /7 травня.*86 см/ });
+    expect(screen.queryByRole("button", { name: "Видалити замір" })).toBeNull();
+    fireEvent.click(older);
+    expect(history.getByText("Талія: 86 см")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Видалити замір" }));
     expect(deleteEntry).toHaveBeenCalledWith("a");
+  });
+
+  it("вибір обхвату лишає лише записи з ним", () => {
+    mockEntries = [
+      { id: "b", at: "2026-05-14T08:00:00Z", waistCm: 85, chestCm: 100 },
+      { id: "a", at: "2026-05-07T08:00:00Z", waistCm: 86 },
+    ];
+    render(<Measurements />);
+    fireEvent.change(
+      screen.getByRole("combobox", { name: "Що показати в історії" }),
+      { target: { value: "chestCm" } },
+    );
+    const history = within(screen.getByRole("region", { name: "Історія" }));
+    expect(
+      history.getByRole("button", { name: /14 травня.*100 см/ }),
+    ).toBeInTheDocument();
+    expect(history.queryByRole("button", { name: /7 травня/ })).toBeNull();
+  });
+
+  it("«Зараз» каже, від якої дати різниця", () => {
+    mockEntries = [
+      { id: "b", at: "2026-05-14T08:00:00Z", waistCm: 85 },
+      { id: "a", at: "2026-05-07T08:00:00Z", waistCm: 86 },
+    ];
+    render(<Measurements />);
+    const now = within(screen.getByRole("region", { name: "Зараз" }));
+    expect(now.getByText("різниця від 7 травня")).toBeInTheDocument();
+    expect(now.getByText("−1,0")).toBeInTheDocument();
   });
 
   it("each measurement input is associated with a label (a11y)", () => {
@@ -315,70 +304,6 @@ describe("Measurements page", () => {
     const waist = screen.getByLabelText(/Талія · см/);
     expect(waist).toHaveAttribute("type", "text");
     expect(waist).toHaveAttribute("inputMode", "decimal");
-  });
-
-  // Defect #7 — a history row can carry up to 14 filled fields; slicing to
-  // 4 used to drop the rest with no indicator.
-  describe("history row overflow (defect #7)", () => {
-    beforeEach(() => {
-      mockEntries = [
-        {
-          id: "a",
-          at: "2026-05-14T08:00:00Z",
-          weightKg: 80,
-          bodyFatPct: 15,
-          neckCm: 38,
-          chestCm: 100,
-          waistCm: 85,
-        },
-      ];
-    });
-
-    it("shows a +N indicator instead of silently dropping fields past the limit", () => {
-      render(<Measurements />);
-      expect(screen.getByText("+1 ще")).toBeInTheDocument();
-      // WCAG 2.5.3: видимий текст входить у доступне імʼя.
-      expect(
-        screen.getByRole("button", { name: /^\+1 ще: показники запису/ }),
-      ).toBeInTheDocument();
-      // The 5th field (Талія) is hidden until expanded. Match the exact
-      // history-row fragment ("Талія: 85 см") — "Талія" alone also appears
-      // in the always-rendered form field label and, with this fixture, in
-      // the "Останній замір" card, so a bare-word query would be ambiguous.
-      expect(screen.queryByText(/Талія: 85/)).not.toBeInTheDocument();
-    });
-
-    it("reveals the remaining fields when the +N toggle is clicked", () => {
-      render(<Measurements />);
-      fireEvent.click(screen.getByText("+1 ще"));
-      expect(screen.getByText(/Талія: 85/)).toBeInTheDocument();
-      expect(screen.queryByText("+1 ще")).not.toBeInTheDocument();
-      expect(
-        screen.getByRole("button", {
-          expanded: true,
-          name: /показники запису/,
-        }),
-      ).toBeInTheDocument();
-    });
-
-    it("collapses back to the 4-field summary when the chevron is clicked", () => {
-      render(<Measurements />);
-      fireEvent.click(screen.getByText("+1 ще"));
-      fireEvent.click(
-        screen.getByRole("button", {
-          expanded: true,
-          name: /показники запису/,
-        }),
-      );
-      expect(screen.getByText("+1 ще")).toBeInTheDocument();
-      expect(screen.queryByText(/Талія: 85/)).not.toBeInTheDocument();
-    });
-
-    it("does not render an overflow toggle for a row with 4 or fewer fields", () => {
-      mockEntries = [{ id: "a", at: "2026-05-14T08:00:00Z", weightKg: 80 }];
-      render(<Measurements />);
-      expect(screen.queryByText(/^\+\d+ ще$/)).not.toBeInTheDocument();
-    });
   });
 
   // Defect #9 — toggling the guide view used to leave scroll position and
@@ -467,13 +392,6 @@ describe("Measurements page", () => {
         history.compareDocumentPosition(guide) &
           Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
-    });
-
-    it("не рендерить плитку «Полів»", () => {
-      mockEntries = twoEntries;
-      render(<Measurements />);
-      expect(screen.getByText(/Записів:/)).toBeInTheDocument();
-      expect(screen.queryByText("Полів")).toBeNull();
     });
 
     it("кнопка біля заголовка відкриває форму в аркуші і закриває його після збереження", () => {

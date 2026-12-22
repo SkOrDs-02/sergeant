@@ -482,7 +482,7 @@ describe("FizrukApp (extra) — header callbacks", () => {
     );
   });
 
-  it("keeps the module header stable on the programs page", () => {
+  it("шапка «Програм» несе назву сторінки, не активну програму", () => {
     vi.mocked(useFizrukRoute).mockReturnValueOnce({
       page: "programs",
       segments: [],
@@ -502,7 +502,7 @@ describe("FizrukApp (extra) — header callbacks", () => {
     render(<FizrukApp />);
     // Назва модуля — хром оболонки, свідомо не заголовок (#527).
     expect(screen.getByTestId("module-header-title")).toHaveTextContent(
-      "Фізрук",
+      "Програми",
     );
     expect(screen.queryByText("Активна: Сила 5×5")).not.toBeInTheDocument();
   });

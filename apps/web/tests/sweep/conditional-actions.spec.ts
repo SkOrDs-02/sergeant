@@ -62,9 +62,9 @@ test("Фізрук зберігає вагу, замір і дозволяє з�
   await expect(measure).toBeDisabled();
   await page.getByPlaceholder("—").first().fill("82");
   await measure.click();
-  await expect(page.getByText(/Вага:\s*82\s*кг/)).toBeVisible();
+  await expect(page.getByText(/82\s*кг/).first()).toBeVisible();
   await page.reload();
-  await expect(page.getByText(/Вага:\s*82\s*кг/)).toBeVisible();
+  await expect(page.getByText(/82\s*кг/).first()).toBeVisible();
 });
 test("Комора відкриває додавання після вводу назви", async ({ page }) => {
   await page.goto("/nutrition/pantry");
