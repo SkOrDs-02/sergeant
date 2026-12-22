@@ -21,6 +21,7 @@ import {
   fillMissingAmountUah,
 } from "./amountUah.js";
 import { getLatestNbuRates } from "../fx/nbuRate.js";
+import { logger } from "../../obs/logger.js";
 
 interface AuthedRequest extends Request {
   user?: { id: string };
@@ -39,9 +40,20 @@ interface AuthedRequest extends Request {
 async function withFxRate<T extends { currencyCode: number }>(
   rows: readonly T[],
 ): Promise<Array<T & { fxRate?: { uahPerUnit: number; date: string } }>> {
-  const rates = await getLatestNbuRates(
-    rows.map((r) => r.currencyCode).filter(convertibleAccountCurrency),
-  );
+  let rates: Awaited<ReturnType<typeof getLatestNbuRates>>;
+  try {
+    rates = await getLatestNbuRates(
+      rows.map((r) => r.currencyCode).filter(convertibleAccountCurrency),
+    );
+  } catch (err) {
+    // Курс тут допоміжний: без нього клієнт показує рахунок поза капіталом,
+    // а без списку рахунків не показує нічого.
+    logger.warn({
+      msg: "mono_fx_rate_enrich_failed",
+      reason: err instanceof Error ? err.message : "unknown",
+    });
+    return [...rows];
+  }
   return rows.map((row) => {
     const rate = rates.get(row.currencyCode);
     return rate

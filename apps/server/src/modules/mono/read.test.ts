@@ -337,6 +337,19 @@ describe("курс НБУ для валютних рахунків і банок
 
     expect((res.body as unknown[])[0]).not.toHaveProperty("fxRate");
   });
+
+  it("збій курсу не забирає список рахунків: рядки йдуть без курсу", async () => {
+    queryMock.mockResolvedValueOnce({ rows: [account("usd", 840)] });
+    getLatestNbuRates.mockRejectedValueOnce(new Error("nbu_fx_rate down"));
+
+    const res = makeRes();
+    await accountsHandler(makeReq(), res);
+
+    expect(res.statusCode).toBe(200);
+    const body = res.body as Array<Record<string, unknown>>;
+    expect(body[0]!["monoAccountId"]).toBe("usd");
+    expect(body[0]).not.toHaveProperty("fxRate");
+  });
 });
 
 describe("jarsHandler", () => {
