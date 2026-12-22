@@ -12,21 +12,22 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
-import { Card } from "@shared/components/ui/Card";
+import { Button } from "@shared/components/ui/Button";
 import { ChoiceGroup } from "@shared/components/ui/Choice";
 import { FIELD_LABEL, Input } from "@shared/components/ui/Input";
 import { Label } from "@shared/components/ui/FormField";
-import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { useApiForm } from "@shared/forms";
 import { useRegisterDirtyState } from "@shared/hooks/useRegisterDirtyState";
 import { messages } from "@shared/i18n/uk";
 import { parseDecimalInput } from "@shared/lib/format/numberInput";
-import { cn } from "@shared/lib/ui/cn";
+import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
 import {
   ENERGY_LABELS,
   MOOD_LABELS,
   SelectedLevelLabel,
 } from "./SelectedLevelLabel";
+
+const t = fizrukPagesMessages.body;
 
 const SCALE = ["1", "2", "3", "4", "5"] as const;
 type ScaleValue = (typeof SCALE)[number];
@@ -120,9 +121,17 @@ export interface BodyEntryDraft {
 interface BodyEntryFormProps {
   /** Викликається лише з валідним, непорожнім записом. */
   onSubmitEntry: (draft: BodyEntryDraft) => void;
+  /** Останні значення підказкою в порожніх полях. */
+  weightHint?: string | undefined;
+  sleepHint?: string | undefined;
 }
 
-export function BodyEntryForm({ onSubmitEntry }: BodyEntryFormProps) {
+export function BodyEntryForm({
+  onSubmitEntry,
+  weightHint = "70,5",
+  sleepHint = "8",
+}: BodyEntryFormProps) {
+  const [noteOpen, setNoteOpen] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState(false);
   const submitSuccessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
@@ -152,6 +161,7 @@ export function BodyEntryForm({ onSubmitEntry }: BodyEntryFormProps) {
       },
       onSuccess: () => {
         reset(DEFAULT_VALUES);
+        setNoteOpen(false);
         setSubmitSuccess(true);
         if (submitSuccessTimerRef.current) {
           clearTimeout(submitSuccessTimerRef.current);
@@ -163,6 +173,10 @@ export function BodyEntryForm({ onSubmitEntry }: BodyEntryFormProps) {
       },
     });
 
+  useEffect(() => {
+    if (noteOpen) document.getElementById("body-note")?.focus();
+  }, [noteOpen]);
+
   const energyLevel = watch("energyLevel");
   const moodScore = watch("moodScore");
   const weightKg = watch("weightKg");
@@ -171,9 +185,6 @@ export function BodyEntryForm({ onSubmitEntry }: BodyEntryFormProps) {
   const weightError = formState.errors.weightKg?.message;
   const sleepError = formState.errors.sleepHours?.message;
   const noteError = formState.errors.note?.message;
-  // Native `disabled` blocks an empty submit outright (rung 4 — no JS
-  // validation round-trip needed); the schema `.refine` above is the
-  // defense-in-depth backstop for programmatic/paste submits.
   const isEntryEmpty = !hasAnyBodyEntryValue({
     weightKg,
     sleepHours,
@@ -191,16 +202,12 @@ export function BodyEntryForm({ onSubmitEntry }: BodyEntryFormProps) {
     setValue(field, v, { shouldDirty: true });
 
   return (
-    <Card as="section" aria-label={messages.fizruk.body.formAriaLabel}>
-      <SectionHeading as="h2" size="lg" className="mb-3" variant="text">
-        {messages.fizruk.body.formHeading}
-      </SectionHeading>
+    <section aria-label={messages.fizruk.body.formAriaLabel}>
+      <h2 className="mb-3 text-style-title text-text">{t.today}</h2>
       <form onSubmit={submit} noValidate className="space-y-4">
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <Label htmlFor="body-weight">
-              {messages.fizruk.body.weightLabel}
-            </Label>
+            <Label htmlFor="body-weight">{t.weight}</Label>
             <Input
               id="body-weight"
               // `type="text"`, а не `number`: під `number` браузер віддає
@@ -209,7 +216,9 @@ export function BodyEntryForm({ onSubmitEntry }: BodyEntryFormProps) {
               // не зберігалась. `inputMode` лишає цифрову клавіатуру.
               type="text"
               inputMode="decimal"
-              placeholder="70,5"
+              placeholder={weightHint}
+              suffix={messages.fizruk.body.kgUnit}
+              aria-label={t.weightField}
               error={Boolean(weightError)}
               disabled={isSubmitting}
               aria-invalid={weightError ? true : undefined}
@@ -227,15 +236,15 @@ export function BodyEntryForm({ onSubmitEntry }: BodyEntryFormProps) {
             )}
           </div>
           <div>
-            <Label htmlFor="body-sleep">
-              {messages.fizruk.body.sleepLabel}
-            </Label>
+            <Label htmlFor="body-sleep">{t.sleep}</Label>
             <Input
               id="body-sleep"
               // Той самий привід, що й у полі ваги вище.
               type="text"
               inputMode="decimal"
-              placeholder="8,0"
+              placeholder={sleepHint}
+              suffix={messages.fizruk.body.hoursUnit}
+              aria-label={t.sleepField}
               error={Boolean(sleepError)}
               disabled={isSubmitting}
               aria-invalid={sleepError ? true : undefined}
@@ -256,10 +265,9 @@ export function BodyEntryForm({ onSubmitEntry }: BodyEntryFormProps) {
 
         <div>
           <div id="body-energy-label" className={`${FIELD_LABEL} mb-2`}>
-            {messages.fizruk.body.energyLevel}
+            {t.energy}
           </div>
           <ChoiceGroup
-            size="sm"
             className="grid grid-cols-5"
             ariaLabelledBy="body-energy-label"
             value={
@@ -273,6 +281,8 @@ export function BodyEntryForm({ onSubmitEntry }: BodyEntryFormProps) {
             shortLabel={messages.fizruk.body.energyShort}
             value={energyLevel}
             labels={ENERGY_LABELS}
+            low={t.energyLow}
+            high={t.energyHigh}
           />
         </div>
 
@@ -281,7 +291,6 @@ export function BodyEntryForm({ onSubmitEntry }: BodyEntryFormProps) {
             {messages.fizruk.body.mood}
           </div>
           <ChoiceGroup
-            size="sm"
             className="grid grid-cols-5"
             ariaLabelledBy="body-mood-label"
             value={moodScore == null ? null : (String(moodScore) as ScaleValue)}
@@ -293,66 +302,58 @@ export function BodyEntryForm({ onSubmitEntry }: BodyEntryFormProps) {
             shortLabel={messages.fizruk.body.mood}
             value={moodScore}
             labels={MOOD_LABELS}
+            low={t.moodLow}
+            high={t.moodHigh}
           />
         </div>
 
+        {noteOpen ? (
+          <div>
+            <Label htmlFor="body-note" optional>
+              {messages.fizruk.body.note}
+            </Label>
+            <Input
+              id="body-note"
+              showCharCount={false}
+              type="text"
+              placeholder={messages.fizruk.body.notePlaceholder}
+              maxLength={200}
+              disabled={isSubmitting}
+              {...register("note")}
+            />
+          </div>
+        ) : (
+          <Button
+            variant="text"
+            className="-ml-2 -mt-2"
+            onClick={() => setNoteOpen(true)}
+          >
+            {t.addNote}
+          </Button>
+        )}
+
         <div>
-          <Label htmlFor="body-note" optional>
-            {messages.fizruk.body.note}
-          </Label>
-          <Input
-            id="body-note"
-            showCharCount={false}
-            type="text"
-            placeholder={messages.fizruk.body.notePlaceholder}
-            error={Boolean(noteError)}
-            maxLength={200}
+          <Button
+            type="submit"
+            variant="solid"
+            tone="neutral"
+            className="h-12 w-full text-base"
             disabled={isSubmitting}
-            aria-invalid={noteError ? true : undefined}
-            aria-describedby={noteError ? "body-note-error" : undefined}
-            {...register("note")}
-          />
+          >
+            {submitSuccess ? t.submitted : t.submit}
+          </Button>
+          {/* Порожній запис і надто довга нотатка: обидві помилки схеми
+              лежать на полі `note`, але стосуються всієї форми. */}
           {noteError && (
             <p
-              id="body-note-error"
-              className="mt-1 text-style-caption text-danger-strong"
+              className="mt-2 text-style-caption text-danger-strong dark:text-danger"
               role="alert"
             >
               {noteError}
             </p>
           )}
         </div>
-
-        <button
-          type="submit"
-          disabled={isSubmitting || isEntryEmpty}
-          aria-describedby={
-            isEntryEmpty && !submitSuccess ? "body-entry-empty" : undefined
-          }
-          className={cn(
-            "focus-ring w-full py-3 rounded-lg text-style-label transition-[background-color,box-shadow,opacity,transform]",
-            // WHY: the resting CTA carries the module accent (fizruk cyan)
-            // for module-accent containment (Hard Rule #12) — it must not
-            // borrow another module's accent. The confirmed state stays
-            // green because that green is success semantics (shared across
-            // modules), not a module accent.
-            submitSuccess
-              ? "bg-text text-bg"
-              : "bg-text text-bg hover:bg-panelHi dark:text-bg dark:hover:bg-panelHi",
-            (isSubmitting || isEntryEmpty) && "opacity-60",
-          )}
-        >
-          {submitSuccess ? "Записано" : "Записати"}
-        </button>
-        {isEntryEmpty && !submitSuccess && (
-          <p
-            id="body-entry-empty"
-            className="text-style-caption text-muted -mt-2"
-          >
-            {messages.fizruk.body.entryEmpty}
-          </p>
-        )}
       </form>
-    </Card>
+    </section>
   );
 }

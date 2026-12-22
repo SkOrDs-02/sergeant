@@ -45,9 +45,16 @@ afterEach(() => {
   __resetFizrukSqliteReadGateForTests();
 });
 
+/** Зони сховані в рядку «Щось болить?»: відкриваємо його. */
+function renderOpen() {
+  const view = render(<InjuryManager />);
+  fireEvent.click(screen.getByRole("button", { name: /Щось болить/ }));
+  return view;
+}
+
 describe("InjuryManager — збереження кількох зон", () => {
   it("три зони → три активні записи, dual-write бачить три живі рядки без delete", async () => {
-    render(<InjuryManager />);
+    renderOpen();
     fireEvent.click(screen.getByRole("button", { name: "Коліно" }));
     fireEvent.click(screen.getByRole("button", { name: "Поперек" }));
     fireEvent.click(screen.getByRole("button", { name: "Лікоть" }));

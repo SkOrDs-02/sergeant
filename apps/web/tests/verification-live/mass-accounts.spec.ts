@@ -150,6 +150,7 @@ async function addBody(
   await goto(page, "/fizruk/body");
   await page.getByLabel("Вага (кг)").fill(kg);
   await page.getByLabel("Сон (год)").fill(sleep);
+  await page.getByRole("button", { name: "Додати нотатку" }).click();
   await page.getByPlaceholder(/Як почуваєшся сьогодні/).fill(note);
   await page.getByRole("button", { name: "Записати" }).click();
   await expect(visibleText(page, /Записано|Оновлено|Збережено/)).toBeVisible();

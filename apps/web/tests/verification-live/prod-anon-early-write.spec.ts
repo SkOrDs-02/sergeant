@@ -75,6 +75,7 @@ test("prod-anon fizruk: body entry created on first render survives reload", asy
   release();
   await reload(page);
   await goto(page, "/fizruk/body");
+  await page.getByRole("button", { name: /^Журнал/ }).click();
   await expect(
     page.getByRole("button", { name: new RegExp(`${kg},${tenth} кг`) }).first(),
   ).toBeVisible({ timeout: 15_000 });

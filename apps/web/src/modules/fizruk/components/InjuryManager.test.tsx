@@ -48,16 +48,23 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+/** Зони сховані в рядку «Щось болить?»: відкриваємо його. */
+function renderOpen() {
+  const view = render(<InjuryManager />);
+  fireEvent.click(screen.getByRole("button", { name: /Щось болить/ }));
+  return view;
+}
+
 describe("InjuryManager", () => {
   it("shows open marks and clears them explicitly", async () => {
-    render(<InjuryManager />);
+    renderOpen();
     expect(screen.getAllByText("Груди").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Зняти" }));
     await waitFor(() => expect(clear).toHaveBeenCalledWith("inj-1"));
   });
 
   it("allows selecting several muscle groups", async () => {
-    render(<InjuryManager />);
+    renderOpen();
     // Мʼязи згорнуті за замовчуванням (патерн фініш-фло, 2026-08-08) —
     // спершу розгорнути групу.
     fireEvent.click(screen.getByRole("button", { name: /Мʼязи/ }));
@@ -73,7 +80,7 @@ describe("InjuryManager", () => {
     // The whole point of ADR-0083: a muscle-only keyspace cannot name knee or
     // shoulder pain. If these disappear, the model silently reverts to the
     // broken pre-0083 behaviour with no test failure elsewhere.
-    render(<InjuryManager />);
+    renderOpen();
     fireEvent.click(screen.getByRole("button", { name: "Коліно" }));
     fireEvent.click(screen.getByRole("button", { name: "Поперек" }));
     fireEvent.click(screen.getByRole("button", { name: "Позначити біль" }));
@@ -82,7 +89,7 @@ describe("InjuryManager", () => {
   });
 
   it("renders joints expanded but muscles collapsed by default", () => {
-    render(<InjuryManager />);
+    renderOpen();
     // Суглоби видно одразу…
     expect(screen.getByRole("button", { name: "Коліно" })).toBeInTheDocument();
     // …а мʼязові чипи — ні, лише тогл групи.
@@ -96,7 +103,7 @@ describe("InjuryManager", () => {
   });
 
   it("does not offer a site that already carries an open mark", () => {
-    render(<InjuryManager />);
+    renderOpen();
     fireEvent.click(screen.getByRole("button", { name: /Мʼязи/ }));
     const chestChip = screen
       .getAllByRole("button", { name: "Груди" })
@@ -111,7 +118,7 @@ describe("InjuryManager", () => {
   // back silently — mutated to `rounded-full`/`flex flex-wrap` locally to
   // confirm this fails on the old shape (see PR report).
   it("renders sites as rectangular grid chips, not rounded-full pills in flex-wrap (D2 audit)", () => {
-    render(<InjuryManager />);
+    renderOpen();
     const chip = screen.getByRole("button", { name: "Коліно" });
     expect(chip.className).toContain("rounded-lg");
     expect(chip.className).not.toContain("rounded-full");
@@ -122,7 +129,7 @@ describe("InjuryManager", () => {
   });
 
   it("shows a visible check glyph on an already-marked site, not just a border tint", () => {
-    render(<InjuryManager />);
+    renderOpen();
     fireEvent.click(screen.getByRole("button", { name: /Мʼязи/ }));
     const chestChip = screen
       .getAllByRole("button", { name: "Груди" })

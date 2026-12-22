@@ -12,7 +12,6 @@
  * trend-card children are stubbed to markers.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { flatMatch } from "@shared/testing/numberText";
 import {
   render,
   screen,
@@ -69,20 +68,6 @@ vi.mock("../components/MiniLineChart", () => ({
   MiniLineChart: () => <div data-testid="mini-line-chart" />,
 }));
 
-vi.mock("./Body/CollapsibleTrendCard", () => ({
-  CollapsibleTrendCard: ({
-    title,
-    children,
-  }: {
-    title: string;
-    children: React.ReactNode;
-  }) => (
-    <div data-testid="trend-card" data-title={title}>
-      {children}
-    </div>
-  ),
-}));
-
 vi.mock("../components/InjuryManager", () => ({
   InjuryManager: () => <div data-testid="injury-manager" />,
 }));
@@ -117,40 +102,33 @@ afterEach(() => {
 });
 
 describe("Body page — stats + optional CTAs", () => {
-  it("shows the latest weight from the cross-store union + avg sleep from recentWith", () => {
-    // W1-WEIGHT-SOT стадія 1: вага більше не читається з `recentWith`, а з
-    // union-селектора над daily_log + measurements.
-    entries = [{ id: "w", at: "2026-06-22T08:00:00Z", weightKg: 81 }];
-    recentWith.mockImplementation((field: string) => {
-      if (field === "sleepHours")
-        return [{ id: "s", at: "2026-06-22T08:00:00Z", sleepHours: 7 }];
-      return [];
-    });
+  it("підказує в полях останню вагу й сон", () => {
+    entries = [{ id: "w", at: "2026-06-22T08:00:00Z", weightKg: 81.6 }];
+    recentWith.mockImplementation((field: string) =>
+      field === "sleepHours"
+        ? [{ id: "s", at: "2026-06-22T08:00:00Z", sleepHours: 7 }]
+        : [],
+    );
     render(<Body />);
-    expect(screen.getByText(flatMatch("81,0 кг"))).toBeInTheDocument();
-    expect(screen.getByText(flatMatch("7,0 год"))).toBeInTheDocument();
-  });
-
-  it("shows the 7-day average energy in the header (defect #8 — it was computed but never rendered)", () => {
-    entries = [{ id: "w", at: "2026-06-22T08:00:00Z", weightKg: 81 }];
-    recentWith.mockImplementation((field: string) => {
-      if (field === "energyLevel")
-        return [{ id: "e", at: "2026-06-22T08:00:00Z", energyLevel: 4 }];
-      return [];
-    });
-    render(<Body />);
-    // Matches the fixed 1-decimal treatment already used by the sibling
-    // weight/sleep stat columns above (`Measure fractionDigits={1}`).
-    expect(screen.getByText(flatMatch("4,0 /5"))).toBeInTheDocument();
+    expect(screen.getByLabelText("Вага (кг)")).toHaveAttribute(
+      "placeholder",
+      "81,6",
+    );
+    expect(screen.getByLabelText("Сон (год)")).toHaveAttribute(
+      "placeholder",
+      "7",
+    );
   });
 
   it("бере вагу із «Замірів», коли daily_log порожній (регресія W1-WEIGHT-SOT)", () => {
-    entries = [];
     measurementEntries = [
       { id: "m1", at: "2026-06-22T08:00:00Z", weightKg: 77 },
     ];
     render(<Body />);
-    expect(screen.getByText(flatMatch("77,0 кг"))).toBeInTheDocument();
+    expect(screen.getByLabelText("Вага (кг)")).toHaveAttribute(
+      "placeholder",
+      "77",
+    );
   });
 
   it("renders the RecoveryFocusCard only when onOpenAtlas is provided", () => {
@@ -163,14 +141,13 @@ describe("Body page — stats + optional CTAs", () => {
 });
 
 describe("Body page — trends + journal", () => {
-  it("renders trend cards once a metric has ≥2 points", () => {
-    // Вага тепер union-джерело: два різні Kyiv-дні → дві точки графіка.
+  it("«Динаміка» зʼявляється з двох точок і відкриває графік", () => {
+    // Вага тепер union-джерело: два різні дні дають дві точки графіка.
     entries = twoPoints("weightKg");
     render(<Body />);
-    const cards = screen.getAllByTestId("trend-card");
-    expect(cards.length).toBeGreaterThanOrEqual(1);
-    // The collecting-placeholder is gone once a card renders.
-    expect(screen.queryByText("Графіків ще немає")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("mini-line-chart")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Динаміка/ }));
+    expect(screen.getByTestId("mini-line-chart")).toBeInTheDocument();
   });
 
   it("renders the journal section and deletes an entry via the undo toast", () => {
@@ -185,18 +162,11 @@ describe("Body page — trends + journal", () => {
         note: "ок",
       },
     ];
-    // Provide a delete handler surface: JournalSection renders the entry.
     render(<Body />);
-    // Find any delete control inside the journal region.
-    const deleteBtn = screen.queryByRole("button", { name: /Видалити/i });
-    if (deleteBtn) {
-      fireEvent.click(deleteBtn);
-      expect(deleteEntry).toHaveBeenCalledWith("j1");
-      expect(showUndoToast).toHaveBeenCalledTimes(1);
-    } else {
-      // The journal still mounted with the entry present.
-      expect(entries.length).toBe(1);
-    }
+    fireEvent.click(screen.getByRole("button", { name: /^Журнал/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Видалити/i }));
+    expect(deleteEntry).toHaveBeenCalledWith("j1");
+    expect(showUndoToast).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -209,7 +179,7 @@ describe("Body page — radiogroup keyboard roving", () => {
 
   it("ArrowRight selects the next energy value", () => {
     render(<Body />);
-    const group = screen.getByRole("radiogroup", { name: "Рівень енергії" });
+    const group = screen.getByRole("radiogroup", { name: "Енергія" });
     fireEvent.keyDown(stop(group), { key: "ArrowRight" });
     // First press moves from null(→0 idx) to value 1; selected radio appears.
     const radios = within(group).getAllByRole("radio");
@@ -231,7 +201,7 @@ describe("Body page — radiogroup keyboard roving", () => {
 
   it("ArrowLeft wraps from the first value to the last", () => {
     render(<Body />);
-    const group = screen.getByRole("radiogroup", { name: "Рівень енергії" });
+    const group = screen.getByRole("radiogroup", { name: "Енергія" });
     fireEvent.keyDown(stop(group), { key: "Home" });
     fireEvent.keyDown(stop(group), { key: "ArrowLeft" });
     const radios = within(group).getAllByRole("radio");
@@ -253,7 +223,7 @@ describe("Body page — radiogroup keyboard roving", () => {
   // Same edge case via ArrowUp (aliases ArrowLeft in this roving pattern).
   it("ArrowUp from an empty selection lands on the last value (5), not 4", () => {
     render(<Body />);
-    const group = screen.getByRole("radiogroup", { name: "Рівень енергії" });
+    const group = screen.getByRole("radiogroup", { name: "Енергія" });
     fireEvent.keyDown(stop(group), { key: "ArrowUp" });
     const radios = within(group).getAllByRole("radio");
     expect(radios[4]!.getAttribute("aria-checked")).toBe("true");
