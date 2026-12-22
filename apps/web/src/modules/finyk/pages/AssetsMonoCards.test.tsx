@@ -47,7 +47,7 @@ describe("AssetsMonoCards", () => {
 
   // Кредитка з витраченим лімітом: власних коштів понад ліміт немає, тож
   // сума в «Активах» — чесний 0. Без припису рядок читається як порожня
-  // картка, і звʼязок із боргом у «Пасивах» на екрані не видно.
+  // картка, і звʼязок із боргом у «Боргах» на екрані не видно.
   // Знахідка founder-а 2026-08-10.
   describe("кредитка з боргом", () => {
     // creditLimit 10 000 ₴, balance −2 000 ₴ → перевитрата поверх ліміту.
@@ -80,7 +80,7 @@ describe("AssetsMonoCards", () => {
       expect(text).toContain("0,00");
       expect(text).toMatch(/борг/);
       expect(text).toMatch(/12 000/);
-      expect(text).toMatch(/у Пасивах/);
+      expect(text).toMatch(/у Боргах/);
     });
 
     it("ховає борг разом із балансом під приватним режимом", () => {
@@ -109,36 +109,5 @@ describe("AssetsMonoCards", () => {
       );
       expect(screen.queryByText(/борг/)).toBeNull();
     });
-  });
-
-  it("без банку: один рядок підказки й кнопка «Підключити Monobank» замість порожньої групи", () => {
-    const onConnectBank = vi.fn();
-    render(
-      <AssetsMonoCards
-        accounts={[]}
-        hiddenAccounts={[]}
-        toggleHideAccount={vi.fn()}
-        showBalance
-        onConnectBank={onConnectBank}
-      />,
-    );
-    expect(screen.getByText("Monobank ще не підключено")).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Підключити Monobank" }),
-    );
-    expect(onConnectBank).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("button", { name: /налаштування/ })).toBeNull();
-  });
-
-  it("з картками підказки підключення немає", () => {
-    render(
-      <AssetsMonoCards
-        accounts={accounts}
-        hiddenAccounts={[]}
-        toggleHideAccount={vi.fn()}
-        showBalance
-      />,
-    );
-    expect(screen.queryByText(/зʼявляться тут/)).toBeNull();
   });
 });

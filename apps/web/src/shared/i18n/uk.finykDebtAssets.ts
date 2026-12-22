@@ -70,7 +70,6 @@ export const finykDebtAssetsMessages = {
     eventDeletedToast: "Подію «{type}» від {date} видалено",
     // Готівка
     cashNegative: "Витрат більше, ніж було готівки: перевір залишок",
-    cashNegativeAction: "Звірити",
     cashFlowTitle: "Рух у зворотний бік",
     cashCountDeposits: "Внесення на картку зменшує готівку",
     cashCountDepositsHint:

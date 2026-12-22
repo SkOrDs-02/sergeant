@@ -77,35 +77,6 @@ describe("useAssetsState", () => {
     ]);
   });
 
-  it("counts a subscription linked to a manual record in the monthly total", () => {
-    const { result } = renderHook(() =>
-      useAssetsState({
-        mono: makeMono(),
-        storage: makeStorage({
-          manualExpenses: [
-            {
-              id: "m-199",
-              amount: 199,
-              category: "subscriptions",
-              description: "Підписка",
-              date: "2026-09-26",
-            },
-          ],
-          subscriptions: [
-            {
-              id: "sub-1",
-              name: "Підписка",
-              billingDay: 26,
-              linkedTxId: "manual_m-199",
-              currency: "UAH",
-            },
-          ],
-        }),
-      }),
-    );
-    expect(result.current.subsMonthly).toBe(199);
-  });
-
   it("computes monoTotal from visible accounts", () => {
     const accounts = [
       { id: "acc1", balance: 500000, currencyCode: 980 },
@@ -157,24 +128,21 @@ describe("useAssetsState", () => {
         initialOpenDebt: true,
       }),
     );
-    expect(result.current.open.liabilities).toBe(true);
+    expect(result.current.showDebtForm).toBe(true);
     expect(result.current.open.subscriptions).toBe(false);
-    expect(result.current.open.assets).toBe(false);
   });
 
-  it("openAssetForm opens assets section and shows form", () => {
+  it("openAssetForm shows the form", () => {
     const { result } = renderHook(() =>
       useAssetsState({
         mono: makeMono(),
         storage: makeStorage(),
       }),
     );
-    expect(result.current.open.assets).toBe(false);
     expect(result.current.showAssetForm).toBe(false);
 
     act(() => result.current.openAssetForm());
 
-    expect(result.current.open.assets).toBe(true);
     expect(result.current.showAssetForm).toBe(true);
   });
 
@@ -210,7 +178,7 @@ describe("useAssetsState", () => {
     expect(result.current.newAsset.amount).toBe("500");
   });
 
-  it("openDebtForm opens liabilities section and shows form", () => {
+  it("openDebtForm shows the form", () => {
     const { result } = renderHook(() =>
       useAssetsState({
         mono: makeMono(),
@@ -219,7 +187,6 @@ describe("useAssetsState", () => {
     );
     act(() => result.current.openDebtForm());
 
-    expect(result.current.open.liabilities).toBe(true);
     expect(result.current.showDebtForm).toBe(true);
   });
 
@@ -251,7 +218,7 @@ describe("useAssetsState", () => {
     expect(result.current.totalAssets).toBe(10000 + 500);
   });
 
-  it("«Вказати курс»: цілиться в перший валютний актив без курсу й відкриває групу", () => {
+  it("валютні активи без курсу складаються по валютах і в капітал не йдуть", () => {
     const { result } = renderHook(() =>
       useAssetsState({
         mono: makeMono(),
@@ -259,15 +226,14 @@ describe("useAssetsState", () => {
           manualAssets: [
             { id: "uah", name: "Готівка", amount: 10, currency: "UAH" },
             { id: "usd", name: "Долари", amount: 100, currency: "USD" },
+            { id: "usd2", name: "Ще долари", amount: 50, currency: "USD" },
           ],
         }),
       }),
     );
-    expect(result.current.rateFocusAssetId).toBeNull();
-    act(() => result.current.openFxRateEditor());
-    expect(result.current.rateFocusAssetId).toBe("usd");
-    expect(result.current.open.assets).toBe(true);
-    act(() => result.current.clearRateFocus());
-    expect(result.current.rateFocusAssetId).toBeNull();
+    expect(result.current.excludedAssets).toEqual([
+      { symbol: "$", amount: 150 },
+    ]);
+    expect(result.current.networth).toBe(10);
   });
 });

@@ -195,10 +195,13 @@ describe("AssetsLiabilitiesSection", () => {
 
     render(wrap(<AssetsLiabilitiesSection state={state} />));
 
-    expect(screen.getByText(/Прив.язати операції \(1\)/)).toBeInTheDocument();
+    // Дії сховано, доки рядок не розгорнуто: `getByRole` їх не бачить.
+    const link = { name: /Прив.язати операції \(1\)/ };
+    expect(screen.queryByRole("button", link)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
     expect(screen.getByText(/Сплачено/)).toHaveTextContent(/1[\s\S]*250/);
 
-    fireEvent.click(screen.getByText(/Прив.язати операції \(1\)/));
+    fireEvent.click(screen.getByRole("button", link));
     expect(state.setTxPicker).toHaveBeenCalledWith({
       id: "credit1",
       type: "monoDebt",

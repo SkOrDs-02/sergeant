@@ -486,13 +486,11 @@ export const finykPageMessages = {
      * іншій секції, і звʼязку між двома числами на екрані не видно.
      */
     debtHintPrefix: "борг",
-    debtHintSuffix: "(у Пасивах)",
-    /** Порожній список карток (немає банку): один рядок замість порожньої групи. */
-    emptyHint: "Monobank ще не підключено",
+    debtHintSuffix: "(у Боргах)",
   },
   /** Нова підсекція «Активів» — банки Monobank (goal-progress-auto-sync §3). */
   monoJars: {
-    sectionTitle: "Банки Monobank",
+    bankLabel: "Банка Monobank",
     fallbackName: "Банка",
     goalCaptionSuffix: "з цілі",
   },

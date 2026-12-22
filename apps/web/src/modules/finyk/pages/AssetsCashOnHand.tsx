@@ -3,19 +3,19 @@ import { Button } from "@shared/components/ui/Button";
 import { Money } from "@shared/components/ui/Money";
 import { Switch } from "@shared/components/ui/Switch";
 import { messages } from "@shared/i18n";
+import { finykPagesMessages } from "@shared/i18n/uk.finykPages";
 import type { CashFlowOptions } from "@sergeant/finyk-domain/domain/cashOnHand";
 import type { CashFlowOptionKey } from "../lib/cashFlowOptions";
-import { FinanceItemHeading } from "../components/FinanceItemHeading";
 import { CashAmountForm } from "../components/CashAmountForm";
-import { AssetsGroupCard, usePersistedGroupOpen } from "./AssetsGroupCard";
+import { DisclosureRow } from "../components/DisclosureRow";
 
 const t = messages.finyk.cashOnHand;
 const d = messages.finyk.debtAssets;
+const p = finykPagesMessages.assets;
 
 /**
- * Група «Готівка на руках» в Активах (Р2.8): назва й дія, тоді баланс.
- * Без рахунку група пропонує ввести поточну суму (Р2.2), з рахунком дає
- * «Вказати фактичну суму» (Р2.3).
+ * Рядок «Готівка» в Активах (Р2.8). Без рахунку веде до початкової суми
+ * (Р2.2), з рахунком до «Вказати фактичну суму» (Р2.3) і зворотного руху.
  */
 export function AssetsCashOnHand({
   balanceMinor,
@@ -45,17 +45,36 @@ export function AssetsCashOnHand({
   }[];
   onIgnoreDeposit?: ((txId: string) => void) | undefined;
 }) {
-  const [groupOpen, toggleGroup] = usePersistedGroupOpen(
-    "finyk_assets_cash_open_v1",
-  );
+  const [open, setOpen] = useState(false);
+  const negative = balanceMinor !== null && balanceMinor < 0;
   const [reconciling, setReconciling] = useState(false);
 
   return (
-    <AssetsGroupCard
-      title={t.title}
-      iconName="wallet"
-      open={groupOpen}
-      onToggle={toggleGroup}
+    <DisclosureRow
+      data-testid="finyk-cash-row"
+      title={balanceMinor === null ? p.cashLedger : t.title}
+      caption={
+        balanceMinor === null
+          ? p.cashLedgerOff
+          : negative
+            ? d.cashNegative
+            : undefined
+      }
+      captionTone={negative ? "warning" : "muted"}
+      value={
+        balanceMinor === null ? undefined : showBalance ? (
+          <Money
+            amount={balanceMinor / 100}
+            maxFractionDigits={2}
+            tone="inherit"
+          />
+        ) : (
+          "••••"
+        )
+      }
+      prompt={balanceMinor === null ? p.cashLedgerStart : undefined}
+      open={open}
+      onToggle={() => setOpen((v) => !v)}
     >
       {balanceMinor === null ? (
         <div data-testid="finyk-cash-setup">
@@ -68,52 +87,16 @@ export function AssetsCashOnHand({
           />
         </div>
       ) : (
-        <div data-testid="finyk-cash-card" className="py-1">
-          <FinanceItemHeading
-            title={t.title}
-            actions={
-              !reconciling && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setReconciling(true)}
-                >
-                  {t.reconcile}
-                </Button>
-              )
-            }
-            value={
-              showBalance ? (
-                // Копійки, як у балансі картки: це залишок, який звіряють.
-                <Money amount={balanceMinor / 100} kopecks />
-              ) : (
-                "••••"
-              )
-            }
-          />
-          {balanceMinor < 0 && (
-            <div
-              className="mt-1 flex flex-wrap items-center gap-x-2"
-              data-testid="finyk-cash-negative"
+        <div data-testid="finyk-cash-card">
+          {!reconciling && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setReconciling(true)}
             >
-              <p
-                role="status"
-                className="text-style-caption text-warning-strong dark:text-warning"
-              >
-                {d.cashNegative}
-              </p>
-              {!reconciling && (
-                <Button
-                  type="button"
-                  variant="text"
-                  size="sm"
-                  onClick={() => setReconciling(true)}
-                >
-                  {d.cashNegativeAction}
-                </Button>
-              )}
-            </div>
+              {t.reconcile}
+            </Button>
           )}
           {reconciling && (
             <CashAmountForm
@@ -177,6 +160,6 @@ export function AssetsCashOnHand({
           )}
         </div>
       )}
-    </AssetsGroupCard>
+    </DisclosureRow>
   );
 }

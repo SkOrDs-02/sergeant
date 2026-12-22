@@ -4,8 +4,6 @@ import { useState } from "react";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { Switch } from "@shared/components/ui/Switch";
 import { Badge } from "@shared/components/ui/Badge";
-import { Button } from "@shared/components/ui/Button";
-import { AssetsGroupCard, usePersistedGroupOpen } from "./AssetsGroupCard";
 import { cn } from "@shared/lib/ui/cn";
 import { Money } from "@shared/components/ui/Money";
 import { getAccountVisual } from "../lib/accountVisual";
@@ -56,7 +54,6 @@ export function AssetsMonoCards({
   hiddenAccounts,
   toggleHideAccount,
   showBalance,
-  onConnectBank,
   fxRates,
 }: {
   accounts: readonly CardAccount[];
@@ -65,39 +62,15 @@ export function AssetsMonoCards({
   showBalance: boolean;
   /** Курси НБУ за кодом валюти: ними валютна картка входить у капітал. */
   fxRates?: FxRates | null | undefined;
-  /**
-   * Кнопка в порожній групі (немає банку): відкриває оверлей підключення
-   * у `FinykApp` без навігації. Без обробника кнопки немає.
-   */
-  onConnectBank?: (() => void) | undefined;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
-  const [groupOpen, toggleGroup] = usePersistedGroupOpen(
-    "finyk_assets_mono_cards_open_v1",
-  );
 
   const openAccount = accounts.find((a) => a.id === openId);
   const openVisual = openAccount ? getAccountVisual(openAccount) : null;
   const openIncluded = openId !== null && !hiddenAccounts.includes(openId);
 
   return (
-    <AssetsGroupCard
-      title={t.sectionTitle}
-      iconName="credit-card"
-      iconClassName="text-muted"
-      open={groupOpen}
-      onToggle={toggleGroup}
-    >
-      {accounts.length === 0 && (
-        <div className="flex flex-col items-start gap-2 px-1 py-3">
-          <p className="text-style-body text-muted">{t.emptyHint}</p>
-          {onConnectBank && (
-            <Button variant="outline" size="sm" onClick={onConnectBank}>
-              {messages.finykRedesign.connectMonobank}
-            </Button>
-          )}
-        </div>
-      )}
+    <>
       {accounts.map((a, i) => {
         const visual = getAccountVisual(a);
         const id = a.id ?? "";
@@ -105,7 +78,7 @@ export function AssetsMonoCards({
         const isCredit = (a.creditLimit ?? 0) > 0;
         // Кредитка: «Активи» показує лише власні кошти понад ліміт
         // (getMonoOwnFunds), не сирий balance — інакше сума виглядає
-        // задвоєною з боргом кредитки у «Пасивах» (F-decision 1).
+        // задвоєною з боргом кредитки у «Боргах» (F-decision 1).
         const displayBalance = isCredit ? getMonoOwnFunds(a) : (a.balance ?? 0);
         // `getMonoDebt` повертає ГРИВНІ (вже поділені на 100), на відміну
         // від `getMonoOwnFunds`, що віддає копійки. Тому тут без /100.
@@ -118,7 +91,7 @@ export function AssetsMonoCards({
               onClick={() => setOpenId(id)}
               aria-label={`${visual.name}: ${t.settingsAriaSuffix}`}
               className={cn(
-                "touch-target flex w-full flex-col gap-1 border-b border-line py-3 last:border-0 text-left transition-colors",
+                "touch-target flex w-full flex-col gap-1 border-b border-line py-2 text-left transition-colors",
                 "hover:bg-line/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/45",
                 !included && "opacity-50",
               )}
@@ -129,8 +102,8 @@ export function AssetsMonoCards({
                     <div className="text-style-body font-semibold truncate">
                       {visual.name}
                     </div>
-                    <div className="flex items-center gap-1.5 mt-0.5">
-                      <span className="text-style-caption text-subtle">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-style-caption text-muted">
                         {included ? t.bankLabel : t.excluded}
                       </span>
                       {isCredit && (
@@ -141,7 +114,7 @@ export function AssetsMonoCards({
                     </div>
                   </div>
                 </div>
-                <div className="text-style-body font-medium tabular-nums text-text text-right shrink-0">
+                <div className="text-style-body font-semibold tabular-nums text-text text-right shrink-0">
                   {showBalance ? (
                     // `kopecks` увімкнено навмисно: це залишок на рахунку
                     // банку, де копійка — частина факту, а не шум. На
@@ -167,7 +140,7 @@ export function AssetsMonoCards({
               {/*
               Кредитка з боргом інакше читається як порожня картка:
               зверху чесний 0 (власних коштів понад ліміт справді
-              немає), а сам борг лежить у «Пасивах» без жодного
+              немає), а сам борг лежить у «Боргах» без жодного
               натяку тут. Припис — місток між двома числами, а не
               друга сума: `getMonoDebt` тут ЛИШЕ показується, у
               капітал він входить рівно один раз, через
@@ -181,7 +154,7 @@ export function AssetsMonoCards({
               борг — така сама приватна цифра, як і залишок.
             */}
               {showBalance && creditDebt > 0 && (
-                <div className="pl-13 text-style-caption text-warning-strong dark:text-warning">
+                <div className="text-style-caption text-warning-strong dark:text-warning">
                   {t.debtHintPrefix}{" "}
                   <Money
                     amount={creditDebt}
@@ -192,8 +165,7 @@ export function AssetsMonoCards({
                 </div>
               )}
             </button>
-            {groupOpen &&
-              id &&
+            {id &&
               a["_source"] === "monobank" &&
               typeof a.currencyCode === "number" &&
               typeof a["lastSeenAt"] === "string" &&
@@ -228,6 +200,6 @@ export function AssetsMonoCards({
           description={t.includeHint}
         />
       </Sheet>
-    </AssetsGroupCard>
+    </>
   );
 }

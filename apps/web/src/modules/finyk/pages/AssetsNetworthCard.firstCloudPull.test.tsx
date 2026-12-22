@@ -3,7 +3,7 @@
  * Last validated: 2026-11-23
  * Status: Active
  *
- * bv-first-pull-gaps: на новому пристрої «0 ₴ Загальний капітал» виглядав
+ * bv-first-pull-gaps: на новому пристрої «0 ₴ Капітал» виглядав
  * як правдивий нуль, поки рахунки ще їдуть з хмари.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -38,7 +38,7 @@ function renderCard(totalAssets: number, totalDebt: number) {
 describe("AssetsNetworthCard під час першого pull", () => {
   it("без першого pull нульовий капітал показано як є", () => {
     renderCard(0, 0);
-    expect(screen.getByText("Загальний капітал")).toBeInTheDocument();
+    expect(screen.getByText("Капітал")).toBeInTheDocument();
     expect(screen.queryByText(copy.loadingTitle)).toBeNull();
   });
 
@@ -46,7 +46,7 @@ describe("AssetsNetworthCard під час першого pull", () => {
     renderCard(0, 0);
     act(() => markFirstPullPending());
     expect(screen.getByText(copy.loadingTitle)).toBeInTheDocument();
-    expect(screen.queryByText("Загальний капітал")).toBeNull();
+    expect(screen.queryByText("Капітал")).toBeNull();
   });
 
   it("вичерпані повтори: помилка з «Ще раз»", () => {
@@ -82,7 +82,7 @@ describe("AssetsNetworthCard під час першого pull", () => {
   it("ненульовий капітал під час pull лишається на місці", () => {
     renderCard(150_000, 0);
     act(() => markFirstPullPending());
-    expect(screen.getByText("Загальний капітал")).toBeInTheDocument();
+    expect(screen.getByText("Капітал")).toBeInTheDocument();
     expect(screen.queryByText(copy.loadingTitle)).toBeNull();
   });
 });

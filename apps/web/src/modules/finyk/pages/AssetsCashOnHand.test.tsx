@@ -18,6 +18,7 @@ describe("AssetsCashOnHand", () => {
     fireEvent.change(screen.getByLabelText("Сума готівки, ₴"), {
       target: { value: "1000" },
     });
+    fireEvent.click(screen.getByRole("button", { name: /^Облік готівки/ }));
     fireEvent.click(screen.getByRole("button", { name: "Почати облік" }));
     expect(onCreate).toHaveBeenCalledWith(100_000);
   });
@@ -32,6 +33,7 @@ describe("AssetsCashOnHand", () => {
         showBalance
       />,
     );
+    fireEvent.click(screen.getByRole("button", { name: /^Облік готівки/ }));
     fireEvent.click(screen.getByRole("button", { name: "Почати облік" }));
     expect(onCreate).not.toHaveBeenCalled();
     expect(screen.getByText("Вкажи суму від 0 ₴")).toBeTruthy();
@@ -47,7 +49,9 @@ describe("AssetsCashOnHand", () => {
         showBalance
       />,
     );
-    expect(screen.getByTestId("finyk-cash-card").textContent).toContain("800");
+    const row = screen.getByRole("button", { name: /^Готівка на руках/ });
+    expect(row.textContent).toContain("800");
+    fireEvent.click(row);
     fireEvent.click(
       screen.getByRole("button", { name: "Вказати фактичну суму" }),
     );

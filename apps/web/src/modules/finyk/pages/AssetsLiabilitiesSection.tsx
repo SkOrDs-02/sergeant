@@ -164,7 +164,7 @@ export function AssetsLiabilitiesSection({ state }: { state: State }) {
           }}
         />
       )}
-      {monoDebtAccounts.map((a, i) => {
+      {monoDebtAccounts.map((a) => {
         const linkedIds = (a.id ? monoDebtLinkedTxIds[a.id] : []) || [];
         // Правило погашення — канонічне в `@sergeant/finyk-domain`; раніше
         // воно жило двома копіями (тут і в пікері) й розійшлося.
@@ -184,7 +184,7 @@ export function AssetsLiabilitiesSection({ state }: { state: State }) {
         const visual = getAccountVisual(a);
         return (
           <DebtCard
-            key={i}
+            key={a.id}
             name={visual.name}
             emoji={"\u{1F4B3}"}
             remaining={remaining}

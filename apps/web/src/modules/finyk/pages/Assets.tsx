@@ -49,9 +49,8 @@ export function Assets({
     <div className="flex-1 overflow-y-auto">
       <div className="relative max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7">
         <FinykContentEnd />
-        <h1 className="text-style-headline text-text">
-          {messages.finykRedesign.assetsTitle}
-        </h1>
+        <h1 className="sr-only">{messages.finykRedesign.assetsTitle}</h1>
+        <AssetsTable state={state} onConnectBank={onConnectBank} />
         <AssetsMonthlySaved
           manualAssets={state.manualAssets}
           jars={state.jars}
@@ -62,7 +61,6 @@ export function Assets({
           manualAssets={state.manualAssets}
           showBalance={state.showBalance}
         />
-        <AssetsTable state={state} onConnectBank={onConnectBank} />
       </div>
     </div>
   );

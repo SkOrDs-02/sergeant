@@ -118,7 +118,6 @@ function buildState(
     setShowAssetForm: vi.fn(),
     sortedAccounts: [],
     networthData: { current: 0, delta: 0, pct: 0 },
-    upcomingSchedule: [],
     toggleLinkedTx: vi.fn(),
     monoDebtLinkedTxIds: new Set(),
     toggleMonoDebtTx: vi.fn(),
