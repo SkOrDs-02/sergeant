@@ -20,7 +20,20 @@ vi.mock("@sergeant/finyk-domain/lib/recurringDetect", () => ({
   detectRareRecurring: () => [],
 }));
 
-import { RecurringSuggestions } from "./RecurringSuggestions";
+import type { ComponentProps } from "react";
+import { RecurringSuggestions as RecurringSuggestionsView } from "./RecurringSuggestions";
+import { useRecurringCandidates } from "../hooks/useRecurringCandidates";
+
+/** Як на сторінці: кандидатів рахує хук, блок їх лише показує. */
+function RecurringSuggestions({
+  transactions,
+  excludedTxIds,
+  ...rest
+}: Omit<ComponentProps<typeof RecurringSuggestionsView>, "candidates"> &
+  Parameters<typeof useRecurringCandidates>[0]) {
+  const candidates = useRecurringCandidates({ transactions, excludedTxIds });
+  return <RecurringSuggestionsView candidates={candidates} {...rest} />;
+}
 
 afterEach(cleanup);
 

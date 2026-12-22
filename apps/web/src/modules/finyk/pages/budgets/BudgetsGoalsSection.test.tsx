@@ -102,8 +102,6 @@ function buildProps(
   overrides: Partial<BudgetsGoalsSectionProps> = {},
 ): BudgetsGoalsSectionProps {
   return {
-    goalsOpen: false,
-    toggleGoals: vi.fn(),
     goalBudgets: [],
     budgets: [] as Budget[],
     setBudgets: vi.fn(),
@@ -125,66 +123,19 @@ describe("BudgetsGoalsSection", () => {
       .forEach((el) => el.remove());
   });
 
-  it("renders the collapse toggle button with correct aria-expanded=false", () => {
-    render(<BudgetsGoalsSection {...buildProps()} />);
-    const btn = screen.getByRole("button", { name: /Цілі накопичення/i });
-    expect(btn).toHaveAttribute("aria-expanded", "false");
+  it("без цілей не займає місця", () => {
+    const { container } = render(<BudgetsGoalsSection {...buildProps()} />);
+    expect(container).toBeEmptyDOMElement();
   });
 
-  it("renders aria-expanded=true when open", () => {
-    render(<BudgetsGoalsSection {...buildProps({ goalsOpen: true })} />);
-    const btn = screen.getByRole("button", { name: /Цілі накопичення/i });
-    expect(btn).toHaveAttribute("aria-expanded", "true");
-  });
-
-  it("calls toggleGoals when the header is clicked", () => {
-    const props = buildProps();
-    render(<BudgetsGoalsSection {...props} />);
-    fireEvent.click(screen.getByRole("button", { name: /Цілі накопичення/i }));
-    expect(props.toggleGoals).toHaveBeenCalledTimes(1);
-  });
-
-  it("does NOT show the empty state when the section is closed", () => {
-    render(<BudgetsGoalsSection {...buildProps({ goalsOpen: false })} />);
-    expect(screen.queryByText("Поки немає цілей")).toBeNull();
-  });
-
-  it("shows the empty state when open with no goals", () => {
-    render(
-      <BudgetsGoalsSection
-        {...buildProps({ goalsOpen: true, goalBudgets: [] })}
-      />,
-    );
-    expect(screen.getByText("Поки немає цілей")).toBeInTheDocument();
-  });
-
-  it("shows goal count badge when there are goals", () => {
-    const goals = [makeGoal("g1"), makeGoal("g2")];
-    render(<BudgetsGoalsSection {...buildProps({ goalBudgets: goals })} />);
-    expect(screen.getByText("(2)")).toBeInTheDocument();
-  });
-
-  it("renders GoalBudgetCards when open with goals", () => {
+  it("renders GoalBudgetCards", () => {
     const goals = [makeGoal("g1"), makeGoal("g2")];
     const budgets = goals as unknown as Budget[];
     render(
-      <BudgetsGoalsSection
-        {...buildProps({ goalsOpen: true, goalBudgets: goals, budgets })}
-      />,
+      <BudgetsGoalsSection {...buildProps({ goalBudgets: goals, budgets })} />,
     );
     expect(screen.getByTestId("goal-card-g1")).toBeInTheDocument();
     expect(screen.getByTestId("goal-card-g2")).toBeInTheDocument();
-  });
-
-  it("does NOT render cards when closed even if goals exist", () => {
-    const goals = [makeGoal("g1")];
-    const budgets = goals as unknown as Budget[];
-    render(
-      <BudgetsGoalsSection
-        {...buildProps({ goalsOpen: false, goalBudgets: goals, budgets })}
-      />,
-    );
-    expect(screen.queryByTestId("goal-card-g1")).toBeNull();
   });
 
   it("onBeginEdit sets editIdx to the goal's global index", () => {
@@ -194,7 +145,6 @@ describe("BudgetsGoalsSection", () => {
     render(
       <BudgetsGoalsSection
         {...buildProps({
-          goalsOpen: true,
           goalBudgets: [goal],
           budgets,
           setEditIdx,
@@ -212,7 +162,6 @@ describe("BudgetsGoalsSection", () => {
     render(
       <BudgetsGoalsSection
         {...buildProps({
-          goalsOpen: true,
           goalBudgets: [goal],
           budgets,
           editIdx: 0,
@@ -231,7 +180,6 @@ describe("BudgetsGoalsSection", () => {
     render(
       <BudgetsGoalsSection
         {...buildProps({
-          goalsOpen: true,
           goalBudgets: [goal],
           budgets,
           setBudgets,
@@ -269,7 +217,6 @@ describe("BudgetsGoalsSection", () => {
     render(
       <BudgetsGoalsSection
         {...buildProps({
-          goalsOpen: true,
           goalBudgets: [goal],
           budgets,
           setBudgets,
@@ -292,7 +239,6 @@ describe("BudgetsGoalsSection", () => {
     render(
       <BudgetsGoalsSection
         {...buildProps({
-          goalsOpen: true,
           goalBudgets: [goal],
           budgets,
           setBudgets,
@@ -319,7 +265,6 @@ describe("BudgetsGoalsSection", () => {
     render(
       <BudgetsGoalsSection
         {...buildProps({
-          goalsOpen: true,
           goalBudgets: [goal],
           budgets: [goal] as unknown as Budget[],
           setBudgets,
@@ -340,7 +285,6 @@ describe("BudgetsGoalsSection", () => {
     render(
       <BudgetsGoalsSection
         {...buildProps({
-          goalsOpen: true,
           goalBudgets: [goal],
           budgets,
           setBudgets,
@@ -361,7 +305,6 @@ describe("BudgetsGoalsSection", () => {
     render(
       <BudgetsGoalsSection
         {...buildProps({
-          goalsOpen: true,
           goalBudgets: [goal],
           budgets,
           setBudgets,

@@ -16,7 +16,7 @@ const noop = vi.fn();
 function renderCard(
   props: Partial<React.ComponentProps<typeof GoalBudgetCard>>,
 ) {
-  return render(
+  const view = render(
     <GoalBudgetCard
       budget={budget}
       saved={2000}
@@ -30,6 +30,10 @@ function renderCard(
       {...props}
     />,
   );
+  fireEvent.click(
+    screen.getByRole("button", { name: /Деталі цілі/, hidden: true }),
+  );
+  return view;
 }
 
 afterEach(() => {

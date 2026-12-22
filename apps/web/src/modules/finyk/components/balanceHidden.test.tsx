@@ -32,9 +32,22 @@ vi.mock("@shared/api", async () => {
 
 import { NetworthChart } from "./NetworthChart";
 import { FinykInsightsBlock } from "./FinykInsightsBlock";
-import { RecurringSuggestions } from "./RecurringSuggestions";
+import type { ComponentProps } from "react";
+import { RecurringSuggestions as RecurringSuggestionsView } from "./RecurringSuggestions";
+import { useRecurringCandidates } from "../hooks/useRecurringCandidates";
 import { ReceiptItemsSection } from "./ReceiptItemsSection";
 import { __resetBalanceFirstPaintMirrorForTests } from "../lib/balanceVisibility";
+
+/** Як на сторінці: кандидатів рахує хук, блок їх лише показує. */
+function RecurringSuggestions({
+  transactions,
+  excludedTxIds,
+  ...rest
+}: Omit<ComponentProps<typeof RecurringSuggestionsView>, "candidates"> &
+  Parameters<typeof useRecurringCandidates>[0]) {
+  const candidates = useRecurringCandidates({ transactions, excludedTxIds });
+  return <RecurringSuggestionsView candidates={candidates} {...rest} />;
+}
 
 const NOW = new Date(2026, 5, 20, 12, 0, 0);
 

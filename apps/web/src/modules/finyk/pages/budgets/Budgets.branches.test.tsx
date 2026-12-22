@@ -137,19 +137,6 @@ describe("Budgets page (branches)", () => {
     expect(screen.getByText(/Продукти/)).toBeInTheDocument();
   });
 
-  it("toggles goals section independently from limits", () => {
-    renderBudgets();
-    const goalsToggle = screen.getByRole("button", {
-      name: /Цілі накопичення/i,
-    });
-    expect(goalsToggle).toHaveAttribute("aria-expanded", "false");
-    act(() => {
-      fireEvent.click(goalsToggle);
-    });
-    expect(goalsToggle).toHaveAttribute("aria-expanded", "true");
-    expect(localStorage.getItem("finyk_budgets_goals_open_v1")).toBe("true");
-  });
-
   it("keeps rendering loaded data while background refetch is in flight", () => {
     const realTx = [
       {

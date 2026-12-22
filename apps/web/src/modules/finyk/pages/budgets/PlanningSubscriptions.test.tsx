@@ -7,19 +7,30 @@
  * комбінованого пікера «Запланувати» в `Budgets.tsx` (див. `FinykApp.tsx`).
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, cleanup, act } from "@testing-library/react";
+import {
+  render,
+  screen,
+  cleanup,
+  act,
+  fireEvent,
+} from "@testing-library/react";
 import { ToastProvider } from "@shared/hooks/useToast";
 import type { ReactNode } from "react";
 
-vi.mock("../../components/RecurringSuggestions", () => ({
-  RecurringSuggestions: ({
+vi.mock("../../hooks/useRecurringCandidates", () => ({
+  useRecurringCandidates: ({
     transactions,
   }: {
     transactions?: ReadonlyArray<{ id: string }>;
+  }) => (transactions ?? []).map((tx) => ({ key: tx.id })),
+}));
+vi.mock("../../components/RecurringSuggestions", () => ({
+  RecurringSuggestions: ({
+    candidates,
+  }: {
+    candidates: ReadonlyArray<{ key: string }>;
   }) => (
-    <div data-testid="recurring">
-      {(transactions ?? []).map((tx) => tx.id).join(",")}
-    </div>
+    <div data-testid="recurring">{candidates.map((c) => c.key).join(",")}</div>
   ),
 }));
 vi.mock("../AssetsSubscriptionsSection", () => ({
@@ -87,16 +98,35 @@ function makeStorage(
 const mono: AssetsProps["mono"] = { accounts: [], transactions: [] };
 
 describe("PlanningSubscriptions", () => {
-  it("renders the subscriptions bar collapsed, with no local quick-action button", () => {
+  it("без підписок і знахідок не займає місця", () => {
     render(wrap(<PlanningSubscriptions mono={mono} storage={makeStorage()} />));
-    expect(
-      screen.getByRole("button", { expanded: false, name: /Підписки/ }),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("згорнутий рядок називає найближче списання й кількість", () => {
+    render(
+      wrap(
+        <PlanningSubscriptions
+          mono={mono}
+          storage={makeStorage({
+            subscriptions: [
+              {
+                id: "s1",
+                name: "Netflix",
+                keyword: "",
+                billingDay: 8,
+                currency: "UAH",
+              },
+            ] as unknown as AssetsProps["storage"]["subscriptions"],
+          })}
+        />,
+      ),
+    );
+    const row = screen.getByRole("button", { expanded: false });
+    expect(row).toHaveTextContent(/Підписки.*Netflix.*усього 1 підписка/);
     expect(screen.queryByTestId("subs-section")).toBeNull();
-    expect(screen.getByTestId("recurring")).toBeInTheDocument();
-    // Own "+ Підписка" trigger removed (F2) — it now lives inside the
-    // combined «Запланувати» picker on `Budgets.tsx`.
-    expect(screen.queryByRole("button", { name: "+ Підписка" })).toBeNull();
+    fireEvent.click(row);
+    expect(screen.getByTestId("subs-section")).toBeInTheDocument();
   });
 
   // Корінь «хвиль» кандидатів: `mono.transactions` після відповіді мережі
@@ -112,7 +142,13 @@ describe("PlanningSubscriptions", () => {
     };
 
     render(
-      wrap(<PlanningSubscriptions mono={monthOnly} storage={makeStorage()} />),
+      wrap(
+        <PlanningSubscriptions
+          mono={monthOnly}
+          storage={makeStorage()}
+          initialOpenRecurring
+        />,
+      ),
     );
 
     expect(screen.getByTestId("recurring")).toHaveTextContent("jun,jul,aug");
@@ -130,6 +166,7 @@ describe("PlanningSubscriptions", () => {
       wrap(
         <PlanningSubscriptions
           mono={mono}
+          initialOpenRecurring
           storage={makeStorage({
             manualExpenses: [
               {
@@ -208,7 +245,7 @@ describe("PlanningSubscriptions", () => {
       ),
     );
     expect(screen.getByTestId("subs-section")).toHaveTextContent("subs:1");
-    expect(screen.getByText("1 активна")).toBeInTheDocument();
+    expect(screen.getByText(/усього 1 підписка/)).toBeInTheDocument();
   });
 
   it("refreshes upcoming payments at Kyiv midnight without remounting", async () => {
@@ -232,11 +269,11 @@ describe("PlanningSubscriptions", () => {
         />,
       ),
     );
-    expect(screen.getByText("Netflix")).toBeInTheDocument();
+    expect(screen.getByText(/9 жовтня/)).toBeInTheDocument();
     await act(() => {
       vi.advanceTimersByTime(2001);
     });
-    expect(screen.queryByText("Netflix")).toBeNull();
+    expect(screen.getByText(/9 листопада/)).toBeInTheDocument();
   });
 
   it("shows «Найближчі платежі» for a subscription due within ten days", () => {
@@ -247,6 +284,7 @@ describe("PlanningSubscriptions", () => {
       wrap(
         <PlanningSubscriptions
           mono={mono}
+          initialOpen
           storage={makeStorage({
             subscriptions: [
               {
@@ -262,6 +300,6 @@ describe("PlanningSubscriptions", () => {
       ),
     );
     expect(screen.getByText("Найближчі платежі")).toBeInTheDocument();
-    expect(screen.getByText("Netflix")).toBeInTheDocument();
+    expect(screen.getAllByText("Netflix")[0]).toBeInTheDocument();
   });
 });

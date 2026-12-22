@@ -1,7 +1,7 @@
+import { finykPagesMessages } from "@shared/i18n/uk.finykPages";
 import { KYIV_TIME_ZONE, formatDayMonth } from "@shared/lib/time/formatDate";
 import { Money } from "@shared/components/ui/Money";
-import { Card } from "@shared/components/ui/Card";
-import { CardGroupExit, useInCardGroup } from "@shared/components/ui/CardGroup";
+import { MorphChevron } from "@shared/components/ui/MorphChevron";
 /**
  * Last validated: 2026-09-11
  * Status: Active
@@ -14,9 +14,9 @@ import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
 import { messages } from "@shared/i18n/uk";
 import { RecurringSuggestions } from "../../components/RecurringSuggestions";
 import { useBankHistoryTx } from "../../hooks/useBankHistoryTx";
+import { useRecurringCandidates } from "../../hooks/useRecurringCandidates";
 import { useRecurringHistory } from "../../hooks/useRecurringHistory";
 import { latestFxRatesFromTransactions } from "../../lib/fxRates";
-import { SectionBar } from "../AssetsBars";
 import { AssetsSubscriptionsSection } from "../AssetsSubscriptionsSection";
 import { AssetsTxPickerView } from "../AssetsTxPickerView";
 import { useAssetsState, type AssetsProps } from "../useAssetsState";
@@ -40,6 +40,7 @@ import { useUpcomingSubscriptionSheet } from "./useUpcomingSubscriptionSheet";
  * Зайві для цієї сторінки поля хука (активи/пасиви) просто не читаються.
  */
 const t = messages.finyk.planning;
+const p = finykPagesMessages.plan;
 
 export function PlanningSubscriptions({
   mono,
@@ -78,12 +79,11 @@ export function PlanningSubscriptions({
    */
   openSubscriptionSignal?: number;
 }) {
-  const inGroup = useInCardGroup();
   const state = useAssetsState({
     mono,
     storage,
     showBalance,
-    initialOpenSubscriptions: initialOpen,
+    initialOpenSubscriptions: initialOpen || initialOpenRecurring,
   });
   const {
     open,
@@ -148,11 +148,17 @@ export function PlanningSubscriptions({
     kyivDay: kyivToday.day,
   });
 
-  const dueSubscriptions = subscriptionFlows
-    .filter((s) => s.daysLeft >= 0 && Number.isFinite(s.dueDate.getTime()))
-    .sort((a, b) => a.daysLeft - b.daysLeft);
-  const nextSub = dueSubscriptions[0];
-  const week = dueSubscriptions.filter((s) => s.daysLeft < 7);
+  const recurring = useRecurringCandidates({
+    transactions: recurringTx,
+    subscriptions,
+    dismissedRecurring,
+    excludedTxIds,
+  });
+
+  // Найближче списання чи борг: одне, з повним списком за тапом.
+  const next = [...plannedFlows, ...subscriptionFlows]
+    .filter((f) => f.daysLeft >= 0 && Number.isFinite(f.dueDate.getTime()))
+    .sort((x, y) => x.daysLeft - y.daysLeft)[0];
   const [editRequest, setEditRequest] = useState<{
     subId: string;
     n: number;
@@ -179,122 +185,117 @@ export function PlanningSubscriptions({
 
   if (state.txPicker) {
     return (
-      <CardGroupExit>
-        <AssetsTxPickerView
-          txPicker={state.txPicker}
-          setTxPicker={state.setTxPicker}
-          accounts={state.accounts as never}
-          transactions={state.transactions}
-          loading={state.loadingTx}
-          error={state.transactionsError}
-          onRetry={state.refetchTransactions}
-          monoDebtLinkedTxIds={state.monoDebtLinkedTxIds}
-          toggleMonoDebtTx={state.toggleMonoDebtTx}
-          subscriptions={state.subscriptions}
-          updateSubscription={state.updateSubscription}
-          manualDebts={state.manualDebts}
-          receivables={state.receivables}
-          setLinkedTxRole={state.setLinkedTxRole}
-          showBalance={state.showBalance}
-          customCategories={state.customCategories}
-        />
-      </CardGroupExit>
+      <AssetsTxPickerView
+        txPicker={state.txPicker}
+        setTxPicker={state.setTxPicker}
+        accounts={state.accounts as never}
+        transactions={state.transactions}
+        loading={state.loadingTx}
+        error={state.transactionsError}
+        onRetry={state.refetchTransactions}
+        monoDebtLinkedTxIds={state.monoDebtLinkedTxIds}
+        toggleMonoDebtTx={state.toggleMonoDebtTx}
+        subscriptions={state.subscriptions}
+        updateSubscription={state.updateSubscription}
+        manualDebts={state.manualDebts}
+        receivables={state.receivables}
+        setLinkedTxRole={state.setLinkedTxRole}
+        showBalance={state.showBalance}
+        customCategories={state.customCategories}
+      />
     );
   }
 
-  return (
-    <div
-      className={inGroup ? undefined : "space-y-7"}
-      id="finyk-subscriptions-section"
-    >
-      <PlannedFlowsCard
-        plannedFlows={upcoming.flowsWithHints}
-        showBalance={showBalance}
-        onSelectSubscription={upcoming.open}
-      />
-      <CardGroupExit>
-        <UpcomingSubscriptionSheet
-          {...upcoming.sheet}
-          showBalance={showBalance}
-        />
-      </CardGroupExit>
+  const count = subscriptions.length;
+  const possible = recurring.filter((c) => !c.weakEvidence).length;
+  const caption = [
+    next && formatDayMonth(next.dueDate, { timeZone: KYIV_TIME_ZONE }),
+    count > 0
+      ? `${next ? `${p.totalSubs} ` : ""}${count} ${pluralUa(count, {
+          one: p.subOne,
+          few: p.subFew,
+          many: p.subMany,
+        })}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const possibleLabel =
+    possible > 0
+      ? pluralUa(possible, {
+          one: p.possibleOne,
+          few: p.possibleFew,
+          many: p.possibleMany,
+        }).replace("{n}", String(possible))
+      : null;
 
-      <Card padding="none" className="overflow-hidden">
-        <SectionBar
-          title={t.subscriptionsTitle}
-          iconName="refresh-cw"
-          iconTone="finyk"
-          summary={`${subscriptions.length} ${pluralUa(subscriptions.length, {
-            one: t.activeOne,
-            few: t.activeFew,
-            many: t.activeMany,
-          })}`}
-          open={open.subscriptions}
-          onToggle={() =>
+  // Нічого не заплановано й нічого не знайдено: рядок сказав би лише «немає».
+  const isEmpty = !next && count === 0 && recurring.length === 0;
+
+  return (
+    <div id="finyk-subscriptions-section">
+      <UpcomingSubscriptionSheet
+        {...upcoming.sheet}
+        showBalance={showBalance}
+      />
+      {(!isEmpty || open.subscriptions) && (
+        <button
+          type="button"
+          aria-expanded={open.subscriptions}
+          onClick={() =>
             setOpen((v) => ({ ...v, subscriptions: !v.subscriptions }))
           }
-        />
-        {!open.subscriptions && nextSub && (
-          <div className="px-4 pb-3 text-style-caption text-muted">
-            {t.upcoming} ·{" "}
-            {formatDayMonth(nextSub.dueDate, { timeZone: KYIV_TIME_ZONE })} ·{" "}
-            {nextSub.title}{" "}
-            {showBalance && nextSub.currency && nextSub.amount != null && (
-              <Money
-                amount={nextSub.amount}
-                symbol={nextSub.currency}
-                kopecks
-              />
-            )}
-          </div>
-        )}
-        {open.subscriptions && (
-          <div className="px-4 pt-4">
-            {week.length > 1 && (
-              <div className="mb-3 text-style-caption">
-                <p className="font-medium text-text">{t.nextWeek}</p>
-                {week.map((sub) => (
-                  <div
-                    key={sub.id}
-                    className="flex flex-wrap items-baseline gap-x-2 py-1"
-                  >
-                    <span className="text-muted">
-                      {formatDayMonth(sub.dueDate, {
-                        timeZone: KYIV_TIME_ZONE,
-                      })}
-                    </span>
-                    <span className="min-w-0 flex-1 break-words">
-                      {sub.title}
-                    </span>
-                    {showBalance && sub.currency && sub.amount != null && (
-                      <Money
-                        amount={sub.amount}
-                        symbol={sub.currency}
-                        kopecks
-                      />
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-            <AssetsSubscriptionsSection
-              state={state}
-              fxRates={fxRates}
-              editRequest={editRequest}
-              onEditRequestConsumed={clearEditRequest}
-            />
-          </div>
-        )}
-      </Card>
-      <RecurringSuggestions
-        transactions={recurringTx}
-        subscriptions={subscriptions}
-        dismissedRecurring={dismissedRecurring}
-        excludedTxIds={excludedTxIds}
-        onAdd={(candidate) => addSubscriptionFromRecurring?.(candidate)}
-        onDismiss={(key) => dismissRecurring?.(key)}
-        defaultOpen={initialOpenRecurring}
-      />
+          className="flex min-h-[60px] w-full items-center gap-3 border-t border-line py-1.5 text-left focus-ring"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="sr-only">{t.subscriptionsTitle}. </span>
+            <span className="block text-style-body font-semibold text-text wrap-break-word">
+              {next?.title ?? t.subscriptionsTitle}
+            </span>
+            <span className="block text-style-caption text-muted">
+              {[caption || (possibleLabel ? null : p.noSubs), possibleLabel]
+                .filter(Boolean)
+                .join(", ")}
+            </span>
+          </span>
+          {next && next.amount != null && next.currency && (
+            <span className="shrink-0 text-style-body font-semibold tabular-nums text-text">
+              {showBalance ? (
+                <Money
+                  amount={next.amount}
+                  symbol={next.currency}
+                  maxFractionDigits={2}
+                  tone="inherit"
+                />
+              ) : (
+                "••••"
+              )}
+            </span>
+          )}
+          <MorphChevron open={open.subscriptions} className="text-muted" />
+        </button>
+      )}
+      {open.subscriptions && (
+        <div className="space-y-4 pb-4">
+          <PlannedFlowsCard
+            plannedFlows={upcoming.flowsWithHints}
+            showBalance={showBalance}
+            onSelectSubscription={upcoming.open}
+          />
+          <AssetsSubscriptionsSection
+            state={state}
+            fxRates={fxRates}
+            editRequest={editRequest}
+            onEditRequestConsumed={clearEditRequest}
+          />
+          <RecurringSuggestions
+            candidates={recurring}
+            onAdd={(candidate) => addSubscriptionFromRecurring?.(candidate)}
+            onDismiss={(key) => dismissRecurring?.(key)}
+            defaultOpen={initialOpenRecurring}
+          />
+        </div>
+      )}
     </div>
   );
 }
