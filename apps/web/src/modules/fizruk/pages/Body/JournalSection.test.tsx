@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
   cleanup,
@@ -51,20 +51,30 @@ function renderJournal(
   );
 }
 
+// Розділ згорнутий за замовчуванням, тестам потрібен відкритий.
+beforeEach(() => localStorage.setItem(JOURNAL_OPEN_STORAGE_KEY, "1"));
+
 afterEach(() => {
   cleanup();
   localStorage.clear();
 });
 
 describe("JournalSection", () => {
-  it("renders open by default with entries and total count", () => {
+  it("згорнутий за замовчуванням і каже, скільки записів", () => {
+    localStorage.clear();
+    renderJournal();
+    const toggle = screen.getByRole("button", { name: /Журнал/i });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("1 запис")).toBeInTheDocument();
+  });
+
+  it("відкритий показує записи", () => {
     renderJournal();
 
     expect(screen.getByRole("button", { name: /Журнал/i })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
-    expect(screen.getByText("1")).toBeInTheDocument();
     expect(screen.getByText(/82.5 кг/)).toBeInTheDocument();
     expect(screen.getByText(/7.5 год/)).toBeInTheDocument();
   });
@@ -141,18 +151,6 @@ describe("JournalSection", () => {
   });
 });
 
-describe("JournalSection — heading semantics (defect #2)", () => {
-  it("exposes the section title as an h2 heading, and the toggle stays a single button", () => {
-    renderJournal();
-    expect(
-      screen.getByRole("heading", { level: 2, name: /Журнал/ }),
-    ).toBeInTheDocument();
-    // The section toggle is the only top-level button when there is a
-    // single, collapsed entry — the entry row itself is a second button.
-    expect(screen.getAllByRole("button").length).toBeGreaterThanOrEqual(1);
-  });
-});
-
 describe("JournalSection — pagination affordance (defect #1)", () => {
   // The header badge used to claim the FULL count while `Body.tsx` sliced
   // the list to the first 15 entries before ever handing them to this
@@ -162,7 +160,7 @@ describe("JournalSection — pagination affordance (defect #1)", () => {
     renderJournal({ entries: buildEntries(40) });
 
     // Header badge shows the TRUE total, not the page size.
-    expect(screen.getByText("40")).toBeInTheDocument();
+    expect(screen.getByText("40 записів")).toBeInTheDocument();
     expect(screen.getByText(/Показано 15 з 40/)).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Показати ще" }),

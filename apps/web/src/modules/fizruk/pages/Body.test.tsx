@@ -48,26 +48,8 @@ vi.mock("@shared/hooks/useToast", () => ({
 
 vi.mock("@shared/lib/ui/undoToast", () => ({ showUndoToast: vi.fn() }));
 
-// Captures every render's props so tests can assert on `deltaDirection`
-// wiring without re-implementing the chart/card itself (page-audit
-// regression: rising sleep/energy/mood used to inherit the weight-loss
-// "up = warning" colouring — see CollapsibleTrendCard/MiniLineChart's own
-// test files for the colour assertions; this file only checks the
-// *wiring* from Body.tsx). `CollapsibleTrendCard` is mocked to always
-// render its children regardless of the real collapsed-by-default
-// localStorage state, so the nested `MiniLineChart` mock actually mounts.
-const { collapsibleTrendCardCalls, miniLineChartCalls } = vi.hoisted(() => ({
-  collapsibleTrendCardCalls: [] as Array<Record<string, unknown>>,
+const { miniLineChartCalls } = vi.hoisted(() => ({
   miniLineChartCalls: [] as Array<Record<string, unknown>>,
-}));
-
-vi.mock("./Body/CollapsibleTrendCard", () => ({
-  CollapsibleTrendCard: (
-    props: Record<string, unknown> & { children?: unknown },
-  ) => {
-    collapsibleTrendCardCalls.push(props);
-    return props.children;
-  },
 }));
 
 vi.mock("../components/MiniLineChart", () => ({
@@ -88,7 +70,6 @@ afterEach(() => {
   vi.clearAllMocks();
   recentWith.mockReturnValue([]);
   mockDailyLogEntries = [];
-  collapsibleTrendCardCalls.length = 0;
   miniLineChartCalls.length = 0;
 });
 
@@ -106,7 +87,7 @@ describe("Body page", () => {
   it("exposes energy and mood as ARIA radiogroups (F14)", () => {
     render(<Body />);
     expect(
-      screen.getByRole("radiogroup", { name: "Рівень енергії" }),
+      screen.getByRole("radiogroup", { name: "Енергія" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("radiogroup", { name: "Настрій" }),
@@ -125,18 +106,13 @@ describe("Body page", () => {
     expect(addEntry).not.toHaveBeenCalled();
   });
 
-  it("disables the submit button and shows a hint when every field is empty (Z1)", () => {
+  it("порожній запис не зберігає, а каже заповнити хоч одне поле (Z1)", async () => {
     render(<Body />);
-    expect(screen.getByRole("button", { name: "Записати" })).toBeDisabled();
-    expect(screen.getByText("Заповни хоч одне поле.")).toBeInTheDocument();
-  });
-
-  it("enables the submit button once any single field is filled (Z1)", () => {
-    render(<Body />);
-    fireEvent.change(screen.getByLabelText(/Вага \(кг\)/), {
-      target: { value: "70" },
-    });
-    expect(screen.getByRole("button", { name: "Записати" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Записати" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Заповни хоч одне поле.",
+    );
+    expect(addEntry).not.toHaveBeenCalled();
   });
 
   it("submits a valid entry", async () => {
@@ -151,30 +127,23 @@ describe("Body page", () => {
     expect(addEntry.mock.calls[0]![0]).toMatchObject({ weightKg: 82.5 });
   });
 
-  it("shows the trends-collecting placeholder when there are <2 points", () => {
+  it("без двох точок рядка «Динаміка» немає", () => {
     render(<Body />);
-    expect(screen.getByText("Графіків ще немає")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Динаміка/ })).toBeNull();
   });
 
-  // V-10 (fizruk deep audit, 2026-08-07): «Відновлення й фокус» is the
-  // module's canonical feature (canon fizruk §4) — it used to render AFTER
-  // the entry form and collapsed by default, so it lost priority on its own
-  // page. `RecoveryFocusCard` is only mounted when `onOpenAtlas` is passed
-  // (see the component-level module comment above), so this test supplies
-  // it and asserts both the new order and the expanded-by-default state.
-  it("renders RecoveryFocusCard before the entry form, expanded by default (V-10)", () => {
-    render(<Body onOpenAtlas={vi.fn()} />);
-    const recoveryHeading = screen.getByRole("heading", {
-      level: 2,
-      name: /Відновлення й фокус/,
-    });
-    const formHeading = screen.getByText("Записати сьогодні");
-    expect(
-      recoveryHeading.compareDocumentPosition(formHeading) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    // Expanded by default — the legend is visible without an extra tap.
-    expect(screen.getByText("готово")).toBeInTheDocument();
+  it("нотатка відкривається з кнопки й потрапляє в запис", async () => {
+    render(<Body />);
+    fireEvent.click(screen.getByRole("button", { name: "Додати нотатку" }));
+    const note = screen.getByPlaceholderText("Як почуваєшся сьогодні");
+    expect(note).toHaveFocus();
+    fireEvent.change(note, { target: { value: "легко" } });
+    fireEvent.click(screen.getByRole("button", { name: "Записати" }));
+    await waitFor(() =>
+      expect(addEntry).toHaveBeenCalledWith(
+        expect.objectContaining({ note: "легко", weightKg: null }),
+      ),
+    );
   });
 
   it("wires deltaDirection per metric: neutral for weight, up-is-good for sleep/energy/mood", () => {
@@ -205,11 +174,10 @@ describe("Body page", () => {
     });
 
     render(<Body />);
+    fireEvent.click(screen.getByRole("button", { name: /^Динаміка/ }));
 
     const chartByLabel = (label: string) =>
       miniLineChartCalls.find((c) => c["metricLabel"] === label);
-    const cardByStorageKey = (storageKey: string) =>
-      collapsibleTrendCardCalls.find((c) => c["storageKey"] === storageKey);
 
     expect(chartByLabel("вагу")?.["deltaDirection"]).toBe("neutral");
     expect(chartByLabel("сон")?.["deltaDirection"]).toBe("up-is-good");
@@ -217,10 +185,5 @@ describe("Body page", () => {
       "up-is-good",
     );
     expect(chartByLabel("настрій")?.["deltaDirection"]).toBe("up-is-good");
-
-    expect(cardByStorageKey("weight")?.["deltaDirection"]).toBe("neutral");
-    expect(cardByStorageKey("sleep")?.["deltaDirection"]).toBe("up-is-good");
-    expect(cardByStorageKey("energy")?.["deltaDirection"]).toBe("up-is-good");
-    expect(cardByStorageKey("mood")?.["deltaDirection"]).toBe("up-is-good");
   });
 });

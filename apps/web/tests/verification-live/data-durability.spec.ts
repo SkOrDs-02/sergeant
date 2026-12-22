@@ -324,6 +324,7 @@ async function seePantry(page: Page, title: string) {
 async function addBody(page: Page, weight: string, note: string) {
   await goto(page, "/fizruk/body");
   await page.getByLabel("Вага (кг)").fill(weight);
+  await page.getByRole("button", { name: "Додати нотатку" }).click();
   await page.getByPlaceholder(/Як почуваєшся сьогодні/).fill(note);
   await page
     .getByRole("button", { name: /^Записати|^Оновити|^Зберегти/ })
@@ -337,6 +338,7 @@ async function addBody(page: Page, weight: string, note: string) {
 async function seeBody(page: Page, weight: string) {
   await goto(page, "/fizruk/body");
   const uk = weight.replace(".", ",");
+  await page.getByRole("button", { name: /^Журнал/ }).click();
   await expect(
     page.getByRole("button", { name: new RegExp(`${uk} кг`) }).first(),
   ).toBeVisible({ timeout: 30_000 });

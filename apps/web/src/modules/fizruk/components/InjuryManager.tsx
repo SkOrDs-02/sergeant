@@ -7,12 +7,12 @@ import {
   type InjurySiteId,
 } from "@sergeant/fizruk-domain/data";
 import { Button } from "@shared/components/ui/Button";
-import { Card } from "@shared/components/ui/Card";
-import { SectionHeading } from "@shared/components/ui/SectionHeading";
+import { DisclosureRow } from "@shared/components/ui/DisclosureRow";
 import { useToast } from "@shared/hooks/useToast";
 import { cn } from "@shared/lib/ui/cn";
 import { pluralUa } from "@sergeant/shared";
 import { messages } from "@shared/i18n/uk";
+import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
 import { useInjuries } from "../hooks/useInjuries";
 
 /**
@@ -40,6 +40,7 @@ export function InjuryManager() {
   const { active, activeSites, markMany, clear } = useInjuries();
   const toast = useToast();
   const [selected, setSelected] = useState<InjurySiteId[]>([]);
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [musclesOpen, setMusclesOpen] = useState(false);
   const selectedMuscleCount = selected.filter((site) =>
@@ -127,13 +128,19 @@ export function InjuryManager() {
   );
 
   return (
-    <Card padding="lg" className="space-y-3">
-      <div>
-        <SectionHeading as="h2" size="lg" variant="fizruk">
-          {t.title}
-        </SectionHeading>
-        <p className="text-style-caption text-subtle mt-1">{t.description}</p>
-      </div>
+    <DisclosureRow
+      title={fizrukPagesMessages.body.pain}
+      caption={
+        active.length > 0
+          ? `${fizrukPagesMessages.body.painMarked} ${active
+              .map((injury) => injurySiteLabelUk(injury.site))
+              .join(", ")}`
+          : fizrukPagesMessages.body.painCaption
+      }
+      open={open}
+      onToggle={() => setOpen((v) => !v)}
+    >
+      <p className="text-style-caption text-muted">{t.description}</p>
 
       {active.length > 0 && (
         <div className="space-y-2" aria-label={t.activeListLabel}>
@@ -193,13 +200,12 @@ export function InjuryManager() {
       <Button
         variant="solid"
         tone="neutral"
-
         className="w-full h-12"
         disabled={busy || selected.length === 0}
         onClick={saveSelected}
       >
         {t.submit}
       </Button>
-    </Card>
+    </DisclosureRow>
   );
 }

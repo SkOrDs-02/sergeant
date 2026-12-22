@@ -21,10 +21,15 @@ export function SelectedLevelLabel({
   shortLabel,
   value,
   labels,
+  low,
+  high,
 }: {
   shortLabel: string;
   value: number | null;
   labels: readonly string[];
+  /** Підписи країв шкали. */
+  low: string;
+  high: string;
 }) {
   // Defect #4: the region used to mount ONLY once a value existed, so the
   // very first selection appeared together with its own live region —
@@ -35,11 +40,12 @@ export function SelectedLevelLabel({
   // char — see `NARROW_NBSP` in `formatMoney.ts` for why) so the row keeps
   // its reserved height instead of collapsing to zero before any pick.
   return (
-    <p
-      className="mt-1.5 text-style-caption text-muted text-center"
-      aria-live="polite"
-    >
-      {value == null ? "\u00A0" : `${shortLabel}: ${labels[value]}`}
-    </p>
+    <div className="mt-1.5 flex justify-between gap-2 text-style-caption text-muted">
+      <span>{low}</span>
+      <p className="text-center text-text" aria-live="polite">
+        {value == null ? "\u00A0" : `${shortLabel}: ${labels[value]}`}
+      </p>
+      <span>{high}</span>
+    </div>
   );
 }

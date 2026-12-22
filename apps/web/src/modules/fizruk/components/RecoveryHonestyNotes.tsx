@@ -57,7 +57,7 @@ export function RecoveryHonestyNotes({
   const neverSynced = freshness.lastPullAt === null;
 
   return (
-    <details className="group mb-3 border-b border-line py-1">
+    <details className="group">
       <summary className="touch-target flex cursor-pointer items-center gap-1.5 text-style-caption text-muted marker:content-none focus-ring">
         <span className="min-w-0 flex-1">{t.observationBadge}</span>
         <span className="group-open:hidden">

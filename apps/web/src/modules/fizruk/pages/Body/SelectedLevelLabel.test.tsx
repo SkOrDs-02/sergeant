@@ -17,6 +17,8 @@ describe("SelectedLevelLabel — live region (defect #4)", () => {
         shortLabel="Енергія"
         value={null}
         labels={ENERGY_LABELS}
+        low="без сил"
+        high="повно сил"
       />,
     );
     const region = container.querySelector('p[aria-live="polite"]');
@@ -30,6 +32,8 @@ describe("SelectedLevelLabel — live region (defect #4)", () => {
         shortLabel="Енергія"
         value={null}
         labels={ENERGY_LABELS}
+        low="без сил"
+        high="повно сил"
       />,
     );
     rerender(
@@ -37,6 +41,8 @@ describe("SelectedLevelLabel — live region (defect #4)", () => {
         shortLabel="Енергія"
         value={4}
         labels={ENERGY_LABELS}
+        low="без сил"
+        high="повно сил"
       />,
     );
     expect(screen.getByText("Енергія: Добре")).toBeInTheDocument();

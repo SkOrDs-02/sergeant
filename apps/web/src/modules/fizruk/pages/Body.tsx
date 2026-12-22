@@ -1,7 +1,7 @@
 import { formatShortDayKey } from "../lib/dateFmt";
 import { entriesForDay } from "../lib/evidenceDay";
 import { JournalEntryCard } from "./Body/JournalEntryCard";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { messages } from "@shared/i18n/uk";
 import { InjuryManager } from "../components/InjuryManager";
 import {
@@ -10,15 +10,15 @@ import {
 } from "@sergeant/fizruk-domain";
 import { useDailyLog } from "../hooks/useDailyLog";
 import { useMeasurements } from "../hooks/useMeasurements";
-import { Card } from "@shared/components/ui/Card";
+import { DisclosureRow } from "@shared/components/ui/DisclosureRow";
+import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
+import { fmtLoose } from "../lib/numberFmt";
 import { Measure } from "@shared/components/ui/Measure";
 import { MiniLineChart } from "../components/MiniLineChart";
 import { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import { BodyEntryForm, type BodyEntryDraft } from "./Body/BodyEntryForm";
-import { CollapsibleTrendCard } from "./Body/CollapsibleTrendCard";
 import { JournalSection } from "./Body/JournalSection";
-import { firstValidValue, lastValidValue } from "./Body/trendUtils";
 import { RecoveryFocusCard } from "../components/RecoveryFocusCard";
 import { safeRemoveLS } from "@shared/lib/storage/storage";
 import { JOURNAL_ENTRY_OPEN_PREFIX } from "./Body/storage";
@@ -26,6 +26,8 @@ import { chartStatusSeries, chartSeries, chartPalette } from "@shared/charts";
 import { formatDateShort } from "@shared/lib/time/formatDate";
 
 // Модуль фізичного щоденника: форма запису + графіки динаміки + журнал.
+const t = fizrukPagesMessages.body;
+
 interface BodyProps {
   evidenceDate?: string | undefined;
   /** Navigates the shell to the Atlas silhouette page (passed in by the router to avoid hash coupling). */
@@ -48,6 +50,7 @@ export function Body({ onOpenAtlas, evidenceDate }: BodyProps) {
   // доменний селектор; сторінка нічого не пише інакше.
   const { entries: measurementEntries } = useMeasurements();
   const toast = useToast();
+  const [trendsOpen, setTrendsOpen] = useState(false);
   const handleDeleteJournalEntry = useCallback(
     (id: string) => {
       const snapshot = entries.find((e) => e.id === id);
@@ -119,29 +122,47 @@ export function Body({ onOpenAtlas, evidenceDate }: BodyProps) {
       }));
   }, [recentWith]);
 
-  const stats = useMemo(() => {
-    const sEntries = recentWith("sleepHours", 7);
-    const eEntries = recentWith("energyLevel", 7);
-    const avgSleep =
-      sEntries.length > 0
-        ? sEntries.reduce((s, e) => s + (e.sleepHours || 0), 0) /
-          sEntries.length
-        : null;
-    const avgEnergy =
-      eEntries.length > 0
-        ? eEntries.reduce((s, e) => s + (e.energyLevel || 0), 0) /
-          eEntries.length
-        : null;
-    const latestWeight =
-      selectLatestBodyWeight(entries, measurementEntries)?.weightKg ?? null;
-    return {
-      latestWeight,
-      avgSleep,
-      avgEnergy,
-      sleepCount: sEntries.length,
-      energyCount: eEntries.length,
-    };
-  }, [recentWith, entries, measurementEntries]);
+  const lastWeight = selectLatestBodyWeight(
+    entries,
+    measurementEntries,
+  )?.weightKg;
+  const lastSleep = recentWith("sleepHours", 1)[0]?.sleepHours;
+  const trends = [
+    {
+      title: messages.fizruk.body.weight,
+      data: weightData,
+      unit: messages.fizruk.body.kgUnit,
+      color: chartStatusSeries.success,
+      metricLabel: "вагу",
+      // Канон Фізрука: цілі по вазі модуль не задає, тож ні зростання, ні
+      // зниження не «краще».
+      deltaDirection: "neutral" as const,
+    },
+    {
+      title: messages.fizruk.body.sleep,
+      data: sleepData,
+      unit: messages.fizruk.body.hoursUnit,
+      color: chartSeries.fizruk.primary as string,
+      metricLabel: "сон",
+      deltaDirection: "up-is-good" as const,
+    },
+    {
+      title: t.energy,
+      data: energyData,
+      unit: "/5",
+      color: chartStatusSeries.warning,
+      metricLabel: "рівень енергії",
+      deltaDirection: "up-is-good" as const,
+    },
+    {
+      title: messages.fizruk.body.mood,
+      data: moodData,
+      unit: "/5",
+      color: chartPalette[8] as string,
+      metricLabel: "настрій",
+      deltaDirection: "up-is-good" as const,
+    },
+  ].filter((trend) => trend.data.length >= 2);
 
   if (evidenceDate) {
     const rows = entriesForDay(entries, evidenceDate, (e) => e.at);
@@ -185,208 +206,47 @@ export function Body({ onOpenAtlas, evidenceDate }: BodyProps) {
   return (
     <div className="flex-1 overflow-y-auto">
       <div className="max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h1 className="text-style-headline text-text">
-              {messages.fizruk.body.title}
-            </h1>
-            <p className="text-style-caption text-muted mt-0.5">
-              {messages.fizruk.body.subtitle}
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="text-center">
-              {/* AI-CONTEXT: роль `caption`, а не `label`. Та сама роль,
-                  що дає `SectionHeading size="xs"` у `Stat` і `MacroChip`
-                  для мітки НАД числом — але без смужки-кікера: у тісній
-                  смузі з трьох центрованих колонок вона читалась би як
-                  зайва графіка. Розмір не змінюється (12px → 12px). */}
-              <div className="text-style-caption text-muted">
-                {messages.fizruk.body.weight}
-              </div>
-              {}
-              <div className="text-base font-extrabold text-text tabular-nums">
-                {stats.latestWeight != null ? (
-                  <Measure
-                    className="[&>span:last-child]:text-[max(0.72em,12px)]"
-                    value={stats.latestWeight}
-                    unit={messages.fizruk.body.kgUnit}
-                    fractionDigits={1}
-                  />
-                ) : (
-                  "—"
-                )}
-              </div>
-            </div>
-            <div className="text-center">
-              <div className="text-style-caption text-muted">
-                {messages.fizruk.body.sleep}
-              </div>
-              {}
-              <div className="text-base font-extrabold text-text tabular-nums">
-                {/* `toFixed(1)` давав КРАПКУ («7.5 год») посеред
-                    інтерфейсу, де всюди кома. `Measure` бере роздільник
-                    із локалі — та сама дрібниця, з якої складається П4. */}
-                {stats.avgSleep != null ? (
-                  <Measure
-                    className="[&>span:last-child]:text-[max(0.72em,12px)]"
-                    value={stats.avgSleep}
-                    unit={messages.fizruk.body.hoursUnit}
-                    fractionDigits={1}
-                  />
-                ) : (
-                  "—"
-                )}
-              </div>
-            </div>
-            <div className="text-center">
-              <div className="text-style-caption text-muted">
-                {messages.fizruk.body.energyShort}
-              </div>
-              {}
-              <div className="text-base font-extrabold text-text tabular-nums">
-                {/* Defect #8: computed 7-day average energy already lived
-                    in `stats` but never rendered anywhere on the page —
-                    third column, same treatment as weight/sleep above. */}
-                {stats.avgEnergy != null ? (
-                  <Measure
-                    className="[&>span:last-child]:text-[max(0.72em,12px)]"
-                    value={stats.avgEnergy}
-                    unit="/5"
-                    fractionDigits={1}
-                  />
-                ) : (
-                  "—"
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
+        <h1 className="sr-only">{t.title}</h1>
 
-        {/*
-          V-10 (fizruk deep audit, 2026-08-07): «Відновлення й фокус» — ключова
-          фіча модуля (канон fizruk §4) — раніше рендерилась ПІСЛЯ форми
-          запису і за замовчуванням згорнутою, тож на «своїй» сторінці
-          програвала пріоритет вводу даних. Тепер вона стоїть першою і
-          відкрита одразу (`RecoveryFocusCard` default `open=true`); форма
-          запису лишається розгорнутою нижче — це швидкий щоденний ритуал
-          (вага/сон/енергія за секунди), а не другорядна дія, тож ховати її
-          за додатковим кліком сенсу не має.
-        */}
-        <p className="text-style-caption text-muted">
-          {stats.latestWeight != null && "Вага за останнім зважуванням. "}
-          {stats.sleepCount > 0 &&
-            "Сон у середньому за останні записи (" + stats.sleepCount + "). "}
-          {stats.energyCount > 0 &&
-            "Енергія в середньому за останні записи (" +
-              stats.energyCount +
-              ")."}
-        </p>
+        <BodyEntryForm
+          onSubmitEntry={handleSubmitEntry}
+          weightHint={lastWeight == null ? undefined : fmtLoose(lastWeight)}
+          sleepHint={lastSleep == null ? undefined : fmtLoose(lastSleep)}
+        />
+
         {onOpenAtlas && <RecoveryFocusCard onOpenAtlas={onOpenAtlas} />}
 
-        <BodyEntryForm onSubmitEntry={handleSubmitEntry} />
+        <div>
+          <InjuryManager />
 
-        <InjuryManager />
+          {trends.length > 0 && (
+            <DisclosureRow
+              title={t.trends}
+              caption={trends
+                .map(({ title }, i) => (i ? title.toLowerCase() : title))
+                .join(", ")}
+              open={trendsOpen}
+              onToggle={() => setTrendsOpen((v) => !v)}
+            >
+              {trendsOpen &&
+                trends.map(({ title, ...chart }) => (
+                  <section key={title} aria-label={title}>
+                    <h3 className="mb-2 text-style-label font-semibold text-text">
+                      {title}
+                    </h3>
+                    <MiniLineChart {...chart} />
+                  </section>
+                ))}
+            </DisclosureRow>
+          )}
 
-        {(
-          [
-            {
-              storageKey: "weight",
-              title: "Динаміка ваги",
-              ariaLabel: "Динаміка ваги",
-              data: weightData,
-              unit: "кг",
-              color: chartStatusSeries.success,
-              metricLabel: "вагу",
-              // Fizruk-канон: модуль не задає дефолтну ціль по вазі — ні
-              // зростання, ні зниження саме по собі не «краще». Нейтральний
-              // тон, а не success/warning в будь-який бік.
-              deltaDirection: "neutral",
-            },
-            {
-              storageKey: "sleep",
-              title: "Сон",
-              ariaLabel: "Динаміка сну",
-              data: sleepData,
-              unit: "год",
-              color: chartSeries.fizruk.primary as string,
-              metricLabel: "сон",
-              deltaDirection: "up-is-good",
-            },
-            {
-              storageKey: "energy",
-              title: "Рівень енергії",
-              ariaLabel: "Динаміка енергії",
-              data: energyData,
-              unit: "/5",
-              color: chartStatusSeries.warning,
-              metricLabel: "рівень енергії",
-              deltaDirection: "up-is-good",
-            },
-            {
-              storageKey: "mood",
-              title: "Настрій",
-              ariaLabel: "Динаміка настрою",
-              data: moodData,
-              unit: "/5",
-              color: chartPalette[8] as string,
-              metricLabel: "настрій",
-              deltaDirection: "up-is-good",
-            },
-          ] as const
-        )
-          .filter((card) => card.data.length >= 2)
-          .map((card) => {
-            const latest = lastValidValue(card.data);
-            const first = firstValidValue(card.data);
-            const delta =
-              latest != null && first != null ? latest - first : null;
-            return (
-              <CollapsibleTrendCard
-                key={card.storageKey}
-                storageKey={card.storageKey}
-                title={card.title}
-                ariaLabel={card.ariaLabel}
-                latestValue={latest}
-                latestUnit={card.unit}
-                delta={delta}
-                deltaSince={card.data.find((p) => p.value != null)?.label}
-                deltaDirection={card.deltaDirection}
-              >
-                <MiniLineChart
-                  data={card.data}
-                  unit={card.unit}
-                  color={card.color}
-                  metricLabel={card.metricLabel}
-                  deltaDirection={card.deltaDirection}
-                />
-              </CollapsibleTrendCard>
-            );
-          })}
-
-        {[weightData, sleepData, energyData, moodData].every(
-          (d) => d.length < 2,
-        ) && (
-          <Card padding="lg">
-            {/* Defect #5: `aria-label` on a generic `<div>` (no ARIA role)
-                is dropped by AT and flagged by axe (`aria-prohibited-attr`).
-                The label text is already the visible first paragraph below —
-                removing it loses nothing, screen readers read the text. */}
-            <p className="text-style-label text-text">
-              {messages.fizruk.body.trendsCollecting}
-            </p>
-            <p className="text-style-caption text-muted mt-1">
-              {messages.fizruk.body.trendsCollectingDescription}
-            </p>
-          </Card>
-        )}
-
-        {entries.length > 0 && (
-          <JournalSection
-            entries={entries}
-            onDelete={handleDeleteJournalEntry}
-          />
-        )}
+          {entries.length > 0 && (
+            <JournalSection
+              entries={entries}
+              onDelete={handleDeleteJournalEntry}
+            />
+          )}
+        </div>
       </div>
     </div>
   );
