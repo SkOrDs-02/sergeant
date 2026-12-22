@@ -23,6 +23,7 @@ import {
   resolveMerchantCategoriesHandler,
   resolveMerchantsCost,
 } from "../modules/finyk/merchantCategory/handler.js";
+import { nbuRatesHandler } from "../modules/fx/ratesHandler.js";
 
 /**
  * `/api/finyk/*` — server-side доменні endpoint-и Фініка.
@@ -260,6 +261,19 @@ export function createFinykRouter(): Router {
       cost: resolveMerchantsCost,
     }),
     resolveMerchantCategoriesHandler,
+  );
+
+  // Курс НБУ на дату для внесків у валютні активи (спека
+  // finyk-saved-fx-at-contribution). Читання спільного кешу; холодна дата
+  // коштує одного звернення до НБУ, стелю на запит тримає `getNbuRates`.
+  r.post(
+    "/api/finyk/nbu-rates",
+    rateLimitExpress({
+      key: "finyk:nbu-rates",
+      limit: 30,
+      windowMs: 60_000,
+    }),
+    nbuRatesHandler,
   );
 
   return r;

@@ -38,16 +38,14 @@ export default function GuideOhlyadDnyaPage() {
   });
 
   const h2 =
-    "font-display text-xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-2xl";
+    "text-xl font-bold tracking-tight text-foreground-strong sm:text-2xl";
 
   return (
     <SiteLayout>
       <article className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-5 pb-20 pt-12 sm:px-8 sm:pt-16">
         <div>
-          <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-subtle">
-            Гайди <span className="font-sans">·</span> Звички
-          </p>
-          <h1 className="mt-4 text-3xl font-extrabold leading-[1.12] tracking-tight text-balance text-foreground-strong sm:text-4xl">
+          <p className="text-sm font-medium text-subtle">Гайди · Звички</p>
+          <h1 className="mt-4 text-3xl font-bold leading-[1.12] tracking-tight text-balance text-foreground-strong sm:text-4xl">
             Як бачити тренування і планові платежі поруч зі звичками
           </h1>
           <p className="mt-4 text-sm text-subtle">
@@ -58,11 +56,9 @@ export default function GuideOhlyadDnyaPage() {
           <GuideHomeModule href="/zvychky" label="Звички" />
         </div>
 
-        <div className="rounded-[var(--radius-card)] bg-ink px-7 py-6">
-          <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-ink-muted">
-            Коротка відповідь
-          </p>
-          <p className="mt-3 leading-relaxed text-ink-text">
+        <div className="rounded-[var(--radius-card)] bg-surface px-7 py-6">
+          <p className="text-sm font-semibold text-muted">Коротка відповідь</p>
+          <p className="mt-3 leading-relaxed text-foreground">
             Календар Рутини показує не лише звички: у місячній сітці й стрічці
             дня поряд зʼявляються заплановані тренування з Фізрука і платежі за
             підписками з Фініка. Кожне джерело можна вимкнути в налаштуваннях.

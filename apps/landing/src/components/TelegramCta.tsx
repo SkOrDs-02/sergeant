@@ -16,7 +16,7 @@ export type CtaPlacement = LandingPlacement;
 interface TelegramCtaProps {
   placement: CtaPlacement;
   label?: string;
-  /** `inverse` – для кнопки на чорнильному тлі (крем-заливка). */
+  /** `inverse` – для кнопки на чорнильному тлі (світла заливка). */
   variant?: "ink" | "inverse";
 }
 
@@ -67,7 +67,7 @@ export default function TelegramCta({
           path: window.location.pathname,
         });
       }}
-      className={`inline-flex min-h-12 items-center justify-center px-8 py-4 font-display text-sm font-bold uppercase tracking-[0.08em] transition focus-visible:outline-2 focus-visible:outline-offset-2 ${palette}`}
+      className={`inline-flex min-h-12 items-center justify-center rounded-xl px-6 py-3 text-base font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 ${palette}`}
     >
       {label ?? "Стати в чергу"}
     </a>

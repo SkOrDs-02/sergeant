@@ -40,14 +40,14 @@ export default function ZvyazkyPage() {
   });
 
   const h2 =
-    "font-display text-2xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-3xl";
+    "text-2xl font-bold tracking-tight text-foreground-strong sm:text-3xl";
   const body = "mt-3 max-w-2xl leading-relaxed text-muted";
   const link =
     "font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
   return (
     <SiteLayout mainClassName="mx-auto w-full max-w-6xl px-5 pb-24 pt-12 sm:px-8 sm:pt-16">
-      <h1 className="font-display text-4xl font-extrabold uppercase leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
+      <h1 className="text-4xl font-bold leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
         Звʼязки між сферами
       </h1>
       <p className="mt-5 max-w-2xl text-lg leading-relaxed text-pretty text-muted">
@@ -70,7 +70,7 @@ export default function ZvyazkyPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Кожен звʼязок підписаний рівнем впевненості</h2>
         <p className={body}>
           Рівень залежить від сили кореляції, кількості спільних днів і того, чи
@@ -93,7 +93,7 @@ export default function ZvyazkyPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Коли можна порівнювати</h2>
         <p className={body}>
           Звʼязок рахується, коли є щонайменше десять днів, у які ти вів обидві
@@ -110,7 +110,7 @@ export default function ZvyazkyPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Нижче порогу застосунок мовчить</h2>
         <p className={body}>
           Нижче порогу картка порожня, без «схоже, що…» і відсотків. Для
@@ -119,7 +119,7 @@ export default function ZvyazkyPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Кожен звʼязок розкривається в дні</h2>
         <p className={body}>
           Під карткою можна відкрити таблицю спільних днів із датою і значеннями
@@ -127,7 +127,7 @@ export default function ZvyazkyPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Що з чим порівнюється</h2>
         <p className={body}>
           Пари підібрані наперед: витрати ↔ обʼєм тренувань, алкоголь ↔
@@ -148,7 +148,7 @@ export default function ZvyazkyPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Як це виглядає</h2>
         <figure className="mt-6 max-w-[320px] sm:max-w-[390px]">
           <img
@@ -166,7 +166,7 @@ export default function ZvyazkyPage() {
         </figure>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <p className="text-sm text-subtle">
           Що з цього вже працює, видно на сторінці про{" "}
           <a href="/stan" className={link}>

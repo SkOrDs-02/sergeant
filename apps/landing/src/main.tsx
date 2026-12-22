@@ -2,9 +2,8 @@ import { StrictMode } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 // Самохостинг шрифтів замість Google Fonts: сторінка суцільно україномовна,
 // а DM Sans, що стояв колись, не мав кирилиці. Manrope – канонічний шрифт
-// продукту (`packages/design-tokens/tailwind-preset.js`), Unbounded – display
-// напряму «Порядок без крику» (500 – маркування блоків, 700/800 – заголовки і
-// кнопки). Файли – підмножини лише з символів сайту, згенеровані
+// продукту (`packages/design-tokens/tailwind-preset.js`) і єдина родина сайту
+// (Unbounded прибрано 2026-12-22 разом із капсом). Файли – підмножини лише з символів сайту, згенеровані
 // `scripts/subset-fonts.mjs` з пакетів fontsource (аудит сайту 2026-10-08,
 // F5): повні підмножини fontsource важили 107-140 КБ на сторінку.
 import "./fonts/fonts.css";

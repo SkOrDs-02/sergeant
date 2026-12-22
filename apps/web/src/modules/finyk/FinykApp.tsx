@@ -50,6 +50,7 @@ import { FINYK_FOCUS_TX_PARAM } from "./lib/finykRouter";
 import { useStorageWarmGate } from "./hooks/useStorageWarmGate";
 import { useUnifiedFinanceData } from "./hooks/useUnifiedFinanceData";
 import { useCashHistoryBackfill } from "./hooks/useCashHistoryBackfill";
+import { useAssetEventRates } from "./hooks/useAssetEventRates";
 import { useFinykQuickStatsWriter } from "./hooks/useFinykQuickStatsWriter";
 import { useFinykPersonalization } from "./hooks/useFinykPersonalization";
 import { useFinykMerchantCategoryRefine } from "./hooks/useMerchantCategoryRefine";
@@ -110,6 +111,7 @@ export default function App({
   const toast = useToast();
   const storage = useStorage({ toast });
   useCashHistoryBackfill(storage.cashOnHand?.createdAt, mono.fetchRange);
+  useAssetEventRates(storage);
   // Холодний старт: до прогріву SQLite-кешу форма запису не надсилається
   // (data-13), щоб тост «додано» не з'являвся над ще не прогрітим сховищем.
   const storageWarming = useStorageWarmGate(storage.storageReady);

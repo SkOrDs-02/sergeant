@@ -17,13 +17,12 @@ export default function TermsPage() {
     },
   });
 
-  const h2 =
-    "mt-9 font-display text-lg font-extrabold uppercase tracking-tight text-foreground-strong";
+  const h2 = "mt-9 text-lg font-bold tracking-tight text-foreground-strong";
   const p = "mt-3 max-w-2xl leading-relaxed text-foreground";
 
   return (
     <SiteLayout mainClassName="mx-auto w-full max-w-3xl px-5 pb-24 pt-12 sm:px-8 sm:pt-16">
-      <h1 className="font-display text-3xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-4xl">
+      <h1 className="text-3xl font-bold tracking-tight text-foreground-strong sm:text-4xl">
         Умови використання
       </h1>
       <p className="mt-3 text-sm text-subtle">

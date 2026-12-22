@@ -65,7 +65,7 @@ export default function StanPage() {
 
   return (
     <SiteLayout mainClassName="mx-auto w-full max-w-6xl px-5 pb-24 pt-12 sm:px-8 sm:pt-16">
-      <h1 className="font-display text-4xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-5xl">
+      <h1 className="text-4xl font-bold tracking-tight text-foreground-strong sm:text-5xl">
         Доповідь про стан
       </h1>
       <p className="mt-5 max-w-xl leading-relaxed text-muted">
@@ -80,7 +80,7 @@ export default function StanPage() {
 
       <div className="mt-10 grid gap-10 sm:grid-cols-2 sm:gap-14">
         <div>
-          <h2 className="border-b-2 border-foreground-strong pb-2.5 font-display text-xs font-bold uppercase tracking-[0.08em] text-foreground-strong">
+          <h2 className="border-b border-cardline pb-2.5 text-sm font-semibold text-foreground-strong">
             Вже працює
           </h2>
           <ul className="mt-4 flex flex-col gap-4">
@@ -91,7 +91,7 @@ export default function StanPage() {
               >
                 <span
                   aria-hidden="true"
-                  className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
+                  className="h-1.5 w-1.5 shrink-0 -translate-y-0.5 rounded-full bg-foreground-strong"
                 />
                 {item}
               </li>
@@ -99,7 +99,7 @@ export default function StanPage() {
           </ul>
         </div>
         <div>
-          <h2 className="border-b-2 border-cardline-strong pb-2.5 font-display text-xs font-bold uppercase tracking-[0.08em] text-subtle">
+          <h2 className="border-b border-cardline pb-2.5 text-sm font-semibold text-subtle">
             У розробці
           </h2>
           <ul className="mt-4 flex flex-col gap-4">
@@ -114,9 +114,9 @@ export default function StanPage() {
 
       <div
         id="vidomi-problemy"
-        className="mt-14 scroll-mt-16 border-t-2 border-foreground-strong pt-8"
+        className="mt-14 scroll-mt-16 border-t border-cardline pt-8"
       >
-        <h2 className="font-display text-2xl font-extrabold uppercase tracking-tight text-foreground-strong">
+        <h2 className="text-2xl font-bold tracking-tight text-foreground-strong">
           Відомі проблеми
         </h2>
         <p className="mt-3 max-w-2xl leading-relaxed text-muted">
@@ -131,7 +131,7 @@ export default function StanPage() {
             >
               <span
                 aria-hidden="true"
-                className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
+                className="h-1.5 w-1.5 shrink-0 -translate-y-0.5 rounded-full bg-foreground-strong"
               />
               <span>
                 {item.text}{" "}
@@ -144,8 +144,8 @@ export default function StanPage() {
         </ul>
       </div>
 
-      <div className="mt-14 border-t-2 border-foreground-strong pt-8">
-        <h2 className="font-display text-2xl font-extrabold uppercase tracking-tight text-foreground-strong">
+      <div className="mt-14 border-t border-cardline pt-8">
+        <h2 className="text-2xl font-bold tracking-tight text-foreground-strong">
           Про мобільний застосунок
         </h2>
         <p className="mt-3 max-w-2xl leading-relaxed text-muted">

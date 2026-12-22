@@ -7,6 +7,7 @@ import { act, renderHook } from "@testing-library/react";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { computeMonthlySaved } from "@sergeant/finyk-domain/domain/assets/savings";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 import type { ManualAsset } from "../../hooks/useStorage";
 import {
@@ -305,6 +306,141 @@ describe("useAssetLinks", () => {
         new Set(["d2"]),
       );
       expect(hook.result.current.links.suggestions).toEqual([]);
+    });
+  });
+});
+
+describe("useAssetLinks: курс події з привʼязаної операції", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    markStorageReady();
+  });
+
+  const MARCH = { from: "2026-03-01", to: "2026-04-01" };
+  // Курс активу навмисно інший: на «Відкладено» він не впливає.
+  const usdFund: ManualAsset = {
+    id: "usd",
+    name: "Долари",
+    amount: 0,
+    currency: "USD",
+    kind: "fund",
+    status: "active",
+    fxRate: { uahPerUnit: 43, asOf: "2026-03-31" },
+    events: [],
+  };
+  const usdCard = (
+    id: string,
+    uahPerUnit: number | null,
+    amount: number,
+  ): Transaction => ({
+    ...tx(id, amount, "Interactive Brokers"),
+    accountCurrencyCode: 840,
+    accountAmount: -100_000,
+    fxRate: uahPerUnit ? { uahPerUnit, date: "2026-03-05" } : null,
+  });
+  const rateOf = (assets: ManualAsset[], id: string) =>
+    (
+      eventsOf(assets, id)[0] as
+        { fxRate?: { uahPerUnit: number; asOf: string } } | undefined
+    )?.fxRate;
+
+  it("списання 41 500,00 грн у доларовий актив на 1 000,00 $: курс 41,5 і рівно 41 500,00 грн", () => {
+    const debit = tx("t1", -4_150_000, "Freedom Finance");
+    const { hook } = setup([debit], [usdFund]);
+    act(() =>
+      hook.result.current.links
+        .linkFor(debit)!
+        .onLink("usd", "contribution", 100_000),
+    );
+    expect(rateOf(hook.result.current.assets, "usd")).toEqual({
+      uahPerUnit: 41.5,
+      asOf: "2026-03-05",
+    });
+    expect(
+      computeMonthlySaved({ assets: hook.result.current.assets, ...MARCH })
+        .totalMinor,
+    ).toBe(4_150_000);
+  });
+
+  it("операція доларової картки з курсом дає свою гривневу суму", () => {
+    const debit = usdCard("t2", 41.2, -4_120_000);
+    const { hook } = setup([debit], [usdFund]);
+    act(() =>
+      hook.result.current.links
+        .linkFor(debit)!
+        .onLink("usd", "contribution", 100_000),
+    );
+    expect(rateOf(hook.result.current.assets, "usd")?.uahPerUnit).toBe(41.2);
+    expect(
+      computeMonthlySaved({ assets: hook.result.current.assets, ...MARCH })
+        .totalMinor,
+    ).toBe(4_120_000);
+  });
+
+  it("операція доларової картки без курсу лишає подію без курсу", () => {
+    const debit = usdCard("t3", null, -100_000);
+    const { hook } = setup([debit], [usdFund]);
+    act(() =>
+      hook.result.current.links
+        .linkFor(debit)!
+        .onLink("usd", "contribution", 100_000),
+    );
+    expect(eventsOf(hook.result.current.assets, "usd")).toHaveLength(1);
+    expect(rateOf(hook.result.current.assets, "usd")).toBeUndefined();
+    const saved = computeMonthlySaved({
+      assets: hook.result.current.assets,
+      ...MARCH,
+    });
+    expect([saved.totalMinor, saved.noRateEventCount]).toEqual([0, 1]);
+  });
+
+  it("повернення несе курс, дохід і гривневий актив ні", () => {
+    const credit = tx("t4", 2_150_000, "Freedom Finance");
+    const { hook } = setup([credit], [usdFund, deposit]);
+    act(() =>
+      hook.result.current.links
+        .linkFor(credit)!
+        .onLink("usd", "withdrawal", 50_000),
+    );
+    expect(rateOf(hook.result.current.assets, "usd")?.uahPerUnit).toBe(43);
+    act(() =>
+      hook.result.current.links
+        .linkFor(credit)!
+        .onLink("usd", "income", 50_000),
+    );
+    expect(rateOf(hook.result.current.assets, "usd")).toBeUndefined();
+    act(() =>
+      hook.result.current.links
+        .linkFor(credit)!
+        .onLink("dep", "withdrawal", 2_150_000),
+    );
+    expect(rateOf(hook.result.current.assets, "dep")).toBeUndefined();
+  });
+
+  it("актив, створений з операції, отримує курс першого внеску", () => {
+    const debit = tx("t5", -4_150_000, "Купівля ОВДП");
+    const { hook } = setup([debit], []);
+    const created: ManualAsset = {
+      ...usdFund,
+      id: "new",
+      events: [
+        {
+          id: "e1",
+          type: "contribution",
+          date: "2026-03-05",
+          amountMinor: 100_000,
+        },
+      ],
+    };
+    act(() =>
+      hook.result.current.links.createFrom(
+        { tx: debit, type: "contribution", assets: [], kind: "ovdp" },
+        created,
+      ),
+    );
+    expect(rateOf(hook.result.current.assets, "new")).toEqual({
+      uahPerUnit: 41.5,
+      asOf: "2026-03-05",
     });
   });
 });

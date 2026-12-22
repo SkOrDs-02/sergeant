@@ -269,7 +269,7 @@ describe("оракул курсу активу", () => {
 });
 
 describe("оракул «Відкладено за місяць» у валюті", () => {
-  it("внески й повернення валютного активу йдуть у гривню за курсом активу", () => {
+  it("внески й повернення валютного активу йдуть у гривню за курсом своєї події", () => {
     const saved = computeMonthlySaved({
       from: "2026-03-01",
       to: "2026-04-01",
@@ -280,7 +280,8 @@ describe("оракул «Відкладено за місяць» у валют�
           amount: 0,
           currency: "USD",
           kind: "fund",
-          fxRate: { uahPerUnit: 40, asOf: TODAY },
+          // Курс активу навмисно інший: на «Відкладено» він не впливає.
+          fxRate: { uahPerUnit: 99, asOf: TODAY },
           events: [
             // поза вікном
             {
@@ -288,19 +289,22 @@ describe("оракул «Відкладено за місяць» у валют�
               type: "contribution",
               date: "2026-02-28",
               amountMinor: 99_999,
+              fxRate: { uahPerUnit: 40, asOf: "2026-02-28" },
             },
-            // 300 $ − 50 $ = 250 $ × 40 = 10 000 ₴
+            // 300 $ × 40 − 50 $ × 42 = 12 000 − 2 100 = 9 900 ₴
             {
               id: "b",
               type: "contribution",
               date: "2026-03-01",
               amountMinor: 30_000,
+              fxRate: { uahPerUnit: 40, asOf: "2026-03-01" },
             },
             {
               id: "c",
               type: "withdrawal",
               date: "2026-03-31",
               amountMinor: 5_000,
+              fxRate: { uahPerUnit: 42, asOf: "2026-03-31" },
             },
             // межа `to` виключна
             {
@@ -328,11 +332,11 @@ describe("оракул «Відкладено за місяць» у валют�
         },
       ],
     });
-    expect(saved.assetsMinor).toBe(1_000_000);
-    expect(saved.totalMinor).toBe(1_000_000);
-    expect(saved.unconvertedCount).toBe(1);
+    expect(saved.assetsMinor).toBe(990_000);
+    expect(saved.totalMinor).toBe(990_000);
+    expect(saved.noRateEventCount).toBe(1);
     expect(saved.byAsset).toEqual([
-      { assetId: "usd", name: "Долари", minor: 1_000_000 },
+      { assetId: "usd", name: "Долари", minor: 990_000 },
     ]);
   });
 });

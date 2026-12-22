@@ -114,16 +114,14 @@ export default function HroshiPage() {
   });
 
   const h2 =
-    "font-display text-2xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-3xl";
+    "text-2xl font-bold tracking-tight text-foreground-strong sm:text-3xl";
   const body = "mt-3 max-w-2xl leading-relaxed text-muted";
   const h3 = "mt-8 text-lg font-bold text-foreground-strong";
 
   return (
     <SiteLayout mainClassName="mx-auto w-full max-w-6xl px-5 pb-24 pt-12 sm:px-8 sm:pt-16">
-      <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-finyk">
-        Модуль <span className="font-sans">·</span> Фінік
-      </p>
-      <h1 className="mt-4 font-display text-4xl font-extrabold uppercase leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
+      <p className="text-sm font-semibold text-finyk">Модуль · Фінік</p>
+      <h1 className="mt-4 text-4xl font-bold leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
         Облік витрат без ручного вводу кожної покупки
       </h1>
       <p className="mt-5 max-w-2xl text-lg leading-relaxed text-pretty text-muted">
@@ -144,12 +142,10 @@ export default function HroshiPage() {
           Monobank не обовʼязковий: чек, виписка і ручна форма працюють без
           нього. Підключити можна пізніше.
         </p>
-        <div className="mt-8 grid gap-px bg-cardline-strong sm:grid-cols-2">
+        <div className="mt-8 grid gap-px bg-cardline sm:grid-cols-2">
           {ENTRIES.map((entry) => (
             <div key={entry.n} className="bg-background p-6">
-              <p className="font-display text-sm font-bold text-subtle">
-                {entry.n}
-              </p>
+              <p className="text-sm font-bold text-subtle">{entry.n}</p>
               <h3 className="mt-2 text-xl font-bold leading-tight text-foreground-strong">
                 {entry.title}
               </h3>
@@ -165,7 +161,7 @@ export default function HroshiPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Що бачить токен Monobank і чого він не може</h2>
         <p className={body}>
           Токен ти створюєш сам на api.monobank.ua і там само відкликаєш. Він
@@ -184,7 +180,7 @@ export default function HroshiPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Чек: фото, чернетка, екран перевірки</h2>
         <p className={body}>
           У журнал чек потрапляє лише після твого «Зберегти».
@@ -192,7 +188,7 @@ export default function HroshiPage() {
         <ol className="mt-8 flex flex-col gap-5">
           {RECEIPT_STEPS.map((step, index) => (
             <li key={step.title} className="border-t border-cardline pt-4">
-              <p className="font-display text-sm font-bold text-subtle">
+              <p className="text-sm font-bold text-subtle">
                 {String(index + 1).padStart(2, "0")}
               </p>
               <h3 className="mt-1 text-lg font-bold text-foreground-strong">
@@ -227,7 +223,7 @@ export default function HroshiPage() {
         </ul>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Виписка файлом</h2>
         <p className={body}>
           Формат Фінік визначає за вмістом, розширення неважливе. Кирилицю читає
@@ -241,7 +237,7 @@ export default function HroshiPage() {
             >
               <span
                 aria-hidden="true"
-                className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
+                className="h-1.5 w-1.5 shrink-0 -translate-y-0.5 rounded-full bg-foreground-strong"
               />
               {format}
             </li>
@@ -263,7 +259,7 @@ export default function HroshiPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Коли банк мовчить</h2>
         <p className={body}>
           Порожня стрічка може означати, що витрат не було, а може, що звʼязок
@@ -272,7 +268,7 @@ export default function HroshiPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Ліміти й платежі</h2>
         <p className={body}>
           На 80 % і 100 % ліміту приходить сповіщення, напередодні підписки –
@@ -281,7 +277,7 @@ export default function HroshiPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Чого Фінік не робить</h2>
         <ul className="mt-6 flex max-w-2xl flex-col gap-3">
           {BOUNDARIES.map((item) => (
@@ -291,7 +287,7 @@ export default function HroshiPage() {
             >
               <span
                 aria-hidden="true"
-                className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
+                className="h-1.5 w-1.5 shrink-0 -translate-y-0.5 rounded-full bg-foreground-strong"
               />
               {item}
             </li>
@@ -299,7 +295,7 @@ export default function HroshiPage() {
         </ul>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Як це виглядає</h2>
         <figure className="mt-6 max-w-[320px] sm:max-w-[390px]">
           <img
@@ -316,7 +312,7 @@ export default function HroshiPage() {
         </figure>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Гайди про гроші</h2>
         <div className="mt-6 border-b border-cardline">
           {GUIDES.map((guide) => (

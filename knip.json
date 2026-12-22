@@ -94,10 +94,7 @@
       "ignore": ["scripts/site-url.d.mts"],
       // Пакети fontsource – джерело для `scripts/subset-fonts.mjs`, який
       // резолвить їх динамічним `require.resolve`; у бандл вони не йдуть.
-      "ignoreDependencies": [
-        "@fontsource-variable/manrope",
-        "@fontsource/unbounded"
-      ],
+      "ignoreDependencies": ["@fontsource-variable/manrope"],
       // fc-match — системна утиліта fontconfig, яку `scripts/subset-fonts.mjs`
       // кличе через execFile, щоб знайти шрифт-донор; npm-пакета в неї немає.
       "ignoreBinaries": ["fc-match"]

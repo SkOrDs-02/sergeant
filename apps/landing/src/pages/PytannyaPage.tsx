@@ -27,7 +27,7 @@ export default function PytannyaPage() {
 
   return (
     <SiteLayout mainClassName="mx-auto w-full max-w-6xl px-5 pb-24 pt-12 sm:px-8 sm:pt-16">
-      <h1 className="font-display text-4xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-5xl">
+      <h1 className="text-4xl font-bold tracking-tight text-foreground-strong sm:text-5xl">
         Питання
       </h1>
       <p className="mt-5 max-w-xl leading-relaxed text-muted">
@@ -84,8 +84,8 @@ export default function PytannyaPage() {
         ))}
       </div>
 
-      <div className="mt-12 border-t-2 border-foreground-strong pt-8">
-        <h2 className="font-display text-2xl font-extrabold uppercase tracking-tight text-foreground-strong">
+      <div className="mt-12 border-t border-cardline pt-8">
+        <h2 className="text-2xl font-bold tracking-tight text-foreground-strong">
           Немає твого питання
         </h2>
         <p className="mt-3 max-w-xl leading-relaxed text-muted">

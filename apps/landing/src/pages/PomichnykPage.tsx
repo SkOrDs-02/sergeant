@@ -56,17 +56,17 @@ export default function PomichnykPage() {
   });
 
   const h2 =
-    "font-display text-2xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-3xl";
+    "text-2xl font-bold tracking-tight text-foreground-strong sm:text-3xl";
   const body = "mt-3 max-w-2xl leading-relaxed text-muted";
   const link =
     "font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
   return (
     <SiteLayout mainClassName="mx-auto w-full max-w-6xl px-5 pb-24 pt-12 sm:px-8 sm:pt-16">
-      <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-subtle">
+      <p className="text-sm font-medium text-subtle">
         Спільний чат для всіх модулів
       </p>
-      <h1 className="mt-4 font-display text-4xl font-extrabold uppercase leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
+      <h1 className="mt-4 text-4xl font-bold leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
         Сержант
       </h1>
       <p className="mt-5 max-w-2xl text-lg leading-relaxed text-pretty text-muted">
@@ -85,7 +85,7 @@ export default function PomichnykPage() {
           Під полем вводу стоять швидкі дії, як-от «Ранковий брифінг» чи
           «Порівняти тижні». Питати можна й своїми словами, наприклад так:
         </p>
-        <div className="mt-8 grid gap-px bg-cardline-strong sm:grid-cols-2">
+        <div className="mt-8 grid gap-px bg-cardline sm:grid-cols-2">
           {ASK.map((item) => (
             <div key={item.q} className="bg-background p-6">
               <h3 className="text-lg font-bold leading-tight text-foreground-strong">
@@ -128,7 +128,7 @@ export default function PomichnykPage() {
             >
               <span
                 aria-hidden="true"
-                className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
+                className="h-1.5 w-1.5 shrink-0 -translate-y-0.5 rounded-full bg-foreground-strong"
               />
               {item}
             </li>
@@ -182,7 +182,7 @@ export default function PomichnykPage() {
         </p>
       </section>
 
-      <div className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <div className="mt-14 border-t border-cardline pt-8">
         <p className="max-w-2xl leading-relaxed text-muted">
           Що з цього вже працює, а що в розробці –{" "}
           <a href="/stan" className={link}>

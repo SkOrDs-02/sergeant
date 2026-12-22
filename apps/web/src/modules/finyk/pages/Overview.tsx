@@ -267,6 +267,7 @@ export function Overview({
                     <OverviewTextRows
                       income={d.income}
                       savedThisMonth={d.savedThisMonth.totalMinor / 100}
+                      savedNoRateCount={d.savedThisMonth.noRateEventCount}
                       showMonthForecast={d.showMonthForecast && showBalance}
                       projectedSpend={d.projectedSpend}
                       hasExpensePlan={d.hasExpensePlan}

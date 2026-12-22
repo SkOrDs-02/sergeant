@@ -70,16 +70,14 @@ export default function GuideFotoKaloriiPage() {
   });
 
   const h2 =
-    "font-display text-xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-2xl";
+    "text-xl font-bold tracking-tight text-foreground-strong sm:text-2xl";
 
   return (
     <SiteLayout>
       <article className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-5 pb-20 pt-12 sm:px-8 sm:pt-16">
         <div>
-          <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-subtle">
-            Гайди <span className="font-sans">·</span> Харчування
-          </p>
-          <h1 className="mt-4 text-3xl font-extrabold leading-[1.12] tracking-tight text-balance text-foreground-strong sm:text-4xl">
+          <p className="text-sm font-medium text-subtle">Гайди · Харчування</p>
+          <h1 className="mt-4 text-3xl font-bold leading-[1.12] tracking-tight text-balance text-foreground-strong sm:text-4xl">
             Чи можна порахувати калорії страви з фото – і наскільки це точно
           </h1>
           <p className="mt-4 text-sm text-subtle">
@@ -90,22 +88,18 @@ export default function GuideFotoKaloriiPage() {
           <GuideHomeModule href="/yizha" label="Їжа" />
         </div>
 
-        <div className="rounded-[var(--radius-card)] bg-ink px-7 py-6">
-          <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-ink-muted">
-            Коротка відповідь
-          </p>
-          <p className="mt-2.5 font-semibold leading-relaxed text-ink-text">
-            {SHORT_ANSWER}
-          </p>
+        <div className="rounded-[var(--radius-card)] bg-surface px-7 py-6">
+          <p className="text-sm font-semibold text-muted">Коротка відповідь</p>
+          <p className="mt-3 leading-relaxed text-foreground">{SHORT_ANSWER}</p>
         </div>
 
         <section>
           <h2 className={h2}>Що фото бачить добре і де вгадує</h2>
           <div className="mt-5 grid grid-cols-1 sm:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)]">
-            <span className="hidden border-b border-cardline-strong py-2.5 text-xs font-semibold uppercase tracking-wide text-subtle sm:block">
+            <span className="hidden border-b border-cardline-strong py-2.5 text-xs font-semibold tracking-wide text-subtle sm:block">
               Що треба оцінити
             </span>
-            <span className="hidden border-b border-cardline-strong py-2.5 text-xs font-semibold uppercase tracking-wide text-subtle sm:block">
+            <span className="hidden border-b border-cardline-strong py-2.5 text-xs font-semibold tracking-wide text-subtle sm:block">
               Наскільки допомагає фото
             </span>
             {VISION.map((row) => (
