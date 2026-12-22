@@ -1,8 +1,54 @@
 diff --git a/dist/index.mjs b/dist/index.mjs
-index 10f1304afc1f86b0d1fe08ca3ce0933147d08a42..b97be0eabfb1c02058de08d7b5520d7ee733b9a5 100644
+index 10f1304afc1f86b0d1fe08ca3ce0933147d08a42..6ac58b0ccf85b0797cb5103cef6ae7e38ca709bd 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
-@@ -15227,8 +15227,15 @@ async function sqlite3InitModule(moduleArg = {}) {
+@@ -14808,7 +14808,7 @@ async function sqlite3InitModule(moduleArg = {}) {
+ 				async acquireAccessHandles(clearFiles = false) {
+ 					const files = [];
+ 					for await (const [name, h] of this.#dhOpaque) if ("file" === h.kind) files.push([name, h]);
+-					return Promise.all(files.map(async ([name, h]) => {
++					const settled = await Promise.allSettled(files.map(async ([name, h]) => {
+ 						try {
+ 							const ah = await h.createSyncAccessHandle();
+ 							this.#mapSAHToName.set(ah, name);
+@@ -14822,10 +14822,14 @@ async function sqlite3InitModule(moduleArg = {}) {
+ 							}
+ 						} catch (e) {
+ 							this.storeErr(e);
+-							this.releaseAccessHandles();
+ 							throw e;
+ 						}
+ 					}));
++					const failed = settled.find((r) => "rejected" === r.status);
++					if (failed) {
++						this.releaseAccessHandles();
++						throw failed.reason;
++					}
+ 				}
+ 				/**
+ 				Given an SAH, returns the client-specified name of
+@@ -14835,6 +14839,7 @@ async function sqlite3InitModule(moduleArg = {}) {
+ 				returns an empty string.
+ 				*/
+ 				getAssociatedPath(sah) {
++					this.#apBody.fill(0);
+ 					sah.read(this.#apBody, { at: 0 });
+ 					const flags = this.#dvBody.getUint32(HEADER_OFFSET_FLAGS);
+ 					if (this.#apBody[0] && (flags & capi.SQLITE_OPEN_DELETEONCLOSE || (flags & PERSISTENT_FILE_TYPES) === 0)) {
+@@ -15031,6 +15036,12 @@ async function sqlite3InitModule(moduleArg = {}) {
+ 				@see pauseVfs()
+ 				@see unpauseVfs()
+ 				*/
++				abandonVfs() {
++					if (!this.#cVfs.pointer) return;
++					capi.sqlite3_vfs_unregister(this.#cVfs.pointer);
++					this.#cVfs.dispose();
++					this.releaseAccessHandles();
++				}
+ 				async removeVfs() {
+ 					if (!this.#cVfs.pointer || !this.#dhOpaque) return false;
+ 					capi.sqlite3_vfs_unregister(this.#cVfs.pointer);
+@@ -15227,8 +15238,15 @@ async function sqlite3InitModule(moduleArg = {}) {
  			const apiVersionCheck = async () => {
  				const dh = await navigator.storage.getDirectory();
  				const fn = ".opfs-sahpool-sync-check-" + getRandomName();
@@ -20,11 +66,68 @@ index 10f1304afc1f86b0d1fe08ca3ce0933147d08a42..b97be0eabfb1c02058de08d7b5520d7e
  				await dh.removeEntry(fn);
  				if (close?.then) toss("The local OPFS API is too old for opfs-sahpool:", "it has an async FileSystemSyncAccessHandle.close() method.");
  				return true;
+@@ -15535,7 +15553,9 @@ async function sqlite3InitModule(moduleArg = {}) {
+ 						thePool.log("VFS initialized.");
+ 						return poolUtil;
+ 					}).catch(async (e) => {
+-						await thePool.removeVfs().catch(() => {});
++						try {
++							thePool.abandonVfs();
++						} catch (_) {}
+ 						throw e;
+ 					});
+ 				}).catch((err) => {
 diff --git a/dist/sqlite3-worker1.mjs b/dist/sqlite3-worker1.mjs
-index bd0136d7ca1e6b530310caea713cc27dfcf982ce..79a5847449732ff9ba7f1c0f3a5c2d09b61967ae 100644
+index bd0136d7ca1e6b530310caea713cc27dfcf982ce..e6e96102bbf41864e324c726c1da1564b4cd82a9 100644
 --- a/dist/sqlite3-worker1.mjs
 +++ b/dist/sqlite3-worker1.mjs
-@@ -15041,8 +15041,15 @@ async function sqlite3InitModule(moduleArg = {}) {
+@@ -14622,7 +14622,7 @@ async function sqlite3InitModule(moduleArg = {}) {
+ 				async acquireAccessHandles(clearFiles = false) {
+ 					const files = [];
+ 					for await (const [name, h] of this.#dhOpaque) if ("file" === h.kind) files.push([name, h]);
+-					return Promise.all(files.map(async ([name, h]) => {
++					const settled = await Promise.allSettled(files.map(async ([name, h]) => {
+ 						try {
+ 							const ah = await h.createSyncAccessHandle();
+ 							this.#mapSAHToName.set(ah, name);
+@@ -14636,10 +14636,14 @@ async function sqlite3InitModule(moduleArg = {}) {
+ 							}
+ 						} catch (e) {
+ 							this.storeErr(e);
+-							this.releaseAccessHandles();
+ 							throw e;
+ 						}
+ 					}));
++					const failed = settled.find((r) => "rejected" === r.status);
++					if (failed) {
++						this.releaseAccessHandles();
++						throw failed.reason;
++					}
+ 				}
+ 				/**
+ 				Given an SAH, returns the client-specified name of
+@@ -14649,6 +14653,7 @@ async function sqlite3InitModule(moduleArg = {}) {
+ 				returns an empty string.
+ 				*/
+ 				getAssociatedPath(sah) {
++					this.#apBody.fill(0);
+ 					sah.read(this.#apBody, { at: 0 });
+ 					const flags = this.#dvBody.getUint32(HEADER_OFFSET_FLAGS);
+ 					if (this.#apBody[0] && (flags & capi.SQLITE_OPEN_DELETEONCLOSE || (flags & PERSISTENT_FILE_TYPES) === 0)) {
+@@ -14845,6 +14850,12 @@ async function sqlite3InitModule(moduleArg = {}) {
+ 				@see pauseVfs()
+ 				@see unpauseVfs()
+ 				*/
++				abandonVfs() {
++					if (!this.#cVfs.pointer) return;
++					capi.sqlite3_vfs_unregister(this.#cVfs.pointer);
++					this.#cVfs.dispose();
++					this.releaseAccessHandles();
++				}
+ 				async removeVfs() {
+ 					if (!this.#cVfs.pointer || !this.#dhOpaque) return false;
+ 					capi.sqlite3_vfs_unregister(this.#cVfs.pointer);
+@@ -15041,8 +15052,15 @@ async function sqlite3InitModule(moduleArg = {}) {
  			const apiVersionCheck = async () => {
  				const dh = await navigator.storage.getDirectory();
  				const fn = ".opfs-sahpool-sync-check-" + getRandomName();
@@ -42,3 +145,14 @@ index bd0136d7ca1e6b530310caea713cc27dfcf982ce..79a5847449732ff9ba7f1c0f3a5c2d09
  				await dh.removeEntry(fn);
  				if (close?.then) toss("The local OPFS API is too old for opfs-sahpool:", "it has an async FileSystemSyncAccessHandle.close() method.");
  				return true;
+@@ -15349,7 +15367,9 @@ async function sqlite3InitModule(moduleArg = {}) {
+ 						thePool.log("VFS initialized.");
+ 						return poolUtil;
+ 					}).catch(async (e) => {
+-						await thePool.removeVfs().catch(() => {});
++						try {
++							thePool.abandonVfs();
++						} catch (_) {}
+ 						throw e;
+ 					});
+ 				}).catch((err) => {

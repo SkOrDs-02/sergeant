@@ -8,6 +8,7 @@ const { useVirtualizer } = vi.hoisted(() => ({
 
 vi.mock("@tanstack/react-virtual", () => ({
   useVirtualizer: (options: unknown) => useVirtualizer(options),
+  measureElement: (el: HTMLElement) => Number(el.dataset["height"]),
 }));
 
 import { VirtualList } from "./VirtualList";
@@ -162,5 +163,39 @@ describe("VirtualList", () => {
       </VirtualList>,
     );
     expect(scroller.style.height).toBe("480px");
+  });
+
+  it("sizeKind: оцінка невиміряних рядків бере середню виміряну висоту виду", () => {
+    // Різницю «виміряне мінус оцінка» iOS застосовує одним стрибком після
+    // зупинки прокрутки (фідбек 2026-12-22: 58 проти 54 px давало -100 px).
+    useVirtualizer.mockReturnValue({
+      getVirtualItems: () => [],
+      getTotalSize: () => 0,
+      measureElement: vi.fn(),
+    });
+    render(
+      <VirtualList
+        items={["день", "операція", "день"]}
+        estimateSize={58}
+        sizeKind={(index) => (index === 1 ? "item" : "day")}
+        height={200}
+      >
+        {(item) => <span>{item}</span>}
+      </VirtualList>,
+    );
+    const options = useVirtualizer.mock.calls[0]?.[0] as {
+      estimateSize: (index: number) => number;
+      measureElement: (
+        el: HTMLElement,
+        entry: undefined,
+        instance: { indexFromElement: () => number },
+      ) => number;
+    };
+    expect(options.estimateSize(2)).toBe(58);
+    const row = document.createElement("div");
+    row.dataset["height"] = "54";
+    options.measureElement(row, undefined, { indexFromElement: () => 0 });
+    expect(options.estimateSize(2)).toBe(54);
+    expect(options.estimateSize(1)).toBe(58);
   });
 });

@@ -409,8 +409,12 @@ async function initSqliteDb(
   // акаунтами неможливий — лишається спільне сховище, але підтвердити
   // це нічим. Той самий тег розділяє `SQLITE_CORRUPT` (`API-P` / `API-Q`)
   // за бекендом зберігання.
-  lastVfs = driver.vfs;
-  noteActiveSqliteVfs(driver.vfs);
+  // Поки `anon` ретраїв зайнятий пул, вхід міг уже перемкнути розділ: стан
+  // осиротілої бази не має засвічувати банер над живою базою акаунта.
+  if (activeUserKey === userKey) {
+    lastVfs = driver.vfs;
+    noteActiveSqliteVfs(driver.vfs);
+  }
   if (driver.vfs === "opfs-sahpool") watchOpfsWipe(SAH_POOL_DIRECTORY);
   setSentryTag("sqlite.vfs", driver.vfs);
 
