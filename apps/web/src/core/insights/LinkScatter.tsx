@@ -73,7 +73,7 @@ export function LinkScatter({
   return (
     <div>
       <div role="img" aria-label={label} className="pr-2 pt-2">
-        <div className="relative ml-12 h-[150px]">
+        <div className="relative ml-12 h-[9.375rem]">
           {ticksY.map((tick) => (
             <div
               key={tick}
