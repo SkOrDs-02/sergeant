@@ -20,5 +20,10 @@ const DEFAULT_SEED = 20261215;
 
 const raw = process.env.FAST_CHECK_SEED;
 if (raw !== "random") {
-  configureGlobal({ seed: raw ? Number(raw) : DEFAULT_SEED });
+  const seed = raw ? Number(raw) : DEFAULT_SEED;
+  // Одруківка в `random` інакше мовчки дала б сід 0 замість випадкового.
+  if (Number.isNaN(seed)) {
+    throw new Error(`FAST_CHECK_SEED: очікую число або "random", маю "${raw}"`);
+  }
+  configureGlobal({ seed });
 }
