@@ -51,6 +51,8 @@ export interface HabitDetailSheetProps {
   setRoutine?: Dispatch<SetStateAction<RoutineState>>;
   /** Поле нотатки до відмітки дня, з якого відкрито аркуш (тап по рядку). */
   dayNote?: ReactNode;
+  /** Куди повернути фокус, коли рядок, що відкрив аркуш, зник зі списку. */
+  returnFocusFallback?: (() => HTMLElement | null) | undefined;
 }
 
 interface NoteEntry {
@@ -64,6 +66,7 @@ export function HabitDetailSheet({
   onClose,
   setRoutine,
   dayNote,
+  returnFocusFallback,
 }: HabitDetailSheetProps) {
   const toast = useToast();
   const [editOpen, setEditOpen] = useState(false);
@@ -239,6 +242,7 @@ export function HabitDetailSheet({
         footer={footer}
         panelClassName="routine-sheet max-w-4xl"
         zIndex={200}
+        returnFocusFallback={returnFocusFallback}
       >
         {typeof cue === "string" && cue && (
           <p className="mb-3 text-style-body text-text [overflow-wrap:anywhere]">

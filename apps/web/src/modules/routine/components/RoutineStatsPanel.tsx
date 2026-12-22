@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
 import { Measure } from "@shared/components/ui/Measure";
-import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Card } from "@shared/components/ui/Card";
 import { Segmented } from "@shared/components/ui/Segmented";
+import { cn } from "@shared/lib/ui/cn";
 import { messages } from "@shared/i18n/uk";
+import { routinePagesMessages } from "@shared/i18n/uk.routinePages";
 import { HabitHeatmap } from "./HabitHeatmap";
 import { HabitRangeGrid } from "./HabitRangeGrid";
-import { HabitLeadersBlock } from "./HabitLeadersBlock";
 import {
   completionRateForRange,
   longestStreakAcrossHabits,
@@ -25,6 +25,8 @@ import {
   type RoutineStatsRangeId,
 } from "../lib/statsRanges";
 import type { RoutineState } from "../lib/types";
+
+const COPY = routinePagesMessages.stats;
 
 const rangeItems = ROUTINE_STATS_RANGES.map((r) => ({
   value: r.id,
@@ -119,6 +121,8 @@ export function RoutineStatsPanel({
     range.days,
   ]);
 
+  const hasRate = summary.rate.scheduled > 0;
+
   return (
     <div
       role="tabpanel"
@@ -142,39 +146,36 @@ export function RoutineStatsPanel({
         onChange={setRangeId}
       />
 
-      {/* Тинт модуля лишається за hero Огляду. Тут підсумок на панелі: у
-          темній темі rose-тинт на весь блок читався бордовим (інвентар v3.1,
-          Д2), а екран аналітики не має власного hero. */}
-      <Card as="section" prominence="panel" aria-label="Зведена статистика">
-        <SectionHeading as="p" size="lg" className="mb-3">
-          Виконання · {range.hint}
-        </SectionHeading>
-        {/* F1 (анти-слоп аудит 2026-09-01): три однакові плитки «число +
-            підпис» — це та сама stat-граматика, що й тайли хабу й
-            «Аналітика» Їжі, і на одному екрані вона дає ієрархію густини
-            рівно нуль. П4 стратегії застосовано до КІЛЬКОСТІ контейнерів:
-            один показник — hero (`Виконано`, єдине число зі станом за
-            зріз), решта — рядок тексту без власного бокса. Раніше плитки
-            несли ще й `statCardHighlight` зі світлою заливкою, яка в
-            «Чорнилі» читалась як витік світлої теми (браузерна перевірка
-            2026-08-17) — боксів нема, нема й проблеми. */}
-        {/* Відсотка від нуля не буває: коли в зрізі нічого не заплановано,
-            «0%» при «0/0» читався б як провал. */}
-        <p className="text-style-label text-muted">
-          {messages.routine.completionHeading}
+      {/* Єдиний тинт вкладки: підсумок зрізу (погоджене полотно 2026-12-22).
+          Відсотка від нуля не буває: коли в зрізі нічого не заплановано,
+          «0%» читався б як провал, тож лишається «–» на звичайній панелі. */}
+      <Card
+        as="section"
+        prominence={hasRate ? "hero" : "panel"}
+        tone={hasRate ? "routine" : undefined}
+        aria-label="Зведена статистика"
+      >
+        <p
+          className={cn(
+            "text-style-overline",
+            hasRate ? "text-routine-tint-label" : "text-muted",
+          )}
+        >
+          {COPY.doneFor.replace("{range}", range.label.toLowerCase())}
         </p>
         <p className="mt-2 text-style-display text-text tabular-nums">
-          {summary.rate.scheduled > 0 ? (
+          {hasRate ? (
             <Measure value={Math.round(summary.rate.rate * 100)} unit="%" />
           ) : (
             "–"
           )}
         </p>
-        {summary.rate.scheduled > 0 && summary.counts.scheduled > 0 && (
+        {hasRate && summary.counts.scheduled > 0 && (
           <>
             <p className="mt-2 text-style-label text-muted tabular-nums">
-              Виконано {summary.counts.completed} із {summary.counts.scheduled}{" "}
-              запланованих відміток
+              {COPY.counts
+                .replace("{done}", String(summary.counts.completed))
+                .replace("{total}", String(summary.counts.scheduled))}
             </p>
             {/* Пояснення видиме, а не в `title`: на тач-пристрої наведення
                 немає, і розбіжність «18/22» з відсотком по ВСІХ звичках
@@ -219,15 +220,7 @@ export function RoutineStatsPanel({
         </p>
       </Card>
 
-      {range.view === "rows" ? (
-        <HabitRangeGrid
-          habits={routine.habits}
-          completions={routine.completions}
-          skips={routine.skips}
-          days={range.days}
-          hint={range.hint}
-        />
-      ) : (
+      {range.view === "heatmap" && (
         // `key` навмисно: хітмап один раз відкручує viewport у правий край і
         // тримає це засувкою в ref, щоб перерахунок сітки не смикав юзера з
         // історії. При зміні вікна ширина сітки інша, тож потрібен свіжий
@@ -244,10 +237,13 @@ export function RoutineStatsPanel({
         />
       )}
 
-      <HabitLeadersBlock
+      <HabitRangeGrid
         habits={routine.habits}
         completions={routine.completions}
         skips={routine.skips}
+        days={range.days}
+        hint={range.hint}
+        showDots={range.view === "rows"}
       />
     </div>
   );

@@ -93,8 +93,8 @@ export interface BuildHabitRangeRowsOptions {
  * із самих `unscheduled`-клітинок не несе інформації, а лише шум.
  *
  * Порядок рядків збігається з порядком у `habits` — це порядок, у якому
- * користувач бачить свій список; рейтинг за відсотком уже дає
- * `HabitLeadersBlock`.
+ * користувач бачить свій список; «від найслабшої» сортує вже екран
+ * (`HabitRangeGrid`).
  */
 export function buildHabitRangeRows(
   habits: readonly Habit[] | null | undefined,

@@ -38,22 +38,16 @@ type DeleteCb = (p: { id: string; name: string; archived?: boolean }) => void;
 const childCbs = vi.hoisted(
   () =>
     ({
-      activeDelete: undefined,
       archivedDelete: undefined,
       create: undefined,
     }) as {
-      activeDelete: DeleteCb | undefined;
       archivedDelete: DeleteCb | undefined;
       create: (() => void) | undefined;
     },
 );
 
 vi.mock("./habits/ActiveHabitsSection", () => ({
-  ActiveHabitsSection: (props: {
-    onRequestDelete: DeleteCb;
-    onCreateHabit: () => void;
-  }) => {
-    childCbs.activeDelete = props.onRequestDelete;
+  ActiveHabitsSection: (props: { onCreateHabit: () => void }) => {
     childCbs.create = props.onCreateHabit;
     return <div data-testid="active-habits" />;
   },
@@ -93,7 +87,6 @@ function renderPanel() {
 describe("RoutineHabitsPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    childCbs.activeDelete = undefined;
     childCbs.archivedDelete = undefined;
     childCbs.create = undefined;
   });
@@ -131,18 +124,10 @@ describe("RoutineHabitsPanel", () => {
     expect(screen.getByText("Видалити «Біг» назавжди?")).toBeInTheDocument();
   });
 
-  it("opens the soft-delete confirm copy for active habit deletion", () => {
-    renderPanel();
-    act(() => {
-      childCbs.activeDelete?.({ id: "h2", name: "Читання" });
-    });
-    expect(screen.getByText("Видалити звичку «Читання»?")).toBeInTheDocument();
-  });
-
   it("deletes via storage and fires an undo toast on confirm", () => {
     renderPanel();
     act(() => {
-      childCbs.activeDelete?.({ id: "h2", name: "Читання" });
+      childCbs.archivedDelete?.({ id: "h2", name: "Читання", archived: true });
     });
 
     const dialog = screen.getByRole("alertdialog");
@@ -164,12 +149,12 @@ describe("RoutineHabitsPanel", () => {
   it("dismisses the confirm dialog on cancel without deleting", () => {
     renderPanel();
     act(() => {
-      childCbs.activeDelete?.({ id: "h2", name: "Читання" });
+      childCbs.archivedDelete?.({ id: "h2", name: "Читання", archived: true });
     });
     const dialog = screen.getByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Скасувати" }));
     expect(
-      screen.queryByText("Видалити звичку «Читання»?"),
+      screen.queryByText("Видалити «Читання» назавжди?"),
     ).not.toBeInTheDocument();
     expect(setRoutine).not.toHaveBeenCalled();
   });

@@ -29,15 +29,15 @@ import {
 import type { HabitRangeCellState } from "@sergeant/routine-domain";
 import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
 import { cn } from "@shared/lib/ui/cn";
-import { Card } from "@shared/components/ui/Card";
 import { RoutineEmptyGate } from "./RoutineEmptyGate";
-import { Measure } from "@shared/components/ui/Measure";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { messages } from "@shared/i18n/uk";
+import { routinePagesMessages } from "@shared/i18n/uk.routinePages";
 import { anchoredTodayDate } from "../lib/dayAnchor";
 import type { Habit, RoutineState } from "../lib/types";
 
 const M = messages.routine.statsRange;
+const COPY = routinePagesMessages.stats;
 
 /**
  * Заливка клітинки за станом: один рожевий (виконано) + впорядкований
@@ -74,14 +74,6 @@ const CELL_LABEL: Record<DayState, string> = {
   missed: M.stateMissed,
   unscheduled: M.stateUnscheduled,
 };
-const LEGEND: readonly DayState[] = [
-  "done",
-  "skipped",
-  "pause",
-  "missed",
-  "unscheduled",
-];
-
 function displayState(
   cell: { state: HabitRangeCellState; dateKey: string; isToday: boolean },
   habit: Habit | undefined,
@@ -104,6 +96,11 @@ export interface HabitRangeGridProps {
   days: number;
   /** Опис вікна для підзаголовка — «останні 30 днів». */
   hint: string;
+  /**
+   * Клітинки днів. На 90 днях і році вони вужчі за 3 px, тож лишаються лише
+   * назва й лічильник, а картину по днях показує `HabitHeatmap`.
+   */
+  showDots?: boolean;
 }
 
 export function HabitRangeGrid({
@@ -112,6 +109,7 @@ export function HabitRangeGrid({
   skips,
   days,
   hint,
+  showDots = true,
 }: HabitRangeGridProps) {
   const [detail, setDetail] = useState<{
     id: string;
@@ -124,12 +122,19 @@ export function HabitRangeGrid({
     // Той самий анкер доби, що й у хітмапі та «Зведенні» (`lib/dayAnchor.ts`),
     // не окрема копія — інакше зріз зсувався б на клітинку при роумінгу.
     const today = anchoredTodayDate();
-    return buildHabitRangeRows(habits, completions, today, days, {
+    const built = buildHabitRangeRows(habits, completions, today, days, {
       // Пара «заморозка минулого + недатований `paused`» — ADR-0079 §3.
       // Вмикається разом із хітмапом, інакше пауза, поставлена сьогодні,
       // вимиває звичку з усього зрізу.
       freezePausedPast: true,
       ...(skips ? { skips } : {}),
+    });
+    // Від найслабшої; без знаменника порівнювати нічого, такі рядки в кінці.
+    const weight = (row: (typeof built)[number]) =>
+      row.scheduled > 0 ? row.rate : Number.POSITIVE_INFINITY;
+    return [...built].sort((a, b) => {
+      const [x, y] = [weight(a), weight(b)];
+      return x === y ? 0 : x - y;
     });
   }, [habits, completions, skips, days, dayKey]);
 
@@ -140,17 +145,40 @@ export function HabitRangeGrid({
   }, [habits]);
 
   const gridStyle = { gridTemplateColumns: `repeat(${days}, minmax(0, 1fr))` };
-  const showWeekdayLabels = days <= WEEKDAY_LABEL_MAX_DAYS;
+  const showWeekdayLabels = showDots && days <= WEEKDAY_LABEL_MAX_DAYS;
   const firstRowCells = rows[0]?.cells;
 
+  // «Не зміг» і пауза пояснюються лише тоді, коли вони є на екрані.
+  const states = new Set<DayState>();
+  if (showDots) {
+    for (const row of rows) {
+      const habit = habitsById.get(row.habitId);
+      for (const cell of row.cells) states.add(displayState(cell, habit));
+    }
+  }
+  const dotsHint = [
+    COPY.dots,
+    states.has("skipped") ? COPY.dotSkipped : "",
+    states.has("pause") ? COPY.dotPause : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
-    <Card as="section" aria-label={M.heading}>
-      <SectionHeading as="p" size="lg" className="mb-2">
-        {M.heading}
-      </SectionHeading>
-      <p className="mb-3 text-style-caption text-subtle">
-        {hint} · {M.todaySuffix}
-      </p>
+    <section aria-label={M.heading}>
+      <div className="flex items-baseline justify-between gap-2">
+        <SectionHeading as="h2" size="lg">
+          {COPY.byHabit}
+        </SectionHeading>
+        {rows.length > 1 && (
+          <span className="shrink-0 text-style-label text-muted">
+            {COPY.weakestFirst}
+          </span>
+        )}
+      </div>
+      {showDots && rows.length > 0 && (
+        <p className="mt-1 text-style-label text-muted">{dotsHint}</p>
+      )}
 
       {rows.length === 0 ? (
         (habits?.length ?? 0) === 0 ? (
@@ -165,29 +193,10 @@ export function HabitRangeGrid({
         )
       ) : (
         <>
-          <div
-            role="group"
-            aria-label={M.legendLabel}
-            className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-style-caption text-subtle select-none"
-          >
-            {LEGEND.map((state) => (
-              <span key={state} className="flex items-center gap-1.5">
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "inline-block h-2.5 w-2.5 shrink-0 rounded-[3px]",
-                    CELL_BG[state],
-                  )}
-                />
-                {CELL_LABEL[state]}
-              </span>
-            ))}
-          </div>
-          <p className="my-2 text-style-caption text-muted">{M.selectHabit}</p>
           {showWeekdayLabels && firstRowCells && (
             <div
               aria-hidden="true"
-              className="mb-1 grid gap-0.5 select-none"
+              className="mt-3 grid gap-0.5 select-none"
               style={gridStyle}
             >
               {firstRowCells.map((cell) => (
@@ -201,7 +210,12 @@ export function HabitRangeGrid({
             </div>
           )}
 
-          <ul className="flex flex-col gap-3">
+          <ul
+            className={cn(
+              "mt-3",
+              showDots ? "space-y-3" : "divide-y divide-line",
+            )}
+          >
             {rows.map((row) => {
               const habit = habitsById.get(row.habitId);
               const name = habit?.name || M.unnamedHabit;
@@ -240,66 +254,59 @@ export function HabitRangeGrid({
                     type="button"
                     aria-expanded={open}
                     onClick={() => (open ? setDetail(null) : select(0))}
-                    className="min-h-11 w-full text-left rounded-md focus-visible:outline-2 focus-visible:outline-text"
+                    className="focus-ring flex min-h-11 w-full flex-col justify-center gap-1.5 rounded-md text-left"
                   >
                     <span className="flex items-baseline justify-between gap-2">
-                      <span className="flex min-w-0 items-center gap-1.5 text-style-label-lg font-semibold text-text">
+                      <span className="flex min-w-0 items-center gap-1.5 text-style-body font-semibold text-text">
                         <span className="min-w-0 [overflow-wrap:anywhere]">
                           {name}
                         </span>
                       </span>
                       <span className="shrink-0 text-style-label text-muted tabular-nums">
-                        {!percentOnly && (
-                          <>
-                            {counts.completed}/{counts.scheduled} ·{" "}
-                          </>
-                        )}
                         {/* Усі заплановані дні заявлені «не зміг»: знаменник
-                          порожній, відсотка немає (канон §5), а не «0 %». */}
-                        {row.scheduled > 0 ? (
-                          <Measure value={percent} unit="%" />
-                        ) : (
-                          "–"
-                        )}
+                          порожній, лічити нічого (канон §5). */}
+                        {row.scheduled <= 0
+                          ? "–"
+                          : percentOnly
+                            ? `${percent}%`
+                            : COPY.ratio
+                                .replace("{done}", String(counts.completed))
+                                .replace("{total}", String(counts.scheduled))}
                       </span>
                     </span>
-                    <span
-                      role="img"
-                      aria-label={`${summary} · ${hint}`}
-                      className="grid gap-0.5"
-                      style={gridStyle}
-                    >
-                      {row.cells.map((cell, index) => (
-                        <span
-                          key={cell.dateKey}
-                          aria-hidden="true"
-                          // Людський підпис, а не сирий день-ключ: у
-                          // нативному тултипі стояло «2026-09-01: виконано»
-                          // (browser-QA 2026-09-02). `relative: false` — тут
-                          // потрібна саме дата: у сітці за 30 днів «сьогодні»
-                          // не каже, ПРО ЯКУ клітинку йдеться.
-                          title={`${formatDayKeyUk(cell.dateKey, {
-                            relative: false,
-                          })}: ${CELL_LABEL[displayState(cell, habit)]}`}
-                          className={cn(
-                            // `max-w-5` + `mx-auto`: колонки — `1fr`, тож на
-                            // тижневому зрізі клітинка інакше роздувалась би до
-                            // ~44px і рядок ставав стіною блоків (браузерна
-                            // перевірка 2026-08-17). Стеля 20px тримає той самий
-                            // «дот», що й на 30 днях, і лишає клітинку по центру
-                            // своєї колонки — під підписом дня тижня.
-                            "aspect-square w-full max-w-5 mx-auto rounded-[3px]",
-                            CELL_BG[displayState(cell, habit)],
-                            index > 0 &&
-                              cell.weekday === 0 &&
-                              days > 7 &&
-                              "border-l-2 border-l-panel",
-                            cell.isToday &&
-                              "outline outline-1 outline-text outline-offset-2",
-                          )}
-                        />
-                      ))}
-                    </span>
+                    {showDots && (
+                      <span
+                        role="img"
+                        aria-label={`${summary} · ${hint}`}
+                        className="grid gap-0.5"
+                        style={gridStyle}
+                      >
+                        {row.cells.map((cell) => (
+                          <span
+                            key={cell.dateKey}
+                            aria-hidden="true"
+                            // Людський підпис, а не сирий день-ключ: у
+                            // нативному тултипі стояло «2026-09-01: виконано»
+                            // (browser-QA 2026-09-02). `relative: false` — тут
+                            // потрібна саме дата: у сітці за 30 днів «сьогодні»
+                            // не каже, ПРО ЯКУ клітинку йдеться.
+                            title={`${formatDayKeyUk(cell.dateKey, {
+                              relative: false,
+                            })}: ${CELL_LABEL[displayState(cell, habit)]}`}
+                            className={cn(
+                              // `max-w-5` + `mx-auto`: колонки — `1fr`, тож на
+                              // тижневому зрізі клітинка інакше роздувалась би до
+                              // ~44px і рядок ставав стіною блоків (браузерна
+                              // перевірка 2026-08-17). Стеля 20px тримає той самий
+                              // «дот», що й на 30 днях, і лишає клітинку по центру
+                              // своєї колонки — під підписом дня тижня.
+                              "aspect-square w-full max-w-5 mx-auto rounded-[3px]",
+                              CELL_BG[displayState(cell, habit)],
+                            )}
+                          />
+                        ))}
+                      </span>
+                    )}
                   </button>
                   {open && (
                     <div className="border-y border-line py-1">
@@ -348,6 +355,6 @@ export function HabitRangeGrid({
           </ul>
         </>
       )}
-    </Card>
+    </section>
   );
 }

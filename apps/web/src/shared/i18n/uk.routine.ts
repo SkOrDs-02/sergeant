@@ -46,7 +46,6 @@ export const routinePageMessages = {
   addTag: "Додати",
   addTime: "Додати час",
   noReminder: "Без нагадування",
-  completionHeading: "Виконано",
   // Пояснення до лічильника «N/M» у «Зведенні», коли серед звичок є гнучкі.
   completionCountNote:
     "Лічильник без звичок „N разів на тиждень“: у них рахую лише відсоток.",
@@ -94,10 +93,7 @@ export const routinePageMessages = {
     // `{name}` підставляється на місці виклику через `fillName()` —
     // каталог лишається plain-string (обмеження `MessageCatalog`).
     deleteArchivedTitle: "Видалити «{name}» назавжди?",
-    deleteActiveTitle: "Видалити звичку «{name}»?",
     deleteArchivedDescription: "Звичка зникне разом з усіма відмітками.",
-    deleteActiveDescription:
-      "Відмітки теж зникнуть. Звичку можна відправити в архів.",
     deleteDetailDescription:
       "Відмітки теж зникнуть. Одразу після видалення буде кнопка «Повернути». Історію збережеш кнопкою «В архів» у деталях звички.",
     deleted: "Видалено звичку «{name}»",
@@ -215,13 +211,9 @@ export const routinePageMessages = {
   // `streakCanvas` вище — це ті самі пʼять типів дня, показані іншим зрізом,
   // і розходження копії читалось би як розходження семантики.
   statsRange: {
-    selectHabit: "Вибери звичку, щоб переглянути дні тижня",
     earlier: "Раніше",
     later: "Пізніше",
     heading: "Відмітки по звичках",
-    // Хвіст підзаголовка після опису вікна: «останні 30 днів · праворуч —
-    // сьогодні».
-    todaySuffix: "праворуч: сьогодні",
     empty: "Запланованих звичок немає.",
     // Коли звичок ще нема взагалі, довший діапазон нічого не дасть.
     emptyNoHabits: "Звичок ще немає.",
@@ -234,7 +226,6 @@ export const routinePageMessages = {
     // Нічого не заплановано (або все заявлено «не зміг»): знаменник порожній.
     rowSummaryNone: "{name}: у цьому періоді ще нічого не заплановано",
     rowSkippedSuffix: ", {skipped} – не зміг",
-    legendLabel: "Легенда станів",
     stateDone: "виконано",
     stateSkipped: "не зміг",
     stateMissed: "не виконано",

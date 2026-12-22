@@ -3,7 +3,7 @@
  * Unit tests for RoutineStatsPanel.
  *
  * The component composes several heavy children (HabitHeatmap,
- * HabitRangeGrid, HabitLeadersBlock) and delegates stats computation to
+ * HabitRangeGrid) and delegates stats computation to
  * routine streak helpers. We stub these children and pin the system clock
  * (device-local "today" per ADR-0078, `lib/dayAnchor.ts`) so the suite is
  * fast and deterministic.
@@ -37,19 +37,19 @@ vi.mock("./HabitRangeGrid", () => ({
   HabitRangeGrid: ({
     days,
     skips,
+    showDots,
   }: {
     days: number;
     skips?: Record<string, unknown>;
+    showDots?: boolean;
   }) => (
     <div
       data-testid="habit-range-grid"
+      data-dots={String(showDots)}
       data-days={days}
       data-skip-keys={Object.keys(skips || {}).join(",")}
     />
   ),
-}));
-vi.mock("./HabitLeadersBlock", () => ({
-  HabitLeadersBlock: () => <div data-testid="habit-leaders-block" />,
 }));
 
 // Stub streak helpers so we don't need real habit data.
@@ -147,7 +147,7 @@ describe("RoutineStatsPanel", () => {
         />,
       );
       expect(
-        screen.getByText("Виконано 4 із 7 запланованих відміток"),
+        screen.getByText("4 із 7 запланованих відміток"),
       ).toBeInTheDocument();
       // Пояснення видиме (один елемент, не `title` і не sr-only дубль).
       const note = screen.getByText(
@@ -156,7 +156,7 @@ describe("RoutineStatsPanel", () => {
       expect(note).toBeVisible();
       expect(note).not.toHaveClass("sr-only");
       expect(
-        screen.getByText("Виконано 4 із 7 запланованих відміток"),
+        screen.getByText("4 із 7 запланованих відміток"),
       ).not.toHaveAttribute("title");
       cleanup();
       completionRateForRange.mockImplementation((() => ({
@@ -171,7 +171,7 @@ describe("RoutineStatsPanel", () => {
         />,
       );
       expect(
-        screen.getByText("Виконано 3 із 7 запланованих відміток"),
+        screen.getByText("3 із 7 запланованих відміток"),
       ).toBeInTheDocument();
       expect(screen.queryByText(/Лічильник без звичок/)).toBeNull();
     } finally {
@@ -234,7 +234,7 @@ describe("RoutineStatsPanel", () => {
     ).toContain("30 днів");
     // Default month slice = rolling 30 days ending today.
     expect(lastRateWindow()).toEqual(["2026-06-11", "2026-07-10"]);
-    expect(screen.getByText("Виконання · останні 30 днів")).toBeInTheDocument();
+    expect(screen.getByText("Виконано за 30 днів")).toBeInTheDocument();
   });
 
   it("re-scopes the summary window when the range changes", () => {
@@ -268,7 +268,11 @@ describe("RoutineStatsPanel", () => {
     );
 
     fireEvent.click(screen.getByRole("tab", { name: "90 днів" }));
-    expect(screen.queryByTestId("habit-range-grid")).not.toBeInTheDocument();
+    // Рядки звичок лишаються, але без клітинок: вони вужчі за 3 px.
+    expect(screen.getByTestId("habit-range-grid")).toHaveAttribute(
+      "data-dots",
+      "false",
+    );
     expect(screen.getByTestId("habit-heatmap")).toHaveAttribute(
       "data-history-weeks",
       "13",
@@ -325,7 +329,6 @@ describe("RoutineStatsPanel", () => {
   it("mounts child widgets", () => {
     render(<RoutineStatsPanel routine={makeRoutine()} currentStreak={0} />);
     expect(screen.getByTestId("habit-range-grid")).toBeInTheDocument();
-    expect(screen.getByTestId("habit-leaders-block")).toBeInTheDocument();
   });
 
   it("hides panel content when hidden=true", () => {

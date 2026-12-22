@@ -71,22 +71,14 @@ function manyHabits(): Habit[] {
 
 interface HarnessProps {
   initial: RoutineState;
-  onEdit?: (h: Habit) => void;
-  onCancelEditIf?: (id: string) => void;
   onOpenDetails?: (id: string) => void;
   onCreateHabit?: () => void;
-  onRequestDelete?: (p: unknown) => void;
-  editingId?: string | null;
 }
 
 function Harness({
   initial,
-  onEdit = vi.fn(),
-  onCancelEditIf = vi.fn(),
   onOpenDetails = vi.fn(),
   onCreateHabit = vi.fn(),
-  onRequestDelete = vi.fn(),
-  editingId = null,
 }: HarnessProps) {
   // Обробники читають живе сховище (кеш), а не пропс: засіваємо його.
   const [routine, setRoutine] = useState(() => {
@@ -99,12 +91,8 @@ function Harness({
     <ActiveHabitsSection
       routine={routine}
       setRoutine={setRoutine}
-      editingId={editingId}
-      onEdit={onEdit}
-      onCancelEditIf={onCancelEditIf}
       onOpenDetails={onOpenDetails}
       onCreateHabit={onCreateHabit}
-      onRequestDelete={onRequestDelete}
     />
   );
 }
@@ -122,7 +110,9 @@ afterEach(() => {
 describe("ActiveHabitsSection", () => {
   it("renders the section heading without a search below the threshold", () => {
     render(<Harness initial={makeRoutine([makeHabit("h1", "Вода", 0)])} />);
-    expect(screen.getByText("Активні звички")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "1 звичка" }),
+    ).toBeInTheDocument();
     expect(
       screen.queryByLabelText("Пошук звичок у списку"),
     ).not.toBeInTheDocument();
@@ -203,70 +193,41 @@ describe("ActiveHabitsSection", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("wires the Деталі menu item to onOpenDetails", () => {
+  it("відкриває картку звички з рядка", () => {
     const onOpenDetails = vi.fn();
     const routine = makeRoutine([makeHabit("h1", "Вода", 0)]);
     render(<Harness initial={routine} onOpenDetails={onOpenDetails} />);
-    fireEvent.click(screen.getByRole("button", { name: /^Ще дії зі звичкою/ }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Деталі" }));
+    fireEvent.click(screen.getByRole("button", { name: /Вода/ }));
     expect(onOpenDetails).toHaveBeenCalledWith("h1");
   });
 
-  it("opens editing on a tap on the row", () => {
-    const onEdit = vi.fn();
-    const habit = makeHabit("h1", "Вода", 0);
-    render(<Harness initial={makeRoutine([habit])} onEdit={onEdit} />);
-    expect(screen.queryByRole("button", { name: "Змінити" })).toBeNull();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Змінити звичку Вода" }),
-    );
-    expect(onEdit).toHaveBeenCalledTimes(1);
-    expect(onEdit.mock.calls[0]![0]).toMatchObject({ id: "h1" });
+  it("рахує відмітки за 30 днів", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-03-10T12:00:00Z"));
+    try {
+      render(
+        <Harness
+          initial={{
+            ...makeRoutine([makeHabit("h1", "Вода", 0)]),
+            completions: { h1: ["2026-03-10", "2026-03-09", "2026-01-15"] },
+          }}
+        />,
+      );
+      expect(screen.getByText("2 із 30")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
-  // Перестановка ↑↓, «В архів» і «Видалити» живуть у меню «⋯» рядка
-  // (design-critique: сім видимих «Видалити» на екрані), тож тести спершу
-  // відкривають меню тим самим тригером і лише потім клікають пункт.
-  function openRowMenu(row: HTMLElement) {
-    fireEvent.click(
-      within(row).getByRole("button", { name: /^Ще дії зі звичкою/ }),
-    );
-  }
-
-  it("wires Видалити to onRequestDelete with a pending payload", () => {
-    const onRequestDelete = vi.fn();
-    const routine = makeRoutine([makeHabit("h1", "Вода", 0)]);
-    render(<Harness initial={routine} onRequestDelete={onRequestDelete} />);
-    const waterRow = screen
-      .getByText(hasText("Вода"))
-      .closest("li") as HTMLElement;
-    openRowMenu(waterRow);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Видалити" }));
-    expect(onRequestDelete).toHaveBeenCalledWith({
-      id: "h1",
-      name: "Вода",
-      archived: false,
-    });
+  it("не пропонує міняти порядок однієї звички", () => {
+    render(<Harness initial={makeRoutine([makeHabit("h1", "Вода", 0)])} />);
+    expect(
+      screen.queryByRole("button", { name: "Змінити порядок" }),
+    ).not.toBeInTheDocument();
   });
 
-  it("archiving a habit removes it from the active list and calls onCancelEditIf", async () => {
-    const onCancelEditIf = vi.fn();
-    const routine = makeRoutine([
-      makeHabit("h1", "Вода", 0),
-      makeHabit("h2", "Біг", 1),
-    ]);
-    render(<Harness initial={routine} onCancelEditIf={onCancelEditIf} />);
-    const waterRow = screen
-      .getByText(hasText("Вода"))
-      .closest("li") as HTMLElement;
-    openRowMenu(waterRow);
-    fireEvent.click(screen.getByRole("menuitem", { name: "В архів" }));
-    await waitFor(() => {
-      expect(screen.queryByText(hasText("Вода"))).not.toBeInTheDocument();
-    });
-    expect(onCancelEditIf).toHaveBeenCalledWith("h1");
-    expect(screen.getByText(hasText("Біг"))).toBeInTheDocument();
-  });
+  const startReorder = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Змінити порядок" }));
 
   it("reorders habits with the move-up menu item", async () => {
     const routine = makeRoutine([
@@ -277,11 +238,12 @@ describe("ActiveHabitsSection", () => {
     const items = () => screen.getAllByRole("listitem");
     expect(within(items()[0]!).getByText(hasText("Вода"))).toBeInTheDocument();
 
-    const bigRow = screen
-      .getByText(hasText("Біг"))
-      .closest("li") as HTMLElement;
-    openRowMenu(bigRow);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Вище" }));
+    startReorder();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Вище: Біг",
+      }),
+    );
 
     await waitFor(() => {
       expect(
@@ -296,11 +258,12 @@ describe("ActiveHabitsSection", () => {
       makeHabit("h2", "Біг", 1),
     ]);
     render(<Harness initial={routine} />);
-    const waterRow = screen
-      .getByText(hasText("Вода"))
-      .closest("li") as HTMLElement;
-    openRowMenu(waterRow);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Нижче" }));
+    startReorder();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Нижче: Вода",
+      }),
+    );
     await waitFor(() => {
       expect(
         within(screen.getAllByRole("listitem")[0]!).getByText(hasText("Біг")),
@@ -314,6 +277,7 @@ describe("ActiveHabitsSection", () => {
       makeHabit("h2", "Біг", 1),
     ]);
     render(<Harness initial={routine} />);
+    startReorder();
     const waterRow = screen
       .getByText(hasText("Вода"))
       .closest("li") as HTMLElement;
