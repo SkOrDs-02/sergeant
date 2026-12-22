@@ -1,20 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import {
-  act,
-  render,
-  screen,
-  fireEvent,
-  cleanup,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { Workout } from "@sergeant/fizruk-domain";
 import { WorkoutsHeader } from "./WorkoutsHeader";
-import {
-  __resetInitialPullStateForTests,
-  markFirstPullPending,
-  noteFirstPullFailure,
-} from "../../../../core/syncEngine/initialPullState";
-import { coreMessages } from "@shared/i18n/uk.core";
 
 function baseWorkout(overrides: Partial<Workout> = {}): Workout {
   return {
@@ -38,42 +26,16 @@ describe("WorkoutsHeader", () => {
       <WorkoutsHeader
         view="home"
         activeWorkout={null}
-        finishedCount={0}
         onBack={vi.fn()}
         onAddCatalog={vi.fn()}
       />,
     );
-    expect(screen.getByText("Тренування")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Тренування" })).toHaveClass(
+      "sr-only",
+    );
     expect(
       screen.queryByRole("button", { name: "Повернутись до тренувань" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("Тренувань ще немає")).toBeInTheDocument();
-  });
-
-  it("shows the 'Завершено: N' subtitle on home when finishedCount > 0 and no active workout", () => {
-    render(
-      <WorkoutsHeader
-        view="home"
-        activeWorkout={null}
-        finishedCount={3}
-        onBack={vi.fn()}
-        onAddCatalog={vi.fn()}
-      />,
-    );
-    expect(screen.getByText("Завершено: 3")).toBeInTheDocument();
-  });
-
-  it("shows the active-workout subtitle on home when a workout is in flight", () => {
-    render(
-      <WorkoutsHeader
-        view="home"
-        activeWorkout={baseWorkout({ items: [{}, {}] as never })}
-        finishedCount={5}
-        onBack={vi.fn()}
-        onAddCatalog={vi.fn()}
-      />,
-    );
-    expect(screen.getByText(/Активне · 2 вправ/)).toBeInTheDocument();
   });
 
   it("titles the catalog view and shows the + Додати button, wired to onAddCatalog", () => {
@@ -82,7 +44,6 @@ describe("WorkoutsHeader", () => {
       <WorkoutsHeader
         view="catalog"
         activeWorkout={null}
-        finishedCount={0}
         onBack={vi.fn()}
         onAddCatalog={onAddCatalog}
       />,
@@ -97,7 +58,6 @@ describe("WorkoutsHeader", () => {
       <WorkoutsHeader
         view="templates"
         activeWorkout={null}
-        finishedCount={0}
         onBack={vi.fn()}
         onAddCatalog={vi.fn()}
       />,
@@ -113,7 +73,6 @@ describe("WorkoutsHeader", () => {
       <WorkoutsHeader
         view="log"
         activeWorkout={baseWorkout()}
-        finishedCount={0}
         onBack={vi.fn()}
         onAddCatalog={vi.fn()}
       />,
@@ -126,7 +85,6 @@ describe("WorkoutsHeader", () => {
       <WorkoutsHeader
         view="log"
         activeWorkout={baseWorkout({ endedAt: "2026-07-01T11:00:00.000Z" })}
-        finishedCount={0}
         onBack={vi.fn()}
         onAddCatalog={vi.fn()}
       />,
@@ -140,7 +98,6 @@ describe("WorkoutsHeader", () => {
       <WorkoutsHeader
         view="log"
         activeWorkout={null}
-        finishedCount={0}
         onBack={onBack}
         onAddCatalog={vi.fn()}
       />,
@@ -149,63 +106,5 @@ describe("WorkoutsHeader", () => {
       screen.getByRole("button", { name: "Повернутись до тренувань" }),
     );
     expect(onBack).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not show the home subtitle paragraph on non-home views", () => {
-    render(
-      <WorkoutsHeader
-        view="log"
-        activeWorkout={null}
-        finishedCount={7}
-        onBack={vi.fn()}
-        onAddCatalog={vi.fn()}
-      />,
-    );
-    expect(screen.queryByText(/Завершено: 7/)).not.toBeInTheDocument();
-  });
-});
-
-describe("WorkoutsHeader під час першого pull (bv-first-pull-gaps)", () => {
-  beforeEach(() => {
-    cleanup();
-    __resetInitialPullStateForTests();
-  });
-
-  function renderHome(finishedCount = 0) {
-    return render(
-      <WorkoutsHeader
-        view="home"
-        activeWorkout={null}
-        finishedCount={finishedCount}
-        onBack={vi.fn()}
-        onAddCatalog={vi.fn()}
-      />,
-    );
-  }
-
-  it("журнал ще їде з хмари: замість «Тренувань ще немає» стан завантаження", () => {
-    renderHome();
-    act(() => markFirstPullPending());
-    expect(
-      screen.getByText(coreMessages.firstCloudPull.loadingTitle),
-    ).toBeInTheDocument();
-    expect(screen.queryByText("Тренувань ще немає")).toBeNull();
-  });
-
-  it("вичерпані повтори: підзаголовок каже про збій", () => {
-    renderHome();
-    act(() => {
-      markFirstPullPending();
-      for (let i = 0; i < 4; i += 1) noteFirstPullFailure(3);
-    });
-    expect(
-      screen.getByText(coreMessages.firstCloudPull.failedTitle),
-    ).toBeInTheDocument();
-  });
-
-  it("уже є завершені: лічильник лишається", () => {
-    renderHome(2);
-    act(() => markFirstPullPending());
-    expect(screen.getByText("Завершено: 2")).toBeInTheDocument();
   });
 });

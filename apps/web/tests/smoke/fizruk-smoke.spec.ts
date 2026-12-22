@@ -45,7 +45,9 @@ test.describe("fizruk: старт тренування без акаунта", (
 
     await page.goto("/fizruk/workouts", { waitUntil: "domcontentloaded" });
 
-    await expect(page.getByText("Немає активного тренування")).toBeVisible({
+    await expect(
+      page.getByRole("button", { name: "Почати тренування" }),
+    ).toBeVisible({
       timeout: 10_000,
     });
 

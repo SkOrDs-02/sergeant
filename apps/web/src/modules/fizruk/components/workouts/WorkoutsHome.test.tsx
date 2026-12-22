@@ -7,7 +7,7 @@ import {
   fireEvent,
   cleanup,
 } from "@testing-library/react";
-import { WorkoutsHome, RecentWorkoutSummary } from "./WorkoutsHome";
+import { WorkoutsHome } from "./WorkoutsHome";
 import {
   __resetInitialPullStateForTests,
   markFirstPullPending,
@@ -42,8 +42,9 @@ describe("WorkoutsHome", () => {
         {...handlers}
       />,
     );
-    expect(screen.queryByText("Немає активного тренування")).toBeNull();
-    expect(screen.queryByText("Останні тренування")).toBeNull();
+    expect(
+      screen.queryByRole("region", { name: "Останні тренування" }),
+    ).toBeNull();
     expect(screen.queryByText("Почати тренування")).toBeNull();
     expect(screen.queryByText("Записати проведене")).toBeNull();
     expect(screen.getByRole("alert")).toHaveTextContent(
@@ -91,7 +92,7 @@ describe("WorkoutsHome", () => {
     expect(screen.getByText("00:00")).toBeInTheDocument();
   });
 
-  it("treats an ended workout as inactive and shows the empty-active state", () => {
+  it("treats an ended workout as inactive and offers to start", () => {
     const handlers = baseHandlers();
     render(
       <WorkoutsHome
@@ -101,7 +102,36 @@ describe("WorkoutsHome", () => {
         {...handlers}
       />,
     );
-    expect(screen.getByText("Немає активного тренування")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Почати тренування" }),
+    ).toBeInTheDocument();
+  });
+
+  it("із планом на сьогодні головна кнопка починає саме його, «Без плану» дає вибір", () => {
+    const handlers = baseHandlers();
+    const onStart = vi.fn();
+    render(
+      <WorkoutsHome
+        activeWorkout={null}
+        activeDuration={null}
+        recentWorkouts={[]}
+        planned={{
+          label: "День А",
+          exerciseCount: 4,
+          estimatedMin: 65,
+          onStart,
+        }}
+        {...handlers}
+      />,
+    );
+    expect(screen.getByText("4 вправи · близько 65 хв")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Почати тренування" }));
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(handlers.onRequestStart).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Без плану" }));
+    expect(handlers.onRequestStart).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Записати проведене" }));
+    expect(handlers.onLogPast).toHaveBeenCalledTimes(1);
   });
 
   it("keeps «Внести проведене заняття» reachable while a workout is in flight", () => {
@@ -141,7 +171,6 @@ describe("WorkoutsHome", () => {
       />,
     );
 
-    expect(screen.getByText("Немає активного тренування")).toBeInTheDocument();
     const startPaths = screen.getByLabelText(
       "Способи почати або внести тренування",
     );
@@ -189,10 +218,10 @@ describe("WorkoutsHome", () => {
       />,
     );
 
-    const scheduleBtn = screen.getByText("Планування");
+    const scheduleBtn = screen.getByText("Календар тренувань");
     fireEvent.click(scheduleBtn);
     expect(onOpenSchedule).toHaveBeenCalledTimes(1);
-    expect(scheduleBtn.closest("button")).toHaveClass("focus-visible:ring-2");
+    expect(scheduleBtn.closest("button")).toHaveClass("focus-ring");
   });
 
   it("shows the empty-journal placeholder and hides the 'Всі' link when recentWorkouts is empty", () => {
@@ -231,7 +260,7 @@ describe("WorkoutsHome", () => {
     const listButtons = screen.getAllByRole("listitem");
     expect(listButtons).toHaveLength(2);
     const firstRowButton = listButtons[0]!.querySelector("button")!;
-    expect(firstRowButton).toHaveClass("focus-visible:ring-2");
+    expect(firstRowButton).toHaveClass("focus-ring");
     fireEvent.click(firstRowButton);
     expect(handlers.onOpenJournal).toHaveBeenCalledTimes(2);
   });
@@ -280,7 +309,7 @@ describe("WorkoutsHome", () => {
     const catalogText = screen.getByText("Каталог вправ");
     fireEvent.click(catalogText);
     expect(handlers.onOpenCatalog).toHaveBeenCalledTimes(1);
-    expect(catalogText.closest("button")).toHaveClass("focus-visible:ring-2");
+    expect(catalogText.closest("button")).toHaveClass("focus-ring");
   });
 
   it("04-A: always shows a Програми row in Довідники, with and without an active workout", () => {
@@ -296,7 +325,7 @@ describe("WorkoutsHome", () => {
     const programsText = screen.getByText("Програми");
     fireEvent.click(programsText);
     expect(handlers.onOpenPrograms).toHaveBeenCalledTimes(1);
-    expect(programsText.closest("button")).toHaveClass("focus-visible:ring-2");
+    expect(programsText.closest("button")).toHaveClass("focus-ring");
 
     rerender(
       <WorkoutsHome
@@ -342,17 +371,22 @@ describe("WorkoutsHome", () => {
     const importText = screen.getByText("Імпорт Strong");
     fireEvent.click(importText);
     expect(handlers.onOpenStrongImport).toHaveBeenCalledTimes(1);
-    expect(importText.closest("button")).toHaveClass("focus-visible:ring-2");
+    expect(importText.closest("button")).toHaveClass("focus-ring");
   });
 });
 
-describe("RecentWorkoutSummary", () => {
+describe("Рядок останнього тренування", () => {
   beforeEach(cleanup);
 
   it("shows the Чернетка badge and the title (not the date) as the heading for an unfinished, itemless workout", () => {
     render(
-      <RecentWorkoutSummary
-        workout={{ id: "w1", startedAt: NOW, endedAt: null, items: [] }}
+      <WorkoutsHome
+        activeWorkout={null}
+        activeDuration={null}
+        recentWorkouts={[
+          { id: "w1", startedAt: NOW, endedAt: null, items: [] },
+        ]}
+        {...baseHandlers()}
       />,
     );
     expect(screen.getByText("Чернетка")).toBeInTheDocument();
@@ -365,18 +399,23 @@ describe("RecentWorkoutSummary", () => {
   // саме межа one / few (аудит L-10, 2026-08-07).
   it("легкий запис дістає бейдж «легке», а не «Чернетка»", () => {
     render(
-      <RecentWorkoutSummary
-        workout={{
-          id: "w-light",
-          startedAt: "2026-07-01T09:59:20.000Z",
-          endedAt: "2026-07-01T10:00:00.000Z",
-          items: [
-            {
-              type: "strength",
-              sets: [{ weightKg: 0, reps: 20 }],
-            },
-          ],
-        }}
+      <WorkoutsHome
+        activeWorkout={null}
+        activeDuration={null}
+        recentWorkouts={[
+          {
+            id: "w-light",
+            startedAt: "2026-07-01T09:59:20.000Z",
+            endedAt: "2026-07-01T10:00:00.000Z",
+            items: [
+              {
+                type: "strength",
+                sets: [{ weightKg: 0, reps: 20 }],
+              },
+            ],
+          },
+        ]}
+        {...baseHandlers()}
       />,
     );
     expect(screen.getByText("легке")).toBeInTheDocument();
@@ -385,42 +424,52 @@ describe("RecentWorkoutSummary", () => {
 
   it("відмінює одиничний підхід як «1 підхід», не «1 підходів»", () => {
     render(
-      <RecentWorkoutSummary
-        workout={{
-          id: "w1",
-          startedAt: "2026-07-01T10:00:00.000Z",
-          endedAt: "2026-07-01T10:20:00.000Z",
-          items: [{ type: "strength", sets: [{ weightKg: 50, reps: 8 }] }],
-        }}
+      <WorkoutsHome
+        activeWorkout={null}
+        activeDuration={null}
+        recentWorkouts={[
+          {
+            id: "w1",
+            startedAt: "2026-07-01T10:00:00.000Z",
+            endedAt: "2026-07-01T10:20:00.000Z",
+            items: [{ type: "strength", sets: [{ weightKg: 50, reps: 8 }] }],
+          },
+        ]}
+        {...baseHandlers()}
       />,
     );
     // Повний рядок, а не регекс із `\b`: у JS межа слова визначена через
     // ASCII-\w, тож між «т» і пробілом її немає, і /1 сет\b/ не збігається
     // з кирилицею взагалі.
-    expect(screen.getByText(/1 вправа · 1 підхід/)).toBeInTheDocument();
-    // Тривалість стоїть у першому підрядку поруч із датою, як у журналі.
-    expect(screen.getByText(/ · 20 хв$/)).toBeInTheDocument();
+    expect(screen.getByText(/1 вправа, 1 підхід/)).toBeInTheDocument();
+    // Тривалість стоїть праворуч окремим значенням.
+    expect(screen.getByText("20 хв")).toBeInTheDocument();
   });
 
   it("omits the Чернетка badge and builds a joined subtitle for a finished workout with items/sets/duration", () => {
     const started = "2026-07-01T10:00:00.000Z";
     const ended = "2026-07-01T10:45:00.000Z"; // 45 min later
     render(
-      <RecentWorkoutSummary
-        workout={{
-          id: "w1",
-          startedAt: started,
-          endedAt: ended,
-          items: [
-            {
-              type: "strength",
-              sets: [
-                { weightKg: 50, reps: 8 },
-                { weightKg: 50, reps: 8 },
-              ],
-            },
-          ],
-        }}
+      <WorkoutsHome
+        activeWorkout={null}
+        activeDuration={null}
+        recentWorkouts={[
+          {
+            id: "w1",
+            startedAt: started,
+            endedAt: ended,
+            items: [
+              {
+                type: "strength",
+                sets: [
+                  { weightKg: 50, reps: 8 },
+                  { weightKg: 50, reps: 8 },
+                ],
+              },
+            ],
+          },
+        ]}
+        {...baseHandlers()}
       />,
     );
     expect(screen.queryByText("Чернетка")).not.toBeInTheDocument();

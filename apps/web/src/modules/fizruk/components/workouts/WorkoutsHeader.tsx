@@ -1,16 +1,11 @@
-import { pluralExercises } from "@sergeant/shared";
 import { Button } from "@shared/components/ui/Button";
 import { Icon } from "@shared/components/ui/Icon";
-import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
-import { coreMessages } from "@shared/i18n/uk.core";
 import type { Workout } from "@sergeant/fizruk-domain";
 import type { WorkoutsView } from "../../pages/Workouts.types";
 
 export interface WorkoutsHeaderProps {
   view: WorkoutsView;
   activeWorkout: Workout | null;
-  finishedCount: number;
-  readFailed?: boolean;
   onBack: () => void;
   onAddCatalog: () => void;
   /**
@@ -35,8 +30,6 @@ export interface WorkoutsHeaderProps {
 export function WorkoutsHeader({
   view,
   activeWorkout,
-  finishedCount,
-  readFailed,
   onBack,
   onAddCatalog,
   routeOwnsBack = false,
@@ -52,27 +45,12 @@ export function WorkoutsHeader({
             : "Журнал"
           : "Тренування";
 
-  // bv-first-pull-gaps: поки копія ще не наздогнала акаунт, «Тренувань
-  // ще немає» неправда: журнал просто ще їде з хмари.
-  const firstPullPhase = useFirstCloudPullPhase();
-  const emptySubtitle =
-    firstPullPhase === "loading"
-      ? coreMessages.firstCloudPull.loadingTitle
-      : firstPullPhase === "failed"
-        ? coreMessages.firstCloudPull.failedTitle
-        : "Тренувань ще немає";
-  const homeSubtitle =
-    activeWorkout && !activeWorkout.endedAt
-      ? `Активне · ${(activeWorkout.items || []).length} ${pluralExercises(
-          (activeWorkout.items || []).length,
-        )}`
-      : finishedCount > 0
-        ? `Завершено: ${finishedCount}`
-        : emptySubtitle;
+  // На домашній назву вже несе модуль і вкладка внизу.
+  if (view === "home") return <h1 className="sr-only">{title}</h1>;
 
   return (
     <div className="flex items-center gap-3 mb-3">
-      {view !== "home" && !routeOwnsBack ? (
+      {!routeOwnsBack ? (
         <button
           type="button"
           className="w-9 h-9 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] -ml-1 rounded-lg flex items-center justify-center text-text hover:bg-panelHi focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
@@ -84,11 +62,6 @@ export function WorkoutsHeader({
       ) : null}
       <div className="flex-1">
         <h1 className="text-style-headline text-text">{title}</h1>
-        {view === "home" && !readFailed ? (
-          <p className="text-style-caption text-subtle mt-0.5">
-            {homeSubtitle}
-          </p>
-        ) : null}
       </div>
       {view === "catalog" ? (
         <Button
