@@ -51,7 +51,10 @@ export default defineConfig({
     // failures still go red (both attempts must pass once for a stable test).
     // See docs/engineering/testing/README.md → "Flaky-test quarantine".
     retry: process.env.CI ? 1 : 0,
-    setupFiles: ["src/test/setup.ts"],
+    setupFiles: [
+      "src/test/setup.ts",
+      "@sergeant/config/vitest.fast-check-seed",
+    ],
     coverage: {
       ...baseCoverageConfig,
       include: ["src/**/*.{js,jsx,ts,tsx}"],

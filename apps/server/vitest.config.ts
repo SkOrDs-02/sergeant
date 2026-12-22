@@ -40,6 +40,7 @@ export default defineConfig({
     // запускався ніколи. Гейт `scripts/check-test-orphans.mjs` ловить повтор.
     include: ["src/**/*.test.ts", "scripts/**/*.test.ts"],
     exclude: ["src/**/*.integration.test.ts", "src/**/*.e2e.test.ts"],
+    setupFiles: ["@sergeant/config/vitest.fast-check-seed"],
     passWithNoTests: true,
     // The server suite contains hundreds of module-heavy files. Letting Vitest
     // size the worker pool from the host CPU count overloads module imports

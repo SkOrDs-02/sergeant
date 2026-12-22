@@ -32,7 +32,7 @@ Meta-документація на тестову стратегію Sergeant �
 | E2E (mobile)      | `apps/mobile/e2e/` — ⛔ **заморожено**, див. нижче                                                                                                                | Detox                                        |
 | Critical-flow CI  | `apps/web/tests/smoke/` + `playwright.smoke.config.ts`                                                                                                            | Playwright (canary on every PR)              |
 | Visual regression | `apps/web/tests/a11y/` + `playwright.visual.config.ts`                                                                                                            | Playwright (лише локально — див. нижче)      |
-| Property-based    | `packages/shared/src/utils/*.property.test.ts`                                                                                                                    | Vitest (seeded PRNG; fast-check pending dep) |
+| Property-based    | `*.property.test.ts`, `*.stress.test.ts`, `*.fuzz.test.ts` у `apps/{web,server}` і `packages/{shared,finyk-domain,fizruk-domain}`                                 | Vitest + fast-check (один сід, розділ нижче) |
 | Mutation          | `stryker.*.conf.json`: `packages/shared` (tier-1 utils), `apps/server` (tier-1 normalizers), `packages/finyk-domain` (tier-2 core), `apps/web` (tier-2 kyiv time) | Stryker + vitest-runner                      |
 | Mutation ratchet  | `mutation-ratchet.json` + `scripts/ci/mutation-ratchet.mjs`                                                                                                       | Node (джоба `mutation-ratchet`)              |
 | Over-mock cap     | `vi-mock-baseline.json` + `scripts/ci/check-vi-mock-cap.mjs`                                                                                                      | Node (у складі `pnpm lint`)                  |
@@ -138,6 +138,35 @@ design-правил тягне bump harness-версії і governance-синх�
 потрібен простий baseline-храповик. Правильна реакція на червоний гейт — не
 «додати файл у baseline», а замінити моки на MSW-інтеграційний тест (інфра вже
 є в репо).
+
+## Property-тести: сід
+
+Property-тести на fast-check беруть сід з одного місця: setup-файл
+`packages/config/vitest.fast-check-seed.js`, підключений у `setupFiles` кожного
+vitest-конфігу з такими тестами.
+
+| `FAST_CHECK_SEED` | Сід                                           | Де                                        |
+| ----------------- | --------------------------------------------- | ----------------------------------------- |
+| не задано         | фіксований, один на весь репозиторій          | локально, джоба `check` на PR і `main`    |
+| число             | саме цей                                      | відтворення падіння зі звіту fast-check   |
+| `random`          | з годинника, як у fast-check за замовчуванням | джоба `property-random-seed`, щопонеділка |
+
+Навіщо: з випадковим сідом тест, що падає на одному наборі з тисячі, червонів
+на PR, який його не чіпав, і зеленів на перезапуску. Тепер PR і `main` ганяють
+той самий набір і червоніють лише від зміни коду, а нові набори шукає щотижнева
+джоба. Вона запускає лише файли з імпортом `fast-check`, без retry, і на
+падінні відкриває issue «Property-тести: падіння на випадковому сіді» зі звітом
+fast-check (або дописує коментар у вже відкритий).
+
+Відтворити знахідку:
+
+```bash
+FAST_CHECK_SEED=<сід зі звіту> pnpm --filter <workspace> exec vitest run <файл>
+```
+
+Тест із власним `seed` у параметрах `fc.assert` лишається на своєму сіді.
+Виправлену знахідку закріплюй окремим прикладом у тесті: фіксований сід її
+більше не згенерує.
 
 ## Flaky-test quarantine
 
