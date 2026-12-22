@@ -140,7 +140,7 @@ function buildProps(
     proactiveLoading: {},
     dismissedAdvice: {},
     dismissAdvice: vi.fn(),
-    highlightedCategoryId: null,
+    highlightedLimitKey: null,
     limitCardRefs: { current: new Map() },
     toast: TOAST,
     ...overrides,
@@ -471,11 +471,31 @@ describe("BudgetsLimitsSection (branches)", () => {
         {...buildProps({
           limitBudgets: [limit],
           budgets,
-          highlightedCategoryId: "food",
+          highlightedLimitKey: "food",
           limitCardRefs,
         })}
       />,
     );
     expect(limitCardRefs.current.get("food")).toBeInstanceOf(HTMLDivElement);
+  });
+
+  it("два ліміти на одну категорію мають окремі цілі прокрутки", () => {
+    const month = makeLimit("b1", "food");
+    const week = makeLimit("b2", "food");
+    const limitCardRefs = { current: new Map<string, HTMLDivElement | null>() };
+    render(
+      <BudgetsLimitsSection
+        {...buildProps({
+          limitBudgets: [month, week],
+          budgets: [month, week] as unknown as Budget[],
+          highlightedLimitKey: "b2",
+          limitCardRefs,
+        })}
+      />,
+    );
+    const added = limitCardRefs.current.get("b2");
+    expect(added).not.toBe(limitCardRefs.current.get("b1"));
+    expect(added).toHaveClass("ring-2");
+    expect(limitCardRefs.current.get("b1")).not.toHaveClass("ring-2");
   });
 });

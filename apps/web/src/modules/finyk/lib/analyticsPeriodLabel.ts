@@ -2,6 +2,7 @@ import type { AnalyticsPeriod } from "@sergeant/finyk-domain/domain/analyticsPer
 import {
   formatDateFull,
   formatDateShort,
+  formatDayMonth,
   formatMonthYear,
 } from "@shared/lib/time/formatDate";
 
@@ -33,6 +34,15 @@ export function formatAnalyticsPeriod(
     withYear: p.toKey.slice(0, 4) !== todayKey.slice(0, 4) || !sameYear,
   });
   return `${from} – ${to}`;
+}
+
+/** Назва місяця з малої: «грудень» і в родовому «грудня». */
+export function monthNames(dayKey: string): { month: string; monthOf: string } {
+  const date = keyDate(dayKey);
+  return {
+    month: formatMonthYear(date, { timeZone: "UTC" }).split(" ")[0] ?? "",
+    monthOf: formatDayMonth(date, { timeZone: "UTC" }).split(" ")[1] ?? "",
+  };
 }
 
 /** «10 травня 2026 р.» для стану «дані лише з …» (Р5.5). */

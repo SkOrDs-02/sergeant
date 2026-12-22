@@ -6,30 +6,31 @@ import { CategoryBars } from "./CategoryBars";
 afterEach(cleanup);
 
 const DATA = [
-  { categoryId: "cafe", label: "Кафе", spent: 300, color: "#111111" },
-  { categoryId: "food", label: "Продукти", spent: 700, color: "#222222" },
+  { categoryId: "cafe", label: "Кафе", spent: 300 },
+  { categoryId: "food", label: "Продукти", spent: 700 },
 ];
 
 describe("CategoryBars (мова H)", () => {
-  it("бари від більшої категорії до меншої, частка текстом, без donut", () => {
+  it("бари від більшої категорії до меншої, без часток і donut", () => {
     const { container } = render(<CategoryBars data={DATA} />);
     const labels = screen
       .getAllByText(/Кафе|Продукти/)
       .map((n) => n.textContent);
     expect(labels).toEqual(["Продукти", "Кафе"]);
-    expect(screen.getByText("70%")).toBeTruthy();
-    expect(screen.getByText("30%")).toBeTruthy();
+    expect(screen.queryByText(/%/)).toBeNull();
     expect(container.querySelector("svg")).toBeNull();
   });
 
-  it("минулий місяць - привид під баром", () => {
+  it("минулий період: риска на смузі й різниця словами", () => {
     render(
       <CategoryBars
         data={DATA}
         previous={[{ categoryId: "cafe", prevMinor: 50000 }]}
       />,
     );
-    expect(screen.getAllByTestId("category-bar-ghost")).toHaveLength(1);
+    expect(screen.getAllByTestId("category-bar-tick")).toHaveLength(1);
+    expect(screen.getByText("на 200 менше")).toBeTruthy();
+    expect(screen.getByText("тоді не було")).toBeTruthy();
     expect(screen.getByText(/Минулий період:/)).toBeTruthy();
   });
 
@@ -42,6 +43,7 @@ describe("CategoryBars (мова H)", () => {
       />,
     );
     expect(screen.queryByText(/Минулий період:/)).toBeNull();
+    expect(screen.queryByText(/менше|більше/)).toBeNull();
   });
 
   it("тап по рядку веде в операції категорії", () => {
@@ -51,26 +53,17 @@ describe("CategoryBars (мова H)", () => {
     expect(onSelect).toHaveBeenCalledWith("cafe");
   });
 
-  it("свотч категорії перед назвою лише для категорій", () => {
-    const { rerender } = render(<CategoryBars data={DATA} />);
-    expect(screen.queryAllByTestId("category-swatch")).toHaveLength(0);
-    rerender(<CategoryBars data={DATA} categorySwatches />);
-    const swatches = screen.getAllByTestId("category-swatch");
-    expect(swatches).toHaveLength(2);
-    // Свотч і бар з одного джерела кольору (`row.color`).
-    expect(swatches[0]).toHaveStyle({ background: "#222222" });
-  });
-
-  it("агрегат «Інше» свотча не має", () => {
-    const many = Array.from({ length: 7 }, (_, i) => ({
+  it("довгий список згорнутий до шести найбільших, без агрегату «Інше»", () => {
+    const many = Array.from({ length: 8 }, (_, i) => ({
       categoryId: `c${i}`,
       label: `Категорія ${i}`,
       spent: 100 + i,
-      color: "#333333",
     }));
-    render(<CategoryBars data={many} categorySwatches />);
-    expect(screen.getByText("Інше")).toBeTruthy();
-    expect(screen.getAllByTestId("category-swatch")).toHaveLength(5);
+    render(<CategoryBars data={many} allLabel="Усі 8 категорій" />);
+    expect(screen.getAllByRole("listitem")).toHaveLength(6);
+    expect(screen.queryByText("Інше")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Усі 8 категорій" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(8);
   });
 
   it("«Показати всі» тиха кнопка, без тексту стану", () => {
@@ -78,7 +71,6 @@ describe("CategoryBars (мова H)", () => {
       categoryId: `c${i}`,
       label: `Категорія ${i}`,
       spent: 100 + i,
-      color: "#333333",
     }));
     render(<CategoryBars data={many} />);
     const toggle = screen.getByRole("button", { name: "Показати всі (7)" });

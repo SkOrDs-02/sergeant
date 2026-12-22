@@ -48,7 +48,7 @@ export interface BudgetsLimitsSectionProps {
   proactiveLoading: Record<string, boolean>;
   dismissedAdvice: Record<string, string>;
   dismissAdvice: (categoryKey: string, monthKey: string, text: string) => void;
-  highlightedCategoryId: string | null;
+  highlightedLimitKey: string | null;
   limitCardRefs: MutableRefObject<Map<string, HTMLDivElement | null>>;
   toast: ReturnType<typeof useToast>;
 }
@@ -57,7 +57,7 @@ export interface BudgetsLimitsSectionProps {
  * "Ліміти" section, always open: empty state and the list
  * of {@link LimitBudgetCard}s with proactive advice / dismiss / edit /
  * delete handlers wired in. Also hosts the deep-link highlight ring (the
- * caller passes `highlightedCategoryId` and a `limitCardRefs` map so the
+ * caller passes `highlightedLimitKey` and a `limitCardRefs` map so the
  * containing page can scroll into view first).
  */
 export function BudgetsLimitsSection({
@@ -77,7 +77,7 @@ export function BudgetsLimitsSection({
   proactiveLoading,
   dismissedAdvice,
   dismissAdvice,
-  highlightedCategoryId,
+  highlightedLimitKey,
   limitCardRefs,
   toast,
 }: BudgetsLimitsSectionProps) {
@@ -130,9 +130,12 @@ export function BudgetsLimitsSection({
                 label: resolveCatLabel(row.categoryId) || row.categoryId,
               }))
             : undefined;
+        // Дві картки можуть ділити категорію (місяць і тиждень), тож щойно
+        // доданий ліміт шукаємо за його власним id, а не за категорією.
+        const focusKeys = [...categoryIds, b.id];
         const isHighlighted =
-          highlightedCategoryId != null &&
-          categoryIds.includes(highlightedCategoryId);
+          highlightedLimitKey != null &&
+          focusKeys.includes(highlightedLimitKey);
         const adviceText = proactiveAdvice[categoryKey];
         const monthKey =
           proactiveItems.find((it) => it.categoryKey === categoryKey)
@@ -147,7 +150,7 @@ export function BudgetsLimitsSection({
               // Deep-link `?cat=…` адресує КАТЕГОРІЮ, тож комбо-картка
               // реєструється під кожним своїм id — інсайт про «Кафе»
               // доскролить і до комбо «Їжа», що його містить.
-              for (const id of categoryIds) {
+              for (const id of focusKeys) {
                 if (node) {
                   limitCardRefs.current.set(id, node);
                 } else {

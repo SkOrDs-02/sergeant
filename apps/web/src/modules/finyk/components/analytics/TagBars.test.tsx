@@ -52,8 +52,6 @@ describe("TagBars (Р6.4)", () => {
     expect(block).not.toHaveTextContent("Разом");
     expect(block).not.toHaveTextContent("Інше");
     expect(block).toHaveTextContent("Операція може мати кілька тегів");
-    // Частка від витрат періоду (160), а не від суми рядків (250).
-    expect(block).toHaveTextContent("94%");
   });
 
   it("тап по тегу вмикає фільтр, повторний тап знімає", () => {
