@@ -20,6 +20,13 @@ describe("DayProgress", () => {
       screen.getByRole("button", { name: /5 з 6, 1 пропуск\./ }),
     ).toBeInTheDocument();
   });
+  it("names the skips when nothing else was scheduled", () => {
+    render(<DayProgress completed={0} scheduled={0} skipped={1} />);
+    expect(screen.getByText("1 пропуск")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^Прогрес дня: 1 пропуск\./ }),
+    ).toBeInTheDocument();
+  });
   it("does not present an empty day as a zero percent failure", () => {
     render(<DayProgress completed={0} scheduled={0} />);
     expect(screen.getByText("–")).toBeInTheDocument();

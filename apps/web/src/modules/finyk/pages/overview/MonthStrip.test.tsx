@@ -16,6 +16,25 @@ function buildDays(daysInMonth: number, todayKey: string): MonthStripDay[] {
 describe("MonthStrip", () => {
   const todayKey = "2026-06-12";
 
+  it.each([
+    ["2026-06-02", "1"],
+    ["2026-06-29", "30"],
+  ])("підписує сьогодні біля краю місяця: %s", (key, hiddenEdge) => {
+    render(
+      <MonthStrip
+        days={buildDays(30, key)}
+        todayKey={key}
+        dayBudget={900}
+        showBalance
+        onOpenDay={() => {}}
+      />,
+    );
+    expect(screen.getByText(String(Number(key.slice(-2))))).toHaveClass(
+      "font-bold",
+    );
+    expect(screen.getByText(hiddenEdge)).toHaveClass("invisible");
+  });
+
   it("renders exactly daysInMonth cells", () => {
     const days = buildDays(30, todayKey);
     render(

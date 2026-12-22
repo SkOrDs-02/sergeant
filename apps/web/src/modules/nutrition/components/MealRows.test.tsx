@@ -32,7 +32,7 @@ describe("MealRows", () => {
   it("тап передає тип прийому", () => {
     const onPickMeal = vi.fn();
     render(<MealRows segments={SEGMENTS} onPickMeal={onPickMeal} />);
-    fireEvent.click(screen.getByRole("button", { name: /^Обід, / }));
+    fireEvent.click(screen.getByRole("button", { name: /^Обід, 13:00, / }));
     fireEvent.click(
       screen.getByRole("button", { name: /^Сніданок не записаний/ }),
     );

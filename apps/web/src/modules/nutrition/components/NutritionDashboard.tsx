@@ -370,7 +370,9 @@ export function NutritionDashboard({
         </div>
       </Card>
 
-      {!isEmptyDay && <MealRows segments={segments} onPickMeal={onPickMeal} />}
+      {!isEmptyDay && !heroLoading && (
+        <MealRows segments={segments} onPickMeal={onPickMeal} />
+      )}
 
       <WaterTrackerCard goalMl={prefs.waterGoalMl ?? 2000} />
 
