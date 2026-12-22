@@ -169,6 +169,12 @@ function buildStorage(
   };
 }
 
+/** Рядок пошуку й фільтрів живе за значком лупи. */
+function openSearch() {
+  const button = screen.queryByRole("button", { name: "Пошук операцій" });
+  if (button) fireEvent.click(button);
+}
+
 function renderTransactions(
   overrides: {
     mono?: Partial<TransactionsMonoSlice>;
@@ -204,6 +210,7 @@ describe("Transactions: аркуш «Фільтри» (Ф-2 б)", () => {
   });
 
   async function openSheet() {
+    openSearch();
     fireEvent.click(screen.getByRole("button", { name: "Фільтри" }));
     return screen.findByRole("dialog");
   }

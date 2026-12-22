@@ -1,7 +1,5 @@
 import { FinykContentEnd } from "../../components/FinykAddAction";
 import { messages } from "@shared/i18n";
-import { txEpochMs } from "../../lib/monthWindow";
-import { getKyivDayKey } from "@shared/lib/time/kyivTime";
 import { useCallback, useState, useMemo, type ReactNode } from "react";
 import { VirtualList } from "@shared/components/ui/VirtualList";
 import { TxListItem } from "../../components/TxListItem";
@@ -41,7 +39,7 @@ const ROW_HEIGHT_PX = 64;
 const MONTH_HEADER_HEIGHT_PX = 40;
 
 /** Typical rendered height of a `TransactionDayHeader` row, in px. */
-const HEADER_HEIGHT_PX = 48;
+const HEADER_HEIGHT_PX = 50;
 
 /**
  * 1px-tall filler returned when a row index is briefly out of range
@@ -53,48 +51,29 @@ function ListPlaceholder() {
 }
 
 /**
- * #13 (Hybrid 1) — one virtualized row's slice of a per-day "paper" card.
- *
- * The card is border-less: every slice shares the same `bg-panel` surface so
- * flush neighbours read as one continuous panel, while the transparent
- * bottom gap (`pb`) on the group's last slice lets the page background show
- * through and separates days. Only the group's outer corners are rounded —
- * interior corners sit panel-on-panel and stay invisible, which also sidesteps
- * the rounded corners `SwipeToAction` paints on every row.
- *
- * `inset` draws the hairline divider between rows, indented past the category
- * icon so it aligns with the description text (replaces the old zebra bands).
+ * Один віртуалізований рядок списку днів (макет решти екранів, 2026-12-22):
+ * без карток, день від дня відділяє лінія. Операції відкритого дня стоять із
+ * відступом під його назвою, а лінія йде під останньою.
  */
-function DayCardShell({
-  stackPosition,
-  today = false,
-  inset = false,
+function DayRowShell({
+  slice,
+  divided = false,
   children,
 }: {
-  /**
-   * Позиція слайсу в стосі дня: визначає, які кути панелі скруглені.
-   */
-  stackPosition: "top" | "middle" | "bottom" | "single";
-  today?: boolean;
-  inset?: boolean;
+  slice: "collapsed" | "open" | "item" | "last";
+  /** Коротка лінія над операцією, що не перша в дні. */
+  divided?: boolean;
   children: ReactNode;
 }) {
-  const groupEnd = stackPosition === "bottom" || stackPosition === "single";
-  const roundTop = stackPosition === "top" || stackPosition === "single";
-  const roundBottom = stackPosition === "bottom" || stackPosition === "single";
   return (
-    <div className={cn(groupEnd && "pb-2.5")}>
-      {/* Мова H: день операцій - панель; верх і низ стосу дня скруглені. */}
-      <div
-        className={cn(
-          today ? "bg-finyk-tint" : "bg-panel",
-          roundTop && "rounded-t-panel",
-          roundBottom && "rounded-b-panel",
-        )}
-      >
-        {inset && <div aria-hidden className="mx-3 border-t border-line" />}
-        {children}
-      </div>
+    <div
+      className={cn(
+        (slice === "collapsed" || slice === "last") && "border-b border-line",
+        (slice === "item" || slice === "last") && "pl-7",
+      )}
+    >
+      {divided && <div aria-hidden className="border-t border-line" />}
+      {children}
     </div>
   );
 }
@@ -290,8 +269,7 @@ export function TransactionList({
           lastMonth = monthKey;
         }
       }
-      // A collapsed day contributes only its header (count 0) → the header
-      // becomes a self-contained rounded card (#13 Hybrid 1).
+      // Згорнутий день складається лише із заголовка (count 0).
       rows.push({
         kind: "header",
         groupIndex: gi,
@@ -340,11 +318,11 @@ export function TransactionList({
     // Skeleton — shape-aware: картка дня, як у справжньому списку
     // (заголовок «Сьогодні · N» із сумою, далі рядки через роздільник).
     <div
-      className="overflow-hidden rounded-panel divide-y divide-line motion-safe:animate-pulse"
+      className="divide-y divide-line motion-safe:animate-pulse"
       aria-busy="true"
       aria-live="polite"
     >
-      <div className="flex items-center justify-between gap-3 bg-finyk/10 px-4 py-3">
+      <div className="flex items-center justify-between gap-3 py-3">
         <SkeletonText pulse={false} className="w-24 h-3.5" />
         <SkeletonText pulse={false} className="w-16 h-3.5" />
       </div>
@@ -426,9 +404,8 @@ export function TransactionList({
   const content = (
     <div className="relative max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad">
       {!selectMode && <FinykContentEnd />}
-      <h1 className="text-style-headline text-text mb-4">
-        {messages.finykRedesign.transactionsTitle}
-      </h1>
+      {/* Назву екрана вже каже нижнє меню; заголовок лишається для читачів. */}
+      <h1 className="sr-only">{messages.finykRedesign.transactionsTitle}</h1>
       {header}
       <DataState
         query={txQuery}
@@ -437,18 +414,14 @@ export function TransactionList({
         isEmpty={(data) => data.length === 0}
       >
         {() => (
-          <div className="-mx-px">
+          <div>
             <VirtualList
               items={renderRows}
               estimateSize={(index) => {
                 const row = renderRows[index];
                 if (!row) return ROW_HEIGHT_PX;
                 if (row.kind === "month") return MONTH_HEADER_HEIGHT_PX;
-                // Group-end rows carry the transparent day-gap (`pb`), so
-                // seed the estimate a touch taller to reduce first-paint jump.
-                if (row.kind === "header")
-                  return HEADER_HEIGHT_PX + (row.standalone ? 10 : 0);
-                return ROW_HEIGHT_PX + (row.lastInGroup ? 10 : 0);
+                return row.kind === "header" ? HEADER_HEIGHT_PX : ROW_HEIGHT_PX;
               }}
               sizeKind={(index) => {
                 const row = renderRows[index];
@@ -501,10 +474,7 @@ export function TransactionList({
                   // «ока» (showBalance=false) віддаємо її розмитою, а не ховаємо.
                   const hasTotal = summary.statCount > 0;
                   return (
-                    <DayCardShell
-                      today={key === getKyivDayKey()}
-                      stackPosition={row.standalone ? "single" : "top"}
-                    >
+                    <DayRowShell slice={row.standalone ? "collapsed" : "open"}>
                       <TransactionDayHeader
                         dayKey={key}
                         collapsed={collapsed}
@@ -513,7 +483,7 @@ export function TransactionList({
                         masked={!showBalance}
                         onToggle={toggleDay}
                       />
-                    </DayCardShell>
+                    </DayRowShell>
                   );
                 }
                 // row.kind === "item"
@@ -521,12 +491,9 @@ export function TransactionList({
                 if (!t) return <ListPlaceholder />;
                 const rowTx = t as TxRowTx;
                 return (
-                  <DayCardShell
-                    today={
-                      getKyivDayKey(txEpochMs(row.tx) ?? 0) === getKyivDayKey()
-                    }
-                    stackPosition={row.lastInGroup ? "bottom" : "middle"}
-                    inset={!row.firstInGroup}
+                  <DayRowShell
+                    slice={row.lastInGroup ? "last" : "item"}
+                    divided={!row.firstInGroup}
                   >
                     <TxListItem
                       tx={rowTx}
@@ -550,7 +517,7 @@ export function TransactionList({
                       onOpenDetails={handleOpenDetails}
                       onRepeatExpense={onRepeatExpense}
                     />
-                  </DayCardShell>
+                  </DayRowShell>
                 );
               }}
             </VirtualList>

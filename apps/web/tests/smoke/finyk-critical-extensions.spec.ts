@@ -112,8 +112,7 @@ test.describe("Пакетний вибір у Фініку", () => {
       await expect(sheet).toBeHidden();
       await settleToasts(page);
     }
-    await button("Дії").click();
-    await button("Вибрати").click();
+    await button("Вибрати кілька").click();
     const day = page.getByRole("button", { name: /^Сьогодні/ });
     if ((await day.getAttribute("aria-expanded")) === "false")
       await day.click();

@@ -198,6 +198,12 @@ function buildStorage(
   };
 }
 
+/** Рядок пошуку й фільтрів живе за значком лупи. */
+function openSearch() {
+  const button = screen.queryByRole("button", { name: "Пошук операцій" });
+  if (button) fireEvent.click(button);
+}
+
 function renderTransactions(
   overrides: {
     mono?: Partial<TransactionsMonoSlice>;
@@ -243,14 +249,17 @@ describe("Transactions page shell", () => {
   // пінили чипи й список, але не те, що сторінка будує набір із
   // `storage.excludedStatTxIds`. Без цієї ланки пакетна дія знову міняла б
   // підсумки без сліду в списку.
-  it("дії місяця згорнуті, перевірка показує лише витрати з іншої категорії", () => {
+  it("експорт стоїть за лупою, перевірка показує лише витрати з іншої категорії", () => {
     const unknown = { ...mkJuneTx("unknown", -400), description: "Тест 521" };
     const known = { ...mkJuneTx("known", 500), description: "Дохід 522" };
     renderTransactions({ mono: { realTx: [unknown, known] } });
-    const actions = screen.getByRole("button", { name: "Дії" });
-    expect(actions).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(actions);
-    expect(actions).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.queryByRole("button", { name: /Експорт операцій/ }),
+    ).toBeNull();
+    openSearch();
+    expect(
+      screen.getByRole("button", { name: /Експорт операцій/ }),
+    ).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", { name: /Перевірити витрати без категорії/ }),
     );
@@ -271,9 +280,9 @@ describe("Transactions page shell", () => {
         excludedTxIds: new Set(["tx-out"]),
       },
     });
-    const day = screen.getByRole("button", { expanded: false, name: /−3,00/ });
+    const day = screen.getByRole("button", { expanded: false, name: /−3\s*₴/ });
     // Сума дня рахує лише рядок, що лишився в статистиці.
-    expect(day).toHaveTextContent(/−3,00/);
+    expect(day).toHaveTextContent(/−3\s₴/);
     fireEvent.click(day);
     expect(screen.getByText("Борг Олі")).toBeInTheDocument();
     expect(screen.getAllByText("не в статистиці")).toHaveLength(1);
@@ -305,6 +314,7 @@ describe("Transactions page shell", () => {
     expect(screen.getByText(/травень 2026/i)).toBeInTheDocument();
     expect(fetchMonth).toHaveBeenCalledWith(2026, 4);
     // Лишився рівно один рядок (категорія «food»), а не всі два за травень.
+    openSearch();
     expect(
       screen.getByRole("button", { name: "Експорт операцій у CSV: 1" }),
     ).toBeInTheDocument();
@@ -367,6 +377,7 @@ describe("Transactions page shell", () => {
 
     const clickExport = async () => {
       renderTransactions({ mono: { realTx: [SAMPLE_TX] } });
+      openSearch();
       await act(async () => {
         fireEvent.click(
           screen.getByRole("button", { name: /Експорт операцій у CSV/ }),

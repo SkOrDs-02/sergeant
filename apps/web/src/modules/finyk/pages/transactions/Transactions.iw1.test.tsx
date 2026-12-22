@@ -169,6 +169,12 @@ function buildStorage(
   };
 }
 
+/** Рядок пошуку й фільтрів живе за значком лупи. */
+function openSearch() {
+  const button = screen.queryByRole("button", { name: "Пошук операцій" });
+  if (button) fireEvent.click(button);
+}
+
 function renderTransactions(
   overrides: {
     mono?: Partial<TransactionsMonoSlice>;
@@ -239,8 +245,10 @@ describe("Transactions: IW1", () => {
     vi.useRealTimers();
   });
 
-  const search = () =>
-    screen.getByRole("searchbox", { name: "Пошук операцій" });
+  const search = () => {
+    openSearch();
+    return screen.getByRole("searchbox", { name: "Пошук операцій" });
+  };
 
   it("«Шукати в усіх місяцях» знаходить старі операції й групує за місяцями", () => {
     renderTransactions({
@@ -411,6 +419,7 @@ describe("Transactions: IW1", () => {
     renderTransactions({
       mono: { realTx: [SILPO_1, SILPO_2, KAVA] },
     });
+    openSearch();
     fireEvent.click(screen.getByRole("button", { name: "Фільтри" }));
     const from = await screen.findByLabelText("З");
     fireEvent.change(from, { target: { value: "2026-06-03" } });
@@ -435,6 +444,7 @@ describe("Transactions: IW1", () => {
 
   it("дата пізніше за сьогодні і «з» після «по» блокують застосування", async () => {
     renderTransactions({ mono: { realTx: [SILPO_1] } });
+    openSearch();
     fireEvent.click(screen.getByRole("button", { name: "Фільтри" }));
     fireEvent.change(await screen.findByLabelText("З"), {
       target: { value: "2026-06-10" },
@@ -460,6 +470,7 @@ describe("Transactions: IW1", () => {
   it("зберігає фільтр, показує чип, застосовує й видаляє з «Скасувати»", async () => {
     renderTransactions({ mono: { realTx: [SILPO_1, KAVA, SALARY] } });
     fireEvent.click(screen.getByRole("button", { name: "Надходження" }));
+    openSearch();
     fireEvent.click(screen.getByRole("button", { name: "Фільтри" }));
     fireEvent.change(await screen.findByLabelText("Назва фільтра"), {
       target: { value: "Великі доходи" },
@@ -504,6 +515,7 @@ describe("Transactions: IW1", () => {
 
   it("порожній фільтр зберегти не можна", async () => {
     renderTransactions({ mono: { realTx: [SILPO_1] } });
+    openSearch();
     fireEvent.click(screen.getByRole("button", { name: "Фільтри" }));
     await screen.findByLabelText("Назва фільтра");
     expect(

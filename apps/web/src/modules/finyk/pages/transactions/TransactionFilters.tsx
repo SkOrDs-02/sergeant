@@ -59,7 +59,7 @@ export function TransactionFilters({
   activeCategoryLabel,
 }: TransactionFiltersProps) {
   const filters = [
-    { id: "all", label: "Всі" },
+    { id: "all", label: "Усі" },
     { id: "expense", label: "Витрати" },
     { id: "income", label: "Надходження" },
     ...(hasCreditAccounts ? [{ id: "credit", label: "Кредитна" }] : []),
@@ -77,7 +77,8 @@ export function TransactionFilters({
           items={filters.map((item) => ({ value: item.id, label: item.label }))}
           value={filter}
           onChange={onChangeFilter}
-          className="max-w-none flex-nowrap whitespace-nowrap"
+          layout="bar"
+          className="min-w-max whitespace-nowrap"
         />
       </div>
       {/* Чип категорії окремим рядком: у смузі фільтрів він стояв п'ятою

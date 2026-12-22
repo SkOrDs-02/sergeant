@@ -3,25 +3,22 @@ import { messages } from "@shared/i18n";
  * Last validated: 2026-09-03
  * Status: Active
  *
- * Meta row under the TxRow description, in fixed order: swatch + category
+ * Meta row under the TxRow description, in fixed order: category
  * name · AI glyph · plain text «рахунок · статуси» · receipt glyph · note.
  *
  * AI-CONTEXT: до 2026-09-03 рахунок і кожен статус («не в статистиці»,
  * «змін.», «П24», «спліт») були ОКРЕМИМИ пігулками різної ширини й ваги
  * шрифту, тож рядок із трьома-чотирма плашками читався як хаос — навіть
  * при спокійних кольорах (звіт власника зі скриншотом Операцій). Плашок
- * у рядку немає зовсім: колір категорії несе лише свотч 10 px перед її
- * назвою (redesign v3.1, рішення власника 2026-10-18), сама назва й решта
- * рядка приглушеним текстом через « · ». Категорія завжди стоїть першою,
- * тож колонка свотчів вирівняна по лівому краю на всіх рядках. «Без
- * категорії» свотча не має: це текст небезпеки. Note (§3, ex-#466)
+ * і кольору категорії в рядку немає (макет решти екранів, 2026-12-22,
+ * скасовує свотч 10 px від 2026-10-18): назва поруч каже те саме. Категорія
+ * завжди перша. «Без категорії» лишається текстом небезпеки. Note (§3, ex-#466)
  * лишається останнім і обрізається першим.
  */
 import { INTERNAL_TRANSFER_ID } from "../constants";
 
 import type { MonoAccount } from "@sergeant/finyk-domain/lib/accounts";
 
-import { CategorySwatch } from "./CategorySwatch";
 import type { TxRowTx } from "./txRowHelpers";
 
 interface TxRowMetaChipsProps {
@@ -47,8 +44,6 @@ interface TxRowMetaChipsProps {
    * зсувала категорію між першою і другою позицією.
    */
   showAccount?: boolean | undefined;
-  /** Власні категорії — джерело стабільного відтінку для кастомних чипів. */
-  customCategories?: readonly { id: string }[] | undefined;
   /**
    * Явне «Не враховувати у статистиці» (`finyk_excluded_stat_txs`,
    * PR-F4 founder-UX audit 2026-09-13) — окремо від `isTransfer`, який
@@ -86,7 +81,6 @@ export function TxRowMetaChips({
   account,
   accountName,
   showAccount = true,
-  customCategories,
   hasReceipt = false,
   note,
   isExcludedFromStats = false,
@@ -129,10 +123,6 @@ export function TxRowMetaChips({
         </span>
       ) : (
         <span className="inline-flex shrink-0 items-center gap-1.5 text-style-label text-muted">
-          <CategorySwatch
-            categoryId={catId}
-            customCategories={customCategories}
-          />
           {catName}
         </span>
       )}

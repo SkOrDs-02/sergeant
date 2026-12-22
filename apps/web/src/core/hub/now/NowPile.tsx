@@ -8,8 +8,8 @@
  * «Закрито» без галочки (`ClosedTodayPile`). Перевищений ліміт це стан, а
  * не нагадування: сховати його не можна.
  *
- * «Варто знати» показує два рядки + «Ще N»; `severity: "danger"` завжди
- * пробивається у видимі.
+ * «Варто знати» показує два рядки + «Ще N»; рядки з `severity: "danger"`
+ * видно всі, навіть коли їх більше двох.
  *
  * Стан купи приходить пропом `now` з `HubDashboard`: «Закрито» читає той
  * самий стан.
@@ -18,7 +18,7 @@
  * Status: Active
  */
 import { Icon } from "@shared/components/ui/Icon";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { pluralHabits } from "@sergeant/shared";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@shared/components/ui/Button";
@@ -49,7 +49,7 @@ import {
 export const TIPS_VISIBLE = 2;
 
 /**
- * Перші `cap` рядків, але `danger` не лишається у хвості: стабільний
+ * Перші `cap` рядків, але жоден `danger` не лишається у хвості: стабільний
  * розділ на дві групи зберігає порядок пріоритетів усередині кожної.
  */
 export function promoteDanger(
@@ -58,7 +58,7 @@ export function promoteDanger(
 ): NowItem[] {
   const danger = items.filter((i) => i.severity === "danger");
   const rest = items.filter((i) => i.severity !== "danger");
-  return [...danger, ...rest].slice(0, cap);
+  return [...danger, ...rest].slice(0, Math.max(cap, danger.length));
 }
 
 /** Справа (звичка дня чи підсумок «ще N звичок»), а не порада. */
@@ -293,9 +293,19 @@ export function NowPile({
     runAction(item, top ? "today_focus_cta" : "now_pile");
   };
 
+  // Звичка-лічильник нижче цілі лишається у списку, і фокус лишається на її
+  // квадраті. На заголовок він іде, лише коли рядок зник разом із кнопкою.
+  const checkedId = useRef<string | null>(null);
+  useEffect(() => {
+    const id = checkedId.current;
+    if (id === null || items.some((item) => item.id === id)) return;
+    checkedId.current = null;
+    if (document.activeElement === document.body) focusPileHeading();
+  }, [items]);
+
   const onCheck = useCallback(
-    (_item: NowItem, habitId: string) => {
-      focusPileHeading();
+    (item: NowItem, habitId: string) => {
+      checkedId.current = item.id;
       // Звичка не йде в «Закрито»: вона відмічена, рядок зникає сам, а
       // результат каже тост із «Скасувати».
       onCheckHabit?.(habitId);

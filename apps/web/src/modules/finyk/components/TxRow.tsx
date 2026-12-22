@@ -164,7 +164,6 @@ function TxRowImpl({
           tx={tx}
           catId={cat.id}
           catName={catName}
-          customCategories={customCategories}
           isIncome={isIncome}
           overrideCatId={overrideCatId}
           fromMerchantRule={fromMerchantRule}
@@ -245,7 +244,9 @@ function TxRowImpl({
               <Money
                 amount={tx.amount / 100}
                 signed
-                kopecks
+                // Цілі суми без «,00»; копійки, коли вони є, видно завжди:
+                // список звіряють із випискою (канон finyk § 6.1).
+                kopecks={tx.amount % 100 !== 0}
                 tone={isIncome ? "inherit" : "muted"}
                 {...(foreignCode !== null
                   ? { symbol: CURRENCY_SYMBOL[foreignCode] ?? "¤" }

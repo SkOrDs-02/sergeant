@@ -45,7 +45,7 @@ describe("TxRow: картка не в гривні", () => {
     const text = container.textContent ?? "";
     expect(text).toContain("₴");
     expect(text).toContain("$");
-    expect(text.replace(/\s/g, "")).toContain("4150,00");
+    expect(text.replace(/\s/g, "")).toContain("−4150₴");
     expect(screen.queryByText(/курс ще завантажується/)).toBeNull();
     expect(
       container.querySelector('[title="за курсом НБУ 41,50 ₴ на 24.11.2026"]'),

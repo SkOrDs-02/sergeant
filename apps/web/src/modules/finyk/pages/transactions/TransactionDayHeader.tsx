@@ -2,7 +2,6 @@
  * Last validated: 2026-05-14
  * Status: Active
  */
-import { cn } from "@shared/lib/ui/cn";
 import {
   formatStickyDayLabel,
   type computeDaySummary,
@@ -47,26 +46,12 @@ export function TransactionDayHeader({
       type="button"
       onClick={() => onToggle(dayKey)}
       aria-expanded={!collapsed}
-      className={cn(
-        "w-full flex items-center justify-between gap-2 px-3 py-2.5",
-        "pointer-coarse:min-h-[44px]",
-        // §4 polish: caption (12px, meta/timestamp role) read as "cheap" for
-        // what is effectively a section header — bumped to the label role
-        // (13–14px) + semibold for real visual weight. `tracking-wide` is
-        // dropped: wide letter-spacing on mixed-case day names (not
-        // uppercase) just looked sparse rather than deliberate.
-        "text-style-label font-semibold text-text transition-colors",
-        // The day shell owns its surface: today is tinted, other days neutral.
-        "bg-transparent hover:bg-line/40",
-        // Роздільник лише між заголовком і операціями. На згорнутому дні
-        // він малював зайву лінію по низу заокругленої картки.
-        !collapsed && "border-b border-line",
-      )}
+      className="flex min-h-[50px] w-full items-center justify-between gap-2 text-left text-style-body font-semibold text-text focus-ring"
     >
-      <span className="flex items-center gap-2 min-w-0">
+      <span className="flex items-center gap-3 min-w-0">
         <svg
-          width="14"
-          height="14"
+          width="16"
+          height="16"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -74,20 +59,20 @@ export function TransactionDayHeader({
           strokeLinecap="round"
           strokeLinejoin="round"
           aria-hidden
-          className="shrink-0 motion-safe:transition-transform motion-safe:duration-fast"
+          className="shrink-0 text-muted motion-safe:transition-transform motion-safe:duration-fast"
           style={{
             transform: collapsed ? "rotate(-90deg)" : "rotate(0deg)",
           }}
         >
           <polyline points="6 9 12 15 18 9" />
         </svg>
-        <span className="truncate">{label}</span>
-        <span className="shrink-0 text-style-caption font-semibold text-muted normal-case tabular-nums">
-          · {summary.count}
+        <span className="truncate first-letter:uppercase">{label}</span>
+        <span className="shrink-0 text-style-label font-medium text-muted tabular-nums">
+          {summary.count}
         </span>
       </span>
       {showTotal && (
-        <span className={cn("shrink-0 tabular-nums", "text-text")}>
+        <span className="shrink-0 tabular-nums">
           {/* `signed` дає `+` для додатних — знак несе сама сума, тож
               префікс у розмітці не дублюємо (анти-слоп П4). */}
           <MaskedAmount
@@ -95,7 +80,12 @@ export function TransactionDayHeader({
             interactive={false}
             label={messages.finyk.daySummaryLabel}
           >
-            <Money amount={summary.total / 100} signed kopecks tone="inherit" />
+            <Money
+              amount={summary.total / 100}
+              signed
+              kopecks={summary.total % 100 !== 0}
+              tone="inherit"
+            />
           </MaskedAmount>
         </span>
       )}
