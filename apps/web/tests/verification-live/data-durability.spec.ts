@@ -338,7 +338,11 @@ async function addBody(page: Page, weight: string, note: string) {
 async function seeBody(page: Page, weight: string) {
   await goto(page, "/fizruk/body");
   const uk = weight.replace(".", ",");
-  await page.getByRole("button", { name: /^Журнал/ }).click();
+  // Стан журналу переживає reload, тож відкриваємо лише згорнутий.
+  const journal = page.getByRole("button", { name: /^Журнал/ });
+  if ((await journal.getAttribute("aria-expanded")) === "false") {
+    await journal.click();
+  }
   await expect(
     page.getByRole("button", { name: new RegExp(`${uk} кг`) }).first(),
   ).toBeVisible({ timeout: 30_000 });
@@ -391,12 +395,17 @@ async function routineRestoresStatsTab(page: Page) {
 }
 async function renameHabit(page: Page, from: string, to: string) {
   await goto(page, "/routine/habits");
-  // Дії рядка тепер у меню «…» (`HabitListItem`), окремої кнопки «Змінити»
-  // в рядку немає — так само, як у `deleteHabit` нижче.
+  // Рядок відкриває картку звички, усі дії там (`HabitListItem`).
   await page
-    .getByRole("button", { name: `Ще дії зі звичкою ${from}`, exact: true })
+    .locator("#routine-panel-habits")
+    .getByRole("button")
+    .filter({ hasText: from })
+    .first()
     .click();
-  await page.getByRole("menuitem", { name: "Змінити" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Редагувати", exact: true })
+    .click();
   const edit = page.getByRole("dialog", { name: "Редагувати звичку" });
   await expect(edit).toBeVisible({ timeout: 10_000 });
   await edit.getByLabel("Назва звички").fill(to);
@@ -407,9 +416,15 @@ async function renameHabit(page: Page, from: string, to: string) {
 async function deleteHabit(page: Page, name: string) {
   await goto(page, "/routine/habits");
   await page
-    .getByRole("button", { name: `Ще дії зі звичкою ${name}`, exact: true })
+    .locator("#routine-panel-habits")
+    .getByRole("button")
+    .filter({ hasText: name })
+    .first()
     .click();
-  await page.getByRole("menuitem", { name: "Видалити" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Видалити", exact: true })
+    .click();
   const confirm = page.getByRole("alertdialog");
   if (await confirm.isVisible({ timeout: 3000 }).catch(() => false)) {
     await confirm.getByRole("button", { name: "Видалити" }).click();

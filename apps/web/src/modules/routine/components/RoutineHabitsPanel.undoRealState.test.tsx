@@ -28,11 +28,11 @@ vi.mock("@shared/lib/ui/undoToast", () => ({ showUndoToast }));
 
 type DeleteCb = (p: { id: string; name: string; archived?: boolean }) => void;
 const childCbs = vi.hoisted(() => ({
-  activeDelete: undefined as DeleteCb | undefined,
+  archivedDelete: undefined as DeleteCb | undefined,
 }));
-vi.mock("./habits/ActiveHabitsSection", () => ({
-  ActiveHabitsSection: (props: { onRequestDelete: DeleteCb }) => {
-    childCbs.activeDelete = props.onRequestDelete;
+vi.mock("./habits/ArchivedHabitsSection", () => ({
+  ArchivedHabitsSection: (props: { onRequestDelete: DeleteCb }) => {
+    childCbs.archivedDelete = props.onRequestDelete;
     return <div />;
   },
 }));
@@ -80,7 +80,9 @@ describe("undo-тост видалення звички на справжньо�
 
   it("базовий шлях: діалог, підтвердження, тост із «Повернути»", () => {
     render(<Owner />);
-    act(() => childCbs.activeDelete?.({ id: "h2", name: "Читання" }));
+    act(() =>
+      childCbs.archivedDelete?.({ id: "h2", name: "Читання", archived: true }),
+    );
     confirm();
     expect(showUndoToast).toHaveBeenCalledTimes(1);
     expect(loadRoutineState().habits).toHaveLength(0);
@@ -88,7 +90,9 @@ describe("undo-тост видалення звички на справжньо�
 
   it("ROUTINE_EVENT під час відкритого діалогу не губить тост «Повернути»", () => {
     render(<Owner />);
-    act(() => childCbs.activeDelete?.({ id: "h2", name: "Читання" }));
+    act(() =>
+      childCbs.archivedDelete?.({ id: "h2", name: "Читання", archived: true }),
+    );
     act(() => {
       window.dispatchEvent(new CustomEvent(ROUTINE_EVENT));
     });

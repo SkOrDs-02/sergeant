@@ -6,7 +6,7 @@
  * Регресія ux-08: кнопка порожнього стану «Нова звичка» розмонтовується,
  * щойно зʼявляється перша звичка, тож `useDialogFocusTrap` не має куди
  * повернути фокус після закриття аркуша й лишав його на `<body>`. Запасна
- * ціль: заголовок «Активні звички».
+ * ціль: заголовок списку.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
@@ -73,7 +73,7 @@ describe("RoutineHabitsPanel: фокус після створення перш�
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     // Тригер зник разом із порожнім станом.
     expect(trigger.isConnected).toBe(false);
-    const heading = screen.getByRole("heading", { name: "Активні звички" });
+    const heading = screen.getByRole("heading", { name: "1 звичка" });
     expect(document.activeElement).not.toBe(document.body);
     expect(document.activeElement).toBe(heading);
   });

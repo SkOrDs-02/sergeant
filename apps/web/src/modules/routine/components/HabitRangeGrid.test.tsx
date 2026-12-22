@@ -87,8 +87,8 @@ describe("HabitRangeGrid", () => {
     expect(screen.getByText("Вода")).toBeInTheDocument();
     expect(screen.getByText("Спортзал")).toBeInTheDocument();
     // 3 з 7 виконано → 43%.
-    expect(screen.getByText("3/7 ·")).toBeInTheDocument();
-    expect(screen.getByText("0/7 ·")).toBeInTheDocument();
+    expect(screen.getByText("3 із 7")).toBeInTheDocument();
+    expect(screen.getByText("0 із 7")).toBeInTheDocument();
   });
 
   it("exposes each row as a single labelled image with cells hidden", () => {
@@ -115,7 +115,7 @@ describe("HabitRangeGrid", () => {
     ).toBeInTheDocument();
   });
 
-  it("гнучка звичка: лише відсоток, без «N/M»; решта як було", () => {
+  it("гнучка звичка: лише відсоток, без «N із M»; решта як було", () => {
     render(
       <HabitRangeGrid
         habits={[
@@ -131,9 +131,9 @@ describe("HabitRangeGrid", () => {
         hint="останні 7 днів"
       />,
     );
-    // Негнучка: «1/7 ·» є; гнучка: лічильника немає, є відсоток в aria-label.
-    expect(screen.getByText("1/7 ·")).toBeInTheDocument();
-    expect(screen.getAllByText(/\/\d+ ·/)).toHaveLength(1);
+    // Негнучка: «1 із 7» є; гнучка: лічильника немає, є відсоток в aria-label.
+    expect(screen.getByText("1 із 7")).toBeInTheDocument();
+    expect(screen.getAllByText(/^\d+ із \d+$/)).toHaveLength(1);
     expect(
       screen.getByRole("img", { name: /^Біг: виконано \d+ % · / }),
     ).toBeInTheDocument();
@@ -179,18 +179,40 @@ describe("HabitRangeGrid", () => {
     expect(screen.queryByText("Нд")).not.toBeInTheDocument();
   });
 
-  it("renders the state legend", () => {
+  it("ставить найслабшу звичку першою", () => {
     renderGrid();
-    const legend = screen.getByRole("group", { name: "Легенда станів" });
-    for (const label of [
-      "виконано",
-      "не зміг",
-      "планована пауза",
-      "не виконано",
-      "не заплановано",
-    ]) {
-      expect(within(legend).getByText(label)).toBeInTheDocument();
-    }
+    const rows = screen.getAllByRole("button");
+    expect(rows[0]).toHaveTextContent("Спортзал");
+    expect(rows[1]).toHaveTextContent("Вода");
+    expect(screen.getByText("від найслабшої")).toBeInTheDocument();
+  });
+
+  it("пояснює «не зміг» лише тоді, коли такий день є", () => {
+    const { unmount } = renderGrid();
+    expect(screen.getByText(/Квадратик на день/)).toBeInTheDocument();
+    expect(screen.queryByText(/не зміг/)).not.toBeInTheDocument();
+    unmount();
+    renderGrid(7, {
+      skips: {
+        gym: { "2026-01-07": { reason: "sick", at: "2026-01-07T08:00:00Z" } },
+      },
+    });
+    expect(screen.getByText(/Товстий контур: не зміг/)).toBeInTheDocument();
+  });
+
+  it("без клітинок лишає назву й лічильник", () => {
+    render(
+      <HabitRangeGrid
+        habits={[habit("water", "Вода")]}
+        completions={completions}
+        days={90}
+        hint="останні 90 днів"
+        showDots={false}
+      />,
+    );
+    expect(screen.getByText("3 із 10")).toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Квадратик на день/)).not.toBeInTheDocument();
   });
 
   it("invites to add the first habit when there are none", () => {

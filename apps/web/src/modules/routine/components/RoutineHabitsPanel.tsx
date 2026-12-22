@@ -52,21 +52,15 @@ export function RoutineHabitsPanel({
   hidden,
 }: RoutineHabitsPanelProps) {
   const toast = useToast();
-  const [editingId, setEditingId] = useState<string | null>(null);
   // Недописана нова звичка переживає замок застосунку (sec-13): діалог
   // відкривається з чернеткою, яку лишив `HabitQuickCreateDialog`.
   const [creatingHabit, setCreatingHabit] = useState(
     () => peekFormDraft(FORM_DRAFT_IDS.routineHabit) !== null,
   );
-  const [editDialogFocusTick, setEditDialogFocusTick] = useState(0);
+  const [createFocusTick, setCreateFocusTick] = useState(0);
   const [detailHabitId, setDetailHabitId] = useState<string | null>(null);
   const [deleteHabitPending, setDeleteHabitPending] =
     useState<PendingHabitDeletion | null>(null);
-
-  const closeHabitDialog = () => {
-    setEditingId(null);
-    setCreatingHabit(false);
-  };
 
   return (
     <div
@@ -79,22 +73,11 @@ export function RoutineHabitsPanel({
       <ActiveHabitsSection
         routine={routine}
         setRoutine={setRoutine}
-        editingId={editingId}
-        onEdit={(h) => {
-          setCreatingHabit(false);
-          setEditingId(h.id);
-          setEditDialogFocusTick((t) => t + 1);
-        }}
-        onCancelEditIf={(id) => {
-          if (editingId === id) closeHabitDialog();
-        }}
         onOpenDetails={(id) => setDetailHabitId(id)}
         onCreateHabit={() => {
-          setEditingId(null);
           setCreatingHabit(true);
-          setEditDialogFocusTick((t) => t + 1);
+          setCreateFocusTick((t) => t + 1);
         }}
-        onRequestDelete={(pending) => setDeleteHabitPending(pending)}
       />
 
       <ArchivedHabitsSection
@@ -104,27 +87,21 @@ export function RoutineHabitsPanel({
       />
 
       <HabitQuickCreateDialog
-        open={creatingHabit || !!editingId}
+        open={creatingHabit}
         routine={routine}
         setRoutine={setRoutine}
-        onClose={closeHabitDialog}
-        editingId={editingId}
-        focusTick={editDialogFocusTick}
+        onClose={() => setCreatingHabit(false)}
+        focusTick={createFocusTick}
         returnFocusFallback={habitsFocusFallback}
       />
 
       <ConfirmDialog
         open={!!deleteHabitPending}
-        title={
-          deleteHabitPending?.archived
-            ? fillName(COPY.deleteArchivedTitle, deleteHabitPending?.name ?? "")
-            : fillName(COPY.deleteActiveTitle, deleteHabitPending?.name ?? "")
-        }
-        description={
-          deleteHabitPending?.archived
-            ? COPY.deleteArchivedDescription
-            : COPY.deleteActiveDescription
-        }
+        title={fillName(
+          COPY.deleteArchivedTitle,
+          deleteHabitPending?.name ?? "",
+        )}
+        description={COPY.deleteArchivedDescription}
         confirmLabel={messages.actions.delete}
         onConfirm={() => {
           if (deleteHabitPending) {
@@ -137,9 +114,6 @@ export function RoutineHabitsPanel({
             const base = loadRoutineState();
             const snapshot = snapshotHabit(base, pending.id);
             setRoutine(deleteHabit(base, pending.id));
-            if (!pending.archived && editingId === pending.id) {
-              closeHabitDialog();
-            }
             if (snapshot) {
               showUndoToast(toast, {
                 msg: fillName(COPY.deleted, pending.name),
@@ -160,6 +134,7 @@ export function RoutineHabitsPanel({
           routine={routine}
           setRoutine={setRoutine}
           onClose={() => setDetailHabitId(null)}
+          returnFocusFallback={habitsFocusFallback}
         />
       )}
     </div>

@@ -6,15 +6,19 @@ import { memo, type DragEventHandler } from "react";
 import { dateKeyInPauseInterval } from "@sergeant/routine-domain";
 import { anchoredTodayKey } from "../../lib/dayAnchor";
 import { messages } from "@shared/i18n/uk";
+import { routinePagesMessages } from "@shared/i18n/uk.routinePages";
 import { cn } from "@shared/lib/ui/cn";
 import { IconButton } from "@shared/components/ui/IconButton";
 import { Icon } from "@shared/components/ui/Icon";
-import { DropdownMenu } from "@shared/components/ui/DropdownMenu";
+import { NavRow } from "@shared/components/ui/NavRow";
 import { RECURRENCE_OPTIONS } from "../../lib/routineConstants";
+import { fillName } from "../../lib/fillName";
 import type { Habit } from "../../lib/types";
 import { ROUTINE_OUTLINE_ICON_BUTTON } from "../routineIconButton";
 import { formatDateShort } from "@shared/lib/time/formatDate";
 import { parseDateKey } from "../../lib/weekUtils";
+
+const COPY = routinePagesMessages.habits;
 
 /** «28 лип.» замість сирого «2026-07-28»; рік лише коли він не поточний. */
 function dayKeyShort(key: string): string {
@@ -29,7 +33,10 @@ function dayKeyShort(key: string): string {
 
 export interface HabitListItemProps {
   habit: Habit;
-  editing: boolean;
+  /** «27 із 30» за останні 30 днів; `null`, коли рахувати ще нічого. */
+  score: string | null;
+  /** Режим «Змінити порядок»: стрілки замість переходу до картки звички. */
+  reordering: boolean;
   dragging: boolean;
   onDragStart: DragEventHandler<HTMLLIElement>;
   onDragEnd: DragEventHandler<HTMLLIElement>;
@@ -37,21 +44,17 @@ export interface HabitListItemProps {
   onDrop: DragEventHandler<HTMLLIElement>;
   onMoveUp: () => void;
   onMoveDown: () => void;
-  onOpenDetails: () => void;
-  onStartEdit: () => void;
-  onArchive: () => void;
-  onRequestDelete: () => void;
+  onOpen: () => void;
 }
 
 /**
- * Єдиний рядок у списку активних звичок: тап по рядку відкриває редагування,
- * а «Змінити», «Деталі», «Вище», «Нижче», «В архів» і «Видалити» живуть в
- * одному меню «⋯» (П6 анти-слоп стратегії: один афорданс на рядок). Мемоізовано, щоб редагування іншої звички не
- * спричиняло re-render усіх рядків.
+ * Рядок активної звички веде до її картки: там зміна, пауза, архів і
+ * видалення. Порядок міняється лише в режимі «Змінити порядок».
  */
 export const HabitListItem = memo(function HabitListItem({
   habit: h,
-  editing,
+  score,
+  reordering,
   dragging,
   onDragStart,
   onDragEnd,
@@ -59,10 +62,7 @@ export const HabitListItem = memo(function HabitListItem({
   onDrop,
   onMoveUp,
   onMoveDown,
-  onOpenDetails,
-  onStartEdit,
-  onArchive,
-  onRequestDelete,
+  onOpen,
 }: HabitListItemProps) {
   const recLabel =
     RECURRENCE_OPTIONS.find((o) => o.value === (h.recurrence || "daily"))
@@ -71,13 +71,43 @@ export const HabitListItem = memo(function HabitListItem({
   const paused =
     h.paused || dateKeyInPauseInterval(h.pauseIntervals, anchoredTodayKey());
 
+  const title = (
+    <span className="flex items-center gap-1.5">
+      {paused && (
+        <span
+          role="img"
+          aria-label={messages.routine.streakCanvas.legendPauseTitle}
+          className="h-[22px] w-[22px] shrink-0 rounded-full border border-dashed border-muted"
+        />
+      )}
+      <span className="min-w-0 [overflow-wrap:anywhere]">{h.name}</span>
+    </span>
+  );
+  const caption = `${recLabel}${h.timeOfDay ? ` · ${h.timeOfDay}` : ""}${
+    h.startDate && h.startDate > anchoredTodayKey()
+      ? ` · з ${dayKeyShort(h.startDate)}`
+      : ""
+  }${h.endDate ? ` до ${dayKeyShort(h.endDate)}` : ""}`;
+
+  if (!reordering) {
+    return (
+      <li>
+        <NavRow
+          title={title}
+          caption={caption}
+          value={score}
+          onClick={onOpen}
+        />
+      </li>
+    );
+  }
+
   return (
     <li
       draggable
       aria-grabbed={dragging}
       className={cn(
-        "flex flex-col gap-2 border-b border-line/40 pb-3 last:border-0 last:pb-0 cursor-grab active:cursor-grabbing",
-        editing && "outline outline-1 outline-line rounded-lg p-2 -mx-1",
+        "flex min-h-[52px] cursor-grab items-center gap-1 py-2 active:cursor-grabbing",
         dragging && "opacity-70",
       )}
       onDragStart={onDragStart}
@@ -85,92 +115,30 @@ export const HabitListItem = memo(function HabitListItem({
       onDragOver={onDragOver}
       onDrop={onDrop}
     >
-      <div className="flex items-start justify-between gap-2">
-        {/* Тап по рядку = редагування; решта дій в одному «···»
-            (redesign v3.2, 12, П6). */}
-        <button
-          type="button"
-          onClick={onStartEdit}
-          className="min-w-0 flex-1 text-left rounded-lg focus-ring"
-          aria-label={`Змінити звичку ${h.name}`}
-        >
-          <span className="text-style-label-lg font-semibold flex items-center gap-1.5">
-            {paused && (
-              <span
-                role="img"
-                aria-label={messages.routine.streakCanvas.legendPauseTitle}
-                className="h-[22px] w-[22px] shrink-0 rounded-full border border-dashed border-muted"
-              />
-            )}
-            <span className="min-w-0 [overflow-wrap:anywhere]">{h.name}</span>
-          </span>
-          <p className="text-style-label text-muted mt-0.5">
-            {recLabel}
-            {h.timeOfDay ? ` · ${h.timeOfDay}` : ""}
-            {h.startDate && h.startDate > anchoredTodayKey()
-              ? ` · з ${dayKeyShort(h.startDate)}`
-              : ""}
-            {h.endDate ? ` до ${dayKeyShort(h.endDate)}` : ""}
-          </p>
-        </button>
-        <div className="shrink-0">
-          <DropdownMenu
-            ariaLabel={`Ще дії зі звичкою ${h.name}`}
-            placement="bottom-end"
-            trigger={
-              <IconButton
-                size="sm"
-                variant="ghost"
-                className={ROUTINE_OUTLINE_ICON_BUTTON}
-                aria-label={`Ще дії зі звичкою ${h.name}`}
-              >
-                <Icon name="more-horizontal" size="sm" aria-hidden />
-              </IconButton>
-            }
-            items={[
-              {
-                type: "item",
-                id: "edit",
-                label: "Змінити",
-                onSelect: onStartEdit,
-              },
-              {
-                type: "item",
-                id: "details",
-                label: "Деталі",
-                onSelect: onOpenDetails,
-              },
-              { type: "separator" },
-              {
-                type: "item",
-                id: "move-up",
-                label: "Вище",
-                onSelect: onMoveUp,
-              },
-              {
-                type: "item",
-                id: "move-down",
-                label: "Нижче",
-                onSelect: onMoveDown,
-              },
-              { type: "separator" },
-              {
-                type: "item",
-                id: "archive",
-                label: "В архів",
-                onSelect: onArchive,
-              },
-              {
-                type: "item",
-                id: "delete",
-                label: "Видалити",
-                destructive: true,
-                onSelect: onRequestDelete,
-              },
-            ]}
-          />
-        </div>
-      </div>
+      <span className="min-w-0 flex-1">
+        <span className="block text-style-body font-semibold text-text">
+          {title}
+        </span>
+        <span className="block text-style-caption text-muted">{caption}</span>
+      </span>
+      <IconButton
+        size="sm"
+        variant="ghost"
+        className={ROUTINE_OUTLINE_ICON_BUTTON}
+        aria-label={fillName(COPY.moveUp, h.name)}
+        onClick={onMoveUp}
+      >
+        <Icon name="chevron-up" size="sm" aria-hidden />
+      </IconButton>
+      <IconButton
+        size="sm"
+        variant="ghost"
+        className={ROUTINE_OUTLINE_ICON_BUTTON}
+        aria-label={fillName(COPY.moveDown, h.name)}
+        onClick={onMoveDown}
+      >
+        <Icon name="chevron-down" size="sm" aria-hidden />
+      </IconButton>
     </li>
   );
 });

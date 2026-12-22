@@ -5,27 +5,35 @@
 import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Button } from "@shared/components/ui/Button";
-import { Card } from "@shared/components/ui/Card";
 import { Input } from "@shared/components/ui/Input";
+import { cn } from "@shared/lib/ui/cn";
 import { searchFieldProps } from "@shared/lib/ui/searchFieldProps";
 import { focusFallbackProps } from "@shared/lib/ui/focusFallback";
 import { EmptyState, ModuleEmptyState } from "@shared/components/ui/EmptyState";
 import { RoutineEmptyGate } from "../RoutineEmptyGate";
 import { messages } from "@shared/i18n/uk";
+import { routinePagesMessages } from "@shared/i18n/uk.routinePages";
+import {
+  buildHabitRangeRows,
+  isFlexibleHabit,
+  roundedCompletionCounts,
+} from "@sergeant/routine-domain";
+import { pluralUa } from "@sergeant/shared";
+import { useDeviceDayKey } from "@shared/hooks/useDeviceDayKey";
+import { anchoredTodayDate } from "../../lib/dayAnchor";
 import { sortHabitsByOrder } from "../../lib/habitOrder";
 import {
   loadRoutineState,
   moveHabitInOrder,
-  setHabitArchived,
   setHabitOrder,
 } from "../../lib/routineStorage";
 import { HABITS_FOCUS_FALLBACK } from "./focusFallback";
 import { HabitListItem } from "./HabitListItem";
-import type {
-  Habit,
-  PendingHabitDeletion,
-  RoutineState,
-} from "../../lib/types";
+import type { RoutineState } from "../../lib/types";
+
+const COPY = routinePagesMessages.habits;
+const RATIO = routinePagesMessages.stats.ratio;
+const SCORE_DAYS = 30;
 
 /** Поріг рецензента, погоджений власником (spec v3.2, Р: 10 звичок). */
 export const SEARCH_FROM_HABITS = 10;
@@ -33,26 +41,20 @@ export const SEARCH_FROM_HABITS = 10;
 export interface ActiveHabitsSectionProps {
   routine: RoutineState;
   setRoutine: Dispatch<SetStateAction<RoutineState>>;
-  editingId: string | null;
-  onEdit: (habit: Habit) => void;
-  onCancelEditIf: (id: string) => void;
   onOpenDetails: (id: string) => void;
   onCreateHabit: () => void;
-  onRequestDelete: (pending: PendingHabitDeletion) => void;
 }
 
 export function ActiveHabitsSection({
   routine,
   setRoutine,
-  editingId,
-  onEdit,
-  onCancelEditIf,
   onOpenDetails,
   onCreateHabit,
-  onRequestDelete,
 }: ActiveHabitsSectionProps) {
   const [dragId, setDragId] = useState<string | null>(null);
+  const [reorderMode, setReorderMode] = useState(false);
   const [habitListQuery, setHabitListQuery] = useState("");
+  const dayKey = useDeviceDayKey();
 
   const q = habitListQuery.trim().toLowerCase();
   const filteredActiveHabits = useMemo(() => {
@@ -68,43 +70,85 @@ export function ActiveHabitsSection({
 
   const activeCount = routine.habits.filter((h) => !h.archived).length;
   const hasActive = activeCount > 0;
+  const canReorder = activeCount > 1 && q === "";
+  const reordering = reorderMode && canReorder;
+
+  // Той самий рядок, що й у «Статистиці» за 30 днів: одна арифметика на дві
+  // вкладки, тож числа не розходяться.
+  const scores = useMemo(() => {
+    void dayKey;
+    const map = new Map<string, string>();
+    const flexible = new Set(
+      routine.habits.filter((h) => isFlexibleHabit(h)).map((h) => h.id),
+    );
+    for (const row of buildHabitRangeRows(
+      routine.habits,
+      routine.completions,
+      anchoredTodayDate(),
+      SCORE_DAYS,
+      {
+        freezePausedPast: true,
+        ...(routine.skips ? { skips: routine.skips } : {}),
+      },
+    )) {
+      if (row.scheduled <= 0) continue;
+      const counts = roundedCompletionCounts(row.completed, row.scheduled);
+      map.set(
+        row.habitId,
+        flexible.has(row.habitId)
+          ? `${Math.round(row.rate * 100)}%`
+          : RATIO.replace("{done}", String(counts.completed)).replace(
+              "{total}",
+              String(counts.scheduled),
+            ),
+      );
+    }
+    return map;
+  }, [routine.habits, routine.completions, routine.skips, dayKey]);
 
   return (
-    <Card as="section" padding="md" className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <SectionHeading
-          as="h2"
-          size="lg"
-          tabIndex={-1}
-          className="focus-ring rounded-md"
-          {...focusFallbackProps(HABITS_FOCUS_FALLBACK)}
-        >
-          Активні звички
-        </SectionHeading>
+    <section className="space-y-3">
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-x-2">
+          <SectionHeading
+            as="h2"
+            size="lg"
+            tabIndex={-1}
+            className={cn("focus-ring rounded-md", !hasActive && "sr-only")}
+            {...focusFallbackProps(HABITS_FOCUS_FALLBACK)}
+          >
+            {hasActive
+              ? `${activeCount} ${pluralUa(activeCount, {
+                  one: "звичка",
+                  few: "звички",
+                  many: "звичок",
+                })}`
+              : COPY.emptyHeading}
+          </SectionHeading>
+          {hasActive && (
+            <Button variant="text" className="-mr-2" onClick={onCreateHabit}>
+              {COPY.add}
+            </Button>
+          )}
+        </div>
         {hasActive && (
-          <Button variant="outline" onClick={onCreateHabit}>
-            Додати звичку
-          </Button>
+          <p className="text-style-label text-muted">
+            {reordering ? COPY.reorderHint : COPY.caption}
+          </p>
         )}
       </div>
       {/* Пошук лише від 10 звичок (redesign v3.2, 12): на чотирьох рядках
           він нічого не шукає. Запит лишається видимим, щоб його можна було
           стерти. */}
       {(activeCount >= SEARCH_FROM_HABITS || habitListQuery !== "") && (
-        <>
-          <Input
-            className="routine-touch-field w-full max-w-md"
-            {...searchFieldProps("habit-list-search")}
-            placeholder="Пошук у списку звичок"
-            value={habitListQuery}
-            onChange={(e) => setHabitListQuery(e.target.value)}
-            aria-label="Пошук звичок у списку"
-          />
-          <p className="sr-only" aria-live="polite">
-            Порядок у списку можна змінити перетягуванням або кнопками вгору
-            вниз.
-          </p>
-        </>
+        <Input
+          className="routine-touch-field w-full max-w-md"
+          {...searchFieldProps("habit-list-search")}
+          placeholder="Пошук у списку звичок"
+          value={habitListQuery}
+          onChange={(e) => setHabitListQuery(e.target.value)}
+          aria-label="Пошук звичок у списку"
+        />
       )}
       {!hasActive && (
         // Поки читання локальної бази не дало першого рішення, а далі поки
@@ -143,12 +187,13 @@ export function ActiveHabitsSection({
           }
         />
       )}
-      <ul className="space-y-3">
+      <ul className="divide-y divide-line">
         {filteredActiveHabits.map((h) => (
           <HabitListItem
             key={h.id}
             habit={h}
-            editing={editingId === h.id}
+            score={scores.get(h.id) ?? null}
+            reordering={reordering}
             dragging={dragId === h.id}
             onDragStart={(e) => {
               setDragId(h.id);
@@ -194,18 +239,20 @@ export function ActiveHabitsSection({
             onMoveDown={() =>
               setRoutine(moveHabitInOrder(loadRoutineState(), h.id, 1))
             }
-            onOpenDetails={() => onOpenDetails(h.id)}
-            onStartEdit={() => onEdit(h)}
-            onArchive={() => {
-              setRoutine(setHabitArchived(loadRoutineState(), h.id, true));
-              onCancelEditIf(h.id);
-            }}
-            onRequestDelete={() =>
-              onRequestDelete({ id: h.id, name: h.name, archived: false })
-            }
+            onOpen={() => onOpenDetails(h.id)}
           />
         ))}
       </ul>
-    </Card>
+      {canReorder && (
+        <Button
+          variant="text"
+          className="-ml-2"
+          aria-pressed={reordering}
+          onClick={() => setReorderMode((v) => !v)}
+        >
+          {reordering ? COPY.reorderDone : COPY.reorder}
+        </Button>
+      )}
+    </section>
   );
 }

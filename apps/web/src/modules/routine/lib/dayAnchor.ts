@@ -19,7 +19,7 @@
  * (`docs/governance/adr/0078-day-boundary-device-local.md`). До цієї
  * дати web-routine був київський НАСКРІЗЬ, і саме тому досить було
  * перемкнути лише цей файл: `RoutineStatsPanel`, `HabitHeatmap`,
- * `HabitRangeGrid`, `HabitLeadersBlock`, `HabitDetailSheet`,
+ * `HabitRangeGrid`, `HabitDetailSheet`,
  * `useDayRollover`, `useTodoEveningInsight`, `useStreakRecordPendingInsight`,
  * `useRoutineQuickStatsWriter` усі читають «сьогодні» через
  * `anchoredTodayDate`/`anchoredTodayKey` (прямо чи через `RoutineApp.helpers.todayDate`)
@@ -28,7 +28,7 @@
  * самим PR): `useDayRollover` (київська північ → девайсова), `HabitHeatmap`
  * (місячні мітки хітмапу рахувались через `getKyivDateParts` на вже
  * локально-побудованій даті — тепер просто локальні геттери),
- * `HabitLeadersBlock` (початок 30-денного вікна лідерів), `HabitDetailSheet`
+ * `HabitDetailSheet`
  * (курсор місяця календаря) і `useTodoEveningInsight` (поріг «після 20:00» —
  * тепер 20:00 за годинником пристрою, не Києва).
  *

@@ -83,12 +83,10 @@ export function RoutineTimeline({
         enabled={!cloudPullPending}
         contentClassName="page-tabbar-pad routine-main-pad"
       >
+        {/* Назва вкладки вже підсвічена в нижній панелі, видимий дубль
+              прибрано (погоджене полотно 2026-12-22). */}
+        <h1 className="sr-only">{routineTabLabel(mainTab)}</h1>
         <div className="max-w-4xl mx-auto w-full pt-4 space-y-7">
-          {/* Видимий заголовок вкладки, як у Фініку й Фізруку (рішення власника
-              2026-12-14). Назва модуля стоїть у шапці, тут назва вкладки. */}
-          <h1 className="text-style-headline text-text">
-            {routineTabLabel(mainTab)}
-          </h1>
           {storageErrorMsg && (
             <Notice
               tone="danger"
@@ -111,7 +109,10 @@ export function RoutineTimeline({
             actions={calendarActions}
           >
             <SectionErrorBoundary title="Не вдалось показати «Календар»">
-              <div aria-busy={calendarBusy || undefined}>
+              <div
+                aria-busy={calendarBusy || undefined}
+                hidden={mainTab !== "calendar"}
+              >
                 <RoutineCalendarPanel hidden={mainTab !== "calendar"} />
               </div>
             </SectionErrorBoundary>

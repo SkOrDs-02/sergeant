@@ -31,22 +31,22 @@ test("rich routine profile saves a renamed habit after reload", async ({
   const seed = await seedRichBackup(page);
   expect(seed.ok, seed.stage + " " + seed.detail).toBe(true);
   await page.goto("/routine/habits");
-  const actions = (name: string) =>
-    page.getByRole("button", {
-      name: "Ще дії зі звичкою " + name,
-      exact: true,
-    });
-  await actions("Вода 2 л").click({ timeout: 20000 });
+  const row = (name: string) =>
+    page
+      .locator("#routine-panel-habits")
+      .getByRole("button", { name: new RegExp("^" + name) });
+  await row("Вода 2 л").click({ timeout: 20000 });
   await page
-    .getByRole("menuitem", { name: "Змінити" })
+    .getByRole("dialog")
+    .getByRole("button", { name: "Редагувати", exact: true })
     .click({ timeout: 5000 });
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox").first().fill("Вода після прогулянки");
   await dialog.getByRole("button", { name: "Зберегти зміни" }).click();
-  await expect(actions("Вода після прогулянки")).toBeVisible();
+  await expect(row("Вода після прогулянки")).toBeVisible();
   await page.reload();
-  await expect(actions("Вода після прогулянки")).toBeVisible({
+  await expect(row("Вода після прогулянки")).toBeVisible({
     timeout: 20000,
   });
-  await expect(actions("Вода 2 л")).toHaveCount(0);
+  await expect(row("Вода 2 л")).toHaveCount(0);
 });
