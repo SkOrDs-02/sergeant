@@ -215,7 +215,11 @@ export function PrBoard({
           variant="text"
           className="-ml-2"
           aria-expanded={expanded}
-          onClick={() => setExpanded((v) => !v)}
+          onClick={() => {
+            // Згорнутий список показує топ усіх груп, тож і фільтр знімаємо.
+            if (expanded) onPrFilterChange("all");
+            setExpanded(!expanded);
+          }}
         >
           {expanded
             ? t.collapse

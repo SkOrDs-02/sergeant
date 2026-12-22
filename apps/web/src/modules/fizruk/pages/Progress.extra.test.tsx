@@ -309,6 +309,15 @@ describe("Progress page — muscle volume & PR board", () => {
     fireEvent.click(screen.getByRole("button", { name: "Всі" }));
     expect(screen.getByText("Жим")).toBeInTheDocument();
     expect(screen.getByText("Тяга")).toBeInTheDocument();
+
+    // Згортання знімає фільтр: топ-3 показує всі групи.
+    fireEvent.click(screen.getByRole("button", { name: "Спина" }));
+    fireEvent.click(screen.getByRole("button", { name: "Згорнути" }));
+    open(/^Усі 4$/);
+    expect(screen.getByRole("button", { name: "Всі" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   // Браузерне QA 2026-08-23: фільтр PR-борда показував сирий слаг `chest`
