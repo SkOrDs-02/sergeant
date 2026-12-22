@@ -598,9 +598,6 @@ export const fizrukPageMessages = {
     mood: "Настрій",
     note: "Нотатка",
     notePlaceholder: "Як почуваєшся сьогодні",
-    trendsCollecting: "Графіків ще немає",
-    trendsCollectingDescription:
-      "Графіки зʼявляться після двох записів ваги, сну чи енергії.",
   },
 
   // Body atlas (`components/BodyAtlas.tsx`) — interactive muscle silhouette.
