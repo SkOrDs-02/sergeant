@@ -389,10 +389,6 @@ export function Budgets({
     "finyk_budgets_limits_open_v1",
     false,
   );
-  const [goalsOpen, setGoalsOpen] = useLocalStorageState<boolean>(
-    "finyk_budgets_goals_open_v1",
-    false,
-  );
   const toggleLimits = useCallback(() => {
     setLimitsOpen((v) => !v);
   }, [setLimitsOpen]);
@@ -427,7 +423,7 @@ export function Budgets({
   }, [focusLimitCategoryId, setLimitsOpen, clearCatParam]);
   useEffect(() => {
     if (!pendingFocus) return;
-    if (!(pendingFocus.kind === "limit" ? limitsOpen : goalsOpen)) return;
+    if (pendingFocus.kind === "limit" && !limitsOpen) return;
     // Дочекатись рендеру картки після відкриття секції.
     const raf = requestAnimationFrame(() => {
       const node =
@@ -448,7 +444,7 @@ export function Budgets({
       setPendingFocus(null);
     });
     return () => cancelAnimationFrame(raf);
-  }, [pendingFocus, limitsOpen, goalsOpen]);
+  }, [pendingFocus, limitsOpen]);
   useEffect(() => {
     if (!highlightedCategoryId) return;
     const t = setTimeout(
@@ -462,9 +458,6 @@ export function Budgets({
     const t = setTimeout(() => setHighlightedGoalId(null), HIGHLIGHT_CLEAR_MS);
     return () => clearTimeout(t);
   }, [highlightedGoalId]);
-  const toggleGoals = useCallback(() => {
-    setGoalsOpen((v) => !v);
-  }, [setGoalsOpen]);
   const dismissAdvice = useCallback(
     (categoryKey: string, monthKey: string, text: string) => {
       if (!text) return;
@@ -531,12 +524,11 @@ export function Budgets({
         });
         toast.success("Ліміт додано.");
       } else {
-        setGoalsOpen(true);
         setPendingFocus({ kind: "goal", id: newId });
         toast.success("Ціль додано.");
       }
     },
-    [setBudgets, setShowForm, setLimitsOpen, setGoalsOpen, toast],
+    [setBudgets, setShowForm, setLimitsOpen, toast],
   );
 
   const handleCancelForm = useCallback(() => {
@@ -723,8 +715,6 @@ export function Budgets({
               />
 
               <BudgetsGoalsSection
-                goalsOpen={goalsOpen}
-                toggleGoals={toggleGoals}
                 goalBudgets={goalBudgets}
                 budgets={budgets}
                 setBudgets={setBudgets}

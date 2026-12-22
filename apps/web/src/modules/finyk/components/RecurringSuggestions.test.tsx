@@ -1,8 +1,21 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { RecurringSuggestions } from "./RecurringSuggestions";
+import type { ComponentProps } from "react";
+import { RecurringSuggestions as RecurringSuggestionsView } from "./RecurringSuggestions";
+import { useRecurringCandidates } from "../hooks/useRecurringCandidates";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
+
+/** Як на сторінці: кандидатів рахує хук, блок їх лише показує. */
+function RecurringSuggestions({
+  transactions,
+  excludedTxIds,
+  ...rest
+}: Omit<ComponentProps<typeof RecurringSuggestionsView>, "candidates"> &
+  Parameters<typeof useRecurringCandidates>[0]) {
+  const candidates = useRecurringCandidates({ transactions, excludedTxIds });
+  return <RecurringSuggestionsView candidates={candidates} {...rest} />;
+}
 
 const NOW = new Date(2026, 5, 20, 12, 0, 0); // 2026-06-20
 

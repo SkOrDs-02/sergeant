@@ -13,6 +13,9 @@ const baseBudget = {
   targetDate: "2026-12-31",
 };
 
+const openDetails = () =>
+  fireEvent.click(screen.getByRole("button", { name: /Деталі цілі/ }));
+
 describe("GoalBudgetCard", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -33,6 +36,7 @@ describe("GoalBudgetCard", () => {
       />,
     );
     expect(screen.getByText(/Відпустка/)).toBeInTheDocument();
+    openDetails();
     expect(screen.getByText(/40%/)).toBeInTheDocument();
     expect(screen.getByText(/120/)).toBeInTheDocument();
   });
@@ -51,6 +55,7 @@ describe("GoalBudgetCard", () => {
         onDelete={vi.fn()}
       />,
     );
+    openDetails();
     expect(screen.getByText(/Без дедлайну/)).toBeInTheDocument();
   });
 
@@ -68,6 +73,7 @@ describe("GoalBudgetCard", () => {
         onDelete={vi.fn()}
       />,
     );
+    openDetails();
     expect(screen.getByText(/Термін минув/)).toBeInTheDocument();
   });
 
@@ -86,6 +92,7 @@ describe("GoalBudgetCard", () => {
         onDelete={vi.fn()}
       />,
     );
+    openDetails();
     expect(screen.getByText("≈ 500 ₴ / міс")).toBeInTheDocument();
   });
 
@@ -106,6 +113,7 @@ describe("GoalBudgetCard", () => {
         onDelete={vi.fn()}
       />,
     );
+    openDetails();
     expect(screen.getByText(/з банки/)).toBeInTheDocument();
     expect(screen.getByText(/вручну/)).toBeInTheDocument();
 
@@ -153,12 +161,13 @@ describe("GoalBudgetCard", () => {
     );
     expect(screen.queryByText(/4\s?000/)).not.toBeInTheDocument();
     expect(screen.queryByText(/10\s?000/)).not.toBeInTheDocument();
+    openDetails();
     fireEvent.click(screen.getByText("Історія (1)"));
     expect(screen.queryByText(/1\s?000/)).not.toBeInTheDocument();
     expect(screen.getAllByText("••••").length).toBeGreaterThanOrEqual(3);
   });
 
-  it("fires onBeginEdit when the edit pencil is clicked", () => {
+  it("fires onBeginEdit from the details", () => {
     const onBeginEdit = vi.fn();
     render(
       <GoalBudgetCard
@@ -173,7 +182,8 @@ describe("GoalBudgetCard", () => {
         onDelete={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByLabelText("Редагувати ціль"));
+    openDetails();
+    fireEvent.click(screen.getByText("Редагувати ціль"));
     expect(onBeginEdit).toHaveBeenCalledTimes(1);
   });
 
@@ -271,7 +281,7 @@ describe("GoalBudgetCard", () => {
     );
   });
 
-  it("adds a contribution via the + Поповнити inline form", () => {
+  it("adds a contribution via the Поповнити inline form", () => {
     const onAddContribution = vi.fn();
     render(
       <GoalBudgetCard
@@ -287,7 +297,7 @@ describe("GoalBudgetCard", () => {
         onDelete={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByText("+ Поповнити"));
+    fireEvent.click(screen.getByText("Поповнити"));
     fireEvent.change(screen.getByLabelText("Сума поповнення"), {
       target: { value: "500" },
     });
@@ -314,7 +324,7 @@ describe("GoalBudgetCard", () => {
         onDelete={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByText("+ Поповнити"));
+    fireEvent.click(screen.getByText("Поповнити"));
     fireEvent.click(screen.getByText("Додати"));
     expect(onAddContribution).not.toHaveBeenCalled();
   });
@@ -340,6 +350,7 @@ describe("GoalBudgetCard", () => {
       />,
     );
     expect(screen.queryByText(/Аванс/)).not.toBeInTheDocument();
+    openDetails();
     fireEvent.click(screen.getByText("Історія (2)"));
     expect(screen.getByText(/Аванс/)).toBeInTheDocument();
     const deleteButtons = screen.getAllByRole("button", {

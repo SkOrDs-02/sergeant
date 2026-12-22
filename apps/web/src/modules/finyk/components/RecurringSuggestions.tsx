@@ -4,18 +4,17 @@
  */
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { MorphChevron } from "@shared/components/ui/MorphChevron";
-import { useInCardGroup } from "@shared/components/ui/CardGroup";
-import { useMemo, useState } from "react";
-import type { Transaction } from "@sergeant/finyk-domain/domain/types";
+import { useState } from "react";
+import type {
+  Cadence,
+  Confidence,
+  RecurringCandidate,
+} from "../hooks/useRecurringCandidates";
 import { cn } from "@shared/lib/ui/cn";
 import { Button } from "@shared/components/ui/Button";
 
 import { Money } from "@shared/components/ui/Money";
 import { HIDDEN_AMOUNT_MASK, useBalanceHidden } from "../lib/balanceVisibility";
-import {
-  detectRareRecurring,
-  detectRecurring,
-} from "@sergeant/finyk-domain/lib/recurringDetect";
 import { messages } from "@shared/i18n";
 import { finykOpsMessages } from "@shared/i18n/uk.finykOps";
 import {
@@ -24,9 +23,6 @@ import {
 } from "../lib/subscriptionDisplay";
 
 const tPlan = messages.finyk.subscriptionPlan;
-
-type Cadence = "weekly" | "biweekly" | "monthly" | "quarterly" | "yearly";
-type Confidence = "high" | "medium" | "low";
 
 const CADENCE_LABEL: Record<Cadence, string> = {
   weekly: "щотижня",
@@ -48,36 +44,8 @@ const CONFIDENCE_DOT: Record<Confidence, string> = {
   low: "bg-muted",
 };
 
-type RecurringCandidate = {
-  key: string;
-  displayName?: string;
-  cadence: Cadence;
-  confidence: Confidence;
-  avgAmount: number;
-  currency?: string;
-  occurrences: number;
-  billingDay?: number;
-  /** Лише для рідких кандидатів (`detectRareRecurring`): квартал чи рік. */
-  period?: "quarterly" | "yearly";
-  /** Київський місяць (1-12) останнього списання; лише для рідких. */
-  billingMonth?: number;
-  /** Очікуване наступне списання, unix-секунди. */
-  nextExpectedTime?: number;
-  /** Лише два списання: показуємо під розкриттям «Ще N можливих». */
-  weakEvidence?: boolean;
-};
-
-type SubscriptionLite = {
-  id: string;
-  keyword?: string;
-  [extra: string]: unknown;
-};
-
 interface RecurringSuggestionsProps {
-  transactions?: readonly Transaction[];
-  subscriptions?: readonly SubscriptionLite[];
-  dismissedRecurring?: readonly string[];
-  excludedTxIds?: ReadonlySet<string> | readonly string[];
+  candidates: readonly RecurringCandidate[];
   onAdd?: (candidate: RecurringCandidate) => void;
   onDismiss?: (key: string) => void;
   /**
@@ -114,42 +82,16 @@ function AmountValue({
 
 /**
  * Блок пропозицій можливих підписок, знайдених у транзакціях.
- * Рендериться лише, якщо detectRecurring повернув ≥1 кандидата.
+ * Кандидатів рахує `useRecurringCandidates`; без них блока немає.
  */
 export function RecurringSuggestions({
-  transactions,
-  subscriptions,
-  dismissedRecurring,
-  excludedTxIds,
+  candidates,
   onAdd,
   onDismiss,
   defaultOpen = false,
 }: RecurringSuggestionsProps) {
   const [open, setOpen] = useState(defaultOpen);
-  const inGroup = useInCardGroup();
   const [showWeak, setShowWeak] = useState(false);
-
-  const candidates = useMemo<RecurringCandidate[]>(() => {
-    if (!transactions || !transactions.length) return [];
-    const excluded: string[] =
-      excludedTxIds instanceof Set
-        ? Array.from(excludedTxIds)
-        : Array.isArray(excludedTxIds)
-          ? [...excludedTxIds]
-          : [];
-    const options = {
-      subscriptions: (subscriptions || []) as SubscriptionLite[],
-      dismissedKeys: (dismissedRecurring || []) as string[],
-      excludedTxIds: excluded,
-    };
-    // Рідкий прохід сам пропускає мерчантів, яких уже знайшов місячний, тож
-    // списки просто склеюються. Обидва проходи важкі: мемо нижче тримає їх
-    // на стабільних залежностях, а не на кожному рендері.
-    return [
-      ...detectRecurring(transactions as Transaction[], options),
-      ...detectRareRecurring(transactions as Transaction[], options),
-    ] as RecurringCandidate[];
-  }, [transactions, subscriptions, dismissedRecurring, excludedTxIds]);
 
   if (!candidates.length) return null;
 
@@ -227,17 +169,12 @@ export function RecurringSuggestions({
   );
 
   return (
-    <section className={inGroup ? "border-t border-line" : "mb-4"}>
+    <section className="mb-4">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        // Картка верхнього рівня «Плану», як «План на місяць» і «Підписки»:
-        // панель без рамки й заголовок 20 / 700 (рішення власника 2026-12-14).
-        className={cn(
-          "w-full flex items-center justify-between gap-3 px-5 py-3 text-left transition-colors hover:bg-panelHi",
-          inGroup ? "bg-transparent" : "bg-panel rounded-lg",
-        )}
+        className="w-full flex items-center justify-between gap-3 py-3 text-left"
       >
         <div className="flex items-center gap-2 min-w-0">
           <div className="min-w-0">

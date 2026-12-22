@@ -2,16 +2,15 @@
  * Last validated: 2026-07-29
  * Status: Active
  */
+import { finykPagesMessages } from "@shared/i18n/uk.finykPages";
 import { WHOLE_HRYVNIA_MESSAGE, hasKopiyky } from "./wholeHryvnia";
 import { memo, useEffect, useId, useState } from "react";
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
-import { FinanceItemHeading } from "../FinanceItemHeading";
 import { Input } from "@shared/components/ui/Input";
 import { MoneyInput } from "@shared/components/ui/MoneyInput";
 import { Label } from "@shared/components/ui/FormField";
 import { DateField } from "@shared/components/ui/DateField";
-import { Icon } from "@shared/components/ui/Icon";
 import { MorphChevron } from "@shared/components/ui/MorphChevron";
 import { GoalContributionHistory } from "./GoalContributionHistory";
 import { webKVStore } from "@shared/lib/storage/storage";
@@ -31,6 +30,7 @@ import { NAME_MAX_LEN } from "@shared/lib/text/limits";
 import { clampSaved } from "../../lib/goalContributions";
 
 const t = messages.finyk.goalPlan;
+const tPlan = finykPagesMessages.plan;
 
 interface GoalBudgetInput {
   id: string;
@@ -148,6 +148,7 @@ function GoalBudgetCardComponent({
   const [contribAmount, setContribAmount] = useState("");
   const [contribNote, setContribNote] = useState("");
   // Список поповнень згорнутий за замовчуванням (design decision #2).
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
 
   // Назва, сума, дата й банка редагуються в ЛОКАЛЬНІЙ чернетці й потрапляють
@@ -236,6 +237,7 @@ function GoalBudgetCardComponent({
     setContribNote("");
     setContribMode(null);
     setHistoryOpen(true);
+    setDetailsOpen(true);
   };
 
   const openContribMode = (mode: "deposit" | "withdraw") => {
@@ -255,7 +257,7 @@ function GoalBudgetCardComponent({
         aria-label={budget.name}
         prominence="ghost"
         padding="none"
-        className="border-t border-line rounded-none py-4"
+        className="border-t border-line rounded-none py-2"
       >
         {isEditing ? (
           <div className="space-y-2">
@@ -357,95 +359,118 @@ function GoalBudgetCardComponent({
           </div>
         ) : (
           <>
-            <FinanceItemHeading
-              title={budget.name}
-              actions={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  onClick={onBeginEdit}
-                  aria-label="Редагувати ціль"
-                >
-                  <Icon name="edit" size="md" aria-hidden />
-                </Button>
-              }
-              value={
-                showBalance ? (
-                  <>
-                    <Money amount={clampSaved(saved)} />{" "}
-                    <span className="text-style-caption font-medium text-muted">
-                      / <Money amount={budget.targetAmount} />
-                    </span>
-                  </>
-                ) : (
-                  "••••"
-                )
-              }
-            />
-            <div className="h-2 bg-bg rounded-[3px] overflow-hidden">
-              <div
-                className="h-full rounded-[3px] bg-success transition-[width,background-color] duration-slower"
-                style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
-              />
-            </div>
-            {monthlyLabel && (
-              <div className="text-style-caption text-subtle mt-1.5">
-                {monthlyLabel}
-              </div>
-            )}
-            <div className="text-style-caption text-muted mt-2">
-              {Math.max(0, pct)}% ·{" "}
-              {daysLeft !== null
-                ? daysLeft > 0
-                  ? `${daysLeft} ${pluralDays(daysLeft)} до мети`
-                  : daysLeft === 0
-                    ? t.lastDay
-                    : "Термін минув"
-                : "Без дедлайну"}
-            </div>
-            {hasBreakdown && (
-              <div className="text-style-caption text-muted mt-3 border-l border-line pl-3">
-                {showBalance ? (
-                  <>
-                    з банки{linkedJarLabel ? ` «${linkedJarLabel}»` : ""}{" "}
-                    <Money amount={fromJar} /> · вручну{" "}
-                    <Money amount={fromContributions} />
-                  </>
-                ) : (
-                  "••••"
-                )}
-              </div>
-            )}
-            <div className="mt-3 flex items-center gap-3">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => openContribMode("deposit")}
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setDetailsOpen((v) => !v)}
+                aria-expanded={detailsOpen}
+                className="min-h-[44px] min-w-0 flex-1 text-left focus-ring"
               >
-                + Поповнити
-              </Button>
-              {onWithdraw && maxWithdraw > 0 && (
+                <span className="block text-style-body font-semibold text-text wrap-break-word">
+                  {budget.name}
+                </span>
+                <span className="block text-style-caption text-muted tabular-nums">
+                  {showBalance ? (
+                    <>
+                      <Money amount={clampSaved(saved)} />{" "}
+                      {messages.finykRedesign.spentOf}{" "}
+                      <Money amount={budget.targetAmount} />
+                    </>
+                  ) : (
+                    "••••"
+                  )}
+                </span>
+                <span className="sr-only">. {tPlan.goalDetails}</span>
+              </button>
+              {onArchive && pct >= 100 ? (
+                <Button size="sm" variant="text" onClick={onArchive}>
+                  {t.archive}
+                </Button>
+              ) : (
                 <Button
                   size="sm"
-                  variant="outline"
-                  onClick={() => openContribMode("withdraw")}
-                >
-                  {t.withdraw}
-                </Button>
-              )}
-              {contributions.length > 0 && (
-                <Button
                   variant="text"
-                  onClick={() => setHistoryOpen((v) => !v)}
-                  aria-expanded={historyOpen}
+                  className="shrink-0"
+                  onClick={() => openContribMode("deposit")}
                 >
-                  Історія ({contributions.length})
-                  <MorphChevron open={historyOpen} className="text-subtle" />
+                  {tPlan.topUp}
                 </Button>
               )}
             </div>
+            {detailsOpen && (
+              <>
+                <div className="mt-2 h-1.5 bg-line rounded-[3px] overflow-hidden">
+                  <div
+                    className="h-full rounded-[3px] bg-finyk"
+                    style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+                  />
+                </div>
+                {monthlyLabel && (
+                  <div className="text-style-caption text-muted mt-1.5">
+                    {monthlyLabel}
+                  </div>
+                )}
+                <div className="text-style-caption text-muted mt-1.5">
+                  {Math.max(0, pct)}% ·{" "}
+                  {daysLeft !== null
+                    ? daysLeft > 0
+                      ? `${daysLeft} ${pluralDays(daysLeft)} до мети`
+                      : daysLeft === 0
+                        ? t.lastDay
+                        : "Термін минув"
+                    : "Без дедлайну"}
+                </div>
+                {hasBreakdown && (
+                  <div className="text-style-caption text-muted mt-3 border-l border-line pl-3">
+                    {showBalance ? (
+                      <>
+                        з банки{linkedJarLabel ? ` «${linkedJarLabel}»` : ""}{" "}
+                        <Money amount={fromJar} /> · вручну{" "}
+                        <Money amount={fromContributions} />
+                      </>
+                    ) : (
+                      "••••"
+                    )}
+                  </div>
+                )}
+                <div className="mt-2 flex flex-wrap items-center gap-3">
+                  {pct >= 100 && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => openContribMode("deposit")}
+                    >
+                      {tPlan.topUp}
+                    </Button>
+                  )}
+                  {onWithdraw && maxWithdraw > 0 && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => openContribMode("withdraw")}
+                    >
+                      {t.withdraw}
+                    </Button>
+                  )}
+                  <Button size="sm" variant="outline" onClick={onBeginEdit}>
+                    Редагувати ціль
+                  </Button>
+                  {contributions.length > 0 && (
+                    <Button
+                      variant="text"
+                      onClick={() => setHistoryOpen((v) => !v)}
+                      aria-expanded={historyOpen}
+                    >
+                      Історія ({contributions.length})
+                      <MorphChevron
+                        open={historyOpen}
+                        className="text-subtle"
+                      />
+                    </Button>
+                  )}
+                </div>
+              </>
+            )}
             {addingContribution && (
               <div className="mt-2 space-y-2 p-3 rounded-panel bg-bg border border-line">
                 <div>
@@ -502,23 +527,13 @@ function GoalBudgetCardComponent({
                 </div>
               </div>
             )}
-            {historyOpen && contributions.length > 0 && (
+            {detailsOpen && historyOpen && contributions.length > 0 && (
               <GoalContributionHistory
                 contributions={contributions}
                 showBalance={showBalance}
                 todayIso={todayIso}
                 onDelete={onDeleteContribution}
               />
-            )}
-            {onArchive && pct >= 100 && (
-              <Button
-                className="mt-3"
-                size="sm"
-                variant="soft"
-                onClick={onArchive}
-              >
-                {t.archive}
-              </Button>
             )}
           </>
         )}

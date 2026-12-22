@@ -64,8 +64,6 @@ function Harness({ initial }: { initial: Budget[] }) {
     <>
       <pre data-testid="state">{JSON.stringify(budgets)}</pre>
       <BudgetsGoalsSection
-        goalsOpen
-        toggleGoals={vi.fn()}
         goalBudgets={getGoalBudgets(budgets)}
         budgets={budgets}
         setBudgets={setBudgets}
@@ -115,8 +113,6 @@ describe("BudgetsGoalsSection: зняття, видалення з undo, арх�
     );
     expect(screen.queryByTestId("card-g1")).not.toBeInTheDocument();
     expect(screen.getByTestId("card-g2")).toBeInTheDocument();
-    // У заголовку лише активні.
-    expect(screen.getByText("(1)", { selector: "span" })).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", { name: /Досягнуті цілі \(1\)/ }),
     );

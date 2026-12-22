@@ -393,7 +393,7 @@ describe("Budgets page", () => {
       showBalance: false,
       storage: buildStorage({ budgets }),
     });
-    fireEvent.click(screen.getByRole("button", { name: /Цілі накопичення/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Деталі цілі/ }));
     expect(
       screen.getByText("Потрібно відкладати: ••••/міс."),
     ).toBeInTheDocument();
@@ -401,10 +401,7 @@ describe("Budgets page", () => {
     unmount();
 
     renderBudgets({ storage: buildStorage({ budgets }) });
-    // Розгорнутість секції памʼятається між монтуваннями.
-    if (!screen.queryByText(/^Потрібно відкладати/)) {
-      fireEvent.click(screen.getByRole("button", { name: /Цілі накопичення/ }));
-    }
+    fireEvent.click(screen.getByRole("button", { name: /Деталі цілі/ }));
     expect(
       screen.getByText(/^Потрібно відкладати: \d[\d\s]* ₴\/міс\.$/),
     ).toBeInTheDocument();
