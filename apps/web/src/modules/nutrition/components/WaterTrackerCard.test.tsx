@@ -70,7 +70,7 @@ describe("WaterTrackerCard", () => {
   it("keeps millilitre precision when the goal is not a round litre", () => {
     todayMl = 1250;
     render(<WaterTrackerCard goalMl={2350} />);
-    expect(screen.getByText(/1,25 л \/ 2,35 л/)).toBeInTheDocument();
+    expect(screen.getByText(/1,25 л із 2,35 л/)).toBeInTheDocument();
   });
 
   it("на картці немає поля свого обʼєму і кнопки «Додати»", () => {
@@ -230,13 +230,13 @@ describe("WaterTrackerCard під час першого pull (prod-2026-11-30)",
   it("показує тире замість «0 мл», поки вода їде з хмари", () => {
     markFirstPullPending();
     render(<WaterTrackerCard goalMl={2000} />);
-    expect(screen.getByText(/^— \/ 2 л$/)).toBeInTheDocument();
+    expect(screen.getByText(/^— із 2 л$/)).toBeInTheDocument();
     expect(screen.queryByText(/0 мл/)).toBeNull();
   });
 
   it("після pull нуль знову показується як факт", () => {
     markFirstPullSettled();
     render(<WaterTrackerCard goalMl={2000} />);
-    expect(screen.getByText(/^0 мл \/ 2 л$/)).toBeInTheDocument();
+    expect(screen.getByText(/^0 мл із 2 л$/)).toBeInTheDocument();
   });
 });

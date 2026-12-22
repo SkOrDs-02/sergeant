@@ -113,7 +113,7 @@ export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
         meta={
           <span className="tabular-nums">
             {todayText}
-            {goalMl > 0 && ` / ${fmt(goalMl)}`}
+            {goalMl > 0 && ` із ${fmt(goalMl)}`}
           </span>
         }
         action={
@@ -124,7 +124,7 @@ export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
             type="button"
             onClick={() => setHistoryOpen(true)}
             className="touch-target rounded-lg text-style-label font-semibold text-text focus-ring"
-            aria-label={`${messages.nutrition.waterHistory.openLabel}: ${todayText}${goalMl > 0 ? ` / ${fmt(goalMl)}` : ""}`}
+            aria-label={`${messages.nutrition.waterHistory.openLabel}: ${todayText}${goalMl > 0 ? ` із ${fmt(goalMl)}` : ""}`}
           >
             Історія
           </button>
@@ -173,7 +173,7 @@ export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
             type="button"
             onClick={() => handleAdd(ml)}
             disabled={syncing}
-            className="h-9 rounded-[7px] border border-line text-style-label font-semibold text-text tabular-nums hover:bg-line/40 focus-ring"
+            className="h-11 rounded-lg border border-border-strong text-style-label font-semibold text-text tabular-nums hover:bg-line/40 focus-ring"
           >
             +{ml < 1000 ? ml : `${ml / 1000}л`}
           </button>

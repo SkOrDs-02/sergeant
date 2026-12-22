@@ -220,12 +220,19 @@ export const nutritionPageMessages = {
    * розподіл калорій у `DayStrip.tsx`/`DayLogSheet`).
    */
   heroStrip: {
-    ctaSetGoal: "Задати ціль вручну",
+    ctaSetGoal: "Задати ціль",
     kcalUnit: "ккал",
     overshootSuffix: "ккал понад ціль",
   },
 
-  /** Аркуш одного прийому — те, що розгортає тап по сегменту hero. */
+  /** Прийоми дня рядками під hero. */
+  mealRows: {
+    ariaLabel: "Прийоми за сьогодні",
+    add: "Додати",
+    kcalUnit: "ккал",
+  },
+
+  /** Аркуш одного прийому — те, що розгортає тап по записаному рядку. */
   mealTypeSheet: {
     /** Форми для «N записів» у підзаголовку аркуша. */
     entriesOne: "запис",
@@ -316,6 +323,9 @@ export const nutritionPageMessages = {
     avgSuffix: "/день",
     emptyDay: "немає записів",
     emptyWeek: "Ще немає записів цього тижня",
+    /** Один день записів: графік і середнє з нього ще нічого не кажуть. */
+    headingShort: "Тиждень",
+    tooFewDays: "1 день із записами, середнє рахувати рано",
   },
 
   /**

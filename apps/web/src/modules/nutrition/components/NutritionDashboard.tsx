@@ -11,8 +11,10 @@ import { useProteinLowInsight } from "../hooks/useProteinLowInsight";
 import { useStreakSevenDaysInsight } from "../hooks/useStreakSevenDaysInsight";
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
-import { MealStrip, type MealStripSegment } from "./MealStrip";
+import { MealRows, type MealRowsSegment } from "./MealRows";
+import { MealStrip } from "./MealStrip";
 import { messages } from "@shared/i18n/uk";
+import { formatNumberUk } from "@sergeant/shared";
 import { coreMessages } from "@shared/i18n/uk.core";
 
 import {
@@ -62,7 +64,7 @@ interface NutritionDashboardProps {
   prefs: NutritionPrefs;
   onGoToLog?: ((dateIso?: string) => void) | undefined;
   onGoToDailyPlan?: (() => void) | undefined;
-  /** Тап по сегменту hero — аркуш прийому з уже обраним типом. */
+  /** Тап по рядку прийому: аркуш прийому з уже обраним типом. */
   onPickMeal: (type: MealTypeId) => void;
   /**
    * Комора з `NutritionApp` для картки нових чеків Сільпо: та сама
@@ -127,17 +129,6 @@ export function NutritionDashboard({
 
   const hasGoal = (prefs.dailyTargetKcal || todayGoal.kcal || 0) > 0;
 
-  // ponytail: honesty threshold for "incomplete day" (canon §5.2 — a
-  // partial log must not read as a deficit). The canon's own example is
-  // "1 of 4 meals", so <3 logged meal TYPES covers both an empty day and a
-  // one-meal day without inventing a per-user "expected meal count"
-  // setting; 3+ meal types reads as a deliberately completed log.
-  //
-  // `loggedMealTypesCount`, not `mealCount` (nutrition audit PR-N2,
-  // 2026-09-13): a single photo split into "суп + хліб + салат" writes 3
-  // journal ROWS of the same meal type, and `mealCount` (row count) read
-  // that as "3 прийоми їжі" — clearing the incomplete-day marker for a day
-  // that only has dinner logged.
   // Новачок: за весь час у журналі жодного прийому. Блок перших кроків
   // не з'являється щодня, доки сьогодні порожньо (це робить сам `MealStrip`).
   const isNewcomer = useMemo(
@@ -147,40 +138,40 @@ export function NutritionDashboard({
       ),
     [log],
   );
-  const isIncompleteDay = summary.loggedMealTypesCount < 3;
 
   // Nutrition audit E-5 / founder decision 2026-08-04: share is calorie-
   // weighted (see `getDaySummary`), threshold is strictly ">50%" — exactly
-  // 50% shows nothing. Distinct from `isIncompleteDay`: a day can have
-  // plenty of meals (dashed track off) yet still be mostly photo-guessed
-  // (badge on), so the two signals read independently rather than fighting
-  // for the same visual.
+  // 50% shows nothing. A day can have plenty of meals yet still be mostly
+  // photo-guessed.
   const isMostlyEstimated =
     summary.estimatedKcalShare > ESTIMATED_KCAL_SHARE_THRESHOLD;
 
   const kcalConsumed = Math.round(macros.kcal || 0);
   const kcalGoal = prefs.dailyTargetKcal || todayGoal.kcal || 0;
 
-  // Hero стрічка дня (спека nutrition-hero-day-strip.md) — чотири сегменти
-  // за MEAL_ORDER, не за фактичним порядком запису.
+  // Прийоми за MEAL_ORDER, не за фактичним порядком запису.
   const kcalByType = useMemo(
     () => mealTypeKcalForDay(log, today),
     [log, today],
   );
   // Кількість записів поруч із калоріями: саме вона вирішує, порожній
-  // сегмент чи ні (див. `MealStripSegment.count`), бо запис без макросів
+  // сегмент чи ні (див. `MealRowsSegment.count`), бо запис без макросів
   // існує, але дає нуль ккал.
   const mealsByType = useMemo(
     () => mealsByTypeForDay(log, today),
     [log, today],
   );
-  const segments: MealStripSegment[] = useMemo(
+  const segments: MealRowsSegment[] = useMemo(
     () =>
       MEAL_ORDER.map((type) => ({
         type,
         label: MEAL_META[type].label,
         kcal: kcalByType[type],
         count: mealsByType[type].length,
+        time: mealsByType[type]
+          .map((m) => m.time)
+          .filter(Boolean)
+          .sort()[0],
       })),
     [kcalByType, mealsByType],
   );
@@ -321,7 +312,9 @@ export function NutritionDashboard({
           {heroLoading
             ? coreMessages.firstCloudPull.loadingTitle
             : summary.hasMeals
-              ? `Сьогодні · ${Math.round(summary.kcal)} ккал`
+              ? hasGoal
+                ? `Сьогодні · ${formatNumberUk(Math.round(summary.kcal))} ккал`
+                : "Сьогодні"
               : "Сьогодні · без записів"}
         </p>
         <div className="mt-2 flex flex-col gap-2">
@@ -334,8 +327,7 @@ export function NutritionDashboard({
             </p>
           )}
           <MealStrip
-            onPickMeal={onPickMeal}
-            segments={segments}
+            totalKcal={kcalConsumed}
             goalKcal={hasGoal && !heroLoading ? kcalGoal : null}
             remainingLabel={remainingLabel}
             macros={[
@@ -352,7 +344,7 @@ export function NutritionDashboard({
                 unit: "г",
               },
               {
-                label: "Вугл.",
+                label: "Вуглеводи",
                 consumed: heroLoading ? null : carbs.consumed,
                 goal: carbs.goal,
                 unit: "г",
@@ -360,12 +352,6 @@ export function NutritionDashboard({
             ]}
             emptyDay={isEmptyDay}
             onSetGoal={heroLoading ? undefined : (onGoToDailyPlan ?? onGoToLog)}
-            // Канон §5.2: підпис «Записано N із 4» від цілі не залежить.
-            incompleteNote={
-              isIncompleteDay && summary.loggedMealTypesCount > 0
-                ? `Записано ${summary.loggedMealTypesCount} із ${MEAL_ORDER.length} категорій із калоріями`
-                : undefined
-            }
           />
           <TrainingDayProteinNote bonusG={trainingProtein.bonusG} />
           {/* Перший вхід лишається на «Огляді» (рішення власника 2026-11-29):
@@ -383,6 +369,8 @@ export function NutritionDashboard({
           )}
         </div>
       </Card>
+
+      {!isEmptyDay && <MealRows segments={segments} onPickMeal={onPickMeal} />}
 
       <WaterTrackerCard goalMl={prefs.waterGoalMl ?? 2000} />
 

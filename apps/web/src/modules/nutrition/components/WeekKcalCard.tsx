@@ -120,20 +120,36 @@ export function WeekKcalCard({
     scaleText = `${t.ceilingPrefix} ${fmtKcal(model.ceiling)}`;
   }
 
+  const logLink = (
+    <button
+      type="button"
+      onClick={() => onGoToLog?.(selectedDate ?? undefined)}
+      className="touch-target rounded-lg text-style-label font-semibold text-text focus-ring"
+    >
+      {t.logLink}
+    </button>
+  );
+
+  // Один день записів: сім стовпчиків і «середнє» з нього лише вдавали б
+  // тиждень (рішення власника 2026-12-22).
+  const tooFewDays =
+    model.daysLogged <= 1 && model.bars.filter((b) => !b.isEmpty).length <= 1;
+  if (tooFewDays) {
+    return (
+      <Card as="section" padding="md" className="min-w-0">
+        <SectionHeading size="lg" action={logLink}>
+          {t.headingShort}
+        </SectionHeading>
+        <p className="mt-1 text-style-label text-muted">
+          {model.daysLogged === 1 ? t.tooFewDays : summaryText}
+        </p>
+      </Card>
+    );
+  }
+
   return (
     <Card as="section" padding="md" className="min-w-0">
-      <SectionHeading
-        size="lg"
-        action={
-          <button
-            type="button"
-            onClick={() => onGoToLog?.(selectedDate ?? undefined)}
-            className="touch-target rounded-lg text-style-label font-semibold text-text focus-ring"
-          >
-            {t.logLink}
-          </button>
-        }
-      >
+      <SectionHeading size="lg" action={logLink}>
         {t.heading}
       </SectionHeading>
 
