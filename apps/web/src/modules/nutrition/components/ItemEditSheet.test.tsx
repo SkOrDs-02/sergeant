@@ -41,6 +41,7 @@ describe("ItemEditSheet", () => {
         setItemEdit={vi.fn()}
         onClose={vi.fn()}
         onSave={vi.fn()}
+        onRemove={vi.fn()}
         places={PLACES}
       />,
     );
@@ -60,6 +61,7 @@ describe("ItemEditSheet", () => {
         setItemEdit={vi.fn()}
         onClose={vi.fn()}
         onSave={onSave}
+        onRemove={vi.fn()}
         places={PLACES}
       />,
     );
@@ -83,6 +85,7 @@ describe("ItemEditSheet", () => {
         setItemEdit={setItemEdit}
         onClose={vi.fn()}
         onSave={onSave}
+        onRemove={vi.fn()}
         places={PLACES}
       />,
     );
@@ -99,6 +102,7 @@ describe("ItemEditSheet", () => {
         setItemEdit={vi.fn()}
         onClose={vi.fn()}
         onSave={onSave}
+        onRemove={vi.fn()}
         places={PLACES}
       />,
     );
@@ -114,6 +118,7 @@ describe("ItemEditSheet", () => {
         setItemEdit={vi.fn()}
         onClose={onClose}
         onSave={vi.fn()}
+        onRemove={vi.fn()}
         places={PLACES}
       />,
     );
@@ -128,6 +133,7 @@ describe("ItemEditSheet", () => {
         setItemEdit={vi.fn()}
         onClose={vi.fn()}
         onSave={vi.fn()}
+        onRemove={vi.fn()}
         places={PLACES}
       />,
     );
@@ -145,6 +151,7 @@ describe("ItemEditSheet", () => {
         setItemEdit={setItemEdit}
         onClose={vi.fn()}
         onSave={vi.fn()}
+        onRemove={vi.fn()}
         places={PLACES}
       />,
     );
@@ -159,5 +166,21 @@ describe("ItemEditSheet", () => {
       target: { value: "кг" },
     });
     expect(current).toMatchObject({ unit: "кг", err: "" });
+  });
+
+  it("«Прибрати з комори» віддає дію власнику аркуша", () => {
+    const onRemove = vi.fn();
+    render(
+      <ItemEditSheet
+        itemEdit={state()}
+        setItemEdit={vi.fn()}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+        onRemove={onRemove}
+        places={PLACES}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Прибрати з комори" }));
+    expect(onRemove).toHaveBeenCalledTimes(1);
   });
 });

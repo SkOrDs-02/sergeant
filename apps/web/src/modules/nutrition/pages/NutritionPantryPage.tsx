@@ -83,7 +83,7 @@ export function NutritionPantryPage({
       title="Не вдалось показати «Комора»"
     >
       <>
-        <h1 className="text-style-headline text-text">Комора</h1>
+        <h1 className="sr-only">Комора</h1>
         <SubTabs
           ariaLabel="Розділи комори"
           value={pantrySubTab}
@@ -113,20 +113,6 @@ export function NutritionPantryPage({
               setPantryText={pantry.setPantryText}
               effectiveItems={pantry.effectiveItems}
               editItemAt={pantry.editItemAt}
-              removeItemAtOrByName={(idx, name) => {
-                if (pantry.pantryItems.length > 0) {
-                  const removed = pantry.pantryItems[idx];
-                  pantry.removeItemAt(idx);
-                  if (removed) {
-                    showUndoToast(toast, {
-                      msg: `Прибрано «${removed.name}» з комори`,
-                      onUndo: () => pantry.upsertItem(removed),
-                    });
-                  }
-                } else if (name) {
-                  pantry.removeItem(name);
-                }
-              }}
               pantryItemsLength={pantry.pantryItems.length}
               pantrySummary={pantry.pantrySummary}
               parsePreview={pantry.parsePreview}

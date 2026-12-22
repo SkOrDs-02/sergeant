@@ -3,15 +3,18 @@
  * Status: Active
  */
 import { MorphChevron } from "@shared/components/ui/MorphChevron";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Card } from "@shared/components/ui/Card";
 import { Input, Textarea } from "@shared/components/ui/Input";
 import { Button } from "@shared/components/ui/Button";
+import { Icon } from "@shared/components/ui/Icon";
 import { EmptyState } from "@shared/components/ui/EmptyState";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { DictateButton } from "@shared/components/ui/voice/DictateButton";
 import { messages } from "@shared/i18n/uk";
+import { nutritionPagesMessages } from "@shared/i18n/uk.nutritionPages";
+import { pluralUa } from "@sergeant/shared";
 import { NAME_MAX_LEN, NOTE_MAX_LEN } from "@shared/lib/text/limits";
 import { isTextEntryElement } from "@shared/lib/platform/softKeyboard";
 import {
@@ -26,11 +29,12 @@ import { PantrySourceTabs, type PantryInputMode } from "./PantrySourceTabs";
 import type { PantryParsePreview as PantryParsePreviewData } from "../hooks/useNutritionPantries";
 import { groupItemsByCategory } from "../lib/foodCategories";
 import { usePantryCategoryRefine } from "../hooks/usePantryCategoryRefine";
-import type { FoodCategory } from "../lib/foodCategories";
 import type { PantryItem } from "../lib/pantryTextParser";
 import type { PantryItemSource } from "@sergeant/nutrition-domain";
 import { isPantryItemLowStock } from "../lib/pantryLowStock";
 import type { AmbiguousPantryUnit } from "../lib/pantryAmbiguousUnitMemory";
+
+const t = nutritionPagesMessages.pantry;
 
 /**
  * Мінімальний "view-shape" елемента комори для `ItemRow`. Runtime-потік
@@ -50,7 +54,6 @@ interface ItemRowProps {
   item: PantryItemView;
   idx: number;
   editItemAt: (idx: number) => void;
-  removeItemAtOrByName: (idx: number, name?: string) => void;
   busy: boolean;
 }
 
@@ -87,13 +90,7 @@ function VariantList({ sources }: { sources: readonly PantryItemSource[] }) {
   );
 }
 
-function ItemRow({
-  item,
-  idx,
-  editItemAt,
-  removeItemAtOrByName,
-  busy,
-}: ItemRowProps) {
+function ItemRow({ item, idx, editItemAt, busy }: ItemRowProps) {
   // Сирий `unit` із чека Сільпо буває фасуванням («0,25л»), не одиницею
   // виміру, тож `${qty} ${unit}` давало «2 0,25л».
   const qtyLabel = formatPantryQty(item?.qty, item?.unit);
@@ -104,7 +101,7 @@ function ItemRow({
   const [open, setOpen] = useState(false);
   return (
     <div>
-      <div className="flex items-center gap-2 group min-h-[44px]">
+      <div className="flex items-center gap-2 min-h-[44px]">
         <button
           type="button"
           onClick={() => editItemAt(idx)}
@@ -134,7 +131,7 @@ function ItemRow({
             )}
           </span>
           {qtyLabel && (
-            <span className="shrink-0 text-style-body font-medium text-text tabular-nums">
+            <span className="shrink-0 text-style-body text-muted tabular-nums">
               {qtyLabel}
             </span>
           )}
@@ -154,97 +151,18 @@ function ItemRow({
             <MorphChevron open={open} className="text-subtle" />
           </button>
         )}
-        <Button
-          variant="ghost"
-          size="xs"
-          iconOnly
-          onClick={() => removeItemAtOrByName(idx, item?.name)}
-          disabled={busy}
-          aria-label={`Прибрати ${item?.name || "продукт"}`}
-          title="Прибрати"
-          className="shrink-0 text-subtle pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-visible:opacity-100 hover:text-danger-strong"
-        >
-          ×
-        </Button>
       </div>
       {expandable && open && <VariantList sources={sources} />}
     </div>
   );
 }
 
-interface CategorySectionProps {
-  cat: Pick<FoodCategory, "id" | "label">;
-  items: Array<{ item: PantryItemView; idx: number }>;
-  editItemAt: (idx: number) => void;
-  removeItemAtOrByName: (idx: number, name?: string) => void;
-  busy: boolean;
-  defaultOpen: boolean;
-}
+/** Рядок пошуку відкрили, щоб писати: фокус одразу в полі. */
+const focusOnMount = (el: HTMLInputElement | null) => el?.focus();
 
-function CategorySection({
-  cat,
-  items,
-  editItemAt,
-  removeItemAtOrByName,
-  busy,
-  defaultOpen,
-}: CategorySectionProps) {
-  const [open, setOpen] = useState(defaultOpen);
-  return (
-    <section>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="flex items-baseline justify-between w-full gap-2 min-h-[44px] text-left rounded-lg focus-ring"
-        aria-expanded={open}
-      >
-        <span className="flex min-w-0 flex-col">
-          <SectionHeading as="span" size="md" className="truncate">
-            {cat.label}
-          </SectionHeading>
-          {!open && items[0] && (
-            <span className="text-style-caption text-muted truncate">
-              {items.length === 1
-                ? [
-                    items[0].item.name,
-                    formatPantryQty(items[0].item.qty, items[0].item.unit),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")
-                : items
-                    .slice(0, 2)
-                    .map(({ item }) => item.name)
-                    .join(", ")}
-            </span>
-          )}
-        </span>
-        <span className="flex shrink-0 items-center gap-2 text-style-caption text-subtle">
-          <span className="tabular-nums">{items.length}</span>
-          <MorphChevron open={open} className="text-subtle" />
-        </span>
-      </button>
-      {open && (
-        <div className="divide-y divide-line border-t border-line">
-          {items.map(({ item, idx }) => (
-            <ItemRow
-              key={`${String(item?.name || idx)}_${idx}`}
-              item={item}
-              idx={idx}
-              editItemAt={editItemAt}
-              removeItemAtOrByName={removeItemAtOrByName}
-              busy={busy}
-            />
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
-interface InventoryCardProps {
+interface InventoryListProps {
   effectiveItems: PantryItemView[];
   editItemAt: (idx: number) => void;
-  removeItemAtOrByName: (idx: number, name?: string) => void;
   pantryItemsLength: number;
   busy: boolean;
   placeFilter: string | null;
@@ -252,18 +170,18 @@ interface InventoryCardProps {
   placeSelector?: ReactNode;
 }
 
-function InventoryCard({
+function InventoryList({
   effectiveItems,
   editItemAt,
-  removeItemAtOrByName,
   pantryItemsLength,
   busy,
   placeFilter,
   onAdd,
   placeSelector,
-}: InventoryCardProps) {
-  const userToggledRef = useRef(false);
-  const [mainOpen, setMainOpen] = useState(true);
+}: InventoryListProps) {
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
 
   // Групування рахується по ПОВНОМУ списку, а фільтр звужує вже його.
   // Інакше `idx` усередині категорії перестав би бути глобальною адресою
@@ -280,95 +198,105 @@ function InventoryCard({
   const decide = usePantryCategoryRefine(itemNames);
   const groups = useMemo(() => {
     const all = groupItemsByCategory<PantryItemView>(effectiveItems, decide);
-    if (!placeFilter) return all;
+    if (!placeFilter && !needle) return all;
     return all
       .map((g) => ({
         ...g,
-        items: g.items.filter(({ item }) => item?.pantryId === placeFilter),
+        items: g.items.filter(
+          ({ item }) =>
+            (!placeFilter || item?.pantryId === placeFilter) &&
+            (item?.name ?? "").toLowerCase().includes(needle),
+        ),
       }))
       .filter((g) => g.items.length > 0);
-  }, [effectiveItems, placeFilter, decide]);
-
-  const visibleCount = useMemo(
-    () => groups.reduce((sum, g) => sum + g.items.length, 0),
-    [groups],
-  );
-
-  useEffect(() => {
-    if (userToggledRef.current) return;
-    setMainOpen(true);
-  }, [effectiveItems.length]);
+  }, [effectiveItems, placeFilter, needle, decide]);
 
   if (effectiveItems.length === 0) {
-    return (
-      <Card className="p-4">
-        <EmptyState compact title={messages.nutrition.pantryEmpty.title} />
-      </Card>
-    );
+    return <EmptyState compact title={messages.nutrition.pantryEmpty.title} />;
   }
 
-  // Якщо позицій небагато — одразу розкриваємо категорії всередині.
-  const openByDefault = effectiveItems.length <= 12;
+  const visibleCount = groups.reduce((sum, g) => sum + g.items.length, 0);
+  const narrowed = Boolean(placeFilter || needle);
 
   return (
-    <Card className="p-4">
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => {
-            userToggledRef.current = true;
-            setMainOpen((v) => !v);
-          }}
-          className="flex flex-1 min-w-0 items-baseline justify-between gap-2 min-h-[44px] text-left rounded-lg focus-ring"
-          aria-expanded={mainOpen}
-        >
-          <span className="flex min-w-0 items-baseline gap-2">
-            <SectionHeading as="span" size="lg">
-              Моя комора
-            </SectionHeading>
-            <span className="text-style-label text-subtle tabular-nums">
-              (
-              {placeFilter
-                ? `${visibleCount} з ${pantryItemsLength}`
-                : pantryItemsLength}
-              )
-            </span>
-          </span>
-          <MorphChevron open={mainOpen} className="text-subtle" />
-        </button>
+    <section>
+      <div className="flex items-center gap-1">
+        <h2 className="mr-auto shrink-0 text-style-body font-semibold tabular-nums text-text">
+          {narrowed
+            ? `${visibleCount} ${t.of} ${pantryItemsLength}`
+            : `${pantryItemsLength} ${pluralUa(pantryItemsLength, t)}`}
+        </h2>
+        {placeSelector}
         <Button
-          variant="outline"
+          variant="ghost"
           size="sm"
+          iconOnly
+          onClick={() => {
+            setQuery("");
+            setSearchOpen((v) => !v);
+          }}
+          aria-expanded={searchOpen}
+          aria-label={searchOpen ? t.searchClose : t.searchOpen}
+        >
+          <Icon name={searchOpen ? "close" : "search"} size="md" aria-hidden />
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          iconOnly
           onClick={onAdd}
           disabled={busy}
           aria-label="Додати продукти"
-          className="shrink-0"
+          className="-mr-2"
         >
-          Додати
+          <Icon name="plus" size="md" aria-hidden />
         </Button>
       </div>
-      {placeSelector}
+      {searchOpen && (
+        <Input
+          ref={focusOnMount}
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t.search}
+          aria-label={t.search}
+          maxLength={NAME_MAX_LEN}
+          showCharCount={false}
+          className="mt-2"
+        />
+      )}
+
+      {needle && groups.length === 0 && (
+        <p role="status" className="py-4 text-style-body text-muted">
+          {t.searchEmpty}
+        </p>
+      )}
 
       {/* `grid-cols-[minmax(0,1fr)]`, а не дефолтний `auto`-трек: `auto`
-          росте до min-content найширшої дитини, а min-content рядка комори —
-          це повний текст назви під `truncate` (`white-space: nowrap`). Довгі
-          назви з чека Сільпо через це розпирали картку за межі екрана. */}
-      {mainOpen && (
-        <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-5">
-          {groups.map((g) => (
-            <CategorySection
-              key={g.cat.id}
-              cat={g.cat}
-              items={g.items}
-              editItemAt={editItemAt}
-              removeItemAtOrByName={removeItemAtOrByName}
-              busy={busy}
-              defaultOpen={openByDefault}
-            />
-          ))}
-        </div>
-      )}
-    </Card>
+          росте до min-content найширшої дитини, а min-content рядка комори це
+          повний текст назви під `truncate` (`white-space: nowrap`). Довгі
+          назви з чека Сільпо через це розпирали список за межі екрана. */}
+      <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-4">
+        {groups.map((g) => (
+          <section key={g.cat.id} aria-label={g.cat.label}>
+            <h3 className="text-style-label font-semibold text-muted">
+              {g.cat.label}
+            </h3>
+            <div className="divide-y divide-line">
+              {g.items.map(({ item, idx }) => (
+                <ItemRow
+                  key={`${String(item?.name || idx)}_${idx}`}
+                  item={item}
+                  idx={idx}
+                  editItemAt={editItemAt}
+                  busy={busy}
+                />
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -382,7 +310,6 @@ interface PantryCardProps {
   setPantryText: (v: string) => void;
   effectiveItems: PantryItemView[];
   editItemAt: (idx: number) => void;
-  removeItemAtOrByName: (idx: number, name?: string) => void;
   pantryItemsLength: number;
   /**
    * Опційний agregated-summary комори (total, warnings). Shape-free —
@@ -430,7 +357,6 @@ export function PantryCard({
   setPantryText,
   effectiveItems,
   editItemAt,
-  removeItemAtOrByName,
   pantryItemsLength,
   onScanBarcode,
   parsePreview,
@@ -658,10 +584,9 @@ export function PantryCard({
         </Card>
       )}
 
-      <InventoryCard
+      <InventoryList
         effectiveItems={inventoryItems}
         editItemAt={editItemAt}
-        removeItemAtOrByName={removeItemAtOrByName}
         pantryItemsLength={pantryItemsLength}
         busy={busy}
         placeFilter={placeFilter}

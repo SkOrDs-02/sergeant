@@ -351,7 +351,9 @@ export function NutritionDashboard({
               },
             ]}
             emptyDay={isEmptyDay}
-            onSetGoal={heroLoading ? undefined : (onGoToDailyPlan ?? onGoToLog)}
+            onSetGoal={
+              firstPullLoading ? undefined : (onGoToDailyPlan ?? onGoToLog)
+            }
           />
           <TrainingDayProteinNote bonusG={trainingProtein.bonusG} />
           {/* Перший вхід лишається на «Огляді» (рішення власника 2026-11-29):

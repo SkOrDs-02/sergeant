@@ -74,7 +74,6 @@ function baseProps(overrides: Record<string, unknown> = {}) {
     setPantryText: vi.fn(),
     effectiveItems: [],
     editItemAt: vi.fn(),
-    removeItemAtOrByName: vi.fn(),
     pantryItemsLength: 0,
     ...overrides,
   };
@@ -255,67 +254,54 @@ describe("PantryCard: тап при відкритій клавіатурі", ()
 describe("PantryCard inventory", () => {
   it("renders an empty state instead of hiding the inventory card", () => {
     render(<Card {...baseProps()} />);
-    expect(screen.queryByText("Моя комора")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /^\d+ продукт/ })).toBeNull();
     expect(screen.getByText("У коморі ще немає продуктів")).toBeInTheDocument();
   });
 
-  it("renders inventory items and routes edit/remove", () => {
+  it("рядок веде в аркуш редагування, видалення в рядку немає", () => {
     const editItemAt = vi.fn();
-    const removeItemAtOrByName = vi.fn();
     render(
       <Card
         {...baseProps({
           effectiveItems: [{ name: "Молоко", qty: 1, unit: "л" }],
           pantryItemsLength: 1,
           editItemAt,
-          removeItemAtOrByName,
         })}
       />,
     );
-    expect(screen.getByText("Моя комора")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "1 продукт" }),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText("Редагувати Молоко"));
     expect(editItemAt).toHaveBeenCalledWith(0);
-    fireEvent.click(screen.getByLabelText("Прибрати Молоко"));
-    expect(removeItemAtOrByName).toHaveBeenCalledWith(0, "Молоко");
+    expect(screen.queryByRole("button", { name: /Прибрати/ })).toBeNull();
   });
 
-  it("collapses the inventory card when the heading is toggled", () => {
-    render(
-      <Card
-        {...baseProps({
-          effectiveItems: [{ name: "Молоко", qty: 1, unit: "л" }],
-          pantryItemsLength: 1,
-        })}
-      />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: /Моя комора/ }));
-    expect(
-      screen.queryByLabelText("Редагувати Молоко"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("opens a large inventory category before routing item actions", () => {
+  it("довгий список видно одразу, пошук звужує його й адресує ту саму позицію", () => {
     const editItemAt = vi.fn();
     const effectiveItems = Array.from({ length: 13 }, (_, idx) => ({
       name: `Продукт ${idx + 1}`,
-      unit: idx === 0 ? "шт" : undefined,
     }));
-
     render(
       <Card
-        {...baseProps({
-          effectiveItems,
-          pantryItemsLength: effectiveItems.length,
-          editItemAt,
-        })}
+        {...baseProps({ effectiveItems, pantryItemsLength: 13, editItemAt })}
       />,
     );
-    expect(
-      screen.queryByLabelText("Редагувати Продукт 1"),
-    ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Інше/ }));
-    fireEvent.click(screen.getByLabelText("Редагувати Продукт 1"));
-    expect(editItemAt).toHaveBeenCalledWith(0);
+    expect(screen.getAllByLabelText(/^Редагувати/)).toHaveLength(13);
+
+    fireEvent.click(screen.getByRole("button", { name: "Шукати в коморі" }));
+    const field = screen.getByRole("searchbox", { name: "Пошук у коморі" });
+    fireEvent.change(field, { target: { value: "продукт 13" } });
+    expect(screen.getByRole("heading", { name: "1 з 13" })).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Редагувати Продукт 13"));
+    expect(editItemAt).toHaveBeenCalledWith(12);
+
+    fireEvent.change(field, { target: { value: "ананас" } });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Такого продукту в коморі немає",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Закрити пошук" }));
+    expect(screen.getAllByLabelText(/^Редагувати/)).toHaveLength(13);
   });
 
   // Звіт власника 2026-08-31: дві банки Red Bull 0,25 л із чека показувались
@@ -354,11 +340,6 @@ describe("PantryCard inventory", () => {
         })}
       />,
     );
-    // Категорія з однією позицією розкрита за замовчуванням; клікаємо лише
-    // якщо вона згорнута, інакше клік її ЗАКРИВ би.
-    if (!screen.queryByRole("button", { name: "Показати покупки" })) {
-      fireEvent.click(screen.getByRole("button", { name: /Інше/ }));
-    }
     // Розкриваємо розклад варіантів позиції.
     fireEvent.click(screen.getByRole("button", { name: "Показати покупки" }));
     expect(screen.getByText("2 × 250 мл")).toBeInTheDocument();
@@ -368,20 +349,16 @@ describe("PantryCard inventory", () => {
   });
 
   it("renders fallback labels for unnamed inventory items", () => {
-    const removeItemAtOrByName = vi.fn();
     render(
       <Card
         {...baseProps({
           effectiveItems: [{ qty: 3 }],
           pantryItemsLength: 1,
-          removeItemAtOrByName,
         })}
       />,
     );
     expect(screen.getByText("—")).toBeInTheDocument();
     expect(screen.getByText("3")).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText("Прибрати продукт"));
-    expect(removeItemAtOrByName).toHaveBeenCalledWith(0, undefined);
   });
 });
 
@@ -431,7 +408,7 @@ describe("PantryCard: список першим, додавання в арку�
     expect(field).toHaveFocus();
     // Список стоїть у DOM раніше за форму. Роль тут не годиться: відкритий
     // аркуш робить фон інертним, і кнопка списку ховається від `getByRole`.
-    const list = screen.getByText("Моя комора");
+    const list = screen.getByText("1 продукт");
     expect(
       list.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -508,7 +485,7 @@ describe("PantryCard: режим «Списком» на порожній ком
     expect(screen.getByText("Розібрати")).toBeInTheDocument();
     // Фантомної позиції «я» у списку немає: лишається порожній стан комори.
     expect(screen.queryByLabelText("Редагувати я")).not.toBeInTheDocument();
-    expect(screen.queryByText("Моя комора")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /^\d+ продукт/ })).toBeNull();
     expect(screen.getByText("У коморі ще немає продуктів")).toBeInTheDocument();
   });
 
