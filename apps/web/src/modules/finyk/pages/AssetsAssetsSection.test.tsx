@@ -482,6 +482,7 @@ describe("AssetsAssetsSection", () => {
 
     render(wrap(<AssetsAssetsSection state={state} />));
 
+    fireEvent.click(screen.getByRole("button", { name: /^Повернення/ }));
     fireEvent.click(
       screen.getByRole("button", { name: "Редагувати Повернення" }),
     );

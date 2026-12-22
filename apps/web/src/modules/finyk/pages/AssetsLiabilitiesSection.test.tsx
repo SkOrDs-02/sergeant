@@ -114,30 +114,19 @@ function makeState(overrides: Partial<State> = {}): State {
     networth: 0,
     totalAssets: 0,
     totalDebt: 0,
-    upcomingSchedule: [],
     ...overrides,
   } as unknown as State;
 }
 
 describe("AssetsLiabilitiesSection", () => {
-  it("does not render its own add button — the quick-action row owns it", () => {
-    render(wrap(<AssetsLiabilitiesSection state={makeState()} />));
-    expect(screen.queryByText("+ Додати пасив")).toBeNull();
-    expect(screen.queryByTestId("debt-form")).toBeNull();
-  });
-
-  it("shows the empty-state placeholder when liabilities section is empty", () => {
-    render(wrap(<AssetsLiabilitiesSection state={makeState()} />));
-    expect(screen.getByText(/Кредити, розстрочки, позики/)).toBeInTheDocument();
-  });
-
-  it("shows liabilities-type chips in the empty state", () => {
-    render(wrap(<AssetsLiabilitiesSection state={makeState()} />));
-    // Multiple elements may contain "Кредит" (the placeholder <p> and the chip
-    // span) — use getAllByText to confirm at least one exists.
-    expect(screen.getAllByText(/Кредит/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Розстрочка/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Позика/).length).toBeGreaterThan(0);
+  it("порожньо: «Нічого не записано» і «Додати» відкриває форму", () => {
+    const openDebtForm = vi.fn();
+    render(
+      wrap(<AssetsLiabilitiesSection state={makeState({ openDebtForm })} />),
+    );
+    expect(screen.getByText("Нічого не записано")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Додати борг/ }));
+    expect(openDebtForm).toHaveBeenCalledTimes(1);
   });
 
   it("renders DebtForm when showDebtForm is true", () => {
@@ -189,9 +178,7 @@ describe("AssetsLiabilitiesSection", () => {
       ] as unknown as State["monoDebtAccounts"],
     });
     render(wrap(<AssetsLiabilitiesSection state={state} />));
-    expect(
-      screen.queryByText(/Кредити, розстрочки, позики/),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Нічого не записано")).not.toBeInTheDocument();
   });
 
   it("renders linked Monobank debt progress and opens the transaction picker", () => {
@@ -271,6 +258,7 @@ describe("AssetsLiabilitiesSection", () => {
 
     render(wrap(<AssetsLiabilitiesSection state={state} />));
 
+    fireEvent.click(screen.getByRole("button", { name: /^Кредит/ }));
     fireEvent.click(screen.getByRole("button", { name: "Редагувати Кредит" }));
     expect(state.setEditingDebtId).toHaveBeenCalledWith("d1");
     expect(state.setNewDebt).toHaveBeenCalledWith({
@@ -305,8 +293,6 @@ describe("AssetsLiabilitiesSection", () => {
       ] as unknown as State["manualDebts"],
     });
     render(wrap(<AssetsLiabilitiesSection state={state} />));
-    expect(
-      screen.queryByText(/Кредити, розстрочки, позики/),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Нічого не записано")).not.toBeInTheDocument();
   });
 });
