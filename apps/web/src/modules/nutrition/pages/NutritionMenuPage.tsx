@@ -194,6 +194,7 @@ export function NutritionMenuPage({
           title={messages.nutrition.myFoods.open}
           caption={t.myFoodsHint}
           onClick={() => setMyFoodsOpen(true)}
+          className="border-t border-line pt-3"
         />
         <MyFoodsSheet
           open={myFoodsOpen}
