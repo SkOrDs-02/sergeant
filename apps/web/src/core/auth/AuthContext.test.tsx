@@ -88,6 +88,7 @@ vi.mock("@sergeant/api-client/react", async () => {
 
 import { AuthProvider, useAuth, translateAuthError } from "./AuthContext";
 import { PENDING_SIGN_OUT_KEY } from "./pendingSignOut";
+import { CHAT_OWNER_KEY } from "../hub/hubChatOwner";
 import {
   __resetSyncSessionSignalForTests,
   observeSyncSession,
@@ -170,6 +171,9 @@ describe("AuthContext", () => {
     // Тести, де `signOut` падає, лишають маркер `sec-07`; він не має
     // переживати тест (інакше наступний провайдер стартує «розлогіненим»).
     localStorage.removeItem(PENDING_SIGN_OUT_KEY);
+    // Штамп власника з попереднього тесту вмикає фоновий teardown втрати
+    // сесії (user → anon), і його purge стирає сховище посеред цього тесту.
+    localStorage.removeItem(CHAT_OWNER_KEY);
   });
 
   it("drives `user`/`status` off useUser() — not better-auth/useSession", () => {

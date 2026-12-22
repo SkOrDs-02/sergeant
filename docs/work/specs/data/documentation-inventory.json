@@ -2685,6 +2685,13 @@
       "canonical_owner": "docs/product/whats-new/2026-11-19-tags-recipes-and-new-look.md"
     },
     {
+      "old_path": "docs/product/whats-new/2026-12-22-chat-edits-and-simpler-screens.md",
+      "new_path": "docs/product/whats-new/2026-12-22-chat-edits-and-simpler-screens.md",
+      "action": "keep",
+      "genre": "reference",
+      "canonical_owner": "docs/product/whats-new/2026-12-22-chat-edits-and-simpler-screens.md"
+    },
+    {
       "old_path": "docs/product/whats-new/README.md",
       "new_path": "docs/product/whats-new/README.md",
       "action": "keep",
