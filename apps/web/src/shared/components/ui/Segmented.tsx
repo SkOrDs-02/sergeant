@@ -5,8 +5,8 @@ import { hapticTap } from "@shared/lib/adapters/haptic";
 /**
  * Sergeant Design System - Segmented (мова H, redesign v3).
  *
- * iOS-форма: доріжка `bg-track` радіус 10, активний сегмент `bg-segment`
- * радіус 8 із тінню 1 px. Роль одна: вкладки й фільтри одного списку
+ * iOS-форма: доріжка `bg-track` радіус 10, активний сегмент чорнилом
+ * (`bg-text` + `text-bg`), радіус 8. Роль одна: вкладки й фільтри одного списку
  * (Всі / Витрати / Надходження, Тиждень / Місяць). Джерела вводу й
  * налаштування - список або радіо на hairline, не цей контрол.
  *
@@ -166,9 +166,7 @@ export function Segmented<V extends string = string>({
               "rounded-lg font-semibold transition-colors",
               LAYOUT_ITEM[layout],
               SIZE[size],
-              isActive
-                ? "bg-segment text-text shadow-segment"
-                : "text-muted hover:text-text",
+              isActive ? "bg-text text-bg" : "text-muted hover:text-text",
             )}
           >
             {item.label}

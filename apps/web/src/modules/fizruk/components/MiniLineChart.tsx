@@ -22,10 +22,6 @@ export interface MiniLineChartDataPoint {
 
 /**
  * Which direction of the footer delta counts as an improvement.
- * Mirrors `TrendDeltaDirection` in `../pages/Body/CollapsibleTrendCard` —
- * kept as an independent local union (rather than a cross-import from
- * `pages/` into `components/`) to avoid an upward module dependency; the
- * two are structurally identical by convention, not by shared type.
  */
 export type MiniLineChartDeltaDirection =
   "up-is-good" | "down-is-good" | "neutral";

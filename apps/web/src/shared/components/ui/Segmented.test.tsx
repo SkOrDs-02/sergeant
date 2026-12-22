@@ -97,8 +97,8 @@ describe("Segmented", () => {
     expect(track).toContain("bg-track");
     expect(track).toContain("rounded-[10px]");
     const [inactive, active] = getAllByRole("tab");
-    expect(active!.className).toContain("bg-segment");
-    expect(active!.className).toContain("shadow-segment");
+    expect(active!.className).toContain("bg-text");
+    expect(active!.className).toContain("text-bg");
     expect(active!.className).toContain("rounded-lg");
     expect(active!.className).not.toMatch(/routine|border/);
     expect(inactive!.className).toContain("text-muted");

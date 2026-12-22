@@ -508,10 +508,8 @@ export function Dashboard({
   if (bootInFlight && (!workoutsLoaded || !templatesLoaded)) {
     return (
       <div className="flex-1 overflow-y-auto">
+        <h1 className="sr-only">{messages.nav.fizrukOverview}</h1>
         <div className="max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7">
-          <h1 className="text-style-headline text-text">
-            {messages.nav.fizrukOverview}
-          </h1>
           <ModuleOverviewSkeleton
             module="fizruk"
             label="Завантаження дашборду"
@@ -523,10 +521,8 @@ export function Dashboard({
 
   return (
     <div className="flex-1 overflow-y-auto">
+      <h1 className="sr-only">{messages.nav.fizrukOverview}</h1>
       <div className="max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7">
-        <h1 className="text-style-headline text-text">
-          {messages.nav.fizrukOverview}
-        </h1>
         <HeroCard
           state={heroState}
           today={today}

@@ -5,7 +5,6 @@ import {
   safeWriteStringLSDurable,
 } from "@shared/lib/storage/storage";
 
-export const TREND_STORAGE_PREFIX = "fizruk:body:trend-open:";
 export const JOURNAL_OPEN_STORAGE_KEY = "fizruk:body:journal-open";
 export const JOURNAL_ENTRY_OPEN_PREFIX = "fizruk:body:journal-entry-open:";
 
@@ -18,10 +17,6 @@ export type JournalEntry = {
   moodScore: number | null;
   note: string;
 };
-
-export function readTrendOpen(key: string): boolean {
-  return safeReadStringLS(TREND_STORAGE_PREFIX + key) === "1";
-}
 
 export function readPersistedOpen(
   storageKey: string,

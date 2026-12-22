@@ -52,9 +52,7 @@ export function NutritionStartPage({
   return (
     <SectionErrorBoundary key="page-start" title="Не вдалось показати «Їжа»">
       <>
-        <h1 className="text-style-headline text-text">
-          {messages.nav.nutritionOverview}
-        </h1>
+        <h1 className="sr-only">{messages.nav.nutritionOverview}</h1>
         {coldLoading ? (
           <ModuleOverviewSkeleton
             module="nutrition"

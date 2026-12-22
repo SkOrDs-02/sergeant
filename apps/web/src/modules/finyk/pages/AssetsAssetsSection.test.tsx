@@ -330,10 +330,10 @@ describe("AssetsAssetsSection", () => {
       ],
       showBalance: false,
     });
-    render(wrap(<AssetsAssetsSection state={state} />));
+    const { container } = render(wrap(<AssetsAssetsSection state={state} />));
     // Bullets stand in both the section total and the account row
     expect(screen.getAllByText("••••")).toHaveLength(2);
-    expect(moneyText(/1\u00a0000/)).toBe(false);
+    expect(container.textContent).not.toMatch(/1\s?000/);
   });
 
   it("renders manual assets when present", () => {
