@@ -38,7 +38,7 @@ export function PantryModeSelect({
   const select = (
     <Select
       id="pantry-mode-select"
-      aria-label={copy.ariaLabel}
+      aria-label={row ? undefined : copy.ariaLabel}
       value={prefs.recipePantryMode}
       onChange={(e) =>
         setPrefs((p) => ({

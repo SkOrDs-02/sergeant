@@ -205,7 +205,7 @@ describe("DailyPlanCard — basic render", () => {
     // на цю картку, отже мусить бути тут.
     render(<DailyPlanCard prefs={EMPTY_PREFS} {...defaultHandlers} />);
     expect(
-      screen.getByRole("combobox", { name: "Використання комори" }),
+      screen.getByRole("combobox", { name: "Комора" }),
     ).toBeInTheDocument();
   });
 
@@ -219,7 +219,7 @@ describe("DailyPlanCard — basic render", () => {
     );
     // Режим комори показує сам пікер; підзаголовок-обіцянку знято (v3.2, 10).
     expect(
-      screen.getByRole("combobox", { name: "Використання комори" }),
+      screen.getByRole("combobox", { name: "Комора" }),
     ).toHaveValue("ignore");
     expect(screen.queryByText(/Додай продукти в комору/i)).toBeNull();
   });
