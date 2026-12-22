@@ -11,6 +11,7 @@ import { Sheet } from "@shared/components/ui/Sheet";
 import { normalizeUnit } from "../lib/pantryTextParser";
 import { normalizeAmountInput } from "@shared/lib/format/amount";
 import { NAME_MAX_LEN } from "@shared/lib/text/limits";
+import { nutritionPagesMessages } from "@shared/i18n/uk.nutritionPages";
 import type { Pantry } from "@sergeant/nutrition-domain";
 
 /** Абсурдна кількість позиції — межа проти зайвого нуля, не дієтологія. */
@@ -40,6 +41,8 @@ interface ItemEditSheetProps {
     unit: string | null,
     pantryId: string | null,
   ) => void;
+  /** «Прибрати з комори»; скасування дає тост. */
+  onRemove: () => void;
   /** Місця зберігання — для перемикача нижче. */
   places: readonly Pantry[];
 }
@@ -49,6 +52,7 @@ export function ItemEditSheet({
   setItemEdit,
   onClose,
   onSave,
+  onRemove,
   places,
 }: ItemEditSheetProps) {
   return (
@@ -193,6 +197,14 @@ export function ItemEditSheet({
           Скасувати
         </Button>
       </div>
+      <Button
+        type="button"
+        variant="text"
+        className="mt-2 w-full text-danger-strong hover:text-danger-strong dark:text-danger dark:hover:text-danger"
+        onClick={onRemove}
+      >
+        {nutritionPagesMessages.pantry.remove}
+      </Button>
     </Sheet>
   );
 }

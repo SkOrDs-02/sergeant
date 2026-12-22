@@ -33,13 +33,16 @@ vi.mock("./ItemEditSheet", () => ({
   ItemEditSheet: ({
     itemEdit,
     onClose,
+    onRemove,
   }: {
     itemEdit: { open: boolean };
     onClose: () => void;
+    onRemove: () => void;
   }) =>
     itemEdit?.open ? (
       <div data-testid="item-edit-sheet">
         <button onClick={onClose}>close-item-edit</button>
+        <button onClick={onRemove}>remove-item</button>
       </div>
     ) : null,
 }));
@@ -225,6 +228,35 @@ describe("NutritionOverlays", () => {
     );
     fireEvent.click(screen.getByText("close-pantry"));
     expect(setPantryManagerOpen).toHaveBeenCalledWith(false);
+  });
+
+  it("видаляє з аркуша позицію за id, а скасування повертає її", () => {
+    const removeItemAt = vi.fn();
+    const upsertItem = vi.fn();
+    const show = vi.fn();
+    // Pull підсунув «Сир» першим: індекс 0 з відкриття аркуша вже чужий.
+    const milk = { id: "i-milk", name: "Молоко", pantryId: "home" };
+    render(
+      <NutritionOverlays
+        {...baseProps({
+          toast: { show, dismiss: vi.fn() } as never,
+          pantry: makePantry({
+            itemEdit: { open: true, idx: 0, itemId: "i-milk" },
+            pantryItems: [
+              { id: "i-cheese", name: "Сир", pantryId: "home" },
+              milk,
+            ],
+            removeItemAt,
+            upsertItem,
+          }),
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByText("remove-item"));
+    expect(removeItemAt).toHaveBeenCalledWith(1);
+    const undo = show.mock.calls[0]![3] as { onClick: () => void };
+    undo.onClick();
+    expect(upsertItem).toHaveBeenCalledWith(milk);
   });
 
   it("shows BarcodeScanner only when pantryScannerOpen is true", () => {

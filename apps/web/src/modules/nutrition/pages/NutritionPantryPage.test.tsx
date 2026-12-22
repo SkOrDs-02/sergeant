@@ -8,7 +8,6 @@
 //   • renders a SubTabs segmented-control switching between "items" and "shopping"
 //   • shows PantryCard when pantrySubTab === "items"
 //   • shows ShoppingListCard when pantrySubTab === "shopping"
-//   • wires undo-toast on removeItemAtOrByName
 //   • exposes scan-status text when pantryScanStatus is non-empty
 //   • opens the scanner on onScanBarcode
 import type { Dispatch, ReactNode, SetStateAction } from "react";
@@ -26,19 +25,14 @@ import { NutritionPantryPage } from "./NutritionPantryPage";
 // ---------------------------------------------------------------------------
 vi.mock("../components/PantryCard", () => ({
   PantryCard: ({
-    removeItemAtOrByName,
     onScanBarcode,
     placeSelector,
   }: {
-    removeItemAtOrByName: (idx: number, name?: string) => void;
     onScanBarcode: () => void;
     placeSelector?: ReactNode;
   }) => (
     <div data-testid="pantry-card">
       {placeSelector}
-      <button onClick={() => removeItemAtOrByName(0, "Молоко")}>
-        Видалити Молоко
-      </button>
       <button onClick={onScanBarcode}>Сканувати штрих-код</button>
     </div>
   ),
@@ -344,51 +338,6 @@ describe("NutritionPantryPage", () => {
     expect(setPantrySubTab).toHaveBeenCalledWith("shopping");
   });
 
-  it("removeItemAtOrByName on an existing item calls pantry.removeItemAt and fires an undo toast", async () => {
-    const removeItemAt = vi.fn();
-    const upsertItem = vi.fn();
-    const toast = makeToast();
-
-    renderPantryPage({
-      pantry: { removeItemAt, upsertItem },
-      toast,
-    });
-
-    await userEvent.click(
-      screen.getByRole("button", { name: /Видалити Молоко/ }),
-    );
-
-    expect(removeItemAt).toHaveBeenCalledTimes(1);
-    expect(toast.show).toHaveBeenCalledTimes(1);
-  });
-
-  it("undo inside the toast calls pantry.upsertItem with the removed item", async () => {
-    const removeItemAt = vi.fn();
-    const upsertItem = vi.fn();
-    const toast = makeToast();
-    let capturedOnUndo: (() => void) | undefined;
-
-    (toast.show as ReturnType<typeof vi.fn>).mockImplementation(
-      (_msg, _type, _dur, action?: { label: string; onClick: () => void }) => {
-        capturedOnUndo = action?.onClick;
-        return 1;
-      },
-    );
-
-    renderPantryPage({
-      pantry: { removeItemAt, upsertItem },
-      toast,
-    });
-
-    await userEvent.click(
-      screen.getByRole("button", { name: /Видалити Молоко/ }),
-    );
-
-    expect(capturedOnUndo).toBeDefined();
-    capturedOnUndo!();
-    expect(upsertItem).toHaveBeenCalledTimes(1);
-  });
-
   it("scan-status text is rendered when pantryScanStatus is non-empty", () => {
     renderPantryPage({ pantryScanStatus: "Знайдено: Молоко 1 л" });
     expect(screen.getByText("Знайдено: Молоко 1 л")).toBeTruthy();
@@ -447,26 +396,5 @@ describe("NutritionPantryPage", () => {
 
     expect(setPantryScanStatus).toHaveBeenCalledWith("");
     expect(setPantryScannerOpen).toHaveBeenCalledWith(true);
-  });
-
-  it("when pantryItems is empty, removeItemAtOrByName falls through to pantry.removeItem by name", async () => {
-    const removeItem = vi.fn();
-    const removeItemAt = vi.fn();
-    const toast = makeToast();
-
-    // pantryItems empty → branch `else if (name) { pantry.removeItem(name) }`
-    renderPantryPage({
-      pantry: { pantryItems: [], removeItem, removeItemAt },
-      toast,
-    });
-
-    await userEvent.click(
-      screen.getByRole("button", { name: /Видалити Молоко/ }),
-    );
-
-    // removeItemAt should NOT be called (pantryItems.length === 0)
-    expect(removeItemAt).not.toHaveBeenCalled();
-    // removeItem should be called with the name from the stub
-    expect(removeItem).toHaveBeenCalledWith("Молоко");
   });
 });

@@ -16,6 +16,7 @@
  * позбулись.
  */
 import { Select } from "@shared/components/ui/Select";
+import { nutritionPagesMessages } from "@shared/i18n/uk.nutritionPages";
 import type { Pantry } from "@sergeant/nutrition-domain";
 import type { useNutritionPantries } from "../hooks/useNutritionPantries";
 
@@ -23,11 +24,15 @@ type PantryController = ReturnType<typeof useNutritionPantries>;
 
 /** Значення `<option>` для «без фільтра» — порожній рядок, не `null`. */
 const ALL = "";
+/** Не місце, а дія: відкриває керування місцями, фільтр не чіпає. */
+const MANAGE = "__manage";
+
+const t = nutritionPagesMessages.pantry;
 
 interface NutritionPantrySelectorProps {
   pantry: PantryController;
   busy?: boolean;
-  /** Лише селект і «⋯» без картки: рядок у шапці списку наповненої комори. */
+  /** Селект текстом у шапці списку; керування місцями останнім пунктом. */
   compact?: boolean;
 }
 
@@ -40,6 +45,33 @@ export function NutritionPantrySelector({
     ? pantry.pantries
     : [];
   const { placeFilter, setPlaceFilter } = pantry;
+
+  if (compact) {
+    return (
+      <div className="min-w-0">
+        <Select
+          size="sm"
+          variant="ghost"
+          value={placeFilter ?? ALL}
+          onChange={(e) => {
+            if (e.target.value === MANAGE) pantry.setPantryManagerOpen(true);
+            else setPlaceFilter(e.target.value || null);
+          }}
+          disabled={busy}
+          aria-label="Місце зберігання"
+          className="min-h-[44px] truncate text-style-label font-semibold"
+        >
+          <option value={ALL}>Усі місця</option>
+          {pantries.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name || "Комора"}
+            </option>
+          ))}
+          <option value={MANAGE}>{t.managePlaces}</option>
+        </Select>
+      </div>
+    );
+  }
 
   const controls = (
     <>
@@ -88,10 +120,6 @@ export function NutritionPantrySelector({
       </button>
     </>
   );
-
-  if (compact) {
-    return <div className="mt-2 flex items-center gap-2">{controls}</div>;
-  }
 
   return <div className="mb-4 flex items-center gap-3">{controls}</div>;
 }

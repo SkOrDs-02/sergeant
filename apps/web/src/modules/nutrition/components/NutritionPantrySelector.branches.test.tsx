@@ -85,4 +85,27 @@ describe("NutritionPantrySelector — фільтр місць", () => {
     fireEvent.click(screen.getByLabelText("Керування місцями зберігання"));
     expect(setPantryManagerOpen).toHaveBeenCalledWith(true);
   });
+
+  it("у шапці списку керування місцями стоїть пунктом і фільтр не чіпає", () => {
+    const setPantryManagerOpen = vi.fn();
+    const setPlaceFilter = vi.fn();
+    render(
+      <NutritionPantrySelector
+        compact
+        pantry={makePantry({ setPantryManagerOpen, setPlaceFilter })}
+      />,
+    );
+    const select = screen.getByLabelText("Місце зберігання");
+    fireEvent.change(select, {
+      target: {
+        value: (
+          screen.getByRole("option", {
+            name: "Керувати місцями…",
+          }) as HTMLOptionElement
+        ).value,
+      },
+    });
+    expect(setPantryManagerOpen).toHaveBeenCalledWith(true);
+    expect(setPlaceFilter).not.toHaveBeenCalled();
+  });
 });

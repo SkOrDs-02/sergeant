@@ -346,11 +346,12 @@ test.describe("@critical deep module CRUD browser loop", () => {
     // TTL (~5000ms, `UNDO_TOAST_DEFAULT_DURATION_MS`) races the default 5s
     // `expect` timeout on a loaded CI runner with near-zero margin. The
     // toast's actual lifetime lives app-side in
-    // `apps/web/src/modules/nutrition/pages/NutritionPantryPage.tsx`
+    // `apps/web/src/modules/nutrition/components/NutritionOverlays.tsx`
     // (outside this wave's ownership zone — flagged for a follow-up to
     // widen the window for this specific destructive action).
     await waitForSyncQueueIdle(page);
-    await page.getByRole("button", { name: "Прибрати dcrud йогурт" }).click();
+    await page.getByRole("button", { name: "Редагувати dcrud йогурт" }).click();
+    await page.getByRole("button", { name: "Прибрати з комори" }).click();
     // Ловимо undo-тост одразу після delete (дзеркало finyk) — його TTL
     // інакше сплине, поки полінгується toHaveCount(0) на повільному CI.
     // Timeout ширший за дефолтні 5с, щоб пережити «late-appear» race.

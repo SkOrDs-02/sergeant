@@ -127,6 +127,22 @@ export function NutritionOverlays({
     surface: addMealInitialStep ?? "source",
   });
 
+  const removeEditedItem = () => {
+    const { itemId, idx } = pantry.itemEdit;
+    // Pull міг зсунути позиції, поки аркуш відкритий: адреса це id.
+    const at = itemId
+      ? pantry.pantryItems.findIndex((item) => item.id === itemId)
+      : idx;
+    const removed = pantry.pantryItems[at];
+    pantry.setItemEdit((s) => ({ ...s, open: false }));
+    if (!removed) return;
+    pantry.removeItemAt(at);
+    showUndoToast(toast, {
+      msg: `Прибрано «${removed.name}» з комори`,
+      onUndo: () => pantry.upsertItem(removed),
+    });
+  };
+
   // Х-3 (б): частота в прийомі, з яким відкрито аркуш (або за годинником).
   const quickChips = useNutritionQuickChips(
     log.nutritionLog,
@@ -206,6 +222,7 @@ export function NutritionOverlays({
           }))
         }
         onSave={pantry.onSaveItemEdit}
+        onRemove={removeEditedItem}
         places={pantry.pantries}
       />
 
