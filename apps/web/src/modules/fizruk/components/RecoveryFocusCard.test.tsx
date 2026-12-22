@@ -42,11 +42,13 @@ describe("RecoveryFocusCard", () => {
     const onOpenAtlas = vi.fn();
     render(<RecoveryFocusCard onOpenAtlas={onOpenAtlas} />);
     expect(screen.getByText("Майже відновились")).toBeInTheDocument();
-    for (const name of [/^Сідниці/, /^Квадрицепс/]) {
-      expect(screen.getByRole("button", { name })).toBeInTheDocument();
-    }
+    expect(screen.getByRole("button", { name: /^Сідниці:/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Квадрицепс:/ })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Показати на тілі" }));
     expect(onOpenAtlas).toHaveBeenCalledTimes(1);
+    // Сам мʼяз теж веде на карту.
+    fireEvent.click(screen.getByRole("button", { name: /^Сідниці:/ }));
+    expect(onOpenAtlas).toHaveBeenCalledTimes(2);
   });
 
   it("без жодного тренування нічого не радить", () => {
