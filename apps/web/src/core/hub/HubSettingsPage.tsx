@@ -646,7 +646,7 @@ export function HubSettingsPage({ scrollContainer }: HubSettingsPageProps) {
             onChange={(v) => setTab(v)}
             getPanelId={() => groupPanelId}
             // Мова H (redesign v3): iOS-сегмент, як `Segmented` — доріжка
-            // `track`, активний сегмент `segment` з тінню 1 px. `Tabs`, а не
+            // `track`, активний сегмент темний (`bg-text`). `Tabs`, а не
             // `Segmented`, бо панелі груп мають звʼязок `aria-controls`
             // (аудит V-1), якого `Segmented` не дає.
             className="overflow-x-auto rounded-[10px] bg-track p-0.5"
