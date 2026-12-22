@@ -64,7 +64,7 @@ export function MealRows({ segments, onPickMeal }: MealRowsProps) {
               aria-label={
                 empty
                   ? ADD_TO_MEAL[seg.type]
-                  : `${seg.label}, ${kcal}. ${SHOW_MEAL[seg.type]}`
+                  : `${[seg.label, seg.time, kcal].filter(Boolean).join(", ")}. ${SHOW_MEAL[seg.type]}`
               }
               className="flex min-h-14 w-full items-center gap-3 rounded-lg py-1 text-left text-text focus-ring"
             >

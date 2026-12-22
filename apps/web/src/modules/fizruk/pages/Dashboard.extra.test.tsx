@@ -120,10 +120,6 @@ vi.mock("../hooks/useMeasurements", () => ({
   })),
 }));
 
-vi.mock("../hooks/useRestDayOverdueInsight", () => ({
-  useRestDayOverdueInsight: vi.fn(() => null),
-}));
-
 vi.mock("../hooks/usePrPendingInsight", () => ({
   usePrPendingInsight: vi.fn(() => null),
 }));
@@ -140,30 +136,22 @@ vi.mock("../components/dashboard/HeroCard", () => ({
   HeroCard: ({
     state,
     today,
-    streakWeeks,
-    weeklyWorkoutsCount,
     onOpenAtlas,
     onStartToday,
     onOpenPlan,
     onOpenTemplates,
     onOpenPrograms,
-    cornerSlot,
   }: {
     state: { kind: string };
     today: string;
-    streakWeeks: number;
-    weeklyWorkoutsCount: number;
     onOpenAtlas: (atlasId: string) => void;
     onStartToday: () => void;
     onOpenPlan: () => void;
     onOpenTemplates: () => void;
     onOpenPrograms: () => void;
-    cornerSlot?: React.ReactNode;
   }) => (
     <div data-testid="hero-card" data-hero-kind={state.kind}>
       <span data-testid="hero-today">{today}</span>
-      <span data-testid="hero-streak-weeks">{streakWeeks}</span>
-      <span data-testid="hero-weekly-workouts">{weeklyWorkoutsCount}</span>
       <button
         type="button"
         data-testid="hero-start-today"
@@ -195,39 +183,15 @@ vi.mock("../components/dashboard/HeroCard", () => ({
       >
         Atlas
       </button>
-      {cornerSlot}
     </div>
   ),
-}));
-
-vi.mock("../components/dashboard/RecentWorkoutsSection", () => ({
-  RecentWorkoutsSection: ({
-    recent,
-    onSeeAll,
-  }: {
-    recent: unknown[];
-    onSeeAll: () => void;
-  }) => (
-    <div data-testid="recent-workouts" data-count={recent.length}>
-      <button type="button" onClick={onSeeAll}>
-        Усі
-      </button>
-    </div>
-  ),
-}));
-
-vi.mock("../components/dashboard/PrBadge", () => ({
-  PrBadge: () => <div data-testid="pr-badge" />,
-  isPrBadgeVisible: (pr: unknown) => pr != null,
 }));
 
 // ── Imports under test ───────────────────────────────────────────────────────
-import React from "react";
 import { Dashboard } from "./Dashboard";
 import { useWorkouts } from "../hooks/useWorkouts";
 import { __setFizrukReadBootInFlightForTests } from "../hooks/useFizrukSqliteReadBoot";
 import { useWorkoutTemplates } from "../hooks/useWorkoutTemplates";
-import { useRestDayOverdueInsight } from "../hooks/useRestDayOverdueInsight";
 import { usePrPendingInsight } from "../hooks/usePrPendingInsight";
 import { useActiveFizrukWorkout } from "@shared/hooks/useActiveFizrukWorkout";
 import { useRecovery } from "../hooks/useRecovery";
@@ -334,48 +298,6 @@ describe("Dashboard extended coverage", () => {
     expect(start).toBeDisabled();
   });
 
-  it("shows 'Нещодавно використані' label when recentlyUsed templates exist", () => {
-    const tpl = { id: "tpl1", name: "Присідання", exerciseIds: [] };
-    vi.mocked(useWorkoutTemplates).mockReturnValueOnce({
-      templates: [tpl] as unknown as ReturnType<
-        typeof useWorkoutTemplates
-      >["templates"],
-      loaded: true,
-      recentlyUsed: [tpl] as unknown as ReturnType<
-        typeof useWorkoutTemplates
-      >["recentlyUsed"],
-      markTemplateUsed: vi.fn(),
-      addTemplate: vi.fn(),
-      updateTemplate: vi.fn(),
-      removeTemplate: vi.fn(),
-      restoreTemplate: vi.fn(),
-    } as unknown as ReturnType<typeof useWorkoutTemplates>);
-
-    render(<Dashboard {...defaultProps} />);
-
-    expect(screen.getByText("Нещодавно використані")).toBeInTheDocument();
-  });
-
-  it("shows 'Останні шаблони' label when recentlyUsed is empty", () => {
-    const tpl = { id: "tpl1", name: "Планка", exerciseIds: [] };
-    vi.mocked(useWorkoutTemplates).mockReturnValueOnce({
-      templates: [tpl] as unknown as ReturnType<
-        typeof useWorkoutTemplates
-      >["templates"],
-      loaded: true,
-      recentlyUsed: [],
-      markTemplateUsed: vi.fn(),
-      addTemplate: vi.fn(),
-      updateTemplate: vi.fn(),
-      removeTemplate: vi.fn(),
-      restoreTemplate: vi.fn(),
-    } as unknown as ReturnType<typeof useWorkoutTemplates>);
-
-    render(<Dashboard {...defaultProps} />);
-
-    expect(screen.getByText("Останні шаблони")).toBeInTheDocument();
-  });
-
   // N-10 (аудит 2026-09-16): герой і список шаблонів не пропонують одне й
   // те саме тренування двічі - коли герой уже показує конкретний шаблон,
   // рядок цього шаблону зникає зі списку нижче.
@@ -417,7 +339,9 @@ describe("Dashboard extended coverage", () => {
       "data-hero-kind",
       "today",
     );
-    expect(screen.getByText("Нещодавно використані")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Інший план" }),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Грудні")).not.toBeInTheDocument();
     expect(screen.getByText("Спина")).toBeInTheDocument();
   });
@@ -451,10 +375,11 @@ describe("Dashboard extended coverage", () => {
 
     render(<Dashboard {...defaultProps} />);
 
-    expect(screen.queryByText("Нещодавно використані")).not.toBeInTheDocument();
+    expect(screen.queryByText("Інший план")).not.toBeInTheDocument();
+    expect(screen.queryByText("Шаблони")).not.toBeInTheDocument();
   });
 
-  it("renders the RecentWorkoutsSection when completed workouts exist", () => {
+  it("renders the last workout fact when completed workouts exist", () => {
     vi.mocked(useWorkouts).mockReturnValueOnce({
       workouts: [
         {
@@ -474,10 +399,12 @@ describe("Dashboard extended coverage", () => {
 
     render(<Dashboard {...defaultProps} />);
 
-    expect(screen.getByTestId("recent-workouts")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^Останнє тренування/ }),
+    ).toBeInTheDocument();
   });
 
-  it("calls onNavigate('workouts') when RecentWorkoutsSection 'see all' is clicked", () => {
+  it("calls onNavigate('workouts') when the last workout is tapped", () => {
     vi.mocked(useWorkouts).mockReturnValueOnce({
       workouts: [
         {
@@ -496,7 +423,9 @@ describe("Dashboard extended coverage", () => {
     } as unknown as ReturnType<typeof useWorkouts>);
 
     render(<Dashboard {...defaultProps} />);
-    fireEvent.click(screen.getByText("Усі"));
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Останнє тренування/ }),
+    );
     expect(mockNavigate).toHaveBeenCalledWith("workouts");
   });
 
@@ -514,22 +443,6 @@ describe("Dashboard extended coverage", () => {
     render(<Dashboard {...defaultProps} />);
 
     expect(screen.getByText("Побий рекорд!")).toBeInTheDocument();
-  });
-
-  it("renders an InsightCard when a rest-day insight is active", () => {
-    vi.mocked(useRestDayOverdueInsight).mockReturnValueOnce({
-      id: "rest-day-overdue",
-      module: "fizruk" as const,
-      showOn: "module" as const,
-      title: "День відпочинку",
-      subtitle: "Ти тренуєшся 5 днів поспіль",
-      askAiPrompt: "Питання про відпочинок",
-      action: { type: "navigate", path: "workouts" },
-    });
-
-    render(<Dashboard {...defaultProps} />);
-
-    expect(screen.getByText("День відпочинку")).toBeInTheDocument();
   });
 
   it("sets hero state to 'active' when there is an active workout", () => {

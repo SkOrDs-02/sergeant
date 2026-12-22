@@ -136,14 +136,13 @@ describe("Dashboard — guest, no data (real hooks + real children)", () => {
       ],
     });
     renderDashboard();
-    const kicker = await screen.findByText(
-      new RegExp(`${formatKyivNominativeDate()}.*1 тренування`),
-    );
+    expect(await screen.findByText("Цього тижня")).toBeInTheDocument();
     act(() => {
       vi.setSystemTime(new Date("2026-10-19T08:00:00Z"));
       document.dispatchEvent(new Event("visibilitychange"));
     });
-    expect(kicker).not.toHaveTextContent("1 тренування");
+    expect(screen.queryByText(/цього тижня/i)).toBeNull();
+    expect(screen.getByText("вчора")).toBeInTheDocument();
   });
   it("refreshes the date after waking on the next Kyiv day", async () => {
     renderDashboard();
@@ -156,7 +155,7 @@ describe("Dashboard — guest, no data (real hooks + real children)", () => {
     });
     expect(screen.getByText(formatKyivNominativeDate())).toBeInTheDocument();
   });
-  it("renders the real HeroCard empty state with the date+streak kicker", async () => {
+  it("renders the real HeroCard empty state with the date kicker", async () => {
     renderDashboard();
 
     // Real sr-only page heading (not a stubbed testid).
@@ -185,11 +184,11 @@ describe("Dashboard — guest, no data (real hooks + real children)", () => {
     ).toBeInTheDocument();
   });
 
-  it("does not render RecentWorkoutsSection when there are no completed workouts", async () => {
+  it("does not render the facts list when there are no completed workouts", async () => {
     renderDashboard();
     await screen.findByRole("button", { name: "Створити шаблон" });
     expect(
-      screen.queryByRole("heading", { name: "Останні тренування" }),
+      screen.queryByRole("list", { name: "Підсумок тренувань" }),
     ).not.toBeInTheDocument();
   });
 

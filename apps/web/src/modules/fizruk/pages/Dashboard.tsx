@@ -14,7 +14,6 @@ import { formatKyivNominativeDate } from "@shared/lib/time/greeting";
 import { Button } from "@shared/components/ui/Button";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { useMemo, useState } from "react";
-import type { Insight } from "@shared/lib/insights/types";
 import { useExerciseCatalog } from "../hooks/useExerciseCatalog";
 import { useMeasurements } from "../hooks/useMeasurements";
 import { useRecovery } from "../hooks/useRecovery";
@@ -28,10 +27,10 @@ import { QuickTemplatesCard } from "../components/dashboard/QuickTemplatesCard";
 import { StartConflictSheet } from "../components/dashboard/StartConflictSheet";
 import { useMonthlyPlan } from "../hooks/useMonthlyPlan";
 import { HeroCard, type HeroCardState } from "../components/dashboard/HeroCard";
-import { PrBadge, isPrBadgeVisible } from "../components/dashboard/PrBadge";
+import { DashboardFacts } from "../components/dashboard/DashboardFacts";
 import { workoutHistoryTitle } from "../lib/workoutHistoryRow";
-import { RecentWorkoutsSection } from "../components/dashboard/RecentWorkoutsSection";
 import { recoveryConflictsForExercise } from "@sergeant/fizruk-domain";
+import { deviceDayKey } from "@sergeant/shared";
 import { workoutDurationSec } from "@sergeant/fizruk-domain";
 import { ACTIVE_WORKOUT_KEY } from "@sergeant/fizruk-domain";
 import { selectHeroRecoveryRows } from "@sergeant/fizruk-domain";
@@ -51,7 +50,6 @@ import { useActiveFizrukWorkout } from "@shared/hooks/useActiveFizrukWorkout";
 import { InsightCard } from "@shared/components/ui/InsightCard";
 import { emitHubBus } from "@shared/lib/modules/hubBus";
 import { useAskAiQuotaExhausted } from "@shared/lib/insights/useAskAiQuota";
-import { useRestDayOverdueInsight } from "../hooks/useRestDayOverdueInsight";
 import { usePrPendingInsight } from "../hooks/usePrPendingInsight";
 import { usePrLatest } from "../hooks/usePrLatest";
 import { messages } from "@shared/i18n/uk";
@@ -335,25 +333,18 @@ export function Dashboard({
   // decide on layout without re-deriving any data.
 
   // ── Insight triggers ────────────────────────────────────────────────
-  // Max 2 shown simultaneously; PR-pending takes priority over rest-day.
-  const restDayInsight = useRestDayOverdueInsight(workouts, workoutsLoaded);
+  // «N днів без тренування» тут не показуємо: те саме кажуть рядок «Останнє
+  // тренування» і кнопка в hero. Сигнал лишається на Хабі.
   const prPendingInsight = usePrPendingInsight({
     workouts,
     loaded: workoutsLoaded,
     activeWorkoutId,
     injuryMarks,
   });
-  // Phase 6.7 — persistent PR summary surfaced on the hero corner.
+  // Свіжий рекорд рядком у фактах під hero.
   // Independent of the proximity-driven `pr-pending` insight: this
   // is a "what did you actually hit recently" read-only summary.
   const prLatest = usePrLatest({ workouts, loaded: workoutsLoaded });
-  // Collect non-null insights respecting priority order.
-  const activeInsights = useMemo((): Insight[] => {
-    const out: Insight[] = [];
-    if (prPendingInsight) out.push(prPendingInsight);
-    if (restDayInsight && out.length < 2) out.push(restDayInsight);
-    return out;
-  }, [prPendingInsight, restDayInsight]);
   const askAiDisabled = useAskAiQuotaExhausted();
 
   const nextPlanSession = useMemo(() => {
@@ -377,15 +368,20 @@ export function Dashboard({
 
   // Назва рядка та сама, що в журналі («Жим · Присід», «Швидкий запис»):
   // `row.label` з домену знає лише нотатку чи першу вправу.
-  const recentWorkouts = useMemo(() => {
-    const byStart = new Map((workouts || []).map((w) => [w.startedAt, w]));
-    return listRecentCompletedWorkouts(workouts || [], { limit: 3 }).map(
-      (row) => {
-        const w = byStart.get(row.startedAt);
-        return w ? { ...row, label: workoutHistoryTitle(w) } : row;
-      },
-    );
-  }, [workouts]);
+  const lastWorkout = useMemo(() => {
+    const [row] = listRecentCompletedWorkouts(workouts || [], { limit: 1 });
+    if (!row) return null;
+    const w = (workouts || []).find((x) => x.startedAt === row.startedAt);
+    const endedDay = deviceDayKey(new Date(row.endedAt ?? row.startedAt));
+    return {
+      label: w ? workoutHistoryTitle(w) : row.label,
+      daysAgo: Math.round(
+        (Date.parse(`${dayKey}T12:00:00Z`) -
+          Date.parse(`${endedDay}T12:00:00Z`)) /
+          86_400_000,
+      ),
+    };
+  }, [workouts, dayKey]);
 
   // Спека `fizruk-hero-recovery-bars.md` рішення 1: до 6 рядків «стан тіла»
   // для hero — травми першими, далі мʼязи з навантаженням за 14 днів.
@@ -562,8 +558,6 @@ export function Dashboard({
         <HeroCard
           state={heroState}
           today={today}
-          streakWeeks={dashboardKpis.streakWeeks}
-          weeklyWorkoutsCount={dashboardKpis.weeklyWorkoutsCount}
           recoveryRows={heroRecoveryRows}
           recoverByDate={heroRecoverByDate}
           onOpenAtlas={openAtlas}
@@ -582,56 +576,37 @@ export function Dashboard({
           onOpenTemplates={openTemplates}
           onOpenPrograms={() => onOpenPrograms?.()}
           {...(onRequestStart ? { onRequestStart } : {})}
-          cornerSlot={
-            isPrBadgeVisible(prLatest) ? <PrBadge pr={prLatest} /> : undefined
-          }
         />
 
-        {activeInsights.map((insight) => (
+        <DashboardFacts
+          last={lastWorkout}
+          onOpenJournal={openWorkoutsTab}
+          streakWeeks={dashboardKpis.streakWeeks}
+          weeklyWorkoutsCount={dashboardKpis.weeklyWorkoutsCount}
+          pr={prLatest}
+        />
+
+        {prPendingInsight && (
           <InsightCard
-            key={insight.id}
-            id={insight.id}
-            title={insight.title}
-            subtitle={insight.subtitle}
-            onActivate={() => {
-              if (insight.action.type === "navigate") {
-                onNavigate("workouts");
-              }
-            }}
+            id={prPendingInsight.id}
+            title={prPendingInsight.title}
+            subtitle={prPendingInsight.subtitle}
+            onActivate={() => onNavigate("workouts")}
             onAskAi={() =>
               emitHubBus("openChat", {
-                message: insight.askAiPrompt,
+                message: prPendingInsight.askAiPrompt,
                 autoSend: false,
               })
             }
             askAiDisabled={askAiDisabled}
           />
-        ))}
+        )}
 
         {quickTemplateRows.length > 0 && (
           <QuickTemplatesCard
             rows={quickTemplateRows}
-            recent={recentlyUsed.length > 0}
+            alternative={heroState.kind === "today"}
             onStart={(row) => tryStartPlan([...row.picks], row.id)}
-          />
-        )}
-
-        {/*
-          The «Програма сьогодні» card used to live here, but it duplicated
-          what the Hero already shows in the `today` state and is now
-          surfaced from the `Тренування` tab where programs live. Removed
-          to keep the overview an index instead of a wall of CTAs.
-          —
-          Hide the «Останні тренування» card on first-run (no completed
-          workouts) — the empty-state copy duplicates what the hero CTA
-          already nudges toward and added noise to an otherwise empty
-          dashboard. Once the user logs at least one workout the section
-          renders normally with the recent rows.
-        */}
-        {recentWorkouts.length > 0 && (
-          <RecentWorkoutsSection
-            recent={recentWorkouts}
-            onSeeAll={openWorkoutsTab}
           />
         )}
       </div>

@@ -80,7 +80,8 @@ export function useRestDayOverdueInsight(
       // Hub surface promoted post-Phase 5e: rest-day overdue is the canonical
       // cross-module re-engagement signal — needs Hub visibility to actually
       // catch a user who is busy in finyk/routine/nutrition.
-      showOn: "both",
+      // На Огляді Фізрука те саме каже рядок «Останнє тренування».
+      showOn: "hub",
     };
   }, [workouts, loaded, dayKey]);
 }

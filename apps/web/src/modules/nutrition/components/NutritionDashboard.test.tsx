@@ -175,7 +175,9 @@ describe("NutritionDashboard", () => {
     // картинки: сегменти стали клікабельними, а кнопка не може жити під
     // `aria-hidden`.
     expect(
-      screen.getByRole("button", { name: /^Обід, 1\s?000 ккал/ }),
+      screen.getByRole("button", {
+        name: /^Обід, (?:\d\d:\d\d, )?1\s?000 ккал/,
+      }),
     ).toBeInTheDocument();
     expect(screen.getByText("Білки")).toBeInTheDocument();
     const water = screen.getByTestId("water-card");
@@ -266,6 +268,8 @@ describe("NutritionDashboard", () => {
       />,
     );
     expect(screen.queryByText(/0 прийомів/)).toBeNull();
+    // «Додати» в рядку прийому стверджувало б, що запису немає.
+    expect(screen.queryByTestId("meal-rows")).toBeNull();
     expect(screen.queryByText("Ще немає записів цього тижня")).toBeNull();
     expect(screen.getAllByText("Завантажую з хмари…").length).toBeGreaterThan(
       0,

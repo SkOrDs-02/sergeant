@@ -38,7 +38,12 @@ export function DayProgress({
                 .replace("{done}", String(completed))
                 .replace("{total}", String(scheduled))
                 .replace("{skips}", skipsText ? `, ${skipsText}` : "")
-            : messages.routine.dayProgressEmptyAria
+            : skipsText
+              ? messages.routine.dayProgressSkipsAria.replace(
+                  "{skips}",
+                  skipsText,
+                )
+              : messages.routine.dayProgressEmptyAria
       }
     >
       <span className="flex w-full flex-wrap items-baseline justify-between gap-2">
@@ -46,13 +51,18 @@ export function DayProgress({
           <span className="text-style-display break-all">
             {scheduled > 0 ? completed : "–"}
           </span>
-          {scheduled > 0 && (
+          {(scheduled > 0 || skipsText) && (
             <span className="text-style-body break-words">
-              {messages.routine.progressOf.replace(
-                "{total}",
-                String(scheduled),
-              )}
-              {skipsText && ` · ${skipsText}`}
+              {[
+                scheduled > 0 &&
+                  messages.routine.progressOf.replace(
+                    "{total}",
+                    String(scheduled),
+                  ),
+                skipsText,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </span>
           )}
         </span>

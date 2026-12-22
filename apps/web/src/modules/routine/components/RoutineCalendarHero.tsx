@@ -88,7 +88,7 @@ export function RoutineCalendarHero({
       : "";
   const metaText = [
     // Без жодної звички порожній стан уже показує список нижче, дубль не потрібен.
-    dayProgress.scheduled > 0 || activeHabitsCount === 0
+    dayProgress.scheduled > 0 || skippedCount > 0 || activeHabitsCount === 0
       ? ""
       : DAY_PROGRESS_EMPTY_LABEL[timeMode],
     streakText,

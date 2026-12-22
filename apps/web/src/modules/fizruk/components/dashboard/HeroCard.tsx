@@ -28,16 +28,13 @@
  * Спека `docs/work/specs/fizruk-hero-recovery-bars.md` added a
  * fifth cross-cutting concern in `today` / `upcoming` / `empty` (never
  * `active` — рішення 2): up to six "стан тіла" rows under the kicker
- * (`HeroRecoveryBars.tsx`), and folded the streak/week readout that used to
- * live in its own three-tile strip below the hero into the kicker itself
- * (`HeroKicker` in `HeroCardStates.tsx`).
+ * (`HeroRecoveryBars.tsx`). Серія, тиждень і рекорд живуть рядками
+ * під hero (`DashboardFacts.tsx`).
  * The four state layouts + their shared chrome (`HeroShell`, `HeroKicker`,
  * timer helpers, …) live in `HeroCardStates.tsx` — this file only keeps the
  * public type surface and the state-selection switch, to stay under Hard
  * Rule #18's 600-line cap.
  */
-
-import type { ReactNode } from "react";
 
 import type { HeroRecoveryRow } from "@sergeant/fizruk-domain";
 import {
@@ -116,14 +113,6 @@ export interface HeroCardProps {
   /** Localized date label, e.g. "середа, 23 квітня". */
   readonly today: string;
   /**
-   * Kicker streak/week readout (спека рішення 3 — заміняє тристрічковий
-   * тайл-рядок, знятий разом із цим hero). Канон §7: `streakDays` тут
-   * навмисно немає — стрік лише тижневий.
-   */
-  readonly streakWeeks: number;
-  /** Тренувань цього тижня — те саме поле, що раніше рендерив тайл-рядок. */
-  readonly weeklyWorkoutsCount: number;
-  /**
    * До шести рядків «стан тіла» (рішення 1/5) — рендеряться в станах
    * `today` / `upcoming` / `empty`, відсутні в `active`. Порожній масив
    * рендерить порожній-тіла текст замість смуг.
@@ -152,12 +141,6 @@ export interface HeroCardProps {
    * споживачі поза `Dashboard` (Storybook, тести) не ламаються.
    */
   readonly onRequestStart?: (() => void) | undefined;
-  /**
-   * Optional top slot — Phase 6.7 mounts the persistent PR badge
-   * here. The shell renders it first, above the kicker, right-aligned by
-   * the slot itself. Pass `null` to keep it empty.
-   */
-  readonly cornerSlot?: ReactNode;
 }
 
 /**
@@ -166,31 +149,18 @@ export interface HeroCardProps {
  * component renders the right layout.
  */
 export function HeroCard(props: HeroCardProps) {
-  const {
-    state,
-    today,
-    streakWeeks,
-    weeklyWorkoutsCount,
-    recoveryRows,
-    recoverByDate,
-    onOpenAtlas,
-    cornerSlot,
-  } = props;
-  const kicker: HeroKickerInfo = { today, streakWeeks, weeklyWorkoutsCount };
+  const { state, today, recoveryRows, recoverByDate, onOpenAtlas } = props;
+  const kicker: HeroKickerInfo = { today };
   const body: HeroBodyInfo = { recoveryRows, recoverByDate, onOpenAtlas };
   switch (state.kind) {
     case "active":
-      return (
-        <ActiveState state={state} kicker={kicker} cornerSlot={cornerSlot} />
-      );
+      return <ActiveState state={state} kicker={kicker} />;
     case "today":
       return (
         <TodayState
           state={state}
-          kicker={kicker}
           body={body}
           onStartToday={props.onStartToday}
-          cornerSlot={cornerSlot}
         />
       );
     case "upcoming":
@@ -200,7 +170,6 @@ export function HeroCard(props: HeroCardProps) {
           kicker={kicker}
           body={body}
           onOpenPlan={props.onOpenPlan}
-          cornerSlot={cornerSlot}
         />
       );
     case "rest":
@@ -210,7 +179,6 @@ export function HeroCard(props: HeroCardProps) {
           kicker={kicker}
           body={body}
           {...(props.onStartNext ? { onStartNext: props.onStartNext } : {})}
-          cornerSlot={cornerSlot}
         />
       );
     case "empty":
@@ -224,7 +192,6 @@ export function HeroCard(props: HeroCardProps) {
           {...(props.onRequestStart
             ? { onRequestStart: props.onRequestStart }
             : {})}
-          cornerSlot={cornerSlot}
         />
       );
   }

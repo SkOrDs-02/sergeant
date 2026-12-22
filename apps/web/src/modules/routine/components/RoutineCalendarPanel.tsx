@@ -373,7 +373,7 @@ export function RoutineCalendarPanel({
                 <div key={key} className="">
                   <SwipeToAction
                     onSwipeRight={
-                      habitId && !e.completed && e.date <= todayKey
+                      habitId && !e.completed && !skipped && e.date <= todayKey
                         ? () => onToggleHabit(habitId, e.date)
                         : undefined
                     }
@@ -485,7 +485,7 @@ export function RoutineCalendarPanel({
                               Фінік
                             </Button>
                           )}
-                          {habitId && counterTarget !== null && (
+                          {habitId && counterTarget !== null && !skipped && (
                             <HabitCounterControl
                               name={e.title}
                               count={routine.counts?.[habitId]?.[e.date] ?? 0}
@@ -498,7 +498,7 @@ export function RoutineCalendarPanel({
                               }
                             />
                           )}
-                          {habitId && counterTarget === null && (
+                          {habitId && (counterTarget === null || skipped) && (
                             <HabitStateButton
                               completed={e.completed === true}
                               futureDay={e.date > todayKey}

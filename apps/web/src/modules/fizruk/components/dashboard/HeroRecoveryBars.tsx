@@ -149,6 +149,28 @@ function RecoveryRowButton({
 }
 
 /**
+ * Один стан на всі рядки: тоді він сказаний раз, а не повторений у кожному
+ * (рішення власника 2026-12-22). `null`, щойно стани різні.
+ */
+function sharedState(
+  rows: readonly HeroRecoveryRow[],
+  recoverByDate: Readonly<Record<string, string | null>>,
+): string | null {
+  const captions = new Set(
+    rows.map((row) => captionFor(row, recoverByDate).long),
+  );
+  const [first] = rows;
+  if (captions.size !== 1 || !first) return null;
+  const hero = messages.fizruk.hero;
+  if (first.kind === "injury") return hero.allInjury;
+  if (first.status === "green") return hero.allGreen;
+  if (first.status === "yellow") return hero.allYellow;
+  const dateKey = first.domainMuscleId && recoverByDate[first.domainMuscleId];
+  const day = dateKey ? weekdayGenitiveUk(dateKey) : null;
+  return day ? hero.allRedUntil.replace("{day}", day) : hero.allRed;
+}
+
+/**
  * Порожній стан — новий користувач без жодного тренування. Ще один текст,
  * не шоста порожня смуга (рішення 1 — «фіксовані 6 великих груп завжди»
  * відкинуто).
@@ -172,6 +194,28 @@ export function HeroRecoveryBars({
   onOpenAtlas,
 }: HeroRecoveryBarsProps) {
   if (rows.length === 0) return <EmptyBody />;
+  const [first] = rows;
+  const state = first && rows.length > 1 && sharedState(rows, recoverByDate);
+  if (first && state) {
+    return (
+      <div role="group" aria-label="Стан тіла" className="max-w-lg">
+        <p className="text-style-body font-semibold text-text">{state}</p>
+        <div className="flex flex-wrap gap-x-1">
+          {rows.map((row) => (
+            <button
+              key={row.atlasId}
+              type="button"
+              onClick={() => onOpenAtlas(row.atlasId)}
+              aria-label={`${row.label}: ${state}. ${messages.fizruk.hero.openInAtlas}`}
+              className="min-h-[44px] rounded-lg px-2 text-left text-style-label text-text focus-ring hover:bg-line/30"
+            >
+              {row.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
   const groups = new Map<string, HeroRecoveryRow[]>();
   for (const row of rows) {
     const key = captionFor(row, recoverByDate).long;

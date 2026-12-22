@@ -10,7 +10,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
-import { defaultRoutineState } from "@sergeant/routine-domain";
+import { defaultRoutineState, type Habit } from "@sergeant/routine-domain";
 import type { ReactNode } from "react";
 import type { HubCalendarEvent } from "../lib/types";
 import type {
@@ -466,6 +466,29 @@ describe("RoutineCalendarPanel", () => {
       expect(screen.queryByText(/busy|Не було часу/)).toBeNull();
       fireEvent.click(mark);
       expect(onToggleHabit).not.toHaveBeenCalled();
+      expect(screen.getByTestId("day-report-sheet")).toBeInTheDocument();
+    });
+
+    it("«Не зміг» у звичці з лічильником теж веде до звіту", () => {
+      const habit = {
+        id: "h3",
+        name: "Йога",
+        recurrence: "daily",
+        countTarget: 3,
+      } as Habit;
+      actionsFixture.mockReturnValue({
+        ...actionsFixture(),
+        onStepHabitCounter: vi.fn(),
+      });
+      dataFixture.mockReturnValue(
+        day({
+          routine: { ...defaultRoutineState(), habits: [habit], skips },
+        } as Partial<RoutineCalendarData>),
+      );
+      render(<RoutineCalendarPanel />);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Не зміг, змінити: Йога" }),
+      );
       expect(screen.getByTestId("day-report-sheet")).toBeInTheDocument();
     });
 

@@ -246,9 +246,10 @@ const MonthStripImpl = function MonthStrip({
           aria-hidden="true"
           className="relative mt-1 flex justify-between text-style-caption text-text tabular-nums"
         >
-          <span>1</span>
-          {/* Сьогодні під своїм стовпчиком; біля країв сперечалось би з ними. */}
-          {todayNumber > 3 && todayNumber < lastDay - 2 && (
+          {/* Сьогодні завжди під своїм стовпчиком: без витрат стовпчика ще
+              немає. Край поступається, коли число дня стало б на нього. */}
+          <span className={cn(todayNumber <= 3 && "invisible")}>1</span>
+          {todayNumber > 0 && (
             <span
               className="absolute -translate-x-1/2 font-bold"
               style={{ left: `${((todayNumber - 0.5) / lastDay) * 100}%` }}
@@ -256,7 +257,9 @@ const MonthStripImpl = function MonthStrip({
               {todayNumber}
             </span>
           )}
-          <span>{lastDay}</span>
+          <span className={cn(todayNumber >= lastDay - 2 && "invisible")}>
+            {lastDay}
+          </span>
         </div>
       )}
     </div>
