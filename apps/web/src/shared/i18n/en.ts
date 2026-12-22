@@ -261,7 +261,7 @@ export const messagesEn: Partial<{
     },
     memoryOnly: {
       title: "New entries may be lost",
-      body: "Browser storage did not open. Copy important entries before reloading the page.",
+      body: "Browser storage did not open. Copy important entries before reloading the page. If that does not help, close the app completely and open it again.",
       bodyOtherTab: "Open in another tab: close the other tabs and reload.",
       bodyUnsupported:
         "This browser does not support the required storage. Copy important entries, then update your browser or use another one.",

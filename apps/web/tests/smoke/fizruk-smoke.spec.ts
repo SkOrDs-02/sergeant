@@ -32,24 +32,30 @@ test("@critical fizruk: cold-load mounts module shell", async ({ page }) => {
   expect(errors, "Uncaught page errors on fizruk cold load").toEqual([]);
 });
 
-test("@critical fizruk: workouts empty state → «Почати тренування» → підбір вправ → route", async ({
-  page,
-}) => {
-  await seedFTUX(page, "post-ftux");
-  const errors = await collectPageErrors(page);
+test.describe("fizruk: старт тренування без акаунта", () => {
+  // Тест лишає незавершену чернетку; у спільному акаунті smoke вона приїжджала
+  // б у наступні тести.
+  test.use({ storageState: { cookies: [], origins: [] } });
 
-  await page.goto("/fizruk/workouts", { waitUntil: "domcontentloaded" });
+  test("@critical fizruk: workouts empty state → «Почати тренування» → підбір вправ → route", async ({
+    page,
+  }) => {
+    await seedFTUX(page, "post-ftux");
+    const errors = await collectPageErrors(page);
 
-  await expect(page.getByText("Немає активного тренування")).toBeVisible({
-    timeout: 10_000,
+    await page.goto("/fizruk/workouts", { waitUntil: "domcontentloaded" });
+
+    await expect(page.getByText("Немає активного тренування")).toBeVisible({
+      timeout: 10_000,
+    });
+
+    // Одна кнопка старту з вибором усередині (власник 2026-09-16): порожньої
+    // сесії більше немає, таймер стартує після першої обраної вправи.
+    await startWorkoutWithFirstExercise(page);
+    await expect(page).toHaveURL(/\/fizruk\/workout\/[^/]+$/);
+
+    expect(errors, "Uncaught page errors on fizruk CTA happy path").toEqual([]);
   });
-
-  // Одна кнопка старту з вибором усередині (власник 2026-09-16): порожньої
-  // сесії більше немає, таймер стартує після першої обраної вправи.
-  await startWorkoutWithFirstExercise(page);
-  await expect(page).toHaveURL(/\/fizruk\/workout\/[^/]+$/);
-
-  expect(errors, "Uncaught page errors on fizruk CTA happy path").toEqual([]);
 });
 
 test("@critical fizruk: measurement guide table stays contained on mobile", async ({

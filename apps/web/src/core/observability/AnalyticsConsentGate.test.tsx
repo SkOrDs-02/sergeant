@@ -164,6 +164,19 @@ describe("AnalyticsConsentGate", () => {
       await import("./AnalyticsConsentBanner");
     });
 
+    it("на екрані входу банера немає, після виходу з нього є", async () => {
+      const user = userEvent.setup();
+      render(
+        <MemoryRouter initialEntries={["/sign-in"]}>
+          <AnalyticsConsentGate />
+          <GoTo to="/" />
+        </MemoryRouter>,
+      );
+      expect(screen.queryByTestId(BANNER)).toBeNull();
+      await user.click(screen.getByRole("button", { name: "go-to-/" }));
+      expect(await screen.findByTestId(BANNER)).toBeInTheDocument();
+    });
+
     it.each(["/welcome", "/welcome/", "/onboarding", "/onboarding/anything"])(
       "не показує банер на %s",
       async (path) => {

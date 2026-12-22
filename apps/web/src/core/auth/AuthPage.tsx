@@ -126,24 +126,6 @@ export function AuthPage({ onContinueWithoutAccount }: AuthPageProps) {
 
           <SessionExpiredNotice />
 
-          {typeof onContinueWithoutAccount === "function" && (
-            <div className="mb-4 space-y-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="md"
-                className="w-full"
-                onClick={onContinueWithoutAccount}
-              >
-                Поки що пропустити
-              </Button>
-              <p className="text-center text-style-body text-subtle leading-relaxed px-2">
-                Без акаунта облік працює на цьому пристрої. Вхід потрібен для
-                Сержанта, чеків і нагадувань при закритому застосунку.
-              </p>
-            </div>
-          )}
-
           <Card
             prominence="hero"
             padding="lg"
@@ -157,13 +139,9 @@ export function AuthPage({ onContinueWithoutAccount }: AuthPageProps) {
                     ? "Вхід в акаунт"
                     : "Створити акаунт"}
               </h2>
-              {checkEmailFor === null && (
+              {checkEmailFor === null && mode === "register" && (
                 <p className="text-style-label text-subtle mt-2">
-                  {mode === "login"
-                    ? appleLoginEnabled
-                      ? "Email і пароль, Google або Apple"
-                      : "Email і пароль або Google"
-                    : "Email і пароль: мінімум 10 символів"}
+                  Email і пароль: мінімум 10 символів
                 </p>
               )}
             </div>
@@ -236,6 +214,23 @@ export function AuthPage({ onContinueWithoutAccount }: AuthPageProps) {
               </>
             )}
           </Card>
+
+          {typeof onContinueWithoutAccount === "function" && (
+            <div className="mt-4 space-y-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="md"
+                className="w-full"
+                onClick={onContinueWithoutAccount}
+              >
+                Поки що пропустити
+              </Button>
+              <p className="text-center text-style-label text-subtle">
+                Без акаунта записи лишаються на цьому пристрої.
+              </p>
+            </div>
+          )}
 
           <LegalLinks compact className="mt-5" />
         </main>

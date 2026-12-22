@@ -450,6 +450,14 @@ export function TransactionList({
                   return HEADER_HEIGHT_PX + (row.standalone ? 10 : 0);
                 return ROW_HEIGHT_PX + (row.lastInGroup ? 10 : 0);
               }}
+              sizeKind={(index) => {
+                const row = renderRows[index];
+                if (row?.kind === "header")
+                  return row.standalone ? "day-collapsed" : "day-open";
+                if (row?.kind === "item")
+                  return row.lastInGroup ? "item-last" : "item";
+                return "month";
+              }}
               scrollElement={scrollParent}
               overscan={8}
               getItemKey={(_, row) =>
