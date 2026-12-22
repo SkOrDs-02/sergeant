@@ -15,6 +15,8 @@ import {
   getMonoOwnFunds,
 } from "@sergeant/finyk-domain/lib/accounts";
 import { messages } from "@shared/i18n/uk";
+import type { FxRates } from "@sergeant/finyk-domain/domain/subscriptionUtils";
+import { AssetsMonoFxLine } from "./AssetsMonoFxLine";
 
 const t = messages.finyk.monoCards;
 
@@ -55,11 +57,14 @@ export function AssetsMonoCards({
   toggleHideAccount,
   showBalance,
   onConnectBank,
+  fxRates,
 }: {
   accounts: readonly CardAccount[];
   hiddenAccounts: readonly string[];
   toggleHideAccount: (id: string) => void;
   showBalance: boolean;
+  /** Курси НБУ за кодом валюти: ними валютна картка входить у капітал. */
+  fxRates?: FxRates | null | undefined;
   /**
    * Кнопка в порожній групі (немає банку): відкриває оверлей підключення
    * у `FinykApp` без навігації. Без обробника кнопки немає.
@@ -151,6 +156,14 @@ export function AssetsMonoCards({
                   )}
                 </div>
               </div>
+              {included && (
+                <AssetsMonoFxLine
+                  minor={displayBalance}
+                  currencyCode={a.currencyCode}
+                  fxRates={fxRates}
+                  showBalance={showBalance}
+                />
+              )}
               {/*
               Кредитка з боргом інакше читається як порожня картка:
               зверху чесний 0 (власних коштів понад ліміт справді

@@ -1911,6 +1911,12 @@ export type MonoConnectionStatus = z.infer<typeof MonoConnectionStatusSchema>;
 export const MonoTransactionSourceSchema = z.enum(["webhook", "backfill"]);
 export type MonoTransactionSource = z.infer<typeof MonoTransactionSourceSchema>;
 
+/** Official NBU rate: UAH per unit, and the date the rate is set for. */
+const MonoFxRateSchema = z.object({
+  uahPerUnit: z.number().positive(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+
 /**
  * Row from `GET /api/mono/accounts`. Mirrors the columns of `mono_account`
  * after `normalizeMonoAccount()` coerces `bigint`→`number` (Hard Rule #1)
@@ -1934,6 +1940,13 @@ export const MonoAccountDtoSchema = z.object({
   balance: z.number().nullable(),
   creditLimit: z.number().nullable(),
   lastSeenAt: z.string().min(1),
+  /**
+   * Current NBU rate for a non-UAH account: the client values `balance` in
+   * UAH with it (net worth). Absent for UAH accounts, for currencies that are
+   * not converted, on older servers, and while no rate of the last week is
+   * known; such an account stays out of net worth.
+   */
+  fxRate: MonoFxRateSchema.nullable().optional(),
 });
 export type MonoAccountDto = z.infer<typeof MonoAccountDtoSchema>;
 
@@ -1962,6 +1975,8 @@ export const MonoJarDtoSchema = z.object({
   balance: z.number().nullable(),
   goal: z.number().nullable(),
   lastSeenAt: z.string().min(1),
+  /** Current NBU rate for a non-UAH jar; same contract as on an account. */
+  fxRate: MonoFxRateSchema.nullable().optional(),
 });
 export type MonoJarDto = z.infer<typeof MonoJarDtoSchema>;
 
@@ -2031,13 +2046,7 @@ export const MonoTransactionDtoSchema = z.object({
    */
   amountUah: z.number().nullable().optional(),
   /** NBU rate used for `amountUah` (UAH per unit, date the rate is set for). */
-  fxRate: z
-    .object({
-      uahPerUnit: z.number().positive(),
-      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    })
-    .nullable()
-    .optional(),
+  fxRate: MonoFxRateSchema.nullable().optional(),
 });
 export type MonoTransactionDto = z.infer<typeof MonoTransactionDtoSchema>;
 

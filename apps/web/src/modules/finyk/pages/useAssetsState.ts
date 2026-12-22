@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isMonoDebt } from "../utils";
-import { isUahAccount } from "@sergeant/finyk-domain/lib/accounts";
+import {
+  monoHoldingFxRates,
+  monoMinorToUahMinor,
+} from "@sergeant/finyk-domain/lib/accounts";
 import {
   computeAssetsSummary,
   countExcludedManualAssets,
@@ -96,6 +99,8 @@ export type JarLike = {
 export type AssetsProps = {
   mono: {
     accounts: AccountLike[];
+    /** Валютні рахунки Monobank: у капіталі за курсом НБУ з `fxRate`. */
+    foreignAccounts?: readonly AccountLike[] | undefined;
     transactions: readonly Transaction[];
     loadingTx?: boolean;
     error?: unknown;
@@ -126,13 +131,20 @@ export function useAssetsState({
   initialOpenSubscriptions = false,
 }: AssetsProps) {
   const {
-    accounts,
+    accounts: uahAccounts,
+    foreignAccounts,
     transactions,
     loadingTx,
     error,
     refetchTransactions,
     jars,
   } = mono;
+  // Валютні рахунки стоять у списку карток поруч із гривневими і входять у
+  // капітал за курсом НБУ (рішення власника 2026-12-16).
+  const accounts = useMemo(
+    () => [...uahAccounts, ...(foreignAccounts ?? [])],
+    [uahAccounts, foreignAccounts],
+  );
   const {
     hiddenAccounts,
     toggleHideAccount,
@@ -218,6 +230,12 @@ export function useAssetsState({
   const debtFormRef = useRef<HTMLElement | null>(null);
   const debtNameInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Поточний курс НБУ, який сервер дописав валютним рахункам і банкам.
+  const fxRates = useMemo(
+    () => monoHoldingFxRates([...accounts, ...(jars ?? [])]),
+    [accounts, jars],
+  );
+
   const monoAccounts = accounts as MonoAccount[];
   const assetsSummary = computeAssetsSummary({
     accounts: monoAccounts,
@@ -236,6 +254,7 @@ export function useAssetsState({
       currencyCode: j.currencyCode,
     })),
     cashOnHandMinor: cashBalanceMinor,
+    fxRates,
   });
   const {
     monoBalance: monoTotal,
@@ -255,7 +274,11 @@ export function useAssetsState({
   const monoDebtAccounts = filterVisibleAccounts(
     monoAccounts,
     hiddenAccounts,
-  ).filter((a) => isUahAccount(a) && isMonoDebt(a));
+  ).filter(
+    // Борг валютного рахунку без курсу в пасиви не входить, тож і рядка немає.
+    (a) =>
+      isMonoDebt(a) && monoMinorToUahMinor(0, a.currencyCode, fxRates) !== null,
+  );
 
   const [todayStart] = useState<Date>(startOfToday);
 
@@ -468,6 +491,7 @@ export function useAssetsState({
     rateFocusAssetId,
     clearRateFocus,
     openFxRateEditor,
+    fxRates,
 
     // Quick-action openers
     openSubscriptionForm,

@@ -18,6 +18,7 @@ import {
   assetKindOf,
   getManualAssetCurrencySymbol,
   isAssetMatured,
+  isFxRateStale,
   ovdpLots,
   ovdpUpcomingCoupons,
   sortedAssetEvents,
@@ -157,24 +158,42 @@ export function SavingsAssetDetails({
           ),
     );
   }
+  // Застарілий курс: дата виходить із рядка в позначку поруч із сумою,
+  // а сама сума рахується за ним же (рішення власника 2026-12-16).
+  let fxStaleMark: string | null = null;
   if (currency !== "UAH") {
-    lines.push(
-      v.uahMinor !== null && a.fxRate
-        ? t.fxLine
-            .replace("{uah}", hide(fmtMoney(v.uahMinor, "UAH")))
-            .replace("{rate}", formatNumberUk(a.fxRate.uahPerUnit))
-            .replace("{date}", fmtDate(a.fxRate.asOf))
-        : t.noFxLine,
-    );
+    if (v.uahMinor !== null && a.fxRate) {
+      const stale = isFxRateStale(a.fxRate, today);
+      if (stale) {
+        fxStaleMark = t.fxStaleMark.replace("{date}", fmtDate(a.fxRate.asOf));
+      }
+      lines.push(
+        (stale ? t.fxLineStale : t.fxLine)
+          .replace("{uah}", hide(fmtMoney(v.uahMinor, "UAH")))
+          .replace("{rate}", formatNumberUk(a.fxRate.uahPerUnit))
+          .replace("{date}", fmtDate(a.fxRate.asOf)),
+      );
+    } else {
+      lines.push(t.noFxLine);
+    }
   }
   const matured = isAssetMatured(a, today);
   const events = sortedAssetEvents(a);
 
   return (
     <div className="mt-2 space-y-2">
-      {lines.map((line) => (
+      {lines.map((line, i) => (
         <p key={line} className="text-style-caption text-muted">
           {line}
+          {/* Курс іде останнім рядком, тож позначка стоїть біля суми в ₴. */}
+          {fxStaleMark && i === lines.length - 1 && (
+            <>
+              {" · "}
+              <span className="text-warning-strong dark:text-warning">
+                {fxStaleMark}
+              </span>
+            </>
+          )}
         </p>
       ))}
       {currency !== "UAH" && (

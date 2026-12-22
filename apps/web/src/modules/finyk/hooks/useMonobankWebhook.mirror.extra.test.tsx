@@ -786,7 +786,7 @@ describe("useMonobankWebhook — clientInfo populated from accounts", () => {
     expect(result.current.clientInfo).toBeNull();
   });
 
-  it("filters out non-UAH accounts (e.g. USD currency code)", async () => {
+  it("keeps non-UAH accounts out of `accounts` and returns them in `foreignAccounts` with the NBU rate", async () => {
     const { Wrapper } = makeWrapper(false);
     mockedSyncState.mockResolvedValue(ACTIVE_STATE);
     mockedAccounts.mockResolvedValue([
@@ -800,6 +800,7 @@ describe("useMonobankWebhook — clientInfo populated from accounts", () => {
         maskedPan: ["****2222"],
         type: "black",
         iban: "UA22222",
+        fxRate: { uahPerUnit: 41.5, date: "2026-12-21" },
       },
     ]);
 
@@ -811,9 +812,19 @@ describe("useMonobankWebhook — clientInfo populated from accounts", () => {
       expect(result.current.syncState.status).toBe("success");
     });
 
-    // USD account is filtered out — accounts list should be empty
+    // The UAH list feeds the mirror, filters and analytics: USD stays out.
     expect(result.current.accounts).toHaveLength(0);
     expect(result.current.clientInfo).toBeNull();
+    // Net worth reads the foreign account from its own list (owner decision
+    // 2026-12-16: counted at the NBU rate).
+    expect(result.current.foreignAccounts).toEqual([
+      expect.objectContaining({
+        id: "usd-acc",
+        currencyCode: 840,
+        balance: 10000,
+        fxRate: { uahPerUnit: 41.5, date: "2026-12-21" },
+      }),
+    ]);
   });
 });
 
