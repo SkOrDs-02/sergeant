@@ -4,7 +4,7 @@
  * hint dismiss, limits-section toggle/open branches, and goals toggle.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { Budget, Transaction } from "@sergeant/finyk-domain/domain/types";
@@ -100,26 +100,12 @@ describe("Budgets page (branches)", () => {
     expect(screen.queryByTestId("first-run-hint-banner")).toBeNull();
   });
 
-  it("toggles limits section open via localStorage-backed state", () => {
+  it("shows limits empty state", () => {
     renderBudgets();
-    const limitsToggle = screen.getByRole("button", { name: /Ліміти/i });
-    expect(limitsToggle).toHaveAttribute("aria-expanded", "false");
-    act(() => {
-      fireEvent.click(limitsToggle);
-    });
-    expect(limitsToggle).toHaveAttribute("aria-expanded", "true");
-    expect(localStorage.getItem("finyk_budgets_limits_open_v1")).toBe("true");
-  });
-
-  it("shows limits empty state after opening the section", () => {
-    renderBudgets();
-    act(() => {
-      fireEvent.click(screen.getByRole("button", { name: /Ліміти/i }));
-    });
     expect(screen.getByText("Поки немає лімітів")).toBeInTheDocument();
   });
 
-  it("renders limit cards when section is open and budgets exist", () => {
+  it("renders limit cards when budgets exist", () => {
     const budgets: Budget[] = [
       {
         id: "b1",
@@ -130,9 +116,6 @@ describe("Budgets page (branches)", () => {
     ];
     renderBudgets({
       storage: buildStorage({ budgets }),
-    });
-    act(() => {
-      fireEvent.click(screen.getByRole("button", { name: /Ліміти/i }));
     });
     expect(screen.getByText(/Продукти/)).toBeInTheDocument();
   });

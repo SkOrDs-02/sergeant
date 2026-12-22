@@ -32,6 +32,7 @@ function renderMonthlyPlan(
       pctExpense={67}
       isOver={false}
       daysLeft={12}
+      monthGenitive="грудня"
       {...overrides}
     />,
   );
@@ -53,7 +54,6 @@ describe("LimitBudgetCard", () => {
         categoryLabel="Продукти"
         spent={4200}
         pctRaw={84}
-        pctRounded={84}
         remaining={800}
         isEditing={false}
         showProactiveAdvice
@@ -77,7 +77,7 @@ describe("LimitBudgetCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Прибрати" }));
     expect(onDismissAdvice).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole("button", { name: "Редагувати ліміт" }));
+    fireEvent.click(screen.getByRole("button", { name: /Редагувати ліміт/ }));
     expect(onBeginEdit).toHaveBeenCalledTimes(1);
   });
 
@@ -92,7 +92,6 @@ describe("LimitBudgetCard", () => {
         categoryLabel="Продукти"
         spent={100}
         pctRaw={10}
-        pctRounded={10}
         remaining={4900}
         isEditing
         showProactiveAdvice={false}
@@ -143,7 +142,6 @@ describe("LimitBudgetCard", () => {
         categoryLabel="Продукти"
         spent={100}
         pctRaw={2}
-        pctRounded={2}
         remaining={4900}
         isEditing
         showProactiveAdvice={false}
@@ -176,7 +174,6 @@ describe("LimitBudgetCard", () => {
         categoryLabel="Продукти"
         spent={100}
         pctRaw={2}
-        pctRounded={2}
         remaining={4900}
         isEditing
         showProactiveAdvice={false}
@@ -226,7 +223,6 @@ describe("LimitBudgetCard", () => {
         categoryLabel="Продукти"
         spent={100}
         pctRaw={14}
-        pctRounded={14}
         remaining={600}
         isEditing
         showProactiveAdvice={false}
@@ -275,7 +271,6 @@ describe("LimitBudgetCard", () => {
         categoryLabel="Продукти"
         spent={100}
         pctRaw={2}
-        pctRounded={2}
         remaining={4900}
         isEditing
         showProactiveAdvice={false}
@@ -306,14 +301,13 @@ describe("LimitBudgetCard", () => {
     expect(screen.getByText("Зберегти")).toBeEnabled();
   });
 
-  it("says «Ліміт вичерпано» without an amount when spent equals the limit", () => {
+  it("says «вичерпано» without an amount when spent equals the limit", () => {
     render(
       <LimitBudgetCard
         budget={baseLimitBudget}
         categoryLabel="Продукти"
         spent={5000}
         pctRaw={100}
-        pctRounded={100}
         remaining={0}
         isEditing={false}
         showProactiveAdvice={false}
@@ -323,8 +317,7 @@ describe("LimitBudgetCard", () => {
         onDelete={vi.fn()}
       />,
     );
-    expect(screen.getByText("Ліміт вичерпано")).toBeInTheDocument();
-    expect(screen.queryByText("Перевищено на")).not.toBeInTheDocument();
+    expect(screen.getByText("вичерпано")).toBeInTheDocument();
     expect(screen.queryByText(/0,00/)).not.toBeInTheDocument();
   });
 
@@ -335,7 +328,6 @@ describe("LimitBudgetCard", () => {
         categoryLabel={null}
         spent={6500}
         pctRaw={130}
-        pctRounded={130}
         remaining={-1500}
         isEditing={false}
         showProactiveAdvice
@@ -347,21 +339,19 @@ describe("LimitBudgetCard", () => {
       />,
     );
 
-    expect(screen.getByText("—")).toBeInTheDocument();
-    expect(screen.getByText("Одноразовий")).toBeInTheDocument();
-    expect(screen.getByText(/Перевищено на/)).toBeInTheDocument();
-    expect(screen.getByText(/6\s?500 \/ 5\s?000 ₴/)).toBeInTheDocument();
+    const row = screen.getByRole("button", { name: /Редагувати ліміт/ });
+    expect(row).toHaveTextContent(/–−1\s?500\s?₴/);
+    expect(row).toHaveTextContent(/6\s?500 із 5\s?000\s?₴ · одноразово/);
   });
 
   // Р8 спеки аналітики v2: прогноз за темпом під фактом, лише коли він є.
-  it("shows the pace forecast line only when a forecast exists", () => {
+  it("shows the pace forecast only when it breaks the limit", () => {
     const props = {
       budget: baseLimitBudget,
       categoryLabel: "Продукти",
-      spent: 807.5,
-      pctRaw: 161.5,
-      pctRounded: 100,
-      remaining: 0,
+      spent: 3807.5,
+      pctRaw: 76.15,
+      remaining: 1192.5,
       isEditing: false,
       showProactiveAdvice: false,
       onBeginEdit: vi.fn(),
@@ -370,17 +360,18 @@ describe("LimitBudgetCard", () => {
       onDelete: vi.fn(),
     };
     const { unmount } = render(
-      <LimitBudgetCard {...props} forecast={1009.375} />,
+      <LimitBudgetCard {...props} forecast={6009.375} />,
     );
     expect(
-      screen.getByText(/За поточним темпом до кінця місяця/).textContent,
-    ).toMatch(/~1\s?009/);
+      screen.getByText(/за цим темпом буде/).textContent?.replace(/\s/g, ""),
+    ).toContain("буде6009₴");
     unmount();
 
+    const within = render(<LimitBudgetCard {...props} forecast={4900} />);
+    expect(screen.queryByText(/за цим темпом буде/)).not.toBeInTheDocument();
+    within.unmount();
     render(<LimitBudgetCard {...props} forecast={null} />);
-    expect(
-      screen.queryByText(/За поточним темпом до кінця місяця/),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/за цим темпом буде/)).not.toBeInTheDocument();
   });
 
   // PR-F3 (founder-UX audit wave 6, «Чесність показників»): the card never
@@ -393,7 +384,6 @@ describe("LimitBudgetCard", () => {
         categoryLabel="Продукти"
         spent={6500}
         pctRaw={130}
-        pctRounded={130}
         remaining={-1500}
         isEditing={false}
         showProactiveAdvice={false}
@@ -404,8 +394,9 @@ describe("LimitBudgetCard", () => {
         onDelete={vi.fn()}
       />,
     );
-    expect(screen.queryByText(/6\s?500 \/ 5\s?000 ₴/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Перевищено на/)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Редагувати ліміт/ }).textContent,
+    ).not.toMatch(/\d/);
     expect(screen.getAllByText("••••").length).toBeGreaterThanOrEqual(2);
   });
 
@@ -423,7 +414,6 @@ describe("LimitBudgetCard", () => {
         ]}
         spent={4200}
         pctRaw={84}
-        pctRounded={84}
         remaining={800}
         isEditing={false}
         showProactiveAdvice={false}
@@ -450,7 +440,6 @@ describe("LimitBudgetCard: єдина шкала порогів (PR-F8)", () => 
         categoryLabel="Продукти"
         spent={(5000 * pctRaw) / 100}
         pctRaw={pctRaw}
-        pctRounded={Math.round(pctRaw)}
         remaining={Math.max(0, 5000 - (5000 * pctRaw) / 100)}
         isEditing={false}
         showProactiveAdvice={false}
@@ -467,7 +456,7 @@ describe("LimitBudgetCard: єдина шкала порогів (PR-F8)", () => 
   }
 
   it("79% — спокійно, 80% — попередження, 100% — перевищення", () => {
-    expect(barClass(79)).toContain("bg-success");
+    expect(barClass(79)).toContain("bg-finyk");
     expect(barClass(80)).toContain("bg-warning");
     expect(barClass(99)).toContain("bg-warning");
     expect(barClass(100)).toContain("bg-danger");
@@ -490,7 +479,7 @@ describe("MonthlyPlanCard", () => {
   });
 
   it("показує «Дефіцит заощаджень», коли є план або дохід", () => {
-    renderMonthlyPlan({ factSavings: -100 });
+    renderMonthlyPlan({ factSavings: -100, firstRunHint: true });
     expect(screen.getByText("Дефіцит заощаджень")).toBeInTheDocument();
   });
 
@@ -510,8 +499,8 @@ describe("MonthlyPlanCard", () => {
     // правильно. Escape-послідовності лишені навмисно видимими.
     expect(
       screen.getByText(
-        (_, el) => el?.textContent === "500\u202f\u20b4/день · 12 дн.",
-        { selector: "span" },
+        (_, el) => el?.textContent === "500\u202f\u20b4 на день",
+        { selector: "p" },
       ),
     ).toBeInTheDocument();
 
@@ -560,9 +549,8 @@ describe("MonthlyPlanCard", () => {
 
     expect(
       screen.getAllByText(
-        // Ті самі нерозривні пробіли, що й вище: U+2212 як мінус,
-        // U+00A0 у розрядах, U+202F перед ₴.
-        (_, el) => el?.textContent === "\u22121\u00a0500\u202f\u20b4",
+        // Ті самі нерозривні пробіли, що й вище: U+00A0 у розрядах, U+202F перед ₴.
+        (_, el) => el?.textContent === "1\u00a0500\u202f\u20b4",
         { selector: "span" },
       ).length,
     ).toBeGreaterThan(0);
@@ -584,11 +572,7 @@ describe("MonthlyPlanCard", () => {
     renderMonthlyPlan({ showBalance: false });
     fireEvent.click(screen.getByRole("button", { name: /План на місяць/ }));
     // The safe-per-day hint ("500 ₴/день") must not leak.
-    expect(
-      screen.queryByText((_, el) => el?.textContent === "500 ₴/день · 12 дн.", {
-        selector: "span",
-      }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/на день/)).not.toBeInTheDocument();
     expect(screen.getAllByText("••••").length).toBeGreaterThanOrEqual(2);
   });
 
@@ -612,6 +596,6 @@ describe("MonthlyPlanCard", () => {
       pctExpense: 0,
     });
 
-    expect(screen.getByText("Не заданий")).toBeInTheDocument();
+    expect(screen.getByText("Плану витрат ще немає")).toBeInTheDocument();
   });
 });

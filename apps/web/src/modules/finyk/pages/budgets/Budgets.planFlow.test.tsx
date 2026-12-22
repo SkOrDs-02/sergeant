@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Регресії пакета W3 «План: ліміти, цілі, план місяця» на рівні сторінки:
- * точні копійки в таблиці «План на місяць», одноразове розгортання «Лімітів»
+ * точні копійки в таблиці «План на місяць», прокрутка до ліміту
  * з `?cat=`, фокус на формі та реакція на «Додати».
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -165,7 +165,7 @@ describe("Budgets: deep-link ?cat= і форма додавання", () => {
     );
   }
 
-  it("розгортає «Ліміти» один раз, прибирає cat з URL і дає згорнути секцію", () => {
+  it("показує ліміт і прибирає cat з URL", () => {
     render(
       <Providers>
         <MemoryRouter initialEntries={["/finyk/budgets?cat=food&x=1"]}>
@@ -173,35 +173,9 @@ describe("Budgets: deep-link ?cat= і форма додавання", () => {
         </MemoryRouter>
       </Providers>,
     );
-    const header = screen.getByRole("button", { name: /Ліміти/ });
-    expect(header).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Продукти")).toBeInTheDocument();
     // `cat` прибрано, інші параметри лишились.
     expect(screen.getByTestId("search").textContent).toBe("?x=1");
-
-    fireEvent.click(header);
-    expect(screen.getByRole("button", { name: /Ліміти/ })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
-  });
-
-  it("без роутера секція теж розгортається лише раз", () => {
-    render(
-      <Providers>
-        <Budgets
-          mono={mono}
-          storage={buildStorage({ budgets: [foodLimit] })}
-          focusLimitCategoryId="food"
-        />
-      </Providers>,
-    );
-    const header = screen.getByRole("button", { name: /Ліміти/ });
-    expect(header).toHaveAttribute("aria-expanded", "true");
-    fireEvent.click(header);
-    expect(screen.getByRole("button", { name: /Ліміти/ })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
   });
 
   it("при відкритті форми прокручує до неї й ставить фокус на перше поле", () => {
@@ -218,14 +192,11 @@ describe("Budgets: deep-link ?cat= і форма додавання", () => {
     expect(form.contains(document.activeElement)).toBe(true);
   });
 
-  it("після «Додати» розгортає секцію й показує тост", async () => {
+  it("після «Додати» показує тост", async () => {
     render(
       <Providers>
         <Budgets mono={mono} storage={buildStorage()} />
       </Providers>,
-    );
-    expect(localStorage.getItem("finyk_budgets_limits_open_v1")).not.toBe(
-      "true",
     );
     openAdd(/^Ліміт/);
     fireEvent.change(screen.getByDisplayValue("Обери категорію"), {
@@ -239,7 +210,6 @@ describe("Budgets: deep-link ?cat= і форма додавання", () => {
         screen.getByRole("form", { name: "Новий ліміт бюджету" }),
       );
     });
-    expect(localStorage.getItem("finyk_budgets_limits_open_v1")).toBe("true");
     expect(screen.getByText("Ліміт додано.")).toBeInTheDocument();
   });
 });

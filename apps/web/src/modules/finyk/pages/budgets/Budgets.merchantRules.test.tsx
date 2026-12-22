@@ -6,13 +6,7 @@
  * override операції лишається сильнішим.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-} from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
@@ -112,9 +106,6 @@ function renderBudgets(storage: Partial<BudgetsStorageSlice>) {
       />
     </Providers>,
   );
-  act(() => {
-    fireEvent.click(screen.getByRole("button", { name: /Ліміти/i }));
-  });
 }
 
 /** Текст картки ліміту «Транспорт» без пробілів, щоб не залежати від NBSP. */

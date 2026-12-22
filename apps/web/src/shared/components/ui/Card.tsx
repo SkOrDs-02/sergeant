@@ -5,11 +5,6 @@ import {
   type ReactNode,
 } from "react";
 import { cn } from "../../lib/ui/cn";
-import {
-  CARD_IN_GROUP_CLASSES,
-  CardGroupExit,
-  useInCardGroup,
-} from "./CardGroup";
 
 /**
  * Sergeant Design System - Card (мова H, redesign v3).
@@ -70,7 +65,6 @@ export const Card = forwardRef<HTMLElement, CardProps>(function Card(
 ) {
   const form = prominence;
   const hue = tone;
-  const inGroup = useInCardGroup();
 
   if (form === "receipt") {
     /*
@@ -92,22 +86,18 @@ export const Card = forwardRef<HTMLElement, CardProps>(function Card(
     <Component
       ref={ref}
       className={cn(
-        inGroup
-          ? CARD_IN_GROUP_CLASSES
-          : [
-              form === "ghost"
-                ? "bg-transparent"
-                : form === "hero" && hue
-                  ? TINT[hue]
-                  : "bg-panel",
-              "rounded-panel",
-            ],
+        form === "ghost"
+          ? "bg-transparent"
+          : form === "hero" && hue
+            ? TINT[hue]
+            : "bg-panel",
+        "rounded-panel",
         paddings[padding],
         className,
       )}
       {...props}
     >
-      {inGroup ? <CardGroupExit>{children}</CardGroupExit> : children}
+      {children}
     </Component>
   );
 });

@@ -1,4 +1,4 @@
-import { SectionHeading } from "@shared/components/ui/SectionHeading";
+import { finykPagesMessages } from "@shared/i18n/uk.finykPages";
 import { Card } from "@shared/components/ui/Card";
 /**
  * Last validated: 2026-05-14
@@ -13,7 +13,10 @@ import { Label } from "@shared/components/ui/FormField";
 import { Money } from "@shared/components/ui/Money";
 import { messages } from "@shared/i18n";
 import { Button } from "@shared/components/ui/Button";
+import { pluralDays } from "@sergeant/shared";
 import { MorphChevron } from "@shared/components/ui/MorphChevron";
+
+const t = finykPagesMessages.plan;
 
 // Mirrors `useStorage`'s MonthlyPlan: required income/expense/savings,
 // each persisted as the canonical dot-form value (string while editing,
@@ -84,6 +87,8 @@ interface MonthlyPlanCardProps {
   pctExpense: number;
   isOver: boolean;
   daysLeft: number;
+  /** Назва поточного місяця в родовому: «грудня». */
+  monthGenitive: string;
   /**
    * Прогноз витрат на кінець місяця за поточним темпом
    * (`projectMonthEndSpend`); `null` у перші два дні місяця.
@@ -118,6 +123,7 @@ function MonthlyPlanCardComponent({
   pctExpense,
   isOver,
   daysLeft,
+  monthGenitive,
   forecastExpense,
   firstRunHint,
 }: MonthlyPlanCardProps) {
@@ -139,73 +145,81 @@ function MonthlyPlanCardComponent({
   const expenseDelta = totalExpenseFact - planExpense;
   const savingsDelta = factSavings - planSavings;
 
+  const barTone = isOver
+    ? "bg-danger"
+    : pctExpense >= 85
+      ? "bg-warning"
+      : "bg-finyk";
+
   return (
-    // Панель, не тинт: під навігаційним рядком тинт заборонений H.2
-    // (redesign v3.2, позиція 03).
     <Card
-      prominence="panel"
+      prominence="hero"
       tone="finyk"
       padding="none"
-      className="overflow-hidden"
+      className="overflow-hidden text-text"
     >
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="w-full flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-left hover:bg-line/40 transition-colors"
+        className="block w-full px-5 py-4 text-left focus-ring"
       >
-        <div className="flex items-center gap-2 min-w-0">
-          <SectionHeading as="span" size="lg" variant="text">
-            План на місяць
-          </SectionHeading>
-        </div>
-        <div className="flex items-center gap-3 shrink-0">
-          {hasPlan && !open && (
-            <span
-              className={cn(
-                // Роль + `font-semibold` на одному вузлі — це безпечно:
-                // вага виграє в каскаді (замір і межі застосовності — у
-                // `tailwind-preset.js`, блок «Роль + font-* на ОДНОМУ
-                // вузлі»). Перевитрата лишається важчою за норму, як і
-                // задумано: це єдине число, видне на згорнутій картці.
-                "text-style-caption tabular-nums",
-                isOver ? "text-text font-semibold" : "text-text",
-              )}
-            >
+        <span className="sr-only">{t.monthPlan}. </span>
+        <span className="flex items-center justify-between gap-3">
+          <span className="text-style-overline text-finyk-tint-label">
+            {planExpense <= 0
+              ? t.monthPlan
+              : isOver
+                ? t.over
+                : `${t.leftUntil} ${monthGenitive}`}
+          </span>
+          <MorphChevron open={open} className="text-muted" />
+        </span>
+        {planExpense > 0 ? (
+          <>
+            <span className="mt-1 block text-style-display">
               {!showBalance ? (
                 "••••"
-              ) : isOver ? (
-                <Money amount={planExpense - totalExpenseFact} tone="inherit" />
-              ) : planExpense > 0 ? (
-                <>
-                  Залишилось <Money amount={remaining} tone="inherit" />
-                </>
               ) : (
-                <Money amount={planIncome} signed tone="inherit" />
+                <Money
+                  amount={isOver ? totalExpenseFact - planExpense : remaining}
+                  tone="inherit"
+                />
               )}
             </span>
-          )}
-          {!hasPlan && !open && (
-            <span className="text-style-caption text-text">Не заданий</span>
-          )}
-          <MorphChevron open={open} className="text-subtle" />
-        </div>
+            <span
+              aria-hidden="true"
+              className="mt-2 block h-1.5 overflow-hidden rounded-[3px] bg-line"
+            >
+              <span
+                className={cn("block h-full rounded-[3px]", barTone)}
+                style={{ width: `${Math.min(100, pctExpense)}%` }}
+              />
+            </span>
+            <span className="mt-2 flex flex-wrap justify-between gap-x-3 text-style-label font-medium tabular-nums">
+              <span>
+                {messages.finykRedesign.spentToday}{" "}
+                {showBalance ? (
+                  <>
+                    <Money amount={totalExpenseFact} tone="inherit" />{" "}
+                    {messages.finykRedesign.spentOf}{" "}
+                    <Money amount={planExpense} tone="inherit" />
+                  </>
+                ) : (
+                  `•••• ${messages.finykRedesign.spentOf} ••••`
+                )}
+              </span>
+              {daysLeft > 0 && (
+                <span>
+                  {t.more} {daysLeft} {pluralDays(daysLeft)}
+                </span>
+              )}
+            </span>
+          </>
+        ) : (
+          <span className="mt-1 block text-style-title">{t.noPlan}</span>
+        )}
       </button>
-      {planExpense > 0 && (
-        <p className="px-5 pb-3 text-style-caption font-semibold text-text">
-          {isOver
-            ? messages.finykRedesign.overPlan
-            : messages.finykRedesign.withinPlan}
-          {showBalance && ` · Витрачено ${pctExpense}%`}
-        </p>
-      )}
-      {/* Без плану й доходу «дефіцит» нічого не означає: це просто витрати
-          людини, яка ще нічого не планувала (рішення власника 2026-11-25). */}
-      {factSavings < 0 && (hasPlan || factIncome > 0) && (
-        <p className="px-5 pb-3 text-style-caption text-text">
-          {messages.finykRedesign.savingsDeficit}
-        </p>
-      )}
 
       {open && (
         <div className="px-5 pb-5 pt-1 space-y-3">
@@ -319,58 +333,26 @@ function MonthlyPlanCardComponent({
             </div>
           )}
 
-          {hasPlan && planExpense > 0 && (
-            <div className="space-y-1">
-              <div className="flex justify-between text-style-caption text-text">
-                <span>{pctExpense}% витрачено</span>
-                {safePerDay > 0 && daysLeft > 0 && !isOver && (
-                  <span className="tabular-nums">
-                    {showBalance ? (
-                      <Money amount={safePerDay} tone="inherit" />
-                    ) : (
-                      "••••"
-                    )}
-                    /день · {daysLeft} дн.
-                  </span>
-                )}
-                {isOver && (
-                  <span className="text-text font-semibold tabular-nums">
-                    {showBalance ? (
-                      <Money
-                        amount={planExpense - totalExpenseFact}
-                        tone="inherit"
-                      />
-                    ) : (
-                      "••••"
-                    )}
-                  </span>
-                )}
-              </div>
-              <div className="h-2 bg-bg rounded-[3px] overflow-hidden">
-                <div
-                  className={cn(
-                    "h-full rounded-[3px] transition-[width,background-color]",
-                    isOver
-                      ? "bg-danger"
-                      : pctExpense >= 85
-                        ? "bg-warning"
-                        : "bg-success",
-                  )}
-                  style={{ width: `${Math.min(100, pctExpense)}%` }}
-                />
-              </div>
-              {showBalance &&
-                forecastExpense != null &&
-                forecastExpense > 0 && (
-                  <div className="text-style-caption text-text">
-                    За поточним темпом до кінця місяця ~
-                    <Money
-                      amount={Math.round(forecastExpense)}
-                      tone="inherit"
-                    />
-                  </div>
-                )}
+          {planExpense > 0 && showBalance && (
+            <div className="space-y-1 text-style-caption text-text tabular-nums">
+              {safePerDay > 0 && daysLeft > 0 && !isOver && (
+                <p>
+                  <Money amount={safePerDay} tone="inherit" /> на день
+                </p>
+              )}
+              {forecastExpense != null && forecastExpense > 0 && (
+                <p>
+                  За поточним темпом до кінця місяця ~
+                  <Money amount={Math.round(forecastExpense)} tone="inherit" />
+                </p>
+              )}
             </div>
+          )}
+
+          {factSavings < 0 && (hasPlan || factIncome > 0) && (
+            <p className="text-style-caption text-text">
+              {messages.finykRedesign.savingsDeficit}
+            </p>
           )}
 
           <div className="flex items-center justify-end pt-1">
