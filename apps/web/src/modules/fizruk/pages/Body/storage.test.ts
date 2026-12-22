@@ -9,9 +9,7 @@ vi.mock("../../../../core/db/kvStoreBoot", () => ({
 import {
   JOURNAL_ENTRY_OPEN_PREFIX,
   JOURNAL_OPEN_STORAGE_KEY,
-  TREND_STORAGE_PREFIX,
   readPersistedOpen,
-  readTrendOpen,
   writePersistedOpen,
 } from "./storage";
 
@@ -36,18 +34,6 @@ describe("Body/storage helpers", () => {
     localStorage.setItem(JOURNAL_OPEN_STORAGE_KEY, "1");
     vi.mocked(getActiveSqliteKvStore).mockReturnValue(kv);
     expect(readPersistedOpen(JOURNAL_OPEN_STORAGE_KEY, false)).toBe(true);
-  });
-
-  describe("readTrendOpen", () => {
-    it("returns true only when the stored value is '1'", () => {
-      localStorage.setItem(`${TREND_STORAGE_PREFIX}weight`, "1");
-      expect(readTrendOpen("weight")).toBe(true);
-    });
-    it("returns false for any other / missing value", () => {
-      expect(readTrendOpen("weight")).toBe(false);
-      localStorage.setItem(`${TREND_STORAGE_PREFIX}weight`, "0");
-      expect(readTrendOpen("weight")).toBe(false);
-    });
   });
 
   describe("readPersistedOpen", () => {

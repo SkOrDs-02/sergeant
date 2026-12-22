@@ -113,7 +113,7 @@ function tileClass(checked: boolean, size: ChoiceSize) {
 }
 
 // `segment` - вигляд `Segmented` (трек `bg-track`, обраний пункт
-// `bg-segment`) із семантикою radiogroup. Для перемикачів режиму, де
+// чорнилом) із семантикою radiogroup. Для перемикачів режиму, де
 // вкладок-панелей немає, але стиль має збігатися з вкладками модулів.
 function segmentClass(checked: boolean) {
   return cn(
@@ -121,9 +121,7 @@ function segmentClass(checked: boolean) {
     "motion-safe:transition-colors motion-safe:duration-fast",
     "disabled:cursor-not-allowed disabled:opacity-50",
     "inline-flex items-center justify-center rounded-lg px-3 text-center text-style-label font-semibold",
-    checked
-      ? "bg-segment text-text shadow-segment"
-      : "text-muted hover:text-text",
+    checked ? "bg-text text-bg" : "text-muted hover:text-text",
   );
 }
 

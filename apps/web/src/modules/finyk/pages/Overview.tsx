@@ -141,30 +141,10 @@ export function Overview({
           `page-has-heading-one` на `/finyk`, замір браузерного свіпу
           2026-09-16.
 
-          Видимий, а не `sr-only` (рішення власника 2026-09-17). Стиль —
-          `text-style-headline text-text`, єдиний у репо зразок видимого
-          сторінкового заголовка (`fizruk/pages/Programs.tsx`,
-          `fizruk/components/workouts/WorkoutsHeader.tsx`).
-
-          Назва модуля в шапці при цьому лишається `<p>` (#527) — цей h1
-          її не дублює: шапка каже «Фінік», заголовок — «Огляд».
-
-          Відступи: власний `pt-4` тут і `pt-4` у контейнерах нижче дають
-          16px між заголовком і першою карткою — однаково для скелетона й
-          для завантаженого стану, бо обидва лежать під цим блоком.
-          `shrink-0`, щоб flex-колонка не стискала рядок.
-
-          Заголовок лежить УСЕРЕДИНІ спільної прокрутки, як на інших
-          вкладках Фініка (Операції, План, Аналіз, Активи). Доки прокрутка
-          починалась під ним, картки зрізались упритул під «Огляд», об
-          виносний елемент «д», і читалось як обрізаний заголовок (фідбек
-          власника 2026-12-14). */}
+          `sr-only`: назву вкладки вже показує нижня панель (погоджене
+          полотно 2026-12-22, скасовує видимий заголовок від 2026-09-17). */}
       <div className="flex-1 min-h-0 flex flex-col overflow-y-auto overscroll-contain">
-        <div className="shrink-0 w-full max-w-4xl mx-auto px-5 pt-4">
-          <h1 className="text-style-headline text-text">
-            {messages.nav.finykOverview}
-          </h1>
-        </div>
+        <h1 className="sr-only">{messages.nav.finykOverview}</h1>
         <DataState
           query={overviewQuery}
           skeleton={overviewLoadingSkeleton}

@@ -650,7 +650,7 @@ export function HubSettingsPage({ scrollContainer }: HubSettingsPageProps) {
             // `Segmented`, бо панелі груп мають звʼязок `aria-controls`
             // (аудит V-1), якого `Segmented` не дає.
             className="overflow-x-auto rounded-[10px] bg-track p-0.5"
-            tabsClassName="rounded-lg border-transparent text-muted aria-selected:bg-segment aria-selected:text-text aria-selected:shadow-segment"
+            tabsClassName="rounded-lg border-transparent text-muted aria-selected:bg-text aria-selected:text-bg"
           />
         </div>
       </div>
