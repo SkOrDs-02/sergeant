@@ -9,6 +9,7 @@ vi.mock("../../obs/logger.js", () => ({
 import { query as _query } from "../../db.js";
 import {
   NBU_MAX_FETCHES_PER_CALL,
+  getLatestNbuRates,
   getNbuRates,
   nbuRateKey,
   type FetchLike,
@@ -191,5 +192,52 @@ describe("getNbuRates", () => {
     const rates = await getNbuRates(pairs, { fetchImpl, today: TODAY });
     expect(calls).toHaveLength(NBU_MAX_FETCHES_PER_CALL);
     expect(rates.size).toBe(NBU_MAX_FETCHES_PER_CALL);
+  });
+});
+
+describe("getLatestNbuRates", () => {
+  it("returns today's rate and skips the fallback read", async () => {
+    const { fetchImpl, calls } = nbu({ "20261125": [[840, 41.5]] });
+    const rates = await getLatestNbuRates([840, 840], {
+      fetchImpl,
+      today: TODAY,
+    });
+    expect(calls).toEqual(["20261125"]);
+    expect(rates.get(840)).toEqual({ uahPerUnit: 41.5, sourceDate: TODAY });
+    // Читання кешу і запис нового курсу, без запиту «останній із кешу».
+    expect(queryMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("falls back to the latest cached rate of the last week when the NBU is down", async () => {
+    queryMock.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({
+      rows: [
+        {
+          currency_code: 840,
+          rate_date: "2026-11-23",
+          uah_per_unit: "41.200000",
+          source_date: "2026-11-21",
+        },
+      ],
+    });
+    const { fetchImpl } = nbu({ "20261125": "fail" });
+    const rates = await getLatestNbuRates([840, 978], {
+      fetchImpl,
+      today: TODAY,
+    });
+    expect(rates.get(840)).toEqual({
+      uahPerUnit: 41.2,
+      sourceDate: "2026-11-21",
+    });
+    expect(rates.has(978)).toBe(false);
+    const latest = queryMock.mock.calls[1]!;
+    expect(latest[0]).toContain("DISTINCT ON (currency_code)");
+    expect(latest[1]).toEqual([[840, 978], TODAY, 7]);
+  });
+
+  it("asks nothing for an empty list", async () => {
+    const { fetchImpl, calls } = nbu({});
+    expect((await getLatestNbuRates([], { fetchImpl })).size).toBe(0);
+    expect(calls).toEqual([]);
+    expect(queryMock).not.toHaveBeenCalled();
   });
 });
