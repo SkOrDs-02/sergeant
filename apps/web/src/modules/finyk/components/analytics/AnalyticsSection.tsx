@@ -1,33 +1,29 @@
 import { memo, type ReactNode } from "react";
-import { Card } from "@shared/components/ui/Card";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 
 interface AnalyticsSectionProps {
-  hero?: boolean;
   title: string;
+  /** Одне речення під заголовком: як читати блок. */
+  hint?: string | undefined;
   children: ReactNode;
-  className?: string;
+  "data-testid"?: string;
 }
 
-// Презентаційний контейнер-секція. memo, бо приймає лише `title/className/children`
-// і не має побічних ефектів — уникаємо рендеру при оновленнях, не повʼязаних з пропсами.
+// Секція без власної панелі: рядки розділяють лінії. memo, бо пропси прості
+// й сусідні оновлення сторінки її не стосуються.
 export const AnalyticsSection = memo(function AnalyticsSection({
   title,
+  hint,
   children,
-  className,
-  hero = false,
+  ...rest
 }: AnalyticsSectionProps) {
   return (
-    <Card
-      prominence={hero ? "hero" : "panel"}
-      tone={hero ? "finyk" : undefined}
-      padding="lg"
-      className={className}
-    >
-      <SectionHeading as="div" size="lg" className="mb-4" variant="text">
+    <section {...rest}>
+      <SectionHeading as="h2" size="lg">
         {title}
       </SectionHeading>
-      {children}
-    </Card>
+      {hint && <p className="text-style-caption text-muted">{hint}</p>}
+      <div className="mt-2">{children}</div>
+    </section>
   );
 });

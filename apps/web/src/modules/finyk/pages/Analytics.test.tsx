@@ -18,7 +18,6 @@ import {
   fireEvent,
   waitFor,
   act,
-  within,
 } from "@testing-library/react";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
@@ -129,8 +128,8 @@ describe("Analytics page", () => {
       render(<Analytics mono={buildMono()} storage={buildStorage()} />);
     });
     // Порожній місяць: підсумку з трьох нулів немає, лишається один стан.
-    expect(screen.queryByText("Підсумок місяця")).toBeNull();
-    expect(screen.getByText("Категорії")).toBeInTheDocument();
+    expect(screen.queryByText("Витрати за червень")).toBeNull();
+    expect(screen.getByText("Куди пішли гроші")).toBeInTheDocument();
     // Без витрат один порожній стан на вкладку: секції продавців немає.
     expect(screen.queryByText("Найбільші отримувачі")).toBeNull();
     expect(screen.getAllByText("Цього місяця витрат ще немає.")).toHaveLength(
@@ -546,7 +545,7 @@ describe("Analytics page", () => {
     expect(screen.getByText("Повторити")).toBeInTheDocument();
   });
 
-  it("renders the comparison section when a prior month has data", async () => {
+  it("says how the spending compares with the same days of the prior month", async () => {
     const now = Math.floor(KYIV.getTime() / 1000);
     // May 2026 timestamp (prev month)
     const mayTs = Math.floor(new Date("2026-05-01T09:00:00Z").getTime() / 1000);
@@ -561,7 +560,7 @@ describe("Analytics page", () => {
     });
     await waitFor(() => {
       expect(
-        screen.getByText(/^Порівняння з попереднім місяцем/),
+        screen.getByText(/^На 200\s?₴ менше, ніж за ті самі дні травня$/),
       ).toBeInTheDocument();
     });
   });
@@ -587,12 +586,11 @@ describe("Analytics page", () => {
     });
     await waitFor(() => {
       expect(
-        screen.getByText(/^Порівняння з попереднім місяцем/),
+        screen.getByText(/^Менше, ніж за ті самі дні травня$/),
       ).toBeInTheDocument();
     });
-    // Summary (spent/income/balance) + comparison (2 rows) + merchant list
-    // (1 entry) — at least 3 distinct amounts fall back to the mask glyph.
-    expect(screen.getAllByText("••••").length).toBeGreaterThanOrEqual(3);
+    // Витрати підсумку й рядок отримувача: маска замість суми.
+    expect(screen.getAllByText("••••").length).toBeGreaterThanOrEqual(2);
     // Ревізія 2026-11-17: лічильник масок не помічав, коли одна з поверхонь
     // (підсумок) знову друкувала суму, бо масок і без неї було три. Сума
     // з «₴» не має лишитись ніде на сторінці.
@@ -612,9 +610,7 @@ describe("Analytics page", () => {
       );
     });
     await waitFor(() => {
-      expect(
-        screen.getByText(/^Порівняння з попереднім місяцем/),
-      ).toBeInTheDocument();
+      expect(screen.getByText(/^На 200\s?₴ менше/)).toBeInTheDocument();
     });
     expect(screen.queryByText("••••")).not.toBeInTheDocument();
   });
@@ -636,84 +632,9 @@ describe("Analytics page", () => {
       );
     });
     await waitFor(() => {
-      expect(
-        screen.getByText(/^Порівняння з попереднім місяцем/),
-      ).toBeInTheDocument();
+      expect(screen.getByText(/^На 2\s?518\s?₴ більше/)).toBeInTheDocument();
     });
     expect(screen.queryByText(/%/)).not.toBeInTheDocument();
-    const comparisonCard = screen.getByText(/^Порівняння з попереднім місяцем/)
-      .parentElement as HTMLElement;
-    expect(within(comparisonCard).getByText(/2\s?518/)).toBeInTheDocument();
-  });
-
-  // Р12: дельта по категорії. Таблиця показує її завжди в гривнях (рішення
-  // власника 2026-10-01): обидві суми вже в сусідніх колонках.
-  it("lists category deltas against the previous month", async () => {
-    const now = Math.floor(KYIV.getTime() / 1000);
-    const mayTs = Math.floor(new Date("2026-05-01T09:00:00Z").getTime() / 1000);
-    const fetchMonth = vi
-      .fn()
-      .mockResolvedValue([mkTx("prev", -20_000, mayTs)]);
-    await act(async () => {
-      render(
-        <Analytics
-          mono={buildMono({ realTx: [mkTx("cur", -30_000, now)], fetchMonth })}
-          storage={buildStorage()}
-        />,
-      );
-    });
-    const table = await screen.findByRole("table");
-    expect(within(table).getByText("Цей")).toBeInTheDocument();
-    expect(within(table).getAllByRole("row")).toHaveLength(2);
-    // 200 ₴ у травні → 300 ₴ у червні: +100 ₴, а не «+50 %».
-    expect(table).toHaveTextContent(/\+100/);
-    expect(table).not.toHaveTextContent("%");
-  });
-
-  // Р15: рівень заощаджень і план проти факту.
-  it("shows the savings rate and the savings plan next to the fact", async () => {
-    const now = Math.floor(KYIV.getTime() / 1000);
-    await act(async () => {
-      render(
-        <Analytics
-          mono={buildMono({
-            realTx: [mkTx("inc", 4_200_000, now), mkTx("exp", -284_040, now)],
-          })}
-          storage={{ ...buildStorage(), monthlyPlan: { savings: "30000" } }}
-        />,
-      );
-    });
-    expect(
-      await screen.findByText(/Лишилось 93\s?% доходу/),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/План відкласти/)).toHaveTextContent(/30\s?000/);
-    expect(screen.getByText(/План відкласти/)).not.toHaveTextContent(
-      /39\s?160/,
-    );
-  });
-
-  // План фінплану діє лише на поточний місяць.
-  it("does not compare the current savings plan against a past month", async () => {
-    const mayTs = Math.floor(new Date("2026-05-01T09:00:00Z").getTime() / 1000);
-    const fetchMonth = vi
-      .fn()
-      .mockResolvedValue([
-        mkTx("inc", 4_200_000, mayTs),
-        mkTx("exp", -284_040, mayTs),
-      ]);
-    await act(async () => {
-      render(
-        <Analytics
-          mono={buildMono({ fetchMonth })}
-          storage={{ ...buildStorage(), monthlyPlan: { savings: "30000" } }}
-        />,
-      );
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Попередній місяць" }));
-    expect(
-      await screen.findByText(/Лишилось 93\s?% доходу/),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/План відкласти/)).not.toBeInTheDocument();
   });
 
   it("says «Немає з чим порівняти» when the prior month has no records at all", async () => {
@@ -778,7 +699,7 @@ describe("Analytics page", () => {
       );
     });
     await choosePeriod("Рік");
-    expect(screen.getByText("Підсумок року")).toBeInTheDocument();
+    expect(screen.getByText("Витрати за рік")).toBeInTheDocument();
     expect(screen.getByLabelText("Наступний рік")).toBeDisabled();
     expect(
       await screen.findByText(
@@ -850,13 +771,11 @@ describe("Analytics page", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Показати" }));
     });
-    expect(screen.getByText("Підсумок періоду")).toBeInTheDocument();
-    expect(
-      await screen.findByText("Порівняння з попереднім періодом"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Витрати за період")).toBeInTheDocument();
     // 22-31 травня: лише «in» (200 ₴); «before» від 15 травня поза вікном.
-    const table = await screen.findByRole("table");
-    expect(table).toHaveTextContent(/\+100/);
+    expect(
+      await screen.findByText(/^На 100\s?₴ більше, ніж за попередній період$/),
+    ).toBeInTheDocument();
   });
 });
 

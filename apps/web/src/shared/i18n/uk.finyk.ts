@@ -588,13 +588,6 @@ export const finykPageMessages = {
     perDaySuffix: "на день",
     categorySuffix: "за місяцями",
   },
-  // Р12: таблиця «категорія · минулий · цей · зміна».
-  categoryDeltas: {
-    category: "Категорія",
-    previous: "Минулий",
-    current: "Цей",
-    change: "Зміна",
-  },
   // Р23: локальний звіт тижня на хабі, під AI-порадою. Плейсхолдери
   // підставляє `useFinykWeekReport`. «Тиждень» тут — календарний пн–нд за
   // Києвом, і порівнюються однакові відрізки (рішення власника 2026-10-01):
@@ -693,8 +686,6 @@ export const finykPageMessages = {
   },
   // Сторінка «Аналітика» Фініка.
   analyticsPage: {
-    planPrefix: "План відкласти",
-    planFact: "вийшло",
     // Перемикач періоду (спека finyk-analytics-v3, Р5).
     prev: {
       week: "Попередній тиждень",
@@ -719,25 +710,6 @@ export const finykPageMessages = {
     rangeFrom: "Від",
     rangeTo: "До",
     rangeApply: "Показати",
-    summaryTitle: {
-      week: "Підсумок тижня",
-      month: "Підсумок місяця",
-      year: "Підсумок року",
-      range: "Підсумок періоду",
-    },
-    comparisonTitle: {
-      week: "Порівняння з попереднім тижнем",
-      month: "Порівняння з попереднім місяцем",
-      year: "Порівняння з попереднім роком",
-      range: "Порівняння з попереднім періодом",
-    },
-    categoryDeltasTitle: {
-      week: "Категорії проти минулого тижня",
-      month: "Категорії проти минулого місяця",
-      year: "Категорії проти минулого року",
-      range: "Категорії проти попереднього періоду",
-    },
-    sameDays: "за ті ж дні",
     noComparison: "Немає з чим порівняти",
     noComparisonSince: "Немає з чим порівняти: дані лише з {date}",
     comparisonLoadFailed: "Не вдалося завантажити період для порівняння",

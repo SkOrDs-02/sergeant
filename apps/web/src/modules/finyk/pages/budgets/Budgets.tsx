@@ -85,7 +85,8 @@ const EMPTY_MANUAL_EXPENSES: ManualExpense[] = [];
 
 /** Що прокрутити й підсвітити, щойно відповідна секція розгорнута. */
 type PendingFocus =
-  { kind: "limit"; categoryId: string } | { kind: "goal"; id: string };
+  /** `key`: id категорії (deep-link) або id щойно доданого ліміту. */
+  { kind: "limit"; key: string } | { kind: "goal"; id: string };
 
 /**
  * Slice of `useMonobank` (after `useUnifiedFinanceData` merging) that the
@@ -385,9 +386,9 @@ export function Budgets({
   // ліміт чи ціль.
   const limitCardRefs = useRef(new Map<string, HTMLDivElement | null>());
   const goalCardRefs = useRef(new Map<string, HTMLDivElement | null>());
-  const [highlightedCategoryId, setHighlightedCategoryId] = useState<
-    string | null
-  >(null);
+  const [highlightedLimitKey, setHighlightedLimitKey] = useState<string | null>(
+    null,
+  );
   const [highlightedGoalId, setHighlightedGoalId] = useState<string | null>(
     null,
   );
@@ -401,7 +402,7 @@ export function Budgets({
     }
     if (handledFocusRef.current === focusLimitCategoryId) return;
     handledFocusRef.current = focusLimitCategoryId;
-    setPendingFocus({ kind: "limit", categoryId: focusLimitCategoryId });
+    setPendingFocus({ kind: "limit", key: focusLimitCategoryId });
     clearCatParam();
   }, [focusLimitCategoryId, clearCatParam]);
   useEffect(() => {
@@ -410,7 +411,7 @@ export function Budgets({
     const raf = requestAnimationFrame(() => {
       const node =
         pendingFocus.kind === "limit"
-          ? limitCardRefs.current.get(pendingFocus.categoryId)
+          ? limitCardRefs.current.get(pendingFocus.key)
           : goalCardRefs.current.get(pendingFocus.id);
       if (node) {
         node.scrollIntoView?.({
@@ -418,7 +419,7 @@ export function Budgets({
           block: "center",
         });
         if (pendingFocus.kind === "limit") {
-          setHighlightedCategoryId(pendingFocus.categoryId);
+          setHighlightedLimitKey(pendingFocus.key);
         } else {
           setHighlightedGoalId(pendingFocus.id);
         }
@@ -428,13 +429,13 @@ export function Budgets({
     return () => cancelAnimationFrame(raf);
   }, [pendingFocus]);
   useEffect(() => {
-    if (!highlightedCategoryId) return;
+    if (!highlightedLimitKey) return;
     const t = setTimeout(
-      () => setHighlightedCategoryId(null),
+      () => setHighlightedLimitKey(null),
       HIGHLIGHT_CLEAR_MS,
     );
     return () => clearTimeout(t);
-  }, [highlightedCategoryId]);
+  }, [highlightedLimitKey]);
   useEffect(() => {
     if (!highlightedGoalId) return;
     const t = setTimeout(() => setHighlightedGoalId(null), HIGHLIGHT_CLEAR_MS);
@@ -497,10 +498,7 @@ export function Budgets({
       setShowForm(false);
       // Прокручуємо до нового елемента й підсвічуємо його.
       if (draft.type === "limit") {
-        setPendingFocus({
-          kind: "limit",
-          categoryId: draft.categoryIds[0] ?? draft.categoryId,
-        });
+        setPendingFocus({ kind: "limit", key: newId });
         toast.success("Ліміт додано.");
       } else {
         setPendingFocus({ kind: "goal", id: newId });
@@ -683,7 +681,7 @@ export function Budgets({
               proactiveLoading={proactiveLoading}
               dismissedAdvice={dismissedAdvice}
               dismissAdvice={dismissAdvice}
-              highlightedCategoryId={highlightedCategoryId}
+              highlightedLimitKey={highlightedLimitKey}
               limitCardRefs={limitCardRefs}
               toast={toast}
             />

@@ -1,22 +1,16 @@
 import { useMemo } from "react";
-import { chartHex } from "@sergeant/design-tokens/tokens";
-import {
-  aggregateSpendingByAccount,
-  NO_ACCOUNT_KEY,
-} from "@sergeant/finyk-domain/domain/accountBreakdown";
+import { aggregateSpendingByAccount } from "@sergeant/finyk-domain/domain/accountBreakdown";
 import type {
   Transaction,
   TxSplitsMap,
 } from "@sergeant/finyk-domain/domain/types";
 import { Button } from "@shared/components/ui/Button";
-import { Card } from "@shared/components/ui/Card";
-import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { messages } from "@shared/i18n/uk";
 import { accountLabel, type LabelledAccount } from "../../lib/accountLabel";
+import { AnalyticsSection } from "./AnalyticsSection";
 import { CategoryBars } from "./CategoryBars";
 
 const t = messages.finyk.cashOnHand;
-const ACCOUNT_COLOR = "rgb(var(--c-chart-finyk))";
 
 export type AccountBarsAccount = LabelledAccount;
 
@@ -65,14 +59,7 @@ export function AccountBars({
   if (rows.length < 2 && selected === null) return null;
 
   return (
-    <Card
-      prominence="panel"
-      padding="lg"
-      data-testid="finyk-analytics-accounts"
-    >
-      <SectionHeading as="div" size="lg" className="mb-4" variant="text">
-        {title}
-      </SectionHeading>
+    <AnalyticsSection title={title} data-testid="finyk-analytics-accounts">
       {selected !== null && (
         <div className="mb-2 flex items-center justify-between gap-3">
           <span className="text-style-label text-text">
@@ -96,13 +83,11 @@ export function AccountBars({
           categoryId: r.accountKey,
           label: accountLabel(r.accountKey, accounts),
           spent: r.spentMinor / 100,
-          color:
-            r.accountKey === NO_ACCOUNT_KEY ? chartHex.neutral : ACCOUNT_COLOR,
         }))}
         previous={previous}
         showBalance={showBalance}
         onSelectCategory={(key) => onSelect(key === selected ? null : key)}
       />
-    </Card>
+    </AnalyticsSection>
   );
 }

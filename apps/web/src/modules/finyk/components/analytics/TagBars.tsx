@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { aggregateSpendingByAccount } from "@sergeant/finyk-domain/domain/accountBreakdown";
 import {
   aggregateSpendingByTag,
   type TxTagsMap,
@@ -9,18 +8,15 @@ import type {
   TxSplitsMap,
 } from "@sergeant/finyk-domain/domain/types";
 import { Button } from "@shared/components/ui/Button";
-import { Card } from "@shared/components/ui/Card";
-import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { messages } from "@shared/i18n/uk";
+import { AnalyticsSection } from "./AnalyticsSection";
 import { CategoryBars } from "./CategoryBars";
 
 const t = messages.finyk.tags;
-const TAG_COLOR = "rgb(var(--c-chart-finyk))";
 
 /**
  * «За тегами» (Р6.4): мова H через `CategoryBars`. Кожен тег рахує повну
- * суму своїх операцій, тож рядка «Разом» немає, а частка йде від витрат
- * періоду. Тап по тегу фільтрує всю Аналітику, як у «За рахунками».
+ * суму своїх операцій, тож рядка «Разом» немає. Тап по тегу фільтрує всю Аналітику, як у «За рахунками».
  */
 export function TagBars({
   transactions,
@@ -49,14 +45,6 @@ export function TagBars({
     () => aggregateSpendingByTag(transactions, txTags, opts),
     [transactions, txTags, opts],
   );
-  const periodSpentMinor = useMemo(
-    () =>
-      aggregateSpendingByAccount(transactions, opts).reduce(
-        (s, r) => s + r.spentMinor,
-        0,
-      ),
-    [transactions, opts],
-  );
   const previous = useMemo(
     () =>
       previousTransactions
@@ -71,10 +59,10 @@ export function TagBars({
   const selectedLabel = rows.find((r) => r.key === selected)?.label ?? selected;
 
   return (
-    <Card prominence="panel" padding="lg" data-testid="finyk-analytics-tags">
-      <SectionHeading as="div" size="lg" className="mb-4" variant="text">
-        {t.analyticsTitle}
-      </SectionHeading>
+    <AnalyticsSection
+      title={t.analyticsTitle}
+      data-testid="finyk-analytics-tags"
+    >
       {selected !== null && (
         <div className="mb-2 flex items-center justify-between gap-3">
           <span className="text-style-label text-text">
@@ -95,14 +83,12 @@ export function TagBars({
           categoryId: r.key,
           label: r.label,
           spent: r.spentMinor / 100,
-          color: TAG_COLOR,
         }))}
         previous={previous}
         showBalance={showBalance}
-        overlapTotal={periodSpentMinor / 100}
         onSelectCategory={(key) => onSelect(key === selected ? null : key)}
       />
       <p className="mt-2 text-style-caption text-muted">{t.analyticsNote}</p>
-    </Card>
+    </AnalyticsSection>
   );
 }

@@ -9,7 +9,9 @@ import { useAnalytics } from "../hooks/useAnalytics";
 import { useRefundCredits } from "../hooks/useRefundCredits";
 import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundCredits";
 import { useAnalyticsPeriodData } from "../hooks/useAnalyticsPeriodData";
-import { formatHistoryStart } from "../lib/analyticsPeriodLabel";
+import { formatHistoryStart, monthNames } from "../lib/analyticsPeriodLabel";
+import { finykPagesMessages } from "@shared/i18n/uk.finykPages";
+import { pluralUa } from "@sergeant/shared";
 import type { AnalyticsPeriod } from "@sergeant/finyk-domain/domain/analyticsPeriod";
 import { AccountBars, CategoryBars, TagBars } from "../components/charts/lazy";
 import { filterByAccountKey } from "@sergeant/finyk-domain/domain/accountBreakdown";
@@ -21,17 +23,12 @@ import { ChartFallback } from "../components/charts/ChartFallback";
 import { AnalyticsSection as Section } from "../components/analytics/AnalyticsSection";
 import { AnalyticsSummary } from "../components/analytics/AnalyticsSummary";
 import { AnalyticsBankNotes } from "../components/analytics/AnalyticsBankNotes";
-import { ComparisonRow } from "../components/analytics/ComparisonRow";
 import { AnalyticsPeriodNav } from "../components/analytics/PeriodNav";
 import { MerchantList } from "../components/analytics/MerchantList";
 import { MonthlyTrendBars } from "../components/analytics/MonthlyTrendBars";
-import { CategoryDeltaTable } from "../components/analytics/CategoryDeltaTable";
 import { useMonthlyTrend, type FetchBankRange } from "../hooks/useMonthlyTrend";
 import { getTrendComparison } from "@sergeant/finyk-domain/domain/selectors";
-import {
-  getCategoryDeltas,
-  getSavingsRate,
-} from "@sergeant/finyk-domain/domain/trends";
+import { getCategoryDeltas } from "@sergeant/finyk-domain/domain/trends";
 import { withMerchantRuleOverrides } from "@sergeant/finyk-domain/lib/merchantRuleOverrides";
 import { useMerchantModelDecisions } from "../lib/merchantCategoryDecisions";
 import type { MerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
@@ -54,6 +51,8 @@ import {
   parseAnalyticsUrl,
   type AnalyticsUrlState,
 } from "../lib/analyticsUrlState";
+
+const t = finykPagesMessages.analysis;
 
 export interface AnalyticsProps {
   mono: {
@@ -78,8 +77,6 @@ export interface AnalyticsProps {
     /** Правила «Завжди так для цього магазину»: категорії тут мусять збігатися зі списком. */
     merchantRuleIndex?: MerchantRuleIndex;
     customCategories?: Category[];
-    /** Фінплан: план накопичень ставиться поруч із фактом (Р15). */
-    monthlyPlan?: { savings?: string | number };
     /** Теги операцій для блоку «За тегами» і фільтра (Р6.4). */
     txTags?: TxTagsMap;
     /** Повернення, підтверджені «Так»: явне виключення і приховані (кредит категорії). */
@@ -352,15 +349,27 @@ export function Analytics({
     ],
   );
 
-  const savingsRate = getSavingsRate(summary.incomeMinor, summary.spentMinor);
-  const plannedSavings = Number(storage.monthlyPlan?.savings) || 0;
+  // Категорії, які були минулого періоду, а цього ні, лишаються у списку
+  // нулем: інакше зникла витрата випала б без сліду.
+  const categoryRows = useMemo(
+    () => [
+      ...distribution,
+      ...categoryDeltas
+        .filter((d) => d.currentMinor === 0 && distribution.length > 0)
+        .map((d) => ({ categoryId: d.categoryId, label: d.label, spent: 0 })),
+    ],
+    [distribution, categoryDeltas],
+  );
+  const baseMonth = monthNames(comparisonWindow.fromKey);
+  const base = (comparisonWindow.partial ? t.baseSameDays : t.baseFull)[
+    period.kind
+  ]
+    .replace("{monthOf}", baseMonth.monthOf)
+    .replace("{month}", baseMonth.month);
 
   const pageLoading =
     allActiveTx.length === 0 &&
     ((isCurrent && mono.loadingTx) || (!periodLoaded && !fetchError));
-  const sameDays = comparisonWindow.partial;
-  const withSameDays = (title: string) =>
-    sameDays ? `${title} ${copy.sameDays}` : title;
 
   // Три різні причини порожнього блоку: фільтр рахунку/тегу (дані є, але не
   // під цим фільтром), минулий період (витрат уже не додати) і поточний
@@ -411,9 +420,7 @@ export function Analytics({
     <div className="flex-1 overflow-y-auto">
       <div className="relative max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7">
         <FinykContentEnd />
-        <h1 className="text-style-headline text-text">
-          {messages.finykRedesign.analyticsTitle}
-        </h1>
+        <h1 className="sr-only">{messages.finykRedesign.analyticsTitle}</h1>
         <AnalyticsPeriodNav
           period={period}
           todayKey={todayKey}
@@ -451,19 +458,26 @@ export function Analytics({
           nothingToShow &&
           emptyCopy.kind === "current" &&
           summary.spentMinor === 0 &&
-          summary.incomeMinor === 0 &&
-          !(period.kind === "month" && isCurrent && plannedSavings > 0)
+          summary.incomeMinor === 0
         ) && (
           <AnalyticsSummary
-            title={copy.summaryTitle[period.kind]}
-            asOf={period.kind === "month" && isCurrent ? todayKey : undefined}
+            title={t.spentFor[period.kind].replace(
+              "{month}",
+              monthNames(period.fromKey).month,
+            )}
             loading={pageLoading}
             summary={summary}
-            savingsRate={savingsRate}
-            // План фінплану місячний і діє лише на поточний місяць: для
-            // минулих місяців його тоді ще не було.
-            plannedSavings={
-              period.kind === "month" && isCurrent ? plannedSavings : 0
+            diff={canCompare && comparison ? comparison.diff : null}
+            base={base}
+            noComparison={
+              !comparison
+                ? undefined
+                : historyGap
+                  ? copy.noComparisonSince.replace(
+                      "{date}",
+                      formatHistoryStart(historyGap),
+                    )
+                  : copy.noComparison
             }
             showBalance={showBalance}
           />
@@ -476,44 +490,15 @@ export function Analytics({
           showBalance={showBalance}
         />
 
-        {/* Comparison */}
-        {comparison && (
-          <Section title={withSameDays(copy.comparisonTitle[period.kind])}>
-            {!canCompare ? (
-              <p className="text-style-label text-muted">
-                {historyGap
-                  ? copy.noComparisonSince.replace(
-                      "{date}",
-                      formatHistoryStart(historyGap),
-                    )
-                  : copy.noComparison}
-              </p>
-            ) : (
-              <div className="space-y-2">
-                <ComparisonRow
-                  label="Витрати"
-                  current={comparison.currentSpent}
-                  previous={comparison.prevSpent}
-                  diff={comparison.diff}
-                  pct={comparison.diffPct}
-                  showBalance={showBalance}
-                />
-                <ComparisonRow
-                  label="Дохід"
-                  current={comparison.currentIncome}
-                  previous={comparison.prevIncome}
-                  diff={comparison.incomeDiff}
-                  pct={comparison.incomeDiffPct}
-                  kind="income"
-                  showBalance={showBalance}
-                />
-              </div>
-            )}
-          </Section>
-        )}
-
         {/* Categories */}
-        <Section title="Категорії">
+        <Section
+          title={t.categories}
+          hint={
+            canCompare && categoryRows.length > 0
+              ? t.tickHint.replace("{base}", base)
+              : undefined
+          }
+        >
           {pageLoading ? (
             <Skeleton className="h-40 rounded-panel" />
           ) : distribution.length === 0 ? (
@@ -521,10 +506,17 @@ export function Analytics({
           ) : (
             <Suspense fallback={<ChartFallback className="h-40" />}>
               <CategoryBars
-                data={distribution}
+                data={categoryRows}
                 previous={categoryDeltas}
                 showBalance={showBalance}
-                categorySwatches
+                allLabel={t.allCategories.replace(
+                  "{n}",
+                  `${categoryRows.length} ${pluralUa(categoryRows.length, {
+                    one: "категорія",
+                    few: "категорії",
+                    many: "категорій",
+                  })}`,
+                )}
                 {...(onSelectCategory
                   ? {
                       // Несемо обраний період Аналітики, інакше Операції
@@ -574,15 +566,6 @@ export function Analytics({
               points={trend.points}
               averageMinor={trend.averageMinor}
               perDayMinor={trend.perDayMinor}
-              showBalance={showBalance}
-            />
-          </Section>
-        )}
-
-        {categoryDeltas.length > 0 && (
-          <Section title={withSameDays(copy.categoryDeltasTitle[period.kind])}>
-            <CategoryDeltaTable
-              rows={categoryDeltas}
               showBalance={showBalance}
             />
           </Section>
