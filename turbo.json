@@ -90,6 +90,15 @@
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/web/public/**"],
       "outputs": []
     },
+    // tokens.drift.test.ts звіряє поверхні лендінга з темою застосунку.
+    "@sergeant/landing#test": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/web/src/styles/theme.css"
+      ],
+      "outputs": []
+    },
     "@sergeant/server#test": {
       "dependsOn": ["^build", "@sergeant/api-client#test"],
       "inputs": [
