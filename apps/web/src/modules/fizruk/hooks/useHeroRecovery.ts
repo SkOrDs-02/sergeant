@@ -11,7 +11,7 @@ import type { useWorkouts } from "./useWorkouts";
 
 const NO_FORECAST: Readonly<Record<string, string | null>> = {};
 
-/** Рядки відновлення з прогнозом дня: одні й ті самі на Огляді й «Моє тіло». */
+/** Рядки відновлення з прогнозом дня для hero-блоку Огляду. */
 export function useHeroRecovery({
   rec,
   workouts,

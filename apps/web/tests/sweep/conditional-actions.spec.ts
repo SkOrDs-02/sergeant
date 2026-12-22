@@ -41,20 +41,16 @@ test("Фізрук зберігає вагу, замір і дозволяє з�
 }) => {
   await page.goto("/fizruk/body");
   const save = button(page, "Записати");
+  await expect(save).toBeDisabled();
+  await page.getByPlaceholder("70,5").fill("71.3");
   await save.click();
-  await expect(page.getByRole("alert")).toHaveText("Заповни хоч одне поле.");
-  await page.getByLabel("Вага (кг)").fill("71.3");
-  await save.click();
-  await page.getByRole("button", { name: /^Журнал/ }).click();
   await expect(page.getByText(/71,3\s*кг/).first()).toBeVisible();
-  await page.getByRole("button", { name: /^Щось болить/ }).click();
   const pain = button(page, "Позначити біль");
   await expect(pain).toBeDisabled();
   await button(page, "Коліно").click();
   await pain.click();
   await expect(button(page, "Зняти")).toBeVisible();
   await page.reload();
-  await page.getByRole("button", { name: /^Щось болить/ }).click();
   await button(page, "Зняти").click();
   await expect(button(page, "Коліно")).toBeEnabled();
   await expect(button(page, "Зняти")).toHaveCount(0);
@@ -66,9 +62,9 @@ test("Фізрук зберігає вагу, замір і дозволяє з�
   await expect(measure).toBeDisabled();
   await page.getByPlaceholder("—").first().fill("82");
   await measure.click();
-  await expect(page.getByText(/82\s*кг/).first()).toBeVisible();
+  await expect(page.getByText(/Вага:\s*82\s*кг/)).toBeVisible();
   await page.reload();
-  await expect(page.getByText(/82\s*кг/).first()).toBeVisible();
+  await expect(page.getByText(/Вага:\s*82\s*кг/)).toBeVisible();
 });
 test("Комора відкриває додавання після вводу назви", async ({ page }) => {
   await page.goto("/nutrition/pantry");

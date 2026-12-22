@@ -7,8 +7,6 @@ import {
   ModuleHeaderAssistantButton,
   ModuleHeaderHubButton,
 } from "@shared/components/layout";
-import { messages } from "@shared/i18n/uk";
-import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
 import { cn } from "@shared/lib/ui/cn";
 import type { FizrukPage } from "./fizrukRoute";
 
@@ -31,10 +29,7 @@ export interface FizrukHeaderProps {
   onContextualBack: () => void;
 }
 
-/** Сторінки, що віддали видиму назву шапці, решта тримає назву модуля. */
-function titleFor(page: FizrukPage): string {
-  if (page === "programs") return messages.fizruk.programs.title;
-  if (page === "measurements") return fizrukPagesMessages.measurements.title;
+function titleFor(_page: FizrukPage): string {
   return "Фізрук";
 }
 
