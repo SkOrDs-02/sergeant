@@ -166,6 +166,27 @@ describe("MonoJarDtoSchema", () => {
     void _ls;
     expect(() => MonoJarDtoSchema.parse(rest)).toThrow();
   });
+
+  it("carries the NBU rate of a non-UAH jar or account and rejects a non-positive one", () => {
+    const fxRate = { uahPerUnit: 41.5, date: "2026-12-21" };
+    expect(
+      MonoJarDtoSchema.parse({ ...VALID_JAR, currencyCode: 840, fxRate })
+        .fxRate,
+    ).toEqual(fxRate);
+    expect(
+      MonoAccountDtoSchema.parse({
+        ...VALID_ACCOUNT,
+        currencyCode: 840,
+        fxRate,
+      }).fxRate,
+    ).toEqual(fxRate);
+    expect(() =>
+      MonoJarDtoSchema.parse({
+        ...VALID_JAR,
+        fxRate: { uahPerUnit: 0, date: "2026-12-21" },
+      }),
+    ).toThrow();
+  });
 });
 
 describe("MonoJarsResponseSchema", () => {
