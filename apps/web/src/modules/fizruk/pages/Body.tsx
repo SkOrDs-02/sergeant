@@ -231,9 +231,9 @@ export function Body({ onOpenAtlas, evidenceDate }: BodyProps) {
               {trendsOpen &&
                 trends.map(({ title, ...chart }) => (
                   <section key={title} aria-label={title}>
-                    <h3 className="mb-2 text-style-label font-semibold text-text">
+                    <h2 className="mb-2 text-style-label font-semibold text-text">
                       {title}
-                    </h3>
+                    </h2>
                     <MiniLineChart {...chart} />
                   </section>
                 ))}

@@ -331,8 +331,9 @@ describe("AssetsAssetsSection", () => {
       showBalance: false,
     });
     render(wrap(<AssetsAssetsSection state={state} />));
-    // Balance masked with bullets
-    expect(screen.getAllByText("••••")[0]).toBeInTheDocument();
+    // Bullets stand in both the section total and the account row
+    expect(screen.getAllByText("••••")).toHaveLength(2);
+    expect(moneyText(/1\u00a0000/)).toBe(false);
   });
 
   it("renders manual assets when present", () => {
