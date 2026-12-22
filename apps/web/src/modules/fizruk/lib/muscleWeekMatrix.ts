@@ -100,6 +100,8 @@ export interface MuscleWeekMatrix {
   max: number;
   /** Скільки тижнів вікна мають бодай один запис. */
   weeksWithData: number;
+  /** Чи є підходи цього тижня в будь-якого мʼяза, і поза видимими рядками. */
+  currentWeekHasSets: boolean;
 }
 
 /**
@@ -204,5 +206,11 @@ export function buildMuscleWeekMatrix(
 
   const max = rows.reduce((best, r) => Math.max(best, ...r.weekly), 0);
 
-  return { weekStarts, rows, max: max || 1, weeksWithData: weeksSeen.size };
+  return {
+    weekStarts,
+    rows,
+    max: max || 1,
+    weeksWithData: weeksSeen.size,
+    currentWeekHasSets: weeksSeen.has(MATRIX_WEEKS - 1),
+  };
 }

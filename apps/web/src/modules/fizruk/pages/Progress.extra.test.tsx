@@ -107,6 +107,10 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+/** Графіки сховані в рядках: відкриваємо потрібний. */
+const open = (name: RegExp) =>
+  fireEvent.click(screen.getByRole("button", { name }));
+
 describe("Progress page — charts & trends", () => {
   it("renders the weekly-volume card once any workout has ended", () => {
     setHooks({
@@ -122,6 +126,7 @@ describe("Progress page — charts & trends", () => {
       ],
     });
     render(<Progress onNavigate={onNavigate} />);
+    open(/^Тижневий обʼєм/);
     expect(screen.getByTestId("weekly-volume-chart")).toBeInTheDocument();
   });
 
@@ -134,6 +139,8 @@ describe("Progress page — charts & trends", () => {
       ],
     });
     render(<Progress onNavigate={onNavigate} />);
+    open(/^Вага/);
+    open(/^Жир/);
     const charts = screen.getAllByTestId("mini-line-chart");
     // One weight trend + one fat trend.
     expect(charts).toHaveLength(2);
@@ -171,6 +178,7 @@ describe("Progress page — charts & trends", () => {
       ],
     });
     render(<Progress onNavigate={onNavigate} />);
+    open(/^Самопочуття/);
     expect(screen.getByTestId("wellbeing-chart")).toBeInTheDocument();
   });
 });
@@ -244,8 +252,8 @@ describe("Progress page — muscle volume & PR board", () => {
     });
     render(<Progress onNavigate={onNavigate} />);
     expect(screen.queryByText(/у\. о\./)).toBeNull();
-    // Один підхід 100×10 — це «1 підх.», а не тоннаж ÷ 1000.
-    expect(screen.getByText("1 підх.")).toBeInTheDocument();
+    // Один підхід 100×10: це «1», а не тоннаж ÷ 1000.
+    expect(screen.getByRole("row", { name: "Груди 1" })).toBeInTheDocument();
   });
 
   it("filters the PR board by muscle group and resets via «Всі»", () => {
@@ -272,9 +280,20 @@ describe("Progress page — muscle volume & PR board", () => {
           weightKg: 90,
           reps: 5,
         }),
+        ...["press", "fly"].map((exerciseId, i) =>
+          strengthWorkout({
+            id: `x${i}`,
+            daysAgo: 3,
+            exerciseId,
+            primary: ["chest"],
+            weightKg: 20,
+            reps: 5,
+          }),
+        ),
       ],
     });
     render(<Progress onNavigate={onNavigate} />);
+    open(/^Усі 4$/);
     // Two PRs, both visible initially.
     expect(screen.getByText("Жим")).toBeInTheDocument();
     expect(screen.getByText("Тяга")).toBeInTheDocument();
@@ -290,6 +309,15 @@ describe("Progress page — muscle volume & PR board", () => {
     fireEvent.click(screen.getByRole("button", { name: "Всі" }));
     expect(screen.getByText("Жим")).toBeInTheDocument();
     expect(screen.getByText("Тяга")).toBeInTheDocument();
+
+    // Згортання знімає фільтр: топ-3 показує всі групи.
+    fireEvent.click(screen.getByRole("button", { name: "Спина" }));
+    fireEvent.click(screen.getByRole("button", { name: "Згорнути" }));
+    open(/^Усі 4$/);
+    expect(screen.getByRole("button", { name: "Всі" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   // Браузерне QA 2026-08-23: фільтр PR-борда показував сирий слаг `chest`
@@ -320,15 +348,23 @@ describe("Progress page — muscle volume & PR board", () => {
           weightKg: 90,
           reps: 5,
         }),
+        ...["press", "fly"].map((exerciseId, i) =>
+          strengthWorkout({
+            id: `x${i}`,
+            daysAgo: 3,
+            exerciseId,
+            primary: ["chest"],
+            weightKg: 20,
+            reps: 5,
+          }),
+        ),
       ],
     });
     render(<Progress onNavigate={onNavigate} />);
+    open(/^Усі 4$/);
 
     expect(screen.getByRole("button", { name: "Груди" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "chest" })).toBeNull();
-    // Бейдж групи на самій картці рекорду теж має бути (він зникав разом
-    // із лейблом, бо `muscleGroupLabel` виходив `null`).
-    expect(screen.getAllByText("Груди").length).toBeGreaterThanOrEqual(2);
   });
 
   it("navigates to the exercise detail when a PR card is tapped", () => {
@@ -380,7 +416,9 @@ describe("Progress page — група «Час і дистанція»", () => 
   it("показує рекорд на час і веде на сторінку вправи", () => {
     setHooks({ workouts: [plankWorkout()], exercises: [plank] });
     render(<Progress onNavigate={onNavigate} />);
-    expect(screen.getByText(/Час і дистанція · 1/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Час і дистанція" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("1:30")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Планка"));
     expect(onNavigate).toHaveBeenCalledWith("exercise/plank");
@@ -390,7 +428,7 @@ describe("Progress page — група «Час і дистанція»", () => 
     setHooks({ workouts: [plankWorkout()], exercises: [plank] });
     render(<Progress onNavigate={onNavigate} />);
     expect(screen.queryByText(/Поки немає силових рекордів/)).toBeNull();
-    expect(screen.queryByText(/Особисті рекорди/)).toBeNull();
+    expect(screen.queryByText("Рекорди")).toBeNull();
   });
 
   it("без не-силових записів групи немає зовсім", () => {

@@ -130,8 +130,8 @@ describe("Progress page", () => {
     expect(screen.getAllByText(/ще немає|немає/i).length).toBeGreaterThan(0);
     // The muscle-volume and PR-board sections never mount at all — no
     // second/third/fourth empty card stacked beneath the top one.
-    expect(screen.queryByText("Обʼєм по мʼязах")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Особисті рекорди/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Підходи за тиждень")).not.toBeInTheDocument();
+    expect(screen.queryByText("Рекорди")).not.toBeInTheDocument();
 
     const cta = screen.getByRole("button", { name: "Почати тренування" });
     fireEvent.click(cta);
@@ -156,9 +156,8 @@ describe("Progress page", () => {
       ],
     });
     render(<Progress onNavigate={onNavigate} />);
-    expect(screen.getByText("79 кг")).toBeInTheDocument();
-    // Тренд під значенням одним рядком (v3.2, позиція 09).
-    expect(screen.getByText(/^−2,0 кг від попереднього$/)).toBeInTheDocument();
+    expect(screen.getByText("Вага 79 кг")).toBeInTheDocument();
+    expect(screen.getByText(/^−2,0 кг від 7 травня$/)).toBeInTheDocument();
   });
 
   it("обʼєднує вагу з обох сховищ в один ряд (W1-WEIGHT-SOT)", () => {
@@ -167,7 +166,7 @@ describe("Progress page", () => {
       dailyLog: [{ id: "dl1", at: "2026-05-14T08:00:00Z", weightKg: 79 }],
     });
     render(<Progress onNavigate={onNavigate} />);
-    expect(screen.getByText("79 кг")).toBeInTheDocument();
+    expect(screen.getByText("Вага 79 кг")).toBeInTheDocument();
   });
 
   it("navigates to measurements when the заміри stat is tapped (Z3)", () => {
@@ -217,9 +216,10 @@ describe("Progress page", () => {
       ],
     });
     render(<Progress onNavigate={onNavigate} />);
-    // PrBoard heading reflects exactly one PR.
-    expect(screen.getByText(/Особисті рекорди · 1/)).toBeInTheDocument();
-    expect(screen.getByText("Жим лежачи")).toBeInTheDocument();
+    // Рекорд давній, тож у рядку орієнтир, а пік 100×5 стоїть підписом.
+    expect(
+      screen.getByRole("button", { name: /Жим лежачи/ }),
+    ).toHaveTextContent("рекорд 117 кг");
   });
 
   it("falls back to the item's stored nameUk when the exercise is absent from the catalog (QA D-003)", () => {

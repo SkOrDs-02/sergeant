@@ -2,21 +2,26 @@
  * Last validated: 2026-11-19
  * Status: Active
  */
+import { useState } from "react";
 import { cn } from "@shared/lib/ui/cn";
-import { Card } from "@shared/components/ui/Card";
-import { SectionHeading } from "@shared/components/ui/SectionHeading";
+import { Button } from "@shared/components/ui/Button";
 import { EmptyState } from "@shared/components/ui/EmptyState";
 import { messages } from "@shared/i18n/uk";
-import { formatShortDate } from "../../lib/dateFmt";
+import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
+import { formatDayMonth } from "@shared/lib/time/formatDate";
 import { ReturnScale } from "./ReturnScale";
 import { PrDot, PrRow } from "./PrRow";
 import { fmtLoose } from "../../lib/numberFmt";
+
+const t = fizrukPagesMessages.progress;
+
+/** Скільки рекордів видно до «Усі N». */
+const ROWS_SHOWN = 3;
 
 export interface PrEntry {
   id: string;
   name: string;
   muscleGroup: string | null;
-  muscleGroupLabel: string | null;
   best1rm: number;
   weightKg: number;
   reps: number;
@@ -75,6 +80,7 @@ export function PrBoard({
   primaryGroupsUk,
   onSelect,
 }: PrBoardProps) {
+  const [expanded, setExpanded] = useState(false);
   const muscleGroups = [
     ...new Set(
       prs.map((p) => p.muscleGroup).filter((g): g is string => Boolean(g)),
@@ -82,23 +88,15 @@ export function PrBoard({
   ].sort();
   const filtered =
     prFilter === "all" ? prs : prs.filter((p) => p.muscleGroup === prFilter);
+  const visible = expanded ? filtered : prs.slice(0, ROWS_SHOWN);
 
   return (
-    <Card padding="lg">
-      <div className="flex items-center justify-between gap-2 mb-3">
-        <SectionHeading size="xs" variant="text">
-          {messages.fizruk.prBoard.heading} · {prs.length}
-        </SectionHeading>
-        {filtered.length !== prs.length && (
-          <div className="text-style-caption text-muted">
-            {filtered.length} {messages.fizruk.prBoard.shownSuffix}
-          </div>
-        )}
-      </div>
+    <section aria-label={t.records}>
+      <h2 className="text-style-title text-text">{t.records}</h2>
 
       {/* Muscle group filter */}
-      {muscleGroups.length > 1 && (
-        <div className="flex gap-1.5 overflow-x-auto pb-2 mb-3 scrollbar-none">
+      {expanded && muscleGroups.length > 1 && (
+        <div className="flex gap-1.5 overflow-x-auto py-2 scrollbar-none">
           <button
             type="button"
             onClick={() => onPrFilterChange("all")}
@@ -131,7 +129,7 @@ export function PrBoard({
         </div>
       )}
 
-      {filtered.length === 0 ? (
+      {visible.length === 0 ? (
         <EmptyState
           compact
           title={
@@ -146,61 +144,41 @@ export function PrBoard({
           }
         />
       ) : (
-        <div className="space-y-2">
-          {/*
-            Фідбек власника 2026-11-19: «рекорди важко розписані». Рядок
-            тепер короткий — назва, оцінка на 1 раз із підписом, найкращий
-            підхід і дата — а деталі (історія, графік, калькулятор) живуть на
-            сторінці вправи, куди веде тап; шеврон це показує. Місця з
-            подіуму («1», «2», «3» перед назвою) знято: оцінки різних вправ
-            між собою не порівнюються, жим ногами завжди «важчий» за жим
-            лежачи, і номер читався як частина назви.
-          */}
-          {filtered.map((p) => {
+        <ul className="divide-y divide-line">
+          {visible.map((p) => {
             const reduced = (p.reductionPct ?? 0) > 0;
+            const bestSet = `${fmtLoose(p.weightKg ?? 0)} ${messages.fizruk.kgUnit} × ${p.reps ?? 0}`;
             return (
               <PrRow
                 key={p.id}
                 name={p.name}
-                value={`${(p.reference1rm ?? p.best1rm).toFixed(0)} ${messages.fizruk.kgUnit}`}
-                caption={
+                // Після перерви головне число: знижений орієнтир, бо саме
+                // його людина кладе на штангу (канон §6).
+                value={
                   reduced
-                    ? messages.fizruk.prBoard.referenceCaption
-                    : messages.fizruk.prBoard.oneRepCaption
+                    ? `${(p.reference1rm ?? p.best1rm).toFixed(0)} ${messages.fizruk.kgUnit}`
+                    : bestSet
                 }
                 onSelect={() => onSelect(p.id)}
                 facts={
                   <>
-                    <span className="tabular-nums">
-                      {fmtLoose(p.weightKg ?? 0)} {messages.fizruk.kgUnit} ×{" "}
-                      {p.reps ?? 0}
-                    </span>
                     {p.at && (
-                      <span>
+                      <>
+                        {formatDayMonth(new Date(p.at))}
                         <PrDot />
-                        {formatShortDate(p.at)}
-                      </span>
+                      </>
                     )}
-                    {p.muscleGroupLabel && (
-                      <span>
-                        <PrDot />
-                        {/* Окремий вузол: група — те саме слово, що й у
-                            фільтрі над списком, і тест шукає саме його. */}
-                        <span>{p.muscleGroupLabel}</span>
-                      </span>
+                    {(reduced ? t.reference : t.oneRep).replace(
+                      "{n}",
+                      p.best1rm.toFixed(0),
                     )}
-                    {/*
-                      Борд раніше реагував лише на рух УГОРУ (`isNewPR`), тож
-                      регрес і застарілий рекорд були невидимі — канон §6
-                      вимагає протилежного. Тон нейтральний: це факт, а не
-                      осуд.
-                    */}
                     {p.isStale && (
-                      <span>
+                      <>
                         <PrDot />
                         {messages.fizruk.prBoard.staleBadge}
-                      </span>
+                      </>
                     )}
+                    {/* Регрес констатуємо нейтрально: факт, а не осуд. */}
                     {p.isRegression && (
                       <span className="tabular-nums">
                         <PrDot />
@@ -230,8 +208,24 @@ export function PrBoard({
               />
             );
           })}
-        </div>
+        </ul>
       )}
-    </Card>
+      {prs.length > ROWS_SHOWN && (
+        <Button
+          variant="text"
+          className="-ml-2"
+          aria-expanded={expanded}
+          onClick={() => {
+            // Згорнутий список показує топ усіх груп, тож і фільтр знімаємо.
+            if (expanded) onPrFilterChange("all");
+            setExpanded(!expanded);
+          }}
+        >
+          {expanded
+            ? t.collapse
+            : t.allRecords.replace("{n}", String(prs.length))}
+        </Button>
+      )}
+    </section>
   );
 }

@@ -2,10 +2,9 @@
  * Last validated: 2026-11-29
  * Status: Active
  */
-import { Card } from "@shared/components/ui/Card";
-import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { messages } from "@shared/i18n/uk";
-import { formatShortDate } from "../../lib/dateFmt";
+import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
+import { formatDayMonth } from "@shared/lib/time/formatDate";
 import {
   formatRecordPace,
   formatRecordValue,
@@ -32,24 +31,29 @@ export function MeasureRecordsBoard({
 }: MeasureRecordsBoardProps) {
   if (rows.length === 0) return null;
   return (
-    <Card padding="lg">
-      <SectionHeading size="xs" variant="text" className="mb-3">
-        {messages.fizruk.records.boardHeading} · {rows.length}
-      </SectionHeading>
-      <div className="space-y-2">
+    <section aria-label={fizrukPagesMessages.progress.otherRecords}>
+      <h2 className="text-style-title text-text">
+        {fizrukPagesMessages.progress.otherRecords}
+      </h2>
+      <ul className="divide-y divide-line">
         {rows.map(({ id, name, record }) => (
           <PrRow
             key={id}
             name={name}
             value={formatRecordValue(record)}
-            caption={recordCaption(record)}
             onSelect={() => onSelect(id)}
             facts={
               <>
-                {record.at && <span>{formatShortDate(record.at)}</span>}
+                {recordCaption(record)}
+                {record.at && (
+                  <span>
+                    <PrDot />
+                    {formatDayMonth(new Date(record.at))}
+                  </span>
+                )}
                 {record.bestPaceSecPerKm != null && (
                   <span className="tabular-nums">
-                    {record.at && <PrDot />}
+                    <PrDot />
                     {messages.fizruk.records.paceFact}{" "}
                     {formatRecordPace(record.bestPaceSecPerKm)}
                   </span>
@@ -64,7 +68,7 @@ export function MeasureRecordsBoard({
             }
           />
         ))}
-      </div>
-    </Card>
+      </ul>
+    </section>
   );
 }

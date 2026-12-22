@@ -129,18 +129,24 @@ export function Measurements() {
     return out;
   }, [entries, latest, latestWeight, weightSamples]);
 
-  // Вага має свої дати, коли зважування новіше за останній замір.
-  const weightNote =
-    record && latestWeight && latestWeight.at !== record.at
-      ? [
-          formatDayMonth(new Date(latestWeight.at)),
-          deltas["weightKg"] &&
-            weightSamples[1] &&
-            `${t.since} ${formatDayMonth(new Date(weightSamples[1].at))}`,
-        ]
-          .filter(Boolean)
-          .join(", ")
+  // Вага має свої дати, коли зважування новіше за останній замір або різниця
+  // рахується не від дати, яку вже показує заголовок «Зараз».
+  const girthSince =
+    entries[1] && Object.keys(deltas).some((id) => id !== "weightKg")
+      ? entries[1].at
       : undefined;
+  const prevWeightAt = deltas["weightKg"] ? weightSamples[1]?.at : undefined;
+  const weightNote =
+    [
+      latestWeight &&
+        latestWeight.at !== record?.at &&
+        formatDayMonth(new Date(latestWeight.at)),
+      prevWeightAt &&
+        prevWeightAt !== girthSince &&
+        `${t.since} ${formatDayMonth(new Date(prevWeightAt))}`,
+    ]
+      .filter(Boolean)
+      .join(", ") || undefined;
 
   const guideButton = (
     <div ref={guideTriggerRef} className="border-y border-line">
@@ -293,7 +299,7 @@ export function Measurements() {
           <MeasurementsNow
             values={summary}
             deltas={deltas}
-            since={entries[1]?.at}
+            since={girthSince}
             weightNote={weightNote}
           />
         )}

@@ -1,14 +1,7 @@
 // @vitest-environment jsdom
-/**
- * Status: Active
- *
- * Вид перевіряється на двох речах, які легко зламати мовчки: поріг мовчання
- * (з одним тижнем даних тренду немає, тож матриці бути не повинно) і те, що
- * тиждень відпочинку лишається порожнім стовпчиком, а не отримує мінімальну
- * висоту нарівні з крихітним обʼємом.
- */
+/** Status: Active */
 import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MuscleVolumeBlock } from "./MuscleWeekMatrix";
 import type { MuscleWeekMatrix } from "../lib/muscleWeekMatrix";
 
@@ -30,42 +23,44 @@ function matrix(
     ],
     max: Math.max(...weekly, 1),
     weeksWithData,
+    currentWeekHasSets: Boolean(weekly[3]),
   };
 }
 
 describe("MuscleVolumeBlock", () => {
-  it("під порогом мовчання показує смугу останнього тижня, не матрицю", () => {
-    render(<MuscleVolumeBlock matrix={matrix([0, 0, 0, 2], 1)} />);
-    expect(screen.queryByRole("group", { name: /Обʼєм по мʼязах/ })).toBeNull();
-    expect(screen.getByText("Груди")).toBeInTheDocument();
-  });
+  const cells = () =>
+    screen.getAllByRole("cell").map((cell) => cell.textContent);
 
-  it("від двох тижнів показує матрицю з підписом напрямку осі", () => {
+  it("показує три останні тижні, поточний включно, з нулем за тиждень відпочинку", () => {
     render(<MuscleVolumeBlock matrix={matrix([1, 0, 2, 4], 3)} />);
+    expect(cells()).toEqual(["0", "2", "4"]);
+    expect(screen.queryByText("Цього тижня підходів ще немає")).toBeNull();
+  });
+
+  it("поточний тиждень порожній: стовпчика немає, про це каже підпис", () => {
+    render(<MuscleVolumeBlock matrix={matrix([1, 3, 2, 0], 3)} />);
+    expect(cells()).toEqual(["1", "3", "2"]);
     expect(
-      screen.getByRole("group", { name: /Обʼєм по мʼязах/ }),
+      screen.getByText("Цього тижня підходів ще немає"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/зліва направо/)).toBeInTheDocument();
   });
 
-  it("озвучує тиждень відпочинку словом, а не нулем у списку чисел", () => {
-    const { container } = render(
-      <MuscleVolumeBlock matrix={matrix([1, 0, 2, 4], 3)} />,
-    );
-    const spoken = container.querySelector(".sr-only");
-    expect(spoken?.textContent).toContain("нуль");
-    expect(spoken?.textContent).toContain("Цього тижня: 4.");
+  it("тижнів до першого запису не показує", () => {
+    render(<MuscleVolumeBlock matrix={matrix([0, 0, 0, 2.5], 1)} />);
+    expect(cells()).toEqual(["2,5"]);
   });
 
-  it("порожній тиждень має нульову висоту, а не мінімальну", () => {
-    const { container } = render(
-      <MuscleVolumeBlock matrix={matrix([1, 0, 2, 4], 3)} />,
-    );
-    const heights = [...container.querySelectorAll<HTMLElement>("[style]")].map(
-      (el) => el.style.height,
-    );
-    // Другий стовпчик — тиждень без тренувань.
-    expect(heights[1]).toBe("0%");
-    expect(heights[0]).not.toBe("0%");
+  it("понад пʼять мʼязів ховає за «Усі N мʼязів»", () => {
+    const base = matrix([1, 1, 1, 1], 4);
+    const rows = Array.from({ length: 6 }, (_, i) => ({
+      ...base.rows[0]!,
+      id: `m${i}`,
+      label: `Мʼяз ${i}`,
+    }));
+    render(<MuscleVolumeBlock matrix={{ ...base, rows }} />);
+    expect(screen.queryByText("Мʼяз 5")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Усі 6 мʼязів" }));
+    expect(screen.getByText("Мʼяз 5")).toBeInTheDocument();
+    expect(screen.getByText(/пів підходу/)).toBeInTheDocument();
   });
 });

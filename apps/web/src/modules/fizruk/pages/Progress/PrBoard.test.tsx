@@ -15,7 +15,6 @@ const PRS: PrEntry[] = [
     id: "bench",
     name: "Жим лежачи",
     muscleGroup: "chest",
-    muscleGroupLabel: "Груди",
     best1rm: 120,
     weightKg: 100,
     reps: 5,
@@ -25,13 +24,22 @@ const PRS: PrEntry[] = [
     id: "squat",
     name: "Присідання",
     muscleGroup: "legs",
-    muscleGroupLabel: "Ноги",
     best1rm: 160,
     weightKg: 140,
     reps: 5,
     at: "2026-05-13T18:00:00Z",
   },
 ];
+
+/** Чотири рекорди: борд показує три й кнопку «Усі 4». */
+const MANY: PrEntry[] = [
+  ...PRS,
+  { ...PRS[0]!, id: "fly", name: "Розведення", best1rm: 40 },
+  { ...PRS[1]!, id: "lunge", name: "Випади", best1rm: 60 },
+];
+
+const expand = () =>
+  fireEvent.click(screen.getByRole("button", { name: "Усі 4" }));
 
 afterEach(() => {
   cleanup();
@@ -51,19 +59,24 @@ describe("PrBoard", () => {
     );
     expect(screen.getByText("Жим лежачи")).toBeInTheDocument();
     expect(screen.getByText("Присідання")).toBeInTheDocument();
-    expect(screen.getByText(/Особисті рекорди · 2/)).toBeInTheDocument();
+    expect(screen.getByText("100 кг × 5")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Жим лежачи/ }),
+    ).toHaveTextContent("14 травня · на один повтор близько 120 кг");
+    expect(screen.queryByRole("button", { name: /Усі/ })).toBeNull();
   });
 
   it("filters rows to the selected muscle group", () => {
     render(
       <PrBoard
-        prs={PRS}
+        prs={MANY}
         prFilter="chest"
         onPrFilterChange={vi.fn()}
         primaryGroupsUk={{ chest: "Груди", legs: "Ноги" }}
         onSelect={vi.fn()}
       />,
     );
+    expand();
     expect(screen.getByText("Жим лежачи")).toBeInTheDocument();
     expect(screen.queryByText("Присідання")).not.toBeInTheDocument();
   });
@@ -71,13 +84,14 @@ describe("PrBoard", () => {
   it("filter pills meet the 44px touch-target floor (F7)", () => {
     render(
       <PrBoard
-        prs={PRS}
+        prs={MANY}
         prFilter="all"
         onPrFilterChange={vi.fn()}
         primaryGroupsUk={{ chest: "Груди", legs: "Ноги" }}
         onSelect={vi.fn()}
       />,
     );
+    expand();
     const allPill = screen.getByRole("button", { name: "Всі" });
     expect(allPill.className).toContain("min-h-[44px]");
     expect(allPill).toHaveAttribute("aria-pressed", "true");
@@ -87,15 +101,47 @@ describe("PrBoard", () => {
     const onPrFilterChange = vi.fn();
     render(
       <PrBoard
-        prs={PRS}
+        prs={MANY}
         prFilter="all"
         onPrFilterChange={onPrFilterChange}
         primaryGroupsUk={{ chest: "Груди", legs: "Ноги" }}
         onSelect={vi.fn()}
       />,
     );
+    expand();
     fireEvent.click(screen.getByRole("button", { name: "Ноги" }));
     expect(onPrFilterChange).toHaveBeenCalledWith("legs");
+  });
+
+  it("показує три рекорди, решту за «Усі N»", () => {
+    render(
+      <PrBoard
+        prs={MANY}
+        prFilter="all"
+        onPrFilterChange={vi.fn()}
+        primaryGroupsUk={{}}
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText("Випади")).toBeNull();
+    expand();
+    expect(screen.getByText("Випади")).toBeInTheDocument();
+  });
+
+  it("після перерви головним числом стоїть орієнтир, а не пік", () => {
+    render(
+      <PrBoard
+        prs={[{ ...PRS[0]!, reductionPct: 25, reference1rm: 90 }]}
+        prFilter="all"
+        onPrFilterChange={vi.fn()}
+        primaryGroupsUk={{}}
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /90 кг/ })).toHaveTextContent(
+      "орієнтир зараз, рекорд 120 кг",
+    );
+    expect(screen.queryByText("100 кг × 5")).toBeNull();
   });
 
   it("calls onSelect with the PR id when a row is clicked", () => {
@@ -129,13 +175,14 @@ describe("PrBoard", () => {
   it("shows the per-group empty state when the active filter has no rows", () => {
     render(
       <PrBoard
-        prs={PRS}
+        prs={MANY}
         prFilter="back"
         onPrFilterChange={vi.fn()}
         primaryGroupsUk={{ chest: "Груди", legs: "Ноги" }}
         onSelect={vi.fn()}
       />,
     );
+    expand();
     expect(
       screen.getByText("Для цієї групи мʼязів ще немає рекордів"),
     ).toBeInTheDocument();

@@ -62,7 +62,9 @@ describe("MeasureRecordsBoard", () => {
   it("рядки: назва, значення, темп; тап веде на вправу", () => {
     const onSelect = vi.fn();
     render(<MeasureRecordsBoard rows={ROWS} onSelect={onSelect} />);
-    expect(screen.getByText(/Час і дистанція · 3/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Час і дистанція" }),
+    ).toBeInTheDocument();
     expect(screen.getByText(/^8,2\sкм$/)).toBeInTheDocument();
     expect(screen.getByText("45:00")).toBeInTheDocument();
     expect(screen.getByText(/^25\sповт\.$/)).toBeInTheDocument();

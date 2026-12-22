@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { deviceMondayStart } from "@sergeant/shared";
 import {
   MATRIX_WEEKS,
+  MATRIX_ROWS,
   MIN_WEEKS_WITH_DATA,
   buildMuscleWeekMatrix,
 } from "./muscleWeekMatrix";
@@ -126,6 +127,22 @@ describe("buildMuscleWeekMatrix", () => {
       NOW,
     );
     expect(two.weeksWithData).toBe(MIN_WEEKS_WITH_DATA);
+  });
+
+  it("помічає підхід цього тижня, навіть коли мʼяз не ввійшов у видимі рядки", () => {
+    const older = Array.from({ length: MATRIX_ROWS }, (_, i) =>
+      strengthWorkout(NOW - 7 * DAY, `m${i}`, 5),
+    );
+    expect(buildMuscleWeekMatrix(older, null, NOW).currentWeekHasSets).toBe(
+      false,
+    );
+    const m = buildMuscleWeekMatrix(
+      [...older, strengthWorkout(NOW, "calves", 1)],
+      null,
+      NOW,
+    );
+    expect(m.rows.some((row) => row.id === "calves")).toBe(false);
+    expect(m.currentWeekHasSets).toBe(true);
   });
 
   it("вікно вирівняне по понеділках пристрою (ADR-0078)", () => {

@@ -1,73 +1,44 @@
 /**
- * Last validated: 2026-11-29
+ * Last validated: 2026-12-22
  * Status: Active
  */
 import type { ReactNode } from "react";
-import { Icon } from "@shared/components/ui/Icon";
+import { NavRow } from "@shared/components/ui/NavRow";
 
 /** Роздільник фактів у рядку рекорду; скрінрідеру не потрібен. */
 export function PrDot() {
-  return <span aria-hidden>{"· "}</span>;
-}
-
-interface PrRowProps {
-  name: string;
-  /** Головне число праворуч від назви. */
-  value: ReactNode;
-  /** Факти під назвою (дата, група, позначки), переносяться на вузькому екрані. */
-  facts: ReactNode;
-  /** Підпис правого краю рядка фактів (що саме є числом). */
-  caption: string;
-  /** Додатковий блок під фактами (шкала повернення силових). */
-  footer?: ReactNode;
-  onSelect: () => void;
+  return <span aria-hidden>{" · "}</span>;
 }
 
 /**
- * Рядок PR-борду: назва, число, факти, шеврон на сторінку вправи. Один
- * компонент і для силових, і для групи «Час і дистанція», щоб рядки не
- * розходились (фідбек власника 2026-11-19: рядок короткий, деталі на сторінці
- * вправи, куди веде тап).
+ * Рядок рекорду: назва, факти, число, шеврон на сторінку вправи. Один
+ * компонент і для силових, і для групи «Час і дистанція».
  */
 export function PrRow({
   name,
   value,
   facts,
-  caption,
   footer,
   onSelect,
-}: PrRowProps) {
+}: {
+  name: string;
+  /** Головне число праворуч. */
+  value: ReactNode;
+  /** Факти під назвою (дата, оцінка, позначки). */
+  facts: ReactNode;
+  /** Додатковий блок під рядком (шкала повернення силових). */
+  footer?: ReactNode;
+  onSelect: () => void;
+}) {
   return (
-    <button
-      type="button"
-      className="focus-ring flex w-full items-center gap-3 text-left rounded-lg p-3 min-h-[44px] bg-panelHi hover:bg-bg transition-colors"
-      onClick={onSelect}
-    >
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline justify-between gap-2">
-          <div className="text-style-label font-semibold text-text truncate">
-            {name}
-          </div>
-          <div className="shrink-0 text-style-label font-semibold text-text tabular-nums">
-            {value}
-          </div>
-        </div>
-        {/*
-          П4 — `flex-wrap` + `min-w-0`, щоб усі факти рядка переносились, а не
-          обрізались на вузькому екрані.
-        */}
-        <div className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 mt-0.5 min-w-0 text-style-caption text-muted">
-          {facts}
-          <span className="ml-auto shrink-0 text-muted">{caption}</span>
-        </div>
-        {footer}
-      </div>
-      <Icon
-        name="chevron-right"
-        size="md"
-        className="shrink-0 text-muted"
-        aria-hidden
+    <li>
+      <NavRow
+        title={name}
+        caption={facts}
+        value={<span className="font-semibold text-text">{value}</span>}
+        onClick={onSelect}
       />
-    </button>
+      {footer && <div className="pb-3">{footer}</div>}
+    </li>
   );
 }

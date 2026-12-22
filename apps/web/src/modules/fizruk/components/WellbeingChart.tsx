@@ -2,7 +2,7 @@ import { EmptyState } from "@shared/components/ui/EmptyState";
 import { ChartXAxisLabels } from "./chartAxisLabels";
 import { chartStatusSeries, linearY, linearSpan } from "@shared/charts";
 
-interface WellbeingPoint {
+export interface WellbeingPoint {
   label: string;
   energy?: number | null;
   mood?: number | null;
