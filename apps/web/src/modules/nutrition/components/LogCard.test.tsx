@@ -18,8 +18,8 @@ vi.mock("./LogCardWeeklyTable", () => ({
 vi.mock("./LogCardAnalytics", () => ({
   LogCardAnalytics: () => <div data-testid="log-analytics" />,
 }));
-vi.mock("./VirtualMealList", () => ({
-  VirtualMealList: () => <div data-testid="virtual-meals" />,
+vi.mock("../lib/mealPhotoStorage", () => ({
+  getMealThumbnailBlob: () => Promise.resolve(null),
 }));
 vi.mock("../lib/nutritionStorage", async () => {
   const actual = await vi.importActual<
@@ -70,14 +70,51 @@ describe("LogCard", () => {
     ).toBeVisible();
   });
 
-  it("ховає пошук і тренди, поки днів із записами менше тижня", () => {
+  it("ховає пошук і середні, поки днів із записами менше тижня", () => {
     renderLog({
       log: {
         [today]: { meals: [{ id: "m1", name: "Обід", mealType: "lunch" }] },
       } as never,
     });
+    expect(
+      screen.queryByRole("button", { name: "Шукати в журналі" }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Середні" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Тиждень" })).toBeVisible();
+  });
+
+  it("пошук, тиждень і середні відкриваються своїми контролами", () => {
+    const { setSelectedDate } = renderLog({ log: weekOfMeals() });
     expect(screen.queryByTestId("log-search")).toBeNull();
-    expect(screen.queryByTestId("log-analytics")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Шукати в журналі" }));
+    expect(screen.getByTestId("log-search")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Тиждень" }));
+    expect(screen.getByTestId("log-weekly")).toBeInTheDocument();
+    expect(screen.queryByTestId("log-search")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Попередній тиждень"));
+    expect(setSelectedDate).toHaveBeenCalledWith(addDaysISODate(today, -7));
+
+    fireEvent.click(screen.getByRole("button", { name: "Середні" }));
+    expect(screen.getByTestId("log-analytics")).toBeInTheDocument();
+    expect(screen.queryByTestId("log-weekly")).toBeNull();
+  });
+
+  it("прийом відкривається аркушем, звідки його копіюють", () => {
+    renderLog({
+      onCopyMeals: vi.fn(),
+      log: {
+        [today]: {
+          meals: [{ id: "m1", name: "Борщ", mealType: "lunch", time: "13:20" }],
+        },
+      } as never,
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Обід/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Скопіювати прийом" }));
+    expect(
+      screen.queryByRole("button", { name: "Скопіювати прийом" }),
+    ).toBeNull();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
   it("shifts the selected date back and forward", () => {
@@ -87,24 +124,13 @@ describe("LogCard", () => {
     expect(setSelectedDate).toHaveBeenCalledTimes(2);
   });
 
-  it("renders the meal list when meals exist", () => {
+  it("показує страви дня", () => {
     renderLog({
       log: {
-        [today]: { meals: [{ id: "m1", name: "Обід", mealType: "lunch" }] },
+        [today]: { meals: [{ id: "m1", name: "Борщ", mealType: "lunch" }] },
       } as never,
     });
-    expect(screen.getByTestId("virtual-meals")).toBeInTheDocument();
-  });
-
-  it("ставить записи дня перед пошуком, тижнем і трендами", () => {
-    renderLog({ log: weekOfMeals() });
-    const meals = screen.getByTestId("virtual-meals");
-    for (const id of ["log-search", "log-weekly", "log-analytics"]) {
-      expect(
-        meals.compareDocumentPosition(screen.getByTestId(id)) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
-    }
+    expect(screen.getByRole("button", { name: /^Борщ/ })).toBeVisible();
   });
 
   it("ховає «Скопіювати з попереднього дня», коли в дні вже є записи", () => {
@@ -130,8 +156,8 @@ describe("LogCard", () => {
     renderLog({ selectedDate: addDaysISODate(today, 1) });
     expect(screen.getByText("Завтра")).toBeInTheDocument();
 
-    renderLog({ selectedDate: "2026-01-02" });
-    expect(screen.getByText("02.01.2026")).toBeInTheDocument();
+    renderLog({ selectedDate: "2024-01-02" });
+    expect(screen.getByText("02.01.2024")).toBeInTheDocument();
   });
 
   it("falls back to the label-derived meal type for legacy meals", () => {
@@ -142,7 +168,10 @@ describe("LogCard", () => {
         },
       } as never,
     });
-    expect(screen.getByTestId("virtual-meals")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Сніданок/ })).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Додати: Сніданок" }),
+    ).toBeNull();
   });
 
   it("не дублює кутову дію кнопкою «Додати прийом їжі» (v3.2, позиція 01)", () => {

@@ -4,13 +4,15 @@
  */
 /* eslint-disable sergeant-design/no-cyrillic-jsx-literal -- pre-existing i18n tech debt; strings moved from LogCard.tsx during T3 decomposition */
 import { useEffect, useMemo, useState } from "react";
-import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Input } from "@shared/components/ui/Input";
 import { Measure } from "@shared/components/ui/Measure";
 import { searchFieldProps } from "@shared/lib/ui/searchFieldProps";
 import { searchMealsByName } from "../lib/nutritionStorage";
 import { formatLogDateSubline } from "../lib/formatLogDateSubline";
 import type { Meal, NutritionLog } from "@sergeant/nutrition-domain";
+
+/** Рядок пошуку відкрили, щоб писати: фокус одразу в полі. */
+const focusOnMount = (el: HTMLInputElement | null) => el?.focus();
 
 interface LogCardSearchProps {
   log: NutritionLog;
@@ -39,10 +41,8 @@ export function LogCardSearch({
 
   return (
     <section className="space-y-2">
-      <SectionHeading as="h2" size="lg">
-        Пошук по журналу
-      </SectionHeading>
       <Input
+        ref={focusOnMount}
         value={searchQuery}
         onChange={(e) => setSearchQuery(e.target.value)}
         placeholder="Назва страви"

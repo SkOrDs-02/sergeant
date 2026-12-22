@@ -614,6 +614,7 @@ export default function NutritionApp({
                   <NutritionLogPage
                     log={log}
                     toast={toast}
+                    onAddMeal={handleOpenAddMealForType}
                     pantryOffer={pantryOffer}
                     setEditingMeal={setEditingMeal}
                   />

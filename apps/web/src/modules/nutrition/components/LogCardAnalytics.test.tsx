@@ -68,7 +68,6 @@ describe("LogCardAnalytics", () => {
   // `docs/design/design/empty-states.md`.
   it("renders a single empty state with no dead-zero tiles when nothing is logged", () => {
     render(<LogCardAnalytics log={log} selectedDate="2026-06-20" />);
-    expect(screen.getByText("Аналітика (тренди)")).toBeInTheDocument();
     expect(screen.getByText("Ще немає трендів")).toBeInTheDocument();
     // Ні нульових плиток, ні per-секційних "Поки що порожньо" — картка
     // показує ОДИН empty-state замість трьох "нічого немає" підряд.

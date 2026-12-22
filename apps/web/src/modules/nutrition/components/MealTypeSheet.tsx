@@ -25,12 +25,14 @@
  * тож віртуалізація `VirtualMealList` не потрібна — і не варта фіксованої
  * висоти контейнера, яку вона вимагає всередині аркуша.
  */
+import { Button } from "@shared/components/ui/Button";
 import { Measure } from "@shared/components/ui/Measure";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { SwipeToAction } from "@shared/components/ui/SwipeToAction";
 import { clampNonNegative, pluralUa } from "@sergeant/shared";
 import type { Meal, MealTypeId } from "@sergeant/nutrition-domain";
 import { messages } from "@shared/i18n/uk";
+import { nutritionPagesMessages } from "@shared/i18n/uk.nutritionPages";
 import { MEAL_META } from "../lib/mealTypes";
 import { MealRow } from "./MealRow";
 
@@ -44,6 +46,8 @@ interface MealTypeSheetProps {
   onClose: () => void;
   onEditMeal: (date: string, meal: Meal) => void;
   onRemoveMeal: (date: string, meal: Meal) => void;
+  /** Лише в журналі: копія прийому на інший день або прийом. */
+  onCopy?: (() => void) | undefined;
 }
 
 export function MealTypeSheet({
@@ -53,6 +57,7 @@ export function MealTypeSheet({
   onClose,
   onEditMeal,
   onRemoveMeal,
+  onCopy,
 }: MealTypeSheetProps) {
   if (!mealType) return null;
 
@@ -99,6 +104,11 @@ export function MealTypeSheet({
           </li>
         ))}
       </ul>
+      {onCopy && (
+        <Button variant="outline" className="mt-4 w-full" onClick={onCopy}>
+          {nutritionPagesMessages.log.copyMeal}
+        </Button>
+      )}
     </Sheet>
   );
 }
