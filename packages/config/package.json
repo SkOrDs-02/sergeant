@@ -8,7 +8,8 @@
     "tsconfig.node.json",
     "tsconfig.react.json",
     "vitest.base.js",
-    "vitest.base.d.ts"
+    "vitest.base.d.ts",
+    "vitest.fast-check-seed.js"
   ],
   "exports": {
     "./tsconfig.base.json": "./tsconfig.base.json",
@@ -17,11 +18,15 @@
     "./vitest.base": {
       "types": "./vitest.base.d.ts",
       "default": "./vitest.base.js"
-    }
+    },
+    "./vitest.fast-check-seed": "./vitest.fast-check-seed.js"
   },
   "scripts": {
     "typecheck": "echo 'config has no ts sources'",
     "lint": "echo 'config has no ts sources'",
     "test": "echo 'config has no tests'"
+  },
+  "devDependencies": {
+    "fast-check": "^3.23.2"
   }
 }

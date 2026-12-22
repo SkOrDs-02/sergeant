@@ -24,6 +24,9 @@
     ".prettierignore",
     "packages/eslint-plugin-sergeant-design/index.js"
   ],
+  // Сід property-тестів (`packages/config/vitest.fast-check-seed.js`): інший
+  // сід дає інший прогін, тож він входить у хеш і доходить до задач.
+  "globalEnv": ["FAST_CHECK_SEED"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
