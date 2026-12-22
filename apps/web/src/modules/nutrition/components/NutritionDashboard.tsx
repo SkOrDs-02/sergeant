@@ -125,7 +125,7 @@ export function NutritionDashboard({
   // Hero без жодного запису під час першого pull: нулі макросів, залишок
   // «N ккал · лишилось» і заклик «Задати ціль» читались би як факт, хоча
   // записи й цілі ще їдуть з хмари (prod-2026-11-30). Тоді тире, без CTA.
-  const heroLoading = firstPullLoading && summary.loggedMealTypesCount === 0;
+  const heroLoading = firstPullLoading && !summary.hasMeals;
 
   const hasGoal = (prefs.dailyTargetKcal || todayGoal.kcal || 0) > 0;
 

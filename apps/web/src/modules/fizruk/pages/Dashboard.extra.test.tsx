@@ -375,7 +375,8 @@ describe("Dashboard extended coverage", () => {
 
     render(<Dashboard {...defaultProps} />);
 
-    expect(screen.queryByText("Нещодавно використані")).not.toBeInTheDocument();
+    expect(screen.queryByText("Інший план")).not.toBeInTheDocument();
+    expect(screen.queryByText("Шаблони")).not.toBeInTheDocument();
   });
 
   it("renders the last workout fact when completed workouts exist", () => {
