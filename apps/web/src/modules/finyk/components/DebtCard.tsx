@@ -169,7 +169,7 @@ function DebtCardComponent({
         {settled && !archived && onArchive && (
           <Button
             type="button"
-            variant="ghost"
+            variant="text"
             size="sm"
             onClick={onArchive}
             aria-label={copy.archiveAria.replace("{name}", name)}
@@ -181,7 +181,7 @@ function DebtCardComponent({
         {archived && onRestore && (
           <Button
             type="button"
-            variant="ghost"
+            variant="text"
             size="sm"
             onClick={onRestore}
             aria-label={copy.restoreAria.replace("{name}", name)}

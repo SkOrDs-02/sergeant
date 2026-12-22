@@ -89,6 +89,8 @@ export const finykPagesMessages = {
     iOwe: "Я винен",
     owedToMe: "Мені винні",
     noDebts: "Нічого не записано",
+    showLess: "Показати менше",
+    showAll: "Показати всі ({n})",
     addDebtAria: "Додати борг: я винен",
     addReceivableAria: "Додати борг: мені винні",
     connectHint: "Залишки рахунків без ручного вводу",

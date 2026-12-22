@@ -170,8 +170,8 @@ export function AssetsReceivables({ state }: { state: State }) {
           aria-expanded={allReceivablesVisible}
         >
           {allReceivablesVisible
-            ? "Показати менше"
-            : `Показати всі (${activeReceivables.length})`}
+            ? t.showLess
+            : t.showAll.replace("{n}", String(activeReceivables.length))}
         </Button>
       )}
       {archivedReceivables.length > 0 && (
