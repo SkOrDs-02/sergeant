@@ -99,6 +99,7 @@ export function LinkScatter({
           )}
           {points.map((p) => {
             const left = at(p.x, ticksX);
+            const bottom = at(p.y, ticksY);
             const isToday = p.key === today;
             const caption = isToday
               ? copy.todayPoint
@@ -115,13 +116,15 @@ export function LinkScatter({
                   isToday ? "z-10 bg-bg" : "bg-text",
                   dense && !isToday ? "h-1.5 w-1.5" : "h-3 w-3",
                 )}
-                style={{ left: `${left}%`, bottom: `${at(p.y, ticksY)}%` }}
+                style={{ left: `${left}%`, bottom: `${bottom}%` }}
               >
                 {caption && (
                   <span
                     className={cn(
                       "absolute whitespace-nowrap bg-bg/80 px-1 text-style-caption font-semibold text-text",
-                      isToday ? "top-3" : "top-1/2 -translate-y-1/2",
+                      !isToday && "top-1/2 -translate-y-1/2",
+                      // Біля нижнього краю підпис ліг би на поділки осі.
+                      isToday && (bottom < 20 ? "bottom-3" : "top-3"),
                       left > 50 ? "right-3" : "left-3",
                     )}
                   >

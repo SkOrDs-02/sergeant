@@ -187,6 +187,8 @@ export const ROUNDED_FULL_ALLOWLIST = [
   // Канонічні кружки стану звички, 22 px у зоні 44 px (мова H).
   "apps/web/src/modules/routine/components/HabitStateButton.tsx",
   "apps/web/src/modules/routine/components/habits/HabitListItem.tsx",
+  // Точка діаграми розсіювання: один кружок це один спільний день.
+  "apps/web/src/core/insights/LinkScatter.tsx",
   // Кругле кільце завантаження (animate-spin); інші форми переведено на H.
   "apps/web/src/core/hub/search/InlineAiRail.tsx",
 

@@ -55,18 +55,18 @@ export const crossModuleLinkMessages = {
   },
   /** Число з одиницею всередині речення `average`. */
   metricAverage: {
-    spending: "{v} ₴",
-    income: "{v} ₴ доходу",
-    kcal: "{v} ккал",
-    protein: "{v} г білка",
-    water: "{v} мл води",
-    workout_volume: "{v} кг × повторень",
+    spending: "{v} ₴",
+    income: "{v} ₴ доходу",
+    kcal: "{v} ккал",
+    protein: "{v} г білка",
+    water: "{v} мл води",
+    workout_volume: "{v} кг × повторень",
     workouts: "{v} тренування",
-    weight: "вага {v} кг",
+    weight: "вага {v} кг",
     wellbeing: "самопочуття {v} з 5",
     habit_rate: "{v}% звичок",
-    alcohol_spending: "{v} ₴ на алкоголь",
-    smoking_spending: "{v} ₴ на цигарки",
+    alcohol_spending: "{v} ₴ на алкоголь",
+    smoking_spending: "{v} ₴ на цигарки",
   },
   /** Назви модулів на полюсах картки. */
   moduleLabel: {
