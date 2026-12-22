@@ -75,6 +75,28 @@ export function monoMinorToUahMinor(
   return rate === null ? null : Math.round(minor * rate);
 }
 
+/**
+ * Курси для балансів рахунків і банок Monobank: поточний курс НБУ, який
+ * сервер дописав валютному рахунку чи банці (`fxRate`). Запис без курсу
+ * валюті курсу не дає, і її баланси лишаються поза капіталом.
+ */
+export function monoHoldingFxRates(
+  holdings: ReadonlyArray<{
+    currencyCode?: number | null | undefined;
+    fxRate?: unknown;
+  }>,
+): FxRates {
+  const out: Record<number, number> = {};
+  for (const h of holdings) {
+    const rate = (h.fxRate as { uahPerUnit?: unknown } | null | undefined)
+      ?.uahPerUnit;
+    if (typeof h.currencyCode === "number" && typeof rate === "number") {
+      out[h.currencyCode] = rate;
+    }
+  }
+  return out;
+}
+
 export function getMonthStart(): Date {
   const now = new Date();
   return new Date(now.getFullYear(), now.getMonth(), 1);

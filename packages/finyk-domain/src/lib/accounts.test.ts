@@ -4,8 +4,22 @@ import {
   getMonoOwnFunds,
   getMonoTotals,
   isMonoDebt,
+  monoHoldingFxRates,
   type MonoAccount,
 } from "./accounts.js";
+
+describe("accounts: monoHoldingFxRates", () => {
+  it("бере курс із валютного рахунку чи банки, запис без курсу нічого не дає", () => {
+    expect(
+      monoHoldingFxRates([
+        { currencyCode: 980 },
+        { currencyCode: 840, fxRate: { uahPerUnit: 41.5, date: "2026-12-21" } },
+        { currencyCode: 978, fxRate: null },
+        { currencyCode: 985 },
+      ]),
+    ).toEqual({ 840: 41.5 });
+  });
+});
 
 describe("accounts — getMonoOwnFunds", () => {
   it("для звичайної картки (без ліміту) дорівнює balance", () => {

@@ -13,6 +13,7 @@ import {
   depositValueMinor,
   fundValueMinor,
   isAssetMatured,
+  isFxRateStale,
   isOvdpWithdrawalCountAmbiguous,
   ovdpLots,
   ovdpCouponWindow,
@@ -250,6 +251,18 @@ describe("фонд «вклав / коштує»", () => {
 });
 
 describe("курс і капітал", () => {
+  it("курс старший за тиждень застарілий; рівно тиждень, без дати чи без курсу - ні", () => {
+    const rate = (asOf: string) => ({ uahPerUnit: 41.5, asOf });
+    // 2026-04-11 − 2026-04-04 = 7 днів: ще свіжий
+    expect(isFxRateStale(rate("2026-04-04"), "2026-04-11")).toBe(false);
+    // 8 днів: застарілий
+    expect(isFxRateStale(rate("2026-04-03"), "2026-04-11")).toBe(true);
+    expect(isFxRateStale(rate("2026-04-11"), "2026-04-11")).toBe(false);
+    expect(isFxRateStale(rate("не дата"), "2026-04-11")).toBe(false);
+    expect(isFxRateStale(null, "2026-04-11")).toBe(false);
+    expect(isFxRateStale(undefined, "2026-04-11")).toBe(false);
+  });
+
   it("USD-актив 1 000 $ за курсом 41,50 дає 41 500 грн; без курсу — виключений", () => {
     const usd = asset({ currency: "USD", amount: 1000 });
     expect(sumManualAssetsUAH([usd], "2026-03-01")).toBe(0);
