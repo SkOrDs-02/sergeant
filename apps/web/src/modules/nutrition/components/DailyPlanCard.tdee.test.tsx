@@ -48,6 +48,9 @@ const completeBiometrics: Biometrics = {
   updatedAt: "2026-01-01T00:00:00.000Z",
 };
 
+const openGoal = () =>
+  fireEvent.click(screen.getByRole("button", { name: /^Ціль/ }));
+
 function renderCard(overrides: { biometrics?: Biometrics } = {}) {
   if (overrides.biometrics) {
     localStorage.setItem(
@@ -82,6 +85,7 @@ function renderCard(overrides: { biometrics?: Biometrics } = {}) {
       </ToastProvider>
     </MemoryRouter>,
   );
+  openGoal();
   return { setPrefs, prefs };
 }
 
@@ -226,6 +230,7 @@ describe("DailyPlanCard: ккал з макро лише коли задано �
 
   it("один макро не пише ккал і не викликає попередження про <800", () => {
     render(<StatefulCard />);
+    openGoal();
     commit("Білки (г)", "100");
     expect(screen.getByLabelText("Ккал/день")).toHaveValue(null);
     expect(screen.queryByTestId("goal-range-warning")).toBeNull();
@@ -241,6 +246,7 @@ describe("DailyPlanCard: ккал з макро лише коли задано �
       JSON.stringify(completeBiometrics),
     );
     render(<StatefulCard />);
+    openGoal();
     commit("Білки (г)", "100");
     expect(screen.getByLabelText("Ккал/день")).toHaveValue(null);
     expect(screen.getByTestId("macro-suggestion")).toBeInTheDocument();
@@ -261,6 +267,7 @@ describe("DailyPlanCard: ккал з макро лише коли задано �
 
   it("три макро дають ккал як суму, як раніше", () => {
     render(<StatefulCard />);
+    openGoal();
     commit("Білки (г)", "100");
     commit("Жири (г)", "50");
     expect(screen.getByLabelText("Ккал/день")).toHaveValue(null);

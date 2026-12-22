@@ -302,6 +302,20 @@ describe("useNutritionPantries CRUD", () => {
     expect(byName("яйця")?.qty).toBe(10);
   });
 
+  it("комора з тексту: аркуш одразу тримає id, з яким позицію записано", () => {
+    seed(
+      [{ id: "home", name: "Дім", items: [], text: "хліб, молоко" }],
+      "home",
+    );
+    const { result } = renderHarness();
+
+    act(() => result.current.editItemAt(1));
+
+    const { itemId } = result.current.itemEdit;
+    expect(itemId).not.toBe("");
+    expect(result.current.pantryItems[1]?.id).toBe(itemId);
+  });
+
   it("правка позиції, яку прибрав інший пристрій, нічого не пише", () => {
     const milk = { id: "i-milk", name: "Молоко", qty: 2, unit: "л" };
     const eggs = { id: "i-eggs", name: "Яйця", qty: 10, unit: "шт" };

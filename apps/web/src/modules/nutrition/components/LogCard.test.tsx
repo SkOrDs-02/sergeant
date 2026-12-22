@@ -100,6 +100,25 @@ describe("LogCard", () => {
     expect(screen.queryByTestId("log-weekly")).toBeNull();
   });
 
+  it("повертає на день, коли «Середні» зникли разом із сьомим днем", () => {
+    const log = weekOfMeals() as Record<string, never>;
+    const props = { selectedDate: today, setSelectedDate: vi.fn() };
+    const Comp = LogCard as (
+      p: typeof props & { log: Record<string, never> },
+    ) => ReactElement;
+    const { rerender } = render(<Comp {...props} log={log} />);
+    fireEvent.click(screen.getByRole("button", { name: "Середні" }));
+    expect(screen.getByTestId("log-analytics")).toBeInTheDocument();
+
+    const { [today]: _undone, ...sixDays } = log;
+    rerender(<Comp {...props} log={sixDays} />);
+    expect(screen.queryByTestId("log-analytics")).toBeNull();
+    expect(screen.getByRole("button", { name: "День" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
   it("прийом відкривається аркушем, звідки його копіюють", () => {
     renderLog({
       onCopyMeals: vi.fn(),

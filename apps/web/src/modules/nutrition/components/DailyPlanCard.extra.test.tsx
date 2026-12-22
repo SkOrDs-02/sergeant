@@ -7,7 +7,7 @@
  *   • Basic render structure
  *   • Macro input onChange (protein → auto kcal recalc)
  *   • "Скинути" targets button
- *   • "Згенерувати денний план" button
+ *   • "Скласти на сьогодні" button
  *   • weekPlan days section
  *   • weekPlanRaw diagnostic details
  *   • dayPlan meals section with progress bar
@@ -143,11 +143,14 @@ afterEach(() => {
 
 // ─── Tests ────────────────────────────────────────────────────────────────
 
+const openGoal = () =>
+  fireEvent.click(screen.getByRole("button", { name: /^Ціль/ }));
+
 describe("DailyPlanCard — basic render", () => {
-  it("без заголовка-повтору вкладки «План на день»", () => {
+  it("без заголовка-повтору вкладки «Меню на день»", () => {
     render(<DailyPlanCard prefs={EMPTY_PREFS} {...defaultHandlers} />);
     expect(screen.queryByText("Денний план")).toBeNull();
-    expect(screen.getByRole("region", { name: "План на день" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Меню на день" })).toBeTruthy();
   });
 
   it("без пояснювального абзацу; автокалібрування - тиха кнопка в Налаштування", () => {
@@ -156,6 +159,7 @@ describe("DailyPlanCard — basic render", () => {
     render(<DailyPlanCard prefs={EMPTY_PREFS} {...defaultHandlers} />);
     expect(screen.queryByText(/Складу план прийомів їжі/i)).toBeNull();
     expect(screen.queryByText(/вмикається в Налаштуваннях/)).toBeNull();
+    openGoal();
     fireEvent.click(
       screen.getByRole("button", { name: "Коригувати норму за вагою" }),
     );
@@ -163,24 +167,24 @@ describe("DailyPlanCard — basic render", () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
-  it("renders the 'Згенерувати денний план' button and calls fetchDayPlan on click", () => {
+  it("renders the 'Скласти на сьогодні' button and calls fetchDayPlan on click", () => {
     render(<DailyPlanCard prefs={EMPTY_PREFS} {...defaultHandlers} />);
     fireEvent.click(
-      screen.getByRole("button", { name: /Згенерувати денний план/ }),
+      screen.getByRole("button", { name: /Скласти на сьогодні/ }),
     );
     expect(defaultHandlers.fetchDayPlan).toHaveBeenCalledTimes(1);
   });
 
-  it("renders 'Генерую план…' label when dayPlanBusy=true", () => {
+  it("renders 'Складаю меню…' label when dayPlanBusy=true", () => {
     render(
       <DailyPlanCard prefs={EMPTY_PREFS} {...defaultHandlers} dayPlanBusy />,
     );
-    expect(screen.getByText("Генерую план…")).toBeInTheDocument();
+    expect(screen.getByText("Складаю меню…")).toBeInTheDocument();
   });
 
-  it("renders the 'План на тиждень + покупки' button", () => {
+  it("renders the 'Скласти на тиждень' button", () => {
     render(<DailyPlanCard prefs={EMPTY_PREFS} {...defaultHandlers} />);
-    fireEvent.click(screen.getByRole("button", { name: /План на тиждень/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Скласти на тиждень/ }));
     expect(defaultHandlers.fetchWeekPlan).toHaveBeenCalledTimes(1);
   });
 
@@ -288,6 +292,69 @@ describe("DailyPlanCard — macro inputs and kcal recalc", () => {
   });
 });
 
+describe("DailyPlanCard: комора вгорі, умови рядками", () => {
+  const items = ["Куряче філе", "Рис", "Броколі", "Молоко"].map((name) => ({
+    name,
+  })) as never;
+
+  it("називає кількість і три продукти, поки меню не складено", () => {
+    render(
+      <DailyPlanCard
+        prefs={EMPTY_PREFS}
+        {...defaultHandlers}
+        pantryItems={items}
+      />,
+    );
+    expect(
+      screen.getByText(
+        "У коморі 4 продукти, зокрема куряче філе, рис і броколі.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("не обіцяє комору, коли її вимкнено", () => {
+    render(
+      <DailyPlanCard
+        prefs={withPrefs({ recipePantryMode: "ignore" })}
+        {...defaultHandlers}
+        pantryItems={items}
+      />,
+    );
+    expect(screen.queryByText("Меню з того, що є вдома")).toBeNull();
+    expect(screen.queryByText(/У коморі/)).toBeNull();
+    expect(screen.getByText(/Комору не враховую/)).toBeInTheDocument();
+  });
+
+  it("складене меню стоїть замість запрошення, кнопка пропонує скласти заново", () => {
+    render(
+      <DailyPlanCard
+        prefs={EMPTY_PREFS}
+        {...defaultHandlers}
+        pantryItems={items}
+        dayPlan={{ meals: [{ type: "lunch", name: "Суп" }] } as never}
+      />,
+    );
+    expect(screen.queryByText("Меню з того, що є вдома")).toBeNull();
+    const again = screen.getByRole("button", { name: "Скласти заново" });
+    expect(
+      screen.getByText("Суп").compareDocumentPosition(again) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("згорнутий рядок «Ціль» показує число", () => {
+    render(
+      <DailyPlanCard
+        prefs={withPrefs({ dailyTargetKcal: 2000 })}
+        {...defaultHandlers}
+      />,
+    );
+    const row = screen.getByRole("button", { name: /^Ціль/ });
+    expect(row).toHaveAttribute("aria-expanded", "false");
+    expect(row).toHaveTextContent(/2\s000 ккал/);
+  });
+});
+
 describe("DailyPlanCard — targets row and Скинути", () => {
   it("не повторює цілі під полями, лишає лише «Скинути цілі»", () => {
     render(
@@ -296,6 +363,7 @@ describe("DailyPlanCard — targets row and Скинути", () => {
         {...defaultHandlers}
       />,
     );
+    openGoal();
     expect(screen.queryByText(flatMatch(/Б: 150 г/))).toBeNull();
     expect(
       screen.getByRole("button", { name: "Скинути цілі" }),
@@ -316,6 +384,7 @@ describe("DailyPlanCard — targets row and Скинути", () => {
         setPrefs={setPrefs}
       />,
     );
+    openGoal();
     fireEvent.click(screen.getByRole("button", { name: /Скинути/ }));
     expect(setPrefs).toHaveBeenCalled();
     const updater = setPrefs.mock.calls[0]![0] as (
@@ -642,7 +711,7 @@ describe("DailyPlanCard — заміна однієї страви і скасу
     expect(screen.getByLabelText("Підбираю нову страву")).toBeInTheDocument();
   });
 
-  it("«Скасувати» біля «Генерую план…» викликає скасування денного плану", () => {
+  it("«Скасувати» біля «Складаю меню…» викликає скасування денного плану", () => {
     const cancel = vi.fn();
     const off = registerAiCanceller("dayPlan", cancel);
     render(

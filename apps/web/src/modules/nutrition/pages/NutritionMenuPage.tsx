@@ -10,7 +10,9 @@ import {
   type DataStateQueryLike,
 } from "@shared/components/ui/DataState";
 import { Button } from "@shared/components/ui/Button";
+import { Icon } from "@shared/components/ui/Icon";
 import { messages } from "@shared/i18n/uk";
+import { nutritionPagesMessages } from "@shared/i18n/uk.nutritionPages";
 import { SectionErrorBoundary } from "@shared/components/ui/SectionErrorBoundary";
 import { MyFoodsSheet } from "../components/MyFoodsSheet";
 import { DailyPlanCard } from "../components/DailyPlanCard";
@@ -26,6 +28,8 @@ import type {
 import type { MenuSubTab } from "../lib/nutritionRouter";
 import type { RecipeCacheEntry } from "../lib/recipeCache";
 import { fmtMacro } from "../lib/nutritionFormat";
+
+const t = nutritionPagesMessages.menu;
 
 type PantryController = ReturnType<typeof useNutritionPantries>;
 
@@ -107,30 +111,15 @@ export function NutritionMenuPage({
   return (
     <SectionErrorBoundary key="page-menu" title="Не вдалось показати «Меню»">
       <div className="flex flex-col gap-7">
-        <h1 className="text-style-headline text-text">Меню</h1>
-        <div className="space-y-2">
-          <SubTabs
-            ariaLabel="Розділи меню"
-            value={menuSubTab}
-            onChange={(id) => setMenuSubTab(id as MenuSubTab)}
-            tabs={[
-              { id: "plan", label: "План на день" },
-              { id: "recipes", label: "Рецепти" },
-            ]}
-          />
-          <div className="flex justify-end">
-            <Button
-              variant="text"
-              size="sm"
-              onClick={() => setMyFoodsOpen(true)}
-            >
-              {messages.nutrition.myFoods.open}
-            </Button>
-          </div>
-        </div>
-        <MyFoodsSheet
-          open={myFoodsOpen}
-          onClose={() => setMyFoodsOpen(false)}
+        <h1 className="sr-only">{t.tab}</h1>
+        <SubTabs
+          ariaLabel="Розділи меню"
+          value={menuSubTab}
+          onChange={(id) => setMenuSubTab(id as MenuSubTab)}
+          tabs={[
+            { id: "plan", label: t.tab },
+            { id: "recipes", label: t.recipesTab },
+          ]}
         />
         {menuSubTab === "plan" ? (
           <DataState
@@ -201,6 +190,30 @@ export function NutritionMenuPage({
             selectedDate={selectedDate}
           />
         )}
+        <button
+          type="button"
+          onClick={() => setMyFoodsOpen(true)}
+          className="focus-ring flex min-h-[52px] w-full items-center gap-3 border-t border-line pt-3 text-left"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block text-style-body font-semibold text-text">
+              {messages.nutrition.myFoods.open}
+            </span>
+            <span className="block text-style-caption text-muted">
+              {t.myFoodsHint}
+            </span>
+          </span>
+          <Icon
+            name="chevron-right"
+            size="sm"
+            aria-hidden
+            className="shrink-0 text-muted"
+          />
+        </button>
+        <MyFoodsSheet
+          open={myFoodsOpen}
+          onClose={() => setMyFoodsOpen(false)}
+        />
       </div>
     </SectionErrorBoundary>
   );

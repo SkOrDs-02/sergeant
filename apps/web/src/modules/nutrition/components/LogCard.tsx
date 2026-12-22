@@ -108,7 +108,7 @@ export function LogCard({
   const [trimConfirm, setTrimConfirm] = useState(false);
   const [copyType, setCopyType] = useState<MealTypeId | null>(null);
   const [openType, setOpenType] = useState<MealTypeId | null>(null);
-  const [view, setView] = useState<LogView>("day");
+  const [chosenView, setView] = useState<LogView>("day");
   const [searchOpen, setSearchOpen] = useState(false);
 
   const dayData = log[selectedDate];
@@ -123,6 +123,8 @@ export function LogCard({
   // Пошук і тренди без записів були контролами без предмета (redesign
   // v3.2, 17): показуються від тижня днів із записами.
   const hasHistory = daysWithMeals >= HISTORY_FROM_DAYS;
+  // «Повернути» може забрати сьомий день, а з ним і сегмент «Середні».
+  const view = chosenView === "averages" && !hasHistory ? "day" : chosenView;
   const logSizeWarn = logBytes > 350_000;
 
   function shiftDate(delta: number) {

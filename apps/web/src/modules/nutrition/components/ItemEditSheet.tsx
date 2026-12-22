@@ -10,6 +10,7 @@ import { Button } from "@shared/components/ui/Button";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { normalizeUnit } from "../lib/pantryTextParser";
 import { normalizeAmountInput } from "@shared/lib/format/amount";
+import { keepFieldFocusProps } from "@shared/lib/ui/keepFieldFocus";
 import { NAME_MAX_LEN } from "@shared/lib/text/limits";
 import { nutritionPagesMessages } from "@shared/i18n/uk.nutritionPages";
 import type { Pantry } from "@sergeant/nutrition-domain";
@@ -201,6 +202,7 @@ export function ItemEditSheet({
         type="button"
         variant="text"
         className="mt-2 w-full text-danger-strong hover:text-danger-strong dark:text-danger dark:hover:text-danger"
+        {...keepFieldFocusProps}
         onClick={onRemove}
       >
         {nutritionPagesMessages.pantry.remove}

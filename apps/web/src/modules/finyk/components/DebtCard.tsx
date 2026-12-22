@@ -2,7 +2,7 @@ import { memo, useState } from "react";
 import { pluralDays } from "@sergeant/shared";
 import { cn } from "@shared/lib/ui/cn";
 import { Button } from "@shared/components/ui/Button";
-import { DisclosureRow } from "./DisclosureRow";
+import { DisclosureRow } from "@shared/components/ui/DisclosureRow";
 import { Money } from "@shared/components/ui/Money";
 import { getKyivDateParts } from "@shared/lib/time/kyivTime";
 import { formatDateShort } from "@shared/lib/time/formatDate";
