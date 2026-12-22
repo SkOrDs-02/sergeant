@@ -27,11 +27,19 @@ export const routinePageMessages = {
   emptyHabits: "Звичок ще немає",
   emptyHabitsDescription: "Серія починається з першої відмітки.",
   emptyCategories: "Категорій ще немає",
-  onlyPending: "Лише невиконані",
-  showAll: "Показати всі",
+  // Стрічка одного дня: невиконане першим, решта під ним.
+  dayFeed: {
+    left: "Лишилося",
+    planned: "Заплановано",
+    unmarked: "Без відмітки",
+    rest: "Решта дня",
+    all: "Звички дня",
+    skipped: "Не зміг",
+    skippedChange: "Не зміг, змінити: {name}",
+  },
   bulkMarkAll: "Відмітити всі",
-  progressAria: "Прогрес дня: {done} з {total}. Тапни для денного звіту",
-  progressOf: "з {total}",
+  progressAria: "Прогрес дня: {done} з {total}{skips}. Тапни для денного звіту",
+  progressOf: "із {total}",
   weeklyTarget: "{n} {times} на тиждень",
   weeklyTargetFromMonday:
     "Нова ціль діятиме з понеділка, {date}. Цей тиждень дораховую за старою.",

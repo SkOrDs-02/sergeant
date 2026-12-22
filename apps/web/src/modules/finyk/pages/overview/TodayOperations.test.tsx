@@ -1,16 +1,23 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { TodayOperations } from "./TodayOperations";
 
-afterEach(cleanup);
+const onOpenToday = vi.fn();
+const onOpenAll = vi.fn();
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 describe("TodayOperations", () => {
-  it("shows the newest operations first and preserves daily totals", () => {
+  it("shows the newest operations first with a category and opens the day", () => {
     render(
       <TodayOperations
         showBalance
-        onOpenToday={() => {}}
-        summary={{ expense: 300, income: 1000, balance: 700 }}
+        onOpenToday={onOpenToday}
+        onOpenAll={onOpenAll}
+        txCategories={{}}
+        customCategories={[]}
         transactions={[1, 2, 3, 4].map((hour) => ({
           id: String(hour),
           description: `Operation ${hour}`,
@@ -31,17 +38,55 @@ describe("TodayOperations", () => {
     );
     expect(screen.getByText("Operation 4")).toBeInTheDocument();
     expect(screen.queryByText("Operation 1")).not.toBeInTheDocument();
-    expect(screen.getByTestId("today-totals")).toHaveTextContent(
-      /Витрати.*300.*Дохід.*1\s000.*Баланс.*700/,
+    // Витрати за день уже каже hero.
+    expect(screen.queryByText("Витрати")).toBeNull();
+    expect(screen.getAllByText(/^Продукти · \d\d:\d\d$/)).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: /Operation 4/ }));
+    expect(onOpenToday).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Усі операції" }));
+    expect(onOpenAll).toHaveBeenCalledTimes(1);
+  });
+
+  it("не вигадує годину й назву запису, що несе лише день", () => {
+    render(
+      <TodayOperations
+        showBalance
+        onOpenToday={onOpenToday}
+        onOpenAll={onOpenAll}
+        txCategories={{}}
+        customCategories={[]}
+        transactions={[
+          {
+            id: "m",
+            description: "",
+            amount: -46500,
+            time: Date.UTC(2026, 9, 10) / 1000,
+            date: "2026-10-10",
+            categoryId: "food",
+            type: "expense",
+            source: "manual",
+            mcc: 0,
+            accountId: null,
+            manual: true,
+            _source: "manual",
+            _accountId: null,
+            _manual: true,
+          },
+        ]}
+      />,
     );
+    expect(screen.getByText("Ручна витрата")).toBeInTheDocument();
+    expect(screen.queryByText(/\d\d:\d\d/)).toBeNull();
   });
 
   it("is a level-2 section under the page h1 (axe heading-order)", () => {
     render(
       <TodayOperations
         showBalance
-        onOpenToday={() => {}}
-        summary={{ expense: 0, income: 0, balance: 0 }}
+        onOpenToday={onOpenToday}
+        onOpenAll={onOpenAll}
+        txCategories={{}}
+        customCategories={[]}
         transactions={[]}
       />,
     );

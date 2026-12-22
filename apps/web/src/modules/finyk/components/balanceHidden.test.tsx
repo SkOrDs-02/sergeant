@@ -153,7 +153,7 @@ describe("FinykInsightsBlock: підзаголовок із сумою", () => {
     render(block());
     expect(screen.getByText(/Netflix/)).toBeInTheDocument();
     expect(
-      screen.getByText(/•••• щомісяця\. Зробити регулярним платежем\?/),
+      screen.getByText(/•••• щомісяця\. Регулярний платіж\?/),
     ).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\d\s?₴/);
   });

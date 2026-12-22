@@ -4,7 +4,13 @@
  * balance masking, and background refresh message.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  cleanup,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import type { ReactNode } from "react";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
@@ -206,12 +212,14 @@ describe("Overview page (branches)", () => {
     ).toBeInTheDocument();
   });
 
-  it("opens the today-filtered transaction route from the daily summary", () => {
+  it("opens the today-filtered transaction route from a day row", () => {
     renderOverview({
       mono: buildMono({ realTx: [mkTx("t1", -5000)] }),
     });
     fireEvent.click(
-      screen.getByRole("button", { name: "Відкрити операції за сьогодні" }),
+      within(screen.getByRole("region", { name: "Сьогодні" })).getAllByRole(
+        "button",
+      )[0]!,
     );
     expect(screen.getByTestId("router-location")).toHaveTextContent(
       "/finyk/transactions?date=today",

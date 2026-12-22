@@ -30,8 +30,9 @@ describe("RoutineCalendarHero", () => {
       />,
     );
 
-    expect(screen.getByText(/10 липня/)).toBeInTheDocument();
-    expect(screen.getByText("Сьогоднішні звички")).toBeInTheDocument();
+    // «Сьогодні» вже в назві зрізу, тож дату не повторюємо.
+    expect(screen.queryByText(/10 липня/)).toBeNull();
+    expect(screen.getByText("Звички на сьогодні")).toBeInTheDocument();
     // Число прогресу живе лише в hero: текстовий дубль «2 з 4 виконано»
     // поруч із ним повторював ту саму цифру.
     expect(screen.queryByText(/2 з 4 звичок виконано/)).not.toBeInTheDocument();

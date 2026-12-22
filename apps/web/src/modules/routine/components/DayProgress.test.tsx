@@ -9,14 +9,21 @@ describe("DayProgress", () => {
     const onClick = vi.fn();
     render(<DayProgress completed={2} scheduled={5} onClick={onClick} />);
     expect(screen.getByText("2")).toBeInTheDocument();
-    expect(screen.getByText("з 5")).toBeInTheDocument();
+    expect(screen.getByText("із 5")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Прогрес дня: 2 з 5/ }));
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+  it("names declared skips next to the count", () => {
+    render(<DayProgress completed={5} scheduled={6} skipped={1} />);
+    expect(screen.getByText("із 6 · 1 пропуск")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /5 з 6, 1 пропуск\./ }),
+    ).toBeInTheDocument();
   });
   it("does not present an empty day as a zero percent failure", () => {
     render(<DayProgress completed={0} scheduled={0} />);
     expect(screen.getByText("–")).toBeInTheDocument();
-    expect(screen.queryByText("з 0")).not.toBeInTheDocument();
+    expect(screen.queryByText("із 0")).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /нічого не заплановано/ }),
     ).toBeInTheDocument();
@@ -26,7 +33,7 @@ describe("DayProgress", () => {
       <DayProgress completed={123456} scheduled={123456} />,
     );
     expect(screen.getByText("123456")).toBeInTheDocument();
-    expect(screen.getByText("з 123456")).toBeInTheDocument();
+    expect(screen.getByText("із 123456")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /123456 з 123456/ }),
     ).toBeInTheDocument();

@@ -42,7 +42,12 @@ import { InsightCard } from "@shared/components/ui/InsightCard";
 import { emitHubBus } from "@shared/lib/modules/hubBus";
 import { useAskAiQuotaExhausted } from "@shared/lib/insights/useAskAiQuota";
 import { useStreakRecordPendingInsight } from "../hooks/useStreakRecordPendingInsight";
-import type { HubCalendarEvent } from "../lib/types";
+import {
+  groupedFeed,
+  isSkipped,
+  singleDayFeed,
+  type FeedItem,
+} from "../lib/dayFeed";
 import { HabitStateButton } from "./HabitStateButton";
 import { HabitCounterControl } from "./HabitCounterControl";
 import { formatUaWeekdayDate } from "@shared/lib/time/uaWeekdayDate";
@@ -60,9 +65,6 @@ function rowSubtitle(subtitle: string): string {
 function singleDayDetail(subtitle: string): string {
   return subtitle.replace(/^(?:Звичка|Зроблено)(?: · )?/, "").trim();
 }
-
-type GroupedListItem =
-  { kind: "header"; label: string } | { kind: "event"; e: HubCalendarEvent };
 
 export interface RoutineCalendarPanelProps {
   hidden?: boolean;
@@ -147,37 +149,16 @@ export function RoutineCalendarPanel({
   const { noteDrafts, scheduleNoteFlush, flushNoteDraft } =
     useCompletionNoteDrafts(setRoutine);
 
-  const [remainingDay, setRemainingDay] = useState<string | null>(null);
-  const remaining = new Set(
-    filtered
-      .filter(
-        (e) =>
-          e.habitId && !e.completed && !routine.skips?.[e.habitId]?.[e.date],
-      )
-      .map((e) => e.habitId),
+  const feedItems = useMemo<FeedItem[]>(
+    () =>
+      singleDay
+        ? singleDayFeed(grouped || [], routine.skips, {
+            dayKey: progressDayKey,
+            todayKey,
+          })
+        : groupedFeed(grouped || []),
+    [grouped, singleDay, routine.skips, progressDayKey, todayKey],
   );
-  const canFilter =
-    singleDay && remaining.size > 0 && remaining.size < filtered.length;
-  if (remainingDay && (!canFilter || remainingDay !== progressDayKey))
-    setRemainingDay(null);
-  const onlyRemaining = canFilter && remainingDay === progressDayKey;
-  const flatGroupedItems = useMemo<GroupedListItem[]>(() => {
-    const items: GroupedListItem[] = [];
-    for (const [label, rows] of grouped || []) {
-      const visible = onlyRemaining
-        ? rows.filter(
-            (e) =>
-              e.habitId &&
-              !e.completed &&
-              !routine.skips?.[e.habitId]?.[e.date],
-          )
-        : rows;
-      if (!visible.length) continue;
-      items.push({ kind: "header", label });
-      for (const e of visible) items.push({ kind: "event", e });
-    }
-    return items;
-  }, [grouped, onlyRemaining, routine.skips]);
 
   // Денний звіт іде за ТИМ днем, який показує кільце прогресу
   // (`progressDayKey` — обраний день для однодневних режимів, інакше
@@ -223,6 +204,17 @@ export function RoutineCalendarPanel({
     [todayKey],
   );
 
+  // Причину «Не зміг» видно й можна змінити лише у звіті: у стрічці її
+  // прочитав би сторонній. Звіт показує `progressDayKey`, тож для іншого дня
+  // тижня спершу відкриваємо той день.
+  const openDayReport = (dateKey: string) => {
+    if (dateKey !== progressDayKey) {
+      setSelectedDay(dateKey);
+      setTimeMode("day");
+    }
+    setDayReportOpen(true);
+  };
+
   const dayLabel = formatUaWeekdayDate(parseDateKey(progressDayKey), {
     withYear: true,
   });
@@ -243,6 +235,11 @@ export function RoutineCalendarPanel({
         activeHabitsCount={routine.habits.filter((h) => !h.archived).length}
         completionRate={completionRate}
         currentStreak={currentStreak}
+        skippedCount={
+          scheduledHabitsForReport.filter(
+            (h) => !h.completed && skipsForReportDay[h.id],
+          ).length
+        }
         onOpenDayReport={() => setDayReportOpen(true)}
       />
 
@@ -277,33 +274,9 @@ export function RoutineCalendarPanel({
       />
 
       {/* Список дня стоїть одразу під героєм, фільтри й тиждень під ним.
-          «Відмітити всі» тиха дія в шапці списку: великою кнопкою над
-          списком вона підштовхувала відмічати не глядя. */}
+          «Відмітити всі» тиха дія в шапці невиконаного, і лише коли там
+          дві звички або більше. */}
       <section className="space-y-3 pb-2 max-w-2xl mx-auto">
-        {(canFilter || canBulkMark) && (
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            {canFilter && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  setRemainingDay(onlyRemaining ? null : progressDayKey)
-                }
-              >
-                {onlyRemaining
-                  ? messages.routine.showAll
-                  : `${messages.routine.onlyPending} · ${remaining.size}`}
-              </Button>
-            )}
-            {canBulkMark && !onlyRemaining && (
-              <div className="ml-auto">
-                <Button variant="text" size="sm" onClick={onBulkMarkDay}>
-                  {messages.routine.bulkMarkAll}
-                </Button>
-              </div>
-            )}
-          </div>
-        )}
         {listIsEmpty && hasListFilter && (
           <EmptyState
             title="Нічого не знайшов"
@@ -345,13 +318,13 @@ export function RoutineCalendarPanel({
             }
           />
         )}
-        {flatGroupedItems.length > 0 && (
+        {feedItems.length > 0 && (
           // Per-day habit list is small (typically <20 items), so a plain map
           // is simpler and avoids Virtuoso's zero-height container problem when
           // the component lives in a normal page flow without a bounded scroll
           // container.
           <div>
-            {flatGroupedItems.map((item) => {
+            {feedItems.map((item, index) => {
               const key =
                 item.kind === "header" ? `h_${item.label}` : `e_${item.e?.id}`;
               if (item.kind === "header") {
@@ -363,7 +336,19 @@ export function RoutineCalendarPanel({
                     variant={
                       item.label === timeOfDayBucket(null) ? "muted" : "text"
                     }
-                    className="mb-3 mt-7"
+                    className={cn("mb-3", index > 0 && "mt-7")}
+                    meta={item.count}
+                    action={
+                      canBulkMark && (item.count ?? 0) > 1 ? (
+                        <Button
+                          variant="text"
+                          size="sm"
+                          onClick={onBulkMarkDay}
+                        >
+                          {messages.routine.bulkMarkAll}
+                        </Button>
+                      ) : undefined
+                    }
                   >
                     {item.label}
                   </SectionHeading>
@@ -380,6 +365,10 @@ export function RoutineCalendarPanel({
                 ? habitCountTarget(counterHabit)
                 : null;
               const counterUnit = counterHabit?.countUnit ?? undefined;
+              const skipped = isSkipped(e, routine.skips);
+              const dayDetail = skipped
+                ? messages.routine.dayFeed.skipped
+                : singleDayDetail(e.subtitle);
               return (
                 <div key={key} className="">
                   <SwipeToAction
@@ -448,9 +437,9 @@ export function RoutineCalendarPanel({
                             // кнопки праворуч. Лишається лише те, що додає
                             // інформацію (час, «2 з 3»), повторний аудит
                             // слопу 2026-12-15.
-                            singleDayDetail(e.subtitle) && (
+                            dayDetail && (
                               <p className="text-style-label text-muted mt-0.5">
-                                {singleDayDetail(e.subtitle)}
+                                {dayDetail}
                               </p>
                             )
                           ) : (
@@ -463,7 +452,9 @@ export function RoutineCalendarPanel({
                                   month: "short",
                                 },
                               )}
-                              {rowSubtitle(e.subtitle)}
+                              {skipped
+                                ? ` · ${messages.routine.dayFeed.skipped}`
+                                : rowSubtitle(e.subtitle)}
                             </p>
                           )}
                         </div>
@@ -511,8 +502,20 @@ export function RoutineCalendarPanel({
                             <HabitStateButton
                               completed={e.completed === true}
                               futureDay={e.date > todayKey}
-                              onClick={() => onToggleHabit(habitId, e.date)}
-                              aria-label={`Виконано: ${e.title}`}
+                              skipped={skipped}
+                              onClick={() =>
+                                skipped
+                                  ? openDayReport(e.date)
+                                  : onToggleHabit(habitId, e.date)
+                              }
+                              aria-label={
+                                skipped
+                                  ? messages.routine.dayFeed.skippedChange.replace(
+                                      "{name}",
+                                      e.title,
+                                    )
+                                  : `Виконано: ${e.title}`
+                              }
                             />
                           )}
                         </div>
@@ -613,7 +616,7 @@ export function RoutineCalendarPanel({
           onSelectDay={setSelectedDay}
           showFizrukShortcut={routine.prefs.showFizrukInCalendar !== false}
           onPlanFizruk={setFizrukPlanDateKey}
-          flatGroupedItems={flatGroupedItems}
+          flatGroupedItems={feedItems}
           onToggleHabit={onToggleHabit}
           todayKey={todayKey}
         />

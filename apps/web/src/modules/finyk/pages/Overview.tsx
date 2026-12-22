@@ -13,6 +13,7 @@ import type { useStorage } from "../hooks/useStorage";
 import type { useUnifiedFinanceData } from "../hooks/useUnifiedFinanceData";
 import { FinykInsightsBlock } from "../components/FinykInsightsBlock";
 import { HeroCard } from "./overview/HeroCard";
+import { CapitalRow } from "./overview/CapitalRow";
 import { OverviewTextRows } from "./overview/OverviewTextRows";
 import { NetworthSection } from "./overview/NetworthSection";
 import { BudgetAlertsList } from "./overview/BudgetAlertsList";
@@ -225,13 +226,6 @@ export function Overview({
                 ) : (
                   <>
                     <HeroCard
-                      networth={d.networth}
-                      capitalSources={d.capitalSources}
-                      excludedAssets={d.nonUahManualAssetCount}
-                      monoTotal={d.monoTotal}
-                      totalDebt={d.totalDebt}
-                      daysInMonth={d.daysInMonth}
-                      daysPassed={d.daysPassed}
                       dayBudget={d.dayBudget}
                       todayRemaining={d.todayRemaining}
                       todaySpent={d.todaySpent}
@@ -253,15 +247,21 @@ export function Overview({
 
                     <TodayOperations
                       transactions={d.todayTransactions}
-                      summary={{
-                        expense: d.todaySpent,
-                        income: d.todayIncome,
-                        balance: d.todayIncome - d.todaySpent,
-                      }}
+                      txCategories={d.txCategories}
+                      customCategories={d.customCategories}
+                      merchantRules={storage.merchantRuleIndex}
                       showBalance={showBalance}
                       onOpenToday={() =>
                         navigate("/finyk/transactions?date=today")
                       }
+                      onOpenAll={() => navigate("/finyk/transactions")}
+                    />
+
+                    <CapitalRow
+                      networth={d.networth}
+                      excludedAssets={d.nonUahManualAssetCount}
+                      showBalance={showBalance}
+                      onOpen={onNavigate && (() => onNavigate("assets"))}
                     />
 
                     <OverviewTextRows

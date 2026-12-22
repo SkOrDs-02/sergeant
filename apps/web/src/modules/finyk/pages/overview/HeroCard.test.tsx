@@ -25,26 +25,11 @@ afterEach(() => cleanup());
 
 describe("HeroCard", () => {
   it("does not promise money available when no daily plan exists", () => {
-    render(
-      <HeroCard
-        networth={0}
-        monoTotal={0}
-        totalDebt={0}
-        daysInMonth={31}
-        daysPassed={10}
-        todayRemaining={null}
-        dayBudget={null}
-      />,
-    );
+    render(<HeroCard todayRemaining={null} dayBudget={null} />);
     expect(screen.queryByText("Сьогодні ще можна")).not.toBeInTheDocument();
   });
   it("says why a foreign-currency subscription is left out of the day plan", () => {
     const base = {
-      networth: 0,
-      monoTotal: 0,
-      totalDebt: 0,
-      daysInMonth: 31,
-      daysPassed: 10,
       todayRemaining: 100,
       dayBudget: 100,
     };
@@ -55,14 +40,9 @@ describe("HeroCard", () => {
       "Підписки у валюті не враховано: курсу немає.",
     );
   });
-  it("keeps the monthly percentage and overrun status in plain text", () => {
+  it("keeps the monthly fact, plan and overrun status in plain text", () => {
     render(
       <HeroCard
-        networth={0}
-        monoTotal={0}
-        totalDebt={0}
-        daysInMonth={31}
-        daysPassed={10}
         todayRemaining={-10}
         dayBudget={100}
         spent={1200}
@@ -71,17 +51,11 @@ describe("HeroCard", () => {
         spendPlanRatio={1.2}
       />,
     );
-    expect(screen.getByTestId("hero-strip-footer")).toHaveTextContent("120%");
     expect(screen.getByTestId("hero-strip-footer")).toHaveTextContent(
-      "Понад план",
+      /1\s200\s₴ із 1\s000\s₴ · понад план/,
     );
   });
   const baseProps = {
-    networth: -89158,
-    monoTotal: 255,
-    totalDebt: 89413,
-    daysInMonth: 31,
-    daysPassed: 2,
     dayBudget: 1691,
     todayRemaining: 1191,
     todaySpent: 500,
@@ -108,14 +82,12 @@ describe("HeroCard", () => {
     )[0]!;
   }
 
-  it("shows the remaining daily amount and capital as supporting text", () => {
+  it("shows the remaining daily amount with today's fact and plan", () => {
     render(<HeroCard {...baseProps} />);
     expect(screen.getByText("Сьогодні ще можна")).toBeInTheDocument();
     expect(money("1 191 ₴")).toBeInTheDocument();
-    expect(money("−89 158 ₴")).toBeInTheDocument();
-    expect(screen.getByText(/На картках/)).toBeInTheDocument();
     expect(screen.getByTestId("hero-today-subline")).toHaveTextContent(
-      "Витрачено сьогодні",
+      /^Витрачено 500\s₴ із 1\s691\s₴$/,
     );
   });
   it("preserves the minus sign when today's budget is exceeded", () => {
@@ -124,9 +96,16 @@ describe("HeroCard", () => {
     expect(screen.getByText("Понад бюджет дня")).toBeInTheDocument();
   });
   it("shows monthly fact and plan without a second hero number", () => {
-    render(<HeroCard {...baseProps} hasExpensePlan planExpense={10000} />);
+    render(
+      <HeroCard
+        {...baseProps}
+        todayKey="2026-12-21"
+        hasExpensePlan
+        planExpense={10000}
+      />,
+    );
     expect(screen.getByTestId("hero-strip-footer")).toHaveTextContent(
-      "План місяця",
+      /^Грудень3\s200\s₴ із 10\s000\s₴$/,
     );
     expect(money("10 000 ₴")).toBeInTheDocument();
   });
@@ -167,11 +146,8 @@ describe("HeroCard", () => {
       <HeroCard {...baseProps} showBalance={false} />,
     );
     expect(container.textContent).toContain("••••");
-    expect(container.textContent).not.toContain("89");
     expect(container.textContent).not.toContain("191");
-    expect(screen.getByText(/На картках/)).toHaveTextContent(
-      "На картках •••• · Борги ••••",
-    );
+    expect(container.textContent).not.toMatch(/\d/);
   });
 
   describe("no monthly plan (todayRemaining = null)", () => {
