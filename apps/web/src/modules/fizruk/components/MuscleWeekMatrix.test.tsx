@@ -23,6 +23,7 @@ function matrix(
     ],
     max: Math.max(...weekly, 1),
     weeksWithData,
+    currentWeekHasSets: Boolean(weekly[3]),
   };
 }
 

@@ -31,7 +31,7 @@ export function MuscleVolumeBlock({ matrix }: { matrix: MuscleWeekMatrix }) {
   const last = matrix.weekStarts.length - 1;
   // Поточний тиждень без підходів не займає стовпчик нулями, про нього каже
   // підпис. Порожні тижні до першого запису теж не показуємо.
-  const currentEmpty = matrix.rows.every((row) => !row.weekly[last]);
+  const currentEmpty = !matrix.currentWeekHasSets;
   const end = currentEmpty ? last : last + 1;
   const firstWithData = matrix.weekStarts.findIndex((_, i) =>
     matrix.rows.some((row) => row.weekly[i]),
