@@ -30,8 +30,7 @@ vi.mock("../../observability/analytics", async (importOriginal) => ({
   trackEvent: (...args: unknown[]) => mocks.trackEvent(...args),
 }));
 
-const { NowPile, promoteDanger, actionLabel, visibleActionLabel } =
-  await import("./NowPile");
+const { NowPile, promoteDanger, actionLabel } = await import("./NowPile");
 
 function item(over: Partial<NowItem> & { id: string }): NowItem {
   return {
@@ -104,28 +103,6 @@ describe("actionLabel", () => {
   });
 });
 
-describe("visibleActionLabel", () => {
-  it("перехід у модуль показує просто «Відкрити», дію модуля лишає як є", () => {
-    expect(
-      visibleActionLabel(
-        item({ id: "b", action: { kind: "open_module", module: "routine" } }),
-      ),
-    ).toBe("Відкрити");
-    expect(
-      visibleActionLabel(
-        item({
-          id: "a",
-          action: {
-            kind: "module_action",
-            module: "finyk",
-            action: "add_expense",
-          },
-        }),
-      ),
-    ).toBe("Додати витрату");
-  });
-});
-
 describe("NowPile", () => {
   beforeEach(() => {
     for (const m of Object.values(mocks)) m.mockClear();
@@ -139,101 +116,65 @@ describe("NowPile", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("рядки мови H: чекбокс, назва, підзаголовок, дія; без «×» і чипа «Сержант»", () => {
-    renderPile([item({ id: "a", body: "Сільпо, Uklon" })]);
-    const row = screen.getByTestId("now-row");
-    expect(
-      within(row).getByRole("checkbox", { name: /title a/ }),
-    ).toHaveAttribute("aria-checked", "false");
+  it("порада не має квадрата: рядок веде до дії, хрестик ховає до завтра", () => {
+    const items = [item({ id: "a", body: "Сільпо, Uklon" })];
+    renderPile(items);
+    const row = screen.getByTestId("tip-row");
     expect(row).toHaveTextContent("Сільпо, Uklon");
+    expect(within(row).queryByRole("checkbox")).toBeNull();
     expect(
       within(row).getByRole("button", { name: "Відкрити Їжу: title a" }),
     ).toBeInTheDocument();
-    expect(within(row).queryByRole("button", { name: /Сержант/ })).toBeNull();
-    expect(
-      within(row).queryByRole("button", { name: /Закрити підказку/ }),
-    ).toBeNull();
-  });
-
-  it("чекбокс закриває пункт (переносить у «Закрито»)", () => {
-    const items = [item({ id: "a" })];
-    renderPile(items);
-    fireEvent.click(screen.getByRole("checkbox", { name: /title a/ }));
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Сховати до завтра: title a" }),
+    );
     expect(mocks.check).toHaveBeenCalledWith(items[0]);
   });
 
-  it("після чекбокса фокус іде на заголовок купи, а не губиться на <body>", () => {
+  it("після хрестика фокус іде на заголовок купи, а не губиться на <body>", () => {
     renderPile([item({ id: "a" })]);
-    const box = screen.getByRole("checkbox", { name: /title a/ });
-    box.focus();
-    fireEvent.click(box);
+    const hide = screen.getByRole("button", { name: /Сховати до завтра/ });
+    hide.focus();
+    fireEvent.click(hide);
     expect(document.activeElement).toBe(
       screen.getByRole("heading", { name: "Зараз" }),
     );
   });
 
-  it("три рядки + «ще N»; хвіст розгортається й згортається тим самим вузлом", () => {
+  it("перевищений ліміт сховати не можна: це стан, а не нагадування", () => {
+    renderPile([
+      item({
+        id: "budget_over_food",
+        severity: "danger",
+        checkbox: { kind: "none" },
+        represents: 0,
+      }),
+    ]);
+    expect(screen.queryByRole("button", { name: /Сховати/ })).toBeNull();
+  });
+
+  it("дві поради + «Ще N»; хвіст розгортається й згортається тим самим вузлом", () => {
     renderPile(
       [1, 2, 3, 4, 5].map((n) => item({ id: `i${n}`, priority: 100 - n })),
     );
-    expect(screen.getAllByTestId("now-row")).toHaveLength(3);
-    const toggle = screen.getByRole("button", { name: "ще 2" });
+    expect(screen.getAllByTestId("tip-row")).toHaveLength(2);
+    const toggle = screen.getByRole("button", { name: "Ще 3" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
 
     fireEvent.click(toggle);
-    expect(screen.getAllByTestId("now-row")).toHaveLength(5);
-    // Розгорнутий хвіст уже нічого не ховає: «ще N» зникає, доступне імʼя
-    // «Згорнути», видимий стан — шеврон (знахідка зйомки 2026-11-18: «ще 1»
-    // після розгортання; видимий текст стану забороняє UI-канон).
+    expect(screen.getAllByTestId("tip-row")).toHaveLength(5);
+    // Розгорнутий хвіст уже нічого не ховає: «Ще N» зникає, «Згорнути»
+    // лише доступне імʼя (видимий текст стану забороняє UI-канон).
     const collapse = screen.getByRole("button", { name: "Згорнути" });
     expect(collapse).toBe(toggle);
     expect(collapse).toHaveAttribute("aria-expanded", "true");
-    expect(collapse.textContent).not.toMatch(/ще/);
     expect(screen.queryByText("Згорнути")).toBeNull();
 
     fireEvent.click(collapse);
-    expect(screen.getAllByTestId("now-row")).toHaveLength(3);
-    expect(screen.getByRole("button", { name: "ще 2" })).toBe(toggle);
+    expect(screen.getAllByTestId("tip-row")).toHaveLength(2);
   });
 
-  it("рядок «ще N звичок» іде разом зі своїми звичками, лічильник рахує справи", () => {
-    const habit = (id: string, title: string) =>
-      item({
-        id: `routine_habit_now_${id}`,
-        title,
-        module: "routine",
-        priority: 65,
-        action: { kind: "open_module", module: "routine" },
-        checkbox: { kind: "habit", habitId: id },
-      });
-    const more = item({
-      id: "routine_habits_now_more",
-      title: "Ще 2 звички на сьогодні",
-      module: "routine",
-      priority: 65,
-      action: { kind: "open_module", module: "routine" },
-      checkbox: { kind: "none" },
-      represents: 2,
-    });
-    // Кадр `hub-now-habits-0.png`: їжа + дві звички заповнюють трійку.
-    renderPile([
-      item({ id: "food", priority: 70 }),
-      habit("h1", "Вода"),
-      habit("h2", "Прогулянка"),
-      more,
-    ]);
-    const rows = screen.getAllByTestId("now-row");
-    expect(rows.map((r) => r.textContent)).toEqual([
-      expect.stringContaining("title food"),
-      expect.stringContaining("Вода"),
-      expect.stringContaining("Прогулянка"),
-      expect.stringContaining("Ще 2 звички на сьогодні"),
-    ]);
-    // Нічого не сховано — перемикача немає.
-    expect(screen.queryByRole("button", { name: /^ще / })).toBeNull();
-  });
-
-  it("звички поза трійкою ховаються разом із рядком «ще N», і «ще» рахує справи", () => {
+  it("поради не ховають звичок: справи стоять окремо і всі видимі", () => {
     renderPile([
       item({ id: "a", priority: 90 }),
       item({ id: "b", priority: 80 }),
@@ -252,15 +193,18 @@ describe("NowPile", () => {
         represents: 2,
       }),
     ]);
-    expect(screen.getAllByTestId("now-row")).toHaveLength(3);
-    expect(screen.queryByText("Ще 2 звички на сьогодні")).toBeNull();
-    // Сховано звичку «Вода» і ще дві: три справи.
-    expect(screen.getByRole("button", { name: "ще 3" })).toBeInTheDocument();
+    expect(screen.getAllByTestId("now-row").map((r) => r.textContent)).toEqual([
+      "Вода",
+      "Ще 2 звички на сьогодні",
+    ]);
+    // Лічильник рахує звички, а не рядки.
+    expect(screen.getByText("3 звички")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ще 1" })).toBeInTheDocument();
   });
 
   it("без хвоста перемикача немає", () => {
-    renderPile([1, 2, 3].map((n) => item({ id: `i${n}`, priority: 100 - n })));
-    expect(screen.queryByRole("button", { name: /^ще / })).toBeNull();
+    renderPile([1, 2].map((n) => item({ id: `i${n}`, priority: 100 - n })));
+    expect(screen.queryByRole("button", { name: /^Ще / })).toBeNull();
   });
 
   it("верхній рядок з імперативною дією: джерело today_focus_cta і подія CTA", () => {
@@ -275,7 +219,9 @@ describe("NowPile", () => {
       }),
     ]);
     fireEvent.click(
-      screen.getByRole("button", { name: /: title nutrition_protein_low/ }),
+      screen.getByRole("button", {
+        name: /^(?!Сховати).*: title nutrition_protein_low/,
+      }),
     );
     expect(mocks.openHubModuleWithAction).toHaveBeenCalledWith(
       "nutrition",
@@ -373,7 +319,7 @@ describe("рядки звичок (Р-2 (а), П-16 (А))", () => {
     for (const m of Object.values(mocks)) m.mockClear();
   });
 
-  it("чекбокс звички відмічає її, а не закриває на сьогодні; доступні імена різні", () => {
+  it("квадрат звички відмічає її; порада поруч квадрата не має", () => {
     const onCheckHabit = vi.fn();
     renderPile(
       [
@@ -394,9 +340,7 @@ describe("рядки звичок (Р-2 (а), П-16 (А))", () => {
     );
     expect(onCheckHabit).toHaveBeenCalledWith("h1");
     expect(mocks.check).not.toHaveBeenCalled();
-    expect(
-      screen.getByRole("checkbox", { name: "Закрити на сьогодні: title a" }),
-    ).toBeInTheDocument();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
   });
 
   it("рядок «ще N звичок» без чекбокса, веде в Рутину; лічильник рахує N", () => {
@@ -422,9 +366,6 @@ describe("рядки звичок (Р-2 (а), П-16 (А))", () => {
       }),
     );
     expect(onOpenTarget).toHaveBeenCalledWith("routine", undefined);
-    // Лічильник «зараз N» рахує справи, а не рядки.
-    expect(
-      screen.getByText("Справи · 3", { selector: "span" }),
-    ).toBeInTheDocument();
+    expect(screen.getByText("3 звички")).toBeInTheDocument();
   });
 });

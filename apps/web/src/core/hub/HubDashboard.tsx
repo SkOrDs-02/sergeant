@@ -69,8 +69,8 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
       ? { moduleId: checklistModule, steps: checklistSteps.open }
       : undefined;
 
-  // Мова H (redesign v3): hero «Витрати сьогодні» → «Зараз» (або FTUX-hero)
-  // → панель модулів → «Закрито». Блоки зʼявляються без stagger-анімації.
+  // Мова H (redesign v3): hero «Витрати сьогодні» → «Зараз» і «Варто
+  // знати» (або FTUX-hero) → панель модулів → «Закрито». Блоки зʼявляються без stagger-анімації.
   return (
     <div className="space-y-7">
       {s.activeModules.includes("finyk") && (
@@ -83,8 +83,6 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
         onboardingState={s.onboardingState}
         reengagement={s.reengagement}
         dismissReengagement={s.dismissReengagement}
-        crossModulePreviewSource={s.crossModulePreviewSource}
-        dismissCrossModulePreview={s.dismissCrossModulePreview}
         primaryModule={s.primaryModule}
         checklist={checklistOpen}
         activeModules={s.activeModules}

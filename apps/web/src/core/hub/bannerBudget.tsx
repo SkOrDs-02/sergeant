@@ -49,8 +49,7 @@ export const HUB_BANNER_PRIORITY = {
   privacyLock: 3,
   /** Щоденний nudge. */
   dailyNudge: 4,
-  /** Тизер «Що Sergeant покаже далі» після першого запису. */
-  crossModulePreview: 5,
+  // `crossModulePreview` (5) знято 2026-12-22: рекламна картка на місці записів.
 } as const;
 
 export type HubBannerId = keyof typeof HUB_BANNER_PRIORITY;

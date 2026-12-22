@@ -126,7 +126,9 @@ describe("weekly_digest_*: «Відкрити» щось робить", () => {
    * не за підписом: aria-label hero — `<підпис>: <заголовок>`.
    */
   const primaryButton = () =>
-    screen.getByRole("button", { name: /: Підсумок минулого тижня$/ });
+    screen.getByRole("button", {
+      name: /^(?!Сховати).*: Підсумок минулого тижня$/,
+    });
 
   it("клік не лишається без ефекту (інваріант: «Відкрити» ніколи не мовчить)", () => {
     renderHub();

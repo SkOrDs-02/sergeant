@@ -12,9 +12,6 @@ import { messages } from "@shared/i18n/uk";
 import { emitHubBus } from "@shared/lib/modules/hubBus";
 import { hapticTap } from "@shared/lib/adapters/haptic";
 import { formatKyivNominativeDate } from "@shared/lib/time/greeting";
-import { coreMessages } from "@shared/i18n/uk.core";
-import { pluralUa } from "@sergeant/shared";
-import { useHubDayCounts } from "../hub/now/hubDayCounts";
 import { NotificationBell, type HubNotification } from "./NotificationBell";
 import type { HubView } from "../hooks/useHubUIState";
 
@@ -42,26 +39,6 @@ interface HubHeaderProps {
   activeTab?: HubView;
 }
 
-const daySummary = coreMessages.hub.daySummary;
-
-/** «3 справи на сьогодні · закрито 2»; нуль закритих не показуємо. */
-export function daySummaryText(now: number, closed: number | null): string {
-  const head =
-    now > 0
-      ? daySummary.now.replace("{count}", String(now)).replace(
-          "{unit}",
-          pluralUa(now, {
-            one: daySummary.taskOne,
-            few: daySummary.taskFew,
-            many: daySummary.taskMany,
-          }),
-        )
-      : daySummary.none;
-  return closed
-    ? `${head} · ${daySummary.closed.replace("{count}", String(closed))}`
-    : head;
-}
-
 export function HubHeader({
   onOpenSearch,
   notifications,
@@ -78,7 +55,6 @@ export function HubHeader({
   }, [kyivNow]);
   const { modK } = useShortcutGlyph();
   const tabTitle = activeTab ? HUB_TAB_TITLES[activeTab] : undefined;
-  const counts = useHubDayCounts();
 
   return (
     <header
@@ -101,15 +77,12 @@ export function HubHeader({
           >
             {tabTitle ?? dateParts.dayMonth}
           </p>
-          {!tabTitle && (dateParts.weekday || counts.now !== null) && (
-            <p className="mt-1 text-style-label tnum text-muted">
-              {dateParts.weekday && (
-                <span data-testid="hub-header-weekday">
-                  {dateParts.weekday}
-                </span>
-              )}
-              {dateParts.weekday && counts.now !== null && " · "}
-              {counts.now !== null && daySummaryText(counts.now, counts.closed)}
+          {!tabTitle && dateParts.weekday && (
+            <p
+              data-testid="hub-header-weekday"
+              className="mt-1 text-style-label text-muted"
+            >
+              {dateParts.weekday}
             </p>
           )}
         </div>

@@ -122,7 +122,8 @@ describe("HubSpendHero money presentation", () => {
     );
     render(<HubSpendHero />);
     const hero = screen.getByTestId("hub-spend-hero");
-    expect(hero).toHaveTextContent("08:00 · 50 ₴");
+    // Одна операція не повторює суму дня окремим рядком.
+    expect(hero).not.toHaveTextContent("08:00");
     expect(hero.querySelector("svg path")).toBeNull();
     act(() => {
       vi.setSystemTime(new Date("2026-10-16T06:00:00Z"));

@@ -103,9 +103,8 @@ export function HubSpendHero({ storageBump }: HubSpendHeroProps) {
       </Card>
     );
   }
-  const single =
-    view.todayPoints.length === 1 ? view.todayPoints[0] : undefined;
-  const hasPoints = view.todayPoints.length > 0 || view.todaySpent > 0;
+  // Одна операція повторила б суму дня: лінія має зміст від двох точок.
+  const hasPoints = view.todayPoints.length > 1;
   const left = view.dayPlan === null ? null : view.dayPlan - view.todaySpent;
 
   return (
@@ -157,76 +156,68 @@ export function HubSpendHero({ storageBump }: HubSpendHeroProps) {
         </Button>
       </div>
       {/* Шкала дня без жодної витрати показувала пласку лінію й мітки
-          «06:00 … 23:00» без змісту (слоп-аудит 2026-12): до першої
-          витрати дня лишаються сума й кнопка. */}
-      {single ? (
-        <p className="mt-2 text-style-label tnum text-muted">
-          {pad(Math.floor(single[0] / 60))}:{pad(single[0] % 60)} ·{" "}
-          {formatAmount(single[1])} ₴
-        </p>
-      ) : (
-        hasPoints && (
-          <>
-            <svg
-              width="100%"
-              height={LINE_H}
-              viewBox={`0 0 ${LINE_W} ${LINE_H}`}
-              preserveAspectRatio="none"
-              aria-hidden
-              className="mt-2.5 block"
-            >
-              {view.line.planY !== null && (
-                <line
-                  x1={0}
-                  x2={LINE_W}
-                  y1={view.line.planY}
-                  y2={view.line.planY}
-                  className="stroke-finyk-tint-label"
-                  strokeOpacity={0.5}
-                  strokeWidth={1}
-                  strokeDasharray="3 3"
-                  vectorEffect="non-scaling-stroke"
-                />
-              )}
-              <path
-                d={view.line.path}
-                fill="none"
-                className="stroke-chart-finyk"
-                strokeWidth={2.5}
-                strokeLinejoin="round"
+          «06:00 … 23:00» без змісту (слоп-аудит 2026-12). */}
+      {hasPoints && (
+        <>
+          <svg
+            width="100%"
+            height={LINE_H}
+            viewBox={`0 0 ${LINE_W} ${LINE_H}`}
+            preserveAspectRatio="none"
+            aria-hidden
+            className="mt-2.5 block"
+          >
+            {view.line.planY !== null && (
+              <line
+                x1={0}
+                x2={LINE_W}
+                y1={view.line.planY}
+                y2={view.line.planY}
+                className="stroke-finyk-tint-label"
+                strokeOpacity={0.5}
+                strokeWidth={1}
+                strokeDasharray="3 3"
                 vectorEffect="non-scaling-stroke"
               />
-              <circle
-                cx={view.line.now.x}
-                cy={view.line.now.y}
-                r={4}
-                className="fill-chart-finyk"
-              />
-            </svg>
-            <div className="relative mt-1 text-style-overline tnum text-finyk-tint-label">
-              {/* Невидимий рядок тримає висоту: усі три мітки абсолютні. */}
-              <span className="invisible" aria-hidden>
-                00:00
-              </span>
-              {nowPlacement.showStart && (
-                <span className="absolute left-0 top-0">06:00</span>
+            )}
+            <path
+              d={view.line.path}
+              fill="none"
+              className="stroke-chart-finyk"
+              strokeWidth={2.5}
+              strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
+            />
+            <circle
+              cx={view.line.now.x}
+              cy={view.line.now.y}
+              r={4}
+              className="fill-chart-finyk"
+            />
+          </svg>
+          <div className="relative mt-1 text-style-overline tnum text-finyk-tint-label">
+            {/* Невидимий рядок тримає висоту: усі три мітки абсолютні. */}
+            <span className="invisible" aria-hidden>
+              00:00
+            </span>
+            {nowPlacement.showStart && (
+              <span className="absolute left-0 top-0">06:00</span>
+            )}
+            <span
+              className={cn(
+                "absolute top-0 whitespace-nowrap text-text",
+                nowPlacement.align === "center" && "-translate-x-1/2",
+                nowPlacement.align === "end" && "-translate-x-full",
               )}
-              <span
-                className={cn(
-                  "absolute top-0 whitespace-nowrap text-text",
-                  nowPlacement.align === "center" && "-translate-x-1/2",
-                  nowPlacement.align === "end" && "-translate-x-full",
-                )}
-                style={{ left: `${nowPlacement.leftPct}%` }}
-              >
-                {view.nowLabel}
-              </span>
-              {nowPlacement.showEnd && (
-                <span className="absolute right-0 top-0">23:00</span>
-              )}
-            </div>
-          </>
-        )
+              style={{ left: `${nowPlacement.leftPct}%` }}
+            >
+              {view.nowLabel}
+            </span>
+            {nowPlacement.showEnd && (
+              <span className="absolute right-0 top-0">23:00</span>
+            )}
+          </div>
+        </>
       )}
     </Card>
   );

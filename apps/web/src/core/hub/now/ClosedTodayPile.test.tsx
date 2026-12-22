@@ -89,7 +89,7 @@ describe("ClosedTodayPile", () => {
     expect(mocks.compute).toHaveBeenCalledTimes(2);
   });
 
-  it("закритий чекбоксом пункт «Зараз» стоїть рядком і повертається тапом", () => {
+  it("сховане нагадування без галочки й поза лічильником, «Повернути» ставить його назад", () => {
     mocks.compute.mockReturnValue([]);
     const item = {
       id: "fizruk_long_break",
@@ -108,10 +108,14 @@ describe("ClosedTodayPile", () => {
         onUncheck={onUncheck}
       />,
     );
-    const row = screen.getByRole("checkbox", {
-      name: /Тренування не відмічене/,
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByTestId("hidden-now-row")).toHaveTextContent(
+      "Нагадування приховано до завтра",
+    );
+    expect(screen.queryByText("1")).toBeNull();
+    const row = screen.getByRole("button", {
+      name: "Повернути: Тренування не відмічене",
     });
-    expect(row).toHaveAttribute("aria-checked", "true");
     fireEvent.click(row);
     expect(onUncheck).toHaveBeenCalledWith(item);
   });
@@ -139,7 +143,7 @@ describe("ClosedTodayPile", () => {
         />
       </>,
     );
-    const row = screen.getByRole("checkbox", {
+    const row = screen.getByRole("button", {
       name: /Тренування не відмічене/,
     });
     row.focus();

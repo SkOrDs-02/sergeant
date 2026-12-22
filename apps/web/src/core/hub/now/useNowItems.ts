@@ -14,8 +14,7 @@
  * своїм id походження), а фільтр читає обидва — рядок зникає, за яким би id
  * його не відкинули.
  *
- * Чекбокс рядка (мова H, redesign v3; раніше «✕») переносить рядок у
- * «Закрито» до кінця ПОТОЧНОЇ особистої доби, не назавжди (рішення власника
+ * Хрестик рядка ховає нагадування в «Закрито» до кінця ПОТОЧНОЇ особистої доби, не назавжди (рішення власника
  * 2026-10-01; межа доби — годинник пристрою, ADR-0078). Id правил
  * рекомендацій статичні, тож «назавжди» глушило сигнал на весь вік акаунта.
  * Обидва сховища несуть мітку часу, застарілі записи без неї прострочені
@@ -39,6 +38,7 @@ import {
 } from "@shared/lib/insights/dismissedToday";
 import { generateRecommendations } from "../../lib/recommendationEngine";
 import { HUB_RECS_DISMISSED_KEY } from "../../insights/dashboardFocus";
+import { readActiveModules } from "@shared/lib/modules/moduleFacts";
 import { useHubPref } from "../../settings/hubPrefs";
 import { useHabitsForNow } from "@routine/hooks/useHabitsForNow";
 import { useFinykDueCharges } from "@finyk/hooks/useFinykDueCharges";
@@ -62,7 +62,7 @@ export interface UseNowItemsResult {
   items: NowItem[];
   /** Пише id походження в обидва сховища (до кінця доби); рядок іде в «Закрито». */
   check: (item: NowItem) => void;
-  /** Рядки, закриті сьогодні чекбоксом. */
+  /** Нагадування, сховані сьогодні. */
   checked: NowItem[];
   /** Повертає закритий сьогодні рядок у «Зараз». */
   uncheck: (item: NowItem) => void;
@@ -111,8 +111,15 @@ export function useNowItems(): UseNowItemsResult {
       (item.recId && isDismissedToday(dismissedRecs[item.recId])) ||
       (item.insightId && insightDismissal.isDismissed(item.insightId)),
     );
-  const items = all.filter((item) => !isPostponed(item));
-  const checked = all.filter(isPostponed);
+  // Вимкнений модуль на хабі мовчить (рішення власника 2026-12-22):
+  // правила рахуються з даних, які лишаються й після вимкнення, тож без
+  // фільтра хаб далі попереджав про ліміт схованого Фініка.
+  const active = readActiveModules();
+  const shown = all.filter(
+    (item) => item.module === "hub" || active.includes(item.module),
+  );
+  const items = shown.filter((item) => !isPostponed(item));
+  const checked = shown.filter(isPostponed);
 
   const check = useCallback(
     (item: NowItem) => {
