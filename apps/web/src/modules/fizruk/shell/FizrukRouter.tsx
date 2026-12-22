@@ -182,6 +182,7 @@ function renderPage(props: FizrukRouterProps) {
             programSession && activeProgram && todaySession
               ? {
                   label: todaySession.name,
+                  exerciseCount: programSession.exerciseIds.length,
                   onStart: () =>
                     onStartProgramWorkout(
                       programSession,

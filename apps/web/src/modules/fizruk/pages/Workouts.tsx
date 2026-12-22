@@ -26,6 +26,7 @@ import { useSessionItemEditing } from "../hooks/useSessionItemEditing";
 import { StrongImportReview } from "../components/StrongImportReview";
 import type { FizrukNavigateOptions } from "../hooks/useFizrukRoute";
 import { ActiveDurationClock } from "../components/ActiveDurationClock";
+import { estimateWorkoutMinutes } from "../lib/estimateWorkoutMinutes";
 import { useWorkoutsOrchestrator } from "../hooks/useWorkoutsOrchestrator";
 import { useTrainingProgram } from "../hooks/useTrainingProgram";
 import { useDailyLog } from "../hooks/useDailyLog";
@@ -75,7 +76,8 @@ interface WorkoutsProps {
    * віддає той самий старт, що й hero-картка Огляду; без програми —
    * `undefined`, і плитки немає.
    */
-  programStart?: { label: string; onStart: () => void } | undefined;
+  programStart?:
+    { label: string; exerciseCount: number; onStart: () => void } | undefined;
   /**
    * Лічильник зовнішніх запитів відкрити аркуш «Почати тренування»
    * (`FizrukApp` → PWA-інтент `start_workout` / клавіша `N`). Реагуємо на
@@ -259,10 +261,8 @@ export function Workouts({
         {homeLoading && workoutsLoadingSkeleton}
         {!activeOnly && !homeLoading && (
           <WorkoutsHeader
-            readFailed={!!o.journalQuery?.isError}
             view={o.view}
             activeWorkout={o.activeWorkout}
-            finishedCount={o.finishedCount}
             onBack={() =>
               section ? onNavigate?.("workouts") : o.setView("home")
             }
@@ -299,6 +299,17 @@ export function Workouts({
             onOpenPrograms={() => onNavigate?.("programs")}
             onOpenStrongImport={() => setStrongImportOpen(true)}
             onRequestStart={() => setQuickStartOpen(true)}
+            planned={
+              programStart && {
+                ...programStart,
+                estimatedMin:
+                  estimateWorkoutMinutes(
+                    o.workouts,
+                    programStart.exerciseCount,
+                  ) ?? undefined,
+              }
+            }
+            totalCount={o.finishedCount}
             onLogPast={() => o.setLogPastOpen(true)}
             onOpenReadiness={() => setReadinessOpen(true)}
             onOpenSchedule={onOpenRoutine}

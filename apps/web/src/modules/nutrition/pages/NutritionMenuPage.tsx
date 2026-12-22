@@ -10,7 +10,7 @@ import {
   type DataStateQueryLike,
 } from "@shared/components/ui/DataState";
 import { Button } from "@shared/components/ui/Button";
-import { Icon } from "@shared/components/ui/Icon";
+import { NavRow } from "@shared/components/ui/NavRow";
 import { messages } from "@shared/i18n/uk";
 import { nutritionPagesMessages } from "@shared/i18n/uk.nutritionPages";
 import { SectionErrorBoundary } from "@shared/components/ui/SectionErrorBoundary";
@@ -190,26 +190,11 @@ export function NutritionMenuPage({
             selectedDate={selectedDate}
           />
         )}
-        <button
-          type="button"
+        <NavRow
+          title={messages.nutrition.myFoods.open}
+          caption={t.myFoodsHint}
           onClick={() => setMyFoodsOpen(true)}
-          className="focus-ring flex min-h-[52px] w-full items-center gap-3 border-t border-line pt-3 text-left"
-        >
-          <span className="min-w-0 flex-1">
-            <span className="block text-style-body font-semibold text-text">
-              {messages.nutrition.myFoods.open}
-            </span>
-            <span className="block text-style-caption text-muted">
-              {t.myFoodsHint}
-            </span>
-          </span>
-          <Icon
-            name="chevron-right"
-            size="sm"
-            aria-hidden
-            className="shrink-0 text-muted"
-          />
-        </button>
+        />
         <MyFoodsSheet
           open={myFoodsOpen}
           onClose={() => setMyFoodsOpen(false)}

@@ -49,7 +49,7 @@ describe("FizrukHeader", () => {
     expect(screen.queryByText("Тренування")).toBeNull();
   });
 
-  it("keeps the module name in the header on programs page", () => {
+  it("на «Програмах» і «Замірах» шапка несе назву сторінки", () => {
     render(
       <FizrukHeader
         page="programs"
@@ -60,9 +60,14 @@ describe("FizrukHeader", () => {
 
     // Назва модуля — хром оболонки, свідомо не заголовок (#527).
     expect(screen.getByTestId("module-header-title")).toHaveTextContent(
-      "Фізрук",
+      "Програми",
     );
     expect(screen.queryByText("Активна: Сила 5×5")).toBeNull();
+    cleanup();
+    render(<FizrukHeader page="measurements" onContextualBack={vi.fn()} />);
+    expect(screen.getByTestId("module-header-title")).toHaveTextContent(
+      "Заміри",
+    );
   });
 
   // PR-Z7: до цієї правки набір контекстного back був вужчий, тож на цих

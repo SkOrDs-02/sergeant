@@ -23,7 +23,9 @@ test("@critical fizruk: bottom nav switches path-backed module sections", async 
   await workouts.click();
   await expect(page).toHaveURL(/\/fizruk\/workouts$/);
   await expect(workouts).toHaveAttribute("aria-current", "page");
-  await expect(page.getByText("Немає активного тренування")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Почати тренування" }),
+  ).toBeVisible();
 
   const progress = nav.getByRole("button", { name: "Прогрес" });
   await progress.click();

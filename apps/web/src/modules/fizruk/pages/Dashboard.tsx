@@ -18,9 +18,11 @@ import { useExerciseCatalog } from "../hooks/useExerciseCatalog";
 import { useMeasurements } from "../hooks/useMeasurements";
 import { useRecovery } from "../hooks/useRecovery";
 import { useDailyLog } from "../hooks/useDailyLog";
+import { useHeroRecovery } from "../hooks/useHeroRecovery";
 import { useInjuries } from "../hooks/useInjuries";
 import { useWorkoutTemplates } from "../hooks/useWorkoutTemplates";
 import { isFizrukReadBootInFlight } from "../hooks/useFizrukSqliteReadBoot";
+import { estimateWorkoutMinutes } from "../lib/estimateWorkoutMinutes";
 import { useWorkouts } from "../hooks/useWorkouts";
 import { useResolveActiveWorkout } from "../hooks/useResolveActiveWorkout";
 import { QuickTemplatesCard } from "../components/dashboard/QuickTemplatesCard";
@@ -31,10 +33,7 @@ import { DashboardFacts } from "../components/dashboard/DashboardFacts";
 import { workoutHistoryTitle } from "../lib/workoutHistoryRow";
 import { recoveryConflictsForExercise } from "@sergeant/fizruk-domain";
 import { deviceDayKey } from "@sergeant/shared";
-import { workoutDurationSec } from "@sergeant/fizruk-domain";
 import { ACTIVE_WORKOUT_KEY } from "@sergeant/fizruk-domain";
-import { selectHeroRecoveryRows } from "@sergeant/fizruk-domain";
-import { forecastFullRecoveryByDate } from "@sergeant/fizruk-domain";
 import type { RawExerciseDef } from "@sergeant/fizruk-domain/data";
 import {
   computeDashboardKpis,
@@ -165,13 +164,6 @@ export function Dashboard({
     setPendingPicks(null);
     setPendingTemplateId(null);
   };
-
-  const avgDurationSec = useMemo(() => {
-    const done = (workouts || []).filter((w) => w.endedAt);
-    if (!done.length) return 0;
-    const sum = done.reduce((s, w) => s + workoutDurationSec(w), 0);
-    return Math.round(sum / done.length);
-  }, [workouts]);
 
   const executeWorkoutFromPlan = (
     picks: RawExerciseDef[],
@@ -307,12 +299,11 @@ export function Dashboard({
     exercises,
   ]);
 
-  // Rule 5.3: primitive result + trivial arithmetic → no useMemo needed.
-  const estimatedDurationMin = !primaryAction?.exerciseCount
-    ? null
-    : avgDurationSec > 300
-      ? Math.max(10, Math.round(avgDurationSec / 60 / 5) * 5)
-      : Math.max(10, primaryAction.exerciseCount * 8);
+  const estimatedDurationMin = useMemo(
+    () =>
+      estimateWorkoutMinutes(workouts ?? [], primaryAction?.exerciseCount ?? 0),
+    [workouts, primaryAction?.exerciseCount],
+  );
 
   const handleStartPrimary = () => {
     if (!primaryAction) return;
@@ -385,27 +376,8 @@ export function Dashboard({
 
   // Спека `fizruk-hero-recovery-bars.md` рішення 1: до 6 рядків «стан тіла»
   // для hero — травми першими, далі мʼязи з навантаженням за 14 днів.
-  const heroRecoveryRows = useMemo(
-    () => selectHeroRecoveryRows(rec.by, rec.injurySites),
-    [rec.by, rec.injurySites],
-  );
-
-  // Рішення 5: підпис `red`-рядка йде через `forecastFullRecoveryByDate` —
-  // рахуємо лише коли справді є червоний мʼязовий рядок (21-денний
-  // sweep по `computeRecoveryBy` не дешевий, і порожні/усі-зелені hero не
-  // мають його викликати взагалі).
-  const heroRecoverByDate = useMemo(() => {
-    const hasRedMuscleRow = heroRecoveryRows.some(
-      (r) => r.kind === "muscle" && r.status === "red",
-    );
-    if (!hasRedMuscleRow) return {};
-    return forecastFullRecoveryByDate(
-      workouts || [],
-      musclesUk,
-      undefined,
-      dailyLogEntries,
-    );
-  }, [heroRecoveryRows, workouts, musclesUk, dailyLogEntries]);
+  const { rows: heroRecoveryRows, recoverByDate: heroRecoverByDate } =
+    useHeroRecovery({ rec, workouts, musclesUk, dailyLogEntries });
 
   const heroState: HeroCardState = useMemo(() => {
     if (activeWorkout?.startedAt) {

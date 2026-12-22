@@ -7,7 +7,6 @@ import {
  * Last validated: 2026-05-14
  * Status: Active
  */
-import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { useMemo, type ReactNode } from "react";
 import { pluralExercises } from "@sergeant/shared";
 import { formatShortDate } from "../../lib/dateFmt";
@@ -17,13 +16,17 @@ import {
   workoutHistoryTitle,
 } from "../../lib/workoutHistoryRow";
 import { Button } from "@shared/components/ui/Button";
-import { Card } from "@shared/components/ui/Card";
+import { NavRow } from "@shared/components/ui/NavRow";
+import { cn } from "@shared/lib/ui/cn";
 import { FirstCloudPullGate } from "@shared/components/ui/EmptyState";
 import { messages } from "@shared/i18n/uk";
+import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
 import {
   computeWorkoutSummary,
   isLightWorkout,
 } from "@sergeant/fizruk-domain/domain";
+
+const t = fizrukPagesMessages.workouts;
 
 type WorkoutItem = ReadonlyArray<unknown>;
 
@@ -35,6 +38,13 @@ type WorkoutShape = {
   /** Оцінка витрат; показується довідково, на норму КБЖВ сама не впливає. */
   kcalBurned?: number | undefined;
 };
+
+export interface WorkoutsPlannedSession {
+  label: string;
+  exerciseCount: number;
+  estimatedMin?: number | undefined;
+  onStart: () => void;
+}
 
 export interface WorkoutsHomeProps {
   readFailed?: boolean;
@@ -63,6 +73,13 @@ export interface WorkoutsHomeProps {
    * було» — по одній кнопці на кожну, з вибором усередині.
    */
   onRequestStart: () => void;
+  /**
+   * Сьогоднішня сесія активної програми. Є: головна кнопка починає її
+   * одразу, а вибір способу лишається за «Без плану».
+   */
+  planned?: WorkoutsPlannedSession | undefined;
+  /** Скільки тренувань у журналі, для кнопки «Усі». */
+  totalCount?: number | undefined;
   /**
    * Відкриває форму «Внести проведене заняття» — тренування заднім числом.
    *
@@ -110,6 +127,8 @@ export function WorkoutsHome({
   onOpenStrongImport,
   activeProgramName,
   onRequestStart,
+  planned,
+  totalCount,
   onLogPast,
   onOpenReadiness,
   onOpenSchedule,
@@ -117,7 +136,7 @@ export function WorkoutsHome({
   const hasActive = !!activeWorkout && !activeWorkout.endedAt;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-7">
       {readFailed ? (
         <p role="alert">{messages.fizruk.session.journalLoadFailed}</p>
       ) : hasActive ? (
@@ -162,168 +181,131 @@ export function WorkoutsHome({
           </div>
         </div>
       ) : (
-        <div className="rounded-panel border border-border bg-surface p-4 text-center">
-          <div className="text-style-label text-text">
-            Немає активного тренування
-          </div>
-          <div className="text-style-caption text-subtle mt-1">
-            Почни зараз або запиши проведене.
-          </div>
-          {/* Дві кнопки за двома осями — «зараз» і «вже було», — а вибір
-              способу живе всередині кожної (аркуш старту: шаблон / підбір /
-              програма; форма запису: заняття й час / по підходах / швидкий).
-              Історія: три рівні кнопки читались як три різні речі (звіт
-              2026-09-03) → ієрархія з двома текстовими посиланнями → чотири
-              елементи в ряду (2026-09-15) → власник 2026-09-16: «забагато
-              кнопок і маршрутів», зібрати. */}
-          <div
-            role="group"
-            className="mt-3 flex flex-col gap-2"
-            aria-label="Способи почати або внести тренування"
+        <div
+          role="group"
+          aria-label="Способи почати або внести тренування"
+          className={cn(
+            "space-y-3",
+            planned && "rounded-panel bg-fizruk-tint p-4 text-text",
+          )}
+        >
+          {planned && (
+            <div>
+              <p className="text-style-overline text-fizruk-tint-label">
+                {t.planned}
+              </p>
+              <h2 className="text-style-title">{planned.label}</h2>
+              <p className="text-style-label">
+                {[
+                  `${planned.exerciseCount} ${pluralExercises(planned.exerciseCount)}`,
+                  planned.estimatedMin
+                    ? t.minutes.replace("{n}", String(planned.estimatedMin))
+                    : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            </div>
+          )}
+          <Button
+            variant="solid"
+            tone="neutral"
+            className="h-12 w-full text-base"
+            onClick={planned ? planned.onStart : onRequestStart}
           >
-            <Button
-              variant="solid"
-              tone="neutral"
-              className="h-12 text-base"
-              onClick={onRequestStart}
-            >
-              Почати тренування
-            </Button>
-            <Button
-              variant="outline"
-              className="h-12 text-base"
-              onClick={onLogPast}
-            >
-              {" "}
+            {t.start}
+          </Button>
+          {planned ? (
+            <div className="-mx-2 flex flex-wrap justify-between">
+              <Button variant="text" onClick={onRequestStart}>
+                {t.noPlan}
+              </Button>
+              <Button variant="text" onClick={onLogPast}>
+                {messages.fizruk.logPast.cta}
+              </Button>
+            </div>
+          ) : (
+            <Button variant="text" className="w-full" onClick={onLogPast}>
               {messages.fizruk.logPast.cta}
             </Button>
-          </div>
+          )}
         </div>
       )}
 
       {!readFailed && (
-        <Card as="section" aria-label="Останні тренування">
-          {/* Заголовки карток верхнього рівня 20 / 700, як той самий блок на
-            «Огляді» (рішення власника 2026-12-14: два рівні заголовків). */}
-          <div className="flex items-baseline justify-between gap-2 mb-3">
-            <SectionHeading as="h2" size="lg">
-              Останні тренування
-            </SectionHeading>
+        <section aria-label="Останні тренування">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-style-title text-text">{t.recent}</h2>
             {recentWorkouts.length > 0 ? (
-              <Button variant="text" size="sm" onClick={onOpenJournal}>
-                Усі
+              <Button
+                variant="text"
+                size="sm"
+                className="-mr-2"
+                onClick={onOpenJournal}
+              >
+                {totalCount ? `${t.all} ${totalCount}` : t.all}
               </Button>
             ) : null}
           </div>
           {recentWorkouts.length > 0 ? (
-            <ul className="flex flex-col gap-2">
+            <ul className="divide-y divide-line">
               {recentWorkouts.map((w) => (
                 <li key={w.id}>
-                  <button
-                    type="button"
-                    className="w-full text-left border-b border-line px-3 py-3 flex items-center justify-between hover:bg-panelHi transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-                    onClick={() =>
+                  <RecentWorkoutRow
+                    workout={w}
+                    onOpen={() =>
                       onOpenWorkout ? onOpenWorkout(w.id) : onOpenJournal()
                     }
-                  >
-                    <RecentWorkoutSummary workout={w} />
-                  </button>
+                  />
                 </li>
               ))}
             </ul>
           ) : (
             // bv-first-pull-gaps: на новому пристрої журнал ще їде з хмари.
             <FirstCloudPullGate compact>
-              <div className="py-3 text-style-body text-subtle text-center">
+              <p className="py-3 text-style-body text-muted">
                 Після першого завершеного тренування тут зʼявляться останні
                 сесії.
-              </div>
+              </p>
             </FirstCloudPullGate>
           )}
-        </Card>
+        </section>
       )}
 
-      <Card as="section" aria-label="Довідники">
-        <SectionHeading as="h2" size="lg" className="mb-3">
-          Довідники
-        </SectionHeading>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <button
-            type="button"
-            className="border-b border-line py-3 text-left hover:bg-panelHi transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-            onClick={onOpenCatalog}
-          >
-            <div className="flex items-center gap-3">
-              <div className="flex-1 min-w-0">
-                <div className="text-style-label text-text">Каталог вправ</div>
-                <div className="text-style-caption text-subtle mt-0.5">
-                  Пошук · групи мʼязів · своя вправа
-                </div>
-              </div>
-            </div>
-          </button>
-          <button
-            type="button"
-            className="border-b border-line py-3 text-left hover:bg-panelHi transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-            onClick={onOpenPrograms}
-          >
-            <div className="flex items-center gap-3">
-              <div className="flex-1 min-w-0">
-                <div className="text-style-label text-text">
-                  {messages.fizruk.programsRow.title}
-                </div>
-                <div className="text-style-caption text-subtle mt-0.5 truncate">
-                  {activeProgramName
-                    ? `${messages.fizruk.programsRow.activePrefix} ${activeProgramName}`
-                    : messages.fizruk.programsRow.subtitle}
-                </div>
-              </div>
-            </div>
-          </button>
-          {onOpenSchedule && (
-            <button
-              type="button"
-              className="border-b border-line py-3 text-left hover:bg-panelHi transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-              onClick={onOpenSchedule}
-            >
-              <div className="flex items-center gap-3">
-                <div className="flex-1 min-w-0">
-                  <div className="text-style-label text-text">Планування</div>
-                  <div className="text-style-caption text-subtle mt-0.5">
-                    Відкрити календар тренувань у Рутині
-                  </div>
-                </div>
-              </div>
-            </button>
-          )}
-          <button
-            type="button"
-            className="border-b border-line py-3 text-left hover:bg-panelHi transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
-            hidden={readFailed}
+      <section
+        aria-label={t.references}
+        className="divide-y divide-line border-t border-line"
+      >
+        <NavRow title={t.catalog} onClick={onOpenCatalog} />
+        <NavRow
+          title={messages.fizruk.programsRow.title}
+          caption={
+            activeProgramName &&
+            `${messages.fizruk.programsRow.activePrefix} ${activeProgramName}`
+          }
+          onClick={onOpenPrograms}
+        />
+        {onOpenSchedule && (
+          <NavRow title={t.calendar} onClick={onOpenSchedule} />
+        )}
+        {!readFailed && (
+          <NavRow
+            title={messages.fizruk.strongImport.rowTitle}
             onClick={onOpenStrongImport}
-          >
-            <div className="flex items-center gap-3">
-              <div className="flex-1 min-w-0">
-                <div className="text-style-label text-text">
-                  {messages.fizruk.strongImport.rowTitle}
-                </div>
-                <div className="text-style-caption text-subtle mt-0.5">
-                  {messages.fizruk.strongImport.rowSubtitle}
-                </div>
-              </div>
-            </div>
-          </button>
-        </div>
-      </Card>
+          />
+        )}
+      </section>
     </div>
   );
 }
 
-interface RecentWorkoutSummaryProps {
+function RecentWorkoutRow({
+  workout,
+  onOpen,
+}: {
   workout: WorkoutShape;
-}
-
-export function RecentWorkoutSummary({ workout }: RecentWorkoutSummaryProps) {
+  onOpen: () => void;
+}) {
   // Той самий рядок, що в журналі (`WorkoutHistoryList`): назва тренування
   // заголовком, дата й тривалість першим підрядком, вправи й підходи другим
   // (аудит 2026-11-29, V1-8). Раніше заголовком стояла дата, і той самий запис
@@ -348,46 +330,37 @@ export function RecentWorkoutSummary({ workout }: RecentWorkoutSummaryProps) {
   const first =
     deriveWorkoutTitle(saved)?.source === "exercises" ? named[0] : null;
   const rest = first && title.startsWith(first) ? named.length - 1 : 0;
-  const firstLine = joinMetaParts([
+  // Обʼєм лишається в самому записі: тут рядок відповідає на «що й коли».
+  const meta = [
     formatShortDate(workout.startedAt),
-    ...lines.primary,
-  ]);
-  const secondary = [...lines.secondary];
-  if (typeof workout.kcalBurned === "number" && workout.kcalBurned > 0) {
-    secondary.push(`${workout.kcalBurned} ккал`);
-  }
+    lines.secondary.slice(0, 2).join(", "),
+    typeof workout.kcalBurned === "number" && workout.kcalBurned > 0
+      ? `${workout.kcalBurned} ккал`
+      : "",
+  ].filter(Boolean);
+  const badge = !summary.isFinished
+    ? "Чернетка"
+    : // Той самий бейдж, що в історії: легкий запис на дні є, серію не
+      // рухає (канон §8, 2026-09-15).
+      isLightWorkout(workout as never)
+      ? messages.fizruk.workoutHistory.lightBadge
+      : null;
 
   return (
-    <div className="min-w-0 flex-1 pr-2">
-      <div className="flex items-center gap-2">
-        <span className="min-w-0 line-clamp-2 text-style-label text-text">
-          {rest ? first : title}
-        </span>
-        {rest > 0 && (
-          <span className="shrink-0 text-style-caption text-muted">
-            ще {rest}
-          </span>
-        )}
-        {!summary.isFinished ? (
-          <span className="text-style-caption font-semibold text-text bg-panelHi px-2 py-0.5 rounded-lg">
-            Чернетка
-          </span>
-        ) : isLightWorkout(workout as never) ? (
-          // Той самий бейдж, що в історії: легкий запис на дні є, серію не
-          // рухає (канон §8, 2026-09-15).
-          <span className="text-style-caption font-semibold text-text bg-panelHi px-2 py-0.5 rounded-lg">
-            {messages.fizruk.workoutHistory.lightBadge}
-          </span>
-        ) : null}
-      </div>
-      <div className="mt-0.5 break-words text-style-caption text-subtle">
-        {firstLine}
-      </div>
-      {secondary.length > 0 ? (
-        <div className="break-words text-style-caption text-subtle">
-          {joinMetaParts(secondary)}
-        </div>
-      ) : null}
-    </div>
+    <NavRow
+      onClick={onOpen}
+      title={
+        <>
+          {rest > 0 ? `${first} ${t.more} ${rest}` : title}
+          {badge && (
+            <span className="ml-2 inline-block rounded-lg bg-panelHi px-2 py-0.5 text-style-caption font-semibold text-text">
+              {badge}
+            </span>
+          )}
+        </>
+      }
+      caption={joinMetaParts(meta)}
+      value={lines.primary[0]}
+    />
   );
 }

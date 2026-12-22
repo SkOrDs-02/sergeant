@@ -13,11 +13,14 @@ for (const withNote of [false, true]) {
     await goto(page, "/fizruk/body");
     await page.getByLabel("Вага (кг)").fill("81.2");
     await page.getByLabel("Сон (год)").fill("7.5");
-    if (withNote)
+    if (withNote) {
+      await page.getByRole("button", { name: "Додати нотатку" }).click();
       await page.getByPlaceholder(/Як почуваєшся сьогодні/).fill("Контроль");
+    }
     await page.getByRole("button", { name: "Записати" }).click();
     await expect(page.getByText(/Записано/).first()).toBeVisible();
     await reload(page);
+    await page.getByRole("button", { name: /^Журнал/ }).click();
     await expect(
       page.getByRole("button", { name: /81,2 кг.*7,5 год/ }),
     ).toBeVisible({ timeout: 15_000 });

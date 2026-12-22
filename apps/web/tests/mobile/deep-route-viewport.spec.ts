@@ -17,7 +17,7 @@ const ROUTES: ReadonlyArray<{
   {
     id: "FIZRUK_WORKOUTS",
     path: "/fizruk/workouts",
-    visibleText: "Немає активного тренування",
+    visibleText: "Почати тренування",
   },
   {
     id: "ROUTINE_STATS",

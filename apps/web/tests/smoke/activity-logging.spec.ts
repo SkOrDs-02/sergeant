@@ -28,7 +28,9 @@ test("@critical fizruk: заняття з каталогу пишеться од
   const errors = await collectPageErrors(page);
 
   await page.goto("/fizruk/workouts", { waitUntil: "domcontentloaded" });
-  await expect(page.getByText("Немає активного тренування")).toBeVisible({
+  await expect(
+    page.getByRole("button", { name: "Почати тренування" }),
+  ).toBeVisible({
     timeout: 10_000,
   });
   await waitForInitialSqliteRefresh(page, "fizruk");

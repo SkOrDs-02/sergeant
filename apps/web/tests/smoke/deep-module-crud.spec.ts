@@ -514,6 +514,7 @@ test.describe("@critical deep module CRUD browser loop", () => {
 
     await page.getByLabel("Вага (кг)").fill("81.2");
     await page.getByLabel("Сон (год)").fill("7.5");
+    await page.getByRole("button", { name: "Додати нотатку" }).click();
     await page
       .getByPlaceholder("Як почуваєшся сьогодні")
       .fill("DCRUD body note");
@@ -543,6 +544,7 @@ test.describe("@critical deep module CRUD browser loop", () => {
     // `.first()`: журнал відсортований від новішого, і наш запис завжди
     // найсвіжіший, а старіші дублі за тими самими числами (ретрай) лишаються
     // нижче.
+    await page.getByRole("button", { name: /^Журнал/ }).click();
     const journalEntry = page
       .getByRole("button", { name: /81,2 кг.*7,5 год/ })
       .first();
