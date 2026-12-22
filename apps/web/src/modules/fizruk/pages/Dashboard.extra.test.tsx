@@ -120,10 +120,6 @@ vi.mock("../hooks/useMeasurements", () => ({
   })),
 }));
 
-vi.mock("../hooks/useRestDayOverdueInsight", () => ({
-  useRestDayOverdueInsight: vi.fn(() => null),
-}));
-
 vi.mock("../hooks/usePrPendingInsight", () => ({
   usePrPendingInsight: vi.fn(() => null),
 }));
@@ -196,7 +192,6 @@ import { Dashboard } from "./Dashboard";
 import { useWorkouts } from "../hooks/useWorkouts";
 import { __setFizrukReadBootInFlightForTests } from "../hooks/useFizrukSqliteReadBoot";
 import { useWorkoutTemplates } from "../hooks/useWorkoutTemplates";
-import { useRestDayOverdueInsight } from "../hooks/useRestDayOverdueInsight";
 import { usePrPendingInsight } from "../hooks/usePrPendingInsight";
 import { useActiveFizrukWorkout } from "@shared/hooks/useActiveFizrukWorkout";
 import { useRecovery } from "../hooks/useRecovery";
@@ -447,22 +442,6 @@ describe("Dashboard extended coverage", () => {
     render(<Dashboard {...defaultProps} />);
 
     expect(screen.getByText("Побий рекорд!")).toBeInTheDocument();
-  });
-
-  it("renders an InsightCard when a rest-day insight is active", () => {
-    vi.mocked(useRestDayOverdueInsight).mockReturnValueOnce({
-      id: "rest-day-overdue",
-      module: "fizruk" as const,
-      showOn: "module" as const,
-      title: "День відпочинку",
-      subtitle: "Ти тренуєшся 5 днів поспіль",
-      askAiPrompt: "Питання про відпочинок",
-      action: { type: "navigate", path: "workouts" },
-    });
-
-    render(<Dashboard {...defaultProps} />);
-
-    expect(screen.getByText("День відпочинку")).toBeInTheDocument();
   });
 
   it("sets hero state to 'active' when there is an active workout", () => {

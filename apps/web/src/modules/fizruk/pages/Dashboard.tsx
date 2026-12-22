@@ -14,7 +14,6 @@ import { formatKyivNominativeDate } from "@shared/lib/time/greeting";
 import { Button } from "@shared/components/ui/Button";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { useMemo, useState } from "react";
-import type { Insight } from "@shared/lib/insights/types";
 import { useExerciseCatalog } from "../hooks/useExerciseCatalog";
 import { useMeasurements } from "../hooks/useMeasurements";
 import { useRecovery } from "../hooks/useRecovery";
@@ -51,7 +50,6 @@ import { useActiveFizrukWorkout } from "@shared/hooks/useActiveFizrukWorkout";
 import { InsightCard } from "@shared/components/ui/InsightCard";
 import { emitHubBus } from "@shared/lib/modules/hubBus";
 import { useAskAiQuotaExhausted } from "@shared/lib/insights/useAskAiQuota";
-import { useRestDayOverdueInsight } from "../hooks/useRestDayOverdueInsight";
 import { usePrPendingInsight } from "../hooks/usePrPendingInsight";
 import { usePrLatest } from "../hooks/usePrLatest";
 import { messages } from "@shared/i18n/uk";
@@ -335,8 +333,8 @@ export function Dashboard({
   // decide on layout without re-deriving any data.
 
   // ── Insight triggers ────────────────────────────────────────────────
-  // Max 2 shown simultaneously; PR-pending takes priority over rest-day.
-  const restDayInsight = useRestDayOverdueInsight(workouts, workoutsLoaded);
+  // «N днів без тренування» тут не показуємо: те саме кажуть рядок «Останнє
+  // тренування» і кнопка в hero. Сигнал лишається на Хабі.
   const prPendingInsight = usePrPendingInsight({
     workouts,
     loaded: workoutsLoaded,
@@ -347,13 +345,6 @@ export function Dashboard({
   // Independent of the proximity-driven `pr-pending` insight: this
   // is a "what did you actually hit recently" read-only summary.
   const prLatest = usePrLatest({ workouts, loaded: workoutsLoaded });
-  // Collect non-null insights respecting priority order.
-  const activeInsights = useMemo((): Insight[] => {
-    const out: Insight[] = [];
-    if (prPendingInsight) out.push(prPendingInsight);
-    if (restDayInsight && out.length < 2) out.push(restDayInsight);
-    return out;
-  }, [prPendingInsight, restDayInsight]);
   const askAiDisabled = useAskAiQuotaExhausted();
 
   const nextPlanSession = useMemo(() => {
@@ -595,26 +586,21 @@ export function Dashboard({
           pr={prLatest}
         />
 
-        {activeInsights.map((insight) => (
+        {prPendingInsight && (
           <InsightCard
-            key={insight.id}
-            id={insight.id}
-            title={insight.title}
-            subtitle={insight.subtitle}
-            onActivate={() => {
-              if (insight.action.type === "navigate") {
-                onNavigate("workouts");
-              }
-            }}
+            id={prPendingInsight.id}
+            title={prPendingInsight.title}
+            subtitle={prPendingInsight.subtitle}
+            onActivate={() => onNavigate("workouts")}
             onAskAi={() =>
               emitHubBus("openChat", {
-                message: insight.askAiPrompt,
+                message: prPendingInsight.askAiPrompt,
                 autoSend: false,
               })
             }
             askAiDisabled={askAiDisabled}
           />
-        ))}
+        )}
 
         {quickTemplateRows.length > 0 && (
           <QuickTemplatesCard
