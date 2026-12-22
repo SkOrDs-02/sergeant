@@ -92,10 +92,7 @@ export default function SiteHeader() {
     "flex min-h-11 items-center border-t border-cardline text-base font-semibold text-foreground underline-offset-4 aria-[current=page]:underline aria-[current=page]:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
   return (
-    <header
-      ref={headerRef}
-      className="relative border-b-2 border-foreground-strong"
-    >
+    <header ref={headerRef} className="relative border-b border-cardline">
       <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-3.5 sm:px-8">
         <Wordmark />
         {/* Десктопна шапка з `lg`, а не з `md`: на 768–1023 шість пунктів і
@@ -120,14 +117,14 @@ export default function SiteHeader() {
           <a
             href="/beta"
             {...currentProps("/beta")}
-            className="hidden min-h-11 items-center bg-foreground-strong px-5 py-2.5 font-display text-xs font-bold uppercase tracking-[0.08em] text-background transition hover:bg-ink-hi focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink lg:inline-flex"
+            className="hidden min-h-11 items-center bg-foreground-strong px-5 py-2.5 text-sm font-semibold rounded-xl text-background transition hover:bg-ink-hi focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink lg:inline-flex"
           >
             Стати в чергу
           </a>
           <a
             href="/beta"
             {...currentProps("/beta")}
-            className="inline-flex min-h-11 items-center bg-foreground-strong px-4 py-2.5 font-display text-xs font-bold uppercase tracking-[0.08em] text-background transition hover:bg-ink-hi focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink lg:hidden"
+            className="inline-flex min-h-11 items-center bg-foreground-strong px-4 py-2.5 text-sm font-semibold rounded-xl text-background transition hover:bg-ink-hi focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink lg:hidden"
           >
             У чергу
           </a>
@@ -169,11 +166,11 @@ export default function SiteHeader() {
             <nav
               id="mobile-nav"
               aria-label="Мобільна навігація"
-              className="absolute left-0 right-0 top-full z-10 flex flex-col gap-0 border-b-2 border-foreground-strong bg-background px-5 pb-4 shadow-lg sm:px-8 lg:hidden"
+              className="absolute left-0 right-0 top-full z-10 flex flex-col gap-0 border-b border-cardline bg-background px-5 pb-4 shadow-lg sm:px-8 lg:hidden"
             >
               {MOBILE_GROUPS.map((group) => (
                 <div key={group.label} className="flex flex-col">
-                  <p className="pt-4 font-display text-xs font-bold uppercase tracking-[0.12em] text-subtle">
+                  <p className="pt-4 text-xs font-bold text-subtle">
                     {group.label}
                   </p>
                   {group.items.map((item) => (

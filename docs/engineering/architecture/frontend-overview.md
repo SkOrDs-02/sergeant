@@ -33,7 +33,7 @@
 - **Pricing/Waitlist**: `core/PricingPage.tsx`, `core/PricingPage.test.tsx`; waitlist форма — `core/pricing/WaitlistForm.tsx`
 - **Observability**: `core/observability/` — PostHog pageview tracker, analytics, posthog init, sanitizeUrl
 - **Sync engine**: `core/syncEngine/` — `SyncEngineWriterRuntime`, singleton boot; `core/cloudSync/` — тільки `useSyncStatus` (v1 engine знятий, ADR-0047)
-- **DB шар**: `core/db/sqlite.ts` — lazy клієнт SQLite-WASM, що живе лише у воркері (`sqliteWorker.ts`): OPFS-SAH → `:memory:`. kvvfs і копію sqlite-wasm на головному потоці прибрано 2026-11-18 (PR-T1, [`sqlite-opfs-worker.md` § Стадія 4](../../work/specs/sqlite-opfs-worker.md))
+- **DB шар**: `core/db/sqlite.ts` — lazy клієнт SQLite-WASM, що живе лише у воркері (`sqliteWorker.ts`). Параметр `opfs-disable=1` в адресі воркера та офлайн-кеші вимикає лише автоматичний запуск асинхронного проксі SQLite. Явно встановлений пул працює як раніше. OPFS-SAH → `:memory:`. kvvfs і копію sqlite-wasm на головному потоці прибрано 2026-11-18 (PR-T1, [`sqlite-opfs-worker.md` § Стадія 4](../../work/specs/sqlite-opfs-worker.md))
 - **Спільні шари**: `@shared/*` (UI, hooks), `core/` (auth, onboarding)
 - **Chat actions**: `core/lib/chatActions/` — domain handlers (`finykActions`, `fizrukActions`, `routineActions`, `nutritionActions`, `serverActions`, `crossActions`)
 

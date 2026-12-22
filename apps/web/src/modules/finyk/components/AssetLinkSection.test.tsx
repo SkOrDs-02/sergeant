@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
+import { AssetsMonthlySaved } from "../pages/AssetsMonthlySaved";
 import { OverviewTextRows } from "../pages/overview/OverviewTextRows";
 import { AssetLinkSection } from "./AssetLinkSection";
 
@@ -110,5 +111,69 @@ describe("OverviewTextRows: «Відкладено»", () => {
   it("без відкладеного рядка немає", () => {
     render(<OverviewTextRows {...base} savedThisMonth={0} />);
     expect(screen.queryByText(/Відкладено/)).not.toBeInTheDocument();
+  });
+  it("називає внески у валюті без курсу, навіть коли сума нульова", () => {
+    const { rerender } = render(
+      <OverviewTextRows
+        {...base}
+        savedThisMonth={4_700}
+        savedNoRateCount={1}
+      />,
+    );
+    expect(
+      screen.getByText("Ще 1 у валюті: без курсу, не входить у суму"),
+    ).toBeInTheDocument();
+    rerender(
+      <OverviewTextRows {...base} savedThisMonth={0} savedNoRateCount={3} />,
+    );
+    expect(
+      screen.getByText(
+        "Відкладено. Ще 3 у валюті: без курсу, не входять у суму",
+      ),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("AssetsMonthlySaved: внески без курсу", () => {
+  it("називає внесок у валюті без курсу і не рахує його", () => {
+    vi.useFakeTimers({ now: new Date("2026-03-20T10:00:00Z") });
+    render(
+      <AssetsMonthlySaved
+        manualAssets={[
+          {
+            id: "usd",
+            name: "Долари",
+            amount: 0,
+            currency: "USD",
+            fxRate: { uahPerUnit: 45, asOf: "2026-03-19" },
+            events: [
+              {
+                id: "a",
+                type: "contribution",
+                date: "2026-03-10",
+                amountMinor: 10_000,
+                fxRate: { uahPerUnit: 41, asOf: "2026-03-10" },
+              },
+              {
+                id: "b",
+                type: "contribution",
+                date: "2026-03-11",
+                amountMinor: 10_000,
+              },
+            ],
+          },
+        ]}
+        jars={[]}
+        transactions={[]}
+        showBalance
+      />,
+    );
+    vi.useRealTimers();
+    const card = screen.getByTestId("finyk-monthly-saved");
+    expect(card).toHaveTextContent(
+      "Ще 1 у валюті: без курсу, не входить у суму",
+    );
+    expect(card).toHaveTextContent("4 100");
+    expect(card).not.toHaveTextContent("4 500");
   });
 });

@@ -31,6 +31,7 @@ import {
   type MerchantRuleIndex,
 } from "@sergeant/finyk-domain/lib/merchantRules";
 
+import { TWO_DECIMAL_ACCOUNT_CURRENCIES } from "../../fx/accountCurrencies.js";
 import type { FinykPushDb } from "./db.js";
 
 interface MonoTxRow {
@@ -81,8 +82,12 @@ function manualFromDayKey(fromMs: number): string {
  * Банк + ручні записи від `fromMs`, плюс банківські операції з `extraIds`
  * (привʼязані до боргів і підписок, старші за вікно). Операції
  * не-гривневих рахунків ідуть гривневою сумою за курсом НБУ (`amount_uah`,
- * спека finyk-fx-nbu.md); поки курсу немає, рядок у розрахунок не йде.
- * Добирає `amount_uah` читання `GET /api/mono/transactions`, не цей прохід.
+ * спека finyk-fx-nbu.md). Добирає `amount_uah` читання
+ * `GET /api/mono/transactions`, не цей прохід, тож свіжа операція з вебхука
+ * ще без неї. Щоб push ліміту не чекав на читання, такий рядок рахується
+ * одразу: гривнева покупка за `operation_amount` (це точна сума), валютна за
+ * останнім курсом із кешу `nbu_fx_rate` не пізніше київської дати операції.
+ * Жодного курсу валюти в кеші: рядок у розрахунок не йде.
  */
 export async function loadFinykTransactions(
   db: FinykPushDb,
@@ -92,7 +97,7 @@ export async function loadFinykTransactions(
 ): Promise<Transaction[]> {
   const { rows } = await db.query<MonoTxRow & { manual: unknown }>(
     `SELECT t.mono_tx_id, t.mono_account_id, t.time,
-            CASE WHEN a.currency_code <> 980 THEN t.amount_uah
+            CASE WHEN a.currency_code <> 980 THEN u.uah
                  ELSE t.amount END AS amount,
             t.mcc, t.description,
             CASE WHEN a.currency_code <> 980 THEN 980
@@ -103,10 +108,28 @@ export async function loadFinykTransactions(
        FROM mono_transaction t
        JOIN mono_account a
          ON a.user_id = t.user_id AND a.mono_account_id = t.mono_account_id
+       LEFT JOIN LATERAL (
+         SELECT r.uah_per_unit
+           FROM nbu_fx_rate r
+          WHERE t.amount_uah IS NULL
+            AND t.currency_code <> 980
+            AND a.currency_code = ANY($5::int[])
+            AND r.currency_code = a.currency_code
+            AND r.rate_date <= (t.time AT TIME ZONE 'Europe/Kyiv')::date
+          ORDER BY r.rate_date DESC
+          LIMIT 1
+       ) fx ON true
+      CROSS JOIN LATERAL (
+         SELECT COALESCE(
+                  t.amount_uah,
+                  CASE WHEN t.currency_code = 980 THEN t.operation_amount END,
+                  ROUND(t.amount * fx.uah_per_unit)::bigint
+                ) AS uah
+       ) u
       WHERE t.user_id = $1
         AND t.deleted_at IS NULL
         AND (t.time >= $2 OR t.mono_tx_id = ANY($3::text[]))
-        AND (a.currency_code = 980 OR t.amount_uah IS NOT NULL)
+        AND (a.currency_code = 980 OR u.uah IS NOT NULL)
      UNION ALL
      SELECT NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
             m.data_json || jsonb_build_object('id', m.id::text)
@@ -119,6 +142,7 @@ export async function loadFinykTransactions(
       new Date(fromMs).toISOString(),
       [...extraIds],
       manualFromDayKey(fromMs),
+      [...TWO_DECIMAL_ACCOUNT_CURRENCIES],
     ],
     "finyk_push_transactions",
   );

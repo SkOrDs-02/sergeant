@@ -41,13 +41,6 @@ const DO = [
   "Поставити нагадування, зберегти нотатку, додати рецепт.",
 ];
 
-const NOT = [
-  "Не вигадує чисел. Цифри беруться з твоїх записів або розрахунків застосунку. Оцінки (фото страви, калорійність рецепта) позначені «≈» або «~».",
-  "Не рахує звʼязки між сферами. Їх рахує застосунок, а Сержант переказує готовий результат із рівнем впевненості.",
-  "Не дає медичних і фінансових порад. Він показує твої власні цифри і звʼязки між ними.",
-  "Не починає розмову в чаті. Сам надсилає лише сповіщення: нагадування, про яке ти попросив у чаті, а ще, якщо ввімкнеш перемикач «Повідомлення від Сержанта», нагадування після кількох днів відсутності і запрошення до звіту тижня в понеділок.",
-];
-
 export default function PomichnykPage() {
   usePageMeta({
     ...ROUTE_META[ROUTE],
@@ -63,17 +56,17 @@ export default function PomichnykPage() {
   });
 
   const h2 =
-    "font-display text-2xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-3xl";
+    "text-2xl font-bold tracking-tight text-foreground-strong sm:text-3xl";
   const body = "mt-3 max-w-2xl leading-relaxed text-muted";
   const link =
     "font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
   return (
     <SiteLayout mainClassName="mx-auto w-full max-w-6xl px-5 pb-24 pt-12 sm:px-8 sm:pt-16">
-      <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-subtle">
+      <p className="text-sm font-medium text-subtle">
         Спільний чат для всіх модулів
       </p>
-      <h1 className="mt-4 font-display text-4xl font-extrabold uppercase leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
+      <h1 className="mt-4 text-4xl font-bold leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
         Сержант
       </h1>
       <p className="mt-5 max-w-2xl text-lg leading-relaxed text-pretty text-muted">
@@ -92,7 +85,7 @@ export default function PomichnykPage() {
           Під полем вводу стоять швидкі дії, як-от «Ранковий брифінг» чи
           «Порівняти тижні». Питати можна й своїми словами, наприклад так:
         </p>
-        <div className="mt-8 grid gap-px bg-cardline-strong sm:grid-cols-2">
+        <div className="mt-8 grid gap-px bg-cardline sm:grid-cols-2">
           {ASK.map((item) => (
             <div key={item.q} className="bg-background p-6">
               <h3 className="text-lg font-bold leading-tight text-foreground-strong">
@@ -104,6 +97,20 @@ export default function PomichnykPage() {
             </div>
           ))}
         </div>
+        <p className="mt-6 max-w-2xl leading-relaxed text-muted">
+          Цифри беруться з твоїх записів або розрахунків застосунку. Оцінки
+          (фото страви, калорійність рецепта) позначені «≈» або «~». Медичних і
+          фінансових порад Сержант не дає.
+        </p>
+        <p className={body}>
+          Звʼязки між сферами рахує застосунок. Сержант переказує готовий
+          результат із рівнем впевненості. Як вони рахуються і чому нижче порогу
+          продукт мовчить –{" "}
+          <a href="/zvyazky" className={link}>
+            на сторінці про звʼязки
+          </a>
+          .
+        </p>
       </section>
 
       <section className="mt-14">
@@ -121,7 +128,7 @@ export default function PomichnykPage() {
             >
               <span
                 aria-hidden="true"
-                className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
+                className="h-1.5 w-1.5 shrink-0 -translate-y-0.5 rounded-full bg-foreground-strong"
               />
               {item}
             </li>
@@ -130,27 +137,12 @@ export default function PomichnykPage() {
       </section>
 
       <section className="mt-14">
-        <h2 className={h2}>Чого він не робить</h2>
-        <ul className="mt-5 flex max-w-2xl flex-col gap-3">
-          {NOT.map((item) => (
-            <li
-              key={item}
-              className="flex items-baseline gap-2.5 text-[15px] leading-relaxed text-muted"
-            >
-              <span
-                aria-hidden="true"
-                className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
-              />
-              {item}
-            </li>
-          ))}
-        </ul>
-        <p className="mt-5 max-w-2xl text-sm leading-relaxed text-subtle">
-          Як рахуються звʼязки і чому нижче порогу продукт мовчить –{" "}
-          <a href="/zvyazky" className={link}>
-            на сторінці про звʼязки
-          </a>
-          .
+        <h2 className={h2}>Коли Сержант пише сам</h2>
+        <p className={body}>
+          Розмову в чаті він не починає. Приходять лише сповіщення: нагадування,
+          про яке ти попросив у чаті, а з увімкненим перемикачем «Повідомлення
+          від Сержанта» ще нагадування після кількох днів відсутності і
+          запрошення до звіту тижня в понеділок.
         </p>
       </section>
 
@@ -190,7 +182,7 @@ export default function PomichnykPage() {
         </p>
       </section>
 
-      <div className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <div className="mt-14 border-t border-cardline pt-8">
         <p className="max-w-2xl leading-relaxed text-muted">
           Що з цього вже працює, а що в розробці –{" "}
           <a href="/stan" className={link}>

@@ -25,12 +25,6 @@ const TIERS = [
   },
 ];
 
-const LIMITS = [
-  "Кореляція ще не причина. «У дні тренувань звички тримаються краще» не означає, що тренування спричиняють звички: можливо, обидва тримаються в тижні, коли тобі легше.",
-  "Рахується у веб-версії, на даних, які вже є на пристрої.",
-  "Для рідкісних величин картка може лишатись порожньою місяцями.",
-];
-
 export default function ZvyazkyPage() {
   usePageMeta({
     ...ROUTE_META["/zvyazky"],
@@ -46,14 +40,14 @@ export default function ZvyazkyPage() {
   });
 
   const h2 =
-    "font-display text-2xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-3xl";
+    "text-2xl font-bold tracking-tight text-foreground-strong sm:text-3xl";
   const body = "mt-3 max-w-2xl leading-relaxed text-muted";
   const link =
     "font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
   return (
     <SiteLayout mainClassName="mx-auto w-full max-w-6xl px-5 pb-24 pt-12 sm:px-8 sm:pt-16">
-      <h1 className="font-display text-4xl font-extrabold uppercase leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
+      <h1 className="text-4xl font-bold leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
         Звʼязки між сферами
       </h1>
       <p className="mt-5 max-w-2xl text-lg leading-relaxed text-pretty text-muted">
@@ -67,16 +61,16 @@ export default function ZvyazkyPage() {
 
       <section className="mt-14">
         <h2 className={h2}>Три картки, три різні стани</h2>
-        <p className={body}>Дані ілюстративні: застосунок рахує на твоїх.</p>
+        <p className={body}>Дані ілюстративні, застосунок рахує на твоїх.</p>
         <div className="mt-8">
           <ConnectionExamples />
         </div>
         <p className="mt-7 max-w-2xl text-sm leading-relaxed text-subtle">
-          Третя картка порожня: даних замало, і звʼязок не вигадується.
+          Третя картка порожня, бо даних замало.
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Кожен звʼязок підписаний рівнем впевненості</h2>
         <p className={body}>
           Рівень залежить від сили кореляції, кількості спільних днів і того, чи
@@ -93,41 +87,47 @@ export default function ZvyazkyPage() {
           ))}
         </dl>
         <p className="mt-6 max-w-2xl text-sm leading-relaxed text-subtle">
-          Рівень може й знизитись, якщо звʼязок перестав триматись.
+          Рівень може й знизитись, якщо звʼязок перестав триматись. Навіть
+          найвищий рівень ще не називає причину. Якщо у дні тренувань звички
+          тримаються краще, можливо, і те, і те припадає на легші тижні.
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Коли можна порівнювати</h2>
         <p className={body}>
           Звʼязок рахується, коли є щонайменше десять днів, у які ти вів обидві
           сфери.
         </p>
         <p className={body}>
-          Для частини величин «немає запису» означає нуль: день без тренування –
-          це нуль тоннажу, і такий день рахується. Вага чи самопочуття без
+          Для частини величин «немає запису» означає нуль. День без тренування
+          дає нуль тоннажу, і такий день рахується. Вага чи самопочуття без
           запису лишаються невідомими, і день не рахується.
         </p>
-        <p className={body}>Вікно спостереження: останні 60 днів.</p>
+        <p className={body}>
+          Застосунок дивиться на останні 60 днів. Рахує веб-версія, на даних,
+          які вже є на пристрої.
+        </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Нижче порогу застосунок мовчить</h2>
         <p className={body}>
-          Нижче порогу картка порожня: без «схоже, що…» і без відсотків. Трьох
-          спільних днів замало, щоб відрізнити звʼязок від випадковості.
+          Нижче порогу картка порожня, без «схоже, що…» і відсотків. Для
+          рідкісних величин вона може лишатись такою місяцями. Трьох спільних
+          днів замало, щоб відрізнити звʼязок від випадковості.
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Кожен звʼязок розкривається в дні</h2>
         <p className={body}>
-          Під карткою можна відкрити таблицю спільних днів: дата і значення обох
-          величин. Видно, чи не тягне висновок один незвичний день.
+          Під карткою можна відкрити таблицю спільних днів із датою і значеннями
+          обох величин. Видно, чи не тягне висновок один незвичний день.
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Що з чим порівнюється</h2>
         <p className={body}>
           Пари підібрані наперед: витрати ↔ обʼєм тренувань, алкоголь ↔
@@ -135,7 +135,7 @@ export default function ZvyazkyPage() {
           чи витрати. Всього пар близько двадцяти.
         </p>
         <p className={body}>
-          Усе з усім застосунок не порівнює: чим більше пар перебираєш, тим
+          Усе з усім застосунок не порівнює. Чим більше пар перебираєш, тим
           імовірніше знайти «звʼязок», якого немає.
         </p>
         <p className={body}>
@@ -144,11 +144,11 @@ export default function ZvyazkyPage() {
           <a href="/guides/tyzhnevyi-pidsumok" className={link}>
             звіті тижня
           </a>{" "}
-          їх немає. Звʼязки безкоштовні: їх рахує сам застосунок, без ШІ.
+          їх немає. Звʼязки безкоштовні, їх рахує сам застосунок без ШІ.
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Як це виглядає</h2>
         <figure className="mt-6 max-w-[320px] sm:max-w-[390px]">
           <img
@@ -166,23 +166,8 @@ export default function ZvyazkyPage() {
         </figure>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
-        <h2 className={h2}>Межі</h2>
-        <ul className="mt-5 flex max-w-2xl flex-col gap-3">
-          {LIMITS.map((limit) => (
-            <li
-              key={limit}
-              className="flex items-baseline gap-2.5 text-[15px] leading-relaxed text-muted"
-            >
-              <span
-                aria-hidden="true"
-                className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
-              />
-              {limit}
-            </li>
-          ))}
-        </ul>
-        <p className="mt-6 text-sm text-subtle">
+      <section className="mt-14 border-t border-cardline pt-8">
+        <p className="text-sm text-subtle">
           Що з цього вже працює, видно на сторінці про{" "}
           <a href="/stan" className={link}>
             стан розробки

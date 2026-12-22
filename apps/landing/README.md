@@ -58,10 +58,10 @@ pnpm --filter @sergeant/landing preview:lhci    # превʼю на :4175 для
 
 ## Шрифти
 
-Manrope і Unbounded – підмножини лише з символів сайту в `src/fonts/`,
+Manrope – підмножини лише з символів сайту в `src/fonts/`,
 згенеровані `scripts/subset-fonts.mjs` з пакетів fontsource: ASCII, повний
 український алфавіт, типографіка і все, що трапляється в пререндері. Там же
-`fonts.css` з `@font-face` і фолбеками `Manrope Fallback` / `Unbounded Fallback`
+`fonts.css` з `@font-face` і фолбеком `Manrope Fallback`
 (Arial з `size-adjust` під метрики шрифту, щоб заміна не зсувала рядки).
 У Manrope немає ʼ (U+02BC), тож у підмножині він отримує гліф апострофа U+2019.
 

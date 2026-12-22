@@ -27,16 +27,14 @@ export default function DataPage() {
   });
 
   const h2 =
-    "font-display text-xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-2xl";
+    "text-xl font-bold tracking-tight text-foreground-strong sm:text-2xl";
   const p = "mt-4 max-w-2xl leading-relaxed text-foreground";
 
   return (
     <SiteLayout>
       <section className="mx-auto w-full max-w-6xl px-5 pb-10 pt-12 sm:px-8 sm:pt-16">
-        <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-subtle">
-          Твої дані
-        </p>
-        <h1 className="mt-4 font-display text-3xl font-extrabold uppercase leading-[1.08] tracking-tight text-foreground-strong sm:text-5xl">
+        <p className="text-sm font-medium text-subtle">Твої дані</p>
+        <h1 className="mt-4 text-3xl font-bold leading-[1.08] tracking-tight text-foreground-strong sm:text-5xl">
           Що бачить Sergeant
         </h1>
         <p className="mt-6 max-w-2xl text-lg leading-relaxed text-pretty text-foreground">

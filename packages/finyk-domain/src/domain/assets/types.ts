@@ -33,6 +33,13 @@ export type AssetKind = "deposit" | "ovdp" | "fund" | "other";
 export type AssetEventType =
   "contribution" | "withdrawal" | "income" | "valuation";
 
+/** Гривень за одиницю валюти активу: поточний курс активу або курс події. */
+export interface AssetFxRate {
+  uahPerUnit: number;
+  /** `YYYY-MM-DD`, від якої дати курс. */
+  asOf: string;
+}
+
 export interface AssetEvent {
   id: string;
   type: AssetEventType;
@@ -49,6 +56,13 @@ export interface AssetEvent {
    * пропонує привʼязати наступні операції тому ж отримувачу.
    */
   merchantKey?: string | undefined;
+  /**
+   * Курс дня події для `contribution` / `withdrawal` негривневого активу
+   * (спека `finyk-saved-fx-at-contribution.md`): за ним подія входить у
+   * «Відкладено за місяць». Курс НБУ на дату або фактичний курс привʼязаної
+   * операції; без нього подія в суму не входить.
+   */
+  fxRate?: AssetFxRate | undefined;
 }
 
 /** `monthly` — щомісячна капіталізація, `end` — у кінці строку, `payout` — виплата на картку. */
@@ -77,13 +91,6 @@ export interface OvdpParams {
   maturityDate: string;
   /** Податок на купон, %. */
   taxPct: number;
-}
-
-/** Курс, який користувач вводить сам: гривень за одиницю валюти активу. */
-export interface AssetFxRate {
-  uahPerUnit: number;
-  /** `YYYY-MM-DD`, від якої дати курс. */
-  asOf: string;
 }
 
 /**

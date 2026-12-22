@@ -24,11 +24,13 @@ import { safeReadLS, safeWriteLS } from "@shared/lib/storage/storage";
 import {
   assetLinkByTxId,
   contributionMerchantIndex,
+  fxRateFromAmounts,
   investmentSignalOf,
   localTodayKey,
   type InvestmentKind,
   type AssetEvent,
   type AssetEventType,
+  type AssetFxRate,
 } from "@sergeant/finyk-domain/domain/assets";
 import { normalizeMerchantKey } from "@sergeant/finyk-domain/lib/recurringDetect";
 import { ASSET_INCOME_CATEGORY_ID } from "@sergeant/finyk-domain/constants";
@@ -111,6 +113,25 @@ export function txAmountInAsset(
   return Number.isFinite(rate) && rate > 0 ? Math.round(uah / rate) : null;
 }
 
+/**
+ * Курс події з привʼязаної операції: її гривнева сума / сума у валюті активу
+ * (спека `finyk-saved-fx-at-contribution.md`). «Відкладено» тоді дорівнює
+ * списаному з картки до копійки. `null` для гривневого активу і для операції
+ * валютної картки, якій сервер ще не дав курс: її `amount` ще не гривня.
+ */
+export function txEventFxRate(
+  tx: Transaction,
+  assetCurrency: string | undefined,
+  amountMinor: number,
+  asOf: string,
+): AssetFxRate | null {
+  if ((assetCurrency ?? "UAH") === "UAH") return null;
+  const account = txAccountCurrency(tx);
+  if (account && account.uahPerUnit === null) return null;
+  const uahMinor = Math.abs(Math.round(Number(tx.amount) || 0));
+  return fxRateFromAmounts(uahMinor, amountMinor, asOf);
+}
+
 export function useAssetLinks({
   storageReady,
   activeTx,
@@ -163,14 +184,25 @@ export function useAssetLinks({
       if (!setManualAssets) return;
       const prev = linkIndex.get(tx.id);
       const today = localTodayKey();
+      const date = txDateKey(tx);
+      const fxRate =
+        type === "contribution" || type === "withdrawal"
+          ? txEventFxRate(
+              tx,
+              assets.find((a) => a.id === assetId)?.currency,
+              amountMinor,
+              date,
+            )
+          : null;
       const event: AssetEvent = {
         id: crypto.randomUUID(),
         type,
-        date: txDateKey(tx),
+        date,
         amountMinor,
         txId: tx.id,
         ...(merchantKeyOf(tx) ? { merchantKey: merchantKeyOf(tx) } : {}),
         ...(count && count > 0 ? { count } : {}),
+        ...(fxRate ? { fxRate } : {}),
       };
       setManualAssets((list) =>
         list.map((item) => {
@@ -188,7 +220,7 @@ export function useAssetLinks({
       if (type === "income") overrideCategory(tx.id, ASSET_INCOME_CATEGORY_ID);
       else if (prev?.type === "income") overrideCategory(tx.id, null);
     },
-    [linkIndex, setManualAssets, overrideCategory],
+    [assets, linkIndex, setManualAssets, overrideCategory],
   );
 
   const unlink = useCallback(
@@ -302,9 +334,18 @@ export function useAssetLinks({
     const d = toDomainAsset(asset);
     const [first, ...rest] = d.events ?? [];
     const key = merchantKeyOf(s.tx);
+    const fxRate =
+      first?.type === "contribution"
+        ? txEventFxRate(s.tx, d.currency, first.amountMinor, first.date)
+        : null;
     const events = first
       ? [
-          { ...first, txId: s.tx.id, ...(key ? { merchantKey: key } : {}) },
+          {
+            ...first,
+            txId: s.tx.id,
+            ...(key ? { merchantKey: key } : {}),
+            ...(fxRate ? { fxRate } : {}),
+          },
           ...rest,
         ]
       : [];

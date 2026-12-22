@@ -18,9 +18,9 @@ const link =
 const QA: { q: string; why: string; sergeant: ReactNode }[] = [
   {
     q: "Читання чи повний доступ",
-    why: "Читати виписку і рухати гроші – різні права. Питання просте: чи зможе зловмисник рухати гроші, якщо завтра зламає цей сервіс.",
+    why: "Читати виписку і рухати гроші – різні права. Уяви, що завтра цей сервіс зламають. Чи зможе зловмисник рухати твої гроші?",
     sergeant:
-      "Лише читання. Персональний токен Monobank не вміє рухати гроші: платіжних методів у цьому API немає. Єдина команда, яку трекер ним подає, – вказати адресу, куди банк надсилатиме нові операції.",
+      "Лише читання. Персональний токен Monobank не вміє рухати гроші, платіжних методів у цьому API немає. Єдина команда, яку трекер ним подає, – вказати адресу, куди банк надсилатиме нові операції.",
   },
   {
     q: "Офіційний API чи логін від банку",
@@ -30,7 +30,7 @@ const QA: { q: string; why: string; sergeant: ReactNode }[] = [
   },
   {
     q: "Хто керує відкликанням",
-    why: "Добре, коли доступ вимикається на сайті банку: рішення за тобою. Гірше, коли лише через підтримку сервісу: тоді все залежить від чужої черги.",
+    why: "Добре, коли доступ вимикається на сайті банку і рішення за тобою. Гірше, коли лише через підтримку сервісу, бо тоді все залежить від чужої черги.",
     sergeant:
       "Один клік на api.monobank.ua, без підтримки і без згоди Sergeant.",
   },
@@ -41,7 +41,7 @@ const QA: { q: string; why: string; sergeant: ReactNode }[] = [
   },
   {
     q: "Чи можна забрати свої дані",
-    why: "Експорт у стандартні формати страхує на всі випадки: переїзд, підозра, закриття сервісу. Питай про формат: «доступ до даних» буває й через скриншот.",
+    why: "Експорт у стандартні формати рятує при переїзді, підозрі чи закритті сервісу. Питай про формат, бо «доступ до даних» буває й через скриншот.",
     sergeant: <ExportClaimShort />,
   },
   {
@@ -64,7 +64,7 @@ const QA: { q: string; why: string; sergeant: ReactNode }[] = [
   },
   {
     q: "Що буде, якщо сервіс закриється",
-    why: "Хороша відповідь: сервіс попереджає заздалегідь і дає забрати дані. Доступ ти знімаєш сам на боці банку.",
+    why: "Сервіс має попередити заздалегідь і дати забрати дані. Доступ ти знімаєш сам на боці банку.",
     sergeant:
       "Попереджу щонайменше за 30 днів, і весь цей час експорт працюватиме. Токен знімаєш сам у Monobank.",
   },
@@ -77,7 +77,7 @@ const LEAK_STEPS = [
 ];
 
 const SHORT_ANSWER =
-  "Безпечніше, коли доступ лише читає, виданий через офіційний API банку, і відкликаєш його ти сам. Навіть тоді сервіс бачить операції й баланс, тож перевір, хто їх зберігає. Ризиковано, коли сервіс просить логін і пароль від банку: це доступ до всього, включно з переказами, і забрати його можна хіба що зміною пароля. Нижче сім питань для будь-якого сервісу, під кожним відповідь Sergeant.";
+  "Безпечніше, коли доступ лише читає, виданий через офіційний API банку, і відкликаєш його ти сам. Навіть тоді сервіс бачить операції й баланс, тож перевір, хто їх зберігає. Ризиковано, коли сервіс просить логін і пароль від банку. Це доступ до всього, включно з переказами, і забрати його можна хіба що зміною пароля. Нижче сім питань для будь-якого сервісу, під кожним відповідь Sergeant.";
 
 export default function GuideBankBezpekaPage() {
   usePageMeta({
@@ -95,16 +95,14 @@ export default function GuideBankBezpekaPage() {
   });
 
   const h2 =
-    "font-display text-xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-2xl";
+    "text-xl font-bold tracking-tight text-foreground-strong sm:text-2xl";
 
   return (
     <SiteLayout>
       <article className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-5 pb-20 pt-12 sm:px-8 sm:pt-16">
         <div>
-          <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-subtle">
-            Гайди <span className="font-sans">·</span> Фінанси
-          </p>
-          <h1 className="mt-4 text-3xl font-extrabold leading-[1.12] tracking-tight text-balance text-foreground-strong sm:text-4xl">
+          <p className="text-sm font-medium text-subtle">Гайди · Фінанси</p>
+          <h1 className="mt-4 text-3xl font-bold leading-[1.12] tracking-tight text-balance text-foreground-strong sm:text-4xl">
             Чи безпечно давати застосунку доступ до банку: що перевірити перед
             підключенням
           </h1>
@@ -116,13 +114,9 @@ export default function GuideBankBezpekaPage() {
           <GuideHomeModule href="/data" label="Твої дані" />
         </div>
 
-        <div className="rounded-[var(--radius-card)] bg-ink px-7 py-6">
-          <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-ink-muted">
-            Коротка відповідь
-          </p>
-          <p className="mt-2.5 font-semibold leading-relaxed text-ink-text">
-            {SHORT_ANSWER}
-          </p>
+        <div className="rounded-[var(--radius-card)] bg-surface px-7 py-6">
+          <p className="text-sm font-semibold text-muted">Коротка відповідь</p>
+          <p className="mt-3 leading-relaxed text-foreground">{SHORT_ANSWER}</p>
         </div>
 
         <section>
@@ -136,8 +130,8 @@ export default function GuideBankBezpekaPage() {
                 <p className="mt-1.5 leading-relaxed text-foreground">
                   {item.why}
                 </p>
-                <p className="mt-3 border-l-2 border-ink pl-4 text-[15px] leading-relaxed text-muted">
-                  <span className="font-display text-xs font-semibold uppercase tracking-[0.12em] text-foreground-strong">
+                <p className="mt-3 border-l-2 border-cardline-strong pl-4 text-[15px] leading-relaxed text-muted">
+                  <span className="text-xs font-semibold text-foreground-strong">
                     Sergeant:
                   </span>{" "}
                   {item.sergeant}
@@ -146,8 +140,8 @@ export default function GuideBankBezpekaPage() {
             ))}
           </ol>
           <p className="mt-5 max-w-2xl leading-relaxed text-foreground">
-            Зовнішнього аудиту й сертифікатів на кшталт ISO у Sergeant немає:
-            продукт у закритій беті, роблю його сам. З банків підключений лише
+            Зовнішнього аудиту й сертифікатів на кшталт ISO у Sergeant немає.
+            Продукт у закритій беті, роблю його сам. З банків підключений лише
             Monobank, ПриватБанку поки немає. Перевіряй те, що можна перевірити
             самому: рівень доступу, кнопку відкликання на сайті банку й експорт.
           </p>
@@ -170,7 +164,7 @@ export default function GuideBankBezpekaPage() {
           </ol>
           <p className="mt-4 max-w-2xl leading-relaxed text-foreground">
             Так само дій, якщо просто передумав щодо сервісу, якому колись дав
-            токен: відкликання на боці банку працює миттєво і без його згоди.
+            токен. Відкликання на боці банку працює миттєво і без його згоди.
           </p>
         </section>
 

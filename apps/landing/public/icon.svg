@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Sergeant">
-  <rect width="512" height="512" fill="#f3ede2"/>
-  <g fill="none" stroke="#0a0a09" transform="translate(51.2 40) scale(0.8)">
+  <rect width="512" height="512" fill="#fbfbfa"/>
+  <g fill="none" stroke="#1c1c1e" transform="translate(51.2 40) scale(0.8)">
     <g stroke-width="46" stroke-linejoin="miter">
       <polyline points="96,180 256,90 416,180"/>
       <polyline points="96,260 256,170 416,260"/>

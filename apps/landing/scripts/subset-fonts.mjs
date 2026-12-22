@@ -13,8 +13,8 @@
  *
  * - `src/fonts/*.woff2` – підмножини;
  * - `src/fonts/fonts.css` – `@font-face` для них і фолбек-обличчя з
- *   `size-adjust` / `*-override`, щоб заміна системного шрифту на Manrope й
- *   Unbounded не зсувала рядки (F9);
+ *   `size-adjust` / `*-override`, щоб заміна системного шрифту на Manrope
+ *   не зсувала рядки (F9);
  * - `src/fonts/charset.json` – набір, проти якого `fontCoverage.test.ts`
  *   звіряє текст усіх сторінок.
  *
@@ -60,14 +60,6 @@ const FACES = [
     file: (subset) => `manrope-${subset}-wght-normal.woff2`,
     out: (subset) => `manrope-${subset}.woff2`,
   },
-  ...[500, 700, 800].map((weight) => ({
-    family: "Unbounded",
-    weight: String(weight),
-    pkg: "@fontsource/unbounded",
-    css: `${weight}.css`,
-    file: (subset) => `unbounded-${subset}-${weight}-normal.woff2`,
-    out: (subset) => `unbounded-${subset}-${weight}.woff2`,
-  })),
 ];
 
 const SUBSETS = ["cyrillic-ext", "cyrillic", "latin-ext", "latin"];
@@ -195,10 +187,10 @@ print(json.dumps({
 }))
 `;
 
-function fallbackFont(bold) {
+function fallbackFont() {
   const out = execFileSync(
     "fc-match",
-    ["-f", "%{file}", `Liberation Sans:style=${bold ? "Bold" : "Regular"}`],
+    ["-f", "%{file}", "Liberation Sans:style=Regular"],
     { encoding: "utf8" },
   );
   if (!out.includes("LiberationSans")) {
@@ -303,23 +295,14 @@ for (const face of FACES) {
 }
 
 const freq = charFrequency();
-const metric = (src, bold) =>
-  JSON.parse(py(METRICS_PY, [src, fallbackFont(bold), JSON.stringify(freq)]));
+const metric = (src) =>
+  JSON.parse(py(METRICS_PY, [src, fallbackFont(), JSON.stringify(freq)]));
 const manrope = metric(
   path.join(
     pkgDir("@fontsource-variable/manrope"),
     "files",
     "manrope-cyrillic-wght-normal.woff2",
   ),
-  false,
-);
-const unbounded = metric(
-  path.join(
-    pkgDir("@fontsource/unbounded"),
-    "files",
-    "unbounded-cyrillic-800-normal.woff2",
-  ),
-  true,
 );
 const fallbackCss = (family, m, local) => `@font-face {
   font-family: "${family}";
@@ -336,13 +319,11 @@ writeFileSync(
 
 ${faceCss.join("\n\n")}
 
-/* Фолбеки з метриками шрифтів (F9): поки вантажиться Manrope чи Unbounded,
-   Arial масштабований під їхню ширину і висоту рядка, тож заміна не зсуває
+/* Фолбек із метриками шрифту (F9): поки вантажиться Manrope,
+   Arial масштабований під його ширину і висоту рядка, тож заміна не зсуває
    текст. Де Arial немає (Android), правило пропускається і працює
    ui-sans-serif із \`--font-sans\`. */
 ${fallbackCss("Manrope Fallback", manrope, 'local("Arial"), local("ArialMT"), local("Liberation Sans")')}
-
-${fallbackCss("Unbounded Fallback", unbounded, 'local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold")')}
 `,
 );
 
@@ -355,4 +336,3 @@ console.log(
   `subset-fonts: ${faceCss.length} файлів, ${Math.round(before / 1024)} → ${Math.round(after / 1024)} КБ, набір ${charset.length} символів`,
 );
 console.log(`  Manrope Fallback ${JSON.stringify(manrope)}`);
-console.log(`  Unbounded Fallback ${JSON.stringify(unbounded)}`);

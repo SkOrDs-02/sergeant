@@ -4,6 +4,7 @@ import { Icon } from "@shared/components/ui/Icon";
 import { Money } from "@shared/components/ui/Money";
 import { Tooltip } from "@shared/components/ui/Tooltip";
 import { messages } from "@shared/i18n/uk";
+import { monthlySavedNoRateLine } from "../AssetsMonthlySaved";
 
 export interface OverviewTextRowsProps {
   /** Дохід МІСЯЦЯ (не сьогоднішній) — рядок «Місяць». */
@@ -25,6 +26,11 @@ export interface OverviewTextRowsProps {
    * чисте поповнення банок (спека finyk-savings-assets). `0` — рядка немає.
    */
   savedThisMonth?: number | undefined;
+  /**
+   * Внески й повернення у валюті без курсу дня: у «Відкладено» не входять
+   * (спека finyk-saved-fx-at-contribution). `0` — рядка немає.
+   */
+  savedNoRateCount?: number | undefined;
 }
 
 /** Month income, forecast and scheduled cash flows on one neutral panel.
@@ -40,6 +46,7 @@ const OverviewTextRowsImpl = function OverviewTextRows({
   unknownOutCount,
   showBalance,
   savedThisMonth = 0,
+  savedNoRateCount = 0,
 }: OverviewTextRowsProps) {
   // Той самий контракт, що й колишній `MonthPulseCard.showForecastBlock` /
   // `showForecastNumber` — переносимо ОБИДВІ умови, інакше прогноз зникає
@@ -95,6 +102,12 @@ const OverviewTextRowsImpl = function OverviewTextRows({
           >
             {messages.finyk.monthlySaved.label}{" "}
             <Money amount={savedThisMonth} signed />
+          </p>
+        )}
+        {savedNoRateCount > 0 && showBalance && (
+          <p className="text-style-caption text-muted mt-0.5">
+            {savedThisMonth === 0 && `${messages.finyk.monthlySaved.label}. `}
+            {monthlySavedNoRateLine(savedNoRateCount)}
           </p>
         )}
         {(recurringOutThisMonth > 0 || recurringInThisMonth > 0) &&

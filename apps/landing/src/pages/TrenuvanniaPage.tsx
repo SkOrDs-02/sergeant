@@ -44,16 +44,14 @@ export default function TrenuvanniaPage() {
   });
 
   const h2 =
-    "font-display text-2xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-3xl";
+    "text-2xl font-bold tracking-tight text-foreground-strong sm:text-3xl";
   const body = "mt-3 max-w-2xl leading-relaxed text-muted";
   const h3 = "mt-8 text-lg font-bold text-foreground-strong";
 
   return (
     <SiteLayout mainClassName="mx-auto w-full max-w-6xl px-5 pb-24 pt-12 sm:px-8 sm:pt-16">
-      <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-fizruk">
-        Модуль <span className="font-sans">·</span> Фізрук
-      </p>
-      <h1 className="mt-4 font-display text-4xl font-extrabold uppercase leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
+      <p className="text-sm font-semibold text-fizruk">Модуль · Фізрук</p>
+      <h1 className="mt-4 text-4xl font-bold leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
         Щоденник тренувань
       </h1>
       <p className="mt-5 max-w-2xl text-lg leading-relaxed text-pretty text-muted">
@@ -84,7 +82,7 @@ export default function TrenuvanniaPage() {
             >
               <span
                 aria-hidden="true"
-                className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
+                className="h-1.5 w-1.5 shrink-0 -translate-y-0.5 rounded-full bg-foreground-strong"
               />
               {metric}
             </li>
@@ -101,7 +99,7 @@ export default function TrenuvanniaPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Силует замість таблиці</h2>
         <p className={body}>
           Атлас показує силует спереду і ззаду, розбитий на 18 мʼязових груп:
@@ -119,7 +117,7 @@ export default function TrenuvanniaPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>
           Позначка болю прибирає вправи, що навантажують зону
         </h2>
@@ -143,7 +141,7 @@ export default function TrenuvanniaPage() {
             >
               <span
                 aria-hidden="true"
-                className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
+                className="h-1.5 w-1.5 shrink-0 -translate-y-0.5 rounded-full bg-foreground-strong"
               />
               {note}
             </li>
@@ -155,7 +153,7 @@ export default function TrenuvanniaPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Чого застосунок про твоє відновлення не знає</h2>
         <p className={body}>Це видно ще до поради.</p>
         <ol className="mt-8 flex flex-col gap-5">
@@ -196,7 +194,7 @@ export default function TrenuvanniaPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Як це виглядає</h2>
         <figure className="mt-6 max-w-[320px] sm:max-w-[390px]">
           <img
@@ -213,7 +211,7 @@ export default function TrenuvanniaPage() {
         </figure>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Чого модуль поки не робить</h2>
         <ul className="mt-6 flex max-w-2xl flex-col gap-3">
           {NOT_YET.map((item) => (
@@ -223,7 +221,7 @@ export default function TrenuvanniaPage() {
             >
               <span
                 aria-hidden="true"
-                className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
+                className="h-1.5 w-1.5 shrink-0 -translate-y-0.5 rounded-full bg-foreground-strong"
               />
               {item}
             </li>

@@ -141,7 +141,7 @@ describe("webhookHandler: валюта рахунку", () => {
     expect(sendPush.mock.calls[0]![1].title).toBe("−415,00 ₴ (−10,00 $)");
   });
 
-  it("гривнева покупка доларовою карткою ліміт не запускає", async () => {
+  it("гривнева покупка доларовою карткою теж запускає оцінку ліміту", async () => {
     const client = clientWith([{ inserted: true, account_currency_code: 840 }]);
     pool.connect.mockResolvedValue(client);
     await webhookHandler(
@@ -154,7 +154,7 @@ describe("webhookHandler: валюта рахунку", () => {
       makeRes(),
     );
     await Promise.resolve();
-    expect(limitPush).not.toHaveBeenCalled();
+    expect(limitPush).toHaveBeenCalledTimes(1);
     expect(sendPush.mock.calls[0]![1].title).toBe("−10,00 $ (−415,00 ₴)");
   });
 

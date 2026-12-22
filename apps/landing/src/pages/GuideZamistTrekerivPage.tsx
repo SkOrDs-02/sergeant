@@ -40,11 +40,11 @@ const REPLACES = [
 const TRANSFERS = [
   {
     sphere: "Гроші",
-    what: "Виписка будь-якого банку файлом CSV або XLSX: потрібний період заходить одним імпортом і перевіряється перед збереженням. З Monobank історія підтягується сама.",
+    what: "Виписка будь-якого банку файлом CSV або XLSX: потрібний період заходить одним імпортом і перевіряється перед збереженням. З Monobank історія підтягується сама, інші банки автоматично не підключаються.",
   },
   {
     sphere: "Тренування",
-    what: "Експорт зі Strong (CSV): тренування, підходи, вага в кг або фунтах. Назви вправ зіставляються з каталогом Фізрука.",
+    what: "Експорт зі Strong (CSV): тренування, підходи, вага в кг або фунтах. Назви вправ зіставляються з каталогом Фізрука. Кроки, пульс і сон з Apple Health, Google Fit чи Health Connect не читаються, це напрям на майбутнє.",
   },
   {
     sphere: "Звички",
@@ -52,14 +52,8 @@ const TRANSFERS = [
   },
   {
     sphere: "Їжа",
-    what: "Нічого. Щоденник їжі починається з чистого аркуша, з перших записів складається база страв, які далі підставляються самі.",
+    what: "Нічого. Щоденник їжі починається з чистого аркуша, рецепти й історія з інших трекерів не імпортуються. З перших записів складається база страв, які далі підставляються самі.",
   },
-];
-
-const NOT_CONNECTED = [
-  "Apple Health, Google Fit, Health Connect: кроки, пульс і сон із телефона чи годинника не читаються. Це напрям на майбутнє.",
-  "Інші банки автоматично: жива синхронізація лише з Monobank, решта заходить випискою файлом.",
-  "Інші трекери звичок і їжі: серії, рецепти й історія з них не імпортуються.",
 ];
 
 const BETTER_ELSEWHERE = [
@@ -84,7 +78,7 @@ export default function GuideZamistTrekerivPage() {
   });
 
   const h2 =
-    "font-display text-xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-2xl";
+    "text-xl font-bold tracking-tight text-foreground-strong sm:text-2xl";
   const link =
     "font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
@@ -92,10 +86,8 @@ export default function GuideZamistTrekerivPage() {
     <SiteLayout>
       <article className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-5 pb-20 pt-12 sm:px-8 sm:pt-16">
         <div>
-          <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-subtle">
-            Гайди <span className="font-sans">·</span> Звʼязки
-          </p>
-          <h1 className="mt-4 text-3xl font-extrabold leading-[1.12] tracking-tight text-balance text-foreground-strong sm:text-4xl">
+          <p className="text-sm font-medium text-subtle">Гайди · Звʼязки</p>
+          <h1 className="mt-4 text-3xl font-bold leading-[1.12] tracking-tight text-balance text-foreground-strong sm:text-4xl">
             Чи замінить Sergeant чотири окремі трекери
           </h1>
           <p className="mt-4 text-sm text-subtle">
@@ -105,11 +97,9 @@ export default function GuideZamistTrekerivPage() {
           <GuideHomeModule href="/zvyazky" label="Звʼязки" />
         </div>
 
-        <div className="rounded-[var(--radius-card)] bg-ink px-7 py-6">
-          <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-ink-muted">
-            Коротка відповідь
-          </p>
-          <p className="mt-3 leading-relaxed text-ink-text">
+        <div className="rounded-[var(--radius-card)] bg-surface px-7 py-6">
+          <p className="text-sm font-semibold text-muted">Коротка відповідь</p>
+          <p className="mt-3 leading-relaxed text-foreground">
             Так: гроші, тренування, звички і їжа ведуться в одному застосунку,
             тож між ними рахуються звʼязки, яких окремі трекери не бачать.
             Історію з чужих застосунків він майже не забирає: переносяться
@@ -145,7 +135,7 @@ export default function GuideZamistTrekerivPage() {
           <p className="mt-4 leading-relaxed text-muted">
             Перенести можна менше, ніж хотілося б.
           </p>
-          <div className="mt-6 grid gap-px bg-cardline-strong sm:grid-cols-2">
+          <div className="mt-6 grid gap-px bg-cardline sm:grid-cols-2">
             {TRANSFERS.map((item) => (
               <div key={item.sphere} className="bg-background p-5">
                 <h3 className="font-bold text-foreground-strong">
@@ -157,24 +147,6 @@ export default function GuideZamistTrekerivPage() {
               </div>
             ))}
           </div>
-        </section>
-
-        <section>
-          <h2 className={h2}>Чого він не підключає</h2>
-          <ul className="mt-5 flex flex-col gap-3">
-            {NOT_CONNECTED.map((item) => (
-              <li
-                key={item}
-                className="flex items-baseline gap-2.5 text-[15px] leading-relaxed text-muted"
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
-                />
-                {item}
-              </li>
-            ))}
-          </ul>
         </section>
 
         <section>
@@ -206,7 +178,7 @@ export default function GuideZamistTrekerivPage() {
               >
                 <span
                   aria-hidden="true"
-                  className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
+                  className="h-1.5 w-1.5 shrink-0 -translate-y-0.5 rounded-full bg-foreground-strong"
                 />
                 {item}
               </li>

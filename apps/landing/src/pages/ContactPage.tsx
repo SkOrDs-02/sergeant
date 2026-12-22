@@ -45,13 +45,13 @@ export default function ContactPage() {
   // 2026-10-08 сторінка мала власні H2 без капсу і сірі посилання без
   // фокус-рамки (аудит сайту 2026-10-08, V15).
   const h2 =
-    "mt-12 font-display text-xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-2xl";
+    "mt-12 text-xl font-bold tracking-tight text-foreground-strong sm:text-2xl";
   const link =
     "font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
   return (
     <SiteLayout mainClassName="mx-auto w-full max-w-3xl px-5 pb-24 pt-12 sm:px-8 sm:pt-16">
-      <h1 className="font-display text-4xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-5xl">
+      <h1 className="text-4xl font-bold tracking-tight text-foreground-strong sm:text-5xl">
         Звʼязок
       </h1>
       <p className="mt-5 leading-relaxed text-muted">
@@ -93,7 +93,7 @@ export default function ContactPage() {
         . Особисті питання краще пиши в Telegram: Threads публічний.
       </p>
 
-      <h2 className={h2}>Чого тут немає</h2>
+      <h2 className={h2}>Реквізити</h2>
       <p className="mt-4 leading-relaxed text-muted">
         Пошти підтримки, телефону й поштової адреси немає, бо юридичної особи ще
         не створено. Коли зʼявиться ФОП чи ТОВ, реквізити зʼявляться тут і в{" "}
@@ -102,8 +102,9 @@ export default function ContactPage() {
         </a>
         .
       </p>
+      <h2 className={h2}>Дані й акаунт</h2>
       <p className="mt-4 leading-relaxed text-muted">
-        Забрати дані чи видалити акаунт можна самому, без листування: експорт є
+        Забрати дані чи видалити акаунт можна самому, без листування. Експорт є
         в налаштуваннях, видалення акаунта в профілі. Деталі на сторінках{" "}
         <a className={link} href="/data">
           про дані

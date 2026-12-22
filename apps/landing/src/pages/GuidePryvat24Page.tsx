@@ -17,7 +17,7 @@ const ROUTE = "/guides/pryvat24";
 const STEPS = [
   {
     title: "Вивантаж виписку за період табличним файлом",
-    text: "У Приват24 виписку за період можна отримати файлом. Потрібна таблиця: Excel або CSV. PDF Фінік не читає і підкаже взяти той самий період таблицею.",
+    text: "У Приват24 виписку за період можна отримати файлом. Потрібна таблиця: Excel або CSV. PDF і бінарний Excel 97 Фінік не читає. Якщо банк віддав такий файл, візьми той самий період у CSV або сучасному Excel.",
   },
   {
     title: "Завантаж файл у Фінік",
@@ -27,12 +27,6 @@ const STEPS = [
     title: "Переглянь таблицю перед збереженням",
     text: "Рядки зʼявляються з підказкою категорії. Схожі на вже записані позначені бейджем і без галочки. Без твого підтвердження нічого не зберігається, і весь імпорт можна скасувати однією дією: кнопка «Скасувати імпорт».",
   },
-];
-
-const LIMITS = [
-  "Балансу Приват24 у реальному часі Фінік не бачить: виписка показує період, що минув.",
-  "Бінарний Excel 97 і PDF не читаються. Якщо банк віддав такий файл, візьми той самий період у CSV або сучасному Excel.",
-  "Категорія підставляється лише там, де є доказ: колонка банку, код категорії від банку або знайомий опис продавця. Без доказу рядок лишається без підказки.",
 ];
 
 export default function GuidePryvat24Page() {
@@ -60,7 +54,7 @@ export default function GuidePryvat24Page() {
   });
 
   const h2 =
-    "font-display text-xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-2xl";
+    "text-xl font-bold tracking-tight text-foreground-strong sm:text-2xl";
   const link =
     "font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
@@ -68,10 +62,8 @@ export default function GuidePryvat24Page() {
     <SiteLayout>
       <article className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-5 pb-20 pt-12 sm:px-8 sm:pt-16">
         <div>
-          <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-subtle">
-            Гайди <span className="font-sans">·</span> Фінанси
-          </p>
-          <h1 className="mt-4 text-3xl font-extrabold leading-[1.12] tracking-tight text-balance text-foreground-strong sm:text-4xl">
+          <p className="text-sm font-medium text-subtle">Гайди · Фінанси</p>
+          <h1 className="mt-4 text-3xl font-bold leading-[1.12] tracking-tight text-balance text-foreground-strong sm:text-4xl">
             Як завести виписку Приват24 у трекер витрат
           </h1>
           <p className="mt-4 text-sm text-subtle">
@@ -81,11 +73,9 @@ export default function GuidePryvat24Page() {
           <GuideHomeModule href="/hroshi" label="Гроші" />
         </div>
 
-        <div className="rounded-[var(--radius-card)] bg-ink px-7 py-6">
-          <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-ink-muted">
-            Коротка відповідь
-          </p>
-          <p className="mt-3 leading-relaxed text-ink-text">
+        <div className="rounded-[var(--radius-card)] bg-surface px-7 py-6">
+          <p className="text-sm font-semibold text-muted">Коротка відповідь</p>
+          <p className="mt-3 leading-relaxed text-foreground">
             Прямого підключення до Приват24 у Sergeant поки немає. Виписку за
             період вивантажуєш з банку файлом Excel або CSV і завантажуєш у
             Фінік: рядки зʼявляються з підказкою категорії, дублі позначені, усе
@@ -100,7 +90,8 @@ export default function GuidePryvat24Page() {
             Monobank дає клієнту персональний токен, який ти сам створюєш і
             відкликаєш, тому операції приходять самі. Для Привату такого доступу
             поки немає: підключення в Sergeant написане, але вимкнене, доки банк
-            не відкриє доступ. Поки що працює виписка.
+            не відкриє доступ. Поки що працює виписка. Балансу Приват24 у
+            реальному часі Фінік з неї не бачить, лише період, що минув.
           </p>
         </section>
 
@@ -125,27 +116,10 @@ export default function GuidePryvat24Page() {
           <p className="mt-4 leading-relaxed text-muted">
             Виписка Приват24 має власну колонку «Категорія», і Фінік бере її як
             першу підказку. На одній реальній виписці з 27 рядків 23 приїхали з
-            категорією, але це лише один замір. Кожен рядок однаково проходить
-            таблицю перевірки перед збереженням.
+            категорією, але це лише один замір. Крім колонки банку, підказку дає
+            код категорії або знайомий опис продавця. Без них рядок лишається
+            без підказки, і категорію обираєш сам у таблиці перевірки.
           </p>
-        </section>
-
-        <section>
-          <h2 className={h2}>Чого цей спосіб не дає</h2>
-          <ul className="mt-5 flex flex-col gap-3">
-            {LIMITS.map((item) => (
-              <li
-                key={item}
-                className="flex items-baseline gap-2.5 text-[15px] leading-relaxed text-muted"
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
-                />
-                {item}
-              </li>
-            ))}
-          </ul>
         </section>
 
         <section>

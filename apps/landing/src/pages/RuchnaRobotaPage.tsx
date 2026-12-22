@@ -33,14 +33,14 @@ export default function RuchnaRobotaPage() {
   });
 
   const h2 =
-    "font-display text-2xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-3xl";
+    "text-2xl font-bold tracking-tight text-foreground-strong sm:text-3xl";
   const body = "mt-3 max-w-2xl leading-relaxed text-muted";
   const manual =
-    "mt-4 max-w-2xl border-l-2 border-foreground-strong pl-5 text-sm leading-relaxed text-foreground";
+    "mt-4 max-w-2xl border-l-2 border-cardline-strong pl-5 text-sm leading-relaxed text-foreground";
 
   return (
     <SiteLayout mainClassName="mx-auto w-full max-w-6xl px-5 pb-24 pt-12 sm:px-8 sm:pt-16">
-      <h1 className="font-display text-4xl font-extrabold uppercase leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
+      <h1 className="text-4xl font-bold leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
         Скільки ручної роботи лишається
       </h1>
       <p className="mt-5 max-w-2xl text-lg leading-relaxed text-pretty text-muted">
@@ -74,7 +74,7 @@ export default function RuchnaRobotaPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Їжа: чотири входи, але зберігаєш ти</h2>
         <p className={body}>
           Пошук у базі, штрихкод, фото страви або ручний ввід. Перші три
@@ -91,7 +91,7 @@ export default function RuchnaRobotaPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Звички: один тап, і є масова відмітка</h2>
         <p className={body}>
           Якщо все зроблено, день закривається однією дією.
@@ -106,7 +106,7 @@ export default function RuchnaRobotaPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Тренування: тут ручної роботи найбільше</h2>
         <p className={body}>
           Шаблон тренування зберігає вправи, але не ваги й повтори. Новий підхід
@@ -120,7 +120,7 @@ export default function RuchnaRobotaPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Історія з іншого трекера: лише частково</h2>
         <p className={body}>
           Виписка банку завантажується файлом, і місяці витрат зʼявляються
@@ -134,7 +134,7 @@ export default function RuchnaRobotaPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Що лишається тобі щодня</h2>
         <ul className="mt-6 flex max-w-2xl flex-col gap-3">
           {DAILY.map((item) => (
@@ -144,7 +144,7 @@ export default function RuchnaRobotaPage() {
             >
               <span
                 aria-hidden="true"
-                className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
+                className="h-1.5 w-1.5 shrink-0 -translate-y-0.5 rounded-full bg-foreground-strong"
               />
               {item}
             </li>

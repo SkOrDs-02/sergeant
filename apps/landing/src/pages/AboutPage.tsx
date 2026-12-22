@@ -24,10 +24,8 @@ export default function AboutPage() {
   return (
     <SiteLayout>
       <section className="mx-auto w-full max-w-6xl px-5 pb-10 pt-12 sm:px-8 sm:pt-16">
-        <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-subtle">
-          Про проєкт
-        </p>
-        <h1 className="mt-4 font-display text-4xl font-extrabold uppercase leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
+        <p className="text-sm font-medium text-subtle">Про проєкт</p>
+        <h1 className="mt-4 text-4xl font-bold leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
           Що таке Sergeant
         </h1>
         <p className="mt-6 max-w-2xl text-lg leading-relaxed text-pretty text-foreground">
@@ -62,7 +60,7 @@ export default function AboutPage() {
       <section className="mx-auto w-full max-w-6xl px-5 pb-16 sm:px-8">
         <div className="flex max-w-2xl flex-col gap-10">
           <div>
-            <h2 className="font-display text-xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-2xl">
+            <h2 className="text-xl font-bold tracking-tight text-foreground-strong sm:text-2xl">
               Чому чотири сфери
             </h2>
             <p className="mt-4 leading-relaxed text-foreground">
@@ -74,7 +72,7 @@ export default function AboutPage() {
           </div>
 
           <div>
-            <h2 className="font-display text-xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-2xl">
+            <h2 className="text-xl font-bold tracking-tight text-foreground-strong sm:text-2xl">
               Як я його роблю
             </h2>
             <p className="mt-4 leading-relaxed text-foreground">
@@ -89,7 +87,7 @@ export default function AboutPage() {
           </div>
 
           <div>
-            <h2 className="font-display text-xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-2xl">
+            <h2 className="text-xl font-bold tracking-tight text-foreground-strong sm:text-2xl">
               Звідки назва
             </h2>
             <p className="mt-4 leading-relaxed text-foreground">
@@ -122,7 +120,7 @@ export default function AboutPage() {
 
       <section className="bg-ink py-14 text-ink-text sm:py-16">
         <div className="mx-auto w-full max-w-6xl px-5 sm:px-8">
-          <h2 className="font-display text-2xl font-extrabold uppercase tracking-tight sm:text-3xl">
+          <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
             Стеж за розробкою
           </h2>
           <p className="mt-4 max-w-lg leading-relaxed text-ink-muted">
@@ -147,7 +145,7 @@ export default function AboutPage() {
                 >
                   <path d="M12 21 C7 21 4.5 17.5 4.5 12 C4.5 6.5 7 3 12 3 C16 3 18.5 5 19 8.5 M12 21 C16.5 21 19.5 18.5 19.5 15 C19.5 11.5 16.5 10 13.5 10 C11 10 9.5 11.5 9.5 13.5 C9.5 15.5 11 16.5 12.5 16.5 C15 16.5 16.5 14.5 16.5 11.5 C16.5 8 15 6 12 6" />
                 </svg>
-                <span className="font-display text-base font-bold uppercase tracking-[0.06em] text-ink-text group-hover:underline">
+                <span className="text-base font-bold text-ink-text group-hover:underline">
                   Threads
                 </span>
               </span>
@@ -174,7 +172,7 @@ export default function AboutPage() {
                 >
                   <path d="M21 4 3 11.5 9.5 14 12 20.5 15 15.5 21 4 Z M9.5 14 21 4" />
                 </svg>
-                <span className="font-display text-base font-bold uppercase tracking-[0.06em] text-ink-text group-hover:underline">
+                <span className="text-base font-bold text-ink-text group-hover:underline">
                   Telegram
                 </span>
               </span>
@@ -188,7 +186,7 @@ export default function AboutPage() {
 
       <section className="mx-auto flex w-full max-w-6xl flex-col items-start justify-between gap-8 px-5 py-16 sm:px-8 lg:flex-row lg:items-center">
         <div className="flex flex-col gap-3">
-          <h2 className="font-display text-2xl font-extrabold uppercase tracking-tight text-balance text-foreground-strong sm:text-3xl">
+          <h2 className="text-2xl font-bold tracking-tight text-balance text-foreground-strong sm:text-3xl">
             Черга в бету
           </h2>
           <p className="max-w-lg leading-relaxed text-pretty text-muted">

@@ -29,7 +29,7 @@ const SITUATIONS = [
 ];
 
 const STEPS = [
-  "Випиши 10–15 продуктів, які їси майже щодня: вони дають більшу частину калорій за тиждень. Заведи їх уважно, цей список працюватиме роками.",
+  "Випиши 10–15 продуктів, які їси майже щодня, вони дають більшу частину калорій за тиждень. Заведи їх уважно, цей список працюватиме роками.",
   "Перший тиждень зважуй. Око занижує порцію крупи і завищує порцію овочів, і свій зсув краще дізнатися на старті.",
   "Домашні страви записуй збереженим рецептом. Борщ, який вариш кожні десять днів, має бути одним записом: перебирати буряк і квасолю щоразу швидко набридне.",
   "Дивись на середнє за тиждень. Сіль, вода і час зважування рухають вагу за день сильніше, ніж 200 ккал різниці в записах.",
@@ -58,16 +58,14 @@ export default function GuideKbzhvPage() {
   });
 
   const h2 =
-    "font-display text-xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-2xl";
+    "text-xl font-bold tracking-tight text-foreground-strong sm:text-2xl";
 
   return (
     <SiteLayout>
       <article className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-5 pb-20 pt-12 sm:px-8 sm:pt-16">
         <div>
-          <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-subtle">
-            Гайди <span className="font-sans">·</span> Харчування
-          </p>
-          <h1 className="mt-4 text-3xl font-extrabold leading-[1.12] tracking-tight text-balance text-foreground-strong sm:text-4xl">
+          <p className="text-sm font-medium text-subtle">Гайди · Харчування</p>
+          <h1 className="mt-4 text-3xl font-bold leading-[1.12] tracking-tight text-balance text-foreground-strong sm:text-4xl">
             Як рахувати КБЖВ, коли в базі немає українських продуктів
           </h1>
           <p className="mt-4 text-sm text-subtle">
@@ -77,22 +75,18 @@ export default function GuideKbzhvPage() {
           <GuideHomeModule href="/yizha" label="Їжа" />
         </div>
 
-        <div className="rounded-[var(--radius-card)] bg-ink px-7 py-6">
-          <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-ink-muted">
-            Коротка відповідь
-          </p>
-          <p className="mt-2.5 font-semibold leading-relaxed text-ink-text">
-            {SHORT_ANSWER}
-          </p>
+        <div className="rounded-[var(--radius-card)] bg-surface px-7 py-6">
+          <p className="text-sm font-semibold text-muted">Коротка відповідь</p>
+          <p className="mt-3 leading-relaxed text-foreground">{SHORT_ANSWER}</p>
         </div>
 
         <section>
           <h2 className={h2}>Де саме ламається підрахунок</h2>
           <div className="mt-5 grid grid-cols-1 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-            <span className="hidden border-b border-cardline-strong py-2.5 text-xs font-semibold uppercase tracking-wide text-subtle sm:block">
+            <span className="hidden border-b border-cardline-strong py-2.5 text-xs font-semibold tracking-wide text-subtle sm:block">
               Ситуація
             </span>
-            <span className="hidden border-b border-cardline-strong py-2.5 text-xs font-semibold uppercase tracking-wide text-subtle sm:block">
+            <span className="hidden border-b border-cardline-strong py-2.5 text-xs font-semibold tracking-wide text-subtle sm:block">
               Що з нею робити
             </span>
             {SITUATIONS.map((row) => (
@@ -133,7 +127,7 @@ export default function GuideKbzhvPage() {
           <h2 className={h2}>Як порівнювати тижні</h2>
           <p className="mt-4 max-w-2xl leading-relaxed text-foreground">
             Окремого допустимого відсотка похибки немає. Для порівняння тижнів
-            важливіше записувати ту саму страву щоразу однаково: тоді похибка
+            важливіше записувати ту саму страву щоразу однаково, тоді похибка
             однакова теж і не заважає бачити зміни. Чому фото не бачить олії й
             соусу, докладніше в{" "}
             <a
@@ -150,8 +144,8 @@ export default function GuideKbzhvPage() {
             вказати, скільки зʼїв.
           </p>
           <p className="mt-4 max-w-2xl leading-relaxed text-foreground">
-            Перші кілька днів цифри виглядають хаотично: ти ще калібруєш і себе,
-            і базу. За кілька тижнів проступає структура тижня: де сидять
+            Перші кілька днів цифри виглядають хаотично, бо ти ще калібруєш і
+            себе, і базу. За кілька тижнів проступає структура тижня: де сидять
             калорії, яких ти не помічав.
           </p>
         </section>

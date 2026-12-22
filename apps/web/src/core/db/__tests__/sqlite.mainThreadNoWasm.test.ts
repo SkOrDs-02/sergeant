@@ -102,7 +102,7 @@ describe("sqlite-wasm не живе на головному потоці (PR-T1)
     expect(
       offenders,
       "Воркерні модулі тягнуть sqlite-wasm транзитивно. З головного потоку " +
-        'воркер піднімається лише як `new Worker(new URL("./sqliteWorker.ts", …))`.',
+        "для запуску воркера імпортуй лише URL через `?worker&url`.",
     ).toEqual([]);
   });
 });

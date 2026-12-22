@@ -29,13 +29,13 @@ export default function VyhidPage() {
   });
 
   const h2 =
-    "font-display text-2xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-3xl";
+    "text-2xl font-bold tracking-tight text-foreground-strong sm:text-3xl";
   const h3 = "mt-8 text-lg font-bold text-foreground-strong";
   const body = "mt-3 max-w-2xl leading-relaxed text-muted";
 
   return (
     <SiteLayout mainClassName="mx-auto w-full max-w-6xl px-5 pb-24 pt-12 sm:px-8 sm:pt-16">
-      <h1 className="font-display text-4xl font-extrabold uppercase leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
+      <h1 className="text-4xl font-bold leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
         Як забрати своє
       </h1>
       <p className="mt-5 max-w-2xl text-lg leading-relaxed text-pretty text-muted">
@@ -51,7 +51,7 @@ export default function VyhidPage() {
 
       <section className="mt-14">
         <h2 className={h2}>Експорт двома файлами</h2>
-        <div className="mt-8 grid gap-px bg-cardline-strong sm:grid-cols-2">
+        <div className="mt-8 grid gap-px bg-cardline sm:grid-cols-2">
           <div className="bg-background p-6">
             <h3 className="text-xl font-bold leading-tight text-foreground-strong">
               Дані з акаунта
@@ -96,7 +96,7 @@ export default function VyhidPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Видалити акаунт можна самому</h2>
         <p className={body}>
           Без листів у підтримку і вмовлянь залишитись. Видалення одразу зупиняє
@@ -110,13 +110,13 @@ export default function VyhidPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Що буде, якщо продукт зупиниться</h2>
         <p className={body}>
           Попереджу щонайменше за 30 днів до зупинки, і весь цей час експорт
           працюватиме. Політики зберігання даних після зупинки поки немає.
         </p>
-        <p className="mt-5 max-w-2xl border-l-2 border-foreground-strong pl-5 text-sm leading-relaxed text-foreground">
+        <p className="mt-5 max-w-2xl border-l-2 border-cardline-strong pl-5 text-sm leading-relaxed text-foreground">
           30 днів тримаються на моєму слові: автоматики, яка б це гарантувала,
           немає.
         </p>
@@ -127,7 +127,7 @@ export default function VyhidPage() {
           часу, не чекаючи попередження.
         </p>
 
-        <h3 className={h3}>Чого не станеться</h3>
+        <h3 className={h3}>Дані після зупинки</h3>
         <p className={body}>{NO_SALE_CLAIM}: ні зараз, ні після зупинки.</p>
         <p className={body}>
           Застереження одне: щоб працював Сержант, частина даних їде до

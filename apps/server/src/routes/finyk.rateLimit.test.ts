@@ -77,6 +77,7 @@ vi.mock("../modules/finyk/merchantCategory/handler.js", async (orig) => ({
   >()),
   resolveMerchantCategoriesHandler: ok,
 }));
+vi.mock("../modules/fx/ratesHandler.js", () => ({ nbuRatesHandler: ok }));
 
 import { __resetRateLimitMemoryForTests } from "../http/rateLimit.js";
 import { applyBodySizePolicy } from "../http/bodySizePolicy.js";
@@ -131,6 +132,7 @@ const BUCKETS: Array<[Method, string, number]> = [
   ["delete", "/api/finyk/import/batches/7", 20],
   ["get", "/api/finyk/import/recent", 60],
   ["post", "/api/finyk/merchant-categories/resolve", 20],
+  ["post", "/api/finyk/nbu-rates", 30],
 ];
 
 describe("finyk router: сплеск ліміт+1 на кожен бакет", () => {

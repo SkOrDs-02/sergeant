@@ -20,7 +20,7 @@ const ROUTE = "/guides/silpo";
 const STEPS = [
   {
     title: "Звʼяжи акаунт у налаштуваннях",
-    text: "Налаштування, розділ Фінік, кнопка «Звʼязати Сільпо». Вхід і підтвердження доступу відбуваються на боці Сільпо, пароля Sergeant не бачить.",
+    text: "Налаштування, розділ Фінік, кнопка «Звʼязати Сільпо». Вхід і підтвердження доступу відбуваються на боці Сільпо, пароля Sergeant не бачить. Доступ персональний: лише твій акаунт і твої чеки.",
   },
   {
     title: "Підтягни історію",
@@ -47,15 +47,8 @@ const USES = [
   },
   {
     title: "Список покупок збирається в кошик",
-    text: "Список із Sergeant однією дією складається в кошик Сільпо. Перед записом Sergeant питає підтвердження, оплату і доставку ти завершуєш сам у застосунку мережі.",
+    text: "Список із Sergeant однією дією складається в кошик Сільпо. Перед записом Sergeant питає підтвердження. Купити щось від твого імені він не може: Сільпо не відкриває оплату для сторонніх застосунків, тож оплату і доставку ти завершуєш сам у застосунку мережі.",
   },
-];
-
-const LIMITS = [
-  "Лише Сільпо. Для інших мереж банк і далі показує один рядок.",
-  "Чек, старший за завантажену історію банку, не знайде своєї операції. У реальному замірі так не привʼязалась більшість чеків: покупки в Сільпо сягали 2023 року, операції банку починались із 2026-го.",
-  "Оплати немає: Сільпо не відкриває її для сторонніх застосунків.",
-  "Доступ персональний: твій акаунт і твої чеки. Купити щось від твого імені продукт не може.",
 ];
 
 export default function GuideSilpoPage() {
@@ -83,7 +76,7 @@ export default function GuideSilpoPage() {
   });
 
   const h2 =
-    "font-display text-xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-2xl";
+    "text-xl font-bold tracking-tight text-foreground-strong sm:text-2xl";
   const link =
     "font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
@@ -91,10 +84,8 @@ export default function GuideSilpoPage() {
     <SiteLayout>
       <article className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-5 pb-20 pt-12 sm:px-8 sm:pt-16">
         <div>
-          <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-subtle">
-            Гайди <span className="font-sans">·</span> Фінанси
-          </p>
-          <h1 className="mt-4 text-3xl font-extrabold leading-[1.12] tracking-tight text-balance text-foreground-strong sm:text-4xl">
+          <p className="text-sm font-medium text-subtle">Гайди · Фінанси</p>
+          <h1 className="mt-4 text-3xl font-bold leading-[1.12] tracking-tight text-balance text-foreground-strong sm:text-4xl">
             Як бачити чек Сільпо по позиціях
           </h1>
           <p className="mt-4 text-sm text-subtle">
@@ -104,11 +95,9 @@ export default function GuideSilpoPage() {
           <GuideHomeModule href="/hroshi" label="Гроші" />
         </div>
 
-        <div className="rounded-[var(--radius-card)] bg-ink px-7 py-6">
-          <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-ink-muted">
-            Коротка відповідь
-          </p>
-          <p className="mt-3 leading-relaxed text-ink-text">
+        <div className="rounded-[var(--radius-card)] bg-surface px-7 py-6">
+          <p className="text-sm font-semibold text-muted">Коротка відповідь</p>
+          <p className="mt-3 leading-relaxed text-foreground">
             Звʼязуєш акаунт Сільпо один раз, і покупки приходять чеками по
             позиціях: і онлайн-замовлення, і паперові з каси, якщо платив із
             карткою лояльності. У грошах чек розкладає одну суму за категоріями,
@@ -129,6 +118,14 @@ export default function GuideSilpoPage() {
             список із різними категоріями. Розбивати кожен чек руками можна, але
             це довго.
           </p>
+          <p className="mt-4 leading-relaxed text-muted">
+            Працює це лише із Сільпо. Для інших мереж банк і далі показує один
+            рядок, а чек звідти заводиться фотографією –{" "}
+            <a href="/guides/cheky" className={link}>
+              про сканер чеків окремо
+            </a>
+            .
+          </p>
         </section>
 
         <section>
@@ -145,11 +142,16 @@ export default function GuideSilpoPage() {
               </li>
             ))}
           </ol>
+          <p className="mt-5 leading-relaxed text-muted">
+            Чек, старший за завантажену історію банку, не знайде своєї операції.
+            У реальному замірі так не привʼязалась більшість чеків: покупки в
+            Сільпо сягали 2023 року, операції банку починались із 2026-го.
+          </p>
         </section>
 
         <section>
           <h2 className={h2}>Що чек робить далі</h2>
-          <div className="mt-6 grid gap-px bg-cardline-strong sm:grid-cols-2">
+          <div className="mt-6 grid gap-px bg-cardline sm:grid-cols-2">
             {USES.map((item) => (
               <div key={item.title} className="bg-background p-5">
                 <h3 className="font-bold text-foreground-strong">
@@ -161,31 +163,6 @@ export default function GuideSilpoPage() {
               </div>
             ))}
           </div>
-        </section>
-
-        <section>
-          <h2 className={h2}>Чого ця звʼязка не дає</h2>
-          <ul className="mt-5 flex flex-col gap-3">
-            {LIMITS.map((item) => (
-              <li
-                key={item}
-                className="flex items-baseline gap-2.5 text-[15px] leading-relaxed text-muted"
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
-                />
-                {item}
-              </li>
-            ))}
-          </ul>
-          <p className="mt-5 max-w-2xl text-sm leading-relaxed text-subtle">
-            Чеки решти магазинів заводяться фотографією –{" "}
-            <a href="/guides/cheky" className={link}>
-              про сканер чеків окремо
-            </a>
-            .
-          </p>
         </section>
 
         <section>

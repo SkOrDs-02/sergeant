@@ -138,6 +138,7 @@ export const finykSavingsMessages = {
     label: "Відкладено",
     hint: "Внески в активи й банки мінус повернення за місяць",
     jars: "Банки Monobank",
-    unconverted: "Без курсу не пораховано: {n}",
+    noRateOne: "Ще 1 у валюті: без курсу, не входить у суму",
+    noRateMany: "Ще {count} у валюті: без курсу, не входять у суму",
   },
 } as const;

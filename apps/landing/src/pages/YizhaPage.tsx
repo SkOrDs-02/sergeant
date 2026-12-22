@@ -21,9 +21,9 @@ const FORMATS = [
 
 const BOUNDARIES = [
   "Не дієтологія й не медицина: без діагнозів, лікувальних дієт і гарантій щодо алергенів.",
-  "Не купує сам: оформлення й оплата лишаються тобі в застосунку магазину.",
+  "Не купує сам, оформлення й оплата лишаються тобі в застосунку магазину.",
   "Комора не шле сповіщень: позиція, що вичерпується, отримує позначку «Закінчується» і сама додається в список покупок.",
-  "Ціль КБЖВ лишається орієнтиром: залишок показується без оцінок.",
+  "Ціль КБЖВ лишається орієнтиром, і залишок показується без оцінок.",
 ];
 
 const GUIDES = [
@@ -55,16 +55,14 @@ export default function YizhaPage() {
   });
 
   const h2 =
-    "font-display text-2xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-3xl";
+    "text-2xl font-bold tracking-tight text-foreground-strong sm:text-3xl";
   const body = "mt-3 max-w-2xl leading-relaxed text-muted";
   const h3 = "mt-8 text-lg font-bold text-foreground-strong";
 
   return (
     <SiteLayout mainClassName="mx-auto w-full max-w-6xl px-5 pb-24 pt-12 sm:px-8 sm:pt-16">
-      <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-nutrition">
-        Модуль <span className="font-sans">·</span> Їжа
-      </p>
-      <h1 className="mt-4 font-display text-4xl font-extrabold uppercase leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
+      <p className="text-sm font-semibold text-nutrition">Модуль · Їжа</p>
+      <h1 className="mt-4 text-4xl font-bold leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
         Харчування: звідки береться кожне число
       </h1>
       <p className="mt-5 max-w-2xl text-lg leading-relaxed text-pretty text-muted">
@@ -94,10 +92,10 @@ export default function YizhaPage() {
         </p>
         <h3 className={h3}>Два ручні режими</h3>
         <p className={body}>
-          Перемикач між ними нічого не перераховує сам: значення з етикетки не
-          потраплять туди, де чекають цілу порцію.
+          Перемикач між ними нічого не перераховує сам, тож значення з етикетки
+          не потраплять туди, де чекають цілу порцію.
         </p>
-        <div className="mt-6 grid gap-px bg-cardline-strong sm:grid-cols-2">
+        <div className="mt-6 grid gap-px bg-cardline sm:grid-cols-2">
           {FORMATS.map((mode) => (
             <div key={mode.title} className="bg-background p-6">
               <h3 className="text-xl font-bold leading-tight text-foreground-strong">
@@ -126,37 +124,37 @@ export default function YizhaPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Дві бази продуктів</h2>
         <p className={body}>
           Каталог товарів: 7 576 позицій української полиці, з них 6 395 з
-          українським штрихкодом і 2 054 з повним КБЖВ. Він росте зі сканів:
-          товар, знайдений у зовнішньому джерелі, дописується в каталог. Рядки,
+          українським штрихкодом і 2 054 з повним КБЖВ. Він росте зі сканів.
+          Товар, знайдений у зовнішньому джерелі, дописується в каталог. Рядки,
           де калорії не сходяться з білками, жирами й вуглеводами, каталог
-          ховає: кола на 606 ккал у 100 мл до тебе в день не потрапить.
+          ховає, і кола на 606 ккал у 100 мл до тебе в день не потрапить.
         </p>
         <p className={body}>
           Базові продукти: 430 позицій у 21 категорії для всього, що продається
-          на вагу. Сорок сім позицій мають синоніми: «помідор» знайде те саме,
-          що «томат».
+          на вагу. Сорок сім позицій мають синоніми, тож «помідор» знайде те
+          саме, що «томат».
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Третина полиці без штрихкоду</h2>
         <p className={body}>
           На реальній полиці 35 зі 104 позицій мають лише ваговий код магазину,
-          якого немає в жодній базі. Такий продукт шукаєш назвою: огірок з ринку
-          записується як «огірок».
+          якого немає в жодній базі. Такий продукт шукаєш назвою, і огірок з
+          ринку записується як «огірок».
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Знак ≈ там, де більшість калорій дня з фото</h2>
         <p className={body}>
           Біля запису в журналі видно, звідки КБЖВ: «продукт», «рецепт», «рецепт
           Сержанта» або «Сержант» для фото й чату. Ручний запис позначки не має.
-          Частка фото рахується за калоріями: три ручні прийоми по 100 ккал і
+          Частка фото рахується за калоріями. Три ручні прийоми по 100 ккал і
           одне фото на 900 ккал дають 75% оціненого дня.
         </p>
         <p className={body}>
@@ -165,7 +163,7 @@ export default function YizhaPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Пропущений обід означає відсутні дані</h2>
         <p className={body}>
           Забутий обід не означає, що ти не їв. Якщо записано менше трьох
@@ -178,21 +176,21 @@ export default function YizhaPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>«Не бачу тут страви»</h2>
         <p className={body}>
           Фото кота колись поверталось як страва «Кіт» з нулями в КБЖВ і кнопкою
-          «Зберегти». Не-їжу модуль відсіює: на кота каже «Це тваринка», на
+          «Зберегти». Не-їжу модуль відсіює. На кота каже «Це тваринка», на
           решту «Не бачу тут страви», без порції і без збереження.
         </p>
         <p className={body}>
-          Нуль калорій лишається нулем лише там, де він справжній: склянка води,
-          чай без цукру. Поки в оцінці є питання без відповіді, плитки показують
-          прочерк замість «0».
+          Нуль калорій лишається нулем лише там, де він справжній, як у склянки
+          води чи чаю без цукру. Поки в оцінці є питання без відповіді, плитки
+          показують прочерк замість «0».
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Чого модуль не робить</h2>
         <ul className="mt-6 flex max-w-2xl flex-col gap-3">
           {BOUNDARIES.map((item) => (
@@ -202,7 +200,7 @@ export default function YizhaPage() {
             >
               <span
                 aria-hidden="true"
-                className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
+                className="h-1.5 w-1.5 shrink-0 -translate-y-0.5 rounded-full bg-foreground-strong"
               />
               {item}
             </li>
@@ -220,7 +218,7 @@ export default function YizhaPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Як це виглядає</h2>
         <figure className="mt-6 max-w-[320px] sm:max-w-[390px]">
           <img
@@ -237,7 +235,7 @@ export default function YizhaPage() {
         </figure>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Далі про їжу</h2>
         <div className="mt-6 border-b border-cardline">
           {GUIDES.map((guide) => (

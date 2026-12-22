@@ -22,6 +22,25 @@ const css = readFileSync(
   "utf8",
 );
 
+/** Поверхні й чорнило мови H живуть лише в `theme.css` застосунку, rgb-триплетами. */
+const webTheme = readFileSync(
+  path.join(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "../../web/src/styles/theme.css",
+  ),
+  "utf8",
+);
+
+/** Перше оголошення токена у `theme.css`, тобто світла тема. */
+function webTokenHex(name: string): string {
+  const m = new RegExp(`--c-${name}:\\s*(\\d+) (\\d+) (\\d+);`).exec(webTheme);
+  if (!m) throw new Error(`токен --c-${name} зник із theme.css`);
+  return `#${m
+    .slice(1)
+    .map((v) => Number(v).toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
 /** Значення з `index.css`. `undefined` – токена немає, і це теж провал. */
 function tokenHex(name: string): string | undefined {
   const m = new RegExp(`--color-${name}:\\s*(#[0-9a-fA-F]{3,8})`).exec(css);
@@ -39,6 +58,15 @@ function canonical(value: string | undefined, label: string): string {
 }
 
 describe("токени лендінга не розходяться з @sergeant/design-tokens", () => {
+  it.each([
+    ["background", "bg"],
+    ["surface", "panel"],
+    ["foreground", "text"],
+    ["foreground-strong", "text"],
+  ])("поверхня й текст: %s = --c-%s застосунку", (landing, web) => {
+    expect(tokenHex(landing)).toBe(webTokenHex(web));
+  });
+
   it("бренд-акцент – emerald-700 / -800 / -50", () => {
     expect(tokenHex("accent")).toBe(
       canonical(brandColors.emerald[700], "emerald.700"),
@@ -138,7 +166,7 @@ describe("токени лендінга не розходяться з @sergeant
     ["routine", inkTheme.accent.routine],
     ["nutrition", inkTheme.accent.nutrition],
   ])("світіння %s на чорнилі = inkTheme.accent", (name, accent) => {
-    // Тир-400 навмисно: тир-700, який працює на кремовому, на чорнилі
+    // Тир-400 навмисно: тир-700, який працює на світлому, на чорнилі
     // провалюється в фон.
     expect(tokenHex(`${name}-glow`)).toBe(canonical(accent, `ink.${name}`));
   });

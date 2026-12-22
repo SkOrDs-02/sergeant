@@ -123,7 +123,7 @@ export default function GuidesPage() {
 
   return (
     <SiteLayout mainClassName="mx-auto w-full max-w-3xl px-5 pb-24 pt-12 sm:px-8 sm:pt-16">
-      <h1 className="font-display text-4xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-5xl">
+      <h1 className="text-4xl font-bold tracking-tight text-foreground-strong sm:text-5xl">
         Гайди
       </h1>
       <p className="mt-5 max-w-xl leading-relaxed text-muted">
@@ -136,7 +136,7 @@ export default function GuidesPage() {
         if (inGroup.length === 0) return null;
         return (
           <section key={group.href} className="mt-12">
-            <h2 className="font-display text-xs font-bold uppercase tracking-[0.12em] text-subtle">
+            <h2 className="text-xs font-bold text-subtle">
               <a
                 href={group.href}
                 className="inline-flex min-h-11 items-center underline decoration-cardline-strong underline-offset-4 transition hover:text-foreground-strong hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"

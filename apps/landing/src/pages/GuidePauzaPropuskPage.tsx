@@ -21,10 +21,10 @@ const REASONS = [
 ];
 
 const NOT_THE_SAME = [
-  "Пауза прибирає дні з розкладу: їх немає в підрахунку.",
+  "Пауза прибирає дні з розкладу, і в підрахунку їх немає.",
   "День із причиною видно в календарі з позначкою «не зміг». У відсоток виконання він не входить, серію не рве.",
   "Заморозка автоматична, обмежена і не залежить від тебе.",
-  "Архівування – не пауза: воно ховає звичку зовсім.",
+  "Архівування ховає звичку зовсім.",
 ];
 
 export default function GuidePauzaPropuskPage() {
@@ -42,16 +42,14 @@ export default function GuidePauzaPropuskPage() {
   });
 
   const h2 =
-    "font-display text-xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-2xl";
+    "text-xl font-bold tracking-tight text-foreground-strong sm:text-2xl";
 
   return (
     <SiteLayout>
       <article className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-5 pb-20 pt-12 sm:px-8 sm:pt-16">
         <div>
-          <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-subtle">
-            Гайди <span className="font-sans">·</span> Звички
-          </p>
-          <h1 className="mt-4 text-3xl font-extrabold leading-[1.12] tracking-tight text-balance text-foreground-strong sm:text-4xl">
+          <p className="text-sm font-medium text-subtle">Гайди · Звички</p>
+          <h1 className="mt-4 text-3xl font-bold leading-[1.12] tracking-tight text-balance text-foreground-strong sm:text-4xl">
             Як заявити паузу і пояснити пропуск, щоб серія не обнулилась
           </h1>
           <p className="mt-4 text-sm text-subtle">
@@ -62,23 +60,21 @@ export default function GuidePauzaPropuskPage() {
           <GuideHomeModule href="/zvychky" label="Звички" />
         </div>
 
-        <div className="rounded-[var(--radius-card)] bg-ink px-7 py-6">
-          <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-ink-muted">
-            Коротка відповідь
-          </p>
-          <p className="mt-3 leading-relaxed text-ink-text">
-            Знаєш наперед, що днів не буде: постав паузу датами в картці звички.
-            Пропустив і хочеш пояснити: відкрий денний звіт і вибери причину.
-            Обидва шляхи серію не ламають: пауза прибирає дні з розкладу,
-            причина лишає день у підрахунку нейтральним.
+        <div className="rounded-[var(--radius-card)] bg-surface px-7 py-6">
+          <p className="text-sm font-semibold text-muted">Коротка відповідь</p>
+          <p className="mt-3 leading-relaxed text-foreground">
+            Якщо знаєш наперед, що днів не буде, постав паузу датами в картці
+            звички. Якщо день уже пропущено, відкрий денний звіт і вибери
+            причину. Обидва шляхи серію не ламають. Пауза прибирає дні з
+            розкладу, причина робить день нейтральним.
           </p>
         </div>
 
         <section>
-          <h2 className={h2}>Пауза: коли знаєш наперед</h2>
+          <h2 className={h2}>Коли знаєш наперед</h2>
           <p className="mt-4 leading-relaxed text-muted">
-            Відпустка, відрядження, лікарняний: усе, про що відомо заздалегідь
-            або що можна описати датами.
+            Пауза підходить для відпустки, відрядження, лікарняного і всього, що
+            можна описати датами.
           </p>
           <ol className="mt-5 flex flex-col gap-4">
             <li className="border-t border-cardline pt-4">
@@ -95,7 +91,7 @@ export default function GuidePauzaPropuskPage() {
                 Постав межі: «З» і «По»
               </h3>
               <p className="mt-1.5 text-[15px] leading-relaxed text-muted">
-                Якщо не знаєш, коли повернешся, лиши «По» порожнім: пауза буде
+                Якщо не знаєш, коли повернешся, лиши «По» порожнім. Пауза буде
                 відкритою, і в картці зʼявиться «На паузі з» і дата.
               </p>
             </li>
@@ -104,9 +100,9 @@ export default function GuidePauzaPropuskPage() {
                 Натисни «Поставити паузу»
               </h3>
               <p className="mt-1.5 text-[15px] leading-relaxed text-muted">
-                Дні всередині інтервалу випадають із розкладу: серія їх не
-                бачить і не подовжує на них. Повернувся раніше – кнопка
-                «Повернутись сьогодні» закриє паузу поточним днем.
+                Дні всередині інтервалу випадають із розкладу, тож серія на них
+                не рветься і не росте. Повернувся раніше – кнопка «Повернутись
+                сьогодні» закриє паузу поточним днем.
               </p>
             </li>
           </ol>
@@ -117,7 +113,7 @@ export default function GuidePauzaPropuskPage() {
         </section>
 
         <section>
-          <h2 className={h2}>Причина: коли день уже минув</h2>
+          <h2 className={h2}>Коли день уже минув</h2>
           <p className="mt-4 leading-relaxed text-muted">
             День не вийшов, і ти хочеш лишити його в статистиці, але без удару
             по серії.
@@ -128,7 +124,7 @@ export default function GuidePauzaPropuskPage() {
                 Відкрий денний звіт
               </h3>
               <p className="mt-1.5 text-[15px] leading-relaxed text-muted">
-                Підсумок дня зі списком запланованих звичок і трьома станами:
+                Там список запланованих звичок, і в кожної один із трьох станів:
                 зроблено, не зміг із причиною, не зроблено.
               </p>
             </li>
@@ -137,7 +133,7 @@ export default function GuidePauzaPropuskPage() {
                 Вибери причину зі списку
               </h3>
               <p className="mt-1.5 text-[15px] leading-relaxed text-muted">
-                Причина вибирається прямо в рядку звички. Варіанти фіксовані:
+                Причина вибирається прямо в рядку звички, варіанти фіксовані.
               </p>
               <ul className="mt-3 flex flex-wrap gap-2">
                 {REASONS.map((reason) => (
@@ -152,8 +148,7 @@ export default function GuidePauzaPropuskPage() {
             </li>
           </ol>
           <p className="mt-5 leading-relaxed text-muted">
-            Пояснений пропуск нейтральний: він не додає дня до серії, але й не
-            обриває її.
+            Пояснений пропуск не додає дня до серії, але й не обриває її.
           </p>
         </section>
 
@@ -161,14 +156,14 @@ export default function GuidePauzaPropuskPage() {
           <h2 className={h2}>А якщо просто забув</h2>
           <p className="mt-4 leading-relaxed text-muted">
             День, у якому ти нічого не відмітив і не пояснив, серія теж може
-            пережити, але вже за рахунок заморозок: одна є з першого дня серії,
-            решту заробляють виконані дні. Цей механізм працює без твоєї участі,
-            тому обмежений: заморозок щонайбільше чотири, і два мовчазні
-            пропуски поспіль серія не переживе.
+            пережити, але вже за рахунок заморозок. Одна є з першого дня серії,
+            решту заробляють виконані дні. Заморозка спрацьовує сама, тому вона
+            обмежена: заморозок щонайбільше чотири, і два мовчазні пропуски
+            поспіль серія не переживе.
           </p>
           <p className="mt-4 leading-relaxed text-muted">
-            Якщо є що сказати про день, скажи причиною: вона нічого не коштує.
-            Заморозки прибережи на дні, коли було не до застосунку.
+            Якщо є що сказати про день, вкажи причину, заморозок вона не
+            витрачає. Їх прибережи на дні, коли було не до застосунку.
           </p>
         </section>
 
@@ -182,7 +177,7 @@ export default function GuidePauzaPropuskPage() {
               >
                 <span
                   aria-hidden="true"
-                  className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
+                  className="h-1.5 w-1.5 shrink-0 -translate-y-0.5 rounded-full bg-foreground-strong"
                 />
                 {item}
               </li>

@@ -23,11 +23,6 @@ const SOURCES = [
   },
 ];
 
-const LIMITS = [
-  "Календар не редагує дані інших модулів. Виняток один: тренування дня можна запланувати прямо з Рутини, відкриється аркуш Фізрука. Решту тренувань міняють у Фізруку, платежі у Фініку.",
-  "Тумблер вимикає лише показ у календарі Рутини: тренування й платежі лишаються у своїх модулях.",
-];
-
 export default function GuideOhlyadDnyaPage() {
   usePageMeta({
     ...ROUTE_META["/guides/ohlyad-dnya"],
@@ -43,16 +38,14 @@ export default function GuideOhlyadDnyaPage() {
   });
 
   const h2 =
-    "font-display text-xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-2xl";
+    "text-xl font-bold tracking-tight text-foreground-strong sm:text-2xl";
 
   return (
     <SiteLayout>
       <article className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-5 pb-20 pt-12 sm:px-8 sm:pt-16">
         <div>
-          <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-subtle">
-            Гайди <span className="font-sans">·</span> Звички
-          </p>
-          <h1 className="mt-4 text-3xl font-extrabold leading-[1.12] tracking-tight text-balance text-foreground-strong sm:text-4xl">
+          <p className="text-sm font-medium text-subtle">Гайди · Звички</p>
+          <h1 className="mt-4 text-3xl font-bold leading-[1.12] tracking-tight text-balance text-foreground-strong sm:text-4xl">
             Як бачити тренування і планові платежі поруч зі звичками
           </h1>
           <p className="mt-4 text-sm text-subtle">
@@ -63,11 +56,9 @@ export default function GuideOhlyadDnyaPage() {
           <GuideHomeModule href="/zvychky" label="Звички" />
         </div>
 
-        <div className="rounded-[var(--radius-card)] bg-ink px-7 py-6">
-          <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-ink-muted">
-            Коротка відповідь
-          </p>
-          <p className="mt-3 leading-relaxed text-ink-text">
+        <div className="rounded-[var(--radius-card)] bg-surface px-7 py-6">
+          <p className="text-sm font-semibold text-muted">Коротка відповідь</p>
+          <p className="mt-3 leading-relaxed text-foreground">
             Календар Рутини показує не лише звички: у місячній сітці й стрічці
             дня поряд зʼявляються заплановані тренування з Фізрука і платежі за
             підписками з Фініка. Кожне джерело можна вимкнути в налаштуваннях.
@@ -121,29 +112,21 @@ export default function GuideOhlyadDnyaPage() {
               <p className="mt-1.5 text-[15px] leading-relaxed text-muted">
                 У налаштуваннях: «Рутина» → «Календар», тумблери «Тренування з
                 Фізрука» і «Підписки з Фініка». Вимкнений тумблер прибирає
-                джерело зі стрічки й сітки.
+                джерело зі стрічки й сітки, а тренування й платежі лишаються у
+                своїх модулях.
               </p>
             </li>
           </ol>
         </section>
 
         <section>
-          <h2 className={h2}>Що тут не можна</h2>
-          <ul className="mt-5 flex flex-col gap-3">
-            {LIMITS.map((item) => (
-              <li
-                key={item}
-                className="flex items-baseline gap-2.5 text-[15px] leading-relaxed text-muted"
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-2 w-2 shrink-0 translate-y-px bg-foreground-strong"
-                />
-                {item}
-              </li>
-            ))}
-          </ul>
-          <p className="mt-5 leading-relaxed text-muted">
+          <h2 className={h2}>Де змінювати тренування і платежі</h2>
+          <p className="mt-4 leading-relaxed text-muted">
+            Календар не редагує дані інших модулів. Тренування міняють у
+            Фізруку, платежі у Фініку. Виняток один: тренування дня можна
+            запланувати прямо з Рутини, відкриється аркуш Фізрука.
+          </p>
+          <p className="mt-4 leading-relaxed text-muted">
             Дотик до тренування відкриває план дня Фізрука, кнопка «Фінік» біля
             платежу веде у Фінік.
           </p>

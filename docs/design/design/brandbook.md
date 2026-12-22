@@ -1,9 +1,9 @@
 # Sergeant Brandbook & Design-система
 
-> **Last touched:** 2026-10-18 by @claude. **Next review:** 2027-04-18.
+> **Last touched:** 2026-12-22 by @claude (лендінг на мові H). **Next review:** 2027-06-20.
 > **Status:** Active
 
-Для `apps/web` діє мова H: сторінка `#fbfbfa` / `#0e1116`, панель `#f2f2f0` / `#171c23`, тинт лише на одному блоці даних. Невживані web-токени `cream` і `moduleSurfaces` прибрано в redesign v3 PR7. Лендінг і заморожений mobile поза цим редизайном.
+Для `apps/web` діє мова H: сторінка `#fbfbfa` / `#0e1116`, панель `#f2f2f0` / `#171c23`, тинт лише на одному блоці даних. Невживані web-токени `cream` і `moduleSurfaces` прибрано в redesign v3 PR7. Лендінг перейшов на ту саму мову H 2026-12-22 ([контракт](./specs/2026-09-17-landing-design.md)); заморожений mobile поза цим редизайном.
 
 > **⚠️ Канон палітри — [`DESIGN.md`](../../../DESIGN.md) (генерується з `packages/design-tokens/tokens.js`).**
 > Після stone-ребренду M1 (2026-07) `brand` більше не aliasить emerald: це `stone-700 #44403c`
