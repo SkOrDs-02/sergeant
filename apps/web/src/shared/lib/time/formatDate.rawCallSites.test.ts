@@ -41,8 +41,6 @@ const ALLOWED: Record<string, string> = {
     "підпис осі: лише короткий місяць без дня",
   "modules/finyk/components/analytics/MonthlyTrendBars.tsx":
     "підписи стовпців: місяць без дня (короткий, повний, родовий)",
-  "modules/finyk/pages/budgets/BudgetsLimitsSection.tsx":
-    "заголовок періоду: повний місяць без дня й року",
   "modules/finyk/pages/overview/HeroCard.tsx":
     "заголовок hero: повний місяць без дня й року, у UTC за день-ключем",
   "modules/finyk/components/SilpoReceiptPickerSheet.tsx":

@@ -146,9 +146,10 @@ describe("Денна норма: Планування = Огляд (logic-44)", 
     expect(dayBudget).toBeCloseTo((31_000 - 3_000) / 30);
 
     const text = planningText();
-    expect(text).toContain("933₴/день·30дн.");
+    expect(text).toContain("933₴надень");
+    expect(text).toContain("ще30днів");
     // Стара формула Планування: (31 000 − 555) / 29 = 1 049 ₴ · 29 дн.
-    expect(text).not.toContain("29дн.");
-    expect(text).not.toContain("1049₴/день");
+    expect(text).not.toContain("ще29днів");
+    expect(text).not.toContain("1049₴надень");
   });
 });

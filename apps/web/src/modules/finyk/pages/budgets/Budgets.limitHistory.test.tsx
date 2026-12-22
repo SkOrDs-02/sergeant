@@ -7,13 +7,7 @@
  * місяця. Планування добирає їх з SQLite-дзеркала (`useBankHistoryTx`).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-} from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
@@ -106,9 +100,6 @@ function renderBudgets(): void {
       />
     </Providers>,
   );
-  act(() => {
-    fireEvent.click(screen.getByRole("button", { name: /Ліміти/i }));
-  });
 }
 
 function limitCardText(): string {
@@ -145,7 +136,7 @@ describe("Планування: тижневий ліміт на межі міс
     renderBudgets();
     const text = limitCardText();
     expect(text).toContain("1850");
-    expect(text).toMatch(/185%|перевищ/i);
+    expect(text).toMatch(/−850₴/);
   });
 
   it("без дзеркала лишається лише мережевий жовтень (200 ₴)", () => {

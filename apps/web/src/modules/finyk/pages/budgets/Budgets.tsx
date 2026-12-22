@@ -1,5 +1,4 @@
 import { FinykContentEnd } from "../../components/FinykAddAction";
-import { CardGroup } from "@shared/components/ui/CardGroup";
 import { getFinykDayPlan } from "../../lib/dayPlan";
 import { useRefundContext } from "../../hooks/useRefundContext";
 import { useMonthlySummaryWithRefunds } from "../../hooks/useMonthlySummaryWithRefunds";
@@ -45,6 +44,7 @@ import {
 } from "../../components/budgets/AddBudgetForm";
 import { useLocalStorageState } from "@shared/hooks/useLocalStorageState";
 import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
+import { KYIV_TIME_ZONE, formatDayMonth } from "@shared/lib/time/formatDate";
 import { useToast } from "@shared/hooks/useToast";
 import {
   trackEvent,
@@ -163,8 +163,8 @@ export interface BudgetsProps {
 /**
  * Page shell for the Finyk Budgets tab. Composes:
  *   - {@link MonthlyPlanCard} — top-level plan vs fact summary
- *   - {@link BudgetsLimitsSection} — collapsible limits list
- *   - {@link BudgetsGoalsSection} — collapsible goals list
+ *   - {@link BudgetsLimitsSection} — limits, closest to the edge first
+ *   - {@link BudgetsGoalsSection} — goal rows
  *   - {@link AddBudgetForm} — inline create-new form
  *   - {@link useProactiveAdvice} — AI advice queries for at-risk limits
  *
@@ -206,7 +206,7 @@ export function Budgets({
 
   const nowMs = useKyivDayNow();
   const now = useMemo(() => new Date(nowMs), [nowMs]);
-  const { monthStart, daysPassed, daysInMonth } = getCurrentMonthContext(now);
+  const { daysPassed, daysInMonth } = getCurrentMonthContext(now);
 
   // Manual expenses/income live in storage (LS + React state), not in the
   // bank tx stream — the fact-vs-plan selectors below must merge them in
@@ -380,24 +380,8 @@ export function Budgets({
     Record<string, string>
   >("finyk_proactive_dismissed_v1", {});
 
-  // Collapsible state for Limits / Goals sections. Default closed per
-  // product feedback (списком із можливістю згорнути, згорнуто за замовчуванням).
-  // Persist last choice to localStorage so the user's open/closed pref
-  // survives reloads and tab switches; still resets to closed only on
-  // first ever visit.
-  const [limitsOpen, setLimitsOpen] = useLocalStorageState<boolean>(
-    "finyk_budgets_limits_open_v1",
-    false,
-  );
-  const toggleLimits = useCallback(() => {
-    setLimitsOpen((v) => !v);
-  }, [setLimitsOpen]);
-
-  // Якщо прийшов deep-link з Hub-інсайту (`#budgets?cat=…`), розгортаємо
-  // секцію лімітів ОДИН раз, просимо потрібну картку проскролитись у вʼюпорт
-  // і прибираємо `cat` з URL (replace, без запису в історії). Раніше ефект
-  // залежав від `limitsOpen` і розгортав секцію щоразу, тож її неможливо було
-  // згорнути. Той самий механізм підсвітки (3 с) обслуговує й щойно додані
+  // Deep-link з Hub-інсайту (`#budgets?cat=…`) ОДИН раз прокручує до картки
+  // ліміту і прибирає `cat` з URL (replace, без запису в історії). Той самий механізм підсвітки (3 с) обслуговує й щойно додані
   // ліміт чи ціль.
   const limitCardRefs = useRef(new Map<string, HTMLDivElement | null>());
   const goalCardRefs = useRef(new Map<string, HTMLDivElement | null>());
@@ -417,14 +401,12 @@ export function Budgets({
     }
     if (handledFocusRef.current === focusLimitCategoryId) return;
     handledFocusRef.current = focusLimitCategoryId;
-    setLimitsOpen(true);
     setPendingFocus({ kind: "limit", categoryId: focusLimitCategoryId });
     clearCatParam();
-  }, [focusLimitCategoryId, setLimitsOpen, clearCatParam]);
+  }, [focusLimitCategoryId, clearCatParam]);
   useEffect(() => {
     if (!pendingFocus) return;
-    if (pendingFocus.kind === "limit" && !limitsOpen) return;
-    // Дочекатись рендеру картки після відкриття секції.
+    // Дочекатись рендеру картки.
     const raf = requestAnimationFrame(() => {
       const node =
         pendingFocus.kind === "limit"
@@ -444,7 +426,7 @@ export function Budgets({
       setPendingFocus(null);
     });
     return () => cancelAnimationFrame(raf);
-  }, [pendingFocus, limitsOpen]);
+  }, [pendingFocus]);
   useEffect(() => {
     if (!highlightedCategoryId) return;
     const t = setTimeout(
@@ -513,11 +495,8 @@ export function Budgets({
         ...readSignalContext("finyk"),
       });
       setShowForm(false);
-      // Секції «Ліміти» / «Цілі» типово згорнуті: без розгортання новачок
-      // бачив би лише лічильник «(1)». Розгортаємо потрібну, прокручуємо до
-      // нового елемента й підсвічуємо його.
+      // Прокручуємо до нового елемента й підсвічуємо його.
       if (draft.type === "limit") {
-        setLimitsOpen(true);
         setPendingFocus({
           kind: "limit",
           categoryId: draft.categoryIds[0] ?? draft.categoryId,
@@ -528,7 +507,7 @@ export function Budgets({
         toast.success("Ціль додано.");
       }
     },
-    [setBudgets, setShowForm, setLimitsOpen, toast],
+    [setBudgets, setShowForm, toast],
   );
 
   const handleCancelForm = useCallback(() => {
@@ -655,9 +634,7 @@ export function Budgets({
         <div className="flex-1 overflow-y-auto">
           <div className="relative max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7">
             <FinykContentEnd />
-            <h1 className="text-style-headline text-text">
-              {messages.finykRedesign.planningTitle}
-            </h1>
+            <h1 className="sr-only">{messages.finykRedesign.planningTitle}</h1>
             <MonthlyPlanCard
               monthlyPlan={monthlyPlan}
               onChangeMonthlyPlan={setMonthlyPlan}
@@ -673,6 +650,9 @@ export function Budgets({
               pctExpense={pctExpense}
               isOver={isOver}
               daysLeft={remainingDays}
+              monthGenitive={formatDayMonth(now, {
+                timeZone: KYIV_TIME_ZONE,
+              }).replace(/^\d+\s/, "")}
               forecastExpense={forecastExpense}
               firstRunHint={monthlyPlanFirstRunHint}
             />
@@ -686,33 +666,30 @@ export function Budgets({
               </p>
             )}
 
-            <CardGroup data-testid="plan-sections">
-              {planningSlot}
+            <BudgetsLimitsSection
+              now={now}
+              limitBudgets={limitBudgets}
+              budgets={budgets}
+              setBudgets={setBudgets}
+              showBalance={showBalance}
+              editIdx={editIdx}
+              setEditIdx={setEditIdx}
+              customCategories={customCategories}
+              expenseCategoryList={expenseCategoryList}
+              calcSpent={calcSpent}
+              calcBreakdown={calcLimitBreakdown}
+              proactiveItems={proactiveItems}
+              proactiveAdvice={proactiveAdvice}
+              proactiveLoading={proactiveLoading}
+              dismissedAdvice={dismissedAdvice}
+              dismissAdvice={dismissAdvice}
+              highlightedCategoryId={highlightedCategoryId}
+              limitCardRefs={limitCardRefs}
+              toast={toast}
+            />
 
-              <BudgetsLimitsSection
-                limitsOpen={limitsOpen}
-                toggleLimits={toggleLimits}
-                monthStart={monthStart}
-                now={now}
-                limitBudgets={limitBudgets}
-                budgets={budgets}
-                setBudgets={setBudgets}
-                showBalance={showBalance}
-                editIdx={editIdx}
-                setEditIdx={setEditIdx}
-                customCategories={customCategories}
-                expenseCategoryList={expenseCategoryList}
-                calcSpent={calcSpent}
-                calcBreakdown={calcLimitBreakdown}
-                proactiveItems={proactiveItems}
-                proactiveAdvice={proactiveAdvice}
-                proactiveLoading={proactiveLoading}
-                dismissedAdvice={dismissedAdvice}
-                dismissAdvice={dismissAdvice}
-                highlightedCategoryId={highlightedCategoryId}
-                limitCardRefs={limitCardRefs}
-                toast={toast}
-              />
+            <div data-testid="plan-sections" className="border-b border-line">
+              {planningSlot}
 
               <BudgetsGoalsSection
                 goalBudgets={goalBudgets}
@@ -727,7 +704,7 @@ export function Budgets({
                 highlightedGoalId={highlightedGoalId}
                 goalCardRefs={goalCardRefs}
               />
-            </CardGroup>
+            </div>
 
             {showForm && (
               <div ref={formWrapRef}>

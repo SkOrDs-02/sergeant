@@ -161,7 +161,7 @@ describe("Budgets page", () => {
       } as unknown as Budget,
     ];
     renderBudgets({ storage: buildStorage({ budgets }) });
-    // limits section header renders ("Ліміти · <month>")
+    // limits section header renders ("Ліміти")
     expect(screen.getByText(/Ліміти/)).toBeInTheDocument();
   });
 
@@ -218,33 +218,12 @@ describe("Budgets page", () => {
       renderBudgets({
         mono: buildMono({ realTx: [tx] }),
         storage: buildStorage({ budgets, txCategories: { t1: "food" } }),
-        // The limits section is collapsed by default; the deep-link focus
-        // effect expands it so the card actually renders.
         focusLimitCategoryId: "food",
       });
     });
 
     // 500 ₴ from 30 червня counts against the current week's 1000 ₴ limit.
-    expect(screen.getByText(/500\s*\/\s*1\s?000/)).toBeInTheDocument();
-  });
-
-  it("auto-opens the limits section for a deep-linked focus category", () => {
-    const budgets: Budget[] = [
-      {
-        id: "b1",
-        type: "limit",
-        categoryId: "food",
-        limit: 5000,
-      } as unknown as Budget,
-    ];
-    act(() => {
-      renderBudgets({
-        storage: buildStorage({ budgets }),
-        focusLimitCategoryId: "food",
-      });
-    });
-    // persisted limits-open flag is set true by the focus effect
-    expect(localStorage.getItem("finyk_budgets_limits_open_v1")).toBe("true");
+    expect(screen.getByText(/500\s*із/)).toBeInTheDocument();
   });
 
   it("renders with realTx data (no skeleton) and stat-based spend", () => {
@@ -337,7 +316,7 @@ describe("Budgets page", () => {
         focusLimitCategoryId: "food",
       });
     });
-    expect(screen.getByText(/2\s?600\s*\/\s*2\s?000/)).toBeInTheDocument();
+    expect(screen.getByText(/2\s?600\s*із/)).toBeInTheDocument();
   });
 
   // PR-F3 (founder-UX audit wave 6, «Чесність показників»): `showBalance`
@@ -368,7 +347,7 @@ describe("Budgets page", () => {
     // on the page, and the limit's own "0 / 5000" must not either.
     expect(flatText).not.toContain("30000");
     expect(flatText).not.toContain("20000");
-    expect(flatText).not.toMatch(/0\/5000/);
+    expect(flatText).not.toContain("5000");
     // Both the plan grid and the limit card fall back to the mask glyph.
     expect(screen.getAllByText("••••").length).toBeGreaterThanOrEqual(2);
   });
@@ -455,6 +434,6 @@ describe("Budgets page", () => {
         focusLimitCategoryId: "restaurant",
       });
     });
-    expect(screen.getByText(/850\s*\/\s*1\s?000/)).toBeInTheDocument();
+    expect(screen.getByText(/850\s*із/)).toBeInTheDocument();
   });
 });

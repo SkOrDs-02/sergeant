@@ -109,7 +109,6 @@ vi.mock("@shared/lib/ui/undoToast", () => ({
 
 import { BudgetsLimitsSection } from "./BudgetsLimitsSection";
 
-const MONTH_START = new Date("2026-06-01T00:00:00Z");
 const TOAST = vi.fn() as unknown as ReturnType<
   typeof import("@shared/hooks/useToast").useToast
 >;
@@ -127,9 +126,6 @@ function buildProps(
   overrides: Partial<BudgetsLimitsSectionProps> = {},
 ): BudgetsLimitsSectionProps {
   return {
-    limitsOpen: false,
-    toggleLimits: vi.fn(),
-    monthStart: MONTH_START,
     now: new Date("2026-06-15T09:00:00Z"),
     limitBudgets: [],
     budgets: [] as Budget[],
@@ -174,9 +170,9 @@ describe("BudgetsLimitsSection (branches)", () => {
       .forEach((el) => el.remove());
   });
 
-  it("згорнута шапка каже, скільки лімітів перевищено", () => {
+  it("найближчий до вичерпання ліміт стоїть першим", () => {
     const limits = [makeLimit("l1", "food"), makeLimit("l2", "cafe")];
-    const { rerender } = render(
+    render(
       <BudgetsLimitsSection
         {...buildProps({
           limitBudgets: limits,
@@ -184,74 +180,24 @@ describe("BudgetsLimitsSection (branches)", () => {
         })}
       />,
     );
-    const btn = screen.getByRole("button", { name: /Ліміти/i });
-    expect(btn).toHaveTextContent("1 перевищено");
-
-    rerender(
-      <BudgetsLimitsSection
-        {...buildProps({ limitBudgets: limits, calcSpent: () => 1200 })}
-      />,
-    );
-    expect(screen.queryByText(/перевищено/)).toBeNull();
+    expect(
+      screen
+        .getAllByTestId(/^limit-card-/)
+        .map((el) => el.getAttribute("data-testid")),
+    ).toEqual(["limit-card-cafe", "limit-card-food"]);
   });
 
-  it("renders collapsed header with aria-expanded=false", () => {
+  it("shows empty state with no limits", () => {
     render(<BudgetsLimitsSection {...buildProps()} />);
-    const btn = screen.getByRole("button", { name: /Ліміти/i });
-    expect(btn).toHaveAttribute("aria-expanded", "false");
-  });
-
-  // Регресія з browser-QA 2026-09-02: заголовок форматував київський інстант
-  // у таймзоні хоста, тож на пристрої західніше Києва показував ПОПЕРЕДНІЙ
-  // місяць, поки «Транзакції» й «Аналітика» показували правильний. Vitest
-  // пінить `TZ: "UTC"` (vitest.config), тобто саме той випадок.
-  it("labels the month in Europe/Kyiv, not in the host timezone", () => {
-    // Київська північ 1 вересня 2026 — це 21:00 UTC 31 серпня.
-    const kyivSeptemberStart = new Date("2026-08-31T21:00:00Z");
-    render(
-      <BudgetsLimitsSection
-        {...buildProps({ monthStart: kyivSeptemberStart })}
-      />,
-    );
-    const btn = screen.getByRole("button", { name: /Ліміти/i });
-    expect(btn.textContent).toContain("вересень");
-    expect(btn.textContent).not.toContain("серпень");
-  });
-
-  it("calls toggleLimits when the header is clicked", () => {
-    const props = buildProps();
-    render(<BudgetsLimitsSection {...props} />);
-    fireEvent.click(screen.getByRole("button", { name: /Ліміти/i }));
-    expect(props.toggleLimits).toHaveBeenCalledTimes(1);
-  });
-
-  it("shows limit count badge when limits exist", () => {
-    const limits = [makeLimit("b1", "food"), makeLimit("b2", "transport")];
-    render(
-      <BudgetsLimitsSection
-        {...buildProps({ limitBudgets: limits, budgets: limits as Budget[] })}
-      />,
-    );
-    expect(screen.getByText("2")).toBeInTheDocument();
-  });
-
-  it("shows empty state when open with no limits", () => {
-    render(<BudgetsLimitsSection {...buildProps({ limitsOpen: true })} />);
     expect(screen.getByText("Поки немає лімітів")).toBeInTheDocument();
   });
 
-  it("does not show empty state when section is closed", () => {
-    render(<BudgetsLimitsSection {...buildProps({ limitsOpen: false })} />);
-    expect(screen.queryByText("Поки немає лімітів")).toBeNull();
-  });
-
-  it("renders limit cards when open", () => {
+  it("renders limit cards", () => {
     const limit = makeLimit("b1", "food");
     const budgets = [limit] as unknown as Budget[];
     render(
       <BudgetsLimitsSection
         {...buildProps({
-          limitsOpen: true,
           limitBudgets: [limit],
           budgets,
         })}
@@ -267,7 +213,6 @@ describe("BudgetsLimitsSection (branches)", () => {
     render(
       <BudgetsLimitsSection
         {...buildProps({
-          limitsOpen: true,
           limitBudgets: [limit],
           budgets,
           setEditIdx,
@@ -289,7 +234,6 @@ describe("BudgetsLimitsSection (branches)", () => {
     const { rerender } = render(
       <BudgetsLimitsSection
         {...buildProps({
-          limitsOpen: true,
           limitBudgets: [normalizedFood, normalizedTransport],
           budgets,
           setEditIdx,
@@ -303,7 +247,6 @@ describe("BudgetsLimitsSection (branches)", () => {
     rerender(
       <BudgetsLimitsSection
         {...buildProps({
-          limitsOpen: true,
           limitBudgets: [normalizedFood, normalizedTransport],
           budgets,
           editIdx: 1,
@@ -328,7 +271,6 @@ describe("BudgetsLimitsSection (branches)", () => {
     render(
       <BudgetsLimitsSection
         {...buildProps({
-          limitsOpen: true,
           limitBudgets: [limit],
           budgets,
           setBudgets,
@@ -349,7 +291,6 @@ describe("BudgetsLimitsSection (branches)", () => {
     render(
       <BudgetsLimitsSection
         {...buildProps({
-          limitsOpen: true,
           limitBudgets: [limit],
           budgets,
           setBudgets,
@@ -375,7 +316,6 @@ describe("BudgetsLimitsSection (branches)", () => {
     render(
       <BudgetsLimitsSection
         {...buildProps({
-          limitsOpen: true,
           limitBudgets: [limit],
           budgets,
           setBudgets,
@@ -397,7 +337,6 @@ describe("BudgetsLimitsSection (branches)", () => {
     render(
       <BudgetsLimitsSection
         {...buildProps({
-          limitsOpen: true,
           limitBudgets: [limit],
           budgets,
           setBudgets,
@@ -418,7 +357,6 @@ describe("BudgetsLimitsSection (branches)", () => {
     render(
       <BudgetsLimitsSection
         {...buildProps({
-          limitsOpen: true,
           limitBudgets: [limit],
           budgets,
           setEditIdx,
@@ -437,7 +375,6 @@ describe("BudgetsLimitsSection (branches)", () => {
     render(
       <BudgetsLimitsSection
         {...buildProps({
-          limitsOpen: true,
           limitBudgets: [limit],
           budgets,
           setBudgets,
@@ -467,7 +404,6 @@ describe("BudgetsLimitsSection (branches)", () => {
     render(
       <BudgetsLimitsSection
         {...buildProps({
-          limitsOpen: true,
           limitBudgets: [limit],
           budgets,
           proactiveItems: [makeProactiveItem("food")],
@@ -491,7 +427,6 @@ describe("BudgetsLimitsSection (branches)", () => {
     const budgets = [limit] as unknown as Budget[];
     const advice = "Залишок 1 200 ₴, тримай до 60 ₴ на день.";
     const props = buildProps({
-      limitsOpen: true,
       limitBudgets: [limit],
       budgets,
       proactiveItems: [makeProactiveItem("food")],
@@ -515,7 +450,6 @@ describe("BudgetsLimitsSection (branches)", () => {
     render(
       <BudgetsLimitsSection
         {...buildProps({
-          limitsOpen: true,
           limitBudgets: [limit],
           budgets,
           proactiveItems: [makeProactiveItem("food")],
@@ -535,7 +469,6 @@ describe("BudgetsLimitsSection (branches)", () => {
     render(
       <BudgetsLimitsSection
         {...buildProps({
-          limitsOpen: true,
           limitBudgets: [limit],
           budgets,
           highlightedCategoryId: "food",

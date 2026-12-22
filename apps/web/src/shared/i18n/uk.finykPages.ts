@@ -25,7 +25,7 @@ export const finykPagesMessages = {
     subOne: "підписка",
     subFew: "підписки",
     subMany: "підписок",
-    possibleOne: "ще 1 можлива",
+    possibleOne: "ще {n} можлива",
     possibleFew: "ще {n} можливі",
     possibleMany: "ще {n} можливих",
     noSubs: "Підписок ще немає",

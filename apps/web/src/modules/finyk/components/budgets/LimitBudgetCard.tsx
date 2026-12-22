@@ -2,27 +2,23 @@
  * Last validated: 2026-09-24
  * Status: Active
  */
+import { finykPagesMessages } from "@shared/i18n/uk.finykPages";
 import { WHOLE_HRYVNIA_MESSAGE, hasKopiyky } from "./wholeHryvnia";
 import { isExactLimitDuplicate } from "./limitDuplicate";
 import { memo, useId, useMemo, useState } from "react";
 import { Button } from "@shared/components/ui/Button";
 import { Skeleton } from "@shared/components/ui/Skeleton";
-import { Icon } from "@shared/components/ui/Icon";
 import { cn } from "@shared/lib/ui/cn";
 import { Card } from "@shared/components/ui/Card";
-import { FinanceItemHeading } from "../FinanceItemHeading";
 import { Money } from "@shared/components/ui/Money";
-import { formatNumberUk, NARROW_NBSP } from "@sergeant/shared";
+import { messages } from "@shared/i18n";
+import { formatNumberUk } from "@sergeant/shared";
 import { MoneyInput } from "@shared/components/ui/MoneyInput";
 import { Label } from "@shared/components/ui/FormField";
 import { Tooltip } from "@shared/components/ui/Tooltip";
 import { Select } from "@shared/components/ui/Select";
-import {
-  formatLimitUsedLabel,
-  limitSignal,
-} from "@sergeant/finyk-domain/domain/budget";
+import { limitSignal } from "@sergeant/finyk-domain/domain/budget";
 import { MorphChevron } from "@shared/components/ui/MorphChevron";
-import { CategorySwatch } from "../CategorySwatch";
 import type { Budget } from "@sergeant/finyk-domain/domain/types";
 import { isSameLimitCategorySet } from "@sergeant/finyk-domain/domain/budget";
 import { stripLeadingEmoji } from "../txRowHelpers";
@@ -30,6 +26,8 @@ import {
   LimitCategoryPicker,
   type LimitCategoryOption,
 } from "./LimitCategoryPicker";
+
+const t = finykPagesMessages.plan;
 
 type LimitPeriodValue = "month" | "week" | "one_time";
 
@@ -69,14 +67,6 @@ export interface LimitBreakdownRow {
 interface LimitBudgetCardProps {
   budget: LimitBudgetInput;
   categoryLabel?: string | null | undefined;
-  /**
-   * Потрібен для іконки й відтінку чипа. До 2026-08-21 картка малювала
-   * лише підпис — а підпис резолвера ніс емодзі-префікс («🛒 Продукти»),
-   * тож «іконкою» тут був системний емодзі-гліф, тоді як рядок
-   * транзакції показував SVG дизайн-системи. Репорт тестувальника про
-   * «в лімітах є іконки, а у витратах немає» — саме про цю розбіжність.
-   */
-  customCategories?: readonly { id: string }[] | undefined;
   /** «Приховати суми» (PR-F3) — маскує факт/ліміт/залишок/розбивку. */
   showBalance?: boolean;
   /**
@@ -93,7 +83,6 @@ interface LimitBudgetCardProps {
   forecast?: number | null | undefined;
   spent: number;
   pctRaw: number;
-  pctRounded: number;
   remaining: number;
   isEditing: boolean;
   showProactiveAdvice: boolean;
@@ -116,13 +105,11 @@ interface LimitBudgetCardProps {
 function LimitBudgetCardComponent({
   budget,
   categoryLabel,
-  customCategories,
   showBalance = true,
   breakdown,
   forecast,
   spent,
   pctRaw,
-  pctRounded,
   remaining,
   isEditing,
   showProactiveAdvice,
@@ -141,8 +128,6 @@ function LimitBudgetCardComponent({
   const signal = limitSignal(pctRaw);
   const overLimit = signal === "over";
   const categoryIds = budget.categoryIds ?? [];
-  const singleCategoryId =
-    categoryIds.length > 1 ? null : (categoryIds[0] ?? budget.categoryId);
   const warnLimit = signal === "warn";
   // «Перевищено» починається зі 100% включно (журнал 2026-11-18), але рівно
   // на межі перевищення нульове: «Перевищено на 0,00 ₴» читалось як помилка.
@@ -220,30 +205,36 @@ function LimitBudgetCardComponent({
     if (!canSave || draftLimit === null) return;
     onSave({ ...draft, limit: draftLimit });
   };
-  const periodLabel =
+  const periodSuffix =
     budget.period === "week"
-      ? "Щотижня"
+      ? ` · ${t.weekly}`
       : budget.period === "one_time"
-        ? "Одноразовий"
-        : "Щомісяця";
-  const amountTone = overLimit
-    ? "text-danger-strong dark:text-danger font-semibold"
-    : warnLimit
-      ? "text-warning-strong dark:text-warning"
-      : "text-muted";
-  // Сума «витрачено / ліміт» — один рядок, ніколи не рветься по «/».
-  const amountNode = (
-    <span className={cn("tabular-nums whitespace-nowrap", amountTone)}>
-      {showBalance ? (
-        <>
-          {formatNumberUk(Math.round(spent))} / {formatNumberUk(budget.limit)}
-          {NARROW_NBSP}₴
-        </>
-      ) : (
-        "••••"
-      )}
-    </span>
-  );
+        ? ` · ${t.oneTime}`
+        : "";
+  // Прогноз лише тоді, коли за ним ліміт не втримається: інакше це число без дії.
+  const paceBreaksLimit =
+    !overLimit && forecast != null && forecast > budget.limit;
+  const factLine =
+    spent <= 0 ? (
+      <>
+        {t.noSpend}
+        {periodSuffix}
+      </>
+    ) : !showBalance ? (
+      <>••••{periodSuffix}</>
+    ) : (
+      <>
+        {formatNumberUk(Math.round(spent))} {messages.finykRedesign.spentOf}{" "}
+        <Money amount={budget.limit} tone="inherit" />
+        {periodSuffix}
+        {paceBreaksLimit && (
+          <>
+            {" "}
+            · {t.pace} <Money amount={Math.round(forecast)} tone="inherit" />
+          </>
+        )}
+      </>
+    );
 
   return (
     <Card
@@ -251,7 +242,7 @@ function LimitBudgetCardComponent({
       aria-label={categoryLabel || "—"}
       prominence="ghost"
       padding="none"
-      className="border-t border-line rounded-none py-4"
+      className="border-t border-line rounded-none py-2.5"
     >
       {isEditing ? (
         <div className="space-y-2">
@@ -347,94 +338,57 @@ function LimitBudgetCardComponent({
         </div>
       ) : (
         <>
-          <FinanceItemHeading
-            title={
-              singleCategoryId ? (
-                <span className="inline-flex min-w-0 items-center gap-2">
-                  <CategorySwatch
-                    categoryId={singleCategoryId}
-                    customCategories={customCategories}
-                  />
-                  <span className="min-w-0 truncate">
-                    {categoryLabel || "—"}
-                  </span>
-                </span>
-              ) : (
-                categoryLabel || "—"
-              )
-            }
-            meta={periodLabel}
-            actions={
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                iconOnly
-                onClick={onBeginEdit}
-                aria-label="Редагувати ліміт"
-              >
-                <Icon name="edit" size="md" aria-hidden />
-              </Button>
-            }
-            value={
-              <div
+          <button
+            type="button"
+            onClick={onBeginEdit}
+            className="block w-full text-left focus-ring"
+          >
+            <span className="flex items-baseline justify-between gap-3 text-style-body font-semibold text-text">
+              <span className="min-w-0 wrap-break-word">
+                {categoryLabel || "–"}
+              </span>
+              <span
                 className={cn(
-                  "flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1",
+                  "shrink-0 tabular-nums",
                   showBalance &&
                     overLimit &&
                     "text-danger-strong dark:text-danger",
                 )}
               >
-                {showBalance && (
-                  <span className="text-style-caption font-medium">
-                    {exhaustedExactly
-                      ? "Ліміт вичерпано"
-                      : overLimit
-                        ? "Перевищено на"
-                        : "Залишок"}
-                  </span>
+                {!showBalance ? (
+                  "••••"
+                ) : exhaustedExactly ? (
+                  t.exhausted
+                ) : (
+                  <Money
+                    amount={overLimit ? budget.limit - spent : remaining}
+                    kopecks={overLimit && overAmountKopecks % 100 !== 0}
+                    tone="inherit"
+                  />
                 )}
-                <span>
-                  {!showBalance ? (
-                    "••••"
-                  ) : exhaustedExactly ? null : overLimit ? (
-                    <Money
-                      amount={spent - budget.limit}
-                      kopecks
-                      tone="inherit"
-                    />
-                  ) : (
-                    <Money amount={remaining} tone="inherit" />
-                  )}
-                </span>
-              </div>
-            }
-          />
-          <div className="h-2 bg-bg rounded-[3px] overflow-hidden">
-            <div
-              className={cn(
-                "h-full rounded-[3px] transition-[width,background-color] duration-slower",
-                overLimit
-                  ? "bg-danger"
-                  : warnLimit
-                    ? "bg-warning"
-                    : "bg-success",
-              )}
-              style={{ width: `${Math.min(100, pctRaw)}%` }}
-            />
-          </div>
-          <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-style-caption text-muted">
-            {amountNode}
-            <span>
-              {showBalance ? formatLimitUsedLabel(pctRounded) : "••••"}
+              </span>
             </span>
-          </div>
-          {showBalance && forecast != null && forecast > 0 && (
-            <div className="text-style-caption text-subtle mt-1">
-              За поточним темпом до кінця місяця ~
-              <Money amount={Math.round(forecast)} />
-            </div>
-          )}
+            <span
+              aria-hidden="true"
+              className="mt-1.5 block h-1.5 overflow-hidden rounded-[3px] bg-line"
+            >
+              <span
+                className={cn(
+                  "block h-full rounded-[3px] transition-[width] duration-slower",
+                  overLimit
+                    ? "bg-danger"
+                    : warnLimit
+                      ? "bg-warning"
+                      : "bg-finyk",
+                )}
+                style={{ width: `${Math.min(100, pctRaw)}%` }}
+              />
+            </span>
+            <span className="mt-1.5 block text-style-caption text-muted tabular-nums">
+              {factLine}
+            </span>
+            <span className="sr-only">. {t.editLimit}</span>
+          </button>
 
           {breakdown && breakdown.length > 1 && (
             // Розбивка факту комбо-ліміту: видно, ЩО саме зʼїло бюджет.
@@ -449,10 +403,6 @@ function LimitBudgetCardComponent({
                   className="flex items-center justify-between gap-2 text-style-caption text-subtle"
                 >
                   <span className="flex items-center gap-1.5 min-w-0">
-                    <CategorySwatch
-                      categoryId={row.categoryId}
-                      customCategories={customCategories}
-                    />
                     <span className="truncate">{row.label}</span>
                   </span>
                   <span className="tabular-nums shrink-0">
