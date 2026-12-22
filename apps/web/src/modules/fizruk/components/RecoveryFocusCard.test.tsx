@@ -42,7 +42,8 @@ describe("RecoveryFocusCard", () => {
     const onOpenAtlas = vi.fn();
     render(<RecoveryFocusCard onOpenAtlas={onOpenAtlas} />);
     expect(screen.getByText("Майже відновились")).toBeInTheDocument();
-    expect(screen.getByText("Сідниці, квадрицепс")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Сідниці:/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Квадрицепс:/ })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Показати на тілі" }));
     expect(onOpenAtlas).toHaveBeenCalledTimes(1);
   });
