@@ -27,6 +27,7 @@ type Toast = ReturnType<typeof useToast>;
 interface NutritionLogPageProps {
   log: LogController;
   toast: Toast;
+  onAddMeal?: ((type: MealTypeId) => void) | undefined;
   setEditingMeal: Dispatch<SetStateAction<EditingMealState | null>>;
   /** «Списати … із комори?» після запису з пошуку (OD-27 Х-4 а). */
   pantryOffer?: MealPantryOffer | undefined;
@@ -35,14 +36,13 @@ interface NutritionLogPageProps {
 export function NutritionLogPage({
   log,
   toast,
+  onAddMeal,
   setEditingMeal,
   pantryOffer,
 }: NutritionLogPageProps) {
   return (
     <SectionErrorBoundary key="page-log" title="Не вдалось показати «Щоденник»">
-      <h1 className="text-style-headline text-text">
-        {messages.nav.nutritionLog}
-      </h1>
+      <h1 className="sr-only">{messages.nav.nutritionLog}</h1>
       <LogCard
         log={log.nutritionLog}
         selectedDate={log.selectedDate}
@@ -94,6 +94,7 @@ export function NutritionLogPage({
         }}
         onDuplicateYesterday={log.duplicateYesterday}
         onTrimLog={log.trimLogToLastDays}
+        {...(onAddMeal && { onAddMeal })}
       />
     </SectionErrorBoundary>
   );

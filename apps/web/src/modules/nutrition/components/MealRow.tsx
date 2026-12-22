@@ -47,11 +47,19 @@ function MealThumb({ mealId }: { mealId: string }) {
 
 interface MealRowProps {
   meal: Meal;
+  /** Немає: видалення лишається за свайпом і аркушем прийому. */
   onRemove?: (() => void) | undefined;
   onEdit?: (() => void) | undefined;
+  /** `false`: час уже стоїть у заголовку прийому. */
+  showTime?: boolean;
 }
 
-export function MealRow({ meal, onRemove, onEdit }: MealRowProps) {
+export function MealRow({
+  meal,
+  onRemove,
+  onEdit,
+  showTime = true,
+}: MealRowProps) {
   const mac = meal.macros ?? {
     kcal: null,
     protein_g: null,
@@ -72,7 +80,7 @@ export function MealRow({ meal, onRemove, onEdit }: MealRowProps) {
   // Походження КБЖВ текстом у мета-рядку, без значка й гліфа Сержанта
   // (мова H: іконок у рядках немає).
   const meta = [
-    meal.time,
+    showTime ? meal.time : null,
     meal.amount_g != null && meal.amount_g > 0
       ? `${Math.round(meal.amount_g)} г`
       : null,
@@ -130,24 +138,26 @@ export function MealRow({ meal, onRemove, onEdit }: MealRowProps) {
           />
         )}
       </button>
-      <Button
-        variant="ghost"
-        size="xs"
-        iconOnly
-        onClick={(e) => {
-          // Кнопка зникне разом із рядком; фокус переносимо на сусіда ДО
-          // видалення, інакше він падає на <body> (аудит ux-08).
-          focusNeighborRow(e.currentTarget);
-          onRemove?.();
-        }}
-        aria-label={messages.nutrition.mealRow.deleteAria.replace(
-          "{name}",
-          meal.name,
-        )}
-        className="text-muted hover:text-danger-strong pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-focus/45"
-      >
-        <Icon name="close" size="sm" aria-hidden />
-      </Button>
+      {onRemove && (
+        <Button
+          variant="ghost"
+          size="xs"
+          iconOnly
+          onClick={(e) => {
+            // Кнопка зникне разом із рядком; фокус переносимо на сусіда ДО
+            // видалення, інакше він падає на <body> (аудит ux-08).
+            focusNeighborRow(e.currentTarget);
+            onRemove();
+          }}
+          aria-label={messages.nutrition.mealRow.deleteAria.replace(
+            "{name}",
+            meal.name,
+          )}
+          className="text-muted hover:text-danger-strong pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-focus/45"
+        >
+          <Icon name="close" size="sm" aria-hidden />
+        </Button>
+      )}
     </div>
   );
 }

@@ -138,10 +138,7 @@ export function LogCardAnalytics({
   );
   return (
     <section className="space-y-3">
-      <div className="flex items-center flex-wrap justify-between gap-2">
-        <SectionHeading as="h2" size="lg">
-          Аналітика (тренди)
-        </SectionHeading>
+      <div>
         <Segmented
           size="sm"
           semantics="filter"

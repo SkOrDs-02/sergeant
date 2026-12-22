@@ -1,93 +1,119 @@
 // @vitest-environment jsdom
 /**
- * Last validated: 2026-08-07
+ * Last validated: 2026-12-22
  * Status: Active
- *
- * Вартовий МЕЖІ аркуша (анти-слоп П3), а не його вигляду.
- *
- * AI-DANGER: помилка тут виглядає як охайність. Наступний агент побачить
- * перемикач дати чи пошук поза перфорованою поверхнею й затягне їх
- * всередину — сторінка стане «цілішою», а матеріал збрехне: перфорація
- * пообіцяє, що відривається запис, тоді як відірветься форма введення.
- * Рівно за це край зняли з hero Рутини. Тому межа пінеться тестом, а не
- * лише коментарем.
  */
-import { render, screen, within } from "@testing-library/react";
-import type { ReactElement } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Meal } from "@sergeant/nutrition-domain";
+import { DayLogSheet } from "./DayLogSheet";
 
-vi.mock("./VirtualMealList", () => ({
-  VirtualMealList: () => <div data-testid="virtual-meals" />,
-}));
-vi.mock("./LogCardSearch", () => ({
-  LogCardSearch: () => <div data-testid="log-search" />,
-}));
-vi.mock("./LogCardWeeklyTable", () => ({
-  LogCardWeeklyTable: () => <div data-testid="log-weekly" />,
-}));
-vi.mock("./LogCardAnalytics", () => ({
-  LogCardAnalytics: () => <div data-testid="log-analytics" />,
+vi.mock("../lib/mealPhotoStorage", () => ({
+  getMealThumbnailBlob: () => Promise.resolve(null),
 }));
 
-import { HISTORY_FROM_DAYS, LogCard } from "./LogCard";
-import { addDaysISODate, todayISODate } from "@sergeant/nutrition-domain";
+const DATE = "2026-07-09";
 
-const today = todayISODate();
+function meal(overrides: Partial<Meal>): Meal {
+  return {
+    id: "m1",
+    name: "Борщ",
+    mealType: "lunch",
+    time: "13:20",
+    macros: { kcal: 400, protein_g: 20, fat_g: 10, carbs_g: 50 },
+    ...overrides,
+  } as Meal;
+}
 
-const MEALS = [
-  { id: "m1", label: "Вівсянка", mealType: "breakfast", kcal: 320 },
-  { id: "m2", label: "Суп", mealType: "lunch", kcal: 480 },
-];
-
-function renderLog(log: Record<string, unknown>) {
+function setup(lunch: Meal[]) {
   const props = {
-    log: log as never,
-    selectedDate: today,
-    setSelectedDate: vi.fn(),
+    onAddMeal: vi.fn(),
+    onOpenMealType: vi.fn(),
+    onRemoveMeal: vi.fn(),
+    onEditMeal: vi.fn(),
   };
-  const Comp = LogCard as (p: typeof props) => ReactElement;
-  render(<Comp {...props} />);
-}
-
-function renderWithMeals() {
-  // Тиждень днів із записами: пошук журналу показується від
-  // `HISTORY_FROM_DAYS` (redesign v3.2, 17).
-  renderLog(
-    Object.fromEntries(
-      Array.from({ length: HISTORY_FROM_DAYS }, (_, i) => [
-        addDaysISODate(today, -i),
-        { meals: MEALS },
-      ]),
-    ),
+  render(
+    <DayLogSheet
+      meals={lunch}
+      groups={{ lunch }}
+      selectedDate={DATE}
+      {...props}
+    />,
   );
-  return screen.getByRole("region", { name: `Записи за ${today}` });
+  return props;
 }
 
-describe("DayLogSheet — межа аркуша", () => {
-  it("аркуш містить записи дня", () => {
-    const sheet = renderWithMeals();
-    expect(within(sheet).getByTestId("virtual-meals")).toBeTruthy();
+const text = () =>
+  screen
+    .getByRole("region", { name: `Записи за ${DATE}` })
+    .textContent!.replace(/\s/g, " ");
+
+afterEach(() => vi.clearAllMocks());
+
+describe("DayLogSheet", () => {
+  it("підсумок дня складає калорії й БЖВ", () => {
+    setup([
+      meal({}),
+      meal({
+        id: "m2",
+        name: "Хліб",
+        macros: { kcal: 800, protein_g: 2, fat_g: 1, carbs_g: 15 },
+      }),
+    ]);
+    expect(text()).toContain("1 200 ккал");
+    expect(text()).toContain("Білки 22 г · Жири 11 г · Вуглеводи 65 г");
+    expect(text()).not.toContain("оцінка з фото");
   });
 
-  it("керування записом лишається ПОЗА аркушем", () => {
-    const sheet = renderWithMeals();
-    // Перемикач дати й пошук — органи керування. Вони існують на екрані,
-    // але не всередині перфорованої поверхні. Кнопки «Додати прийом їжі»
-    // під списком більше немає: додає кутова кнопка (redesign v3.2, 01).
-    expect(within(sheet).queryByText("Додати прийом їжі")).toBeNull();
-
-    expect(screen.getByLabelText("Попередній день")).toBeTruthy();
-    expect(within(sheet).queryByLabelText("Попередній день")).toBeNull();
-
-    expect(screen.getByTestId("log-search")).toBeTruthy();
-    expect(within(sheet).queryByTestId("log-search")).toBeNull();
+  it("частку фото-оцінки видно навіть малу, а не «0%»", () => {
+    setup([
+      meal({ macros: { kcal: 1000, protein_g: 1, fat_g: 1, carbs_g: 1 } }),
+      meal({
+        id: "m2",
+        name: "Чай",
+        macroSource: "photoAI",
+        macros: { kcal: 2, protein_g: 0, fat_g: 0, carbs_g: 0 },
+      }),
+    ]);
+    expect(text()).toContain("З них 1% – оцінка з фото");
   });
 
-  it("без прийомів аркуша немає зовсім — порожній стан не є записом", () => {
-    renderLog({});
+  it("невідому калорійність не видає за нуль", () => {
+    setup([
+      meal({
+        macros: { kcal: null, protein_g: null, fat_g: null, carbs_g: null },
+      }),
+    ]);
+    expect(text()).not.toMatch(/\d+ ккал/);
+  });
+
+  it("порожній прийом додає свій тип, заповнений відкривається", () => {
+    const p = setup([meal({})]);
+    fireEvent.click(screen.getByRole("button", { name: "Додати: Вечеря" }));
+    expect(p.onAddMeal).toHaveBeenCalledWith("dinner");
+    expect(screen.queryByRole("button", { name: "Додати: Обід" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Обід/ }));
+    expect(p.onOpenMealType).toHaveBeenCalledWith("lunch");
+  });
+
+  it("спільний час стоїть у заголовку, різний у рядках страв", () => {
+    setup([meal({}), meal({ id: "m2", name: "Чай", time: "14:00" })]);
     expect(
-      screen.queryByRole("region", { name: `Записи за ${today}` }),
-    ).toBeNull();
-    expect(screen.getByText("За цей день записів немає")).toBeTruthy();
+      screen.getByRole("button", { name: /^Обід/ }).textContent,
+    ).not.toMatch(/\d\d:\d\d/);
+    expect(screen.getByRole("button", { name: /^Борщ/ })).toHaveTextContent(
+      "13:20",
+    );
+    expect(screen.getByRole("button", { name: /^Чай/ })).toHaveTextContent(
+      "14:00",
+    );
+  });
+
+  it("рядок веде в редагування, хрестика в рядку немає", () => {
+    const m = meal({});
+    const p = setup([m]);
+    fireEvent.click(screen.getByRole("button", { name: /^Борщ/ }));
+    expect(p.onEditMeal).toHaveBeenCalledWith(DATE, m);
+    expect(screen.queryByRole("button", { name: "Видалити Борщ" })).toBeNull();
   });
 });

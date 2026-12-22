@@ -1,57 +1,93 @@
 /**
- * Last validated: 2026-08-07
+ * Last validated: 2026-12-22
  * Status: Active
+ *
+ * Запис одного дня: підсумок і чотири прийоми. Органи керування записом
+ * (перемикач дати, пошук, копія дня) живуть у `LogCard`, поза цією секцією.
  */
+import { formatNumberUk } from "@sergeant/shared";
+import {
+  getDaySummary,
+  type Meal,
+  type MealTypeId,
+} from "@sergeant/nutrition-domain";
+import { Button } from "@shared/components/ui/Button";
+import { Icon } from "@shared/components/ui/Icon";
+import { SwipeToAction } from "@shared/components/ui/SwipeToAction";
+import { messages } from "@shared/i18n/uk";
+import { nutritionPagesMessages } from "@shared/i18n/uk.nutritionPages";
 import { focusFallbackProps } from "@shared/lib/ui/focusFallback";
-import type { Meal, MealTypeId } from "@sergeant/nutrition-domain";
-import { DayStrip } from "./DayStrip";
-import { VirtualMealList } from "./VirtualMealList";
+import { MEAL_META, MEAL_ORDER } from "../lib/mealTypes";
+import { MealRow } from "./MealRow";
+
+const t = nutritionPagesMessages.log;
 
 interface DayLogSheetProps {
   meals: Meal[];
-  groups: Record<MealTypeId, Meal[]>;
+  groups: Partial<Record<MealTypeId, Meal[]>>;
   selectedDate: string;
+  onAddMeal?: ((type: MealTypeId) => void) | undefined;
+  onOpenMealType: (type: MealTypeId) => void;
   onRemoveMeal?: ((date: string, meal: Meal) => void) | undefined;
   onEditMeal?: ((date: string, meal: Meal) => void) | undefined;
-  onCopyMeals?: ((type: MealTypeId) => void) | undefined;
 }
 
-/**
- * Аркуш одного дня в журналі їжі — смуга доби плюс прийоми, і НІЧОГО
- * більше.
- *
- * AI-CONTEXT (П3 «край і зріз», 2026-08-07): цей файл існує саме тому, що
- * краю не було куди дати. Тест «чи існує ця річ у житті як аркуш» лог їжі
- * проходив ще 2026-08-07, але в розмітці не було вузла, який був би РІВНО
- * записом дня: `LogCard` тримав в одному `flex-col` і запис, і органи
- * керування ним — перемикач дати, пошук, «скопіювати з попереднього дня»,
- * попередження про розмір журналу, «+ Додати прийом їжі». Обгорнути це
- * краєм означало б обвести перфорацією навігатор і кнопку додавання —
- * рівно те, за що край зняли з hero Рутини.
- *
- * Тому робота полягала не в додаванні класу, а у **виділенні вузла**:
- * аркуш — це `DayStrip` + список прийомів; решта лишилась робочою
- * поверхнею навколо нього. Це відповідь на правило, яке той самий розбір
- * і сформулював: перш ніж питати «чи це аркуш», спитай «чи є вузол, який
- * є ЛИШЕ цим», і якщо ні — виділи його.
- *
- * Мова H (redesign v3, PR4): матеріал «край і зріз» живе лише на чеках
- * Фініка, тож аркуш дня більше не панель і не перфорація. Межу запису
- * дня тримає сама секція: смуга доби (єдиний тинт екрана) і прийоми
- * рядками на hairline.
- *
- * Порожнього стану тут немає навмисно — і це не спрощення. Порожній стан
- * повідомляє про ВІДСУТНІСТЬ запису, паперового аналога в нього немає
- * (те саме рішення зняло `surface="document"` з `EmptyState`). Немає
- * прийомів — немає й сторінки в щоденнику, тож гілку тримає викликач.
- */
+function DayTotals({ meals }: { meals: Meal[] }) {
+  const day = getDaySummary({ day: { meals } }, "day");
+  if (!day.hasAnyMacros) return null;
+  // Частка рахується від денної суми. Мінімум 1 %: округлення до нуля
+  // сказало б, що здогадок у дні немає.
+  const estimatedPct =
+    day.estimatedKcalShare > 0
+      ? Math.max(1, Math.round(day.estimatedKcalShare * 100))
+      : 0;
+  const known = (key: "kcal" | "protein_g" | "fat_g" | "carbs_g") =>
+    meals.some((m) => m.macros?.[key] != null);
+  const macros = (["protein_g", "fat_g", "carbs_g"] as const).filter(known);
+
+  return (
+    <div className="rounded-panel bg-nutrition-tint px-4 py-3 text-text">
+      {known("kcal") && (
+        <p className="tabular-nums">
+          <span className="text-style-display">
+            {formatNumberUk(Math.round(day.kcal))}
+          </span>{" "}
+          <span className="text-style-body">{t.kcal}</span>
+        </p>
+      )}
+      {macros.length > 0 && (
+        <p className="text-style-label">
+          {macros.map((key, i) => (
+            <span key={key}>
+              {i > 0 && " · "}
+              {t[key]} {formatNumberUk(Math.round(day[key]))} {t.grams}
+            </span>
+          ))}
+        </p>
+      )}
+      {estimatedPct > 0 && (
+        <p className="mt-1 text-style-caption">
+          {t.estimated.replace("{n}", String(estimatedPct))}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Час у заголовку прийому, коли він спільний для всіх страв. */
+function sharedTime(meals: Meal[]): string {
+  const first = meals[0]?.time ?? "";
+  return meals.every((m) => m.time === first) ? first : "";
+}
+
 export function DayLogSheet({
   meals,
   groups,
   selectedDate,
+  onAddMeal,
+  onOpenMealType,
   onRemoveMeal,
   onEditMeal,
-  onCopyMeals,
 }: DayLogSheetProps) {
   return (
     <section
@@ -60,28 +96,95 @@ export function DayLogSheet({
       tabIndex={-1}
       {...focusFallbackProps("nutrition-day-log")}
     >
-      {/*
-          Смуга стоїть НАД журналом, а не замість нього (анти-слоп П1,
-          рішення власника 2026-08-06 на `signature-views.html`). Той самий
-          вибір, що гребінь над списком підписок: у смузі нема чого
-          натиснути — редагувати, видалити, змінити час можна лише в рядку.
-          Замінити список смугою означало б поміняти одну втрату
-          інформації на іншу.
+      <DayTotals meals={meals} />
 
-          Компонент сам вирішує, чи показуватись: нижче двох прийомів
-          повертає `null`. Порога тут навмисно немає — інакше правило
-          мовчання жило б у двох місцях.
-        */}
-      <DayStrip meals={meals} />
-
-      <VirtualMealList
-        key={selectedDate}
-        groups={groups}
-        selectedDate={selectedDate}
-        onRemoveMeal={onRemoveMeal}
-        onEditMeal={onEditMeal}
-        onCopyMeals={onCopyMeals}
-      />
+      <div>
+        {MEAL_ORDER.map((type) => {
+          const list = groups[type] ?? [];
+          const { label } = MEAL_META[type];
+          if (list.length === 0) {
+            return (
+              <div
+                key={type}
+                className="flex min-h-[48px] items-center justify-between gap-3"
+              >
+                <h2 className="text-style-title text-text">{label}</h2>
+                {onAddMeal && (
+                  <Button
+                    variant="text"
+                    size="sm"
+                    onClick={() => onAddMeal(type)}
+                    aria-label={`${t.add}: ${label}`}
+                    className="-mr-3"
+                  >
+                    <Icon name="plus" size="sm" aria-hidden />
+                    {t.add}
+                  </Button>
+                )}
+              </div>
+            );
+          }
+          const time = sharedTime(list);
+          const kcal = list.reduce((sum, m) => sum + (m.macros?.kcal ?? 0), 0);
+          return (
+            <div key={type} className="border-b border-line">
+              <h2>
+                <button
+                  type="button"
+                  onClick={() => onOpenMealType(type)}
+                  className="focus-ring flex min-h-[48px] w-full items-center gap-2 rounded-lg text-left"
+                >
+                  <span className="mr-auto text-style-title text-text">
+                    {label}
+                  </span>
+                  <span className="text-style-label text-muted tabular-nums">
+                    {[
+                      list.length > 1 && kcal > 0
+                        ? `${formatNumberUk(Math.round(kcal))} ${t.kcal}`
+                        : "",
+                      time,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                  <Icon
+                    name="chevron-right"
+                    size="sm"
+                    aria-hidden
+                    className="shrink-0 text-subtle"
+                  />
+                </button>
+              </h2>
+              <div className="divide-y divide-line">
+                {list.map((meal) => (
+                  <SwipeToAction
+                    key={meal.id}
+                    onSwipeLeft={() => onRemoveMeal?.(selectedDate, meal)}
+                    rightLabel={
+                      <span className="inline-flex items-center gap-1.5">
+                        <Icon name="trash" size={18} aria-hidden />
+                        {messages.nutrition.mealList.remove}
+                      </span>
+                    }
+                    rightActionLabel={messages.nutrition.mealList.remove}
+                    rightColor="bg-danger-strong"
+                  >
+                    <MealRow
+                      meal={meal}
+                      showTime={!time}
+                      onEdit={
+                        onEditMeal
+                          ? () => onEditMeal(selectedDate, meal)
+                          : undefined
+                      }
+                    />
+                  </SwipeToAction>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </section>
   );
 }
