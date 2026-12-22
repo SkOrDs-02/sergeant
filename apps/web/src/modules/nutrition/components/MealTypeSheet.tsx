@@ -85,6 +85,13 @@ export function MealTypeSheet({
           <Measure value={Math.round(kcal)} unit={copy.kcalUnit} />
         </span>
       }
+      footer={
+        onCopy && (
+          <Button variant="outline" className="w-full" onClick={onCopy}>
+            {nutritionPagesMessages.log.copyMeal}
+          </Button>
+        )
+      }
     >
       <ul className="divide-y divide-line">
         {meals.map((meal) => (
@@ -104,11 +111,6 @@ export function MealTypeSheet({
           </li>
         ))}
       </ul>
-      {onCopy && (
-        <Button variant="outline" className="mt-4 w-full" onClick={onCopy}>
-          {nutritionPagesMessages.log.copyMeal}
-        </Button>
-      )}
     </Sheet>
   );
 }

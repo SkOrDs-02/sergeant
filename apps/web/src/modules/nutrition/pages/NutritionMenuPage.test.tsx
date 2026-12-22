@@ -12,7 +12,7 @@
 // its effects resolve instead of throwing under jsdom.
 //
 // We assert on real DOM text/roles and real callback-triggering user
-// interactions (clicking the actual "Згенерувати денний план" / "↻
+// interactions (clicking the actual "Скласти на сьогодні" / "↻
 // Замінити" / "+ Журнал" buttons rendered by DailyPlanCard), not on
 // component-mock echoes.
 import "fake-indexeddb/auto";
@@ -205,16 +205,16 @@ afterEach(() => cleanup());
 describe("NutritionMenuPage", () => {
   it("renders without crashing — shows SubTabs with plan and recipes tabs", () => {
     renderMenuPage();
-    expect(screen.getByRole("tab", { name: "План на день" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Меню" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Рецепти" })).toBeTruthy();
   });
 
   it("shows the real DailyPlanCard when menuSubTab is 'plan' and query is ready", () => {
     renderMenuPage({ menuSubTab: "plan" });
     // Real DailyPlanCard content — not a mock testid.
-    expect(screen.getByLabelText("План на день")).toBeInTheDocument();
+    expect(screen.getByLabelText("Меню на день")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Згенерувати денний план" }),
+      screen.getByRole("button", { name: "Скласти на сьогодні" }),
     ).toBeInTheDocument();
     expect(screen.queryByText("Мої рецепти")).not.toBeInTheDocument();
   });
@@ -223,7 +223,7 @@ describe("NutritionMenuPage", () => {
     renderMenuPage({ menuSubTab: "recipes" });
     // RecipesCard's SavedSection renders the "Мої рецепти" collapsible.
     expect(await screen.findByText("Мої рецепти")).toBeInTheDocument();
-    expect(screen.queryByLabelText("План на день")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Меню на день")).not.toBeInTheDocument();
   });
 
   it("clicking 'Рецепти' tab calls setMenuSubTab('recipes')", async () => {
@@ -234,11 +234,11 @@ describe("NutritionMenuPage", () => {
     expect(setMenuSubTab).toHaveBeenCalledWith("recipes");
   });
 
-  it("clicking 'План на день' tab calls setMenuSubTab('plan')", async () => {
+  it("clicking 'Меню' tab calls setMenuSubTab('plan')", async () => {
     const setMenuSubTab = vi.fn();
     renderMenuPage({ menuSubTab: "recipes", setMenuSubTab });
 
-    await userEvent.click(screen.getByRole("tab", { name: "План на день" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Меню" }));
     expect(setMenuSubTab).toHaveBeenCalledWith("plan");
   });
 
@@ -248,27 +248,27 @@ describe("NutritionMenuPage", () => {
       dayPlanQuery: makeLoadingQuery<NutritionDayPlan | null>(),
     });
     expect(screen.getByTestId("skeleton")).toBeTruthy();
-    expect(screen.queryByLabelText("План на день")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Меню на день")).not.toBeInTheDocument();
   });
 
-  it("перша генерація: «Генерую план…» зі «Скасувати», поля цілей і скелетон під ними", () => {
+  it("перша генерація: «Складаю меню…» зі «Скасувати», поля цілей і скелетон під ними", () => {
     renderMenuPage({
       menuSubTab: "plan",
       dayPlanBusy: true,
       dayPlanQuery: makeLoadingQuery<NutritionDayPlan | null>(),
     });
-    expect(screen.getByText("Генерую план…")).toBeTruthy();
+    expect(screen.getByText("Складаю меню…")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Скасувати" })).toBeTruthy();
     expect(screen.getByText("Ккал/день")).toBeTruthy();
     expect(screen.getByTestId("skeleton")).toBeTruthy();
   });
 
-  it("real 'Згенерувати денний план' button calls fetchDayPlan(null)", async () => {
+  it("real 'Скласти на сьогодні' button calls fetchDayPlan(null)", async () => {
     const fetchDayPlan = vi.fn();
     renderMenuPage({ fetchDayPlan });
 
     await userEvent.click(
-      screen.getByRole("button", { name: "Згенерувати денний план" }),
+      screen.getByRole("button", { name: "Скласти на сьогодні" }),
     );
     expect(fetchDayPlan).toHaveBeenCalledWith(null);
   });

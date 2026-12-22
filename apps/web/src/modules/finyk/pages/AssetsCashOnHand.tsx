@@ -7,7 +7,7 @@ import { finykPagesMessages } from "@shared/i18n/uk.finykPages";
 import type { CashFlowOptions } from "@sergeant/finyk-domain/domain/cashOnHand";
 import type { CashFlowOptionKey } from "../lib/cashFlowOptions";
 import { CashAmountForm } from "../components/CashAmountForm";
-import { DisclosureRow } from "../components/DisclosureRow";
+import { DisclosureRow } from "@shared/components/ui/DisclosureRow";
 
 const t = messages.finyk.cashOnHand;
 const d = messages.finyk.debtAssets;

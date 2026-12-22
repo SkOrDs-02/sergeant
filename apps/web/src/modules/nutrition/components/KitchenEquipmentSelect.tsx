@@ -227,7 +227,8 @@ export function KitchenEquipmentSelect({
     <div>
       <button
         type="button"
-        className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg text-left text-style-label font-semibold text-text focus-ring"
+        aria-label={summary}
+        className="flex min-h-[52px] w-full items-center gap-3 rounded-lg text-left text-style-body focus-ring"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={() => {
@@ -235,7 +236,10 @@ export function KitchenEquipmentSelect({
           setStoveAuto(false);
         }}
       >
-        {summary}
+        <span className="flex-1 font-semibold text-text">{copy.title}</span>
+        <span className="text-muted tabular-nums">
+          {count > 0 ? count : copy.none}
+        </span>
         <MorphChevron open={open} className="text-subtle" />
       </button>
       {open && (

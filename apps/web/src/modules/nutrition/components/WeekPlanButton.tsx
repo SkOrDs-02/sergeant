@@ -1,6 +1,9 @@
 import { Button } from "@shared/components/ui/Button";
+import { nutritionPagesMessages } from "@shared/i18n/uk.nutritionPages";
 import { useLocale } from "@shared/i18n/useLocale";
 import { PaywallModal, useFeatureGate } from "../../../core/billing";
+
+const t = nutritionPagesMessages.menu;
 
 interface WeekPlanButtonProps {
   onClick: () => void | Promise<void>;
@@ -25,14 +28,14 @@ export function WeekPlanButton({
     <>
       <Button
         type="button"
-        variant="outline"
+        variant="text"
         className="w-full"
         onClick={() => {
           if (gate.requireAccess()) void onClick();
         }}
         disabled={disabled}
       >
-        {busy ? "…" : "План на тиждень"}
+        {busy ? t.weekBusy : t.week}
       </Button>
       {gate.paywallOpen && (
         <PaywallModal

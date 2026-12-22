@@ -289,27 +289,29 @@ export function useNutritionPantries({
    * зараз і є адресами редагування; місце ставиться потім, руками або
    * дією «розкласти по місцях».
    */
-  const ensureStructuredItems = () => {
-    if (pantryItems.length > 0) return true;
-    if (effectiveItems.length === 0) return false;
+  const ensureStructuredItems = (): readonly { id?: string }[] | null => {
+    if (pantryItems.length > 0) return pantryItems;
+    if (effectiveItems.length === 0) return null;
+    const items = effectiveItems.map((x) => ({
+      // data-40: позиція вперше потрапляє в список — їй видається id.
+      id: x?.id || newPantryItemId(),
+      name: displayFoodName(x?.name),
+      qty: x?.qty ?? null,
+      unit: x?.unit ?? null,
+      notes: x?.notes ?? null,
+    }));
     setPantries((cur) =>
       updatePantry(cur, draftPantry?.id ?? DEFAULT_PLACE_ID, (p) => ({
         ...p,
-        items: effectiveItems.map((x) => ({
-          // data-40: позиція вперше потрапляє в список — їй видається id.
-          id: x?.id || newPantryItemId(),
-          name: displayFoodName(x?.name),
-          qty: x?.qty ?? null,
-          unit: x?.unit ?? null,
-          notes: x?.notes ?? null,
-        })),
+        items,
       })),
     );
-    return true;
+    return items;
   };
 
   const editItemAt = (idx: number) => {
-    if (!ensureStructuredItems()) return;
+    const structured = ensureStructuredItems();
+    if (!structured) return;
     const cur = pantryItems[idx] ?? effectiveItems[idx];
     if (!cur) return;
     // Поле «Назва» в редакторі показує людині її ж назву — display, не match.
@@ -324,7 +326,7 @@ export function useNutritionPantries({
       pantryId: pantryItems[idx]?.pantryId ?? "",
       // Індекс редактор тримає від відкриття, а pull може зсунути позиції:
       // адресою для збереження править id.
-      itemId: pantryItems[idx]?.id ?? "",
+      itemId: structured[idx]?.id ?? "",
     });
   };
 

@@ -18,7 +18,7 @@ import {
 import { toDomainAsset } from "../lib/manualAssetAdapter";
 import { messages } from "@shared/i18n";
 import { finykPagesMessages } from "@shared/i18n/uk.finykPages";
-import { DisclosureRow } from "../components/DisclosureRow";
+import { DisclosureRow } from "@shared/components/ui/DisclosureRow";
 import type { ManualAsset } from "../hooks/useStorage";
 import { SavingsAssetDetails, type AssetChange } from "./SavingsAssetDetails";
 

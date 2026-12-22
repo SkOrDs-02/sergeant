@@ -111,7 +111,7 @@ describe("NutritionApp — shell + routing (real component tree)", () => {
 
   it("a genuinely first Nutrition visit stays on the overview with explicit first steps", async () => {
     // No seeded seen-flag: раніше `useNutritionFirstRun` перекидав у
-    // «Меню → План на день» (форма AI-плану з порожніми цілями).
+    // «Меню → Меню на день» (форма AI-плану з порожніми цілями).
     renderApp();
     expect(
       await screen.findByRole("button", { name: "Задати ціль" }),
@@ -119,7 +119,7 @@ describe("NutritionApp — shell + routing (real component tree)", () => {
     expect(
       screen.getByRole("button", { name: "Додай перший прийом" }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: "План на день" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Меню" })).toBeNull();
     expect(screen.queryByTestId("first-run-hint-banner")).toBeNull();
   });
 
@@ -147,7 +147,7 @@ describe("NutritionApp — shell + routing (real component tree)", () => {
     renderApp();
     await userEvent.click(navButton("Меню"));
     expect(
-      await screen.findByRole("tab", { name: "План на день" }),
+      await screen.findByRole("tab", { name: "Меню" }),
     ).toBeInTheDocument();
   });
 
@@ -184,7 +184,7 @@ describe("NutritionApp — real network error surfaces the err banner", () => {
     renderApp();
     await userEvent.click(navButton("Меню"));
     await userEvent.click(
-      await screen.findByRole("button", { name: "Згенерувати денний план" }),
+      await screen.findByRole("button", { name: "Скласти на сьогодні" }),
     );
 
     const alert = await screen.findByRole("alert");
