@@ -47,6 +47,38 @@ describe("TodayOperations", () => {
     expect(onOpenAll).toHaveBeenCalledTimes(1);
   });
 
+  it("не вигадує годину й назву запису, що несе лише день", () => {
+    render(
+      <TodayOperations
+        showBalance
+        onOpenToday={onOpenToday}
+        onOpenAll={onOpenAll}
+        txCategories={{}}
+        customCategories={[]}
+        transactions={[
+          {
+            id: "m",
+            description: "",
+            amount: -46500,
+            time: Date.UTC(2026, 9, 10) / 1000,
+            date: "2026-10-10",
+            categoryId: "food",
+            type: "expense",
+            source: "manual",
+            mcc: 0,
+            accountId: null,
+            manual: true,
+            _source: "manual",
+            _accountId: null,
+            _manual: true,
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText("Ручна витрата")).toBeInTheDocument();
+    expect(screen.queryByText(/\d\d:\d\d/)).toBeNull();
+  });
+
   it("is a level-2 section under the page h1 (axe heading-order)", () => {
     render(
       <TodayOperations

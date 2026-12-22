@@ -1,4 +1,5 @@
-import { getCategory } from "@sergeant/finyk-domain/lib/categories";
+import { getExpenseCategoryForTransaction } from "@sergeant/finyk-domain/lib/categories";
+import type { MerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 import { Button } from "@shared/components/ui/Button";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
@@ -6,6 +7,7 @@ import { Icon } from "@shared/components/ui/Icon";
 import { Money } from "@shared/components/ui/Money";
 import { messages } from "@shared/i18n";
 import { formatTimeHm } from "@shared/lib/time/formatDate";
+import { isExpenseDayPlaceholder } from "../../components/manualExpenseForm";
 import { txEpochMs } from "../../lib/monthWindow";
 
 const VISIBLE = 3;
@@ -13,11 +15,17 @@ const VISIBLE = 3;
 interface TodayOperationsProps {
   transactions: Transaction[];
   txCategories: Record<string, string | undefined>;
-  customCategories: Parameters<typeof getCategory>[3];
+  customCategories: readonly unknown[];
+  merchantRules?: MerchantRuleIndex | undefined;
   showBalance: boolean;
   /** Тап по операції: список операцій цього дня. */
   onOpenToday: () => void;
   onOpenAll: () => void;
+}
+
+function nameOf(tx: Transaction): string {
+  if (!tx._manual) return "Операція";
+  return tx.amount > 0 ? "Ручне надходження" : "Ручна витрата";
 }
 
 /**
@@ -28,21 +36,25 @@ export function TodayOperations({
   transactions,
   txCategories,
   customCategories,
+  merchantRules,
   showBalance,
   onOpenToday,
   onOpenAll,
 }: TodayOperationsProps) {
   const copy = messages.finykRedesign;
   const detailOf = (tx: Transaction): string => {
-    const time = formatTimeHm(new Date(txEpochMs(tx) ?? 0), {
-      timeZone: "Europe/Kyiv",
-    });
+    const ms = txEpochMs(tx) ?? 0;
+    // Запис, що несе лише день, години не має: вигадану не показуємо.
+    const time =
+      tx._manual && isExpenseDayPlaceholder(ms)
+        ? ""
+        : formatTimeHm(new Date(ms), { timeZone: "Europe/Kyiv" });
     if (tx.amount >= 0) return time;
-    const { label } = getCategory(
-      tx.description,
-      tx.mcc,
+    const { label } = getExpenseCategoryForTransaction(
+      tx,
       txCategories[tx.id] ?? null,
       customCategories,
+      merchantRules,
     );
     return [label.replace(/^[^\p{L}\p{N}]+/u, "").trim(), time]
       .filter(Boolean)
@@ -74,7 +86,7 @@ export function TodayOperations({
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-style-body font-semibold">
-                      {tx.description}
+                      {tx.description.trim() || nameOf(tx)}
                     </span>
                     <span className="block text-style-label text-muted">
                       {detailOf(tx)}
@@ -103,7 +115,7 @@ export function TodayOperations({
             ))}
         </ul>
       )}
-      <Button variant="text" size="sm" className="-ml-3" onClick={onOpenAll}>
+      <Button variant="text" size="sm" className="-ml-2" onClick={onOpenAll}>
         {copy.allOperations}
       </Button>
     </section>

@@ -28,7 +28,7 @@ export const CapitalRow = memo(function CapitalRow({
       type="button"
       onClick={onOpen}
       disabled={!onOpen}
-      className="flex min-h-14 w-full items-center gap-3 rounded-lg border-y border-line py-2 text-left text-text focus-ring"
+      className="flex min-h-14 w-full items-center gap-3 border-y border-line py-2 text-left text-text focus-ring"
     >
       <span className="min-w-0 flex-1">
         <span className="block text-style-body font-semibold">

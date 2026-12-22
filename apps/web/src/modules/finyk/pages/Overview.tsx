@@ -249,6 +249,7 @@ export function Overview({
                       transactions={d.todayTransactions}
                       txCategories={d.txCategories}
                       customCategories={d.customCategories}
+                      merchantRules={storage.merchantRuleIndex}
                       showBalance={showBalance}
                       onOpenToday={() =>
                         navigate("/finyk/transactions?date=today")
