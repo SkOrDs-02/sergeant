@@ -4,7 +4,11 @@
  */
 import { useEffect } from "react";
 import { pluralDays } from "@sergeant/shared";
+import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
+import { Measure } from "@shared/components/ui/Measure";
+import { messages } from "@shared/i18n/uk";
+import { routinePagesMessages } from "@shared/i18n/uk.routinePages";
 import {
   ANALYTICS_EVENTS,
   trackEvent,
@@ -75,6 +79,7 @@ export function RoutineCalendarHero({
   headlineDate,
   dayProgress,
   activeHabitsCount,
+  completionRate,
   currentStreak,
   skippedCount = 0,
   onOpenDayReport,
@@ -86,15 +91,24 @@ export function RoutineCalendarHero({
     currentStreak > 0
       ? `Найдовша активна серія ${currentStreak} ${pluralDays(currentStreak)}`
       : "";
+  // Тиждень і місяць показують свій підсумок, а не сьогоднішній день під
+  // назвою «за місяць». Окремий день (і порожній список) лишається лічильником.
+  const periodSummary =
+    (timeMode === "week" || timeMode === "month") &&
+    completionRate.scheduled > 0;
   const metaText = [
     // Без жодної звички порожній стан уже показує список нижче, дубль не потрібен.
-    dayProgress.scheduled > 0 || skippedCount > 0 || activeHabitsCount === 0
+    periodSummary ||
+    dayProgress.scheduled > 0 ||
+    skippedCount > 0 ||
+    activeHabitsCount === 0
       ? ""
       : DAY_PROGRESS_EMPTY_LABEL[timeMode],
     streakText,
   ]
     .filter(Boolean)
     .join(" · ");
+  const hasData = periodSummary || dayProgress.scheduled > 0;
   const flame = useStreakFlame(currentStreak);
   // Читання бази ще йде і звичок немає: «–» нейтральний, а не остаточний.
   const bootPending = useRoutineReadBootPending() && activeHabitsCount === 0;
@@ -129,26 +143,48 @@ export function RoutineCalendarHero({
   return (
     <Card
       as="section"
-      prominence={dayProgress.scheduled > 0 ? "hero" : "panel"}
-      tone={dayProgress.scheduled > 0 ? "routine" : undefined}
+      prominence={hasData ? "hero" : "panel"}
+      tone={hasData ? "routine" : undefined}
       aria-label={rangeLabel}
     >
       <p
         className={
-          dayProgress.scheduled > 0
+          hasData
             ? "text-style-overline text-routine-tint-label mb-2"
             : "text-style-overline text-muted mb-2"
         }
       >
         {SLICE_LABEL[timeMode]}
       </p>
-      <DayProgress
-        completed={dayProgress.completed}
-        scheduled={dayProgress.scheduled}
-        skipped={skippedCount}
-        onClick={onOpenDayReport}
-        pending={bootPending}
-      />
+      {periodSummary ? (
+        <>
+          <div className="flex min-h-11 flex-wrap items-baseline justify-between gap-2">
+            <p className="text-style-display text-text tabular-nums">
+              <Measure value={Math.round(completionRate.rate * 100)} unit="%" />
+            </p>
+            <Button variant="text" onClick={onOpenDayReport}>
+              {messages.routine.dayReport}
+            </Button>
+          </div>
+          {/* Гнучкі звички дають дробові частки: тоді говорить лише відсоток. */}
+          {Number.isInteger(completionRate.completed) &&
+            Number.isInteger(completionRate.scheduled) && (
+              <p className="mt-2 text-style-label text-muted tabular-nums">
+                {routinePagesMessages.stats.counts
+                  .replace("{done}", String(completionRate.completed))
+                  .replace("{total}", String(completionRate.scheduled))}
+              </p>
+            )}
+        </>
+      ) : (
+        <DayProgress
+          completed={dayProgress.completed}
+          scheduled={dayProgress.scheduled}
+          skipped={skippedCount}
+          onClick={onOpenDayReport}
+          pending={bootPending}
+        />
+      )}
       {/* «Сьогодні» вже сказано назвою зрізу, дата потрібна іншим дням. */}
       {timeMode !== "today" && (
         <p className="mt-3 text-style-label text-muted">{headlineDate}</p>

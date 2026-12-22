@@ -45,10 +45,7 @@ import { useEdgeSwipeBack } from "@shared/hooks/useEdgeSwipeBack";
 import { Button } from "@shared/components/ui/Button";
 import { Icon } from "@shared/components/ui/Icon";
 import { Measure } from "@shared/components/ui/Measure";
-import {
-  formatDurShort,
-  summarizeWorkoutForFinish,
-} from "@sergeant/fizruk-domain";
+import { summarizeWorkoutForFinish } from "@sergeant/fizruk-domain";
 import {
   computeWorkoutDoneItemCount,
   computeWorkoutSetCount,
@@ -60,6 +57,7 @@ import {
   type WorkoutSet,
 } from "@sergeant/fizruk-domain/domain";
 import { messages } from "@shared/i18n/uk";
+import { formatHistoryDuration } from "../../lib/workoutHistoryRow";
 import { WorkoutStatTile } from "./WorkoutStatTile";
 import { fmtLoose, volumeFractionDigits } from "../../lib/numberFmt";
 import {
@@ -204,7 +202,7 @@ export function WorkoutSummaryView({
           {formatDateTimeShort(new Date(workout.startedAt))}
           {/* Один « · » без відступу: `ml-2` разом із пробілом давав
               подвійний проміжок «19:40  · 10 с» (зйомка 2026-11-18). */}
-          {summary ? ` · ${formatDurShort(summary.durationSec)}` : null}
+          {summary ? ` · ${formatHistoryDuration(summary.durationSec)}` : null}
         </div>
         <WorkoutMomentLine workoutId={workout.id} />
         {onUpdateTimes ? (

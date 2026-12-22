@@ -43,6 +43,16 @@ export interface UseWhatsNewResult {
 
 export const SHOW_DELAY_MS = 2500;
 
+/** Відкритий діалог чи аркуш, або фокус у полі вводу. */
+function isScreenBusy(): boolean {
+  const focused = document.activeElement;
+  return (
+    document.querySelector('[role="dialog"]') !== null ||
+    focused instanceof HTMLInputElement ||
+    focused instanceof HTMLTextAreaElement
+  );
+}
+
 // Re-mount guard. The hook lives on `<HubHomeView>`, which can re-mount
 // without the user dismissing the modal (key flips on auth load, route
 // transition back to the hub shell, HMR in dev). Without this guard the
@@ -98,7 +108,13 @@ export function useWhatsNew(opts: UseWhatsNewOptions): UseWhatsNewResult {
       return;
     }
 
-    const timer = window.setTimeout(() => {
+    let timer = 0;
+    const show = () => {
+      // Людина вже щось відкрила або пише: чекаємо, а не накриваємо зверху.
+      if (isScreenBusy()) {
+        timer = window.setTimeout(show, SHOW_DELAY_MS);
+        return;
+      }
       shownRef.current = true;
       SESSION_SHOWN_RELEASE_IDS.add(candidate.id);
       setRelease(candidate);
@@ -107,7 +123,8 @@ export function useWhatsNew(opts: UseWhatsNewOptions): UseWhatsNewResult {
         id: candidate.id,
         release_date: candidate.date,
       });
-    }, SHOW_DELAY_MS);
+    };
+    timer = window.setTimeout(show, SHOW_DELAY_MS);
 
     return () => window.clearTimeout(timer);
   }, [enabled, accountCreatedAt]);

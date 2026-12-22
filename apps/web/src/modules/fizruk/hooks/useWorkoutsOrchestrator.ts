@@ -408,13 +408,15 @@ export function useWorkoutsOrchestrator(
 
   const recentWorkouts = useMemo(
     () =>
-      [...(workouts || [])]
+      // Поточна сесія вже стоїть карткою над списком.
+      (workouts || [])
+        .filter((w) => w.id !== activeWorkoutId)
         .sort(
           (a, b) =>
             new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime(),
         )
         .slice(0, 3),
-    [workouts],
+    [workouts, activeWorkoutId],
   );
 
   const handlePullRefresh = useCallback(() => requestCloudPull(2500), []);

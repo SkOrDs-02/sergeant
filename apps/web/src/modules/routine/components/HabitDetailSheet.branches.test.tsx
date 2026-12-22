@@ -59,8 +59,8 @@ function makeRoutine(over: Partial<RoutineState> = {}): RoutineState {
         id: "h1",
         name: "Тест",
         recurrence: "daily",
-        startDate: "2026-01-01",
-        endDate: "2026-12-31",
+        startDate: "2025-01-01",
+        endDate: "2025-12-31",
       },
     ],
     completions: { h1: [] },
@@ -119,7 +119,9 @@ describe("HabitDetailSheet (branches)", () => {
         onClose={vi.fn()}
       />,
     );
-    expect(screen.getByText(/з 2026-01-01 до 2026-12-31/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/з 1 січня 2025 р\. до 31 грудня 2025 р\./),
+    ).toBeInTheDocument();
   });
 
   it("renders only a start-date prefix when endDate is absent", () => {
@@ -129,13 +131,13 @@ describe("HabitDetailSheet (branches)", () => {
           id: "h1",
           name: "Тест",
           recurrence: "daily",
-          startDate: "2026-03-01",
+          startDate: "2025-03-01",
         },
       ],
     });
     render(
       <HabitDetailSheet habitId="h1" routine={routine} onClose={vi.fn()} />,
     );
-    expect(screen.getByText("з 2026-03-01")).toBeInTheDocument();
+    expect(screen.getByText("з 1 березня 2025 р.")).toBeInTheDocument();
   });
 });

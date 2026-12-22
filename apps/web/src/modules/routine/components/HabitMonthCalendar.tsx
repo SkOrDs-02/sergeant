@@ -93,7 +93,7 @@ export function HabitMonthCalendar({
           >
             <Icon name="chevron-left" size="xs" />
           </IconButton>
-          <span className="text-style-caption text-text min-w-28 text-center capitalize">
+          <span className="text-style-caption text-text min-w-28 text-center first-letter:uppercase">
             {calMonthTitle}
           </span>
           <IconButton

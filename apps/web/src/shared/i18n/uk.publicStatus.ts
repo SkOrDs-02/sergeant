@@ -9,7 +9,7 @@
  * (ні від чого в каталозі не залежить), тож переїзд механічний.
  */
 export const publicStatusMessages = {
-  pageTitle: "Sergeant · Status",
+  pageTitle: "Стан сервісу Sergeant",
   pollNote: "Оновлюється кожні",
   pollNoteSuffix: "с.",
   loading: "Завантаження стану сервісу…",
@@ -23,7 +23,7 @@ export const publicStatusMessages = {
   componentsLabel: "Компоненти",
   lastIncidentNone: "За останні 7 днів інцидентів не було.",
   lastIncidentPrefix: "Останній інцидент:",
-  errorTitle: "Не вдалося завантажити статус",
+  errorTitle: "Не вдалося завантажити статус сервісу.",
   errorRetry: "Спробувати ще",
   errorFallback: "Не вдалося завантажити статус сервісу.",
   errorHttpPrefix: "Сервер відповів HTTP",

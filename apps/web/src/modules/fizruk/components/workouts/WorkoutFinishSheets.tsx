@@ -16,7 +16,7 @@ import {
   isCrossModulePromptSuppressed,
   recordCrossModulePromptAccepted,
 } from "@shared/lib/modules/crossModulePrompt";
-import { formatDurShort, type WorkoutWellbeing } from "@sergeant/fizruk-domain";
+import { type WorkoutWellbeing } from "@sergeant/fizruk-domain";
 import {
   BODY_ATLAS_MUSCLE_IDS,
   INJURY_SITE_LABELS_UK,
@@ -25,6 +25,7 @@ import {
 } from "@sergeant/fizruk-domain/data";
 import { pluralUa } from "@sergeant/shared";
 import { messages } from "@shared/i18n/uk";
+import { formatHistoryDuration } from "../../lib/workoutHistoryRow";
 import { useInjuries } from "../../hooks/useInjuries";
 import { useDailyLog } from "../../hooks/useDailyLog";
 import { planWellbeingHandoff } from "../../lib/wellbeingBridge";
@@ -499,7 +500,7 @@ export function WorkoutFinishSheets({
                 Результати
               </span>
               <span className="text-style-caption text-subtle tabular-nums">
-                {formatDurShort(finishFlash.durationSec)}
+                {formatHistoryDuration(finishFlash.durationSec)}
               </span>
             </button>
           )}

@@ -317,7 +317,9 @@ function ErrorCard({
         </span>
         {/* See rationale on `status-timestamp` above — same `opacity-80`
             dilution of `text-danger-soft-fg` dropped this line to 3.96:1. */}
-        <span className="text-style-body">{message}</span>
+        {message !== messages.publicStatus.errorFallback && (
+          <span className="text-style-body">{message}</span>
+        )}
         <button
           type="button"
           onClick={onRetry}
