@@ -37,7 +37,7 @@ vi.mock("../../observability/analytics", () => ({
   ANALYTICS_EVENTS: { STREAK_MILESTONE_REACHED: "streak_milestone_reached" },
 }));
 
-import { StreakIndicator, WeeklyDigestFooter } from "./dashboardCards";
+import { StreakMilestoneTracker, WeeklyDigestFooter } from "./dashboardCards";
 
 beforeEach(() => {
   localStorage.clear();
@@ -70,12 +70,22 @@ describe("WeeklyDigestFooter", () => {
   });
 });
 
-describe("StreakIndicator — milestone tracking + legacy fallback", () => {
+describe("StreakMilestoneTracker — milestone tracking + legacy fallback", () => {
   it("reads streak from legacy bare-JSON quick-stats keys", () => {
     // Legacy clients wrote bare JSON under the un-namespaced key.
-    localStorage.setItem("routine_quick_stats", JSON.stringify({ streak: 4 }));
-    render(<StreakIndicator />);
-    expect(document.body.textContent).toContain("4");
+    localStorage.setItem("routine_quick_stats", JSON.stringify({ streak: 6 }));
+    render(<StreakMilestoneTracker />);
+    act(() => {
+      localStorage.setItem(
+        "routine_quick_stats",
+        JSON.stringify({ streak: 8 }),
+      );
+      emitHubBus("storageUpdated", undefined);
+    });
+    expect(trackEvent).toHaveBeenCalledWith(
+      "streak_milestone_reached",
+      expect.objectContaining({ days: 7 }),
+    );
   });
 
   it("tracks streak_milestone_reached when a milestone is crossed", () => {
@@ -83,7 +93,7 @@ describe("StreakIndicator — milestone tracking + legacy fallback", () => {
       STORAGE_KEYS.ROUTINE_QUICK_STATS,
       JSON.stringify({ streak: 6 }),
     );
-    render(<StreakIndicator />);
+    render(<StreakMilestoneTracker />);
     expect(trackEvent).not.toHaveBeenCalled();
 
     // Cross the 7-day milestone.
@@ -106,7 +116,7 @@ describe("StreakIndicator — milestone tracking + legacy fallback", () => {
       STORAGE_KEYS.ROUTINE_QUICK_STATS,
       JSON.stringify({ streak: 8 }),
     );
-    render(<StreakIndicator />);
+    render(<StreakMilestoneTracker />);
 
     act(() => {
       localStorage.setItem(
@@ -119,24 +129,20 @@ describe("StreakIndicator — milestone tracking + legacy fallback", () => {
     expect(trackEvent).not.toHaveBeenCalled();
   });
 
-  // Раніше цей тест стверджував протилежне — «бере найдовший стрік із
-  // routine і fizruk». Порівняння було некоректним із моменту, коли Фізрук
-  // перейшов на тижневий стрік (`computeWeeklyStreakWeeks`): бейдж
-  // підписаний «днів поспіль», тож 9 ТИЖНІВ вигравали в 3 днів і
-  // показувались як «9 днів», а `streak_milestone_reached` отримував ту
-  // саму цифру як `days` (аудит L-8, 2026-08-07). Максимум над різними
-  // одиницями не має сенсу — Фізрук тут просто не бере участі.
-  it("ігнорує тижневий стрік Фізрука і показує денний стрік Рутини", () => {
+  // Стрік Фізрука тижневий: 9 тижнів не можна рахувати як 9 днів (аудит L-8).
+  it("ігнорує тижневий стрік Фізрука", () => {
     localStorage.setItem(
       STORAGE_KEYS.ROUTINE_QUICK_STATS,
       JSON.stringify({ streak: 3 }),
     );
-    localStorage.setItem(
-      STORAGE_KEYS.FIZRUK_QUICK_STATS,
-      JSON.stringify({ streak: 9 }),
-    );
-    render(<StreakIndicator />);
-    expect(document.body.textContent).toContain("3");
-    expect(document.body.textContent).not.toContain("9");
+    render(<StreakMilestoneTracker />);
+    act(() => {
+      localStorage.setItem(
+        STORAGE_KEYS.FIZRUK_QUICK_STATS,
+        JSON.stringify({ streak: 9 }),
+      );
+      emitHubBus("storageUpdated", undefined);
+    });
+    expect(trackEvent).not.toHaveBeenCalled();
   });
 });

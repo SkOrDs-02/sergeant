@@ -8,7 +8,6 @@
 
 import type { getOnboardingGoals } from "@sergeant/shared";
 import { FirstActionHeroCard } from "../onboarding/FirstActionSheet";
-import { CrossModulePreview } from "./CrossModulePreview";
 import { ReEngagementCard } from "../onboarding/ReEngagementCard";
 import {
   ChecklistNowRows,
@@ -27,8 +26,7 @@ import {
   getMonoFirstConnectedAt,
 } from "@finyk/lib/bankHistory";
 import { BankHistoryFactsCard } from "./BankHistoryFactsCard";
-import { StreakIndicator } from "./dashboard/dashboardCards";
-import type { DashboardModuleId } from "./hub.types";
+import { StreakMilestoneTracker } from "./dashboard/dashboardCards";
 import type { useOnboardingState } from "../onboarding/useOnboardingState";
 
 export interface HubHeroBlockProps {
@@ -37,8 +35,6 @@ export interface HubHeroBlockProps {
   onboardingState: ReturnType<typeof useOnboardingState>;
   reengagement: { show: boolean; daysInactive: number };
   dismissReengagement: () => void;
-  crossModulePreviewSource: DashboardModuleId | null;
-  dismissCrossModulePreview: () => void;
   primaryModule: "finyk" | "fizruk" | "routine" | "nutrition" | undefined;
   /** Незроблені кроки онбордингу (рядки «Зараз»). */
   checklist?: ChecklistNowProps | undefined;
@@ -68,8 +64,6 @@ export function HubHeroBlock({
   onboardingState,
   reengagement,
   dismissReengagement,
-  crossModulePreviewSource,
-  dismissCrossModulePreview,
   primaryModule,
   checklist,
   activeModules,
@@ -128,7 +122,7 @@ export function HubHeroBlock({
 
   return (
     <div className="space-y-4">
-      {!onboardingState.showFirstAction && <StreakIndicator />}
+      {!onboardingState.showFirstAction && <StreakMilestoneTracker />}
       {hero}
       {/* Кроки онбордингу живуть у купі «Зараз». Коли hero-слот зайняв
           інший герой (FTUX), вони стоять окремою секцією «Зараз». */}
@@ -175,12 +169,6 @@ export function HubHeroBlock({
       <BankHistoryFactsCard
         enabled={signedIn && activeModules.includes("finyk")}
       />
-      {hasRealEntry && crossModulePreviewSource && (
-        <CrossModulePreview
-          sourceModule={crossModulePreviewSource}
-          onClose={dismissCrossModulePreview}
-        />
-      )}
     </div>
   );
 }

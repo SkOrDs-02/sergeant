@@ -24,14 +24,12 @@ describe("HubBannerBudgetProvider", () => {
       <HubBannerBudgetProvider>
         <Banner id="dailyNudge" />
         <Banner id="localOnlyData" />
-        <Banner id="crossModulePreview" />
         <Banner id="privacyLock" />
       </HubBannerBudgetProvider>,
     );
     expect(screen.getByTestId("banner-localOnlyData")).toBeInTheDocument();
     expect(screen.getByTestId("banner-privacyLock")).toBeInTheDocument();
     expect(screen.queryByTestId("banner-dailyNudge")).toBeNull();
-    expect(screen.queryByTestId("banner-crossModulePreview")).toBeNull();
   });
 
   it("звільнене місце дістається наступному за пріоритетом", () => {
@@ -62,12 +60,10 @@ describe("HubBannerBudgetProvider", () => {
         <Banner id="demoMode" wants={false} />
         <Banner id="privacyLock" />
         <Banner id="dailyNudge" />
-        <Banner id="crossModulePreview" />
       </HubBannerBudgetProvider>,
     );
     expect(screen.getByTestId("banner-privacyLock")).toBeInTheDocument();
     expect(screen.getByTestId("banner-dailyNudge")).toBeInTheDocument();
-    expect(screen.queryByTestId("banner-crossModulePreview")).toBeNull();
   });
 
   it("стелю можна змінити через `max`", () => {
@@ -102,12 +98,10 @@ describe("HubBannerBudgetProvider", () => {
     render(
       <>
         <Banner id="dailyNudge" />
-        <Banner id="crossModulePreview" />
         <Banner id="privacyLock" />
       </>,
     );
     expect(screen.getByTestId("banner-dailyNudge")).toBeInTheDocument();
-    expect(screen.getByTestId("banner-crossModulePreview")).toBeInTheDocument();
     expect(screen.getByTestId("banner-privacyLock")).toBeInTheDocument();
   });
 });

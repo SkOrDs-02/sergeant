@@ -1,12 +1,12 @@
 /**
  * Панель модулів хаба (мова H, redesign v3): рядки 44 px у панелі -
- * свотч 10 px у hue модуля, назва, бар 5 px (лише коли значення не нуль) і
- * значення дня табличними цифрами. Заміна рейка пігулок під шапкою; тап по
+ * свотч 8 px у hue модуля, назва і значення дня табличними цифрами. Бар
+ * знято 2026-12-22: він повторював число поруч. Заміна рейка пігулок під шапкою; тап по
  * рядку відкриває модуль.
  *
  * Показуємо тільки увімкнені в налаштуваннях модулі.
  *
- * Last validated: 2026-11-19
+ * Last validated: 2026-12-22
  * Status: Active
  */
 import { useMemo } from "react";
@@ -52,10 +52,6 @@ export function ModulePanel({ activeModules, storageBump }: ModulePanelProps) {
       <ul className="rounded-panel bg-panel px-4">
         {rows.map(({ id, preview }, i) => {
           const label = MODULE_LABELS[id];
-          const progress =
-            typeof preview.progress === "number"
-              ? Math.max(0, Math.min(100, preview.progress))
-              : null;
           return (
             <li key={id} className={cn(i > 0 && "border-t border-line")}>
               <button
@@ -70,34 +66,14 @@ export function ModulePanel({ activeModules, storageBump }: ModulePanelProps) {
                 <span
                   aria-hidden
                   className={cn(
-                    "h-2.5 w-2.5 shrink-0 rounded-mark",
+                    "h-2 w-2 shrink-0 rounded-mark",
                     MODULE_HUE[id],
                   )}
                 />
-                <span className="w-24 shrink-0 truncate text-style-body font-semibold text-text">
+                <span className="min-w-0 flex-1 truncate text-style-body font-semibold text-text">
                   {label}
                 </span>
-                {/* Порожня доріжка при нулі читалась як «немає даних» у всіх
-                    чотирьох рядках (redesign v3.1, Д3), тож бар зʼявляється
-                    лише з першим ненульовим значенням. */}
-                <span
-                  aria-hidden
-                  data-testid={progress ? "module-panel-bar" : undefined}
-                  className={cn(
-                    "h-[5px] flex-1 overflow-hidden rounded-sm",
-                    progress && "bg-track",
-                  )}
-                >
-                  {progress ? (
-                    <span
-                      className={cn("block h-full", MODULE_HUE[id])}
-                      style={{ width: `${progress}%` }}
-                    />
-                  ) : null}
-                </span>
-                {/* Мінімум, а не стала ширина: «2 трен. за тиж.» не
-                    влазить у 80 px, а смуга ліворуч гнучка й поступиться. */}
-                <span className="min-w-20 shrink-0 whitespace-nowrap text-right text-style-body font-medium tnum text-text">
+                <span className="shrink-0 whitespace-nowrap text-right text-style-body font-medium tnum text-text">
                   {readModuleFact(id, preview, balanceHidden) ?? "–"}
                 </span>
               </button>

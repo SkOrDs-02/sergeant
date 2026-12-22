@@ -9,7 +9,6 @@ import {
   STORAGE_KEYS,
   TRACKED_STREAK_MILESTONES,
   claimStreakMilestone,
-  pluralDays,
 } from "@sergeant/shared";
 import { webKVStore } from "@shared/lib/storage/storage";
 import { ANALYTICS_EVENTS, trackEvent } from "../../observability/analytics";
@@ -17,14 +16,14 @@ import { getWeekRange } from "../../insights/useWeeklyDigest";
 import { useHubStorageBump } from "../useHubStorageBump";
 
 /**
- * Streak chip rendered above the hero card. Picks the longest active
- * streak across Routine and Fizruk (both must be ≥2 to render anything).
+ * Міряє `streak_milestone_reached` з хаба й нічого не малює: рядок
+ * «найдовша активна серія» знято 2026-12-22, серія живе в Рутині.
  *
  * Reads quick-stats from localStorage with a `safeReadLS` -> raw fallback
  * because legacy clients wrote bare JSON without our wrapper schema and
- * the safe wrapper would otherwise yield null and silently hide the chip.
+ * the safe wrapper would otherwise yield null and lose the milestone.
  */
-export function StreakIndicator() {
+export function StreakMilestoneTracker() {
   // Re-read when any module emits storageUpdated (same-tab) or when the
   // native storage event fires (cross-tab). See useHubStorageBump.ts.
   const bump = useHubStorageBump();
@@ -47,8 +46,8 @@ export function StreakIndicator() {
       ) || readLegacy("routine_quick_stats");
 
     // AI-DANGER: тільки ДЕННІ стріки. Фізрук навмисно НЕ в цьому списку —
-    // його `streak` перейшов на тижні (`computeWeeklyStreakWeeks`), а і цей
-    // бейдж, і `streak_milestone_reached` нижче міряють дні. Поки Фізрук
+    // його `streak` перейшов на тижні (`computeWeeklyStreakWeeks`), а
+    // `streak_milestone_reached` нижче міряє дні. Поки Фізрук
     // тут був, `Math.max` над різними одиницями брав 5 тижнів як «більше»
     // за 5 днів, і в аналітику летіло `days: 7` за сім ТИЖНІВ підряд —
     // мовчазне псування воронки (аудит L-8, 2026-08-07). Додавати сюди
@@ -95,22 +94,7 @@ export function StreakIndicator() {
     });
   }, [streak]);
 
-  if (streak < 2) return null;
-
-  // Мова H: факт одним рядком, без пігулки, іконки й тіні.
-  //
-  // PR-R10 (аудит 2026-09-13, хвиля 6; ревізія 2026-11-17): `streak` у
-  // quick-stats Рутини це `flexibleMaxActiveStreak`, тобто НАЙДОВША поточна
-  // серія серед звичок, а не дні, коли зроблено все. «N днів поспіль» на
-  // хабі читалось саме як друге, і так само підписана картка хабу
-  // `routine_streak_*`, яка рахує дні з усім виконаним (журнал hub-coach
-  // 2026-10-08). Назва та сама, що в герої Рутини й у Статистиці
-  // («найдовша активна серія»); міняєш формулювання — міняй у всіх трьох.
-  return (
-    <p className="text-style-label tnum text-muted">
-      Звички · найдовша активна серія {streak} {pluralDays(streak)}
-    </p>
-  );
+  return null;
 }
 
 /**

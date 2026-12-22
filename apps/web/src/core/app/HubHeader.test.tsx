@@ -37,7 +37,7 @@ vi.mock("./NotificationBell", () => ({
   ),
 }));
 
-import { HubHeader, daySummaryText } from "./HubHeader";
+import { HubHeader } from "./HubHeader";
 import { emitHubBus } from "@shared/lib/modules/hubBus";
 
 function baseProps() {
@@ -69,18 +69,6 @@ describe("HubHeader", () => {
       /^Середа$/,
     );
     expect(screen.queryByText(/Доброго|Доброї|Іван/)).toBeNull();
-  });
-
-  it("рядок «зараз · закрито» не рендериться, поки купи не змонтовані", () => {
-    render(<HubHeader {...baseProps()} />);
-    expect(screen.queryByText(/зараз/)).toBeNull();
-  });
-
-  it("рядок дня називає справи словом і не показує нуль закритих", () => {
-    expect(daySummaryText(5, 0)).toBe("ще 5 справ на сьогодні");
-    expect(daySummaryText(1, null)).toBe("ще 1 справа на сьогодні");
-    expect(daySummaryText(3, 2)).toBe("ще 3 справи на сьогодні · закрито 2");
-    expect(daySummaryText(0, 4)).toBe("відкритих справ немає · закрито 4");
   });
 
   it("opens the assistant chat via the hub bus", () => {

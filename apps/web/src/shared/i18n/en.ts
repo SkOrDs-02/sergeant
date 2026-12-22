@@ -331,8 +331,9 @@ export const messagesEn: Partial<{
     nowPile: nowPileEn,
     closedPile: {
       heading: "Closed",
-      uncheck: "Back to Now",
-      unchecked: "Moved back to Now",
+      hidden: "Reminder hidden until tomorrow",
+      uncheck: "Bring back",
+      unchecked: "Reminder is back",
     },
     spendHero: {
       label: "Spent today",
@@ -343,18 +344,9 @@ export const messagesEn: Partial<{
       addExpense: "Expense",
       addExpenseAria: "Add expense",
     },
-    daySummary: {
-      now: "{count} {unit} for today",
-      none: "nothing for today",
-      closed: "closed {count}",
-      taskOne: "task",
-      taskFew: "tasks",
-      taskMany: "tasks",
-    },
     moduleRail: "Modules",
     chatQuickActions: "Quick scenarios",
     valueProgressAria: "Progress toward your goals",
-    crossModulePreviewAria: "What Sergeant will show next",
     ...hubNewcomerEn,
     weeklyDigestTitle: "Weekly digest: stories",
     chatOfflineNotice:

@@ -104,7 +104,7 @@ vi.mock("../insights/WeeklyDigestCard", () => ({
 }));
 
 vi.mock("./dashboard/dashboardCards", () => ({
-  StreakIndicator: () => null,
+  StreakMilestoneTracker: () => null,
   AssistantAdviceCard: () => null,
   WeeklyDigestFooter: ({
     fresh,

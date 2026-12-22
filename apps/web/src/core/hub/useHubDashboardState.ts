@@ -12,12 +12,10 @@ import {
   getModulesWithFirstAction,
   getOnboardingGoals,
   getVibePicks,
-  hasSeenCrossModulePreview,
   isWithinChecklistWindow,
   pluralUa,
   recordLastActiveDate,
   shouldShowReengagement,
-  type DashboardModuleId,
 } from "@sergeant/shared";
 import { openHubModule } from "@shared/lib/modules/hubNav";
 import { useDashboardFocus } from "../insights/dashboardFocus";
@@ -27,7 +25,6 @@ import {
   countRealEntries,
   detectFirstActionCompletedPerModule,
   detectFirstRealEntry,
-  getFirstRealEntryModule,
 } from "../onboarding/firstRealEntry";
 import {
   getSessionDays,
@@ -96,10 +93,6 @@ export interface HubDashboardState {
   // Re-engagement
   reengagement: { show: boolean; daysInactive: number };
   dismissReengagement: () => void;
-
-  // Cross-module preview
-  crossModulePreviewSource: DashboardModuleId | null;
-  dismissCrossModulePreview: () => void;
 
   // Nudge
   activeNudge: ReturnType<typeof getActiveNudge>;
@@ -221,17 +214,6 @@ export function useHubDashboardState(props: {
     reengagementEligible: reengagement.show,
   });
 
-  const [crossModulePreviewSource, setCrossModulePreviewSource] =
-    useState<DashboardModuleId | null>(() => {
-      if (!hasRealEntry) return null;
-      if (hasSeenCrossModulePreview(localStorageStore)) return null;
-      return getFirstRealEntryModule();
-    });
-  const dismissCrossModulePreview = useCallback(
-    () => setCrossModulePreviewSource(null),
-    [],
-  );
-
   const [nudgeDismissed, setNudgeDismissed] = useState(false);
   const activeNudge = useMemo(() => {
     if (nudgeDismissed || sessionDays < 2) return null;
@@ -338,8 +320,6 @@ export function useHubDashboardState(props: {
     onboardingState,
     reengagement,
     dismissReengagement,
-    crossModulePreviewSource,
-    dismissCrossModulePreview,
     activeNudge,
     dismissNudge,
     activeModules,

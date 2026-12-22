@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, renderHook } from "@testing-library/react";
+import { setActiveModules } from "@sergeant/shared";
+import { webKVStore } from "@shared/lib/storage/storage";
 import type { Rec } from "../../lib/recommendationEngine";
 import type { Insight } from "@shared/lib/insights/types";
 
@@ -72,6 +74,21 @@ describe("useNowItems", () => {
   });
   afterEach(() => {
     localStorage.clear();
+  });
+
+  // Рішення власника 2026-12-22: ліміт вимкненого Фініка на хабі мовчить.
+  it("не показує рядків вимкненого модуля", () => {
+    generateRecommendationsMock.mockReturnValue([
+      rec("budget_over_food", 90, "finyk"),
+      rec("nutrition_protein_low", 68),
+    ]);
+    expect(renderHook(() => useNowItems()).result.current.items).toHaveLength(
+      2,
+    );
+    setActiveModules(webKVStore, ["nutrition"]);
+    expect(
+      renderHook(() => useNowItems()).result.current.items.map((i) => i.id),
+    ).toEqual(["nutrition_protein_low"]);
   });
 
   it("зливає обидва джерела в один список без cap джерела інсайтів", () => {

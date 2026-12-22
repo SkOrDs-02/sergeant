@@ -51,14 +51,7 @@ vi.mock("./ValueProgressBar", () => ({
   ValueProgressBar: () => <div>value bar</div>,
 }));
 vi.mock("./dashboard/dashboardCards", () => ({
-  StreakIndicator: () => <div>streak</div>,
-}));
-vi.mock("./CrossModulePreview", () => ({
-  CrossModulePreview: ({ onClose }: { onClose: () => void }) => (
-    <button type="button" onClick={onClose}>
-      cross preview
-    </button>
-  ),
+  StreakMilestoneTracker: () => <div>streak</div>,
 }));
 
 type HubHeroProps = ComponentProps<typeof HubHeroBlock>;
@@ -80,8 +73,6 @@ function renderHero(overrides: Partial<HubHeroProps> = {}) {
     onboardingState: defaultOnboardingState,
     reengagement: { show: false, daysInactive: 0 },
     dismissReengagement: vi.fn(),
-    crossModulePreviewSource: null,
-    dismissCrossModulePreview: vi.fn(),
     nowPile: null,
     primaryModule: undefined,
     activeModules: [],
@@ -205,10 +196,9 @@ describe("HubHeroBlock", () => {
     expect(screen.queryByTestId("newcomer-timeline")).not.toBeInTheDocument();
   });
 
-  it("forwards checklist actions and renders the cross-module preview", () => {
-    const { props } = renderHero({
+  it("forwards checklist actions", () => {
+    renderHero({
       hasRealEntry: true,
-      crossModulePreviewSource: "finyk",
       primaryModule: "routine",
       checklist: {
         moduleId: "routine",
@@ -226,8 +216,6 @@ describe("HubHeroBlock", () => {
     fireEvent.click(screen.getByRole("button", { name: "Відкрити: Крок" }));
     expect(openActionMock).toHaveBeenCalledWith("routine", "log_meal");
     expect(hasViewedFinykAnalytics()).toBe(false);
-    fireEvent.click(screen.getByText("cross preview"));
-    expect(props.dismissCrossModulePreview).toHaveBeenCalled();
   });
 
   it("checklist row navigates without marking the step done", () => {
