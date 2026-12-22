@@ -11,10 +11,9 @@
  * після зміни копірайту чи токенів, а не на кожен білд.
  * Запуск: `node scripts/generate-og.mjs` з `apps/landing`.
  *
- * Вигляд повторює сайт, напрям «Порядок без крику»: папір `background`,
- * знак з личками і вордмарка над чорною лінійкою, як у шапці, заголовок
- * Unbounded 800 капсом, лід Manrope, унизу смуга з чотирьох кольорів
- * модулів. До 2026-10-08 картки лишались у попередньому напрямі (Manrope,
+ * Вигляд повторює сайт (мова H, з 2026-12-22): сторінка `background`, знак
+ * із вордмаркою над тонкою лінією, як у шапці, заголовок і лід Manrope, унизу
+ * чотири тинти модулів. До 2026-10-08 картки лишались у попередньому напрямі (Manrope,
  * «Sergeant.» з крапкою, інший фон) і не впізнавались як сайт (аудит сайту
  * 2026-10-08, V11).
  *
@@ -46,14 +45,15 @@ const C = {
   strong: color("foreground-strong"),
   muted: color("muted"),
   subtle: color("subtle"),
-  inkText: color("ink-text"),
-  ink: color("ink"),
+  line: color("cardline"),
   finyk: color("finyk"),
   fizruk: color("fizruk"),
-  routine: color("routine"),
   routineStrong: color("routine-strong"),
   nutrition: color("nutrition"),
-  nutritionGlow: color("nutrition-glow"),
+  finykTint: color("finyk-tint"),
+  fizrukTint: color("fizruk-tint"),
+  routineTint: color("routine-tint"),
+  nutritionTint: color("nutrition-tint"),
 };
 
 function fontFile(pkg, file) {
@@ -88,22 +88,6 @@ const FONTS = [
     "@fontsource-variable/manrope",
     LAT,
   ),
-  ...[500, 800].flatMap((w) => [
-    face(
-      "Unbounded",
-      w,
-      `unbounded-cyrillic-${w}-normal.woff2`,
-      "@fontsource/unbounded",
-      CYR,
-    ),
-    face(
-      "Unbounded",
-      w,
-      `unbounded-latin-${w}-normal.woff2`,
-      "@fontsource/unbounded",
-      LAT,
-    ),
-  ]),
 ].join("\n");
 
 // Геометрія знака – та сама, що в `src/components/Wordmark.tsx`.
@@ -129,20 +113,17 @@ body {
 .top {
   display: flex; align-items: center; gap: 16px;
   margin: 0 64px; padding: 40px 0 22px;
-  border-bottom: 3px solid ${C.strong};
+  border-bottom: 1px solid ${C.line};
 }
 .top span {
-  font-family: "Unbounded"; font-weight: 800; font-size: 24px;
-  letter-spacing: 0.06em; text-transform: uppercase;
+  font-weight: 700; font-size: 28px; letter-spacing: -0.01em;
 }
 .main { flex: 1; display: flex; flex-direction: column; padding: 40px 64px 0; overflow: hidden; }
 .eyebrow {
-  font-family: "Unbounded"; font-weight: 500; font-size: 18px;
-  letter-spacing: 0.12em; text-transform: uppercase;
+  font-weight: 600; font-size: 24px;
 }
 h1 {
-  font-family: "Unbounded"; font-weight: 800; text-transform: uppercase;
-  line-height: 1.06; letter-spacing: -0.01em; text-wrap: balance;
+  font-weight: 700; line-height: 1.06; letter-spacing: -0.03em; text-wrap: balance;
 }
 .desc {
   margin-top: 24px; max-width: 1000px;
@@ -151,10 +132,10 @@ h1 {
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
 .stripe { display: grid; grid-template-columns: repeat(4, 1fr); }
-.stripe div:nth-child(1) { background: ${C.finyk}; color: ${C.inkText}; }
-.stripe div:nth-child(2) { background: ${C.fizruk}; color: ${C.inkText}; }
-.stripe div:nth-child(3) { background: ${C.routine}; color: ${C.ink}; }
-.stripe div:nth-child(4) { background: ${C.nutritionGlow}; color: ${C.ink}; }`;
+.stripe div:nth-child(1) { background: ${C.finykTint}; }
+.stripe div:nth-child(2) { background: ${C.fizrukTint}; }
+.stripe div:nth-child(3) { background: ${C.routineTint}; }
+.stripe div:nth-child(4) { background: ${C.nutritionTint}; }`;
 
 const esc = (s) =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -168,12 +149,12 @@ const homeHtml = `<!doctype html>
 <meta charset="utf-8">
 <style>
 ${BASE_CSS}
-h1 { margin-top: 6px; font-size: 92px; max-width: 900px; }
+h1 { margin-top: 6px; font-size: 104px; max-width: 900px; }
 .desc { max-width: 880px; }
 .stripe { height: 92px; }
 .stripe div {
   display: flex; align-items: flex-end; padding: 0 24px 20px;
-  font-family: "Unbounded"; font-weight: 800; font-size: 22px; text-transform: uppercase;
+  font-weight: 700; font-size: 26px;
 }
 </style>
 <div class="top">${MARK}<span>Sergeant</span></div>
