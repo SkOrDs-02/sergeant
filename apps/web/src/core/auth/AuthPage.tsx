@@ -216,10 +216,10 @@ export function AuthPage({ onContinueWithoutAccount }: AuthPageProps) {
           </Card>
 
           {typeof onContinueWithoutAccount === "function" && (
-            <div className="mt-4 space-y-1">
+            <div className="mt-4 space-y-2">
               <Button
                 type="button"
-                variant="ghost"
+                variant="outline"
                 size="md"
                 className="w-full"
                 onClick={onContinueWithoutAccount}
