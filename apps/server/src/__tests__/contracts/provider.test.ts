@@ -384,7 +384,12 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
     // реплеїться (таблиці внесків, виклик моделі): поведінку тримають
     // `modules/nutrition/productContributions.test.ts`, `analyze-label.test.ts`
     // і `http/crossUserIsolation.test.ts`.
-    expect(pact.interactions).toHaveLength(122);
+    // 123, не 122: +1 інтеракція на НОВОМУ маршруті курсу НБУ на дату (спека
+    // finyk-saved-fx-at-contribution: `POST /finyk/nbu-rates`); росте й
+    // `expectedRoutes`. На провайдері не реплеїться (кеш `nbu_fx_rate` і
+    // зовнішній НБУ): поведінку тримають `modules/fx/ratesHandler.test.ts` і
+    // `modules/fx/nbuRate.test.ts`.
+    expect(pact.interactions).toHaveLength(123);
     const expectedRoutes = new Set([
       // PR-42 baseline (5)
       "GET /api/v1/me",
@@ -427,6 +432,8 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
       "POST /api/v1/finyk/manual-expenses",
       // крок 5 каскаду категорій Фініка (1 інтеракція / 1 маршрут)
       "POST /api/v1/finyk/merchant-categories/resolve",
+      // курс НБУ на дату для внесків у валютні активи (1 / 1)
+      "POST /api/v1/finyk/nbu-rates",
       // preferences/profile consumer expansion (3) — pre-beta schema-debt
       // audit (2026-08-04): healthDataConsent + write-through user_profile.
       "GET /api/v1/me/preferences",

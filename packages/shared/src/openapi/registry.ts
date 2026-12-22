@@ -130,6 +130,16 @@ const MerchantCategoryResolveResponse =
     description:
       "Відповідь resolve: версія каталогу і записи в порядку запиту (resolved, pending або skipped).",
   });
+const NbuRatesRequest = finykSchemas.NbuRatesRequestSchema.meta({
+  id: "NbuRatesRequest",
+  description:
+    "POST /api/finyk/nbu-rates: пари (числовий код валюти, дата), для яких потрібен курс НБУ.",
+});
+const NbuRatesResponse = finykSchemas.NbuRatesResponseSchema.meta({
+  id: "NbuRatesResponse",
+  description:
+    "Відповідь nbu-rates: курси лише для пар, де курс є; пара без курсу відсутня.",
+});
 const ChatRequest = schemas.ChatRequestSchema.meta({
   id: "ChatRequest",
   description:
@@ -733,6 +743,8 @@ export const namedSchemas = {
   ManualExpenseCreateResponse,
   MerchantCategoryResolve,
   MerchantCategoryResolveResponse,
+  NbuRatesRequest,
+  NbuRatesResponse,
   ChatRequest,
   ChatFirstTurnResponse,
   ChatStreamFrame,

@@ -155,3 +155,47 @@ export const MerchantCategoryResolveResponseSchema = z.object({
 export type MerchantCategoryResolveResponse = z.infer<
   typeof MerchantCategoryResolveResponseSchema
 >;
+
+/**
+ * Валюти, для яких Фінік читає курс НБУ за датою: ISO-4217 числові коди USD
+ * і EUR, бо форма активу інших не дає.
+ */
+export const NBU_RATE_CURRENCY_CODES = [840, 978] as const;
+/** Стеля різних дат в одному запиті (= стеля звернень сервера до НБУ). */
+export const NBU_RATES_MAX_DATES = 14;
+
+/**
+ * POST /api/finyk/nbu-rates: курс НБУ для внесків і повернень валютних
+ * активів (спека `finyk-saved-fx-at-contribution.md`).
+ */
+export const NbuRatesRequestSchema = z.object({
+  pairs: z
+    .array(
+      z.object({
+        currencyCode: z.union([z.literal(840), z.literal(978)]),
+        date: boundedDayKeySchema,
+      }),
+    )
+    .min(1)
+    .max(NBU_RATES_MAX_DATES * NBU_RATE_CURRENCY_CODES.length)
+    .refine(
+      (pairs) => new Set(pairs.map((p) => p.date)).size <= NBU_RATES_MAX_DATES,
+      `Не більше ${NBU_RATES_MAX_DATES} різних дат на запит`,
+    ),
+});
+export type NbuRatesRequest = z.infer<typeof NbuRatesRequestSchema>;
+
+export const NbuRatesResponseSchema = z.object({
+  /** Лише пари, для яких курс є; решта у відповіді відсутні. */
+  rates: z.array(
+    z.object({
+      currencyCode: z.number().int(),
+      date: z.string(),
+      /** Гривень за одиницю валюти. */
+      uahPerUnit: z.number().positive(),
+      /** Дата, на яку НБУ реально віддав курс (вихідні беруть пʼятницю). */
+      sourceDate: z.string(),
+    }),
+  ),
+});
+export type NbuRatesResponse = z.infer<typeof NbuRatesResponseSchema>;

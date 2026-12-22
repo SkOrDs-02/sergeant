@@ -2,9 +2,12 @@ import {
   ManualExpenseCreateSchema,
   ManualExpenseCreateResponseSchema,
   MerchantCategoryResolveResponseSchema,
+  NbuRatesResponseSchema,
   z,
   type MerchantCategoryResolveBody,
   type MerchantCategoryResolveResponse,
+  type NbuRatesRequest,
+  type NbuRatesResponse,
 } from "@sergeant/shared";
 import type { HttpClient } from "../httpClient";
 import type { RequestOptions } from "../types";
@@ -64,6 +67,16 @@ export interface FinykEndpoints
     body: MerchantCategoryResolveBody,
     opts?: Pick<RequestOptions, "signal">,
   ) => Promise<MerchantCategoryResolveResponse>;
+  /**
+   * `POST /api/v1/finyk/nbu-rates`: курс НБУ на дату для внесків і повернень
+   * валютних активів (спека `finyk-saved-fx-at-contribution`). Пара без курсу
+   * у відповіді відсутня. Контракт-тест:
+   * `__tests__/contracts/finyk-nbu-rates.contract.test.ts`.
+   */
+  getNbuRates: (
+    body: NbuRatesRequest,
+    opts?: Pick<RequestOptions, "signal">,
+  ) => Promise<NbuRatesResponse>;
 }
 
 export function createFinykEndpoints(http: HttpClient): FinykEndpoints {
@@ -81,6 +94,12 @@ export function createFinykEndpoints(http: HttpClient): FinykEndpoints {
         { signal },
       );
       return MerchantCategoryResolveResponseSchema.parse(raw);
+    },
+    getNbuRates: async (body, { signal } = {}) => {
+      const raw = await http.post<unknown>("/api/finyk/nbu-rates", body, {
+        signal,
+      });
+      return NbuRatesResponseSchema.parse(raw);
     },
     ...createFinykReceiptsEndpoints(http),
     ...createFinykImportEndpoints(http),
