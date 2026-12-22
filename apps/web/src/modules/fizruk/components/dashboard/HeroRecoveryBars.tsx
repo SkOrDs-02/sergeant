@@ -197,25 +197,23 @@ export function HeroRecoveryBars({
   const [first] = rows;
   const state = first && rows.length > 1 && sharedState(rows, recoverByDate);
   if (first && state) {
-    const names = rows
-      .map((row, i) =>
-        i === 0
-          ? row.label
-          : row.label.charAt(0).toLocaleLowerCase("uk") + row.label.slice(1),
-      )
-      .join(", ");
     return (
-      <button
-        type="button"
-        onClick={() => onOpenAtlas(first.atlasId)}
-        aria-label={`${state}: ${names}. ${messages.fizruk.hero.openInAtlas}`}
-        className="block min-h-[44px] w-full max-w-lg rounded-lg text-left focus-ring"
-      >
-        <span className="block text-style-body font-semibold text-text">
-          {state}
-        </span>
-        <span className="block text-style-label text-text">{names}</span>
-      </button>
+      <div role="group" aria-label="Стан тіла" className="max-w-lg">
+        <p className="text-style-body font-semibold text-text">{state}</p>
+        <div className="flex flex-wrap gap-x-1">
+          {rows.map((row) => (
+            <button
+              key={row.atlasId}
+              type="button"
+              onClick={() => onOpenAtlas(row.atlasId)}
+              aria-label={`${row.label}: ${state}. ${messages.fizruk.hero.openInAtlas}`}
+              className="min-h-[44px] rounded-lg px-2 text-left text-style-label text-text focus-ring hover:bg-line/30"
+            >
+              {row.label}
+            </button>
+          ))}
+        </div>
+      </div>
     );
   }
   const groups = new Map<string, HeroRecoveryRow[]>();

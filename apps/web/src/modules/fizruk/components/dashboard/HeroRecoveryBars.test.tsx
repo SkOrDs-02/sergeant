@@ -51,8 +51,10 @@ describe("HeroRecoveryBars", () => {
       />,
     );
     expect(screen.getByText("Майже відновились")).toBeInTheDocument();
-    expect(screen.getByText("Груди, біцепс")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button"));
+    expect(screen.getAllByRole("button")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: /Біцепс/ }));
+    expect(onOpenAtlas).toHaveBeenCalledWith("biceps");
+    fireEvent.click(screen.getByRole("button", { name: /Груди/ }));
     expect(onOpenAtlas).toHaveBeenCalledWith("chest");
 
     rerender(
