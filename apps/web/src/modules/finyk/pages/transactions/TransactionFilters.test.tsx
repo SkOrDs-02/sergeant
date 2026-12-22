@@ -36,7 +36,7 @@ describe("TransactionFilters — toolbar a11y (F13)", () => {
 
   it("uses roving tabindex — only the active pill is tabbable", () => {
     renderStrip("expense");
-    const all = screen.getByRole("button", { name: "Всі" });
+    const all = screen.getByRole("button", { name: "Усі" });
     const expense = screen.getByRole("button", { name: "Витрати" });
     expect(expense.getAttribute("tabindex")).toBe("0");
     expect(all.getAttribute("tabindex")).toBe("-1");
@@ -47,13 +47,13 @@ describe("TransactionFilters — toolbar a11y (F13)", () => {
     // Фільтр за категорією не має власної пігулки — якорем стає «Всі».
     renderStrip("missing-cat");
     expect(
-      screen.getByRole("button", { name: "Всі" }).getAttribute("tabindex"),
+      screen.getByRole("button", { name: "Усі" }).getAttribute("tabindex"),
     ).toBe("0");
   });
 
   it("ArrowRight / ArrowLeft move focus and wrap", () => {
     renderStrip("all");
-    const all = screen.getByRole("button", { name: "Всі" });
+    const all = screen.getByRole("button", { name: "Усі" });
     const expense = screen.getByRole("button", { name: "Витрати" });
     all.focus();
     fireEvent.keyDown(all, { key: "ArrowRight" });
@@ -70,7 +70,7 @@ describe("TransactionFilters — toolbar a11y (F13)", () => {
 
   it("Home / End jump to first / last pill", () => {
     renderStrip("all");
-    const all = screen.getByRole("button", { name: "Всі" });
+    const all = screen.getByRole("button", { name: "Усі" });
     const last = screen.getByRole("button", { name: "Надходження" });
     all.focus();
     fireEvent.keyDown(all, { key: "End" });

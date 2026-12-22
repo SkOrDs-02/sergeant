@@ -355,20 +355,25 @@ describe("TxRow", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("цілу суму показує без копійок", () => {
+    render(<TxRow tx={mkTx({ amount: -25000 })} />);
+    expect(screen.getAllByText(/250/)[0]).toHaveTextContent(/^−250\s₴$/);
+  });
+
   it("sets the amount through Money — sign, kopecks and symbol as own tiers", () => {
     // Тест пінить НАБІР, а не наявність цифр. Асерти вище
     // (`/250/`, `getAllByText(/\d/)`) проходили й на сирому рядку
     // `fmtAmt`, тобто не тримали нічого з того, що змінив П4.
-    const { container } = render(<TxRow tx={mkTx()} />);
+    const { container } = render(<TxRow tx={mkTx({ amount: -25050 })} />);
 
-    // −250,00 ₴: знак U+2212 (не дефіс), символ через вузький
+    // −250,50 ₴: знак U+2212 (не дефіс), символ через вузький
     // нерозривний U+202F. `getAllByText` — бо обгортка `MaskedAmount`
     // має той самий textContent, що й сам `Money`.
     const amount = screen.getAllByText(
       (_, el) =>
         el?.tagName === "SPAN" &&
         el.className.includes("tabular-nums") &&
-        el.textContent === "−250,00 ₴",
+        el.textContent === "−250,50 ₴",
     )[0];
     expect(amount).toBeDefined();
 

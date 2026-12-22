@@ -91,7 +91,7 @@ describe("TransactionDayHeader (branches)", () => {
       />,
     );
     expect(screen.queryByText(/\+/)).toBeNull();
-    expect(screen.getByText(/· 3/)).toBeInTheDocument();
+    expect(screen.getByText("3")).toBeInTheDocument();
   });
 
   it("keeps signed positive totals in ink on today's tint", () => {
@@ -104,10 +104,8 @@ describe("TransactionDayHeader (branches)", () => {
         onToggle={vi.fn()}
       />,
     );
-    const total = container.querySelector(
-      "span.shrink-0.tabular-nums.text-text",
-    );
-    expect(total).toHaveTextContent("+250,00");
+    const total = container.querySelector("button > span.tabular-nums");
+    expect(total).toHaveTextContent(/^\+250\s₴$/);
     expect(container.querySelector(".text-success-strong")).toBeNull();
   });
 

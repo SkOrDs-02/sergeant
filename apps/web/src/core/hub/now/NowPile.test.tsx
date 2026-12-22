@@ -76,6 +76,14 @@ describe("promoteDanger", () => {
     ];
     expect(promoteDanger(list, 3).map((i) => i.id)).toEqual(["d", "a", "b"]);
   });
+
+  it("усі danger видно, навіть коли їх більше за межу", () => {
+    const list = [
+      item({ id: "a" }),
+      ...["x", "y", "z"].map((id) => item({ id, severity: "danger" })),
+    ];
+    expect(promoteDanger(list, 2).map((i) => i.id)).toEqual(["x", "y", "z"]);
+  });
 });
 
 describe("actionLabel", () => {
@@ -317,6 +325,32 @@ describe("ChecklistNowRows", () => {
 describe("рядки звичок (Р-2 (а), П-16 (А))", () => {
   beforeEach(() => {
     for (const m of Object.values(mocks)) m.mockClear();
+  });
+
+  it("фокус лишається на лічильнику, а на заголовок іде, коли рядок зник", () => {
+    const habit = item({
+      id: "routine_habit_now_h1",
+      title: "Вода",
+      module: "routine",
+      checkbox: { kind: "habit", habitId: "h1" },
+    });
+    const pile = (items: NowItem[]) => (
+      <MemoryRouter>
+        <NowPile
+          now={{ items, check: mocks.check, checked: [], uncheck: vi.fn() }}
+          onOpenTarget={vi.fn()}
+          onCheckHabit={vi.fn()}
+        />
+      </MemoryRouter>
+    );
+    const { rerender } = render(pile([habit]));
+    const box = screen.getByRole("checkbox");
+    box.focus();
+    fireEvent.click(box);
+    rerender(pile([{ ...habit, title: "Вода 2" }]));
+    expect(box).toHaveFocus();
+    rerender(pile([]));
+    expect(screen.getByRole("heading", { name: "Зараз" })).toHaveFocus();
   });
 
   it("квадрат звички відмічає її; порада поруч квадрата не має", () => {

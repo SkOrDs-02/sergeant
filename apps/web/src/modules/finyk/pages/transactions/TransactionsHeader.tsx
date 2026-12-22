@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { pluralUa } from "@sergeant/shared";
 import { Button } from "@shared/components/ui/Button";
+import { Icon } from "@shared/components/ui/Icon";
+import { IconButton } from "@shared/components/ui/IconButton";
 import { messages } from "@shared/i18n";
+import { finykOpsMessages } from "@shared/i18n/uk.finykOps";
 import {
   MonthPickSheet,
   PeriodNav,
@@ -14,21 +17,11 @@ export interface TransactionsHeaderProps {
   selectMode: boolean;
   exitSelectMode: () => void;
   setSelectMode: (v: boolean) => void;
-  showHidden: boolean;
-  setShowHidden: (updater: (v: boolean) => boolean) => void;
-  hiddenCount: number;
+  /** Рядок пошуку з фільтрами відкрито. */
+  searchOpen: boolean;
+  onToggleSearch: () => void;
   /** Batch selection size — drives the inline "Обери транзакції" hint. */
   selectedCount?: number;
-  /**
-   * Вивантажити видимі операції у CSV. Без колбека кнопка не рендериться:
-   * експортувати нема чого.
-   */
-  onExportCsv?: (() => void) | undefined;
-  /**
-   * Скільки рядків піде у файл. `0` ховає кнопку — порожній CSV із самою
-   * шапкою виглядає як поламаний експорт, а не як порожній місяць.
-   */
-  exportCount?: number;
   /** Підписи місяців від поточного назад для аркуша вибору. */
   recentMonths?: readonly string[];
   /** Скільки місяців тому обраний місяць. */
@@ -36,6 +29,7 @@ export interface TransactionsHeaderProps {
 }
 
 const copy = messages.finyk.analyticsPage;
+const listCopy = finykOpsMessages.list;
 
 /** «1 прихована», «3 приховані», «5 прихованих» (операція — жіночий рід). */
 const HIDDEN_FORMS = {
@@ -45,14 +39,10 @@ const HIDDEN_FORMS = {
 } as const;
 
 /**
- * Top header for the Transactions page: month switcher on the left,
- * action buttons (toggle-hidden / select-mode) on the right.
- *
- * The "select-mode" toggle replaces the action cluster with a single
- * "Скасувати" button while batch selection is active — the actions
- * only make sense outside of select-mode anyway. Manual refresh lives in
- * Hub → Налаштування → Фінік → Сервіс (mono webhook means data already
- * refetches on focus / staleness; the manual button is a fallback).
+ * Шапка «Операцій» (макет решти екранів, рішення власника 2026-12-22): місяць
+ * ліворуч, праворуч два значки, пошук і вибір кількох. Приховані й експорт
+ * стоять у відкритому рядку пошуку ({@link TransactionsListActions}). У режимі
+ * вибору значки поступаються «Скасувати».
  */
 export function TransactionsHeader({
   monthLabel,
@@ -61,29 +51,27 @@ export function TransactionsHeader({
   selectMode,
   exitSelectMode,
   setSelectMode,
-  showHidden,
-  setShowHidden,
-  hiddenCount,
+  searchOpen,
+  onToggleSearch,
   selectedCount = 0,
-  onExportCsv,
-  exportCount = 0,
   recentMonths = [monthLabel],
   monthsBack = 0,
 }: TransactionsHeaderProps) {
   const [picking, setPicking] = useState(false);
-  const [actionsOpen, setActionsOpen] = useState(false);
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-2 mb-3">
-      <PeriodNav
-        label={monthLabel}
-        prevAria={copy.prev.month}
-        nextAria={copy.next.month}
-        pickAria={copy.choosePeriod}
-        onPrev={() => goMonth(-1)}
-        onNext={() => goMonth(1)}
-        onPick={() => setPicking(true)}
-        nextDisabled={isCurrentMonth}
-      />
+    <div className="flex flex-wrap items-center justify-between gap-x-2">
+      <div className="-ml-3 min-w-0">
+        <PeriodNav
+          label={monthLabel}
+          prevAria={copy.prev.month}
+          nextAria={copy.next.month}
+          pickAria={copy.choosePeriod}
+          onPrev={() => goMonth(-1)}
+          onNext={() => goMonth(1)}
+          onPick={() => setPicking(true)}
+          nextDisabled={isCurrentMonth}
+        />
+      </div>
       {picking && (
         <MonthPickSheet
           months={recentMonths}
@@ -95,81 +83,85 @@ export function TransactionsHeader({
           }}
         />
       )}
-      {/* Дії над видимим списком тихими текст-кнопками (redesign v3.1,
-          Б5): іконки в боксах були єдиними такими в контенті. */}
-      {!selectMode && (
+      {selectMode ? (
+        <div className="flex flex-wrap items-center gap-1">
+          {selectedCount === 0 && (
+            <span className="text-style-caption text-muted">
+              Обери операції
+            </span>
+          )}
+          <Button variant="outline" size="sm" onClick={exitSelectMode}>
+            Скасувати
+          </Button>
+        </div>
+      ) : (
+        <div className="-mr-3 flex items-center">
+          <IconButton
+            variant="ghost"
+            aria-label={searchOpen ? listCopy.closeSearch : listCopy.openSearch}
+            aria-expanded={searchOpen}
+            onClick={onToggleSearch}
+          >
+            <Icon name={searchOpen ? "close" : "search"} size="md" />
+          </IconButton>
+          <IconButton
+            variant="ghost"
+            aria-label={listCopy.selectMany}
+            onClick={() => setSelectMode(true)}
+          >
+            <Icon name="list-checks" size="md" />
+          </IconButton>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export interface TransactionsListActionsProps {
+  showHidden: boolean;
+  setShowHidden: (updater: (v: boolean) => boolean) => void;
+  hiddenCount: number;
+  onExportCsv: () => void;
+  /**
+   * Скільки рядків піде у файл. `0` ховає кнопку: порожній CSV із самою шапкою
+   * виглядає як поламаний експорт, а не як порожній місяць.
+   */
+  exportCount: number;
+}
+
+/** Рідкісні дії над видимим списком: приховані операції та експорт у CSV. */
+export function TransactionsListActions({
+  showHidden,
+  setShowHidden,
+  hiddenCount,
+  onExportCsv,
+  exportCount,
+}: TransactionsListActionsProps) {
+  if (hiddenCount === 0 && exportCount === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {hiddenCount > 0 && (
         <Button
           variant="outline"
           size="sm"
-          className="sm:hidden"
-          aria-expanded={actionsOpen}
-          onClick={() => setActionsOpen(!actionsOpen)}
+          onClick={() => setShowHidden((v) => !v)}
         >
-          Дії
+          {showHidden
+            ? "Сховати приховані"
+            : `${hiddenCount} ${pluralUa(hiddenCount, HIDDEN_FORMS)}`}
         </Button>
       )}
-      <div
-        className={
-          actionsOpen || selectMode
-            ? "flex flex-wrap items-center gap-1"
-            : "hidden sm:flex sm:flex-wrap sm:items-center sm:gap-1"
-        }
-      >
-        {selectMode ? (
-          <>
-            {selectedCount === 0 && (
-              <span className="text-style-caption text-muted">
-                Обери операції
-              </span>
-            )}
-            <Button variant="outline" size="sm" onClick={exitSelectMode}>
-              Скасувати
-            </Button>
-          </>
-        ) : (
-          <>
-            {hiddenCount > 0 && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowHidden((v) => !v)}
-              >
-                {showHidden
-                  ? "Сховати приховані"
-                  : `${hiddenCount} ${pluralUa(hiddenCount, HIDDEN_FORMS)}`}
-              </Button>
-            )}
-            {/* Дії над списком - `outline` з тонкою рамкою, як «Скасувати»
-                у режимі вибору: голий текст у темній темі не читався як
-                кнопка (рішення власника 2026-12-14). */}
-            {/* Експорт стоїть поруч із «приховані» і режимом вибору — у тому
-                самому кластері дій над видимим списком. Ховається разом із
-                ними в select-режимі: вивантажувати те, що людина зараз
-                перебирає, означало б віддати файл із проміжного стану. */}
-            {onExportCsv && exportCount > 0 && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={onExportCsv}
-                title={`Вивантажити ${exportCount} у CSV`}
-                aria-label={`Експорт операцій у CSV: ${exportCount}`}
-              >
-                Експорт
-              </Button>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setActionsOpen(false);
-                setSelectMode(true);
-              }}
-            >
-              Вибрати
-            </Button>
-          </>
-        )}
-      </div>
+      {exportCount > 0 && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onExportCsv}
+          title={`Вивантажити ${exportCount} у CSV`}
+          aria-label={`Експорт операцій у CSV: ${exportCount}`}
+        >
+          Експорт
+        </Button>
+      )}
     </div>
   );
 }

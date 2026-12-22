@@ -164,6 +164,12 @@ function buildStorage(
   };
 }
 
+/** Рядок пошуку й фільтрів живе за значком лупи. */
+function openSearch() {
+  const button = screen.queryByRole("button", { name: "Пошук операцій" });
+  if (button) fireEvent.click(button);
+}
+
 function renderTransactions(
   overrides: {
     mono?: Partial<TransactionsMonoSlice>;
@@ -198,8 +204,10 @@ describe("Transactions: пошук (Ф-2 а)", () => {
     vi.useRealTimers();
   });
 
-  const search = () =>
-    screen.getByRole("searchbox", { name: "Пошук операцій" });
+  const search = () => {
+    openSearch();
+    return screen.getByRole("searchbox", { name: "Пошук операцій" });
+  };
 
   it("знаходить за описом без регістру й розгортає дні зі збігами", () => {
     renderTransactions({ mono: { realTx: [SILPO_1, SILPO_2, KAVA, SALARY] } });

@@ -4,9 +4,13 @@ import { useRemoveUrlParam } from "../../hooks/useUrlStateSync";
 import { useToast } from "@shared/hooks/useToast";
 import { useTransactionsPullRefresh } from "./useTransactionsPullRefresh";
 import { getKyivDayKey } from "@shared/lib/time/kyivTime";
-import { failedCopy } from "@shared/i18n/failedCopy";
-import { TransactionsHeader, ReviewToggle } from "./TransactionsHeader";
-import { exportTransactionsCsv } from "./exportTransactionsCsv";
+import {
+  TransactionsHeader,
+  TransactionsListActions,
+  ReviewToggle,
+} from "./TransactionsHeader";
+import { useTransactionsCsvExport } from "./useTransactionsCsvExport";
+import { useTransactionsSearchToggle } from "./useTransactionsSearchToggle";
 import { TransactionsBatchToolbar } from "./TransactionsBatchToolbar";
 import { TransactionFilters } from "./TransactionFilters";
 import { CategoryTrend } from "./CategoryTrend";
@@ -168,6 +172,8 @@ export function Transactions({
     txTags: storage.txTags,
   });
 
+  const { searchOpen, toggleSearch } = useTransactionsSearchToggle(filters);
+
   // Рахунки для підписів аркуша «Фільтри» (`accountLabel` читає id, тип і
   // маску картки, як «За рахунками» в Аналітиці).
   const txAccountsForLabels = useMemo(
@@ -225,36 +231,7 @@ export function Transactions({
     onRefreshError: handlePullRefreshError,
   } = useTransactionsPullRefresh(monoRefresh);
 
-  // CSV-експорт видимого місяця. `monthKey` збирається з `selMonth` (у
-  // ньому `month` — індекс 0..11, як у `Date`), щоб імʼя файла називало
-  // саме той місяць, який людина бачила на екрані.
-  const handleExportCsv = useCallback(
-    async function exportCsv(): Promise<void> {
-      const monthKey = `${filters.selMonth.year}-${String(
-        filters.selMonth.month + 1,
-      ).padStart(2, "0")}`;
-      try {
-        const { count, result } = await exportTransactionsCsv(
-          filters.filtered,
-          filters.getEffectiveCat,
-          monthKey,
-        );
-        // Закрили аркуш «Поділитись» без вибору — це не вивантаження, тост
-        // «Вивантажено…» тут збрехав би.
-        if (result !== "cancelled") {
-          toast?.success(`Вивантажено операцій: ${count}`);
-        }
-      } catch {
-        // Повтор безпечний: файл збирається заново з того, що на екрані. Кнопка
-        // в тості теж жест користувача, тож `navigator.share` знову дозволений.
-        toast?.error(failedCopy("вивантажити операції"), undefined, {
-          label: "Повторити",
-          onClick: () => void exportCsv(),
-        });
-      }
-    },
-    [filters.selMonth, filters.filtered, filters.getEffectiveCat, toast],
-  );
+  const handleExportCsv = useTransactionsCsvExport(filters, toast);
 
   // PR-F4 founder-UX audit 2026-09-13: `excludedStatTxIds` — джерело
   // правди для «не враховувати у статистиці» — доти доходило лише до
@@ -444,40 +421,48 @@ export function Transactions({
               selectMode={selection.selectMode}
               exitSelectMode={selection.exitSelectMode}
               setSelectMode={selection.setSelectMode}
-              showHidden={filters.showHidden}
-              setShowHidden={filters.setShowHidden}
-              hiddenCount={hiddenTxIds.length}
+              searchOpen={searchOpen}
+              onToggleSearch={toggleSearch}
               selectedCount={selection.selectedIds.size}
-              onExportCsv={handleExportCsv}
-              exportCount={filters.filtered.length}
             />
             {/* Ф-2 (а): пошук під місяцем; діє разом із вкладкою нижче. */}
-            <TransactionsSearchField
-              query={filters.searchQuery}
-              onQueryChange={filters.setSearchQuery}
-              resultCount={filters.filtered.length}
-              narrowed={filters.advancedActive || filters.reviewOnly}
-              scope={filterActions.scopeControl}
-              trailing={
-                <TransactionsFiltersButton
-                  value={filters.advancedFilters}
-                  baseList={filters.searchedTx}
-                  monthTx={filters.activeTx}
-                  tags={storage.txTags}
-                  accounts={txAccountsForLabels}
-                  range={filters.rangeFilter}
-                  tab={filters.filter}
-                  onApply={filterActions.applySheet}
-                  onSaveFilter={filterActions.saveCurrent}
+            {searchOpen && (
+              <>
+                <TransactionsSearchField
+                  query={filters.searchQuery}
+                  onQueryChange={filters.setSearchQuery}
+                  resultCount={filters.filtered.length}
+                  narrowed={filters.advancedActive || filters.reviewOnly}
+                  scope={filterActions.scopeControl}
+                  trailing={
+                    <TransactionsFiltersButton
+                      value={filters.advancedFilters}
+                      baseList={filters.searchedTx}
+                      monthTx={filters.activeTx}
+                      tags={storage.txTags}
+                      accounts={txAccountsForLabels}
+                      range={filters.rangeFilter}
+                      tab={filters.filter}
+                      onApply={filterActions.applySheet}
+                      onSaveFilter={filterActions.saveCurrent}
+                    />
+                  }
+                  periodLabel={
+                    filters.rangeFilter || filters.allScope
+                      ? null
+                      : filters.monthLabel.charAt(0).toLocaleLowerCase("uk") +
+                        filters.monthLabel.slice(1)
+                  }
                 />
-              }
-              periodLabel={
-                filters.rangeFilter || filters.allScope
-                  ? null
-                  : filters.monthLabel.charAt(0).toLocaleLowerCase("uk") +
-                    filters.monthLabel.slice(1)
-              }
-            />
+                <TransactionsListActions
+                  showHidden={filters.showHidden}
+                  setShowHidden={filters.setShowHidden}
+                  hiddenCount={hiddenTxIds.length}
+                  onExportCsv={handleExportCsv}
+                  exportCount={filters.filtered.length}
+                />
+              </>
+            )}
             {/* Ф-2 (б): що діє з аркуша «Фільтри», скидання одним тапом. */}
             <TransactionsActiveFiltersChip
               value={filters.advancedFilters}

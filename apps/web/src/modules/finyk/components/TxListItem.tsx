@@ -21,7 +21,7 @@ import type { CustomCategoryInput } from "@sergeant/finyk-domain/constants";
 function spokenAmount(kopecks: number): string {
   const parts = splitMoneyParts(Math.round(kopecks) / 100, {
     signed: true,
-    minFractionDigits: 2,
+    minFractionDigits: Math.round(kopecks) % 100 === 0 ? 0 : 2,
   });
   return `${parts.sign}${parts.integer}${parts.decimalSeparator}${parts.fraction}${NARROW_NBSP}${parts.symbol}`;
 }
@@ -101,14 +101,7 @@ function TxListItemImpl({
     : !hidden && typeof onSwipeHideTx === "function";
 
   return (
-    <div
-      className={cn(
-        // Той самий відступ, що в заголовка дня (`px-3`): з `px-1` текст
-        // операції майже торкався краю картки дня.
-        "px-3 relative",
-        selectMode && selected && "bg-line/40",
-      )}
-    >
+    <div className={cn("relative", selectMode && selected && "bg-line/40")}>
       {selectMode && (
         <button
           type="button"
@@ -121,7 +114,7 @@ function TxListItemImpl({
       {selectMode && (
         <span
           className={cn(
-            "absolute left-3 top-1/2 -translate-y-1/2 z-20 w-[22px] h-[22px] rounded-[5px] border-2 flex items-center justify-center transition-colors",
+            "absolute left-0 top-1/2 -translate-y-1/2 z-20 w-[22px] h-[22px] rounded-[5px] border-2 flex items-center justify-center transition-colors",
             selected ? "bg-primary border-primary" : "border-muted bg-panel",
           )}
           aria-hidden
