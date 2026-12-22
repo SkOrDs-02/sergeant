@@ -26,7 +26,7 @@ type MeasureField = (typeof MEASURE_FIELDS)[number];
 const dayMonth = (iso: string) => formatDayMonth(new Date(iso));
 
 const withUnit = (value: unknown, field: MeasureField) =>
-  `${formatNumberUk(Number(value))} ${field.unit}`;
+  `${formatNumberUk(Number(value))}\u202F${field.unit}`;
 
 /** Останнє значення кожного поля й різниця з попереднім записом. */
 export function MeasurementsNow({
@@ -37,18 +37,17 @@ export function MeasurementsNow({
 }: {
   values: Partial<Record<string, unknown>>;
   deltas: Readonly<Record<string, number>>;
-  /** Дата попереднього заміру, від якого рахується різниця обхватів. */
+  /** Дата попереднього заміру, коли є різниця хоч одного обхвату. */
   since?: string | undefined;
   /** Вага буває з «Моє тіло», тоді в неї свої дати. */
   weightNote?: string | undefined;
 }) {
   const fields = MEASURE_FIELDS.filter((f) => values[f.id] != null);
-  const girthDelta = fields.some((f) => f.id !== "weightKg" && deltas[f.id]);
   return (
     <section aria-label={t.now}>
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-style-title text-text">{t.now}</h2>
-        {since && girthDelta && (
+        {since && (
           <span className="text-style-caption text-muted">
             {t.since} {dayMonth(since)}
           </span>

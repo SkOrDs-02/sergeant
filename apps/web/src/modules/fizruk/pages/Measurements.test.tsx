@@ -77,7 +77,7 @@ describe("Measurements page", () => {
     ];
     rerender(<Measurements />);
     expect(
-      screen.getByRole("button", { name: /1 грудня.*78,5 кг/ }),
+      screen.getByRole("button", { name: /1 грудня.*78,5\s*кг/ }),
     ).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", { name: /Як правильно робити заміри/ }),
@@ -248,6 +248,7 @@ describe("Measurements page", () => {
     ];
     render(<Measurements />);
     expect(screen.getByText(/\+3,0/)).toBeInTheDocument();
+    expect(screen.getByText("різниця від 7 травня")).toBeInTheDocument();
   });
 
   it("історія показує один обхват, рядок розкриває весь запис і видалення", () => {
@@ -258,9 +259,9 @@ describe("Measurements page", () => {
     render(<Measurements />);
     const history = within(screen.getByRole("region", { name: "Історія" }));
     expect(
-      history.getByRole("button", { name: /14 травня.*85 см/ }),
+      history.getByRole("button", { name: /14 травня.*85\s*см/ }),
     ).toBeInTheDocument();
-    const older = history.getByRole("button", { name: /7 травня.*86 см/ });
+    const older = history.getByRole("button", { name: /7 травня.*86\s*см/ });
     expect(screen.queryByRole("button", { name: "Видалити замір" })).toBeNull();
     fireEvent.click(older);
     expect(history.getByText("Талія: 86 см")).toBeInTheDocument();
@@ -280,7 +281,7 @@ describe("Measurements page", () => {
     );
     const history = within(screen.getByRole("region", { name: "Історія" }));
     expect(
-      history.getByRole("button", { name: /14 травня.*100 см/ }),
+      history.getByRole("button", { name: /14 травня.*100\s*см/ }),
     ).toBeInTheDocument();
     expect(history.queryByRole("button", { name: /7 травня/ })).toBeNull();
   });
