@@ -34,7 +34,7 @@ export default function Wordmark({ small = false }: { small?: boolean }) {
     >
       <LogoMark size={small ? 18 : 24} />
       <span
-        className={`font-display font-extrabold uppercase tracking-[0.06em] text-foreground-strong ${small ? "text-xs" : "text-[15px]"}`}
+        className={`font-bold text-foreground-strong ${small ? "text-xs" : "text-[15px]"}`}
       >
         Sergeant
       </span>

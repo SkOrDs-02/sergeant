@@ -50,12 +50,12 @@ function HeroCollage() {
         <PhoneFrame
           src="/screens/hero-finyk.webp"
           alt="Огляд Фініка: скільки ще можна витратити сьогодні, план місяця і останні витрати"
-          className="w-[46%] -rotate-2 lg:absolute lg:left-0 lg:top-0 lg:w-[226px]"
+          className="w-[46%] lg:absolute lg:left-0 lg:top-0 lg:w-[226px]"
         />
         <PhoneFrame
           src="/screens/hero-routine.webp"
           alt="Огляд Рутини: сьогоднішні звички, усі пʼять виконано, найкраща серія 30 днів"
-          className="mt-6 w-[46%] rotate-2 lg:absolute lg:right-0 lg:top-12 lg:mt-0 lg:w-[226px]"
+          className="mt-6 w-[46%] lg:absolute lg:right-0 lg:top-12 lg:mt-0 lg:w-[226px]"
         />
       </div>
 
@@ -144,7 +144,7 @@ export default function HomePage() {
     <SiteLayout>
       <section className="mx-auto flex w-full max-w-6xl flex-col items-start gap-10 px-5 py-12 sm:px-8 sm:py-16 lg:flex-row lg:items-center lg:justify-between lg:gap-12">
         <div className="flex max-w-2xl flex-col items-start gap-6">
-          <h1 className="font-display text-[44px] font-extrabold uppercase leading-[1.05] tracking-tight text-foreground-strong sm:text-6xl lg:text-[62px]">
+          <h1 className="text-[44px] font-bold leading-[1.05] tracking-tight text-foreground-strong sm:text-6xl lg:text-[72px]">
             Порядок
             <br />
             без крику

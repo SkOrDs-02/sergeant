@@ -36,14 +36,14 @@ function PairArrow() {
  * чотири окремі трекери (рада щодо сайту 2026-09-15).
  */
 export function ModulesSection() {
-  const label = "font-display text-xs font-medium uppercase tracking-[0.12em]";
-  const title = "font-display text-2xl font-extrabold uppercase";
+  const label = "text-sm font-semibold";
+  const title = "text-2xl font-bold";
   const body = "mt-1.5 text-sm leading-relaxed";
 
   return (
     <section id="modules" className="scroll-mt-16">
       <div className="mx-auto w-full max-w-6xl px-5 pb-9 pt-16 sm:px-8">
-        <h2 className="font-display text-2xl font-extrabold uppercase tracking-tight text-balance text-foreground-strong sm:text-3xl">
+        <h2 className="text-3xl font-bold tracking-tight text-balance text-foreground-strong sm:text-4xl">
           Чотири модулі, які бачать один одного
         </h2>
         <p className="mt-4 max-w-2xl leading-relaxed text-muted">
@@ -55,10 +55,10 @@ export function ModulesSection() {
       {/* Смуга в тій самій колонці max-w-6xl, що й решта головної: на всю
           ширину вікна текст крайніх блоків стояв за 24px від краю екрана, а не
           по сітці (рішення власника за аудитом сайту 2026-10-08, V18). */}
-      <div className="mx-auto grid w-full max-w-6xl sm:grid-cols-2 sm:px-8 lg:grid-cols-4">
+      <div className="mx-auto grid w-full max-w-6xl gap-3 px-5 sm:grid-cols-2 sm:px-8 lg:grid-cols-4">
         <a
           href="/hroshi"
-          className="group flex flex-col gap-1 bg-finyk-tint px-6 py-7 text-tint-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          className="group flex flex-col gap-1 rounded-[var(--radius-card)] bg-finyk-tint px-6 py-7 text-tint-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           <p className={`${label} text-finyk`}>модуль Фінік</p>
           <h3 className={`${title} group-hover:underline`}>Гроші</h3>
@@ -69,7 +69,7 @@ export function ModulesSection() {
 
         <a
           href="/trenuvannia"
-          className="group flex flex-col gap-1 bg-fizruk-tint px-6 py-7 text-tint-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          className="group flex flex-col gap-1 rounded-[var(--radius-card)] bg-fizruk-tint px-6 py-7 text-tint-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           <p className={`${label} text-fizruk`}>модуль Фізрук</p>
           <h3 className={`${title} group-hover:underline`}>Тренування</h3>
@@ -78,7 +78,7 @@ export function ModulesSection() {
 
         <a
           href="/zvychky"
-          className="group flex flex-col gap-1 bg-routine-tint px-6 py-7 text-tint-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          className="group flex flex-col gap-1 rounded-[var(--radius-card)] bg-routine-tint px-6 py-7 text-tint-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           <p className={`${label} text-routine-kicker`}>модуль Рутина</p>
           <h3 className={`${title} group-hover:underline`}>Звички</h3>
@@ -87,7 +87,7 @@ export function ModulesSection() {
 
         <a
           href="/yizha"
-          className="group flex flex-col gap-1 bg-nutrition-tint px-6 py-7 text-tint-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          className="group flex flex-col gap-1 rounded-[var(--radius-card)] bg-nutrition-tint px-6 py-7 text-tint-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           <p className={`${label} text-nutrition`}>модуль Їжа</p>
           <h3 className={`${title} group-hover:underline`}>Харчування</h3>
@@ -99,7 +99,7 @@ export function ModulesSection() {
 }
 
 /**
- * Звʼязки – «паперові» нотатки, ніби Sergeant лишив їх на столі. Третя
+ * Звʼязки – білі нотатки під легким нахилом, ніби Sergeant лишив їх на столі. Третя
  * нотатка навмисно порожня формою (пунктир, без тіні): право мовчати,
  * коли закономірності немає – це чесність продукту, показана версткою.
  */
@@ -183,7 +183,7 @@ export function ConnectionsSection() {
       id="connections"
       className="mx-auto w-full max-w-6xl scroll-mt-16 px-5 pb-20 pt-16 sm:px-8"
     >
-      <h2 className="font-display text-2xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-3xl">
+      <h2 className="text-3xl font-bold tracking-tight text-foreground-strong sm:text-4xl">
         Звʼязки, які він помічає
       </h2>
       <p className="mt-4 max-w-2xl leading-relaxed text-muted">
@@ -210,10 +210,10 @@ export function ConnectionsSection() {
 /** Голос автора – місток довіри між статутом і станом розробки. */
 export function FounderSection() {
   return (
-    <section className="mx-auto w-full max-w-3xl border-t-2 border-foreground-strong px-5 py-14 sm:px-8">
+    <section className="mx-auto w-full max-w-3xl border-t border-cardline px-5 py-14 sm:px-8">
       <div className="flex items-center gap-3">
         <LogoMark size={22} />
-        <h2 className="font-display text-xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-2xl">
+        <h2 className="text-xl font-bold tracking-tight text-foreground-strong sm:text-2xl">
           Чому я це роблю
         </h2>
       </div>
@@ -243,7 +243,7 @@ export function FounderSection() {
 export function StatusBridge() {
   return (
     <section className="mx-auto w-full max-w-6xl px-5 py-14 sm:px-8">
-      <div className="border-t-2 border-foreground-strong pt-6">
+      <div className="border-t border-cardline pt-6">
         <p className="max-w-2xl text-lg leading-relaxed text-muted">
           Що вже працює –{" "}
           <a
@@ -270,7 +270,7 @@ export function ClosingCta() {
     <section className="bg-ink text-ink-text">
       <div className="mx-auto flex w-full max-w-6xl flex-col items-start justify-between gap-8 px-5 py-14 sm:px-8 lg:flex-row lg:items-center">
         <div className="flex flex-col gap-3">
-          <h2 className="font-display text-2xl font-extrabold uppercase tracking-tight text-balance sm:text-3xl">
+          <h2 className="text-2xl font-bold tracking-tight text-balance sm:text-3xl">
             Бета відкривається хвилями
           </h2>
           <p className="max-w-lg leading-relaxed text-ink-muted">

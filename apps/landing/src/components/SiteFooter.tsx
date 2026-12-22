@@ -22,12 +22,12 @@ function FooterLink({ href, children }: { href: string; children: ReactNode }) {
 
 export default function SiteFooter() {
   return (
-    <footer className="border-t-2 border-foreground-strong">
+    <footer className="border-t border-cardline">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-5 py-7 sm:px-8">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-muted">
           <p className="inline-flex items-center gap-2.5">
             <LogoMark size={18} />
-            <span className="font-display text-xs font-extrabold uppercase tracking-[0.06em] text-foreground-strong">
+            <span className="text-xs font-bold text-foreground-strong">
               Sergeant
             </span>
           </p>
@@ -38,9 +38,7 @@ export default function SiteFooter() {
           className="mt-2 grid gap-x-8 gap-y-6 text-sm text-muted sm:grid-cols-3 sm:gap-y-1 print:hidden"
         >
           <div className="flex flex-col">
-            <p className="pb-1 font-display text-xs font-bold uppercase tracking-[0.08em] text-subtle">
-              Продукт
-            </p>
+            <p className="pb-1 text-xs font-bold text-subtle">Продукт</p>
             <FooterLink href="/zvyazky">Звʼязки</FooterLink>
             <FooterLink href="/pomichnyk">Сержант</FooterLink>
             <FooterLink href="/guides">Гайди</FooterLink>
@@ -49,9 +47,7 @@ export default function SiteFooter() {
             </FooterLink>
           </div>
           <div className="flex flex-col">
-            <p className="pb-1 font-display text-xs font-bold uppercase tracking-[0.08em] text-subtle">
-              Проєкт
-            </p>
+            <p className="pb-1 text-xs font-bold text-subtle">Проєкт</p>
             <FooterLink href="/obitsyanky">Що обіцяю</FooterLink>
             <FooterLink href="/stan">Доповідь про стан</FooterLink>
             <FooterLink href="/pytannya">Питання</FooterLink>
@@ -59,9 +55,7 @@ export default function SiteFooter() {
             <FooterLink href="/contact">Звʼязок</FooterLink>
           </div>
           <div className="flex flex-col">
-            <p className="pb-1 font-display text-xs font-bold uppercase tracking-[0.08em] text-subtle">
-              Дані і право
-            </p>
+            <p className="pb-1 text-xs font-bold text-subtle">Дані і право</p>
             <FooterLink href="/data">Твої дані</FooterLink>
             <FooterLink href="/vyhid">Забрати свої дані</FooterLink>
             <FooterLink href="/privacy">Політика приватності</FooterLink>

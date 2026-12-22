@@ -51,17 +51,17 @@ export default function ZvychkyPage() {
   });
 
   const h2 =
-    "font-display text-2xl font-extrabold uppercase tracking-tight text-foreground-strong sm:text-3xl";
+    "text-2xl font-bold tracking-tight text-foreground-strong sm:text-3xl";
   const body = "mt-3 max-w-2xl leading-relaxed text-muted";
   const link =
     "font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
   return (
     <SiteLayout mainClassName="mx-auto w-full max-w-6xl px-5 pb-24 pt-12 sm:px-8 sm:pt-16">
-      <p className="font-display text-xs font-medium uppercase tracking-[0.12em] text-routine-strong">
-        Модуль <span className="font-sans">·</span> Рутина
+      <p className="text-sm font-semibold text-routine-strong">
+        Модуль · Рутина
       </p>
-      <h1 className="mt-4 font-display text-4xl font-extrabold uppercase leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
+      <h1 className="mt-4 text-4xl font-bold leading-[1.06] tracking-tight text-foreground-strong sm:text-5xl">
         Звички, де один пропуск не обнуляє серію
       </h1>
       <p className="mt-5 max-w-2xl text-lg leading-relaxed text-pretty text-muted">
@@ -82,12 +82,10 @@ export default function ZvychkyPage() {
         <p className={body}>
           Перші два ти оголошуєш сам, третій спрацьовує без тебе.
         </p>
-        <div className="mt-8 grid gap-px bg-cardline-strong sm:grid-cols-3">
+        <div className="mt-8 grid gap-px bg-cardline sm:grid-cols-3">
           {WAYS.map((way) => (
             <div key={way.n} className="bg-background p-6">
-              <p className="font-display text-sm font-bold text-subtle">
-                {way.n}
-              </p>
+              <p className="text-sm font-bold text-subtle">{way.n}</p>
               <h3 className="mt-2 text-xl font-bold leading-tight text-foreground-strong">
                 {way.title}
               </h3>
@@ -104,7 +102,7 @@ export default function ZvychkyPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Причини пропуску: закритий список</h2>
         <p className={body}>
           Причину обираєш з короткого списку, без вільного тексту. Свідомий
@@ -120,20 +118,20 @@ export default function ZvychkyPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>День із причиною не йде у відсоток</h2>
         <p className={body}>
           Відсоток виконання рахується від запланованих днів. День із причиною
           не рахується ні виконанням, ні провалом.
         </p>
         <p className={body}>Заморозку такий день теж не витрачає.</p>
-        <p className="mt-5 max-w-2xl border-l-2 border-foreground-strong pl-5 text-sm leading-relaxed text-subtle">
+        <p className="mt-5 max-w-2xl border-l-2 border-cardline-strong pl-5 text-sm leading-relaxed text-subtle">
           «Не зміг» стоїть окремим станом дня, поруч із «зроблено» і «не
           зроблено».
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Заморозки</h2>
         <p className={body}>
           Одна заморозка є на старті кожної серії, далі ще одна за кожні 7
@@ -144,7 +142,7 @@ export default function ZvychkyPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Огляд дня</h2>
         <p className={body}>
           У календарі Рутини поруч із відмітками стоїть{" "}
@@ -163,7 +161,7 @@ export default function ZvychkyPage() {
         </p>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Як це виглядає</h2>
         <figure className="mt-6 max-w-[320px] sm:max-w-[390px]">
           <img
@@ -181,7 +179,7 @@ export default function ZvychkyPage() {
         </figure>
       </section>
 
-      <section className="mt-14 border-t-2 border-foreground-strong pt-8">
+      <section className="mt-14 border-t border-cardline pt-8">
         <h2 className={h2}>Гайди про звички</h2>
         <div className="mt-6 border-b border-cardline">
           {GUIDES.map((guide) => (

@@ -17,10 +17,8 @@ export default function NotFoundPage() {
 
   return (
     <SiteLayout mainClassName="mx-auto flex w-full max-w-2xl flex-col items-center px-5 py-20 text-center sm:px-8 sm:py-28">
-      <span className="font-display text-sm font-bold tracking-[0.12em] text-accent">
-        404
-      </span>
-      <h1 className="mt-4 font-display text-2xl font-extrabold uppercase tracking-tight text-balance text-foreground-strong sm:text-4xl">
+      <span className="text-sm font-bold text-accent">404</span>
+      <h1 className="mt-4 text-2xl font-bold tracking-tight text-balance text-foreground-strong sm:text-4xl">
         Такої сторінки немає
       </h1>
       <p className="mt-4 max-w-md leading-relaxed text-pretty text-muted">
@@ -28,7 +26,7 @@ export default function NotFoundPage() {
       </p>
       <a
         href="/"
-        className="mt-8 inline-flex min-h-12 items-center bg-foreground-strong px-8 py-4 font-display text-sm font-bold uppercase tracking-[0.08em] text-background transition hover:bg-ink-hi focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+        className="mt-8 inline-flex min-h-12 items-center rounded-xl bg-foreground-strong px-6 py-3 text-base font-semibold text-background transition hover:bg-ink-hi focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
         На головну
       </a>
