@@ -13,8 +13,13 @@ import {
   linkFromPair,
   closestCrossModulePair,
   silentPoles,
+  singleMetricPole,
 } from "./crossModuleLinkData";
 import { formatNumberUk } from "@sergeant/shared";
+import {
+  __setFinykSqliteStateCacheForTests,
+  clearFinykSqliteCache,
+} from "../../modules/finyk/lib/sqliteReader";
 
 function series(
   raw: Partial<Record<DailyMetric, (number | undefined)[]>>,
@@ -274,5 +279,20 @@ describe("silentPoles", () => {
     // NaN не має протікати в UI як «NaN».
     expect(poleA.value).toBe("—");
     expect(poleB.value).toBe("—");
+  });
+});
+
+describe("«Приховати суми» у звʼязках", () => {
+  it("ховає гроші на полюсі й у днях, решту метрик лишає", () => {
+    __setFinykSqliteStateCacheForTests({ showBalance: false });
+    const days = pairwiseDays(
+      series({ spending: [460, 991], kcal: [1680, 1790] }, 2),
+      "spending",
+      "kcal",
+    );
+    expect(days.map((d) => d.valueA)).toEqual(["••••", "••••"]);
+    expect(days[0]?.valueB).not.toContain("•");
+    expect(singleMetricPole("spending", 583).value).toBe("••••");
+    clearFinykSqliteCache();
   });
 });

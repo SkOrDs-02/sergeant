@@ -265,12 +265,11 @@ describe("HubReports — render smoke (F23)", () => {
 
     render(<HubReports />);
 
-    const heading = screen.getByRole("heading", { name: "Закономірності" });
+    const row = screen.getByText(plainInsight.title);
     const switcher = screen.getByRole("tab", { name: "Тиждень" });
 
     expect(
-      heading.compareDocumentPosition(switcher) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      row.compareDocumentPosition(switcher) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 

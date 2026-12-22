@@ -113,11 +113,14 @@ describe("generateInsights — cross-module insights", () => {
     const ins = result.find((r) => r.id === "active_weeks_spending");
     expect(ins).toBeDefined();
     expect(ins!.iconName).toBe("lightbulb");
+    // 2 тижні проти 2: кажемо, що замало, а не відсоток (2026-12-22).
+    expect(ins!.stat).toBe("");
+    expect(ins!.detail).toContain("Замало");
   });
 
   it("activeWeeksSpendingInsight: reads canonical mirror and excludes hidden/transfer transactions", () => {
     const specs: Array<{ daysAgo: number }> = [];
-    for (const w of [0, 1]) {
+    for (const w of [0, 1, 2, 3]) {
       const d = weekMidDaysAgo(w);
       specs.push({ daysAgo: d }, { daysAgo: d }, { daysAgo: d });
     }
@@ -132,20 +135,19 @@ describe("generateInsights — cross-module insights", () => {
         time: Math.floor((Date.now() - daysAgo * DAY) / 1000),
       });
     };
-    addTx(weekMidDaysAgo(0), 2000); // active week — high
-    addTx(weekMidDaysAgo(1), 2000);
-    addTx(weekMidDaysAgo(2), 100); // rest week — low (active spends more → diff < 0 branch)
-    addTx(weekMidDaysAgo(3), 100);
+    // active weeks spend more → diff < 0 branch
+    for (const w of [0, 1, 2, 3]) addTx(weekMidDaysAgo(w), 2000);
+    for (const w of [4, 5, 6, 7]) addTx(weekMidDaysAgo(w), 100);
     // Hidden + transfer tx should be excluded — give them huge amounts.
     inner.push({
       id: "hidden1",
       amount: -999999,
-      time: Math.floor((Date.now() - weekMidDaysAgo(2) * DAY) / 1000),
+      time: Math.floor((Date.now() - weekMidDaysAgo(5) * DAY) / 1000),
     });
     inner.push({
       id: "transfer1",
       amount: -999999,
-      time: Math.floor((Date.now() - weekMidDaysAgo(2) * DAY) / 1000),
+      time: Math.floor((Date.now() - weekMidDaysAgo(5) * DAY) / 1000),
     });
 
     __setFinykMonoMirrorCacheForTests({ transactions: inner as never[] });

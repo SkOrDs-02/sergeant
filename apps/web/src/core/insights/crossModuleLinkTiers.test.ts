@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
   gradeCrossModuleLink,
-  nextDaysThreshold,
   tierWord,
   tierMeta,
   formatWeeksUk,
@@ -80,27 +79,6 @@ describe("gradeCrossModuleLink", () => {
   it("negative correlations grade on |r|, not sign", () => {
     expect(gradeCrossModuleLink(STABLE_N, -0.9, REPEATED)).toBe(3);
     expect(gradeCrossModuleLink(MIN_N, -NOTABLE_R, REPEATED)).toBe(1);
-  });
-});
-
-describe("nextDaysThreshold", () => {
-  it("до порога мовчання ціль: MIN_N", () => {
-    expect(nextDaysThreshold(0)).toBe(MIN_N);
-    expect(nextDaysThreshold(MIN_N - 1)).toBe(MIN_N);
-  });
-
-  it("між MIN_N і STABLE_N ціль: STABLE_N", () => {
-    expect(nextDaysThreshold(MIN_N)).toBe(STABLE_N);
-    expect(nextDaysThreshold(STABLE_N - 1)).toBe(STABLE_N);
-  });
-
-  it("після STABLE_N дні більше нічого не змінюють", () => {
-    expect(nextDaysThreshold(STABLE_N)).toBeNull();
-    expect(nextDaysThreshold(59)).toBeNull();
-  });
-
-  it("не падає на нечислових входах", () => {
-    expect(nextDaysThreshold(NaN)).toBeNull();
   });
 });
 

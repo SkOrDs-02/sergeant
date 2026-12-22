@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-08-05
+ * Last validated: 2026-12-22
  * Status: Active
  *
  * `CrossModuleLinkCard` — форма крос-модульного звʼязку (анти-слоп P2,
@@ -9,25 +9,21 @@
  * рядком у списку інсайтів (`digestCorrelations.ts` → `WeeklyDigestCard`);
  * ця картка — його власна форма, а не ще один рядок.
  *
- * Дві осі (сфера А × сфера Б), а не список: `poleA`/`poleB` завжди по
- * різні боки сітки. Місток між ними несе ВПЕВНЕНІСТЬ візуально — товщина
- * і суцільність зростають раніше, ніж читається текст (пунктир → тонка
- * суцільна → товста суцільна лінія), і саме тому він стоїть над
- * текстовим рядком ступеня, а не під ним.
+ * Форма йде від записів (рішення власника 2026-12-22): назва пари, речення
+ * про напрямок, точка на кожен спільний день (`LinkScatter`), середні й
+ * ступінь словом поруч із «не причина». Два полюси з містком і декоративні
+ * смужки знято: їхня форма не несла даних.
  *
  * Три ступені градації + право мовчати — рахує `crossModuleLinkTiers.ts`
  * з порогів `digestCorrelations.ts` (`MIN_N`, `NOTABLE_R`), не з голови.
  * Коли звʼязку не видно (`gradeCrossModuleLink` → `null`), картка НЕ
  * ховається — вона чесно каже «звʼязків поки не бачу» і показує прогрес до
- * порогу. Це окремий стан із власним виглядом (пунктирна рамка, без містка
- * й доказової смуги), не порожній список.
+ * порогу. Це окремий стан, не порожній список.
  *
- * Доказова смуга розгортається в список тих самих спільних днів (`days`):
+ * Графік розгортається в список тих самих спільних днів (`days`):
  * твердження про власні дані має бути перевірним, інакше це «повір мені».
  *
- * Домішки: жодного causality-натяку (немає стрілки — це кореляція, не
- * причина); нейтральний місток (текстовий/приглушений колір), акцент —
- * лише на полюсах, по одному на модуль (module-accent containment).
+ * Жодного causality-натяку: це кореляція, не причина.
  */
 import { useRef, useState, useSyncExternalStore } from "react";
 import {
@@ -41,16 +37,18 @@ import { Button } from "@shared/components/ui/Button";
 import { cn } from "@shared/lib/ui/cn";
 import { messages } from "@shared/i18n/uk";
 import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
-import { deviceDayKey } from "@sergeant/shared";
+import { deviceDayKey, pluralDays } from "@sergeant/shared";
+import { SectionHeading } from "@shared/components/ui/SectionHeading";
+import { useBalanceHidden } from "@finyk/lib/balanceVisibility";
+import { LinkScatter } from "./LinkScatter";
 import {
   gradeCrossModuleLink,
-  nextDaysThreshold,
   tierMeta,
   tierWord,
   formatObservationsUk,
   observationsWordUk,
   MIN_N,
-  type CrossModuleLinkTier,
+  WINDOW_DAYS,
 } from "./crossModuleLinkTiers";
 
 export type CrossModuleLinkModule =
@@ -63,6 +61,9 @@ export interface CrossModuleLinkDay {
   /** Значення полюса А того дня, уже відформатоване. */
   valueA: string;
   valueB: string;
+  /** Самі значення: координати точки на графіку. */
+  a?: number;
+  b?: number;
 }
 
 export interface CrossModuleLinkPole {
@@ -131,6 +132,8 @@ export interface CrossModuleLinkCardProps {
    * й побачив її. Друге ми рахуємо, перше нам передають.
    */
   checks?: number;
+  /** Рівень заголовка: розгорнутий рядок стоїть під першим звʼязком. */
+  headingAs?: "h2" | "h3";
 }
 
 /**
@@ -146,132 +149,38 @@ export const MODULE_TEXT_CLASS: Record<CrossModuleLinkModule, string> = {
   nutrition: "text-nutrition",
 };
 
-// Пунктир → тонка суцільна → товста суцільна: товщина ТА суцільність
-// зростають разом зі ступенем, тому впевненість читається з форми лінії
-// ще до того, як очі дійдуть до тексту нижче.
-const BOND_CONFIG: Record<
-  CrossModuleLinkTier,
-  { strokeWidth: number; dashArray?: string; className: string }
-> = {
-  1: { strokeWidth: 1.5, dashArray: "2 6", className: "stroke-muted/60" },
-  2: { strokeWidth: 2.5, className: "stroke-text/70" },
-  3: { strokeWidth: 5, className: "stroke-text" },
-};
-
-const TIER_WORD_CLASS: Record<CrossModuleLinkTier, string> = {
-  1: "text-style-label font-semibold text-muted",
-  2: "text-style-label font-bold text-text",
-  3: "text-style-label font-extrabold text-text",
-};
-
-// Фіксований, невипадковий паттерн висот доказової смуги (мокап
-// `mockups/product/anti-slop-forms.html` блок 1) — детермінований для
-// стабільних снапшотів/тестів, не `Math.random()`.
-const EVIDENCE_HEIGHT_PATTERN = [
-  14, 18, 11, 20, 16, 22, 13, 19, 17, 21, 12, 15,
-];
-const MAX_EVIDENCE_MARKS = 16;
 const MAX_EVIDENCE_DAY_ROWS = 14;
 
-function LinkBond({ tier }: { tier: CrossModuleLinkTier }) {
-  const cfg = BOND_CONFIG[tier];
-  return (
-    <svg
-      viewBox="0 0 96 34"
-      width={96}
-      height={34}
-      className="shrink-0"
-      aria-hidden="true"
-    >
-      <line
-        x1={2}
-        y1={17}
-        x2={94}
-        y2={17}
-        strokeLinecap="round"
-        strokeWidth={cfg.strokeWidth}
-        {...(cfg.dashArray ? { strokeDasharray: cfg.dashArray } : {})}
-        className={cfg.className}
-      />
-    </svg>
-  );
+/** Назва пари метрик; без метрик (сторі, стара фікстура) стоять модулі. */
+export function linkTitle(
+  poleA: CrossModuleLinkPole,
+  poleB: CrossModuleLinkPole,
+): string {
+  const copy = messages.crossModuleLink;
+  const name = (p: CrossModuleLinkPole) =>
+    p.metric ? copy.metricName[p.metric] : p.label;
+  const title = copy.pairTitle
+    .replace("{a}", name(poleA))
+    .replace("{b}", name(poleB));
+  return title.slice(0, 1).toUpperCase() + title.slice(1);
 }
 
-function Pole({
-  pole,
-  align,
-}: {
-  pole: CrossModuleLinkPole;
-  align: "left" | "right";
-}) {
-  return (
-    <div
-      className={cn(
-        "flex min-w-0 flex-col gap-0.5",
-        align === "right" && "items-end text-right",
-      )}
-    >
-      <span
-        className={cn(
-          "text-style-caption font-semibold",
-          MODULE_TEXT_CLASS[pole.module],
-        )}
-      >
-        {pole.label}
-      </span>
-      <span className="text-style-headline font-extrabold leading-none tracking-tight text-text tabular-nums">
-        {pole.value}
-      </span>
-      <span className="text-style-caption text-muted">{pole.unit}</span>
-    </div>
-  );
+/** «10 днів із 60». */
+export function daysOfWindow(observations: number): string {
+  const n = Math.max(0, Math.round(observations));
+  return messages.crossModuleLink.daysOfWindow
+    .replace("{n}", String(n))
+    .replace("{unit}", pluralDays(n))
+    .replace("{window}", String(WINDOW_DAYS));
 }
 
-/**
- * Доказова смуга — спостереження як позначки, з видимими «ще не набраними»
- * рівно доти, доки ДНІ ще на щось впливають (`nextDaysThreshold`).
- *
- * AI-NOTE: позначки НЕ рахуються один-до-одного після `MAX_EVIDENCE_MARKS` —
- * смуга впирається в ширину картки, тож 23 спостереження дають ті самі 16
- * позначок, що й 16. Це свідомо: точне число завжди стоїть поруч текстом
- * (`tierMeta` під смугою) і в `aria-label`, тож смуга читається як шкала
- * прогресу, а не як тáлі. Змінюєш ліміт — не забудь, що
- * `EVIDENCE_HEIGHT_PATTERN` циклиться, а не подовжується.
- *
- * AI-CONTEXT: `tier` більше не приймається — після перебудови драбини
- * (жирний коментар угорі `crossModuleLinkTiers.ts`) ступінь рухає сила
- * звʼязку, а не кількість днів, тож «скільки ще набрати» залежить лише від
- * самих днів.
- */
-function EvidenceStrip({ observations }: { observations: number }) {
-  const target = nextDaysThreshold(observations) ?? observations;
-  const totalMarks = Math.min(
-    Math.max(target, observations),
-    MAX_EVIDENCE_MARKS,
-  );
-  const filledMarks = Math.min(observations, totalMarks);
-
-  return (
-    <div
-      role="img"
-      aria-label={formatObservationsUk(observations)}
-      className="mt-3 flex h-[22px] items-end gap-[3px]"
-    >
-      {Array.from({ length: totalMarks }, (_, i) => (
-        <span
-          key={i}
-          aria-hidden="true"
-          className={cn(
-            "w-[7px] rounded-sm",
-            i < filledMarks ? "bg-muted" : "bg-muted/35",
-          )}
-          style={{
-            height: `${EVIDENCE_HEIGHT_PATTERN[i % EVIDENCE_HEIGHT_PATTERN.length]}px`,
-          }}
-        />
-      ))}
-    </div>
-  );
+function averageText(pole: CrossModuleLinkPole): string {
+  return pole.metric
+    ? messages.crossModuleLink.metricAverage[pole.metric].replace(
+        "{v}",
+        pole.value,
+      )
+    : `${pole.value} ${pole.unit}`;
 }
 
 function formatDayLabel(key: string): string {
@@ -281,7 +190,7 @@ function formatDayLabel(key: string): string {
 }
 
 /**
- * Розгорнутий список спільних днів під смугою доказів.
+ * Розгорнутий список спільних днів під графіком.
  *
  * Спершу показуємо останні два тижні спостережень, решту на запит.
  */
@@ -438,6 +347,7 @@ export function CrossModuleLinkCard({
   checks,
   phrase,
   days,
+  headingAs = "h2",
 }: CrossModuleLinkCardProps) {
   const tier = gradeCrossModuleLink(observations, strength, checks);
   const consent = useSyncExternalStore(
@@ -453,72 +363,63 @@ export function CrossModuleLinkCard({
     setRated(true);
     trackEvent(ANALYTICS_EVENTS.CROSS_MODULE_LINK_RATED, { helpful });
   };
+  const amountsHidden = useBalanceHidden();
+  const axis = (pole: CrossModuleLinkPole) => ({
+    unit: pole.unit,
+    hidden: amountsHidden && pole.module === "finyk",
+  });
+  const points = (days ?? []).flatMap((d) =>
+    d.a === undefined || d.b === undefined
+      ? []
+      : [{ key: d.key, x: d.a, y: d.b }],
+  );
   const [daysOpen, setDaysOpen] = useState(() =>
     Boolean(evidenceReturn(poleA, poleB)),
   );
 
   return (
-    // Мова H (redesign v3): звʼязок стоїть на сторінці без боксу; ступінь
-    // і доказова смуга лишаються, міняється лише форма.
     <div>
       {tier === null ? (
         <SilentBody poleA={poleA} poleB={poleB} observations={observations} />
       ) : (
         <>
-          {days?.length ? (
-            <p className="mb-2 text-style-caption text-muted">
-              {messages.crossModuleLink.means}
+          <SectionHeading
+            as={headingAs}
+            size="lg"
+            meta={
+              weeks === undefined
+                ? daysOfWindow(observations)
+                : tierMeta(tier, observations, weeks)
+            }
+          >
+            {linkTitle(poleA, poleB)}
+          </SectionHeading>
+          {/* Напрямок («…більше» чи «…менше») несе лише це речення. */}
+          {phrase && (
+            <p className="mt-2 text-style-body leading-snug text-text">
+              {phrase}
             </p>
-          ) : null}
-          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2.5 sm:gap-3">
-            <Pole pole={poleA} align="left" />
-            <LinkBond tier={tier} />
-            <Pole pole={poleB} align="right" />
-          </div>
-          <div className="mt-4 border-t border-line pt-3">
-            {/*
-              Формулювання стоїть НАД ступенем: спершу що саме збігається
-              (і в який бік), потім наскільки впевнено. Зворотний порядок
-              змушував би читати «Стабільно повторюється» ще не знаючи, що
-              саме повторюється.
-            */}
-            {phrase && (
-              <p
-                className={cn(
-                  "text-style-body leading-snug text-text",
-                  tier !== 1 && "font-semibold",
-                )}
-              >
-                {phrase}
-              </p>
-            )}
-            <div
-              className={cn(
-                "flex flex-wrap items-baseline gap-x-2 gap-y-0.5",
-                phrase && "mt-1",
-              )}
-            >
-              <span
-                className={cn(
-                  TIER_WORD_CLASS[tier],
-                  tier === 1 && "font-bold text-text",
-                )}
-              >
-                {tierWord(tier)}
-              </span>
-              <span className="text-style-caption tabular-nums text-muted">
-                {tierMeta(tier, observations, weeks)}
-              </span>
+          )}
+          {points.length > 1 && (
+            <div className="mt-3">
+              <LinkScatter
+                points={points}
+                axisX={axis(poleA)}
+                axisY={axis(poleB)}
+                label={`${linkTitle(poleA, poleB)}: ${daysOfWindow(observations)}. ${phrase ?? ""}`.trim()}
+              />
             </div>
-          </div>
-          <EvidenceStrip observations={observations} />
-
-          {days && days.length > 0 && (
-            <>
+          )}
+          <p className="mt-2 text-style-label font-semibold tnum text-text">
+            {messages.crossModuleLink.average
+              .replace("{a}", averageText(poleA))
+              .replace("{b}", averageText(poleB))}
+          </p>
+          <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3">
+            {days && days.length > 0 && (
               <Button
-                variant="outline"
-                size="sm"
-                className="mt-2"
+                variant="text"
+                className="-ml-2"
                 aria-expanded={daysOpen}
                 onClick={() => setDaysOpen((v) => !v)}
               >
@@ -526,6 +427,17 @@ export function CrossModuleLinkCard({
                   ? messages.crossModuleLink.daysToggleClose
                   : messages.crossModuleLink.daysToggleOpen}
               </Button>
+            )}
+            <span className="ml-auto text-style-label text-muted">
+              {messages.crossModuleLink.notCause.replace(
+                "{tier}",
+                tierWord(tier),
+              )}
+            </span>
+          </div>
+
+          {days && days.length > 0 && (
+            <>
               {daysOpen && (
                 <EvidenceDays days={days} poleA={poleA} poleB={poleB} />
               )}

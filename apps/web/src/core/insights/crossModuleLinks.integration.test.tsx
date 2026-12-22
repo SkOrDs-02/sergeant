@@ -444,7 +444,9 @@ describe("крос-модульні звʼязки — синтетичний к
   it("секція показує головний звʼязок карткою, решту — рядками", () => {
     render(<CrossModuleLinksSection />);
 
-    expect(screen.getByText("Звʼязки між сферами")).toBeInTheDocument();
+    // Заголовок секції поступився назві першої пари; точок стільки, скільки днів.
+    expect(screen.queryByText("Звʼязки між сферами")).toBeNull();
+    expect(screen.getAllByTestId("link-day").length).toBeGreaterThan(1);
     // Не стан мовчання: дані є, звʼязки знайдені.
     expect(screen.queryByText("Поки що звʼязків не бачу")).toBeNull();
 

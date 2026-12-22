@@ -35,6 +35,7 @@ import type {
   CrossModuleLinkPole,
 } from "./CrossModuleLinkCard";
 import { formatNumberUk } from "@sergeant/shared";
+import { maskAmount } from "@finyk/lib/balanceVisibility";
 
 /**
  * Метрика → модуль, якому вона належить. Тримає module-accent containment:
@@ -81,8 +82,21 @@ export function metricModule(metric: DailyMetric): CrossModuleLinkModule {
   return METRIC_MODULE[metric];
 }
 
+/**
+ * Гроші: «Приховати суми» ховає їх і тут (картка, дні, спостереження).
+ * Решта метрик Фініка немає, тож модуля досить.
+ */
+export function isMoneyMetric(metric: DailyMetric): boolean {
+  return METRIC_MODULE[metric] === "finyk";
+}
+
 function formatPoleValue(mean: number, metric: DailyMetric): string {
   if (!Number.isFinite(mean)) return "—";
+  if (isMoneyMetric(metric)) return maskAmount(formatPlain(mean, metric));
+  return formatPlain(mean, metric);
+}
+
+function formatPlain(mean: number, metric: DailyMetric): string {
   if (metric === "weight") {
     return formatNumberUk(mean, {
       minimumFractionDigits: 1,
@@ -173,6 +187,8 @@ export function pairwiseDays(
       key,
       valueA: formatPoleValue(va, a),
       valueB: formatPoleValue(vb, b),
+      a: va,
+      b: vb,
     });
   }
   return out.reverse();
