@@ -13,6 +13,8 @@ import { showUndoToast } from "@shared/lib/ui/undoToast";
 import { DebtForm } from "./AssetsForm";
 import { Button } from "@shared/components/ui/Button";
 import { messages } from "@shared/i18n";
+import { finykPagesMessages } from "@shared/i18n/uk.finykPages";
+import { DebtGroupHeader } from "./DebtGroupHeader";
 import { localTodayKey } from "@sergeant/finyk-domain/domain/assets";
 import { isArchived, withArchived, withoutArchived } from "../lib/debtArchive";
 import { useDebtPaymentFlow } from "./useDebtPaymentFlow";
@@ -22,6 +24,7 @@ import type { useAssetsState } from "./useAssetsState";
 type State = ReturnType<typeof useAssetsState>;
 
 const t = messages.finyk.debtAssets;
+const p = finykPagesMessages.assets;
 
 export function AssetsLiabilitiesSection({ state }: { state: State }) {
   const toast = useToast();
@@ -77,8 +80,7 @@ export function AssetsLiabilitiesSection({ state }: { state: State }) {
     });
   };
 
-  const liabilitiesEmpty =
-    monoDebtAccounts.length === 0 && manualDebts.length === 0 && !showDebtForm;
+  const isEmpty = monoDebtAccounts.length === 0 && manualDebts.length === 0;
 
   const renderDebt = (d: (typeof manualDebts)[number], archived: boolean) => (
     <DebtCard
@@ -105,7 +107,7 @@ export function AssetsLiabilitiesSection({ state }: { state: State }) {
         const removed = d;
         setManualDebts((ds) => ds.filter((x) => x.id !== removed.id));
         showUndoToast(toast, {
-          msg: `Видалено пасив «${removed.name}»`,
+          msg: `Видалено борг «${removed.name}»`,
           onUndo: () => setManualDebts((ds) => [...ds, removed]),
         });
       }}
@@ -123,28 +125,14 @@ export function AssetsLiabilitiesSection({ state }: { state: State }) {
   );
 
   return (
-    <div className="mb-3 space-y-0">
-      {liabilitiesEmpty && (
-        <div className="space-y-2 mb-3">
-          <p className="text-style-body text-muted px-1">
-            Кредити, розстрочки, позики, комунальні борги, додавай з датою
-            повернення, привʼязуй операції-платежі, і картка сама покаже прогрес
-            «Сплачено N з M».
-          </p>
-          <div className="flex flex-wrap gap-1.5 px-1">
-            {["Кредит", "Розстрочка", "Позика", "Комуналка"].map((chip) => (
-              <span
-                key={chip}
-                className="inline-flex items-center text-style-caption text-muted"
-              >
-                {chip}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-      {/* Вхід у форму — quick-action «+ Пасив» угорі сторінки; власна
-          кнопка секції дублювала його (звіт власника 2026-09-03). */}
+    <div>
+      <DebtGroupHeader
+        title={p.iOwe}
+        total={isEmpty ? null : state.totalDebt}
+        showBalance={showBalance}
+        onAdd={state.openDebtForm}
+        addAria={p.addDebtAria}
+      />
       {showDebtForm && (
         <DebtForm
           newDebt={newDebt}

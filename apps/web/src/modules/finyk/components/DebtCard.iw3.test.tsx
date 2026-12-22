@@ -34,6 +34,7 @@ describe("DebtCard: IW3", () => {
       />,
     );
     expect(screen.getByText("Погашено")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
     expect(screen.queryByText("Внести платіж")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /в архів/ }));
     expect(onArchive).toHaveBeenCalled();

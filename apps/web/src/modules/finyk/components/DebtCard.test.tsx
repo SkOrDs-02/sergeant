@@ -12,7 +12,7 @@ describe("DebtCard", () => {
     vi.useRealTimers();
   });
 
-  it("renders a debt with a negative-signed remaining amount", () => {
+  it("рядок боргу несе залишок без знака: напрям каже група", () => {
     render(
       <DebtCard
         name="Кредит"
@@ -32,14 +32,14 @@ describe("DebtCard", () => {
     // цікавить факт наявності, а не конкретний вузол.
     expect(
       screen.getAllByText(
-        (_, el) => el?.textContent === "\u22125\u00a0000\u202f\u20b4",
+        (_, el) => el?.textContent === "5\u00a0000\u202f\u20b4",
         { selector: "span" },
       ).length,
     ).toBeGreaterThan(0);
     expect(screen.getByText(/Сплачено/)).toBeInTheDocument();
   });
 
-  it("renders a receivable with a positive sign and 'Отримано' label", () => {
+  it("renders a receivable with the 'Отримано' label", () => {
     render(
       <DebtCard
         name="Позика другу"
@@ -52,7 +52,7 @@ describe("DebtCard", () => {
     );
     expect(screen.getByText(/Отримано/)).toBeInTheDocument();
     expect(
-      screen.getAllByText((_, el) => (el?.textContent ?? "").startsWith("+3"), {
+      screen.getAllByText((_, el) => (el?.textContent ?? "").startsWith("3"), {
         selector: "span",
       }).length,
     ).toBeGreaterThan(0);
@@ -129,6 +129,7 @@ describe("DebtCard", () => {
         linkedCount={2}
       />,
     );
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
     fireEvent.click(screen.getByRole("button", { name: "Видалити Кредит" }));
     expect(onDelete).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByText(/Прив.язати операції \(2\)/));

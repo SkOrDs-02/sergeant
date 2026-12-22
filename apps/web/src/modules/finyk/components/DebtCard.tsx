@@ -1,15 +1,16 @@
-import { memo } from "react";
+import { memo, useState } from "react";
 import { pluralDays } from "@sergeant/shared";
 import { cn } from "@shared/lib/ui/cn";
-import { Icon } from "@shared/components/ui/Icon";
 import { Button } from "@shared/components/ui/Button";
-import { FinanceItemHeading } from "./FinanceItemHeading";
+import { DisclosureRow } from "./DisclosureRow";
 import { Money } from "@shared/components/ui/Money";
 import { getKyivDateParts } from "@shared/lib/time/kyivTime";
 import { formatDateShort } from "@shared/lib/time/formatDate";
 import { messages } from "@shared/i18n";
+import { finykPagesMessages } from "@shared/i18n/uk.finykPages";
 
 const copy = messages.finyk.debtAssets;
+const t = finykPagesMessages.assets;
 
 /** Дні до терміну: від'ємне — прострочено. `null`, коли дати немає. */
 function daysUntilDue(dueDate: string | null | undefined): number | null {
@@ -101,147 +102,132 @@ function DebtCardComponent({
   const dueText = dueDays === null ? null : formatDueText(dueDays);
   const isOverdue = dueDays !== null && dueDays < 0;
 
+  const [open, setOpen] = useState(false);
+
   return (
-    <article
-      aria-label={name}
-      className="border-t border-line py-4 first:border-t-0 first:pt-0 last:pb-0"
-    >
-      <FinanceItemHeading
+    <article aria-label={name}>
+      <DisclosureRow
         title={name}
+        caption={
+          settled
+            ? copy.settled
+            : dueText && `${formatDueDateValue(dueDate)} · ${dueText}`
+        }
+        captionTone={isOverdue ? "danger" : "muted"}
         value={
           showBalance ? (
-            <Money
-              amount={isReceivable ? remaining : -remaining}
-              signed
-              kopecks={showKopecks}
-              tone="inherit"
-            />
+            <Money amount={remaining} kopecks={showKopecks} tone="inherit" />
           ) : (
             "••••"
           )
         }
-        actions={
-          <>
+        open={open}
+        onToggle={() => setOpen((v) => !v)}
+      >
+        <div className="h-1.5 bg-line rounded-[3px] overflow-hidden">
+          <div
+            className={cn(
+              "h-full rounded-[3px] transition-[width,background-color] duration-slower",
+              isReceivable ? "bg-success" : "bg-chart-finyk",
+            )}
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+        <div className="text-style-caption text-muted">
+          {isReceivable ? copy.receivedLabel : copy.paidLabel}{" "}
+          {showBalance ? (
+            <>
+              <Money amount={paid} symbol="" kopecks={showKopecks} />{" "}
+              {copy.ofJoiner} <Money amount={total} kopecks={showKopecks} />
+              {overpaid > 0 && (
+                <>
+                  {" · "}
+                  {copy.overpaid}{" "}
+                  <Money amount={overpaid} kopecks={showKopecks} />
+                </>
+              )}
+            </>
+          ) : (
+            "••••"
+          )}
+        </div>
+        {onAddPayment && !archived && !settled && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onAddPayment}
+            aria-label={(isReceivable
+              ? copy.addReceiptAria
+              : copy.addPaymentAria
+            ).replace("{name}", name)}
+            className="w-full"
+          >
+            {isReceivable ? copy.addReceipt : copy.addPayment}
+          </Button>
+        )}
+        {settled && !archived && onArchive && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onArchive}
+            aria-label={copy.archiveAria.replace("{name}", name)}
+            className="w-full"
+          >
+            {copy.archive}
+          </Button>
+        )}
+        {archived && onRestore && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onRestore}
+            aria-label={copy.restoreAria.replace("{name}", name)}
+            className="w-full"
+          >
+            {copy.restore}
+          </Button>
+        )}
+        {onLink && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onLink}
+            className="w-full"
+          >
+            Привʼязати операції ({linkedCount || 0})
+          </Button>
+        )}
+        {(onEdit || onDelete) && (
+          <div className="-ml-2 flex gap-2">
             {onEdit && (
               <Button
                 type="button"
-                variant="ghost"
+                variant="text"
                 size="sm"
-                iconOnly
                 onClick={onEdit}
                 aria-label={`Редагувати ${name}`}
               >
-                <Icon name="edit" size="md" aria-hidden />
+                {t.edit}
               </Button>
             )}
             {onDelete && (
               <Button
                 type="button"
-                variant="ghost"
-                className="text-subtle hover:text-danger"
+                variant="text"
                 size="sm"
-                iconOnly
                 onClick={onDelete}
                 aria-label={`Видалити ${name}`}
               >
-                <Icon name="trash" size="md" aria-hidden />
+                {t.remove}
               </Button>
             )}
-          </>
-        }
-      />
-      <div className="h-1.5 bg-line rounded-[3px] overflow-hidden">
-        <div
-          className={cn(
-            "h-full rounded-[3px] transition-[width,background-color] duration-slower",
-            isReceivable ? "bg-success" : "bg-chart-finyk",
-          )}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-      <div className="text-style-caption text-subtle mt-2">
-        {isReceivable ? copy.receivedLabel : copy.paidLabel}{" "}
-        {showBalance ? (
-          <>
-            <Money amount={paid} symbol="" kopecks={showKopecks} />{" "}
-            {copy.ofJoiner} <Money amount={total} kopecks={showKopecks} />
-            {overpaid > 0 && (
-              <>
-                {" · "}
-                {copy.overpaid}{" "}
-                <Money amount={overpaid} kopecks={showKopecks} />
-              </>
-            )}
-          </>
-        ) : (
-          "••••"
+          </div>
         )}
-        {settled && (
-          <span className="ml-2 font-medium text-success-strong dark:text-success">
-            {copy.settled}
-          </span>
-        )}
-      </div>
-      {dueText && (
-        <div
-          className={cn(
-            "text-style-caption mt-1",
-            isOverdue ? "text-danger-strong dark:text-danger" : "text-muted",
-          )}
-        >
-          {formatDueDateValue(dueDate)} · {dueText}
-        </div>
-      )}
-      {onAddPayment && !archived && !settled && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={onAddPayment}
-          aria-label={(isReceivable
-            ? copy.addReceiptAria
-            : copy.addPaymentAria
-          ).replace("{name}", name)}
-          className="mt-3 w-full"
-        >
-          {isReceivable ? copy.addReceipt : copy.addPayment}
-        </Button>
-      )}
-      {settled && !archived && onArchive && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={onArchive}
-          aria-label={copy.archiveAria.replace("{name}", name)}
-          className="mt-2 w-full"
-        >
-          {copy.archive}
-        </Button>
-      )}
-      {archived && onRestore && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={onRestore}
-          aria-label={copy.restoreAria.replace("{name}", name)}
-          className="mt-2 w-full"
-        >
-          {copy.restore}
-        </Button>
-      )}
-      {onLink && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={onLink}
-          className="mt-3 w-full"
-        >
-          Привʼязати операції ({linkedCount || 0})
-        </Button>
-      )}
+      </DisclosureRow>
     </article>
   );
 }

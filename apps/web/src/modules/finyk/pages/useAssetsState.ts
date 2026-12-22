@@ -347,6 +347,11 @@ export function useAssetsState({
     setOpen((v) => ({ ...v, assets: true }));
     setRateFocusAssetId(target.id);
   };
+  const openRecvForm = () => {
+    setEditingRecvId(null);
+    setNewRecv({ name: "", emoji: "", amount: "", note: "", dueDate: "" });
+    setShowRecvForm(true);
+  };
   const openDebtForm = () => {
     setOpen((v) => ({ ...v, liabilities: true }));
     setEditingDebtId(null);
@@ -497,6 +502,7 @@ export function useAssetsState({
     openSubscriptionForm,
     openAssetForm,
     switchAssetKind,
+    openRecvForm,
     openDebtForm,
   };
 }
