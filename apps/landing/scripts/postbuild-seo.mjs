@@ -37,17 +37,16 @@ const tag = (marker) =>
   );
 
 /**
- * Preload двох шрифтів першого екрана.
+ * Preload шрифту першого екрана.
  *
  * Навіщо: шрифти імпортуються всередині бандла, тож браузер дізнається про
  * них лише розібравши JS – замір на проді 2026-09-21 дав старт завантаження
  * на 1.7 с при повному завантаженні сторінки за 2.5 с. Preload піднімає їх
  * у початок черги, і текст перестає перемальовуватись системним шрифтом.
  *
- * Рівно два файли, не всі шістнадцять: `manrope-cyrillic` несе основний текст,
- * `unbounded-cyrillic-800` – заголовок першого екрана. Решта підмножин
- * (латиниця, латиниця-розширена під ₴) доїжджають своєю чергою і чекати на
- * них перший кадр не мусить.
+ * Рівно один файл із чотирьох: `manrope-cyrillic` несе і заголовок, і основний
+ * текст. Решта підмножин (латиниця, латиниця-розширена під ₴) доїжджають своєю
+ * чергою і чекати на них перший кадр не мусить.
  */
 function preloadLinks() {
   const dir = path.join(DIST, "assets");
@@ -61,13 +60,10 @@ function preloadLinks() {
         !f.startsWith(`${needle}-ext-`) &&
         f.endsWith(".woff2"),
     );
-  const critical = [
-    pick("manrope-cyrillic"),
-    pick("unbounded-cyrillic-800"),
-  ].filter(Boolean);
-  if (critical.length !== 2) {
+  const critical = [pick("manrope-cyrillic")].filter(Boolean);
+  if (critical.length !== 1) {
     throw new Error(
-      `postbuild-seo: не знайдено критичних шрифтів у dist/assets (знайдено ${critical.length} із 2)`,
+      "postbuild-seo: у dist/assets немає критичного шрифту manrope-cyrillic",
     );
   }
   return critical
