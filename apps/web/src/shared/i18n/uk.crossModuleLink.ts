@@ -17,7 +17,6 @@
 export const crossModuleLinkMessages = {
   date: "Дата",
   showMore: "Показати ще ({count})",
-  means: "Середні за спільні дні",
   missingDay:
     "У поточній вибірці цієї пари за вибраний день уже немає. Перевір записи обох журналів і період.",
   windowLabel: "60 днів",
@@ -29,6 +28,46 @@ export const crossModuleLinkMessages = {
    * канон «епістемічний стандарт звʼязків» (product-overview §6).
    */
   sectionHint: "Збіг у часі не означає, що одне спричиняє інше.",
+  /** «10 днів із 60»: скільки днів вікна справді порівняно. */
+  daysOfWindow: "{n} {unit} із {window}",
+  /** Хвіст ступеня: «Поки що збіг, не причина». */
+  notCause: "{tier}, не причина",
+  /** Назва пари: «Витрати й калорії». */
+  pairTitle: "{a} й {b}",
+  average: "У середньому {a} і {b} за день",
+  axes: "Угору {y}, праворуч {x}",
+  axisLess: "менше",
+  axisMore: "більше",
+  todayPoint: "сьогодні, ще триває",
+  metricName: {
+    spending: "витрати",
+    income: "доходи",
+    kcal: "калорії",
+    protein: "білок",
+    water: "вода",
+    workout_volume: "обсяг тренувань",
+    workouts: "тренування",
+    weight: "вага",
+    wellbeing: "самопочуття",
+    habit_rate: "звички",
+    alcohol_spending: "витрати на алкоголь",
+    smoking_spending: "витрати на цигарки",
+  },
+  /** Число з одиницею всередині речення `average`. */
+  metricAverage: {
+    spending: "{v} ₴",
+    income: "{v} ₴ доходу",
+    kcal: "{v} ккал",
+    protein: "{v} г білка",
+    water: "{v} мл води",
+    workout_volume: "{v} кг × повторень",
+    workouts: "{v} тренування",
+    weight: "вага {v} кг",
+    wellbeing: "самопочуття {v} з 5",
+    habit_rate: "{v}% звичок",
+    alcohol_spending: "{v} ₴ на алкоголь",
+    smoking_spending: "{v} ₴ на цигарки",
+  },
   /** Назви модулів на полюсах картки. */
   moduleLabel: {
     finyk: "Фінік",

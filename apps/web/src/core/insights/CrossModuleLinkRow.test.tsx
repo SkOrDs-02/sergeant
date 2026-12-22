@@ -15,12 +15,14 @@ const REPEATED = REQUIRED_CONSECUTIVE_CHECKS;
 
 const poleA = {
   module: "finyk" as const,
+  metric: "spending" as const,
   label: "Фінік",
   value: "512",
   unit: "₴ за день",
 };
 const poleB = {
   module: "nutrition" as const,
+  metric: "kcal" as const,
   label: "Їжа",
   value: "2 140",
   unit: "ккал за день",
@@ -29,7 +31,7 @@ const poleB = {
 describe("CrossModuleLinkRow — згорнутий звʼязок", () => {
   afterEach(cleanup);
 
-  it("показує пару, ступінь і формулювання, але не полюси з числами", () => {
+  it("показує пару, дні й ступінь, але не середні", () => {
     render(
       <CrossModuleLinkRow
         poleA={poleA}
@@ -41,17 +43,13 @@ describe("CrossModuleLinkRow — згорнутий звʼязок", () => {
       />,
     );
 
-    expect(screen.getByText("Фінік")).toBeInTheDocument();
-    expect(screen.getByText("Їжа")).toBeInTheDocument();
-    expect(screen.getByText("Повторюється")).toBeInTheDocument();
+    expect(screen.getByText("Витрати й калорії")).toBeInTheDocument();
     expect(
-      screen.getByText("Коли витрачаєш більше — їси більше"),
+      screen.getByText("10 днів із 60 · повторюється"),
     ).toBeInTheDocument();
-    expect(screen.getByText("10 спостережень")).toBeInTheDocument();
-    // Згорнутий вигляд — це рядок, а не мініатюра картки: чисел полюсів і
-    // доказової смуги в ньому немає, інакше він не був би компактним.
-    expect(screen.queryByText("512")).toBeNull();
-    expect(screen.queryByText("₴ за день")).toBeNull();
+    // Згорнутий вигляд — це рядок, а не мініатюра картки: середніх і
+    // графіка в ньому немає, інакше він не був би компактним.
+    expect(screen.queryByText(/512/)).toBeNull();
   });
 
   it("тап розгортає рядок у повну картку на місці", async () => {
@@ -71,11 +69,10 @@ describe("CrossModuleLinkRow — згорнутий звʼязок", () => {
     expect(row).toHaveAttribute("aria-expanded", "false");
     await user.click(row);
 
-    // Тепер видно те, чого в рядку не було, — числа полюсів і одиниці.
-    expect(screen.getByText("512")).toBeInTheDocument();
-    expect(screen.getByText("₴ за день")).toBeInTheDocument();
-    expect(screen.getByText("2 140")).toBeInTheDocument();
-    // І формулювання нікуди не поділось.
+    expect(
+      screen.getByText("У середньому 512 ₴ і 2 140 ккал за день"),
+    ).toBeInTheDocument();
+    // Напрямок каже речення.
     expect(
       screen.getByText("Коли витрачаєш більше — їси більше"),
     ).toBeInTheDocument();
@@ -95,9 +92,8 @@ describe("CrossModuleLinkRow — згорнутий звʼязок", () => {
 
     // `gradeCrossModuleLink` → null: пара видно, а от впевненості немає, і
     // рядок про неї мовчить замість того, щоб вигадати слово.
-    expect(screen.getByText("Фінік")).toBeInTheDocument();
-    expect(screen.queryByText("Поки що збіг")).toBeNull();
-    expect(screen.queryByText("Повторюється")).toBeNull();
-    expect(screen.queryByText(/спостереж/)).toBeNull();
+    expect(screen.getByText("Витрати й калорії")).toBeInTheDocument();
+    expect(screen.queryByText(/поки що збіг/)).toBeNull();
+    expect(screen.queryByText(/повторюється/)).toBeNull();
   });
 });

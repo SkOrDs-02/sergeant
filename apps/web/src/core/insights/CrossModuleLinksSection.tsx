@@ -212,18 +212,22 @@ export default function CrossModuleLinksSection() {
           {messages.crossModuleLink.missingDay}
         </p>
       )}
-      <div className="space-y-1">
-        <SectionHeading
-          as="h2"
-          size="lg"
-          meta={messages.crossModuleLink.windowLabel}
-        >
-          {messages.crossModuleLink.sectionTitle}
-        </SectionHeading>
-        <p className="text-style-label text-muted">
-          {messages.crossModuleLink.sectionHint}
-        </p>
-      </div>
+      {/* Перший звʼязок сам є заголовком («Витрати й калорії», «10 днів із
+          60»); назва секції потрібна лише станам без звʼязку. */}
+      {links.length === 0 && (
+        <div className="space-y-1">
+          <SectionHeading
+            as="h2"
+            size="lg"
+            meta={messages.crossModuleLink.windowLabel}
+          >
+            {messages.crossModuleLink.sectionTitle}
+          </SectionHeading>
+          <p className="text-style-label text-muted">
+            {messages.crossModuleLink.sectionHint}
+          </p>
+        </div>
+      )}
 
       {quiet.length > 0 && (
         <div className="space-y-1">

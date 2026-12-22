@@ -112,9 +112,11 @@ function InsightRow({ title, stat, detail }: InsightRowProps) {
   return (
     <li className="flex items-start gap-3 py-2.5">
       <div className="min-w-0 flex-1">
-        <p className="text-style-body leading-snug text-text">{title}</p>
+        <p className="text-style-body font-semibold leading-snug text-text">
+          {title}
+        </p>
         {detail && (
-          <p className="mt-0.5 text-style-caption text-muted">{detail}</p>
+          <p className="mt-0.5 text-style-label text-muted">{detail}</p>
         )}
       </div>
       <span className="shrink-0 text-style-label font-bold tabular-nums text-text">
@@ -266,10 +268,8 @@ export function HubReports() {
       </ChunkErrorBoundary>
 
       {/*
-        Назва «Закономірності», а не «Інсайти»: цим словом на головній
-        називається зовсім інше — тактичні модульні підказки за сьогодні
-        (`HubInsightsBlock`). Один термін на дві сутності з різними вікнами
-        читався як суперечність.
+        Висновки рушія продовжують список звʼязків без власного заголовка
+        (рішення власника 2026-12-22): період кожен рядок називає сам.
 
         Порожній стан прибрано свідомо. Сторінка вже має один — картку
         мовчання у «Звʼязках між сферами», з реальною найближчою парою і
@@ -278,16 +278,11 @@ export function HubReports() {
         гарантовано немає.
       */}
       {insights.length > 0 && (
-        <section className="space-y-1">
-          <SectionHeading as="h2" size="lg" meta="Різні періоди">
-            Закономірності
-          </SectionHeading>
-          <ul className="divide-y divide-line">
-            {insights.map((ins) => (
-              <InsightRow key={ins.id} {...ins} />
-            ))}
-          </ul>
-        </section>
+        <ul className="divide-y divide-line border-y border-line">
+          {insights.map((ins) => (
+            <InsightRow key={ins.id} {...ins} />
+          ))}
+        </ul>
       )}
 
       {/*

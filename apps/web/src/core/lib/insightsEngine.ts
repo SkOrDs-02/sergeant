@@ -145,6 +145,9 @@ function completedKyivWeeks() {
   });
 }
 
+/** Скільки тижнів треба в КОЖНІЙ групі, щоб назвати різницю числом. */
+const ACTIVE_WEEKS_MIN_GROUP = 4;
+
 /**
  * Insight 2: Weekly spending in active weeks (≥3 workouts) vs rest weeks.
  * Requires ≥ 4 weeks with spending data AND ≥ 2 weeks in each group.
@@ -203,6 +206,18 @@ function activeWeeksSpendingInsight(): Insight | null {
     activeWeeks.reduce((s, w) => s + w.spending, 0) / activeWeeks.length;
   const avgRest =
     restWeeks.reduce((s, w) => s + w.spending, 0) / restWeeks.length;
+
+  // 6 тижнів проти 2 це не порівняння: відсоток на такій вибірці звучав як
+  // висновок (рішення власника 2026-12-22). Кажемо, що є, без числа.
+  if (Math.min(activeWeeks.length, restWeeks.length) < ACTIVE_WEEKS_MIN_GROUP) {
+    return {
+      id: "active_weeks_spending",
+      iconName: "lightbulb",
+      title: "Тренування й витрати",
+      stat: "",
+      detail: `Тижнів із 3+ тренуваннями: ${activeWeeks.length}, з меншою кількістю: ${restWeeks.length}. Замало, щоб робити висновок.`,
+    };
+  }
 
   if (avgRest === 0) return null;
 

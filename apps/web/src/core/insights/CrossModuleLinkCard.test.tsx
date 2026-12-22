@@ -34,7 +34,7 @@ const poleB = {
 describe("CrossModuleLinkCard — напрямок звʼязку", () => {
   afterEach(cleanup);
 
-  // `phrase` — єдине місце в картці, де видно НАПРЯМОК: товщина містка
+  // `phrase` — єдине місце в картці, де видно НАПРЯМОК: ступінь
   // несе впевненість, а знак `strength` сам по собі невидимий. Без цих
   // тестів r=+0.74 і r=−0.74 знову могли б виглядати однаково.
   it("показує формулювання над словом ступеня", () => {
@@ -50,7 +50,7 @@ describe("CrossModuleLinkCard — напрямок звʼязку", () => {
     );
 
     const phrase = screen.getByText("У дні тренувань ти витрачаєш менше");
-    const tier = screen.getByText("Тримається стабільно");
+    const tier = screen.getByText("Тримається стабільно, не причина");
     expect(phrase).toBeInTheDocument();
     // Порядок у DOM: спершу що саме збігається, потім наскільки впевнено.
     expect(
@@ -69,7 +69,9 @@ describe("CrossModuleLinkCard — напрямок звʼязку", () => {
       />,
     );
 
-    expect(screen.getByText("Тримається стабільно")).toBeInTheDocument();
+    expect(
+      screen.getByText("Тримається стабільно, не причина"),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/витрачаєш/)).toBeNull();
   });
 });
@@ -238,13 +240,13 @@ describe("CrossModuleLinkCard — три ступені градації", () =>
       />,
     );
 
-    expect(screen.getByText("Поки що збіг")).toBeInTheDocument();
+    expect(screen.getByText("Поки що збіг, не причина")).toBeInTheDocument();
     expect(screen.getByText("2 тижні · 10 спостережень")).toBeInTheDocument();
-    // Обидва полюси видно з їхнім значенням і одиницею.
-    expect(screen.getByText("Фізрук")).toBeInTheDocument();
-    expect(screen.getByText("3+")).toBeInTheDocument();
-    expect(screen.getByText("Фінік")).toBeInTheDocument();
-    expect(screen.getByText("−18%")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "У середньому 3+ тренування / тиждень і −18% витрат на доставку за день",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("tier 2 — «повторюється», коли сила перетнула REPEATING_R", () => {
@@ -258,10 +260,10 @@ describe("CrossModuleLinkCard — три ступені градації", () =>
       />,
     );
 
-    expect(screen.getByText("Повторюється")).toBeInTheDocument();
+    expect(screen.getByText("Повторюється, не причина")).toBeInTheDocument();
     // Без переданого `weeks` метадані обмежуються спостереженнями — право
     // мовчати діє і на похідні цифри, не лише на show/hide.
-    expect(screen.getByText("10 спостережень")).toBeInTheDocument();
+    expect(screen.getByText("10 днів із 60")).toBeInTheDocument();
   });
 
   it("tier 3 — «тримається стабільно» лише коли сильно І довго", () => {
@@ -276,7 +278,9 @@ describe("CrossModuleLinkCard — три ступені градації", () =>
       />,
     );
 
-    expect(screen.getByText("Тримається стабільно")).toBeInTheDocument();
+    expect(
+      screen.getByText("Тримається стабільно, не причина"),
+    ).toBeInTheDocument();
     expect(
       screen.getByText("9 тижнів поспіль · 30 спостережень"),
     ).toBeInTheDocument();
@@ -299,8 +303,8 @@ describe("CrossModuleLinkCard — три ступені градації", () =>
       />,
     );
 
-    expect(screen.getByText("Поки що збіг")).toBeInTheDocument();
-    expect(screen.queryByText("Тримається стабільно")).toBeNull();
+    expect(screen.getByText("Поки що збіг, не причина")).toBeInTheDocument();
+    expect(screen.queryByText("Тримається стабільно, не причина")).toBeNull();
   });
 
   it("сильна кореляція на малій вибірці не дотягує до стабільного ступеня", () => {
@@ -314,8 +318,8 @@ describe("CrossModuleLinkCard — три ступені градації", () =>
       />,
     );
 
-    expect(screen.getByText("Повторюється")).toBeInTheDocument();
-    expect(screen.queryByText("Тримається стабільно")).toBeNull();
+    expect(screen.getByText("Повторюється, не причина")).toBeInTheDocument();
+    expect(screen.queryByText("Тримається стабільно, не причина")).toBeNull();
   });
 });
 
@@ -340,9 +344,9 @@ describe("CrossModuleLinkCard — право мовчати (порожній с
     expect(screen.getByText("Фізрук")).toBeInTheDocument();
     expect(screen.getByText("Фінік")).toBeInTheDocument();
     // Але сама тіла картки не стверджує ступінь впевненості.
-    expect(screen.queryByText("Поки що збіг")).toBeNull();
-    expect(screen.queryByText("Повторюється")).toBeNull();
-    expect(screen.queryByText("Тримається стабільно")).toBeNull();
+    expect(screen.queryByText("Поки що збіг, не причина")).toBeNull();
+    expect(screen.queryByText("Повторюється, не причина")).toBeNull();
+    expect(screen.queryByText("Тримається стабільно, не причина")).toBeNull();
   });
 
   it("залишається мовчазним, коли спостережень достатньо, але звʼязку не видно (|r| < NOTABLE_R)", () => {

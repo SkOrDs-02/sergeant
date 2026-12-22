@@ -19,7 +19,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-10-19T12:00:00Z"));
   localStorage.clear();
   __setFizrukSqliteCacheForTests({
-    workouts: [0, 1].flatMap((week) =>
+    workouts: [0, 1, 2, 3].flatMap((week) =>
       Array.from({ length: 3 }, (_, i) => ({
         id: `w${week}-${i}`,
         startedAt: new Date(Date.UTC(2026, 9, 13 - 7 * week, 10)).toISOString(),
@@ -34,10 +34,12 @@ beforeEach(() => {
   });
   __setFinykMonoMirrorCacheForTests({ transactions: [] });
   __setFinykSqliteStateCacheForTests({
-    manualExpenses: [0, 1, 2, 3].map((week) => ({
+    manualExpenses: Array.from({ length: 8 }, (_, week) => ({
       id: `expense${week}`,
-      date: `2026-${week === 3 ? "09-22" : week === 2 ? "09-29" : week === 1 ? "10-06" : "10-13"}`,
-      amount: week < 2 ? 100 : 1000,
+      date: new Date(Date.UTC(2026, 9, 13 - 7 * week))
+        .toISOString()
+        .slice(0, 10),
+      amount: week < 4 ? 100 : 1000,
       category: "food",
       description: "Продукти",
     })),
@@ -57,10 +59,15 @@ it("uses canonical expenses with no legacy LS shards to calculate active-week sp
 });
 
 it("does not compare the current Kyiv week with completed weeks", () => {
+  // Поточний тиждень ще триває: активних завершених три, для відсотка мало.
   vi.setSystemTime(new Date("2026-10-18T20:59:59Z"));
   expect(
     generateInsights().find((r) => r.id === "active_weeks_spending"),
-  ).toBeUndefined();
+  ).toMatchObject({
+    stat: "",
+    detail:
+      "Тижнів із 3+ тренуваннями: 3, з меншою кількістю: 4. Замало, щоб робити висновок.",
+  });
   vi.setSystemTime(new Date("2026-10-18T21:00:00Z"));
   expect(
     generateInsights().find((r) => r.id === "active_weeks_spending")?.stat,

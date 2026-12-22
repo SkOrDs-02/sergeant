@@ -20,17 +20,15 @@
  * нічого: видно, що звʼязок є, з ким він і наскільки впевнений.
  */
 import { useState } from "react";
+import { Icon } from "@shared/components/ui/Icon";
 import { evidenceReturn } from "./EvidenceDayRow";
 import {
   CrossModuleLinkCard,
-  MODULE_TEXT_CLASS,
+  daysOfWindow,
+  linkTitle,
   type CrossModuleLinkCardProps,
 } from "./CrossModuleLinkCard";
-import {
-  gradeCrossModuleLink,
-  tierMeta,
-  tierWord,
-} from "./crossModuleLinkTiers";
+import { gradeCrossModuleLink, tierWord } from "./crossModuleLinkTiers";
 
 /**
  * Згорнутий звʼязок, який розгортається в повну картку.
@@ -42,13 +40,13 @@ export function CrossModuleLinkRow(props: CrossModuleLinkCardProps) {
   const [open, setOpen] = useState(() =>
     Boolean(evidenceReturn(props.poleA, props.poleB)),
   );
-  const { poleA, poleB, observations, strength, phrase, checks } = props;
+  const { poleA, poleB, observations, strength, checks } = props;
 
   // Той самий градієнт, що і в картці. Якщо звʼязку не видно, ступеня немає
   // — рядок тоді не стверджує нічого, крім самої пари.
   const tier = gradeCrossModuleLink(observations, strength, checks);
 
-  if (open) return <CrossModuleLinkCard {...props} />;
+  if (open) return <CrossModuleLinkCard {...props} headingAs="h3" />;
 
   return (
     <button
@@ -56,30 +54,18 @@ export function CrossModuleLinkRow(props: CrossModuleLinkCardProps) {
       onClick={() => setOpen(true)}
       aria-expanded={false}
       // Мова H: рядок на hairline, без боксу.
-      className="w-full border-t border-line py-3 text-left focus-ring"
+      className="flex min-h-14 w-full items-center gap-3 border-t border-line py-2 text-left focus-ring"
     >
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="text-style-caption font-semibold">
-          <span className={MODULE_TEXT_CLASS[poleA.module]}>{poleA.label}</span>
-          <span className="text-subtle" aria-hidden="true">
-            {" × "}
-          </span>
-          <span className={MODULE_TEXT_CLASS[poleB.module]}>{poleB.label}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-style-body font-semibold leading-snug text-text">
+          {linkTitle(poleA, poleB)}
         </span>
-        {tier !== null && (
-          <span className="shrink-0 text-style-caption text-subtle tabular-nums">
-            {tierWord(tier)}
-          </span>
-        )}
-      </div>
-      {phrase !== undefined && (
-        <p className="mt-1 text-style-body leading-snug text-text">{phrase}</p>
-      )}
-      {tier !== null && (
-        <p className="mt-0.5 text-style-caption text-muted tabular-nums">
-          {tierMeta(tier, observations)}
-        </p>
-      )}
+        <span className="mt-0.5 block text-style-label tnum text-muted">
+          {daysOfWindow(observations)}
+          {tier !== null && ` · ${tierWord(tier).toLowerCase()}`}
+        </span>
+      </span>
+      <Icon name="chevron-right" size="sm" className="text-muted" aria-hidden />
     </button>
   );
 }
