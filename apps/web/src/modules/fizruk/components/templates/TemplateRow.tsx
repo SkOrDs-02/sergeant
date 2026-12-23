@@ -2,6 +2,7 @@
 import { useId, useState } from "react";
 import { pluralUa } from "@sergeant/shared";
 import { Button } from "@shared/components/ui/Button";
+import { MorphChevron } from "@shared/components/ui/MorphChevron";
 import { messages } from "@shared/i18n/uk";
 import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
 import type { WorkoutTemplate } from "../../hooks/useWorkoutTemplates";
@@ -41,20 +42,23 @@ export function TemplateRow({
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen((v) => !v)}
-          className="focus-ring min-h-[56px] min-w-0 flex-1 py-3 text-left"
+          className="focus-ring flex min-h-[56px] min-w-0 flex-1 items-center gap-2 py-3 text-left"
         >
-          <span className="block text-style-body font-semibold text-text wrap-break-word">
-            {template.name}
+          <span className="min-w-0 flex-1">
+            <span className="block text-style-body font-semibold text-text wrap-break-word">
+              {template.name}
+            </span>
+            <span className="block text-style-caption text-muted">
+              {ids.map(nameOf).join(", ")}
+              {groups > 0 &&
+                ` · ${groups} ${pluralUa(groups, {
+                  one: card.supersetOne,
+                  few: card.supersetFew,
+                  many: card.supersetMany,
+                })}`}
+            </span>
           </span>
-          <span className="block text-style-caption text-muted">
-            {ids.map(nameOf).join(", ")}
-            {groups > 0 &&
-              ` · ${groups} ${pluralUa(groups, {
-                one: card.supersetOne,
-                few: card.supersetFew,
-                many: card.supersetMany,
-              })}`}
-          </span>
+          <MorphChevron open={open} className="shrink-0 text-subtle" />
         </button>
         {onStart && (
           <Button
