@@ -837,7 +837,6 @@ export const fizrukPageMessages = {
     emptyTitle: "Поки немає тренувань",
     emptyDescription: "Завершених тренувань ще немає.",
     startCta: "Почати тренування",
-    endedBadge: "Завершене",
     activeBadge: "Активне",
     /**
      * Легка активність (канон §8, 2026-09-15): запис коротший за 20 хв і

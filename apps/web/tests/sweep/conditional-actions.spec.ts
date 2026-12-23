@@ -114,7 +114,7 @@ test("Фізрук дозволяє повернутись із підбору, 
   await page.getByText("Підібрати вправи", { exact: true }).click();
   await button(page, "Повернутись до вибору способу").click();
   await page.getByText("За шаблоном", { exact: true }).click();
-  await button(page, "+ Новий шаблон").click();
+  await button(page, "Новий шаблон").click();
   await page.getByLabel("Назва шаблону").fill("QA тренування");
   const save = button(page, "Зберегти");
   await expect(save).toBeDisabled();
@@ -128,7 +128,7 @@ test("Фізрук зберігає власну вправу в каталоз�
   page,
 }) => {
   await page.goto("/fizruk/workouts");
-  await page.getByText("Каталог вправ", { exact: true }).click();
+  await page.getByText("Вправи", { exact: true }).click();
   await button(page, "Додати вправу в каталог").click();
   await page.getByLabel("Назва вправи українською").fill("Контрольний жим");
   await button(page, "Гантелі").click();

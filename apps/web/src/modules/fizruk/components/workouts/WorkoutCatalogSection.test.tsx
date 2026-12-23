@@ -118,10 +118,10 @@ describe("WorkoutCatalogSection — location filter", () => {
   it("renders one segment per location with gym selected by default", () => {
     render(<WorkoutCatalogSection {...baseProps()} />);
     for (const label of ["Зал", "Дім", "Вулиця"]) {
-      expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: label })).toBeInTheDocument();
     }
-    expect(screen.getByRole("tab", { name: "Зал" })).toHaveAttribute(
-      "aria-selected",
+    expect(screen.getByRole("radio", { name: "Зал" })).toHaveAttribute(
+      "aria-checked",
       "true",
     );
   });
@@ -129,7 +129,7 @@ describe("WorkoutCatalogSection — location filter", () => {
   it("selects a location on click", () => {
     const setLocationFilter = vi.fn();
     render(<WorkoutCatalogSection {...baseProps({ setLocationFilter })} />);
-    fireEvent.click(screen.getByRole("tab", { name: "Дім" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Дім" }));
     expect(setLocationFilter).toHaveBeenCalledWith("home");
   });
 
@@ -143,7 +143,7 @@ describe("WorkoutCatalogSection — location filter", () => {
         })}
       />,
     );
-    fireEvent.click(screen.getByRole("tab", { name: "Вулиця" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Вулиця" }));
     const updater = setEquipmentFilter.mock.calls[0]?.[0] as (
       prev: string[],
     ) => string[];
@@ -152,16 +152,20 @@ describe("WorkoutCatalogSection — location filter", () => {
 });
 
 describe("WorkoutCatalogSection — equipment sheet", () => {
-  it("counts the kinds that make sense in the current location", () => {
+  it("offers the kinds that make sense in the current location", () => {
     render(<WorkoutCatalogSection {...baseProps()} />);
-    expect(screen.getByText("3 видів")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Обладнання/ }));
+    expect(screen.getByRole("button", { name: /Штанга/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Гантелі/ })).toBeInTheDocument();
   });
 
-  it("narrows the count outdoors, where the barbell has no place", () => {
+  it("narrows the list outdoors, where the barbell has no place", () => {
     render(
       <WorkoutCatalogSection {...baseProps({ locationFilter: "outdoor" })} />,
     );
-    expect(screen.getByText("1 видів")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Обладнання/ }));
+    expect(screen.queryByRole("button", { name: /Штанга/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Гантелі/ })).toBeInTheDocument();
   });
 
   it("opens the sheet and lists equipment with its own exercise count", () => {
@@ -183,14 +187,15 @@ describe("WorkoutCatalogSection — equipment sheet", () => {
     expect(updater([])).toEqual(["barbell"]);
   });
 
-  it("shows selected equipment instead of the kind count", () => {
+  it("shows how many kinds are selected", () => {
     render(
       <WorkoutCatalogSection
         {...baseProps({ equipmentFilter: ["barbell"] })}
       />,
     );
-    expect(screen.queryByText("3 видів")).not.toBeInTheDocument();
-    expect(screen.getByText(/· Штанга/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Обладнання.*1/ }),
+    ).toBeInTheDocument();
   });
 
   it("clears the equipment selection with the reset control", () => {
@@ -206,6 +211,7 @@ describe("WorkoutCatalogSection — equipment sheet", () => {
         })}
       />,
     );
+    fireEvent.click(screen.getByRole("button", { name: /Обладнання/ }));
     fireEvent.click(screen.getByRole("button", { name: "Скинути" }));
     expect(setEquipmentFilter).toHaveBeenCalledWith([]);
     expect(setQ).not.toHaveBeenCalled();

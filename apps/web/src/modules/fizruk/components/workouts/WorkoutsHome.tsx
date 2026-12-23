@@ -1,43 +1,18 @@
-import {
-  type Workout,
-  deriveWorkoutTitle,
-  isWorkingSet,
-} from "@sergeant/fizruk-domain";
 /**
  * Last validated: 2026-05-14
  * Status: Active
  */
-import { useMemo, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { pluralExercises } from "@sergeant/shared";
-import { formatShortDate } from "../../lib/dateFmt";
-import {
-  joinMetaParts,
-  workoutHistoryMetaLines,
-  workoutHistoryTitle,
-} from "../../lib/workoutHistoryRow";
+import { WorkoutListRow, type WorkoutShape } from "./WorkoutListRow";
 import { Button } from "@shared/components/ui/Button";
 import { NavRow } from "@shared/components/ui/NavRow";
 import { cn } from "@shared/lib/ui/cn";
 import { FirstCloudPullGate } from "@shared/components/ui/EmptyState";
 import { messages } from "@shared/i18n/uk";
 import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
-import {
-  computeWorkoutSummary,
-  isLightWorkout,
-} from "@sergeant/fizruk-domain/domain";
 
 const t = fizrukPagesMessages.workouts;
-
-type WorkoutItem = ReadonlyArray<unknown>;
-
-type WorkoutShape = {
-  id: string;
-  startedAt: string;
-  endedAt?: string | null;
-  items?: WorkoutItem;
-  /** Оцінка витрат; показується довідково, на норму КБЖВ сама не впливає. */
-  kcalBurned?: number | undefined;
-};
 
 export interface WorkoutsPlannedSession {
   label: string;
@@ -251,7 +226,7 @@ export function WorkoutsHome({
             <ul className="divide-y divide-line">
               {recentWorkouts.map((w) => (
                 <li key={w.id}>
-                  <RecentWorkoutRow
+                  <WorkoutListRow
                     workout={w}
                     onOpen={() =>
                       onOpenWorkout ? onOpenWorkout(w.id) : onOpenJournal()
@@ -296,71 +271,5 @@ export function WorkoutsHome({
         )}
       </section>
     </div>
-  );
-}
-
-function RecentWorkoutRow({
-  workout,
-  onOpen,
-}: {
-  workout: WorkoutShape;
-  onOpen: () => void;
-}) {
-  // Той самий рядок, що в журналі (`WorkoutHistoryList`): назва тренування
-  // заголовком, дата й тривалість першим підрядком, вправи й підходи другим
-  // (аудит 2026-11-29, V1-8). Раніше заголовком стояла дата, і той самий запис
-  // на двох екранах читався по-різному.
-  const full = useMemo(
-    () => ({ ...workout, items: workout.items ?? [] }),
-    [workout],
-  );
-  const summary = useMemo(
-    () => computeWorkoutSummary(workout as never),
-    [workout],
-  );
-  const lines = useMemo(() => workoutHistoryMetaLines(full as never), [full]);
-  const saved = full as Workout;
-  const title = workoutHistoryTitle(saved);
-  const completed = saved.items.filter((item) =>
-    item.sets?.some((set) => isWorkingSet(set, item)),
-  );
-  const named = (completed.length ? completed : saved.items)
-    .map((item) => item.nameUk?.trim())
-    .filter(Boolean);
-  const first =
-    deriveWorkoutTitle(saved)?.source === "exercises" ? named[0] : null;
-  const rest = first && title.startsWith(first) ? named.length - 1 : 0;
-  // Обʼєм лишається в самому записі: тут рядок відповідає на «що й коли».
-  const meta = [
-    formatShortDate(workout.startedAt),
-    lines.secondary.slice(0, 2).join(", "),
-    typeof workout.kcalBurned === "number" && workout.kcalBurned > 0
-      ? `${workout.kcalBurned} ккал`
-      : "",
-  ].filter(Boolean);
-  const badge = !summary.isFinished
-    ? "Чернетка"
-    : // Той самий бейдж, що в історії: легкий запис на дні є, серію не
-      // рухає (канон §8, 2026-09-15).
-      isLightWorkout(workout as never)
-      ? messages.fizruk.workoutHistory.lightBadge
-      : null;
-
-  return (
-    <NavRow
-      onClick={onOpen}
-      title={
-        <>
-          {rest > 0 ? `${first} ${t.more} ${rest}` : title}
-          {badge && (
-            <span className="ml-2 inline-block rounded-lg bg-panelHi px-2 py-0.5 text-style-caption font-semibold text-text">
-              {badge}
-            </span>
-          )}
-        </>
-      }
-      caption={joinMetaParts(meta)}
-      value={lines.primary[0]}
-    />
   );
 }

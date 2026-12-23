@@ -132,16 +132,16 @@ describe("WorkoutHistory page", () => {
     mockWorkouts.push(makeWorkout({ id: "w-42" }));
     const onNavigate = vi.fn();
     renderWithToast(<WorkoutHistory onNavigate={onNavigate} />);
-    fireEvent.click(screen.getByRole("button", { name: /Завершене/ }));
+    fireEvent.click(screen.getByRole("button", { name: /1 год/ }));
     expect(onNavigate).toHaveBeenCalledWith("workout/w-42");
   });
 
-  it("shows the finished-count subtitle", () => {
+  it("shows the finished count next to the page title", () => {
     mockWorkouts.push(
       makeWorkout({ id: "w1" }),
       makeWorkout({ id: "w2", endedAt: null }),
     );
     renderWithToast(<WorkoutHistory onNavigate={vi.fn()} />);
-    expect(screen.getByText(/Завершено:\s*1/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Завершено:\s*1/)).toBeInTheDocument();
   });
 });
