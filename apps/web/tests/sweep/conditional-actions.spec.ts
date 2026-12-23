@@ -129,7 +129,7 @@ test("Фізрук зберігає власну вправу в каталоз�
 }) => {
   await page.goto("/fizruk/workouts");
   await page.getByText("Вправи", { exact: true }).click();
-  await button(page, "Додати вправу в каталог").click();
+  await button(page, "Своя: додати вправу в каталог").click();
   await page.getByLabel("Назва вправи українською").fill("Контрольний жим");
   await button(page, "Гантелі").click();
   await button(page, "Великий грудний").first().click();

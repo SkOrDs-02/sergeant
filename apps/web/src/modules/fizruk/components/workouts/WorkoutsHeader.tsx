@@ -62,7 +62,7 @@ export function WorkoutsHeader({
             <Button
               variant="text"
               onClick={onAddCatalog}
-              aria-label="Додати вправу в каталог"
+              aria-label="Своя: додати вправу в каталог"
             >
               {copy.ownExercise}
             </Button>

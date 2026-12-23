@@ -206,7 +206,7 @@ export function WorkoutCatalogSection({
           <div className="flex gap-2">
             {selectedEquipment.length > 0 && (
               <Button
-                variant="ghost"
+                variant="text"
                 className="flex-1"
                 onClick={() => setEquipmentFilter([])}
               >
