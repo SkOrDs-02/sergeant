@@ -6,18 +6,14 @@ export const pricingEn: MessageGroupShape<(typeof ukMessages)["pricing"]> = {
   pageTitle: "Plans",
   backLabel: "Back",
   plansAriaLabel: "Pricing plans",
-  hero: {
-    headlineLine1: "Sergeant is free for everyday use.",
-    headlineLine2: "Premium, when you need everything at once.",
-  },
+  headline: "All modules are free",
   otherFeatures: "All other features",
   futureFeatures: "What Premium adds",
   tiers: {
     freeName: "Free",
     freePrice: "₴0",
     freeCadence: "forever",
-    freeTagline:
-      "All modules, unlimited manual tracking. Limits reset on Monday.",
+    freeTagline: "Unlimited manual tracking. AI limits reset on Monday.",
     premiumName: "Premium",
     premiumPrice: "Soon",
     premiumCadence: "Price announced at launch",

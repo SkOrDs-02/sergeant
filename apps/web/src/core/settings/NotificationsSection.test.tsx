@@ -182,6 +182,15 @@ describe("NotificationsSection", () => {
     ).toBeInTheDocument();
   });
 
+  it("блокування пояснює один рядок із підказкою, без рядка push і пояснення про фон", () => {
+    stubNotification("denied");
+    renderSettingsSection(<WithQuery />);
+    expect(screen.getAllByText("Заблоковано")).toHaveLength(1);
+    expect(screen.getByText(/Відкрий налаштування сайту/)).toBeInTheDocument();
+    expect(screen.queryByText("Push-сповіщення")).toBeNull();
+    expect(screen.queryByTestId("notifications-background-note")).toBeNull();
+  });
+
   it("shows the granted label and hides the allow button", () => {
     stubNotification("granted");
     renderSettingsSection(<WithQuery />);

@@ -58,7 +58,7 @@ test("@critical locale: English pricing link renders the English conversion funn
   });
   await expect(
     page.getByRole("heading", {
-      name: "Sergeant is free for everyday use. Premium, when you need everything at once.",
+      name: "All modules are free",
     }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Try Premium" })).toBeVisible();

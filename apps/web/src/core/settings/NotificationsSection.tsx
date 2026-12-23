@@ -203,6 +203,7 @@ export function NotificationsSection() {
     patchNutritionPrefs({ reminderEnabled: checked });
   };
 
+  const blocked = permStatus === "denied";
   const permLabels: Record<PermStatus, string> = {
     granted: "Дозволено",
     denied: "Заблоковано",
@@ -238,12 +239,16 @@ export function NotificationsSection() {
                   : "Push вимкнено"
       }
     >
-      <p
-        className="text-style-caption text-muted py-2"
-        data-testid="notifications-background-note"
-      >
-        {backgroundNote}
-      </p>
+      {/* Заблокований браузер зупиняє й локальні нагадування, і push, тож
+          пояснення про фон і рядок push поруч лише повторювали б причину. */}
+      {!blocked && (
+        <p
+          className="text-style-caption text-muted py-2"
+          data-testid="notifications-background-note"
+        >
+          {backgroundNote}
+        </p>
+      )}
       {/* Два рядки поспіль мали один підпис «Push-сповіщення» (браузерний
           дозвіл і власне підписка) і читались як дубль (огляд 2026-09-04).
           Перший рядок — про дозвіл браузера, і називається так. */}
@@ -253,6 +258,14 @@ export function NotificationsSection() {
           <p className={cn("text-style-caption mt-0.5", permColor)}>
             {permLabel}
           </p>
+          {blocked && (
+            // AI-NOTE: caption навмисно: це підказка під статусом контролу,
+            // а не абзац, який читають окремо.
+            <p className="text-style-caption text-muted mt-0.5">
+              Відкрий налаштування сайту (значок біля адреси) і дозволь
+              сповіщення.
+            </p>
+          )}
         </div>
         {/* `denied` — це кінцевий стан: `Notification.requestPermission()`
             резолвиться миттєво тим самим `denied`, не показуючи промпт.
@@ -268,17 +281,11 @@ export function NotificationsSection() {
             Дозволити
           </Button>
         )}
-        {permStatus === "denied" && (
-          // AI-NOTE: caption навмисно — це підказка в рядку контролу, поруч із
-          // статусом «Заблоковано», а не абзац, який читають окремо.
-          <p className="text-style-caption text-subtle max-w-[14rem] text-right">
-            Відкрий налаштування сайту в браузері (значок біля адреси) і дозволь
-            сповіщення
-          </p>
-        )}
       </div>
 
-      <PushNotificationToggle className="py-2 border-b border-line/60" />
+      {!blocked && (
+        <PushNotificationToggle className="py-2 border-b border-line/60" />
+      )}
 
       <SettingsSubGroup variant="bounded" title="Максимум сповіщень на день">
         <div className="py-2">

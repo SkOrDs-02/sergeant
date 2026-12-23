@@ -4,7 +4,6 @@
  */
 import { useCallback, useMemo, useState } from "react";
 import { Button } from "@shared/components/ui/Button";
-import { Card } from "@shared/components/ui/Card";
 import { EmptyState } from "@shared/components/ui/EmptyState";
 import { ContentGroup } from "@shared/components/ui/ContentGroup";
 import { Icon } from "@shared/components/ui/Icon";
@@ -160,26 +159,10 @@ export function AssistantCataloguePage({
           >
             <Icon name="chevron-left" size="lg" />
           </Button>
+          <h1 className="text-style-title text-text leading-tight">
+            {messages.sergeant.capabilitiesSectionTitle}
+          </h1>
         </div>
-
-        <Card padding="lg">
-          <div className="flex items-start gap-3">
-            <div className="flex-1 min-w-0">
-              <h1 className="text-style-title text-text leading-tight">
-                {messages.sergeant.capabilitiesSectionTitle}
-              </h1>
-              <p className="text-style-body text-subtle mt-1 leading-relaxed">
-                Натисни картку, щоб запустити дію або побачити приклади запитів.
-              </p>
-            </div>
-          </div>
-        </Card>
-
-        <CapabilityLegend
-          showNew={ASSISTANT_CAPABILITIES.some((item) =>
-            isRecentCapability(item.since),
-          )}
-        />
 
         <div className="relative">
           <input
@@ -415,7 +398,7 @@ function CapabilityRow({ capability, onActivate }: CapabilityRowProps) {
           {capability.isQuickAction && (
             <BadgeChip
               tone="brand"
-              label="У чаті"
+              label="Кнопка в чаті"
               title="Є готовою кнопкою над полем чату"
             />
           )}
@@ -437,37 +420,6 @@ function CapabilityRow({ capability, onActivate }: CapabilityRowProps) {
         </span>
       </span>
     </button>
-  );
-}
-
-function CapabilityLegend({ showNew }: { showNew: boolean }) {
-  return (
-    <div
-      data-testid="catalogue-legend"
-      className={cn(
-        "mb-4 bg-panel rounded-panel px-3 py-2.5",
-        "flex flex-wrap items-center gap-x-3 gap-y-2",
-      )}
-      aria-label="Що означають позначки"
-    >
-      <span className="text-style-caption font-semibold text-muted">
-        Позначки:
-      </span>
-      <span className="inline-flex items-center gap-1.5 text-style-caption text-subtle">
-        <BadgeChip tone="brand" label="У чаті" />
-        готова кнопка над полем чату
-      </span>
-      <span className="inline-flex items-center gap-1.5 text-style-caption text-subtle">
-        <BadgeChip tone="warning" label="Питає підтвердження" />
-        Сержант перепитає перед виконанням
-      </span>
-      {showNew && (
-        <span className="inline-flex items-center gap-1.5 text-style-caption text-subtle">
-          <BadgeChip tone="brand" label="Новинка" />
-          нещодавно додано
-        </span>
-      )}
-    </div>
   );
 }
 
