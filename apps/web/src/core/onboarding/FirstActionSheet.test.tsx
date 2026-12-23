@@ -60,10 +60,11 @@ describe("FirstActionHeroCard", () => {
   it("asks the user to choose when no modules were picked", () => {
     render(<FirstActionHeroCard />);
 
-    expect(screen.getByText("З чого почати")).toBeInTheDocument();
-    expect(screen.queryByText("Старт")).toBeNull();
-    expect(screen.getByRole("button", { name: /Рутина/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Фінік/ })).toBeInTheDocument();
+    expect(screen.getByText("Почни з одного запису")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Звичка/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^Витрата/ }),
+    ).toBeInTheDocument();
     expect(
       vi
         .mocked(trackEvent)
@@ -78,15 +79,18 @@ describe("FirstActionHeroCard", () => {
 
     render(<FirstActionHeroCard />);
 
-    expect(screen.getByText("З чого почати")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Фінік/ })).toBeInTheDocument();
+    expect(screen.getByText("Почни з одного запису")).toBeInTheDocument();
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      expect.stringMatching(/^Витрата/),
+      expect.stringMatching(/^Звичка/),
+    ]);
   });
 
   it("opens a module preset and dismisses after the preset writes real data", () => {
     const onDismiss = vi.fn();
     markFirstActionPending();
     render(<FirstActionHeroCard onDismiss={onDismiss} />);
-    fireEvent.click(screen.getByRole("button", { name: /Фінік/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Витрата/ }));
     expect(
       screen.getByRole("dialog", { name: "preset-sheet" }),
     ).toBeInTheDocument();
@@ -101,21 +105,16 @@ describe("FirstActionHeroCard", () => {
     const onDismiss = vi.fn();
     markFirstActionPending();
     render(<FirstActionHeroCard onDismiss={onDismiss} />);
-    fireEvent.click(screen.getByRole("button", { name: /Створити звичку/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Звичка/ }));
     fireEvent.click(screen.getByRole("button", { name: "navigate-preset" }));
     expect(onDismiss).not.toHaveBeenCalled();
     expect(isFirstActionPending()).toBe(true);
   });
 
-  it("ranks a single selected module from its goal and tracks primary selection", () => {
+  it("shows only the single picked module and tracks it as primary", () => {
     localStorage.setItem(VIBE_PICKS_KEY, JSON.stringify(["finyk"]));
-    localStorage.setItem(
-      "hub_onboarding_goals_v1",
-      JSON.stringify({ finykBudget: 12500 }),
-    );
     render(<FirstActionHeroCard />);
-    expect(screen.getByText(/Встанови бюджет/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Додати витрату/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Витрата/ }));
     expect(presetMock.moduleId).toBe("finyk");
     expect(
       vi

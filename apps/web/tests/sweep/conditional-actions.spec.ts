@@ -42,7 +42,9 @@ test("Фізрук зберігає вагу, замір і дозволяє з�
   await page.goto("/fizruk/body");
   const save = button(page, "Записати");
   await save.click();
-  await expect(page.getByRole("alert")).toHaveText("Заповни хоч одне поле.");
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Заповни хоч одне поле." }),
+  ).toBeVisible();
   await page.getByLabel("Вага (кг)").fill("71.3");
   await save.click();
   await page.getByRole("button", { name: /^Журнал/ }).click();
@@ -137,7 +139,7 @@ test("Фізрук зберігає власну вправу в каталоз�
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.reload();
   await page.getByRole("textbox", { name: "Пошук вправи" }).fill("Контрольний");
-  await page.getByRole("button", { name: /Груди 1 Показати/ }).click();
+  await page.getByRole("button", { name: /^Груди\s*1$/ }).click();
   await expect(
     page.getByText("Контрольний жим", { exact: true }),
   ).toBeVisible();

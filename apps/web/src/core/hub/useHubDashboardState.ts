@@ -10,7 +10,6 @@ import {
   getActiveModules,
   getActiveNudge,
   getModulesWithFirstAction,
-  getOnboardingGoals,
   getVibePicks,
   isWithinChecklistWindow,
   pluralUa,
@@ -33,8 +32,6 @@ import {
 } from "../onboarding/vibePicks";
 import { useOnboardingState } from "../onboarding/useOnboardingState";
 import { useFirstEntryCelebration } from "../onboarding/useFirstEntryCelebration";
-import { hasAnyValueBar } from "./ValueProgressBar";
-import { webKVStore } from "@shared/lib/storage/storage";
 import { useHubStorageBump } from "./useHubStorageBump";
 import { localStorageStore } from "./dashboard/dashboardStore";
 import { useHubPref } from "../settings/hubPrefs";
@@ -134,10 +131,6 @@ export interface HubDashboardState {
    * чекліста онбордингу. Хаб показує в ньому факти з історії банку (С-4 (б)).
    */
   inFirstWeek: boolean;
-
-  // Onboarding progress
-  goals: ReturnType<typeof getOnboardingGoals>;
-  hasValueBar: boolean;
 }
 
 export function useHubDashboardState(props: {
@@ -301,12 +294,6 @@ export function useHubDashboardState(props: {
       typeof window !== "undefined" &&
       window.innerWidth >= 390);
 
-  const goals = useMemo(() => getOnboardingGoals(webKVStore), []);
-  const hasValueBar = useMemo(
-    () => hasAnyValueBar({ activeModules, goals }),
-    [activeModules, goals],
-  );
-
   const dismissReengagement = useCallback(
     () => setReengagement({ show: false, daysInactive: 0 }),
     [],
@@ -342,7 +329,5 @@ export function useHubDashboardState(props: {
     primaryModule,
     showChecklist: Boolean(showChecklist),
     inFirstWeek,
-    goals,
-    hasValueBar,
   };
 }

@@ -70,24 +70,20 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
       : undefined;
 
   // Мова H (redesign v3): hero «Витрати сьогодні» → «Зараз» і «Варто
-  // знати» (або FTUX-hero) → панель модулів → «Закрито». Блоки зʼявляються без stagger-анімації.
+  // знати» → панель модулів → «Закрито». До першого запису лише перші справи. Блоки зʼявляються без stagger-анімації.
   return (
     <div className="space-y-7">
-      {s.activeModules.includes("finyk") && (
+      {s.hasRealEntry && s.activeModules.includes("finyk") && (
         <HubSpendHero storageBump={s.storageBump} />
       )}
 
       <HubHeroBlock
-        onOpenModule={onOpenModule}
         hasRealEntry={s.hasRealEntry}
         onboardingState={s.onboardingState}
         reengagement={s.reengagement}
         dismissReengagement={s.dismissReengagement}
-        primaryModule={s.primaryModule}
         checklist={checklistOpen}
         activeModules={s.activeModules}
-        goals={s.goals}
-        hasValueBar={s.hasValueBar}
         signedIn={Boolean(user)}
         inFirstWeek={s.inFirstWeek}
         // Новачок без записів і без пунктів не бачить порожньої купи:
@@ -106,10 +102,12 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
         }
       />
 
-      <ModulePanel
-        activeModules={s.activeModules}
-        storageBump={s.storageBump}
-      />
+      {s.hasRealEntry && (
+        <ModulePanel
+          activeModules={s.activeModules}
+          storageBump={s.storageBump}
+        />
+      )}
 
       {s.hasRealEntry && (
         <ClosedTodayPile

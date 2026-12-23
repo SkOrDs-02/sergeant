@@ -105,6 +105,22 @@ describe("BodyAtlas: заголовок списку втомлених", () => 
   });
 });
 
+describe("BodyAtlas: вибір зі списку", () => {
+  it("веде фокус до деталей мʼяза", async () => {
+    render(<BodyAtlas data={DATA} />, {
+      wrapper: ScreenReaderAnnouncerProvider,
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Усі мʼязи/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Груди, показати деталі" }),
+    );
+    const details = screen.getByRole("region", { name: "Груди" });
+    expect(document.activeElement?.contains(details)).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
+    cleanup();
+  });
+});
+
 describe("BodyAtlas: рамка фігури", () => {
   it("вміщує обидва види повністю", () => {
     const { container } = render(<BodyAtlas data={{}} />, {

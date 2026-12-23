@@ -100,7 +100,6 @@ export interface HubMainContentProps {
   hubView: HubView;
   user: User | null;
   onShowAuth: () => void;
-  inFtuxSession?: boolean;
 }
 
 export const HubMainContent = memo(function HubMainContent({
@@ -108,7 +107,6 @@ export const HubMainContent = memo(function HubMainContent({
   hubView,
   user,
   onShowAuth,
-  inFtuxSession = false,
 }: HubMainContentProps) {
   const queryClient = useQueryClient();
   const location = useLocation();
@@ -243,8 +241,8 @@ export const HubMainContent = memo(function HubMainContent({
                   дах усіх модулів, тож попередження належить сюди.
                   Показуватись чи ні, вирішує сам банер (той самий предикат
                   `isSyncableUserId`, що вимикає запис в outbox), тому гейта
-                  на `user` тут немає. Під час FTUX мовчить: перша сесія
-                  тримає рівно один сигнал на екрані — CTA першої дії.
+                  на `user` тут немає. До першого запису теж видно: це єдиний
+                  вхід в акаунт із Головної (рішення власника 2026-12-22).
                   Стоїть ПІСЛЯ дашборда: першим, над модулями й «Зараз»,
                   банер читався як загроза втрати даних замість наступного
                   кроку (критика екранів 2026-09-23). */}
@@ -252,9 +250,7 @@ export const HubMainContent = memo(function HubMainContent({
                   `bannerBudget.tsx` (анти-слоп аудит 2026-09-01, F3). */}
               <HubBannerBudgetProvider>
                 <HubDashboard onOpenModule={onOpenModule} user={user} />
-                {!inFtuxSession && (
-                  <LocalOnlyDataBanner onSignIn={onShowAuth} />
-                )}
+                <LocalOnlyDataBanner onSignIn={onShowAuth} />
               </HubBannerBudgetProvider>
             </div>
           </ErrorBoundary>

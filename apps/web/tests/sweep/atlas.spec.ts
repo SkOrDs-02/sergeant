@@ -24,6 +24,7 @@ test("atlas selects each muscle on the visible silhouette", async ({
   await mockApi(page);
   await seedFTUX(page, "post-ftux");
   await page.goto("/fizruk/atlas");
+  await page.getByRole("button", { name: /^Усі мʼязи/ }).click();
 
   for (const [side, count] of [
     ["Спереду", 11],
@@ -49,10 +50,11 @@ test("atlas selects each muscle on the visible silhouette", async ({
         .locator('path[style*="url("]');
       expect(await contours.count(), label ?? undefined).toBeGreaterThan(0);
       for (const contour of await contours.all()) {
-        const reset = page
-          .getByRole("button", { name: /, показати деталі$/ })
-          .filter({ hasNotText: label })
-          .first();
+        // Мʼяз, видимий з обох боків: інакше вибір поверне фігуру.
+        const reset = page.getByRole("button", {
+          name: `${label === "Шия" ? "Литки" : "Шия"}, показати деталі`,
+          exact: true,
+        });
         await reset.press("Enter");
         await expect(control).toHaveAttribute("aria-pressed", "false");
         await contour.scrollIntoViewIfNeeded();

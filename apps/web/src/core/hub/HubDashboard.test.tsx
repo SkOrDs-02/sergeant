@@ -429,11 +429,15 @@ describe("HubDashboard — вісь дії", () => {
     );
   });
 
-  it("новачок без запису: FTUX-hero і панель модулів, куп немає", () => {
+  it("новачок без запису: лише перші справи, без нулів, панелі й куп", () => {
     localStorage.removeItem(FIRST_REAL_ENTRY_KEY);
     localStorage.removeItem("hub_first_real_entry_done_v1");
     renderDashboard();
-    expect(screen.getByTestId("module-panel")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "first-action-hero" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("module-panel")).toBeNull();
+    expect(screen.queryByText(/Витрати сьогодні/i)).toBeNull();
     expect(screen.queryByRole("heading", { name: "Зараз" })).toBeNull();
     expect(screen.queryByTestId("now-empty")).toBeNull();
   });
