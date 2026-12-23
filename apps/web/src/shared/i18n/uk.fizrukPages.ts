@@ -21,6 +21,7 @@ export const fizrukPagesMessages = {
     mostTired: "Найбільше втомлені",
     allMuscles: "Усі мʼязи",
     noTired: "Втомлених мʼязів немає",
+    noData: "Стан зʼявиться після першого тренування",
     muscle: {
       noRecords: "немає записів",
       last: "Останнє",

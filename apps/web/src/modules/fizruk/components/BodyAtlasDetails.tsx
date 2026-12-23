@@ -60,10 +60,15 @@ export function MuscleList({
   })
     .sort((a, b) => (data[b]?.fatigue ?? 0) - (data[a]?.fatigue ?? 0))
     .slice(0, TIRED_ROWS);
+  const hasRecords = ALL_MUSCLES.some((id) => data[id]?.daysSince != null);
   return (
     <section aria-labelledby="atlas-tired">
       <h2 id="atlas-tired" className="text-style-label text-muted">
-        {tired.length > 0 ? copy.mostTired : copy.noTired}
+        {tired.length > 0
+          ? copy.mostTired
+          : hasRecords
+            ? copy.noTired
+            : copy.noData}
       </h2>
       <div className="mt-2 divide-y divide-line border-b border-line">
         {tired.map((id) => {

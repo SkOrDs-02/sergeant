@@ -27,6 +27,7 @@ import {
   cleanup,
   waitFor,
 } from "@testing-library/react";
+import { BODY_ATLAS_GEOMETRY } from "@sergeant/fizruk-domain/data";
 import { ScreenReaderAnnouncerProvider } from "@shared/components/ui/ScreenReaderAnnouncer";
 import { BodyAtlas, type AtlasMuscleDatum } from "./BodyAtlas";
 
@@ -86,6 +87,51 @@ const pressedMuscles = () =>
   screen
     .queryAllByRole("button")
     .filter((b) => b.getAttribute("aria-pressed") === "true");
+
+describe("BodyAtlas: заголовок списку втомлених", () => {
+  const rested = { fatigue: 0, load7d: 0, status: "green", exercises: [] };
+  it.each([
+    [null, "Стан зʼявиться після першого тренування"],
+    [6, "Втомлених мʼязів немає"],
+  ])("daysSince %s", (daysSince, title) => {
+    render(
+      <BodyAtlas
+        data={{ chest: { ...rested, daysSince } as AtlasMuscleDatum }}
+      />,
+      { wrapper: ScreenReaderAnnouncerProvider },
+    );
+    expect(screen.getByRole("heading", { name: title })).toBeTruthy();
+    cleanup();
+  });
+});
+
+describe("BodyAtlas: рамка фігури", () => {
+  it("вміщує обидва види повністю", () => {
+    const { container } = render(<BodyAtlas data={{}} />, {
+      wrapper: ScreenReaderAnnouncerProvider,
+    });
+    const box = container.querySelector("svg[aria-label]")!;
+    const [, y = 0, , height = 0] = box
+      .getAttribute("viewBox")!
+      .split(" ")
+      .map(Number);
+    const ys = Object.values(BODY_ATLAS_GEOMETRY)
+      .flatMap((side) => [
+        ...side.muscles.flatMap((muscle) => muscle.polygons),
+        ...side.neutral.map((shape) => shape.points),
+      ])
+      .flatMap((polygon) =>
+        polygon
+          .trim()
+          .split(/\s+/)
+          .map(Number)
+          .filter((_, index) => index % 2 === 1),
+      );
+    expect(Math.min(...ys)).toBeGreaterThanOrEqual(y);
+    expect(Math.max(...ys)).toBeLessThanOrEqual(y + height);
+    cleanup();
+  });
+});
 
 describe("BodyAtlas · segmented controls", () => {
   it("renders mode + side toggle groups with the front view selected by default", () => {
