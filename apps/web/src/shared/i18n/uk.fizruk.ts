@@ -605,12 +605,6 @@ export const fizrukPageMessages = {
     imageLabel: "Атлас мʼязів, вигляд {view}",
     viewFront: "спереду",
     viewBack: "ззаду",
-    emptyTitle: "Обери мʼяз",
-    // Fixed 2026-08-08 (fizruk audit wave 2, defect #4): the old copy also
-    // invited touching the leader-line *name* text, but that text sits in
-    // an `aria-hidden` decorative group and was never a real click target —
-    // only the muscle group on the silhouette itself is.
-    emptyDescription: "Стан і вправи групи відкриваються тапом по силуету.",
     // Prefix for the `useAnnounce()` call fired on muscle selection
     // (`role="button"` on the silhouette has no native selected-state
     // announcement, so this carries it to screen readers explicitly).

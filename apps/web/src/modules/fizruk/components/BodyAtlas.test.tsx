@@ -82,6 +82,11 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 
+const pressedMuscles = () =>
+  screen
+    .queryAllByRole("button")
+    .filter((b) => b.getAttribute("aria-pressed") === "true");
+
 describe("BodyAtlas · segmented controls", () => {
   it("renders mode + side toggle groups with the front view selected by default", () => {
     renderAtlas();
@@ -158,7 +163,7 @@ describe("BodyAtlas · muscle selection", () => {
     expect(screen.getByText("потребує відпочинку")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("radio", { name: "Ззаду" }));
-    expect(screen.getByText(/Обери м.?яз/)).toBeInTheDocument();
+    expect(screen.queryByText("потребує відпочинку")).toBeNull();
   });
 });
 
@@ -327,12 +332,12 @@ describe("BodyAtlas · focusMuscleId (fizruk-hero-recovery-bars.md рішенн�
         />
       </ScreenReaderAnnouncerProvider>,
     );
-    // No crash, no muscle selected — page renders its normal empty-selection copy.
-    expect(screen.getByText(/Обери м.?яз/)).toBeInTheDocument();
+    // No crash, no muscle selected — nothing is pressed.
+    expect(pressedMuscles()).toHaveLength(0);
   });
 
   it("does nothing when focusMuscleId is absent", () => {
     renderAtlas();
-    expect(screen.getByText(/Обери м.?яз/)).toBeInTheDocument();
+    expect(pressedMuscles()).toHaveLength(0);
   });
 });

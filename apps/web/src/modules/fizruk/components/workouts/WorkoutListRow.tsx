@@ -68,7 +68,11 @@ export function WorkoutListRow({
     .filter(Boolean);
   const first =
     deriveWorkoutTitle(saved)?.source === "exercises" ? named[0] : null;
-  const rest = first && title.startsWith(first) ? named.length - 1 : 0;
+  // Одна повторена назва нічого не додає, як і в `deriveWorkoutTitle`.
+  const rest =
+    first && new Set(named).size > 1 && title.startsWith(first)
+      ? named.length - 1
+      : 0;
   // Обʼєм лишається в самому записі: тут рядок відповідає на «що й коли».
   const meta = [
     formatShortDate(workout.startedAt),

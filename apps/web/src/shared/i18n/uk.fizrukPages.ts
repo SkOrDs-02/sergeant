@@ -7,6 +7,7 @@
 export const fizrukPagesMessages = {
   /** Довідники: назва стоїть у шапці, тож сторінка її не повторює. */
   references: {
+    atlas: "Стан мʼязів",
     catalog: "Вправи",
     templates: "Шаблони",
     history: "Історія",
@@ -17,6 +18,20 @@ export const fizrukPagesMessages = {
     deleteTemplate: "Видалити",
     equipment: "Обладнання",
     equipmentReset: "Скинути",
+    mostTired: "Найбільше втомлені",
+    allMuscles: "Усі мʼязи",
+    noTired: "Втомлених мʼязів немає",
+    muscle: {
+      noRecords: "немає записів",
+      last: "Останнє",
+      noLast: "немає",
+      today: "сьогодні",
+      days: "дн.",
+      volume: "Обʼєм 7д",
+      fatigue: "Втома",
+      exercises: "Вправи на цю групу",
+      askCoach: "Підказати наступне тренування",
+    },
   },
   /** «Тренування»: план дня, останні записи, довідники рядками. */
   workouts: {

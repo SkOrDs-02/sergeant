@@ -476,9 +476,9 @@ describe("FizrukApp (extra) — header callbacks", () => {
       navigate: navigateMock,
     });
     render(<FizrukApp />);
-    // Назва модуля — хром оболонки, свідомо не заголовок (#527).
+    // Назва сторінки стоїть у шапці один раз (2026-12-23).
     expect(screen.getByTestId("module-header-title")).toHaveTextContent(
-      "Фізрук",
+      "Стан мʼязів",
     );
   });
 

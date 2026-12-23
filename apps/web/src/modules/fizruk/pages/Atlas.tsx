@@ -7,7 +7,7 @@ import { BodyAtlas } from "../components/BodyAtlas";
 import { InjurySection } from "../components/InjurySection";
 import { buildAtlasData } from "../lib/atlasData";
 import { useRecovery } from "../hooks/useRecovery";
-import { Card } from "@shared/components/ui/Card";
+import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
 
 interface AtlasProps {
   /** Перехід на «Моє тіло» — там живе єдиний пікер зон болю (див. шапку
@@ -27,39 +27,12 @@ export function Atlas({ onOpenBody, focusMuscleId }: AtlasProps = {}) {
   // Memoized per `rec.by` so the SVG gets identity-stable input across
   // storage / BroadcastChannel ticks that don't change the recovery snapshot.
   const atlasData = useMemo(() => buildAtlasData(rec.by), [rec.by]);
-  const hasData = Object.values(atlasData).some(
-    (row) => row?.daysSince != null,
-  );
 
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-3">
-        <Card
-          as="section"
-          tone="fizruk"
-          prominence={hasData ? "hero" : "panel"}
-          padding="none"
-          className="relative overflow-hidden"
-          aria-label="Атлас мʼязів"
-        >
-          <div className="relative flex flex-wrap items-center justify-between px-3 py-1">
-            <h1 className="text-style-title font-bold text-text">
-              Стан відновлення
-            </h1>
-            <details>
-              <summary className="text-style-caption focus-ring cursor-pointer min-h-[44px] py-3">
-                Як читати карту
-              </summary>
-              <p className="text-style-body text-text mt-2">
-                Карта втоми, давності тренувань і обʼєму по групах мʼязів.
-              </p>
-            </details>
-          </div>
-        </Card>
-
-        <Card padding="sm">
-          <BodyAtlas data={atlasData} focusMuscleId={focusMuscleId} />
-        </Card>
+      <div className="max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7">
+        <h1 className="sr-only">{fizrukPagesMessages.references.atlas}</h1>
+        <BodyAtlas data={atlasData} focusMuscleId={focusMuscleId} />
 
         <InjurySection onOpenBody={onOpenBody} />
       </div>

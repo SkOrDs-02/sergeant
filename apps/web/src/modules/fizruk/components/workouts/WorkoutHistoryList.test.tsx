@@ -265,6 +265,21 @@ describe("WorkoutHistoryList – рядок, за яким тренування 
   const ended = (min: number) =>
     new Date(started.getTime() + min * 60_000).toISOString();
 
+  it("повторена вправа не дає «та ще 1»", () => {
+    const w = makeWorkout({
+      id: "w-repeat",
+      startedAt: started.toISOString(),
+      endedAt: ended(20),
+      items: [
+        strengthItem("bench", "Жим лежачи", [{ weightKg: 80, reps: 8 }]),
+        strengthItem("bench2", "Жим лежачи", [{ weightKg: 70, reps: 8 }]),
+      ],
+    });
+    renderWithToast(<WorkoutHistoryList {...baseProps({ workouts: [w] })} />);
+    expect(screen.getByText("Жим лежачи")).toBeTruthy();
+    expect(screen.queryByText(/та ще/)).toBeNull();
+  });
+
   it("назва за першою вправою, дата, вправи й підходи під нею, тривалість праворуч", () => {
     const w = makeWorkout({
       id: "w-named",

@@ -26,9 +26,10 @@ Element.prototype.scrollIntoView = vi.fn();
 describe("Atlas page", () => {
   it("renders the hero heading and the BodyAtlas card", () => {
     render(<Atlas />);
-    expect(screen.getByText("Як читати карту")).toBeInTheDocument();
-    expect(screen.getByText("Стан відновлення")).toBeInTheDocument();
-    expect(screen.getByLabelText("Атлас мʼязів")).toBeInTheDocument();
+    expect(
+      screen.getByRole("radio", { name: "Відновлення" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Атлас мʼязів/)).toBeInTheDocument();
   });
 
   it("forwards focusMuscleId to BodyAtlas (fizruk-hero-recovery-bars.md рішення 4)", () => {
@@ -43,7 +44,7 @@ describe("Atlas page", () => {
     "сміттєвий focusMuscleId %j не підсвічує нічого і не падає",
     (id) => {
       render(<Atlas focusMuscleId={id} />);
-      expect(screen.getByText("Як читати карту")).toBeInTheDocument();
+      expect(screen.getByLabelText(/^Атлас мʼязів/)).toBeInTheDocument();
       expect(
         screen
           .queryAllByRole("button")
