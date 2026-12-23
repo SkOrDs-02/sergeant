@@ -72,7 +72,13 @@ vi.mock("../../modules/nutrition/lib/nutritionStorage", () => ({
   patchNutritionPrefs: patchNutritionPrefsMock,
 }));
 vi.mock("../components/PushNotificationToggle", () => ({
-  PushNotificationToggle: () => <div data-testid="push-toggle" />,
+  PushNotificationToggle: ({
+    onEnableSettled,
+  }: {
+    onEnableSettled?: () => void;
+  }) => (
+    <button type="button" data-testid="push-toggle" onClick={onEnableSettled} />
+  ),
 }));
 // Секція читає стан підписки, щоб не обіцяти доставку при закритому
 // застосунку тим, у кого пуш не увімкнено.
@@ -187,8 +193,17 @@ describe("NotificationsSection", () => {
     renderSettingsSection(<WithQuery />);
     expect(screen.getAllByText("Заблоковано")).toHaveLength(1);
     expect(screen.getByText(/Відкрий налаштування сайту/)).toBeInTheDocument();
-    expect(screen.queryByText("Push-сповіщення")).toBeNull();
+    expect(screen.queryByTestId("push-toggle")).toBeNull();
     expect(screen.queryByTestId("notifications-background-note")).toBeNull();
+  });
+
+  it("відмова через тумблер push одразу показує підказку про блокування", () => {
+    stubNotification("default");
+    renderSettingsSection(<WithQuery />);
+    stubNotification("denied");
+    fireEvent.click(screen.getByTestId("push-toggle"));
+    expect(screen.getByText(/Відкрий налаштування сайту/)).toBeInTheDocument();
+    expect(screen.queryByTestId("push-toggle")).toBeNull();
   });
 
   it("shows the granted label and hides the allow button", () => {
