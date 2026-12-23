@@ -12,11 +12,18 @@ import {
 import { ChoiceGroup } from "@shared/components/ui/Choice";
 import { FIELD_LABEL } from "@shared/components/ui/Input";
 import { messages } from "@shared/i18n/uk";
-import {
-  REMINDER_PRESETS,
-  matchReminderPreset,
-} from "../../lib/routineDraftUtils";
+import { REMINDER_PRESETS, reminderPartOf } from "../../lib/routineDraftUtils";
 import type { HabitDraft } from "../../lib/types";
+
+const R = messages.routine.reminders;
+/** Стеля домену для нагадувань однієї звички. */
+const MAX_TIMES = 5;
+/** Ранок, День, Вечір: по одному часу, комбінації складає сама людина. */
+const PARTS = REMINDER_PRESETS.flatMap((p) => {
+  const [time] = p.times;
+  const part = time && p.times.length === 1 ? reminderPartOf(time) : null;
+  return time && part ? [{ part, time, label: p.label }] : [];
+});
 
 export interface ReminderPresetsProps {
   habitDraft: HabitDraft;
@@ -46,14 +53,46 @@ export function ReminderPresets({
   const showDeliveryHint =
     times.length > 0 && (!prefEnabled || permission !== "granted");
   // Збіг за частиною доби, а не за точним часом: правка 08:00 → 11:00 має
-  // перевести підсвітку на «День», а не погасити її. Розбір — у
-  // `matchReminderPreset`.
-  const activePresetId = matchReminderPreset(times)?.id ?? null;
+  // перевести підсвітку на «День», а не погасити її.
+  const activeParts = PARTS.map((p) => p.part).filter((part) =>
+    times.some((t) => reminderPartOf(t) === part),
+  );
   return (
     <div className="space-y-2">
       <div id={labelId} className={FIELD_LABEL}>
-        Нагадування (необовʼязково)
+        {R.label} <span className="text-muted">{R.several}</span>
       </div>
+      <ChoiceGroup
+        multiple
+        ariaLabelledBy={labelId}
+        className="grid grid-cols-3"
+        value={activeParts}
+        items={PARTS.map((p) => ({
+          value: p.part,
+          label: p.label,
+          disabled: times.length >= MAX_TIMES && !activeParts.includes(p.part),
+        }))}
+        onChange={(next) => {
+          // Увімкнена частина доби лишає свої часи (їх могли поправити),
+          // вимкнена забирає їх, нова додає свій типовий час.
+          const kept = times.filter((t) => {
+            const part = reminderPartOf(t);
+            return part === null || next.includes(part);
+          });
+          const added = PARTS.filter(
+            (p) => next.includes(p.part) && !activeParts.includes(p.part),
+          ).map((p) => p.time);
+          const reminderTimes = [...kept, ...added].sort();
+          setHabitDraft((d) => ({
+            ...d,
+            reminderTimes,
+            timeOfDay: reminderTimes[0] || "",
+          }));
+        }}
+      />
+      {times.length === 0 && (
+        <p className="text-style-label text-muted">{R.none}</p>
+      )}
       {showDeliveryHint && !needsInstall && (
         <div
           role="status"
@@ -89,23 +128,6 @@ export function ReminderPresets({
           Сповіщення дозволені на цьому пристрої
         </p>
       )}
-      <ChoiceGroup
-        ariaLabelledBy={labelId}
-        className="grid grid-cols-2"
-        value={times.length === 0 ? "none" : activePresetId}
-        items={[
-          ...REMINDER_PRESETS.map((p) => ({ value: p.id, label: p.label })),
-          { value: "none", label: messages.routine.noReminder },
-        ]}
-        onChange={(id) => {
-          const times = REMINDER_PRESETS.find((p) => p.id === id)?.times ?? [];
-          setHabitDraft((d) => ({
-            ...d,
-            reminderTimes: [...times],
-            timeOfDay: times[0] || "",
-          }));
-        }}
-      />
       {times.map((t, i) => (
         <div key={i} className="flex items-center gap-2">
           {/* `flex-1` сам по собі НЕ рятує: він ставить `flex-basis: 0`, але
@@ -152,9 +174,10 @@ export function ReminderPresets({
           </IconButton>
         </div>
       ))}
-      {times.length < 5 && times.length > 0 && (
+      {times.length < MAX_TIMES && times.length > 0 && (
         <Button
           variant="text"
+          className="-ml-2"
           onClick={() =>
             setHabitDraft((d) => ({
               ...d,

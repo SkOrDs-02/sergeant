@@ -107,6 +107,20 @@ function partOfDay(time: string): number | null {
   return best;
 }
 
+export type ReminderPart = "morning" | "afternoon" | "evening";
+
+const REMINDER_PARTS: readonly ReminderPart[] = [
+  "morning",
+  "afternoon",
+  "evening",
+];
+
+/** Частина доби, до якої належить нагадування; `null` для не-часу. */
+export function reminderPartOf(time: string): ReminderPart | null {
+  const i = partOfDay(time);
+  return i === null ? null : (REMINDER_PARTS[i] ?? null);
+}
+
 /**
  * Пресет, який описує поточний набір часів, або `null`.
  *

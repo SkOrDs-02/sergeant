@@ -182,6 +182,24 @@ describe("HabitForm – advanced options disclosure", () => {
     expect(screen.getByText(/Подія лише в день/)).toBeInTheDocument();
   });
 
+  it("рідкісні розклади за «Інший розклад», обраний лишається видимим", () => {
+    render(<Harness />);
+    expect(screen.queryByRole("radio", { name: "Щомісяця" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Інший розклад" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Щомісяця" }));
+    expect(screen.getByRole("radio", { name: "Щодня" })).not.toBeChecked();
+    // Згорнути не можна, поки цей розклад діє: інакше не видно, що обрано.
+    fireEvent.click(screen.getByRole("button", { name: "Інший розклад" }));
+    expect(screen.getByRole("radio", { name: "Щомісяця" })).toBeChecked();
+  });
+
+  it("підказка «Коли це зручно» живе в «Більше опцій»", () => {
+    render(<Harness />);
+    expect(screen.queryByLabelText(/Коли це зручно/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Більше опцій/ }));
+    expect(screen.getByLabelText(/Коли це зручно/)).toBeInTheDocument();
+  });
+
   it("shows explanatory text for 'monthly' recurrence in advanced section", () => {
     render(<Harness editingId="h1" initialDraft={{ recurrence: "monthly" }} />);
     expect(screen.getByText(/День місяця з «Початок»/)).toBeInTheDocument();

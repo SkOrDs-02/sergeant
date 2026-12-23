@@ -14,7 +14,6 @@ export const routinePageMessages = {
   // Рутині 18 контролів фільтрації висіли над списком, у якому нема чого
   // фільтрувати).
   feedControls: {
-    heading: "Показувати у стрічці",
     rangeAriaLabel: "Діапазон стрічки",
     weekHeading: "Тиждень",
     singleDayHint: "Один день. «Сьогодні» або «Тиждень» повертає зріз.",
@@ -22,6 +21,24 @@ export const routinePageMessages = {
     searchAriaLabel: "Пошук подій",
     filter: "Фільтр",
     filterOn: "увімкнено",
+  },
+  // Місяць: один календар і один список обраного дня.
+  month: {
+    prev: "Попередній місяць",
+    next: "Наступний місяць",
+    toToday: "До сьогодні",
+    summary: "Виконано {done} із {total} запланованих",
+    summaryRate: "Виконано {rate}% запланованого",
+    dayCount: "{done} із {total}",
+    dayAria: "{day}, виконано {done} із {total}",
+    emptyDay: "На цей день нічого не заплановано.",
+    planWorkout: "Планувати тренування",
+  },
+  feedRow: {
+    done: "Виконано",
+    undo: "Скасувати",
+    details: "Деталі",
+    finyk: "Фінік",
   },
   newHabit: "Нова звичка",
   emptyHabits: "Звичок ще немає",
@@ -45,7 +62,12 @@ export const routinePageMessages = {
     "Нова ціль діятиме з понеділка, {date}. Цей тиждень дораховую за старою.",
   addTag: "Додати",
   addTime: "Додати час",
-  noReminder: "Без нагадування",
+  reminders: {
+    label: "Нагадати",
+    several: "можна кілька",
+    none: "Нічого не вибрано, нагадувань не буде.",
+  },
+  recurrence: { label: "Як часто", other: "Інший розклад" },
   // Пояснення до лічильника «N/M» у «Зведенні», коли серед звичок є гнучкі.
   completionCountNote:
     "Лічильник без звичок „N разів на тиждень“: у них рахую лише відсоток.",

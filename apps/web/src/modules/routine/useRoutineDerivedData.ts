@@ -16,7 +16,6 @@
 import { useMemo } from "react";
 import {
   buildHubCalendarEvents,
-  countEventsByDate,
   dateKeyFromDate,
   FIZRUK_GROUP_LABEL,
   habitScheduledOnDate,
@@ -66,7 +65,11 @@ export interface RoutineDerivedData {
   listEvents: HubCalendarEvent[];
   grouped: Array<[string, HubCalendarEvent[]]>;
   tagChips: string[];
-  dayCounts: Map<string, number>;
+  /**
+   * Зроблене й заплановане за кожен день видимого місяця до сьогодні
+   * включно (смужки під датами). Поза режимом «Місяць» порожня мапа.
+   */
+  monthDayProgress: Map<string, RoutineDayProgress>;
   monthTitle: string;
   cells: Array<number | null>;
   rangeLabel: string;
@@ -74,8 +77,8 @@ export interface RoutineDerivedData {
   todayKey: string;
   /**
    * День, за який рахується `dayProgress` — обраний день для однодневних
-   * режимів (today/tomorrow/day), інакше сьогодні (тиждень/місяць не мають
-   * одного «дня прогресу»). Той самий день має показувати денний звіт —
+   * режимів (today/tomorrow/day) і для місяця (там під календарем список
+   * обраного дня), для тижня сьогодні. Той самий день має показувати денний звіт —
    * інакше кільце і аркуш під ним говорять про різні дні (PR-R6).
    */
   progressDayKey: string;
@@ -183,8 +186,6 @@ export function useRoutineDerivedData({
 
   const grouped = useMemo(() => groupEventsForList(listEvents), [listEvents]);
 
-  const dayCounts = useMemo(() => countEventsByDate(events), [events]);
-
   const monthTitle = formatMonthYear(new Date(monthCursor.y, monthCursor.m, 1));
 
   const { cells } = monthGrid(monthCursor.y, monthCursor.m);
@@ -270,13 +271,17 @@ export function useRoutineDerivedData({
   // вкладці «Завтра» (і на будь-якому обраному дні) герой показував
   // сьогоднішні цифри поруч із завтрашнім заголовком і завтрашнім
   // списком — «0 з 3» під днем, у якому заплановано зовсім інше. Беремо
-  // однодневний діапазон, коли він однодневний; для тижня/місяця
-  // «прогрес дня» не визначений, тож лишається сьогодні.
+  // однодневний діапазон, коли він однодневний; у місяці це день, обраний у
+  // календарі (його список стоїть під сіткою); для тижня лишається сьогодні.
   //
   // `pausedFrom: todayKey` не рухаємо: це заморозка минулого (ADR-0079
   // §2), вона привʼязана до «сьогодні», а не до показуваного дня.
   const progressDayKey =
-    range.startKey === range.endKey ? range.startKey : todayKey;
+    range.startKey === range.endKey
+      ? range.startKey
+      : timeMode === "month"
+        ? selectedDay
+        : todayKey;
   // Спільний селектор денного прогресу — `calcRoutineDayProgress`
   // (routine-domain), не інлайн-виклик: та сама функція, яку має
   // перейняти mobile-календар, щоб «N з M» не рахувалось двома різними
@@ -300,6 +305,38 @@ export function useRoutineDerivedData({
       todayKey,
     ],
   );
+
+  // Той самий селектор, що й у лічильника дня: смужка під датою і «5 із 7»
+  // над списком мусять сходитись.
+  const monthDayProgress = useMemo(() => {
+    const out = new Map<string, RoutineDayProgress>();
+    if (timeMode !== "month") return out;
+    const last = range.endKey < todayKey ? range.endKey : todayKey;
+    for (
+      let d = parseDateKey(range.startKey);
+      dateKeyFromDate(d) <= last;
+      d = addDays(d, 1)
+    ) {
+      const key = dateKeyFromDate(d);
+      const day = calcRoutineDayProgress(
+        routine.habits,
+        routine.completions,
+        key,
+        todayKey,
+        routine.skips ?? {},
+      );
+      if (day.scheduled > 0) out.set(key, day);
+    }
+    return out;
+  }, [
+    timeMode,
+    range.startKey,
+    range.endKey,
+    routine.habits,
+    routine.completions,
+    routine.skips,
+    todayKey,
+  ]);
 
   const canBulkMark = useMemo(() => {
     if (range.startKey !== range.endKey) return false;
@@ -345,7 +382,7 @@ export function useRoutineDerivedData({
     listEvents,
     grouped,
     tagChips,
-    dayCounts,
+    monthDayProgress,
     monthTitle,
     cells,
     rangeLabel,

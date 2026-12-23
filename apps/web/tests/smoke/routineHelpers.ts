@@ -162,9 +162,14 @@ export async function addHabit(
   await expect(dialog).toBeVisible();
   await dialog.getByRole("textbox", { name: "Назва звички" }).fill(name);
   if (options.recurrence) {
-    await dialog
-      .getByRole("radio", { name: options.recurrence, exact: true })
-      .click();
+    const option = dialog.getByRole("radio", {
+      name: options.recurrence,
+      exact: true,
+    });
+    // Рідкісні розклади сховані за «Інший розклад».
+    if ((await option.count()) === 0)
+      await dialog.getByRole("button", { name: "Інший розклад" }).click();
+    await option.click();
   }
   if (options.before) await options.before(dialog);
   await dialog
