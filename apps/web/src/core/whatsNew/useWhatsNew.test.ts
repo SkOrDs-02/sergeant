@@ -140,4 +140,21 @@ describe("useWhatsNew", () => {
     expect(second.result.current.open).toBe(false);
     expect(trackEventMock).not.toHaveBeenCalled();
   });
+
+  it("waits while a dialog is open instead of covering it", () => {
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    document.body.append(dialog);
+    const { result } = renderHook(() => useWhatsNew({ enabled: true }));
+    act(() => {
+      vi.advanceTimersByTime(SHOW_DELAY_MS + 1);
+    });
+    expect(result.current.open).toBe(false);
+
+    dialog.remove();
+    act(() => {
+      vi.advanceTimersByTime(SHOW_DELAY_MS + 1);
+    });
+    expect(result.current.open).toBe(true);
+  });
 });

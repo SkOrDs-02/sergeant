@@ -143,4 +143,28 @@ describe("RoutineCalendarHero", () => {
     );
     expect(screen.getByText(/Найдовша активна серія 12/)).toBeInTheDocument();
   });
+
+  it("місяць показує підсумок місяця, а не сьогоднішній день", () => {
+    render(
+      <RoutineCalendarHero
+        rangeLabel="Грудень"
+        timeMode="month"
+        headlineDate="1-31 грудня"
+        dayProgress={{ completed: 5, scheduled: 7 }}
+        filteredCount={7}
+        activeHabitsCount={7}
+        completionRate={{ rate: 0.7, completed: 98, scheduled: 140 }}
+        currentStreak={12}
+        onOpenDayReport={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByText("98 із 140 запланованих відміток"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("із 7")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Денний звіт" }),
+    ).toBeInTheDocument();
+  });
 });

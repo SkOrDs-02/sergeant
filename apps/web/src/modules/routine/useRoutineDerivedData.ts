@@ -246,7 +246,12 @@ export function useRoutineDerivedData({
         routine.habits,
         routine.completions,
         range.startKey,
-        range.endKey,
+        // Майбутні дні тижня чи місяця ще не можна виконати, тож у
+        // знаменнику їм не місце. Період, що цілком попереду, рахуємо весь:
+        // обрізаний, він став би порожнім.
+        range.startKey <= todayKey && range.endKey > todayKey
+          ? todayKey
+          : range.endKey,
         { pausedFrom: todayKey, skips: routine.skips ?? {} },
       ),
     [

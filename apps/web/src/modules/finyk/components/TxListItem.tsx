@@ -140,7 +140,7 @@ function TxListItemImpl({
           // single localStorage flag (`sergeant:swipe_hint_shown`) so the
           // hint is dismissed for good after the first successful swipe
           // anywhere in the app.
-          showHint={canSwipeLeft && rowIndex === 0}
+          showHint={canSwipeLeft && rowIndex === 0 && !selectMode}
           hintText={
             isManual
               ? "Проведи вліво, щоб видалити"

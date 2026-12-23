@@ -78,7 +78,9 @@ export function TransactionFilters({
           value={filter}
           onChange={onChangeFilter}
           layout="bar"
-          className="min-w-max whitespace-nowrap"
+          // На вузькому екрані рівні сегменти тісніші за «Надходження»,
+          // і підпис виходив за край доріжки: там ширина за підписом.
+          className="min-w-max whitespace-nowrap max-[389px]:[&>*]:basis-auto"
         />
       </div>
       {/* Чип категорії окремим рядком: у смузі фільтрів він стояв п'ятою

@@ -569,6 +569,32 @@ describe("useRoutineDerivedData", () => {
     });
   });
 
+  describe("completionRate за період", () => {
+    const routine = mkRoutine({
+      habits: [{ id: "h1", name: "Вода", recurrence: "daily" }],
+    });
+    const rateFor = (m: number) =>
+      renderHook(() =>
+        useRoutineDerivedData(
+          buildParams({
+            routine,
+            timeState: mkTimeState({
+              timeMode: "month",
+              monthCursor: { y: 2026, m },
+            }),
+          }),
+        ),
+      ).result.current.completionRateVal.scheduled;
+
+    it("поточний місяць рахує дні до сьогодні", () => {
+      expect(rateFor(5)).toBe(4);
+    });
+
+    it("місяць цілком попереду рахує всі свої дні, а не порожній діапазон", () => {
+      expect(rateFor(6)).toBe(31);
+    });
+  });
+
   describe("listQuery filtering", () => {
     it("filtered is empty when listQuery matches nothing", () => {
       const routine = mkRoutine({

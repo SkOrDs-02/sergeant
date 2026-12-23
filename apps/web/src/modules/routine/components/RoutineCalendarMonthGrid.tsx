@@ -73,7 +73,7 @@ export function RoutineCalendarMonthGrid({
           >
             <Icon name="chevron-left" size="sm" />
           </IconButton>
-          <span className="text-style-label capitalize flex-1 text-center">
+          <span className="text-style-label first-letter:uppercase flex-1 text-center">
             {monthTitle}
           </span>
           <IconButton

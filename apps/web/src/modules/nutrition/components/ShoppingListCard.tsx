@@ -352,6 +352,8 @@ export function ShoppingListCard({
             placeholder={ma.placeholder}
             aria-label={ma.inputLabel}
             maxLength={NAME_MAX_LEN}
+            // Рядок лічильника під полем зсував кнопку «Додати» вниз.
+            showCharCount={false}
             disabled={pantryBar.syncing}
           />
           <DictateButton

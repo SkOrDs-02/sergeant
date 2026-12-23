@@ -457,6 +457,8 @@ export function PantryCard({
               // eslint-disable-next-line jsx-a11y/no-autofocus -- фокус лише в аркуші, відкритому тапом «Додати»
               autoFocus={!formInline || focusNewField}
               maxLength={NAME_MAX_LEN}
+              // Рядок лічильника під полем зсував кнопку «Додати» вниз.
+              showCharCount={false}
               disabled={busy}
             />
             <DictateButton

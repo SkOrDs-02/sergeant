@@ -11,6 +11,8 @@ import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
 import { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import { messages } from "@shared/i18n/uk";
+import { formatDateFull, formatDayMonth } from "@shared/lib/time/formatDate";
+import { parseDateKey } from "@sergeant/routine-domain";
 import { completionNoteKey } from "../lib/completionNoteKey";
 import { anchoredTodayKey } from "../lib/dayAnchor";
 import {
@@ -34,6 +36,16 @@ function todayKey(): string {
   // `ROUTINE_DAY_ANCHOR` (яку журнал відміток пише в `day_anchor`)
   // мусять жити в одному файлі, інакше вони знову розійдуться.
   return anchoredTodayKey();
+}
+
+/** «21 жовтня», а для іншого року «21 жовтня 2025 р.». */
+function habitDateLabel(dateKey: string, today: string): string {
+  const date = parseDateKey(dateKey);
+  const label =
+    dateKey.slice(0, 4) === today.slice(0, 4)
+      ? formatDayMonth(date)
+      : formatDateFull(date);
+  return label || dateKey;
 }
 
 export interface HabitDetailSheetProps {
@@ -256,8 +268,8 @@ export function HabitDetailSheet({
             {habit.timeOfDay ? ` · ${habit.timeOfDay}` : ""}
           </p>
           <p>
-            {habit.startDate ? `з ${habit.startDate}` : ""}
-            {habit.endDate ? ` до ${habit.endDate}` : ""}
+            {habit.startDate ? `з ${habitDateLabel(habit.startDate, tk)}` : ""}
+            {habit.endDate ? ` до ${habitDateLabel(habit.endDate, tk)}` : ""}
             {!habit.startDate && !habit.endDate ? "Без обмежень дат" : ""}
           </p>
           {habit.recurrence === "weekly" &&

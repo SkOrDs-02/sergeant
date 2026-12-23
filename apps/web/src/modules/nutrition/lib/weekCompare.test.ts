@@ -33,4 +33,17 @@ describe("compareWeekToPrevious", () => {
     const log = { "2026-09-30": meal(2000) } as unknown as NutritionLog;
     expect(compareWeekToPrevious(log, "2026-10-08")).toEqual({ kind: "none" });
   });
+
+  it("leaves the unfinished today out of the current week", () => {
+    const log = {
+      "2026-09-28": meal(2000),
+      "2026-10-05": meal(2100),
+      "2026-10-08": meal(400),
+    } as unknown as NutritionLog;
+    expect(compareWeekToPrevious(log, "2026-10-08", "2026-10-08")).toEqual({
+      kind: "compared",
+      prevAvgKcal: 2000,
+      deltaKcal: 100,
+    });
+  });
 });
