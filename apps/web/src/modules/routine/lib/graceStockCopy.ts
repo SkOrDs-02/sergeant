@@ -1,12 +1,6 @@
 /**
- * Текст запасу заморозок під серією (Р-4 (а), рішення власника 2026-11-18).
- *
- * Пояснення описує запас, що лишився, і звідки візьметься наступна заморозка.
- * Історію бюджету («1 стартова і 2 за 14 виконань») воно показує лише доти,
- * доки нічого не витрачено: тоді історія і є запасом. Після витрати вона
- * розходилася б із лічильником «N з 4», тож замість неї стоїть лише стан
- * («Стартову витрачено.», «Запас вичерпано.») або нічого, а скільки
- * витрачено, каже підпис серії вище (`graceUsedLabel`).
+ * Запас заморозок у герої картки звички (Р-4 (а), рішення власника
+ * 2026-11-18): скільки лишилось зі стелі й коли зʼявиться наступна.
  */
 import type { FlexibleStreakBreakdown } from "@sergeant/routine-domain";
 import { pluralUa } from "@sergeant/shared";
@@ -20,10 +14,10 @@ const DONE_FORMS = {
   many: T.doneFormMany,
 };
 
-const USED_FORMS = {
-  one: T.graceUsedFormOne,
-  few: T.graceUsedFormFew,
-  many: T.graceUsedFormMany,
+const STOCK_FORMS = {
+  one: T.graceFormOne,
+  few: T.graceFormFew,
+  many: T.graceFormMany,
 };
 
 /** Підставляє `{key}`-плейсхолдери шаблону каталогу. */
@@ -36,28 +30,8 @@ export function fillTemplate(
   );
 }
 
-/** «1 заморозку витрачено», «2 заморозки витрачено», «5 заморозок витрачено». */
-export function graceUsedLabel(used: number): string {
-  return `${used} ${pluralUa(used, USED_FORMS)} ${T.graceUsedSuffix}`;
-}
-
-function stockSentence(b: FlexibleStreakBreakdown): string {
-  if (b.graceUsed === 0) {
-    return b.graceFromDays > 0
-      ? fillTemplate(T.graceSourceStartAndDays, {
-          start: b.graceFromStart,
-          earned: b.graceFromDays,
-          days: b.days,
-          doneForm: pluralUa(b.days, DONE_FORMS),
-        })
-      : fillTemplate(T.graceSourceStart, { start: b.graceFromStart });
-  }
-  if (b.graceRemaining > 0) return "";
-  return b.graceFromDays > 0 ? T.graceSpentAll : T.graceSpentStart;
-}
-
-/** Рядок під лічильником «Заморозок у запасі: N з M». */
-export function graceSourceLine(b: FlexibleStreakBreakdown): string {
+/** «2 заморозки з 4 · наступна через 2 виконання». Для разової події порожньо. */
+export function graceStockLine(b: FlexibleStreakBreakdown): string {
   if (b.graceBudget === 0) return "";
   const next =
     b.daysToNextGrace === null
@@ -66,5 +40,9 @@ export function graceSourceLine(b: FlexibleStreakBreakdown): string {
           days: b.daysToNextGrace,
           doneForm: pluralUa(b.daysToNextGrace, DONE_FORMS),
         });
-  return [stockSentence(b), next].filter(Boolean).join(" ");
+  return `${fillTemplate(T.graceStock, {
+    remaining: b.graceRemaining,
+    form: pluralUa(b.graceRemaining, STOCK_FORMS),
+    max: b.graceMax,
+  })} · ${next}`;
 }

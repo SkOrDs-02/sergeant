@@ -152,32 +152,29 @@ export const routinePageMessages = {
     finyk_expense: "записано витрату вручну",
     hint: "Лише сьогодні й з цього пристрою. Зняту відмітку не ставлю знову.",
   },
-  // Полотно серії з типами дня (`components/HabitStreakCanvas.tsx`, канон
-  // `routine.md` §4/§5). Раніше єдина поверхня показу серії — «14 🔥» —
-  // згортала пʼять різних станів дня в одне число; полотно припиняє цю
-  // втрату, показуючи те, що `flexibleStreakBreakdown` уже рахує.
+  // Герой картки звички (`components/HabitStatsSection.tsx`).
+  habitHero: {
+    label: "Серія",
+    notStarted: "Серії ще немає",
+    inARow: "поспіль",
+    longest: "Найдовша серія",
+    total: "Усього",
+    thisWeek: "Цього тижня",
+  },
   streakCanvas: {
-    heading: "Серія по днях",
-    notStarted: "Серії ще немає.",
-    daysSuffix: "поспіль",
-    graceUsedSuffix: "витрачено",
-    // Знахідний відмінок після безособового «витрачено»: «1 заморозку»,
-    // «2 заморозки», «5 заморозок».
-    graceUsedFormOne: "заморозку",
-    graceUsedFormFew: "заморозки",
-    graceUsedFormMany: "заморозок",
-    emptyHistory: "Відміток ще немає.",
-    canvasLabelPrefix: "Полотно серії",
-    noReason: "без причини",
-    // Слово/фраза, що описує тип клітинки в aria-label (складається як
-    // `${dateLabel}: ${cellXxx}`).
-    cellDone: "виконано",
-    cellSkipPrefix: "не зміг, ",
-    cellGrace: "без відмітки",
-    cellPause: "планована пауза",
-    cellOff: "не за розкладом",
-    cellPending: "сьогодні, ще попереду",
-    // Легенда — пʼять типів дня з продуктового запиту (canon §4/§5).
+    // Запас заморозок у герої (Р-4 (а), рішення власника 2026-11-18).
+    graceStock: "{remaining} {form} з {max}",
+    graceFormOne: "заморозка",
+    graceFormFew: "заморозки",
+    graceFormMany: "заморозок",
+    graceNext: "наступна через {days} {doneForm}",
+    graceAtCap: "більше не накопичується",
+    // Форми слова «виконання» після числа: 1/2–4 — «виконання», 5+ — «виконань».
+    doneFormOne: "виконання",
+    doneFormFew: "виконання",
+    doneFormMany: "виконань",
+    // Легенда позначок календаря (canon §4/§5).
+    legendHeading: "Що означають позначки",
     legendDoneTitle: "Виконано",
     legendDoneBody: "Звичку зроблено.",
     legendSkipTitle: "Не зміг, із причиною",
@@ -187,20 +184,8 @@ export const routinePageMessages = {
     // не розійшовся з правилом мовчки.
     legendGraceBody:
       "Заморозка рятує серію: {start} на старті, ще 1 за кожні {every} виконань, до {max}. Два дні поспіль не прощаються.",
-    // Запас заморозок під серією (Р-4 (а), рішення власника 2026-11-18).
-    graceStock: "Заморозок у запасі: {remaining} з {max}",
-    graceSourceStart: "{start} стартова.",
-    graceSourceStartAndDays:
-      "{start} стартова і {earned} за {days} {doneForm}.",
-    graceNext: "Наступна через {days} {doneForm}.",
-    graceAtCap: "Більше не накопичується.",
-    // Коли запас нуль: пояснення каже, що витрачено, а не з чого складався.
-    graceSpentStart: "Стартову витрачено.",
-    graceSpentAll: "Запас вичерпано.",
-    // Форми слова «виконання» після числа: 1/2–4 — «виконання», 5+ — «виконань».
-    doneFormOne: "виконання",
-    doneFormFew: "виконання",
-    doneFormMany: "виконань",
+    legendGraceFlexBody:
+      "Тиждень рахується за ціллю: пропущений день серію не ламає.",
     legendPauseTitle: "Планована пауза",
     legendPauseBody: "Заявлена наперед: не ламає й не подовжує серію.",
     legendOffTitle: "Не за розкладом",

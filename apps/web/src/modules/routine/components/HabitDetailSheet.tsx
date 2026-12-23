@@ -12,7 +12,7 @@ import { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import { messages } from "@shared/i18n/uk";
 import { formatDateFull, formatDayMonth } from "@shared/lib/time/formatDate";
-import { parseDateKey } from "@sergeant/routine-domain";
+import { isFlexibleHabit, parseDateKey } from "@sergeant/routine-domain";
 import { completionNoteKey } from "../lib/completionNoteKey";
 import { anchoredTodayKey } from "../lib/dayAnchor";
 import {
@@ -27,7 +27,7 @@ import { HabitQuickCreateDialog } from "./HabitQuickCreateDialog";
 import { HabitMonthCalendar } from "./HabitMonthCalendar";
 import { HabitPauseSection } from "./HabitPauseSection";
 import { HabitStatsSection } from "./HabitStatsSection";
-import { HabitStreakCanvas } from "./HabitStreakCanvas";
+import { HabitMarksLegend } from "./HabitMarksLegend";
 import type { Habit, RoutineState } from "../lib/types";
 import { fillName } from "../lib/fillName";
 
@@ -191,52 +191,55 @@ export function HabitDetailSheet({
   };
 
   const footer = canMutate ? (
-    <div className="flex flex-col gap-2 sm:flex-row">
+    <div className="flex flex-col gap-1">
       <Button
         tone="neutral"
         type="button"
         variant="outline"
-        className="flex-1"
+        className="w-full"
         onClick={() => setEditOpen(true)}
       >
         {messages.actions.edit}
       </Button>
-      <Button
-        tone="neutral"
-        type="button"
-        variant="outline"
-        className="flex-1"
-        onClick={handleToggleArchived}
-      >
-        {habit.archived
-          ? messages.routine.habitsTab.restoreAction
-          : messages.routine.habitsTab.archiveAction}
-      </Button>
-      <Button
-        type="button"
-        variant="soft"
-        tone="danger"
-        className="flex-1"
-        onClick={() => setConfirmDelete(true)}
-      >
-        {messages.actions.delete}
-      </Button>
+      <div className="flex gap-2">
+        <Button
+          type="button"
+          variant="text"
+          className="flex-1"
+          onClick={handleToggleArchived}
+        >
+          {habit.archived
+            ? messages.routine.habitsTab.restoreAction
+            : messages.routine.habitsTab.archiveAction}
+        </Button>
+        <Button
+          type="button"
+          variant="text"
+          className="flex-1 text-danger-strong hover:text-danger-strong dark:text-danger dark:hover:text-danger"
+          onClick={() => setConfirmDelete(true)}
+        >
+          {messages.actions.delete}
+        </Button>
+      </div>
     </div>
   ) : undefined;
 
-  const chips =
-    tag.length > 0 || category ? (
-      <div className="flex flex-wrap gap-1.5 mt-1.5">
-        {tag.map((t) => (
-          <span key={t} className="text-style-label text-muted">
-            {t}
-          </span>
-        ))}
-        {category && (
-          <span className="text-style-label text-muted">{category}</span>
-        )}
-      </div>
-    ) : null;
+  const schedule = [
+    recLabel,
+    habit.recurrence === "weekly" && habit.weekdays?.length
+      ? habit.weekdays.map((i) => WEEKDAY_LABELS[i]).join(", ")
+      : "",
+    habit.startDate
+      ? `${habit.endDate || !isOnce ? "з " : ""}${habitDateLabel(habit.startDate, tk)}`
+      : "",
+    habit.endDate ? `до ${habitDateLabel(habit.endDate, tk)}` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  // «Щодня з 21 жовтня · 08:00 · Здоровʼя»: один рядок під назвою.
+  const summary = [schedule, habit.timeOfDay, ...tag, category]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <>
@@ -250,7 +253,7 @@ export function HabitDetailSheet({
             </span>
           </span>
         }
-        description={chips}
+        description={summary}
         footer={footer}
         panelClassName="routine-sheet max-w-4xl"
         zIndex={200}
@@ -262,60 +265,19 @@ export function HabitDetailSheet({
           </p>
         )}
         {dayNote && <div className="mb-5">{dayNote}</div>}
-        <div className="text-style-label text-muted space-y-1 mb-7">
-          <p>
-            {recLabel}
-            {habit.timeOfDay ? ` · ${habit.timeOfDay}` : ""}
-          </p>
-          <p>
-            {habit.startDate ? `з ${habitDateLabel(habit.startDate, tk)}` : ""}
-            {habit.endDate ? ` до ${habitDateLabel(habit.endDate, tk)}` : ""}
-            {!habit.startDate && !habit.endDate ? "Без обмежень дат" : ""}
-          </p>
-          {habit.recurrence === "weekly" &&
-            habit.weekdays &&
-            habit.weekdays.length > 0 && (
-              <p>{habit.weekdays.map((i) => WEEKDAY_LABELS[i]).join(", ")}</p>
-            )}
-        </div>
-
-        {/*
-          Полотно серії — за ОДНУ звичку (рішення власника 2026-08-05).
-          Саме тут воно чесне: пауза, «не зміг» і розклад різні в кожної
-          звички, тож звести їх в одне полотно на всі звички означало б
-          показати пʼять типів дня, які насправді належать різним правилам.
-          Полотно на всі звички вже є окремо — `HabitHeatmap`.
-        */}
-        {/*
-          Заголовок рендерить саме полотно (`HabitStreakCanvas` → h3), тож
-          тут його немає: два однакові h3 підряд дублювались би і в тексті,
-          і в heading-навігації скрінрідера.
-        */}
-        {/*
-          Для `once` серій і відсотків не існує (канон §7 п.2, рішення
-          2026-08-30): разова подія — не послідовність днів. Полотно і
-          стрік/відсоткові картки ховаємо, лишається лише «Разів виконано».
-        */}
-        {isOnce ? null : (
-          <section
-            className="mb-7"
-            aria-label={messages.routine.streakCanvas.heading}
-          >
-            <HabitStreakCanvas
-              habit={habit}
-              completions={completions}
-              skips={routine.skips?.[habitId]}
-              todayKey={tk}
-            />
-          </section>
-        )}
-
         <HabitStatsSection
           habit={habit}
           completions={completions}
           todayKey={tk}
           skips={routine.skips?.[habitId]}
           isOnce={isOnce}
+        />
+
+        <HabitMonthCalendar
+          habit={habit}
+          completions={completions}
+          todayKey={tk}
+          skips={routine.skips?.[habitId]}
         />
 
         {setRoutine && (
@@ -327,15 +289,10 @@ export function HabitDetailSheet({
           />
         )}
 
-        <HabitMonthCalendar
-          habit={habit}
-          completions={completions}
-          todayKey={tk}
-          skips={routine.skips?.[habitId]}
-        />
+        <HabitMarksLegend flexible={isFlexibleHabit(habit)} />
 
         {notes.length > 0 && (
-          <section className="mb-2" aria-label="Нотатки">
+          <section className="mt-6" aria-label="Нотатки">
             <SectionHeading as="h3" size="lg" className="mb-3">
               Останні нотатки
             </SectionHeading>
@@ -345,7 +302,9 @@ export function HabitDetailSheet({
                   key={n.date}
                   className="text-style-label border-b border-line py-2"
                 >
-                  <span className="text-subtle">{n.date}:</span>{" "}
+                  <span className="text-subtle">
+                    {habitDateLabel(n.date, tk)}:
+                  </span>{" "}
                   <span className="text-text">{n.text}</span>
                 </li>
               ))}

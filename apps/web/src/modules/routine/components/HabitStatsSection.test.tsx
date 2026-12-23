@@ -1,9 +1,5 @@
 /** @vitest-environment jsdom */
-/**
- * Картка статистики звички: для гнучкої («N разів на тиждень») у вікнах
- * 7/30/90 лише відсоток, без «N/M» (рішення власника 2026-11-29); тижневий
- * блок «N з M цього тижня» лишається (інша величина).
- */
+/** Герой картки звички: серія, найдовша, усього, заморозки. */
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 import type { Habit } from "../lib/types";
@@ -21,7 +17,7 @@ const habit = {
 } as unknown as Habit;
 
 describe("HabitStatsSection: гнучка звичка", () => {
-  it("відсотки 7/30/90 без «N/M», тижневий блок «з» лишається", () => {
+  it("гнучка: тижні поспіль, тижнева ціль, без заморозок і відсотків", () => {
     const { container } = render(
       <HabitStatsSection
         habit={habit}
@@ -31,8 +27,46 @@ describe("HabitStatsSection: гнучка звичка", () => {
       />,
     );
     const text = container.textContent ?? "";
-    expect(text).toContain("% за 7 / 30 / 90 д");
-    expect(text).not.toMatch(/\d+\/\d+/);
-    expect(text).toMatch(/Цього тижня\s*1 з 3/);
+    expect(text).toContain("1 тиждень поспіль");
+    expect(text).toContain("Цього тижня 1 з 3");
+    expect(text).toContain("Усього 4 рази");
+    expect(text).not.toMatch(/заморозк|%/);
+  });
+
+  it("щоденна: серія, найдовша, усього й запас заморозок видно одразу", () => {
+    const { container } = render(
+      <HabitStatsSection
+        habit={{ id: "d", name: "Вода", recurrence: "daily" } as Habit}
+        completions={["2026-11-23", "2026-11-24", "2026-11-25"]}
+        todayKey="2026-11-25"
+        isOnce={false}
+      />,
+    );
+    const text = container.textContent ?? "";
+    expect(text).toContain("3 дні поспіль");
+    expect(text).toContain("Найдовша серія 3 · Усього 3 рази");
+    expect(text).toContain("1 заморозка з 4 · наступна через 4 виконання");
+  });
+
+  it("без серії каже про це словами, разова лише «Усього»", () => {
+    const daily = { id: "d", name: "Вода", recurrence: "daily" } as Habit;
+    const { container, rerender } = render(
+      <HabitStatsSection
+        habit={daily}
+        completions={[]}
+        todayKey="2026-11-25"
+        isOnce={false}
+      />,
+    );
+    expect(container.textContent).toContain("Серії ще немає");
+    rerender(
+      <HabitStatsSection
+        habit={{ ...daily, recurrence: "once" }}
+        completions={["2026-11-25"]}
+        todayKey="2026-11-25"
+        isOnce
+      />,
+    );
+    expect(container.textContent).toBe("Усього 1 раз");
   });
 });

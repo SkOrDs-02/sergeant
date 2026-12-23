@@ -103,10 +103,26 @@ describe("HabitMonthCalendar", () => {
     expect(
       within(calendar).getByTitle("2026-06-05: заплановано"),
     ).toBeInTheDocument();
+  });
+
+  it("marks declared pause days apart from missed and unscheduled ones", () => {
+    const { container } = render(
+      <HabitMonthCalendar
+        habit={flexHabit({
+          recurrence: "daily",
+          pauseIntervals: [{ from: "2026-06-02", to: "2026-06-02" }],
+        })}
+        completions={[]}
+        todayKey="2026-06-04"
+      />,
+    );
+    const paused = container.querySelector(
+      '[title="2026-06-02: планована пауза"]',
+    );
+    expect(paused).toHaveClass("border-dashed");
     expect(
-      within(calendar).getByText("Не зміг, із причиною"),
-    ).toBeInTheDocument();
-    expect(within(calendar).getByText("Без відмітки")).toBeInTheDocument();
+      container.querySelector('[title="2026-06-03: не виконано"]'),
+    ).not.toHaveClass("border-dashed");
   });
 
   it("daily habit is unaffected: still scheduled on today regardless of week completions", () => {
