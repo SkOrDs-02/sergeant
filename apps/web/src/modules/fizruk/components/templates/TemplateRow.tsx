@@ -58,7 +58,7 @@ export function TemplateRow({
                 })}`}
             </span>
           </span>
-          <MorphChevron open={open} className="text-muted" />
+          <MorphChevron open={open} className="shrink-0 text-subtle" />
         </button>
         {onStart && (
           <Button
