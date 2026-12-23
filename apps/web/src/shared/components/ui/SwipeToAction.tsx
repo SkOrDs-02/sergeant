@@ -346,7 +346,8 @@ function SwipeToActionImpl({
       {/* First-time swipe hint: окремим рядком під рядком у потоці. Поверх
           нижнього краю рядка (`absolute bottom-0`) напівпрозора смуга
           лягала на категорію й суму, і обидва тексти читались одночасно. */}
-      {hintVisible && (
+      {/* Без `showHint` підказку, що вже зʼявилась, теж прибираємо. */}
+      {showHint && hintVisible && (
         <div
           role="status"
           className={cn(

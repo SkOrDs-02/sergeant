@@ -125,7 +125,9 @@ test.describe("Пакетний вибір у Фініку", () => {
     }
     await expect(
       page.getByRole("region", { name: "Дії з вибраними операціями" }),
-    ).toContainText("3 обрано");
+    ).toBeVisible();
+    await expect(page.getByText("Обрано 3", { exact: true })).toBeVisible();
+    await button("Ще").click();
     await page.getByRole("button", { name: /^Видалити 3/ }).click();
     await button("Лишити").click();
     await expect(page.getByRole("alertdialog")).toBeHidden();

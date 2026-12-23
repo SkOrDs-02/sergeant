@@ -153,7 +153,9 @@ describe("ManualExpenseSheet — чек Сільпо", () => {
     renderSheet({ onSplitChange: undefined });
 
     await waitFor(() =>
-      expect(screen.getByText("Редагувати витрату")).toBeInTheDocument(),
+      expect(
+        screen.getByRole("button", { name: "Зберегти" }),
+      ).toBeInTheDocument(),
     );
     expect(mockedSyncState).not.toHaveBeenCalled();
   });

@@ -48,9 +48,9 @@ describe("TransactionsBatchToolbar (branches)", () => {
   it("shows batch action buttons when at least one row is selected", () => {
     const props = buildProps({ selectMode: true, selectedSize: 2 });
     render(<TransactionsBatchToolbar {...props} />);
-    expect(screen.getByText("2 обрано")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Категорія" }));
     fireEvent.click(screen.getByRole("button", { name: "Приховати" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ще" }));
     fireEvent.click(
       screen.getByRole("button", { name: "Не враховувати у статистиці" }),
     );

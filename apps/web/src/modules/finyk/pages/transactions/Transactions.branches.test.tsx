@@ -191,7 +191,7 @@ describe("Transactions page (branches)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Вибрати кілька" }));
     expect(screen.getByText("Обери операції")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Скасувати" }),
+      screen.getByRole("button", { name: "Вийти з вибору" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Категорія" })).toBeNull();
   });
@@ -217,18 +217,26 @@ describe("Transactions page (branches)", () => {
     });
     enterSelectModeWithExpandedDay();
     fireEvent.click(screen.getAllByRole("button", { name: /^Вибрати: / })[0]!);
-    expect(screen.getByText("1 обрано")).toBeInTheDocument();
+    expect(screen.getByText("Обрано 1")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Категорія" }),
     ).toBeInTheDocument();
     expect(
       screen.getAllByRole("button", { name: "Приховати" }).length,
     ).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Ще" }));
     expect(
       screen.getAllByRole("button", {
         name: "Не враховувати у статистиці",
       }).length,
     ).toBeGreaterThan(0);
+  });
+
+  it("«Обрати всі» бере й операції зі згорнутих днів", () => {
+    renderTransactions({ mono: { realTx: [SAMPLE_TX, SAMPLE_TX_2] } });
+    fireEvent.click(screen.getByRole("button", { name: "Вибрати кілька" }));
+    fireEvent.click(screen.getByRole("button", { name: "Обрати всі" }));
+    expect(screen.getByText("Обрано 2")).toBeInTheDocument();
   });
 
   it("wires batch hide through hideTx with undo toast", () => {
@@ -252,6 +260,7 @@ describe("Transactions page (branches)", () => {
     });
     enterSelectModeWithExpandedDay();
     fireEvent.click(screen.getByRole("button", { name: /^Вибрати: / }));
+    clickBatchToolbarButton("Ще");
     clickBatchToolbarButton("Не враховувати у статистиці");
     expect(toggleExcludeFromStats).toHaveBeenCalledWith("tx-1");
     expect(mockToast.show).toHaveBeenCalled();

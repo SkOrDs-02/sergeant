@@ -398,7 +398,6 @@ export function ManualExpenseSheet({
     () => (amount ? expenseAmountHryvnia(amount) : 0),
     [amount],
   );
-  const amountHeroVisible = amountNumeric > 0;
 
   // 6.3 inline AI suggestion — surfaces the silent merchant-driven
   // category auto-application as a dismissible badge. Set when a
@@ -542,8 +541,10 @@ export function ManualExpenseSheet({
   // Merchant-driven quick amounts / description hints are expense-only —
   // they come from banking-merchant history and have no income analogue.
   const amountSuggestions = useMemo(
-    () => (isIncome ? [] : buildAmountSuggestions(frequentMerchants)),
-    [isIncome, frequentMerchants],
+    // У записаній операції сума вже є, підставляти іншу нема чого.
+    () =>
+      isIncome || isEditing ? [] : buildAmountSuggestions(frequentMerchants),
+    [isIncome, isEditing, frequentMerchants],
   );
 
   // Список мерчант-пропозицій, що рендериться інлайн під полем «Назва»
@@ -643,7 +644,18 @@ export function ManualExpenseSheet({
         }
       : null;
 
-  const sheetTitle = manualSheetTitle(isEditing, isIncome);
+  const sheetTitle = manualSheetTitle(
+    isEditing,
+    isIncome,
+    initialExpense?.description,
+  );
+  const kindTabs = (
+    <ManualExpenseKindTabs
+      isIncome={isIncome}
+      isSubmitting={isSubmitting}
+      onKindChange={handleKindChange}
+    />
+  );
 
   return (
     <Sheet
@@ -658,7 +670,6 @@ export function ManualExpenseSheet({
           isSubmitting={isSubmitting}
           storageLoading={storageLoading}
           createLabel={sheetTitle}
-          onCancel={onClose}
           onSubmit={handleSubmit}
           onSubmitKeepOpen={handleSubmitKeepOpen}
           onDelete={handleDelete}
@@ -674,11 +685,7 @@ export function ManualExpenseSheet({
             onClear={handleClearRestored}
           />
         ) : null}
-        <ManualExpenseKindTabs
-          isIncome={isIncome}
-          isSubmitting={isSubmitting}
-          onKindChange={handleKindChange}
-        />
+        {!isEditing && kindTabs}
 
         {/* Ф-1 (а), OD-26 (2026-11-18): сума, категорія, назва, дата;
             теги й рахунок під «Більше». Сума — єдине обовʼязкове поле, тож
@@ -687,7 +694,6 @@ export function ManualExpenseSheet({
           amountId={amountId}
           amountSuggestions={amountSuggestions}
           amountError={amountError}
-          amountHeroVisible={amountHeroVisible}
           amountNumeric={amountNumeric}
           isSubmitting={isSubmitting}
           register={register}
@@ -696,6 +702,9 @@ export function ManualExpenseSheet({
           autoFocusOnOpen={!isEditing}
           onEnterSubmit={handleSubmit}
         />
+
+        {/* У записаній операції тип міняють рідко, тож сума перша. */}
+        {isEditing && kindTabs}
 
         <ManualExpenseCategorySection
           catLabelId={catLabelId}

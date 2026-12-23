@@ -16,7 +16,6 @@
  */
 import { useState, type ReactNode } from "react";
 import { pluralUa } from "@sergeant/shared";
-import { MorphChevron } from "@shared/components/ui/MorphChevron";
 import { messages } from "@shared/i18n/uk";
 import type { TagSummary } from "@sergeant/finyk-domain/domain/tags";
 import { TxTagsField } from "./TxTagsField";
@@ -81,7 +80,6 @@ export function ManualExpenseMoreSection({
       {/* Тиха текст-кнопка, як «Інша дата»: `<summary>` лишається нативним
           перемикачем `<details>`, тож `aria-expanded` дає сам браузер. */}
       <summary className="-ml-2 flex min-h-[44px] cursor-pointer list-none items-center gap-2 rounded-lg px-2 hover:bg-panel focus-ring [&::-webkit-details-marker]:hidden">
-        <MorphChevron open={open} className="text-subtle" />
         <span className="flex min-w-0 flex-col">
           <span className="text-style-body font-semibold text-text">
             {title}

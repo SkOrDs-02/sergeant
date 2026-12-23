@@ -309,6 +309,7 @@ describe("Transactions: IW1", () => {
     fireEvent.click(screen.getByText("Ринок А"));
     fireEvent.click(screen.getByText("Ринок Б"));
 
+    fireEvent.click(screen.getByRole("button", { name: "Ще" }));
     fireEvent.click(screen.getByRole("button", { name: "Видалити 2 ручні" }));
     expect(removeManualExpense).not.toHaveBeenCalled();
     const dialog = screen.getByRole("alertdialog");
@@ -330,6 +331,7 @@ describe("Transactions: IW1", () => {
     fireEvent.click(screen.getByRole("button", { name: /Вибрати/ }));
     fireEvent.click(screen.getByText("Сільпо"));
     fireEvent.click(screen.getByText("Ринок А"));
+    fireEvent.click(screen.getByRole("button", { name: "Ще" }));
     fireEvent.click(screen.getByRole("button", { name: "Видалити 1 ручний" }));
     fireEvent.click(
       within(screen.getByRole("alertdialog")).getByRole("button", {
@@ -351,6 +353,7 @@ describe("Transactions: IW1", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /Вибрати/ }));
     fireEvent.click(screen.getByText("Сільпо"));
+    fireEvent.click(screen.getByRole("button", { name: "Ще" }));
     expect(
       screen.queryByRole("button", { name: "Не враховувати у статистиці" }),
     ).toBeNull();
@@ -401,6 +404,7 @@ describe("Transactions: IW1", () => {
     expect(screen.queryByRole("button", { name: "Дублювати" })).toBeNull();
     fireEvent.click(screen.getByText("Сільпо"));
     fireEvent.click(screen.getByText("Ринок А"));
+    fireEvent.click(screen.getByRole("button", { name: "Ще" }));
     fireEvent.click(screen.getByRole("button", { name: "Дублювати" }));
     expect(onDuplicate).toHaveBeenCalledWith(MANUAL_A, ["Ринок"]);
   });
