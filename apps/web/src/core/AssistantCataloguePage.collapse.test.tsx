@@ -246,19 +246,16 @@ describe("AssistantCataloguePage — group collapsing", () => {
     ]);
   });
 
-  it("renders only badge types currently present in the catalogue", () => {
+  it("починається з пошуку, а позначки стоять біля самих дій, без легенди", () => {
     render(<AssistantCataloguePage onClose={() => {}} />);
-    const legend = screen.getByTestId("catalogue-legend");
-    // BadgeChip renders sentence-case labels ("У чаті", "Питає підтвердження", "Новинка");
-    // any visual UPPERCASE comes from CSS `text-transform`, which jsdom
-    // does not apply to `textContent`. Match against the rendered text.
-    expect(legend.textContent).toMatch(/Позначки/);
-    expect(legend.textContent).toMatch(/У чаті/);
-    expect(legend.textContent).toMatch(/готова кнопка над полем чату/);
-    expect(legend.textContent).toMatch(/Питає підтвердження/);
-    expect(legend.textContent).toMatch(/Сержант перепитає перед виконанням/);
-    expect(legend.textContent).not.toMatch(/Новинка/);
-    expect(legend.textContent).not.toMatch(/нещодавно додано/);
+    expect(screen.queryByText(/Позначки/)).toBeNull();
+    fireEvent.change(
+      screen.getByRole("searchbox", { name: "Пошук можливостей" }),
+      { target: { value: "видалити" } },
+    );
+    expect(screen.getAllByText("Питає підтвердження").length).toBeGreaterThan(
+      0,
+    );
   });
 
   it("does not mark established capabilities as new", () => {

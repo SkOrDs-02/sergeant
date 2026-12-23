@@ -30,6 +30,8 @@ import {
 } from "./billing/usePremiumLaunch";
 import { SIGN_IN_PATH } from "./app/appPaths";
 import { WaitlistForm } from "./pricing/WaitlistForm";
+import { PrelaunchTierCard } from "./pricing/PrelaunchTierCard";
+import { TierFeatureList } from "./pricing/TierFeatureList";
 import { buildTiers, type Tier } from "./pricing/pricingTiers";
 import { LegalLinks } from "./legal/LegalLinks";
 
@@ -346,7 +348,7 @@ export function PricingPage() {
             the footer is the last element — stacking a full 48px on top of
             that left a dead scrollable gap under the footer, most visible
             after the waitlist-redirect auto-scroll (round-2 UI audit X5). */}
-        <div className="max-w-5xl mx-auto px-5 pb-4 space-y-10">
+        <div className="max-w-5xl mx-auto px-5 pb-4 space-y-6">
           <header className="flex items-center gap-3 pt-6 pb-2">
             <Button
               variant="ghost"
@@ -360,11 +362,9 @@ export function PricingPage() {
             <h1 className="text-style-title text-text">{t.pageTitle}</h1>
           </header>
 
-          <section className="space-y-3 text-center">
+          <section className="space-y-3 max-w-3xl mx-auto w-full">
             <h2 className="text-style-headline text-text leading-tight">
-              {t.hero.headlineLine1}
-              <br />
-              {t.hero.headlineLine2}
+              {t.headline}
             </h2>
             {checkoutResult ? (
               <p className="text-style-label text-success-strong">
@@ -439,8 +439,19 @@ export function PricingPage() {
               // checkout). Один/нуль → звичайна одна CTA (server-default).
               const showProviderChoice =
                 isPremium && !isPremiumActive && enabledProviders.length > 1;
-              const compact = prelaunch && !isPremiumActive;
-              const ink = isPremium && !compact;
+              if (prelaunch && !isPremiumActive) {
+                return (
+                  <PrelaunchTierCard
+                    key={tier.id}
+                    tier={tier}
+                    isCurrent={isCurrent}
+                    ctaLabel={ctaLabel}
+                    ctaDisabled={ctaDisabled}
+                    onCta={isPremium ? handleNotifyLaunch : handleSignInCta}
+                  />
+                );
+              }
+              const ink = isPremium;
               const inkTone = "text-white dark:text-brand-900";
               const headingTone = ink ? inkTone : "text-text";
               // Чорнило без альфи (A9, рішення власника 2026-10-01): на
@@ -449,8 +460,6 @@ export function PricingPage() {
               // а ієрархію тримають кегль (`text-style-caption` для лімітів)
               // і ваги, не прозорість. Храповик `heroInkAlpha` = 0.
               const mutedTone = ink ? inkTone : "text-muted";
-              const subtleTone = ink ? inkTone : "text-subtle";
-              const checkTone = ink ? inkTone : "text-brand-strong";
               // Solid-кнопка має ту саму заливку, що й чорнильна картка
               // (stone-800 / світла плитка в «Чорнилі»), тож на Premium
               // вона зливалась із фоном. Інверсія: світла плитка на
@@ -458,51 +467,6 @@ export function PricingPage() {
               const premiumCtaInverse =
                 "bg-brand-100 text-brand-900 hover:bg-brand-200 active:bg-brand-200 dark:bg-brand-strong dark:text-white dark:hover:bg-brand-900";
 
-              const list = (features: Tier["features"]) => (
-                <ul className="space-y-2 grow">
-                  {features.map((f) => {
-                    const excluded = f.included === false;
-                    return (
-                      <li
-                        key={f.label}
-                        className={cn(
-                          "flex items-start gap-2 text-style-label",
-                          excluded ? subtleTone : headingTone,
-                        )}
-                      >
-                        <Icon
-                          name={excluded ? "close" : "check"}
-                          size="md"
-                          className={cn(
-                            "mt-0.5 shrink-0",
-                            excluded ? subtleTone : checkTone,
-                          )}
-                        />
-                        <span className="min-w-0">
-                          {/* Іконка декоративна (`Icon` без `title` йде
-                                `aria-hidden`), тож стан рядка озвучує текст. */}
-                          <span className="sr-only">
-                            {excluded
-                              ? t.features.excludedSr
-                              : t.features.includedSr}{" "}
-                          </span>
-                          <span>{f.label}</span>
-                          {f.limit ? (
-                            <span
-                              className={cn(
-                                "block text-style-caption",
-                                subtleTone,
-                              )}
-                            >
-                              {f.limit}
-                            </span>
-                          ) : null}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              );
               return (
                 <Card
                   key={tier.id}
@@ -573,23 +537,10 @@ export function PricingPage() {
                     </span>
                   </div>
 
-                  {compact ? (
-                    <>
-                      {!isPremium && list(tier.features.filter((f) => f.limit))}
-                      <details>
-                        <summary className="min-h-11 py-3 cursor-pointer text-style-label font-semibold text-text focus-ring">
-                          {isPremium ? t.futureFeatures : t.otherFeatures}
-                        </summary>
-                        {list(
-                          isPremium
-                            ? tier.features
-                            : tier.features.filter((f) => !f.limit),
-                        )}
-                      </details>
-                    </>
-                  ) : (
-                    list(tier.features)
-                  )}
+                  <TierFeatureList
+                    features={tier.features}
+                    inkTone={ink ? inkTone : undefined}
+                  />
 
                   {showProviderChoice ? (
                     <div className="flex flex-col gap-2">
@@ -610,11 +561,7 @@ export function PricingPage() {
                     </div>
                   ) : (
                     <Button
-                      variant={
-                        ink || (compact && !isPremium && signedOut)
-                          ? "solid"
-                          : "outline"
-                      }
+                      variant={ink ? "solid" : "outline"}
                       size="md"
                       className={ink ? premiumCtaInverse : undefined}
                       onClick={
