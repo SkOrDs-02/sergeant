@@ -199,7 +199,6 @@ export function HubHomeView(props: HubHomeViewProps) {
         hubView={ui.hubView}
         user={user}
         onShowAuth={onOpenAuth}
-        inFtuxSession={inFtuxSession}
       />
 
       <HubBottomNav

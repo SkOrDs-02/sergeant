@@ -169,15 +169,7 @@ describe("HubMainContent iOS install banner", () => {
 
   afterEach(() => cleanup());
 
-  it("тримає один сигнал на екрані в FTUX", () => {
-    renderWithClient(<HubMainContent {...props({ inFtuxSession: true })} />);
-
-    expect(screen.getByTestId("hub-dashboard")).toBeInTheDocument();
-    // Перша сесія тримає рівно один сигнал на екрані — CTA першої дії.
-    expect(screen.queryByTestId("local-only-banner")).toBeNull();
-  });
-
-  it("mounts the local-only durability banner on the dashboard outside FTUX", () => {
+  it("mounts the local-only durability banner on the dashboard", () => {
     // Канон finyk §6.2: попередження про несинхронізовані дані жило лише
     // всередині finyk/Overview, тож відвідувач у routine / nutrition /
     // fizruk його не бачив. Хаб — спільний дах, банер належить сюди.

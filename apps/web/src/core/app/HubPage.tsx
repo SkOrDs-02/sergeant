@@ -135,8 +135,8 @@ export function HubPage() {
     // nothing local yet — was bounced into that splash and offered to log into
     // the account they were already using (аудит 2026-08-04, знахідка 5).
     // An authenticated user is by definition not a first-time visitor; the Hub
-    // has its own first-run guidance (`inFtuxSession` → «З чого хочеш
-    // почати?») for a freshly created account.
+    // has its own first-run guidance («Почни з одного
+    // запису») for a freshly created account.
     if (!shell.user && shouldShowOnboarding()) {
       return <RedirectTo to={WELCOME_PATH} />;
     }

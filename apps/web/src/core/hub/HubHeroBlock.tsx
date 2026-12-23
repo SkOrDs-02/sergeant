@@ -1,12 +1,11 @@
 /**
  * Hero block for the Hub Dashboard (T1 decomposition).
  *
- * Single-hero rule: the onboarding resolver picks exactly one winner
- * (FirstAction or TodayFocus). Re-engagement overrides all. SoftAuth hero
- * знято 2026-11-17: його текст несе `LocalOnlyDataBanner`.
+ * До першого запису тут лише перші справи (`FirstActionHeroCard`), після
+ * нього купа «Зараз». Re-engagement overrides all. SoftAuth hero знято
+ * 2026-11-17: його текст несе `LocalOnlyDataBanner`.
  */
 
-import type { getOnboardingGoals } from "@sergeant/shared";
 import { FirstActionHeroCard } from "../onboarding/FirstActionSheet";
 import { ReEngagementCard } from "../onboarding/ReEngagementCard";
 import {
@@ -15,9 +14,6 @@ import {
 } from "./now/ChecklistNowRows";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { coreMessages } from "@shared/i18n/uk.core";
-import { useFlag } from "../lib/featureFlags";
-import { OutcomeCard } from "./OutcomeCard";
-import { ValueProgressBar } from "./ValueProgressBar";
 import { NewcomerTimelineCard } from "./NewcomerTimelineCard";
 import { isNewcomerTimelineVisible } from "./newcomerTimeline";
 import { useNewcomerLinkProgress } from "./useNewcomerLinkProgress";
@@ -30,17 +26,13 @@ import { StreakMilestoneTracker } from "./dashboard/dashboardCards";
 import type { useOnboardingState } from "../onboarding/useOnboardingState";
 
 export interface HubHeroBlockProps {
-  onOpenModule: (module: string) => void;
   hasRealEntry: boolean;
   onboardingState: ReturnType<typeof useOnboardingState>;
   reengagement: { show: boolean; daysInactive: number };
   dismissReengagement: () => void;
-  primaryModule: "finyk" | "fizruk" | "routine" | "nutrition" | undefined;
   /** Незроблені кроки онбордингу (рядки «Зараз»). */
   checklist?: ChecklistNowProps | undefined;
   activeModules: readonly string[];
-  goals: ReturnType<typeof getOnboardingGoals>;
-  hasValueBar: boolean;
   /** Людина увійшла (Monobank і звіт тижня — лише з акаунтом). */
   signedIn: boolean;
   /**
@@ -51,30 +43,24 @@ export interface HubHeroBlockProps {
   inFirstWeek: boolean;
   /**
    * Вісь дії (спека `hub-action-axis.md`): hero-слот займає купа «Зараз»
-   * (`NowPile`). FirstAction / re-engagement перемагають так
-   * само; без них слот займає купа (redesign v3 зняв картку «Зараз»), а
-   * `null` — коли новачку купі нема чого показати.
+   * (`NowPile`), щойно є перший запис. До нього і під час re-engagement
+   * купу не показуємо.
    */
   nowPile: React.ReactNode;
 }
 
 export function HubHeroBlock({
-  onOpenModule,
   hasRealEntry,
   onboardingState,
   reengagement,
   dismissReengagement,
-  primaryModule,
   checklist,
   activeModules,
-  goals,
-  hasValueBar,
   signedIn,
   inFirstWeek,
   nowPile,
 }: HubHeroBlockProps) {
   const reengagementIsHero = reengagement.show;
-  const outcomeCardEnabled = useFlag("ftux_outcome_card_v1");
   // Після першого запису картка «Що зʼявиться і коли» живе перший тиждень
   // або до першого звʼязку (В-1 → (Б)), зі справжнім прогресом спільних днів.
   const linksRelevant = activeModules.length >= 2;
@@ -91,17 +77,8 @@ export function HubHeroBlock({
     });
   // Читання дзеркала лише тоді, коли картка взагалі може стояти на екрані.
   const bankConnected =
-    (!hasRealEntry || timelineAfterEntry) &&
+    timelineAfterEntry &&
     (getMonoFirstConnectedAt() !== null || getFinykBankHistoryStart() !== null);
-
-  let hero: React.ReactNode;
-  if (onboardingState.showFirstAction) {
-    hero = (
-      <FirstActionHeroCard onDismiss={onboardingState.dismissFirstAction} />
-    );
-  } else {
-    hero = nowPile;
-  }
 
   if (reengagementIsHero) {
     // AI-CONTEXT (H1, 2026-09-13): `ReEngagementCard` не бере участь у
@@ -120,13 +97,21 @@ export function HubHeroBlock({
     );
   }
 
+  // Без жодного запису екран має одну справу: зробити перший. Нулі, панель
+  // модулів і «Що зʼявиться і коли» зʼявляються після нього.
+  if (!hasRealEntry) {
+    return (
+      <FirstActionHeroCard onDismiss={onboardingState.dismissFirstAction} />
+    );
+  }
+
   return (
     <div className="space-y-4">
-      {!onboardingState.showFirstAction && <StreakMilestoneTracker />}
-      {hero}
+      <StreakMilestoneTracker />
+      {nowPile}
       {/* Кроки онбордингу живуть у купі «Зараз». Коли hero-слот зайняв
           інший герой (FTUX), вони стоять окремою секцією «Зараз». */}
-      {checklist && (!nowPile || hero !== nowPile) && (
+      {checklist && !nowPile && (
         <section aria-labelledby="checklist-now-heading" className="space-y-2">
           <SectionHeading as="h2" size="lg" id="checklist-now-heading">
             {coreMessages.hub.nowPile.heading}
@@ -139,25 +124,6 @@ export function HubHeroBlock({
           </ul>
         </section>
       )}
-      {!hasRealEntry &&
-        (outcomeCardEnabled ? (
-          <OutcomeCard
-            activeModules={activeModules}
-            primaryModule={primaryModule}
-            onOpenModule={onOpenModule}
-          />
-        ) : hasValueBar ? (
-          <ValueProgressBar activeModules={activeModules} goals={goals} />
-        ) : (
-          // «Що зʼявиться і коли» на місці смуги «Модулів увімкнено: N з 4»
-          // (П-20 (А)). Поки записів немає, спільних днів теж 0.
-          <NewcomerTimelineCard
-            activeModules={activeModules}
-            signedIn={signedIn}
-            bankConnected={bankConnected}
-            sharedDays={0}
-          />
-        ))}
       {timelineAfterEntry && (
         <NewcomerTimelineCard
           activeModules={activeModules}

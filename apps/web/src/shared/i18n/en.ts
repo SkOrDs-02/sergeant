@@ -346,7 +346,6 @@ export const messagesEn: Partial<{
     },
     moduleRail: "Modules",
     chatQuickActions: "Quick scenarios",
-    valueProgressAria: "Progress toward your goals",
     ...hubNewcomerEn,
     weeklyDigestTitle: "Weekly digest: stories",
     chatOfflineNotice:

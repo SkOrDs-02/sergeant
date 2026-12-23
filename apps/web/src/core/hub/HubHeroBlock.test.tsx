@@ -5,12 +5,10 @@ import type { ComponentProps } from "react";
 import { HubHeroBlock } from "./HubHeroBlock";
 import { hasViewedFinykAnalytics } from "../onboarding/useChecklistSignals";
 
-const { flagMock, openActionMock } = vi.hoisted(() => ({
-  flagMock: vi.fn(),
+const { openActionMock } = vi.hoisted(() => ({
   openActionMock: vi.fn(),
 }));
 
-vi.mock("../lib/featureFlags", () => ({ useFlag: flagMock }));
 // Частковий мок: `useChecklistSignals` питає статус сесії через
 // `useSessionReady` → `AuthContext`, а той читає інші експорти `hubNav`
 // (`HUB_MODULE_IDS`). Підміняємо лише навігацію з дією.
@@ -36,20 +34,6 @@ vi.mock("./BankHistoryFactsCard", () => ({
   BankHistoryFactsCard: ({ enabled }: { enabled: boolean }) =>
     enabled ? <div>bank facts</div> : null,
 }));
-vi.mock("./OutcomeCard", () => ({
-  OutcomeCard: ({
-    onOpenModule,
-  }: {
-    onOpenModule: (module: string) => void;
-  }) => (
-    <button type="button" onClick={() => onOpenModule("finyk")}>
-      outcome card
-    </button>
-  ),
-}));
-vi.mock("./ValueProgressBar", () => ({
-  ValueProgressBar: () => <div>value bar</div>,
-}));
 vi.mock("./dashboard/dashboardCards", () => ({
   StreakMilestoneTracker: () => <div>streak</div>,
 }));
@@ -68,21 +52,12 @@ const defaultOnboardingState: HubHeroProps["onboardingState"] = {
 
 function renderHero(overrides: Partial<HubHeroProps> = {}) {
   const props: HubHeroProps = {
-    onOpenModule: vi.fn(),
     hasRealEntry: false,
     onboardingState: defaultOnboardingState,
     reengagement: { show: false, daysInactive: 0 },
     dismissReengagement: vi.fn(),
     nowPile: null,
-    primaryModule: undefined,
     activeModules: [],
-    goals: {
-      finykBudget: null,
-      fizrukWeeklyGoal: null,
-      routineFirstHabit: null,
-      nutritionGoal: null,
-    },
-    hasValueBar: false,
     signedIn: false,
     inFirstWeek: false,
     ...overrides,
@@ -99,7 +74,6 @@ describe("HubHeroBlock", () => {
   });
 
   it("gives re-engagement priority over every other hero", () => {
-    flagMock.mockReturnValue(true);
     const { props } = renderHero({
       reengagement: { show: true, daysInactive: 14 },
       onboardingState: {
@@ -114,50 +88,27 @@ describe("HubHeroBlock", () => {
     expect(props.dismissReengagement).toHaveBeenCalled();
   });
 
-  it.each([
-    ["first action", { showFirstAction: true }],
-    ["today focus", { showFirstAction: false }],
-  ])("selects the %s hero", (label, state) => {
+  it("до першого запису показує лише перші справи", () => {
     renderHero({
       nowPile: <p>today focus</p>,
-      onboardingState: {
-        ...defaultOnboardingState,
-        ...state,
-      },
-    });
-    expect(screen.getByText(label)).toBeInTheDocument();
-    if (label === "today focus") {
-      expect(screen.getByText("streak")).toBeInTheDocument();
-    } else {
-      expect(screen.queryByText("streak")).not.toBeInTheDocument();
-    }
-  });
-
-  it("renders the enabled outcome card and forwards module actions", () => {
-    flagMock.mockReturnValue(true);
-    const { props } = renderHero({ primaryModule: "nutrition" });
-    fireEvent.click(screen.getByText("outcome card"));
-    expect(props.onOpenModule).toHaveBeenCalledWith("finyk");
-    expect(screen.queryByText("value bar")).not.toBeInTheDocument();
-  });
-
-  it("selects the value bar or the «Що зʼявиться і коли» card", () => {
-    flagMock.mockReturnValue(false);
-    const valueBar = renderHero({ hasValueBar: true });
-    expect(screen.getByText("value bar")).toBeInTheDocument();
-    valueBar.unmount();
-
-    renderHero({
-      hasValueBar: false,
       activeModules: ["finyk", "fizruk"],
       signedIn: true,
     });
-    expect(screen.getByTestId("newcomer-timeline")).toBeInTheDocument();
-    expect(screen.queryByText(/Модулів увімкнено/)).not.toBeInTheDocument();
+    expect(screen.getByText("first action")).toBeInTheDocument();
+    expect(screen.queryByText("today focus")).not.toBeInTheDocument();
+    expect(screen.queryByText("streak")).not.toBeInTheDocument();
+    expect(screen.queryByText("bank facts")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("newcomer-timeline")).not.toBeInTheDocument();
+  });
+
+  it("після першого запису віддає місце купі «Зараз»", () => {
+    renderHero({ hasRealEntry: true, nowPile: <p>today focus</p> });
+    expect(screen.getByText("today focus")).toBeInTheDocument();
+    expect(screen.getByText("streak")).toBeInTheDocument();
+    expect(screen.queryByText("first action")).not.toBeInTheDocument();
   });
 
   it("enables bank facts for a signed-in Finyk user regardless of account age (window counts from the Mono connection, В-2)", () => {
-    flagMock.mockReturnValue(false);
     const late = renderHero({
       hasRealEntry: true,
       activeModules: ["finyk"],
@@ -177,7 +128,6 @@ describe("HubHeroBlock", () => {
   });
 
   it("keeps the newcomer card after the first entry during the first week (В-1)", () => {
-    flagMock.mockReturnValue(false);
     const first = renderHero({
       hasRealEntry: true,
       activeModules: ["finyk"],
@@ -199,7 +149,6 @@ describe("HubHeroBlock", () => {
   it("forwards checklist actions", () => {
     renderHero({
       hasRealEntry: true,
-      primaryModule: "routine",
       checklist: {
         moduleId: "routine",
         steps: [
@@ -220,7 +169,7 @@ describe("HubHeroBlock", () => {
 
   it("checklist row navigates without marking the step done", () => {
     renderHero({
-      primaryModule: "finyk",
+      hasRealEntry: true,
       checklist: {
         moduleId: "finyk",
         steps: [

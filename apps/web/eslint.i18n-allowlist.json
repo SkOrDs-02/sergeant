@@ -98,7 +98,6 @@
   "apps/web/src/core/hub/HubInsightsBlock.tsx",
   "apps/web/src/core/hub/HubReports.tsx",
   "apps/web/src/core/hub/HubSettingsPage.tsx",
-  "apps/web/src/core/hub/OutcomeCard.tsx",
   "apps/web/src/core/hub/chat/HubChatBody.tsx",
   "apps/web/src/core/hub/chat/HubChatHeader.tsx",
   "apps/web/src/core/hub/dashboard/dashboardCards.tsx",

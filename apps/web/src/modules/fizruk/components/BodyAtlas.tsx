@@ -261,6 +261,8 @@ export function BodyAtlas({
     focusMuscleId && isBodyAtlasMuscleId(focusMuscleId) ? focusMuscleId : null,
   );
   const silhouetteBoxRef = useRef<HTMLDivElement>(null);
+  const detailsRef = useRef<HTMLDivElement>(null);
+  const [pickCount, setPickCount] = useState(0);
 
   const maxLoad = useMemo(() => {
     let max = 0;
@@ -326,6 +328,12 @@ export function BodyAtlas({
     });
   }, [focusMuscleId, announce, selectionAnnouncementRef]);
 
+  // Деталі стоять над списком: після вибору зі списку ведемо фокус до них,
+  // інакше клавіатура й скрінрідер ідуть далі повз, а на телефоні їх не видно.
+  useEffect(() => {
+    if (pickCount > 0) detailsRef.current?.focus();
+  }, [pickCount]);
+
   /** Вибір зі списку: фігура сама повертається тим боком, де мʼяз видно. */
   function pickMuscle(id: BodyAtlasMuscleId) {
     const at = BODY_ATLAS_MUSCLE_SIDE[id];
@@ -334,6 +342,7 @@ export function BodyAtlas({
       setSide(at);
     }
     selectMuscle(id);
+    setPickCount((count) => count + 1);
   }
 
   const sideSwitch = (
@@ -570,11 +579,13 @@ export function BodyAtlas({
         <>
           {sideSwitch}
           {selected && (
-            <SelectedMuscle
-              label={BODY_ATLAS_MUSCLE_LABELS_UK[selected]}
-              datum={selectedDatum}
-              onAskCoach={onAskCoach}
-            />
+            <div ref={detailsRef} tabIndex={-1} className="outline-none">
+              <SelectedMuscle
+                label={BODY_ATLAS_MUSCLE_LABELS_UK[selected]}
+                datum={selectedDatum}
+                onAskCoach={onAskCoach}
+              />
+            </div>
           )}
           <MuscleList
             data={data}

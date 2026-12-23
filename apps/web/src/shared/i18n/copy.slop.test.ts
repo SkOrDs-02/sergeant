@@ -259,7 +259,10 @@ const PROMPTER_WORD =
   /(?<![а-яіїєґʼ'])(щоб|почне|почнуть|порахує|порахують|порахується|порахуються|підтягне|підтягнеться|підтягнуться|врахує|врахують|покаже|покажуть|зʼявиться|з'явиться|зʼявляться)(?![а-яіїєґʼ'])/iu;
 
 /** Шлях ключа → чому обіцянка тут доречна. */
-const PROMPTER_ALLOW: Record<string, string> = {};
+const PROMPTER_ALLOW: Record<string, string> = {
+  "messages.firstAction.subtitle":
+    "рішення власника 2026-12-22: пояснює, чому до першого запису на Головній лише чотири рядки",
+};
 
 function prompterHits(node: unknown, pathParts: string[] = []): string[] {
   if (typeof node === "string") {
