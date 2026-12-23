@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { flexibleStreakBreakdown, type Habit } from "@sergeant/routine-domain";
-import { graceSourceLine, graceUsedLabel } from "./graceStockCopy";
+import { graceStockLine } from "./graceStockCopy";
 
 const TODAY = "2026-08-02";
 
@@ -20,38 +20,42 @@ function runOfDays(endKey: string, count: number): string[] {
 }
 
 const line = (h: Habit, done: string[]) =>
-  graceSourceLine(flexibleStreakBreakdown(h, done, TODAY));
+  graceStockLine(flexibleStreakBreakdown(h, done, TODAY));
 
-describe("graceSourceLine: пояснення описує запас, що лишився", () => {
+describe("graceStockLine: запас, що лишився, і коли наступна", () => {
   it("нова звичка: стартова є, зароблених немає", () => {
-    expect(line(daily(), [])).toBe("1 стартова. Наступна через 7 виконань.");
-  });
-
-  it("нічого не витрачено: звідки складається запас", () => {
-    expect(line(daily(), runOfDays(TODAY, 14))).toBe(
-      "1 стартова і 2 за 14 виконань. Наступна через 7 виконань.",
+    expect(line(daily(), [])).toBe(
+      "1 заморозка з 4 · наступна через 7 виконань",
     );
   });
 
-  it("стартову витрачено, зароблених немає: так і каже", () => {
+  it("нічого не витрачено: стартова і дві зароблені", () => {
+    expect(line(daily(), runOfDays(TODAY, 14))).toBe(
+      "3 заморозки з 4 · наступна через 7 виконань",
+    );
+  });
+
+  it("стартову витрачено, зароблених немає: нуль", () => {
     // 5 виконаних, пропуск 08-01, відмітка сьогодні.
     const done = [...runOfDays("2026-07-31", 5), TODAY];
     const b = flexibleStreakBreakdown(daily("2026-07-27"), done, TODAY);
     expect(b.graceRemaining).toBe(0);
-    expect(graceSourceLine(b)).toBe(
-      "Стартову витрачено. Наступна через 1 виконання.",
+    expect(graceStockLine(b)).toBe(
+      "0 заморозок з 4 · наступна через 1 виконання",
     );
   });
 
-  it("частину витрачено, запас ще є: без історії бюджету, лише наступна", () => {
+  it("частину витрачено, запас ще є: рахує залишок", () => {
     // 12 виконаних, один пропуск: бюджет 2, витрачено 1, лишилась 1.
     const done = [...runOfDays("2026-07-30", 10), ...runOfDays(TODAY, 2)];
     const b = flexibleStreakBreakdown(daily(), done, TODAY);
     expect(b.graceRemaining).toBe(1);
-    expect(graceSourceLine(b)).toBe("Наступна через 2 виконання.");
+    expect(graceStockLine(b)).toBe(
+      "1 заморозка з 4 · наступна через 2 виконання",
+    );
   });
 
-  it("витрачено і стартову, і зароблені: запас вичерпано", () => {
+  it("витрачено і стартову, і зароблені: нуль", () => {
     // 12 виконаних, два пропуски: бюджет 2, обидві витрачено.
     const habit = daily("2026-07-20");
     const done = runOfDays(TODAY, 14).filter(
@@ -59,24 +63,24 @@ describe("graceSourceLine: пояснення описує запас, що ли
     );
     const b = flexibleStreakBreakdown(habit, done, TODAY);
     expect(b.graceRemaining).toBe(0);
-    expect(graceSourceLine(b)).toBe(
-      "Запас вичерпано. Наступна через 2 виконання.",
+    expect(graceStockLine(b)).toBe(
+      "0 заморозок з 4 · наступна через 2 виконання",
     );
   });
 
-  it("стеля без витрат: звідки запас і що більше не накопичується", () => {
+  it("стеля без витрат: повний запас і більше не накопичується", () => {
     expect(line(daily(), runOfDays(TODAY, 30))).toBe(
-      "1 стартова і 3 за 30 виконань. Більше не накопичується.",
+      "4 заморозки з 4 · більше не накопичується",
     );
   });
 
-  it("стеля з витратою: лише те, що більше не накопичується", () => {
+  it("стеля з витратою: залишок і більше не накопичується", () => {
     // 30 виконаних до 07-03 + пропуск 07-03 + решта до сьогодні.
     const done = runOfDays(TODAY, 40).filter((k) => k !== "2026-07-20");
     const b = flexibleStreakBreakdown(daily(), done, TODAY);
     expect(b.graceUsed).toBe(1);
     expect(b.daysToNextGrace).toBeNull();
-    expect(graceSourceLine(b)).toBe("Більше не накопичується.");
+    expect(graceStockLine(b)).toBe("3 заморозки з 4 · більше не накопичується");
   });
 
   it("разова подія: порожньо", () => {
@@ -85,19 +89,6 @@ describe("graceSourceLine: пояснення описує запас, що ли
       [],
       TODAY,
     );
-    expect(graceSourceLine(b)).toBe("");
-  });
-});
-
-describe("graceUsedLabel: узгодження за числом", () => {
-  it.each([
-    [1, "1 заморозку витрачено"],
-    [2, "2 заморозки витрачено"],
-    [4, "4 заморозки витрачено"],
-    [5, "5 заморозок витрачено"],
-    [11, "11 заморозок витрачено"],
-    [21, "21 заморозку витрачено"],
-  ])("%i → %s", (n, expected) => {
-    expect(graceUsedLabel(n)).toBe(expected);
+    expect(graceStockLine(b)).toBe("");
   });
 });

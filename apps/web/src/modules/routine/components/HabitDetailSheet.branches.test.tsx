@@ -138,6 +138,6 @@ describe("HabitDetailSheet (branches)", () => {
     render(
       <HabitDetailSheet habitId="h1" routine={routine} onClose={vi.fn()} />,
     );
-    expect(screen.getByText("з 1 березня 2025 р.")).toBeInTheDocument();
+    expect(screen.getByText("Щодня з 1 березня 2025 р.")).toBeInTheDocument();
   });
 });

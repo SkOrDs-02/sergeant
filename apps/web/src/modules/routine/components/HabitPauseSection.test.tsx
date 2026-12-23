@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { HabitPauseSection } from "./HabitPauseSection";
 import type { Habit } from "../lib/types";
 
@@ -14,6 +15,13 @@ vi.mock("../lib/routineStorage", () => ({
 }));
 
 const TODAY = "2026-08-02";
+
+/** Форма паузи згорнута в рядок «Пауза»: тест відкриває її, як людина. */
+function renderOpen(ui: ReactElement) {
+  const view = render(ui);
+  fireEvent.click(screen.getByRole("button", { name: /^Пауза/ }));
+  return view;
+}
 
 function habit(overrides: Partial<Habit> = {}): Habit {
   return {
@@ -36,7 +44,7 @@ afterEach(cleanup);
 
 describe("HabitPauseSection", () => {
   it("заявляє датовану паузу з обома межами", () => {
-    render(
+    renderOpen(
       <HabitPauseSection
         habit={habit()}
         todayKey={TODAY}
@@ -61,7 +69,7 @@ describe("HabitPauseSection", () => {
   });
 
   it("порожня друга межа їде як відкритий інтервал", () => {
-    render(
+    renderOpen(
       <HabitPauseSection
         habit={habit()}
         todayKey={TODAY}
@@ -78,7 +86,7 @@ describe("HabitPauseSection", () => {
   });
 
   it("складає дати у мобільну колонку без взаємного накладання", () => {
-    render(
+    renderOpen(
       <HabitPauseSection
         habit={habit()}
         todayKey={TODAY}
@@ -100,7 +108,7 @@ describe("HabitPauseSection", () => {
   });
 
   it("активна пауза показує межі й пропонує повернутись", () => {
-    render(
+    renderOpen(
       <HabitPauseSection
         habit={habit({
           pauseIntervals: [{ from: "2026-08-01", to: "2026-08-09" }],
@@ -124,7 +132,7 @@ describe("HabitPauseSection", () => {
   });
 
   it("майбутня пауза показана окремо, а форма лишається доступною", () => {
-    render(
+    renderOpen(
       <HabitPauseSection
         habit={habit({
           pauseIntervals: [{ from: "2026-09-01", to: "2026-09-07" }],
@@ -142,7 +150,7 @@ describe("HabitPauseSection", () => {
   });
 
   it("якщо сьогодні вже відмічено, «З» за замовчуванням завтра", () => {
-    render(
+    renderOpen(
       <HabitPauseSection
         habit={habit()}
         todayKey={TODAY}
@@ -154,7 +162,7 @@ describe("HabitPauseSection", () => {
   });
 
   it("якщо сьогодні не відмічено, «З» за замовчуванням сьогодні", () => {
-    render(
+    renderOpen(
       <HabitPauseSection
         habit={habit()}
         todayKey={TODAY}
@@ -166,7 +174,7 @@ describe("HabitPauseSection", () => {
   });
 
   it("показує підказку, коли обрана дата вже має відмітку, і не блокує", () => {
-    render(
+    renderOpen(
       <HabitPauseSection
         habit={habit()}
         todayKey={TODAY}
@@ -186,7 +194,7 @@ describe("HabitPauseSection", () => {
   });
 
   it("відкрита пауза (без «По») теж підказує про відмітки від «З» до сьогодні", () => {
-    render(
+    renderOpen(
       <HabitPauseSection
         habit={habit()}
         todayKey={TODAY}
@@ -203,7 +211,7 @@ describe("HabitPauseSection", () => {
   });
 
   it("«По» раніше за «З»: інлайн-помилка, поле не очищається, пауза не ставиться", () => {
-    render(
+    renderOpen(
       <HabitPauseSection
         habit={habit()}
         todayKey={TODAY}

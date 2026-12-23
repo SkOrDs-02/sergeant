@@ -13,7 +13,7 @@
 import { useId, useState } from "react";
 import { Button } from "@shared/components/ui/Button";
 import { DateField } from "@shared/components/ui/DateField";
-import { SectionHeading } from "@shared/components/ui/SectionHeading";
+import { DisclosureRow } from "@shared/components/ui/DisclosureRow";
 import { messages } from "@shared/i18n/uk";
 import type { Dispatch, SetStateAction } from "react";
 import {
@@ -83,6 +83,7 @@ export function HabitPauseSection({
     const tomorrow = nextDayKey(todayKey);
     return habit.endDate && tomorrow > habit.endDate ? todayKey : tomorrow;
   });
+  const [open, setOpen] = useState(false);
   const [to, setTo] = useState("");
   const fromId = useId();
   const toId = useId();
@@ -115,15 +116,19 @@ export function HabitPauseSection({
       : `${t.activePrefix} ${formatUk(active.from)} – ${formatUk(active.to)}`
     : "";
 
-  return (
-    <section className="mb-7" aria-label={t.heading}>
-      <SectionHeading as="h3" size="lg" className="mb-3">
-        {t.heading}
-      </SectionHeading>
+  const plannedLabel = planned[0]
+    ? `${t.plannedPrefix} ${rangeLabel(planned[0])}`
+    : "";
 
+  return (
+    <DisclosureRow
+      title={t.heading}
+      caption={activeLabel || plannedLabel || t.rowHint}
+      open={open}
+      onToggle={() => setOpen((v) => !v)}
+    >
       {active ? (
         <div className="space-y-3">
-          <p className="text-style-label text-text">{activeLabel}</p>
           <p className="text-style-label text-subtle mt-0.5">{t.activeHint}</p>
           <Button
             tone="neutral"
@@ -142,7 +147,7 @@ export function HabitPauseSection({
         </div>
       ) : (
         <div className="space-y-3">
-          <p className="text-style-body text-subtle mb-2">{t.hint}</p>
+          <p className="text-style-label text-muted mb-2">{t.hint}</p>
           <div
             role="group"
             aria-label={t.heading}
@@ -187,7 +192,7 @@ export function HabitPauseSection({
         </div>
       )}
 
-      {planned.length > 0 && (
+      {planned.length > 1 && (
         <ul className="mt-2 space-y-1">
           {planned.map((iv) => (
             <li key={iv.from} className="text-style-label text-subtle">
@@ -196,6 +201,6 @@ export function HabitPauseSection({
           ))}
         </ul>
       )}
-    </section>
+    </DisclosureRow>
   );
 }

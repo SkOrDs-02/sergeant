@@ -78,10 +78,10 @@ export function HabitMonthCalendar({
   };
 
   return (
-    <section className="mb-7" aria-label="Календар виконань">
+    <section className="mb-3" aria-label="Календар виконань">
       <div className="flex items-center justify-between mb-2">
-        <SectionHeading as="h3" size="lg">
-          Календар
+        <SectionHeading as="h3" size="lg" className="first-letter:uppercase">
+          {calMonthTitle}
         </SectionHeading>
         <div className="flex items-center gap-2">
           <IconButton
@@ -93,9 +93,6 @@ export function HabitMonthCalendar({
           >
             <Icon name="chevron-left" size="xs" />
           </IconButton>
-          <span className="text-style-caption text-text min-w-28 text-center first-letter:uppercase">
-            {calMonthTitle}
-          </span>
           <IconButton
             size="xs"
             variant="ghost"
@@ -132,7 +129,14 @@ export function HabitMonthCalendar({
           });
           const done = completionSet.has(dk);
           const skip = done ? undefined : skips?.[dk];
-          const missed = !done && !skip && scheduled && dk < todayKey;
+          const paused =
+            !done &&
+            !skip &&
+            (habit.pauseIntervals ?? []).some(
+              (iv) => dk >= iv.from && (iv.to === null || dk <= iv.to),
+            );
+          const missed =
+            !done && !skip && !paused && scheduled && dk < todayKey;
           const isToday = dk === todayKey;
           return (
             <div
@@ -143,12 +147,14 @@ export function HabitMonthCalendar({
                   ? "text-text font-bold border-b-2 border-chart-routine"
                   : skip
                     ? "text-muted border-2 border-muted"
-                    : missed
-                      ? "text-muted border-b-2 border-line"
-                      : scheduled
-                        ? "text-muted"
-                        : // eslint-disable-next-line sergeant-design/no-opacity-on-text-token -- незапланований день: неактивна клітинка, WCAG 1.4.3 її не покриває (той самий виняток, під яким `HabitDetailSheet.tsx` стоїть в allowlist `eslint.web.js`)
-                          "text-subtle/50",
+                    : paused
+                      ? "text-muted border border-dashed border-muted"
+                      : missed
+                        ? "text-muted border-b-2 border-line"
+                        : scheduled
+                          ? "text-muted"
+                          : // eslint-disable-next-line sergeant-design/no-opacity-on-text-token -- незапланований день: неактивна клітинка, WCAG 1.4.3 її не покриває (той самий виняток, під яким `HabitDetailSheet.tsx` стоїть в allowlist `eslint.web.js`)
+                            "text-subtle/50",
                 isToday && "underline underline-offset-4",
               )}
               title={
@@ -156,35 +162,19 @@ export function HabitMonthCalendar({
                   ? `${dk}: виконано`
                   : skip
                     ? `${dk}: ${messages.routine.statsRange.stateSkipped}, ${SKIP_REASON_LABELS[skip.reason]}`
-                    : missed
-                      ? `${dk}: ${messages.routine.statsRange.stateMissed}`
-                      : scheduled
-                        ? `${dk}: заплановано`
-                        : dk
+                    : paused
+                      ? `${dk}: ${messages.routine.streakCanvas.legendPauseTitle.toLowerCase()}`
+                      : missed
+                        ? `${dk}: ${messages.routine.statsRange.stateMissed}`
+                        : scheduled
+                          ? `${dk}: заплановано`
+                          : dk
               }
             >
               {day}
             </div>
           );
         })}
-      </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mt-2 text-style-caption text-subtle">
-        <span className="flex items-center gap-1">
-          <span className="inline-block w-3 h-3 rounded-[3px] bg-chart-routine" />
-          Виконано
-        </span>
-        <span className="flex items-center gap-1">
-          <span className="inline-block w-3 h-3 rounded-[3px] border-2 border-muted" />
-          {messages.routine.streakCanvas.legendSkipTitle}
-        </span>
-        <span className="flex items-center gap-1">
-          <span className="inline-block w-3 h-3 border-b-2 border-line" />
-          {messages.routine.streakCanvas.legendGraceTitle}
-        </span>
-        <span className="flex items-center gap-1">
-          <span className="inline-block w-3 h-3 rounded-[3px] border border-muted" />
-          Заплановано
-        </span>
       </div>
     </section>
   );

@@ -153,10 +153,8 @@ describe("HabitDetailSheet", () => {
         setRoutine={vi.fn()}
       />,
     );
-    expect(screen.getByText("Тижнів поспіль")).toBeInTheDocument();
-    expect(screen.queryByText("Поточна серія")).toBeNull();
-    expect(screen.getByText("Цього тижня")).toBeInTheDocument();
-    expect(screen.getByText("2 з 3")).toBeInTheDocument();
+    expect(screen.getByText("тиждень поспіль")).toBeInTheDocument();
+    expect(screen.getByText("Цього тижня 2 з 3")).toBeInTheDocument();
   });
 
   it("bridges a transient miss of the same habit id instead of unmounting (sync-race hardening)", () => {
@@ -210,54 +208,49 @@ describe("HabitDetailSheet", () => {
           el.textContent === "Випити воду",
       ),
     ).toBeInTheDocument();
-    // recurrence label "Щодня" + timeOfDay are concatenated
-    expect(screen.getByText(/08:00/)).toBeInTheDocument();
-    expect(screen.getByText("Ранок")).toBeInTheDocument();
-    expect(screen.getByText("Здоровʼя")).toBeInTheDocument();
+    // Розклад, час, тег і категорія стоять одним рядком під назвою.
+    expect(
+      screen.getByText(/^Щодня з .* · 08:00 · Ранок · Здоровʼя$/),
+    ).toBeInTheDocument();
   });
 
-  it("shows total completions and a non-zero current streak in the stats grid", () => {
+  it("shows streak, total and grace stock in the hero, calendar right below", () => {
     render(
       <HabitDetailSheet
         habitId="h1"
         routine={makeRoutine()}
         onClose={vi.fn()}
+        setRoutine={vi.fn()}
       />,
     );
-    // Stats card reworked to hero + text line (P2-4, анти-слоп аудит
-    // 2026-09-23): total completions live in the "Усього" text line, not a
-    // standalone tile.
-    const totalLabel = screen.getByText("Усього");
-    const line = totalLabel.parentElement!;
-    expect(line.textContent).toContain("3");
+    const hero = screen.getByRole("region", { name: "Серія" });
+    expect(hero.textContent).toContain("Усього 3 рази");
+    expect(hero.textContent).toMatch(/заморо\S+ з 4/);
+    expect(hero.nextElementSibling).toBe(
+      screen.getByRole("region", { name: "Календар виконань" }),
+    );
   });
 
-  it("renders an em-dash when nothing is scheduled in the windows (all pct null)", () => {
-    // A daily habit that ENDED years ago is never scheduled within the last
-    // 7/30/90 days, so completionPct returns null for all three windows.
-    // (`once` не годиться фікстурою: для неї відсоткова картка схована
-    // взагалі — канон §7 п.2, 2026-08-30.)
+  it("keeps pause and marks legend collapsed until asked", () => {
     render(
       <HabitDetailSheet
         habitId="h1"
-        routine={makeRoutine({
-          habits: [
-            {
-              id: "h1",
-              name: "Старе",
-              recurrence: "daily",
-              startDate: "2020-01-01",
-              endDate: "2020-02-01",
-            },
-          ],
-          completions: { h1: [] },
-        })}
+        routine={makeRoutine()}
         onClose={vi.fn()}
+        setRoutine={vi.fn()}
       />,
     );
-    // The "% за 7 / 30 / 90 д" card collapses to an dash when no data.
-    const pctLabel = screen.getByText("% за 7 / 30 / 90 д");
-    expect(pctLabel.parentElement!.textContent).toContain("–");
+    const legend = screen.getByRole("button", {
+      name: "Що означають позначки",
+    });
+    expect(legend).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("Не зміг, із причиною")).not.toBeVisible();
+    fireEvent.click(legend);
+    expect(screen.getByText("Не зміг, із причиною")).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Пауза/ })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
   });
 
   it("navigates the calendar cursor across a month boundary", () => {
@@ -443,7 +436,7 @@ describe("HabitDetailSheet", () => {
     expect(screen.getByText(/Пн.*Ср.*Пт/)).toBeInTheDocument();
   });
 
-  it("renders 'Без обмежень дат' when the habit has neither start nor end date", () => {
+  it("shows only the recurrence when the habit has neither start nor end date", () => {
     const routine = makeRoutine({
       habits: [{ id: "h1", name: "Тест", recurrence: "daily" }],
       completions: { h1: [] },
@@ -451,6 +444,6 @@ describe("HabitDetailSheet", () => {
     render(
       <HabitDetailSheet habitId="h1" routine={routine} onClose={vi.fn()} />,
     );
-    expect(screen.getByText("Без обмежень дат")).toBeInTheDocument();
+    expect(screen.getByText("Щодня")).toBeInTheDocument();
   });
 });
