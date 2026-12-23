@@ -5,6 +5,19 @@
  * Підписи сторінок Фізрука після спрощення екранів (2026-12).
  */
 export const fizrukPagesMessages = {
+  /** Довідники: назва стоїть у шапці, тож сторінка її не повторює. */
+  references: {
+    catalog: "Вправи",
+    templates: "Шаблони",
+    history: "Історія",
+    newTemplate: "+ Новий",
+    ownExercise: "+ Своя",
+    templateHint: "Вага, підходи й редагування відкриваються тапом по назві.",
+    editTemplate: "Змінити",
+    deleteTemplate: "Видалити",
+    equipment: "Обладнання",
+    equipmentReset: "Скинути",
+  },
   /** «Тренування»: план дня, останні записи, довідники рядками. */
   workouts: {
     planned: "У плані",
@@ -15,7 +28,7 @@ export const fizrukPagesMessages = {
     all: "Усі",
     more: "та ще",
     references: "Довідники",
-    catalog: "Каталог вправ",
+    catalog: "Вправи",
     calendar: "Календар тренувань",
   },
   /** «Прогрес»: таблиця підходів, рекорди рядками, вага зі спарклайном. */

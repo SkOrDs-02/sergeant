@@ -10,6 +10,7 @@ import {
 import { messages } from "@shared/i18n/uk";
 import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
 import { cn } from "@shared/lib/ui/cn";
+import { FizrukHeaderActionSlot } from "./headerActionSlot";
 import type { FizrukPage } from "./fizrukRoute";
 
 interface ActiveProgramHeaderView {
@@ -35,6 +36,9 @@ export interface FizrukHeaderProps {
 function titleFor(page: FizrukPage): string {
   if (page === "programs") return messages.fizruk.programs.title;
   if (page === "measurements") return fizrukPagesMessages.measurements.title;
+  if (page === "catalog") return fizrukPagesMessages.references.catalog;
+  if (page === "templates") return fizrukPagesMessages.references.templates;
+  if (page === "history") return fizrukPagesMessages.references.history;
   return "Фізрук";
 }
 
@@ -142,7 +146,16 @@ export function FizrukHeader({
         ) : null
       }
       title={titleFor(page)}
-      right={<ModuleHeaderAssistantButton />}
+      right={
+        <>
+          <FizrukHeaderActionSlot />
+          {/* Дія сторінки й Сержант разом не вміщаються поруч із «назад»,
+              «додому» й назвою на 320 px, тож тут лишається дія. */}
+          {page !== "catalog" && page !== "templates" && (
+            <ModuleHeaderAssistantButton />
+          )}
+        </>
+      }
     />
   );
 }

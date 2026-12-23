@@ -48,7 +48,7 @@ describe("WorkoutsHeader", () => {
         onAddCatalog={onAddCatalog}
       />,
     );
-    expect(screen.getByText("Каталог вправ")).toBeInTheDocument();
+    expect(screen.getByText("Вправи")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Додати/ }));
     expect(onAddCatalog).toHaveBeenCalledTimes(1);
   });

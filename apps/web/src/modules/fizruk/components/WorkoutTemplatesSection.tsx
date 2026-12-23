@@ -1,5 +1,4 @@
 import { useId, useMemo, useState } from "react";
-import { pluralExercises, pluralUa } from "@sergeant/shared";
 import type { FizrukData, Workout } from "@sergeant/fizruk-domain";
 import { templateExercisePlans } from "@sergeant/fizruk-domain/domain";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
@@ -21,7 +20,11 @@ import { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import type { WorkoutTemplate } from "../hooks/useWorkoutTemplates";
 import { SupersetBadge } from "./workouts/SupersetBadge";
-import { TemplateExercisePlanList } from "./templates/TemplateExercisePlanList";
+import { TemplateRow } from "./templates/TemplateRow";
+import { FizrukHeaderAction } from "../shell/headerActionSlot";
+import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
+
+const copy = fizrukPagesMessages.references;
 
 type GroupType = "superset" | "circuit";
 
@@ -203,22 +206,12 @@ export function WorkoutTemplatesSection({
 
   return (
     <div className="space-y-3">
-      <div className="text-style-body text-muted leading-relaxed">
-        Шаблон – це назва й послідовність вправ з каталогу. План на головній
-        береться з шаблонів. «Почати» біля шаблону відкриває журнал з активним
-        тренуванням.
-      </div>
-
       {!editingId && (
-        <Button
-          variant="solid"
-          tone="neutral"
-
-          className="w-full h-12 min-h-[44px]"
-          onClick={startNew}
-        >
-          + Новий шаблон
-        </Button>
+        <FizrukHeaderAction>
+          <Button variant="text" onClick={startNew} aria-label="Новий шаблон">
+            {copy.newTemplate}
+          </Button>
+        </FizrukHeaderAction>
       )}
 
       {editingId && (
@@ -433,102 +426,42 @@ export function WorkoutTemplatesSection({
         </Card>
       )}
 
-      <Card padding="none" className="overflow-hidden">
-        <div className="px-4 py-3 bg-panelHi border-b border-line">
-          <SectionHeading as="div" size="xs" variant="fizruk">
-            Збережені шаблони
-          </SectionHeading>
-        </div>
-        {(templates || []).length === 0 ? (
+      {(templates || []).length === 0 ? (
+        !editingId && (
           <FirstCloudPullGate compact>
             <EmptyState
               compact
               title="Поки немає шаблонів"
-              description="Створи перший кнопкою вище."
+              description="Шаблон тримає назву й порядок вправ. З нього починається тренування."
+              action={
+                <Button variant="solid" tone="ink" onClick={startNew}>
+                  Створити шаблон
+                </Button>
+              }
             />
           </FirstCloudPullGate>
-        ) : (
-          (templates || []).map((t) => (
-            <div
-              key={t.id}
-              className="px-4 py-3 border-b border-line last:border-0"
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="text-style-label text-text truncate">
-                    {t.name}
-                  </div>
-                  <div className="text-style-caption text-muted">
-                    {(t.exerciseIds || []).length}{" "}
-                    {pluralExercises((t.exerciseIds || []).length)}
-                    {(t.groups || []).length > 0 && (
-                      <span className="ml-2 text-text">
-                        · {(t.groups || []).length}{" "}
-                        {pluralUa((t.groups || []).length, {
-                          one: messages.fizruk.templateCard.supersetOne,
-                          few: messages.fizruk.templateCard.supersetFew,
-                          many: messages.fizruk.templateCard.supersetMany,
-                        })}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-1.5 shrink-0 justify-end">
-                  {typeof onStartTemplate === "function" && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      tone="neutral"
-                      className="h-10 min-h-[44px] px-3"
-                      onClick={() => onStartTemplate(t)}
-                      disabled={!(t.exerciseIds || []).length}
-                    >
-                      {messages.fizruk.templateCard.start}
-                    </Button>
-                  )}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-10 min-w-[44px] px-3"
-                    onClick={() => startEdit(t)}
-                  >
-                    Змінити
-                  </Button>
-                  <details>
-                    <summary
-                      className="flex items-center justify-center list-none cursor-pointer focus-ring text-style-label min-w-[44px] min-h-[44px] text-center py-3"
-                      aria-label={"Інші дії шаблону " + t.name}
-                    >
-                      <Icon name="more-horizontal" size="sm" aria-hidden />
-                    </summary>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      aria-label={"Видалити шаблон " + t.name}
-                      onClick={(event) => {
-                        event.currentTarget
-                          .closest("details")
-                          ?.removeAttribute("open");
-                        setConfirmDeleteId(t.id);
-                      }}
-                    >
-                      Видалити
-                    </Button>
-                  </details>
-                </div>
-              </div>
-              <TemplateExercisePlanList
-                exerciseIds={t.exerciseIds || []}
+        )
+      ) : (
+        <>
+          <ul className="divide-y divide-line border-b border-line">
+            {templates.map((t) => (
+              <TemplateRow
+                key={t.id}
+                template={t}
                 nameOf={(id) => {
                   const ex = byId.get(id);
                   return ex?.name?.uk || ex?.name?.en || id;
                 }}
                 plans={plansByTemplate.get(t.id) ?? new Map()}
+                onStart={onStartTemplate}
+                onEdit={() => startEdit(t)}
+                onDelete={() => setConfirmDeleteId(t.id)}
               />
-            </div>
-          ))
-        )}
-      </Card>
+            ))}
+          </ul>
+          <p className="text-style-caption text-muted">{copy.templateHint}</p>
+        </>
+      )}
       <ConfirmDialog
         open={confirmDeleteId != null}
         title="Видалити шаблон?"

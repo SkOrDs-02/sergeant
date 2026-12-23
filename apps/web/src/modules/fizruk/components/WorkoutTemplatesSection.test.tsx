@@ -63,7 +63,7 @@ describe("WorkoutTemplatesSection", () => {
   it("opens the editor, adds an exercise, and saves a new template", () => {
     const props = baseProps();
     render(wrap(<WorkoutTemplatesSection {...props} />));
-    fireEvent.click(screen.getByText("+ Новий шаблон"));
+    fireEvent.click(screen.getByRole("button", { name: "Новий шаблон" }));
     // name input
     fireEvent.change(screen.getByLabelText("Назва шаблону"), {
       target: { value: "Leg Day" },
@@ -80,7 +80,7 @@ describe("WorkoutTemplatesSection", () => {
   it("does not save when no exercises were added", () => {
     const props = baseProps();
     render(wrap(<WorkoutTemplatesSection {...props} />));
-    fireEvent.click(screen.getByText("+ Новий шаблон"));
+    fireEvent.click(screen.getByRole("button", { name: "Новий шаблон" }));
     // Save button disabled with no exercises
     const save = screen.getByText("Зберегти");
     expect(save).toBeDisabled();
@@ -89,7 +89,7 @@ describe("WorkoutTemplatesSection", () => {
   it("filters the pick list via search", () => {
     const props = baseProps();
     render(wrap(<WorkoutTemplatesSection {...props} />));
-    fireEvent.click(screen.getByText("+ Новий шаблон"));
+    fireEvent.click(screen.getByRole("button", { name: "Новий шаблон" }));
     fireEvent.change(screen.getByLabelText("Пошук вправи для шаблону"), {
       target: { value: "присід" },
     });
@@ -97,13 +97,13 @@ describe("WorkoutTemplatesSection", () => {
     expect(screen.queryByText("Жим лежачи")).not.toBeInTheDocument();
   });
 
-  it("«Почати» без перефарбовування: звичайна контурна кнопка", () => {
+  it("«Почати» називає свій шаблон і лишається текстовою кнопкою", () => {
     const templates = [
       { id: "t1", name: "A", exerciseIds: ["bench"], groups: [] },
     ] as unknown as WorkoutTemplate[];
     render(wrap(<WorkoutTemplatesSection {...baseProps(templates)} />));
     expect(
-      screen.getByRole("button", { name: "Почати" }).className,
+      screen.getByRole("button", { name: "Почати: A" }).className,
     ).not.toMatch(/bg-text|text-bg/);
   });
 
@@ -152,7 +152,7 @@ describe("WorkoutTemplatesSection", () => {
     const props = baseProps();
     render(wrap(<WorkoutTemplatesSection {...props} />));
 
-    fireEvent.click(screen.getByText("+ Новий шаблон"));
+    fireEvent.click(screen.getByRole("button", { name: "Новий шаблон" }));
     fireEvent.click(screen.getByText("Жим лежачи"));
     fireEvent.click(screen.getByText("Зберегти"));
 
@@ -165,7 +165,7 @@ describe("WorkoutTemplatesSection", () => {
     const props = baseProps();
     render(wrap(<WorkoutTemplatesSection {...props} />));
 
-    fireEvent.click(screen.getByText("+ Новий шаблон"));
+    fireEvent.click(screen.getByRole("button", { name: "Новий шаблон" }));
     fireEvent.click(screen.getByText("Жим лежачи"));
     fireEvent.click(screen.getAllByText("Жим лежачи")[0]!);
     expect(screen.getByText(/Порядок \(1\)/)).toBeInTheDocument();
@@ -179,7 +179,7 @@ describe("WorkoutTemplatesSection", () => {
   it("reorders and removes exercises in the editor", () => {
     const props = baseProps();
     render(wrap(<WorkoutTemplatesSection {...props} />));
-    fireEvent.click(screen.getByText("+ Новий шаблон"));
+    fireEvent.click(screen.getByRole("button", { name: "Новий шаблон" }));
     fireEvent.click(screen.getByText("Жим лежачи"));
     fireEvent.click(screen.getByText("Присідання"));
     expect(screen.getByText(/Порядок \(2\)/)).toBeInTheDocument();
@@ -193,7 +193,7 @@ describe("WorkoutTemplatesSection", () => {
   it("creates a superset group from two selected exercises", () => {
     const props = baseProps();
     render(wrap(<WorkoutTemplatesSection {...props} />));
-    fireEvent.click(screen.getByText("+ Новий шаблон"));
+    fireEvent.click(screen.getByRole("button", { name: "Новий шаблон" }));
     fireEvent.click(screen.getByText("Жим лежачи"));
     fireEvent.click(screen.getByText("Присідання"));
     // Enter superset select mode.
@@ -211,7 +211,7 @@ describe("WorkoutTemplatesSection", () => {
   it("creates and removes a circuit group from selected exercises", () => {
     const props = baseProps();
     render(wrap(<WorkoutTemplatesSection {...props} />));
-    fireEvent.click(screen.getByText("+ Новий шаблон"));
+    fireEvent.click(screen.getByRole("button", { name: "Новий шаблон" }));
     fireEvent.click(screen.getByText("Жим лежачи"));
     fireEvent.click(screen.getByText("Присідання"));
     fireEvent.click(screen.getByText("Суперсет"));
@@ -231,9 +231,11 @@ describe("WorkoutTemplatesSection", () => {
   it("cancels the editor", () => {
     const props = baseProps();
     render(wrap(<WorkoutTemplatesSection {...props} />));
-    fireEvent.click(screen.getByText("+ Новий шаблон"));
+    fireEvent.click(screen.getByRole("button", { name: "Новий шаблон" }));
     fireEvent.click(screen.getByText("Скасувати"));
-    expect(screen.getByText("+ Новий шаблон")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Новий шаблон" }),
+    ).toBeInTheDocument();
   });
 
   it("confirms deletion and fires the remove + undo restore", () => {
@@ -242,7 +244,7 @@ describe("WorkoutTemplatesSection", () => {
     ] as unknown as WorkoutTemplate[];
     const props = baseProps(templates);
     render(wrap(<WorkoutTemplatesSection {...props} />));
-    fireEvent.click(screen.getByLabelText("Інші дії шаблону Bye"));
+    fireEvent.click(screen.getByRole("button", { name: /^Bye/ }));
     const deleteBtn = screen.getByRole("button", {
       name: "Видалити шаблон Bye",
     });
@@ -259,6 +261,7 @@ describe("WorkoutTemplatesSection", () => {
     const props = baseProps(templates);
     render(wrap(<WorkoutTemplatesSection {...props} />));
 
+    fireEvent.click(screen.getByRole("button", { name: /^Keep/ }));
     fireEvent.click(
       screen.getByRole("button", { name: "Видалити шаблон Keep" }),
     );
@@ -309,6 +312,8 @@ describe("WorkoutTemplatesSection", () => {
           <WorkoutTemplatesSection {...baseProps(tpl)} workouts={history} />,
         ),
       );
+      expect(screen.queryByRole("list", { name: "Вправи шаблону" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: /^Push Day/ }));
       const list = screen.getByRole("list", { name: "Вправи шаблону" });
       expect(list).toHaveTextContent("Жим лежачи");
       expect(list).toHaveTextContent("3 × 8 · 80 кг");
@@ -317,11 +322,11 @@ describe("WorkoutTemplatesSection", () => {
       expect(screen.getByText("План з останнього виконання")).toBeVisible();
     });
 
-    it("шаблон без історії лишається як був: ні списку, ні підпису", () => {
+    it("шаблон без історії: підпису про план немає", () => {
       render(
         wrap(<WorkoutTemplatesSection {...baseProps(tpl)} workouts={[]} />),
       );
-      expect(screen.queryByRole("list", { name: "Вправи шаблону" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: /^Push Day/ }));
       expect(screen.queryByText("План з останнього виконання")).toBeNull();
       expect(screen.getByText("Push Day")).toBeInTheDocument();
     });
@@ -363,6 +368,7 @@ describe("WorkoutTemplatesSection", () => {
           />,
         ),
       );
+      fireEvent.click(screen.getByRole("button", { name: /^Core/ }));
       expect(
         screen.getByRole("list", { name: "Вправи шаблону" }),
       ).toHaveTextContent("Планка3 × 45 с");

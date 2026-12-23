@@ -1,7 +1,11 @@
 import { Button } from "@shared/components/ui/Button";
 import { Icon } from "@shared/components/ui/Icon";
+import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
+import { FizrukHeaderAction } from "../../shell/headerActionSlot";
 import type { Workout } from "@sergeant/fizruk-domain";
 import type { WorkoutsView } from "../../pages/Workouts.types";
+
+const copy = fizrukPagesMessages.references;
 
 export interface WorkoutsHeaderProps {
   view: WorkoutsView;
@@ -36,9 +40,9 @@ export function WorkoutsHeader({
 }: WorkoutsHeaderProps) {
   const title =
     view === "catalog"
-      ? "Каталог вправ"
+      ? copy.catalog
       : view === "templates"
-        ? "Шаблони"
+        ? copy.templates
         : view === "log"
           ? activeWorkout && !activeWorkout.endedAt
             ? "Активне тренування"
@@ -47,6 +51,26 @@ export function WorkoutsHeader({
 
   // На домашній назву вже несе модуль і вкладка внизу.
   if (view === "home") return <h1 className="sr-only">{title}</h1>;
+
+  // Власний маршрут: видима назва стоїть у шапці модуля, туди ж іде дія.
+  if (routeOwnsBack && (view === "catalog" || view === "templates")) {
+    return (
+      <>
+        <h1 className="sr-only">{title}</h1>
+        {view === "catalog" && (
+          <FizrukHeaderAction>
+            <Button
+              variant="text"
+              onClick={onAddCatalog}
+              aria-label="Своя: додати вправу в каталог"
+            >
+              {copy.ownExercise}
+            </Button>
+          </FizrukHeaderAction>
+        )}
+      </>
+    );
+  }
 
   return (
     <div className="flex items-center gap-3 mb-3">

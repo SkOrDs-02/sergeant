@@ -51,7 +51,7 @@ describe("WorkoutsHome", () => {
       "Не вдалося відкрити журнал",
     );
     expect(screen.queryByRole("button", { name: /Імпорт Strong/ })).toBeNull();
-    fireEvent.click(screen.getByText("Каталог вправ"));
+    fireEvent.click(screen.getByText("Вправи"));
     expect(handlers.onOpenCatalog).toHaveBeenCalledOnce();
   });
 
@@ -306,7 +306,7 @@ describe("WorkoutsHome", () => {
       />,
     );
 
-    const catalogText = screen.getByText("Каталог вправ");
+    const catalogText = screen.getByText("Вправи");
     fireEvent.click(catalogText);
     expect(handlers.onOpenCatalog).toHaveBeenCalledTimes(1);
     expect(catalogText.closest("button")).toHaveClass("focus-ring");
@@ -378,7 +378,7 @@ describe("WorkoutsHome", () => {
 describe("Рядок останнього тренування", () => {
   beforeEach(cleanup);
 
-  it("shows the Чернетка badge and the title (not the date) as the heading for an unfinished, itemless workout", () => {
+  it("shows the Активне badge and the title (not the date) as the heading for an unfinished, itemless workout", () => {
     render(
       <WorkoutsHome
         activeWorkout={null}
@@ -389,7 +389,7 @@ describe("Рядок останнього тренування", () => {
         {...baseHandlers()}
       />,
     );
-    expect(screen.getByText("Чернетка")).toBeInTheDocument();
+    expect(screen.getByText("Активне")).toBeInTheDocument();
     // Заголовок рядка — назва тренування, як у журналі; дата в підрядку.
     expect(screen.getByText("Тренування")).toBeInTheDocument();
   });

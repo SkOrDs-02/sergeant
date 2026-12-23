@@ -15,12 +15,14 @@ import { searchFieldProps } from "@shared/lib/ui/searchFieldProps";
 import { Icon } from "@shared/components/ui/Icon";
 import { EmptyState } from "@shared/components/ui/EmptyState";
 import { cn } from "@shared/lib/ui/cn";
-import { Card } from "@shared/components/ui/Card";
-import { Segmented } from "@shared/components/ui/Segmented";
+import { ChoiceGroup } from "@shared/components/ui/Choice";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { Button } from "@shared/components/ui/Button";
 import { messages } from "@shared/i18n/uk";
+import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
 import { fmt } from "../../lib/numberFmt";
+
+const copy = fizrukPagesMessages.references;
 
 type RecExerciseFn = typeof recoveryConflictsForExerciseFn;
 type RecoveryByMap = Parameters<RecExerciseFn>[1];
@@ -164,53 +166,32 @@ export function WorkoutCatalogSection({
         )}
       </div>
 
-      <div className="mb-3 space-y-2">
-        <Segmented
+      {/* Місце перемикається одним дотиком, обладнання обирають списком.
+          На найвужчому екрані кнопка обладнання переходить у другий рядок. */}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <ChoiceGroup
           items={LOCATION_OPTIONS.map(({ id, label }) => ({
             value: id,
             label,
           }))}
           value={locationFilter}
           onChange={changeLocation}
-          variant="fizruk"
-          size="md"
-          layout="bar"
+          size="sm"
           ariaLabel="Де тренуюсь"
         />
-
         {hasEquipmentOptions && (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setEquipmentOpen(true)}
-              className="focus-ring flex min-h-[44px] flex-1 items-center justify-between rounded-lg border border-line bg-panelHi px-3 text-sm text-text transition-colors hover:border-muted"
-            >
-              <span>Обладнання</span>
-              <span className="flex items-center gap-2 text-style-caption text-muted">
-                {selectedEquipment.length > 0 ? (
-                  <span className="rounded-lg bg-panelHi px-2 py-0.5 font-semibold text-text">
-                    {
-                      LOCATION_OPTIONS.find((o) => o.id === locationFilter)
-                        ?.label
-                    }{" "}
-                    ·{" "}
-                    {selectedEquipment.map((id) => equipmentUk[id]).join(", ")}
-                  </span>
-                ) : (
-                  <span>{fmt(availableEquipment.length)} видів</span>
-                )}
-              </span>
-            </button>
-            {selectedEquipment.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setEquipmentFilter([])}
-                className="focus-ring shrink-0 rounded-md px-2 py-1 text-style-caption font-semibold text-text underline decoration-border-strong underline-offset-2 transition-colors hover:text-muted pointer-coarse:min-h-[44px]"
-              >
-                Скинути
-              </button>
-            )}
-          </div>
+          <Button
+            {...(selectedEquipment.length > 0
+              ? ({ variant: "solid", tone: "ink" } as const)
+              : ({ variant: "outline" } as const))}
+            size="sm"
+            className="ml-auto px-3"
+            onClick={() => setEquipmentOpen(true)}
+          >
+            {selectedEquipment.length > 0
+              ? `${copy.equipment} · ${selectedEquipment.length}`
+              : copy.equipment}
+          </Button>
         )}
       </div>
 
@@ -222,9 +203,25 @@ export function WorkoutCatalogSection({
           Object.keys(equipmentUk || {}).length,
         )} видів має сенс тут`}
         footer={
-          <Button variant="solid" onClick={() => setEquipmentOpen(false)}>
-            Готово
-          </Button>
+          <div className="flex gap-2">
+            {selectedEquipment.length > 0 && (
+              <Button
+                variant="text"
+                className="flex-1"
+                onClick={() => setEquipmentFilter([])}
+              >
+                {copy.equipmentReset}
+              </Button>
+            )}
+            <Button
+              variant="solid"
+              tone="ink"
+              className="flex-1"
+              onClick={() => setEquipmentOpen(false)}
+            >
+              Готово
+            </Button>
+          </div>
         }
       >
         <ul className="divide-y divide-line">
@@ -277,7 +274,7 @@ export function WorkoutCatalogSection({
         </p>
       )}
 
-      <Card padding="none" className="overflow-hidden">
+      <div>
         {grouped.length === 0 ? (
           /*
             Порожній каталог і порожній РЕЗУЛЬТАТ ПОШУКУ — різні стани, і
@@ -307,7 +304,7 @@ export function WorkoutCatalogSection({
           ) : (
             <EmptyState
               title="Поки немає вправ"
-              description="Додай першу через кнопку «+ Додати»."
+              description="Додай першу через «+ Своя»."
             />
           )
         ) : (
@@ -315,32 +312,25 @@ export function WorkoutCatalogSection({
             const isOpen = open[g.id] ?? false;
             const panelId = `catalog-panel-${g.id}`;
             return (
-              <div key={g.id} className="group/cg">
-                {/* Роздільник групи тримає сама смуга (`border-b`), а не
-                    обгортка: смуга без власної межі у світлій темі `flat`
-                    (1.09 проти картки), а лінія обгортки лежала поза її
-                    боксом. Згорнута остання група лінії не має (нижній край
-                    — межа `Card`), розгорнута зберігає її як роздільник
-                    «смуга / перша вправа». */}
+              <div key={g.id}>
                 <button
                   type="button"
                   onClick={() => setOpen((o) => ({ ...o, [g.id]: !isOpen }))}
-                  className="w-full flex items-center justify-between px-4 py-3 bg-panelHi hover:bg-line/40 transition-colors border-b border-line group-last/cg:aria-[expanded=false]:border-b-0"
+                  className="focus-ring flex min-h-[52px] w-full items-center justify-between border-b border-line py-3 text-left"
                   aria-expanded={isOpen}
                   aria-controls={panelId}
                 >
-                  <div className="text-style-label text-text">{g.label}</div>
-                  <div className="text-style-caption text-muted flex items-center gap-2">
+                  <div className="text-style-body font-semibold text-text">
+                    {g.label}
+                  </div>
+                  <div className="flex items-center gap-2 text-style-label tabular-nums text-muted">
                     <span>{g.total}</span>
                     <MorphChevron open={isOpen} className="text-muted" />
                   </div>
                 </button>
 
                 {isOpen && (
-                  <div
-                    id={panelId}
-                    className="border-b border-line group-last/cg:border-b-0"
-                  >
+                  <div id={panelId} className="border-b border-line">
                     {g.items.map((ex) => {
                       const catCf = recoveryConflictsForExercise(
                         ex,
@@ -360,7 +350,7 @@ export function WorkoutCatalogSection({
                             type="button"
                             onClick={() => handleExerciseInListClick(ex)}
                             className={cn(
-                              "flex-1 min-w-0 text-left px-4 py-3 transition-colors",
+                              "flex-1 min-w-0 text-left px-2 py-3 transition-colors",
                               mode === "log"
                                 ? "hover:bg-panelHi active:bg-panelHi"
                                 : "hover:bg-panelHi",
@@ -458,7 +448,7 @@ export function WorkoutCatalogSection({
             );
           })
         )}
-      </Card>
+      </div>
     </>
   );
 }
