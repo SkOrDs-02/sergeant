@@ -131,6 +131,22 @@ describe("HabitPauseSection", () => {
     );
   });
 
+  it("єдина запланована пауза видна поруч з активною", () => {
+    renderOpen(
+      <HabitPauseSection
+        habit={habit({
+          pauseIntervals: [
+            { from: "2026-08-01", to: "2026-08-05" },
+            { from: "2026-08-20", to: "2026-08-25" },
+          ],
+        })}
+        todayKey={TODAY}
+        setRoutine={runUpdater as never}
+      />,
+    );
+    expect(screen.getByRole("listitem").textContent).toContain("Заплановано");
+  });
+
   it("майбутня пауза показана окремо, а форма лишається доступною", () => {
     renderOpen(
       <HabitPauseSection

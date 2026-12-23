@@ -204,7 +204,7 @@ export function HabitDetailSheet({
       <div className="flex gap-2">
         <Button
           type="button"
-          variant="ghost"
+          variant="text"
           className="flex-1"
           onClick={handleToggleArchived}
         >
@@ -214,7 +214,7 @@ export function HabitDetailSheet({
         </Button>
         <Button
           type="button"
-          variant="ghost"
+          variant="text"
           className="flex-1 text-danger-strong hover:text-danger-strong dark:text-danger dark:hover:text-danger"
           onClick={() => setConfirmDelete(true)}
         >

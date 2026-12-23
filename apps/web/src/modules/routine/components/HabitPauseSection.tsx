@@ -192,7 +192,8 @@ export function HabitPauseSection({
         </div>
       )}
 
-      {planned.length > 1 && (
+      {/* Підпис рядка називає лише активну або першу заплановану паузу. */}
+      {planned.length > (active ? 0 : 1) && (
         <ul className="mt-2 space-y-1">
           {planned.map((iv) => (
             <li key={iv.from} className="text-style-label text-subtle">
