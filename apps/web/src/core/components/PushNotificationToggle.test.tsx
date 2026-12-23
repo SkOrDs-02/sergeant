@@ -83,6 +83,17 @@ describe("PushNotificationToggle", () => {
     expect(pushState.unsubscribe).not.toHaveBeenCalled();
   });
 
+  it("повідомляє про завершену спробу ввімкнути push", async () => {
+    const onEnableSettled = vi.fn();
+    const user = userEvent.setup();
+    render(<PushNotificationToggle onEnableSettled={onEnableSettled} />);
+
+    await user.click(
+      screen.getByRole("switch", { name: "Увімкнути push-сповіщення" }),
+    );
+    await waitFor(() => expect(onEnableSettled).toHaveBeenCalledTimes(1));
+  });
+
   it("calls unsubscribe when toggled off from the on state", async () => {
     pushState.subscribed = true;
     const user = userEvent.setup();

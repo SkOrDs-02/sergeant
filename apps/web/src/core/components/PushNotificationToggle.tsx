@@ -8,6 +8,8 @@ import { cn } from "@shared/lib/ui/cn";
 
 interface PushNotificationToggleProps {
   className?: string;
+  /** Спроба ввімкнути push завершилась: браузер уже міг змінити дозвіл. */
+  onEnableSettled?: () => void;
 }
 
 /**
@@ -24,6 +26,7 @@ function isIosLike(): boolean {
 
 export function PushNotificationToggle({
   className,
+  onEnableSettled,
 }: PushNotificationToggleProps) {
   const { supported, permission, subscribed, loading, subscribe, unsubscribe } =
     usePushNotifications();
@@ -34,16 +37,18 @@ export function PushNotificationToggle({
   // «Повторити» робить той самий виклик; невдалий повтор показує тост знову.
   const enable = useCallback(() => {
     const attempt = (): Promise<void> =>
-      subscribe().catch((err: unknown) => {
-        toast.error(describePushSubscribeError(err), undefined, {
-          label: coreMessages.pushSubscribe.retry,
-          onClick: () => {
-            void attempt();
-          },
-        });
-      });
+      subscribe()
+        .catch((err: unknown) => {
+          toast.error(describePushSubscribeError(err), undefined, {
+            label: coreMessages.pushSubscribe.retry,
+            onClick: () => {
+              void attempt();
+            },
+          });
+        })
+        .finally(onEnableSettled);
     return attempt();
-  }, [subscribe, toast]);
+  }, [subscribe, toast, onEnableSettled]);
 
   // Мовчазне зникнення тоглу читається як «фічі не існує». На iOS
   // Web Push живе ЛИШЕ у PWA з початкового екрана (16.4+) — у вкладці

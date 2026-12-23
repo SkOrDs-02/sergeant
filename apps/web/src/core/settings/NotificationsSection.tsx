@@ -46,16 +46,16 @@ const CAP_OPTIONS = Array.from({ length: PUSH_DAILY_CAP_MAX + 1 }, (_, n) => ({
 }));
 
 type PermStatus = NotificationPermission | "unsupported";
+
+const readPermission = (): PermStatus =>
+  typeof Notification !== "undefined" ? Notification.permission : "unsupported";
+
 /** Тумблер, під яким показано підказку встановлення (iOS-вкладка, О-1). */
 type InstallHintSource = "routine" | "fizruk" | "nutrition";
 
 export function NotificationsSection() {
   const auth = useAuthOptional();
-  const [permStatus, setPermStatus] = useState<PermStatus>(() =>
-    typeof Notification !== "undefined"
-      ? Notification.permission
-      : "unsupported",
-  );
+  const [permStatus, setPermStatus] = useState<PermStatus>(readPermission);
   const { warning: toastWarning } = useToast();
   // iPhone/iPad у вкладці Safari: push неможливий, тож замість тосту
   // «дозволь у налаштуваннях браузера» показуємо, як встановити застосунок.
@@ -284,7 +284,10 @@ export function NotificationsSection() {
       </div>
 
       {!blocked && (
-        <PushNotificationToggle className="py-2 border-b border-line/60" />
+        <PushNotificationToggle
+          className="py-2 border-b border-line/60"
+          onEnableSettled={() => setPermStatus(readPermission())}
+        />
       )}
 
       <SettingsSubGroup variant="bounded" title="Максимум сповіщень на день">
