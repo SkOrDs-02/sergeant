@@ -36,6 +36,7 @@ export interface FizrukHeaderProps {
 function titleFor(page: FizrukPage): string {
   if (page === "programs") return messages.fizruk.programs.title;
   if (page === "measurements") return fizrukPagesMessages.measurements.title;
+  if (page === "atlas") return fizrukPagesMessages.references.atlas;
   if (page === "catalog") return fizrukPagesMessages.references.catalog;
   if (page === "templates") return fizrukPagesMessages.references.templates;
   if (page === "history") return fizrukPagesMessages.references.history;

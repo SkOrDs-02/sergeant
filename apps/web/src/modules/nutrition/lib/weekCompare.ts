@@ -24,8 +24,8 @@ function weekKeys(mondayKey: string): string[] {
  *
  * Порівнюємо лише коли ОБИДВА тижні мають записи: порожній тиждень це
  * неповні дані, а не нуль (канон §5.2), і різниця проти нього дає
- * безглузді «+100 %». Сьогодні не рахуємо: до вечора день ще неповний і
- * тягнув середнє вниз. Різницю рахуємо з точних сум, відсотків не показуємо.
+ * безглузді «+100 %». Сьогодні й заплановане наперед не рахуємо: день ще
+ * неповний і тягнув середнє вниз. Різницю рахуємо з точних сум, відсотків не показуємо.
  */
 export function compareWeekToPrevious(
   log: NutritionLog,
@@ -36,7 +36,7 @@ export function compareWeekToPrevious(
   const monday = deviceWeekStartKey(new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1));
   const cur = calcNutritionPeriodAverages(
     log,
-    weekKeys(monday).filter((key) => key !== todayKey),
+    weekKeys(monday).filter((key) => key < todayKey),
   );
   const prev = calcNutritionPeriodAverages(
     log,

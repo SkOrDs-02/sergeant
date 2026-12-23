@@ -10,9 +10,9 @@ describe("FizrukHeader", () => {
     const onContextualBack = vi.fn();
     render(<FizrukHeader page="atlas" onContextualBack={onContextualBack} />);
 
-    // Назва модуля — хром оболонки, свідомо не заголовок (#527).
+    // Назва сторінки стоїть у шапці один раз (2026-12-23).
     expect(screen.getByTestId("module-header-title")).toHaveTextContent(
-      "Фізрук",
+      "Стан мʼязів",
     );
     const backBtn = screen.getByRole("button", {
       name: "Назад: Моє тіло",

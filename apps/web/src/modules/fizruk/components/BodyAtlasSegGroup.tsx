@@ -9,16 +9,20 @@ export function BodyAtlasSegGroup<T extends string>({
   value,
   onChange,
   ariaLabel,
+  stretch = false,
 }: {
   options: readonly { id: T; label: string }[];
   value: T;
   onChange: (next: T) => void;
   ariaLabel: string;
+  /** На всю ширину: частки однакові. */
+  stretch?: boolean;
 }) {
   return (
     <ChoiceGroup<T>
       ariaLabel={ariaLabel}
       variant="segment"
+      {...(stretch ? { className: "[&>*]:flex-1" } : {})}
       items={options.map((option) => ({
         value: option.id,
         label: option.label,

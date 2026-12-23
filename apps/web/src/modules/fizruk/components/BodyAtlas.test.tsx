@@ -27,6 +27,7 @@ import {
   cleanup,
   waitFor,
 } from "@testing-library/react";
+import { BODY_ATLAS_GEOMETRY } from "@sergeant/fizruk-domain/data";
 import { ScreenReaderAnnouncerProvider } from "@shared/components/ui/ScreenReaderAnnouncer";
 import { BodyAtlas, type AtlasMuscleDatum } from "./BodyAtlas";
 
@@ -80,6 +81,56 @@ beforeEach(() => {
   // jsdom doesn't implement `scrollIntoView` — stubbed same as
   // `SearchResults.test.tsx` for the `focusMuscleId` mount effect below.
   Element.prototype.scrollIntoView = vi.fn();
+});
+
+const pressedMuscles = () =>
+  screen
+    .queryAllByRole("button")
+    .filter((b) => b.getAttribute("aria-pressed") === "true");
+
+describe("BodyAtlas: заголовок списку втомлених", () => {
+  const rested = { fatigue: 0, load7d: 0, status: "green", exercises: [] };
+  it.each([
+    [null, "Стан зʼявиться після першого тренування"],
+    [6, "Втомлених мʼязів немає"],
+  ])("daysSince %s", (daysSince, title) => {
+    render(
+      <BodyAtlas
+        data={{ chest: { ...rested, daysSince } as AtlasMuscleDatum }}
+      />,
+      { wrapper: ScreenReaderAnnouncerProvider },
+    );
+    expect(screen.getByRole("heading", { name: title })).toBeTruthy();
+    cleanup();
+  });
+});
+
+describe("BodyAtlas: рамка фігури", () => {
+  it("вміщує обидва види повністю", () => {
+    const { container } = render(<BodyAtlas data={{}} />, {
+      wrapper: ScreenReaderAnnouncerProvider,
+    });
+    const box = container.querySelector("svg[aria-label]")!;
+    const [, y = 0, , height = 0] = box
+      .getAttribute("viewBox")!
+      .split(" ")
+      .map(Number);
+    const ys = Object.values(BODY_ATLAS_GEOMETRY)
+      .flatMap((side) => [
+        ...side.muscles.flatMap((muscle) => muscle.polygons),
+        ...side.neutral.map((shape) => shape.points),
+      ])
+      .flatMap((polygon) =>
+        polygon
+          .trim()
+          .split(/\s+/)
+          .map(Number)
+          .filter((_, index) => index % 2 === 1),
+      );
+    expect(Math.min(...ys)).toBeGreaterThanOrEqual(y);
+    expect(Math.max(...ys)).toBeLessThanOrEqual(y + height);
+    cleanup();
+  });
 });
 
 describe("BodyAtlas · segmented controls", () => {
@@ -158,7 +209,7 @@ describe("BodyAtlas · muscle selection", () => {
     expect(screen.getByText("потребує відпочинку")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("radio", { name: "Ззаду" }));
-    expect(screen.getByText(/Обери м.?яз/)).toBeInTheDocument();
+    expect(screen.queryByText("потребує відпочинку")).toBeNull();
   });
 });
 
@@ -327,12 +378,12 @@ describe("BodyAtlas · focusMuscleId (fizruk-hero-recovery-bars.md рішенн�
         />
       </ScreenReaderAnnouncerProvider>,
     );
-    // No crash, no muscle selected — page renders its normal empty-selection copy.
-    expect(screen.getByText(/Обери м.?яз/)).toBeInTheDocument();
+    // No crash, no muscle selected — nothing is pressed.
+    expect(pressedMuscles()).toHaveLength(0);
   });
 
   it("does nothing when focusMuscleId is absent", () => {
     renderAtlas();
-    expect(screen.getByText(/Обери м.?яз/)).toBeInTheDocument();
+    expect(pressedMuscles()).toHaveLength(0);
   });
 });
