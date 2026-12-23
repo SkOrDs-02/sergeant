@@ -361,7 +361,9 @@ export function initNewEntry(args: {
 export function manualSheetTitle(
   isEditing: boolean,
   isIncome: boolean,
+  savedName?: string | undefined,
 ): string {
+  if (isEditing && savedName?.trim()) return savedName.trim();
   if (isEditing)
     return isIncome ? "Редагувати надходження" : "Редагувати витрату";
   return isIncome ? "Додати надходження" : "Додати витрату";

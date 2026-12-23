@@ -129,7 +129,7 @@ describe("LimitBudgetCard", () => {
       categoryIds: ["food"],
     });
 
-    fireEvent.click(screen.getByText("Видалити"));
+    fireEvent.click(screen.getByText("Видалити ліміт"));
     expect(onDelete).toHaveBeenCalledTimes(1);
   });
 
@@ -154,7 +154,7 @@ describe("LimitBudgetCard", () => {
     fireEvent.change(screen.getByLabelText("Ліміт"), { target: { value: "" } });
     expect(screen.getByText("Зберегти")).toBeDisabled();
     expect(screen.getByText("Введи ліміт більше 0")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Скасувати"));
+    fireEvent.click(screen.getAllByRole("button", { name: "Закрити" })[0]!);
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(onSave).not.toHaveBeenCalled();
   });

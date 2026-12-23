@@ -755,7 +755,7 @@ describe("ManualExpenseSheet — власні категорії", () => {
 });
 
 describe("ManualExpenseSheet — холодний старт сховища (data-13)", () => {
-  it("поки сховище прогрівається, збереження заблоковане спінером, а скасування доступне", () => {
+  it("поки сховище прогрівається, збереження заблоковане спінером, а закриття доступне", () => {
     const onSave = vi.fn();
     render(
       <ManualExpenseSheet
@@ -771,7 +771,9 @@ describe("ManualExpenseSheet — холодний старт сховища (dat
     expect(
       screen.getByRole("button", { name: "Зберегти й додати ще" }),
     ).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Скасувати" })).toBeEnabled();
+    expect(
+      screen.getAllByRole("button", { name: "Закрити" })[0]!,
+    ).toBeEnabled();
     fireEvent.click(loading);
     expect(onSave).not.toHaveBeenCalled();
   });

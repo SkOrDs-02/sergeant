@@ -123,15 +123,17 @@ describe("TransactionsHeader", () => {
     expect(typeof setShowHidden.mock.calls[0]?.[0]).toBe("function");
   });
 
-  it("replaces the action cluster with Скасувати while select mode is active", () => {
+  it("replaces the header with close, count and select-all while select mode is active", () => {
     const { exitSelectMode } = renderHeader({
       selectMode: true,
     });
-    expect(screen.getByText("Скасувати")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Попередній місяць" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Вибрати кілька" }),
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText("Скасувати"));
+    fireEvent.click(screen.getByRole("button", { name: "Вийти з вибору" }));
     expect(exitSelectMode).toHaveBeenCalledTimes(1);
   });
 
@@ -149,6 +151,14 @@ describe("TransactionsHeader", () => {
   it("hides the inline hint once at least one row is selected", () => {
     renderHeader({ selectMode: true, selectedCount: 2 });
     expect(screen.queryByText("Обери операції")).not.toBeInTheDocument();
+    expect(screen.getByText("Обрано 2")).toBeInTheDocument();
+  });
+
+  it("«Обрати всі» кличе колбек", () => {
+    const onSelectAll = vi.fn();
+    renderHeader({ selectMode: true, onSelectAll });
+    fireEvent.click(screen.getByRole("button", { name: "Обрати всі" }));
+    expect(onSelectAll).toHaveBeenCalledTimes(1);
   });
 
   it("значок лупи каже, чи відкрито рядок пошуку", () => {

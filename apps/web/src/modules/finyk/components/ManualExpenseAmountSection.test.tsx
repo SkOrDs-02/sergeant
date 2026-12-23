@@ -51,7 +51,6 @@ function renderSection(
     amountId: "manual-amount",
     amountSuggestions: [],
     amountError: undefined,
-    amountHeroVisible: false,
     amountNumeric: 0,
     isSubmitting: false,
     register: registerMock as unknown as UseFormRegister<ExpenseFormValues>,
@@ -78,7 +77,6 @@ describe("ManualExpenseAmountSection", () => {
         { value: 50, personal: false },
       ],
       amountError: "Вкажи суму більше 0",
-      amountHeroVisible: true,
       amountNumeric: 200,
       isSubmitting: true,
     });

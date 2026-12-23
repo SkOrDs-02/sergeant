@@ -86,7 +86,7 @@ describe("ManualExpenseSheet — interactive surfaces", () => {
     render(<ManualExpenseSheet open onClose={() => {}} onSave={() => {}} />);
     const group = screen.getByRole("radiogroup", { name: "Швидкі суми" });
     // default chips are 50/100/200/500
-    fireEvent.click(within(group).getByText("100 ₴"));
+    fireEvent.click(within(group).getByText("100"));
     expect(screen.getByLabelText("Сума ₴")).toHaveValue("100");
   });
 

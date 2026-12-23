@@ -213,9 +213,7 @@ test.describe("@critical deep module CRUD browser loop", () => {
     // Той самий підрядковий капкан, що й у `expandTodayAndExpect` вище:
     // `name` — префікс `renamed`.
     await page.getByText(name, { exact: true }).click();
-    await expect(
-      page.getByRole("dialog", { name: "Редагувати витрату" }),
-    ).toBeVisible();
+    await expect(page.getByRole("dialog", { name, exact: true })).toBeVisible();
     await page.getByLabel("Назва").fill(renamed);
     await waitForSqliteRefreshAfter(page, "finyk", async () => {
       await page.getByRole("button", { name: "Зберегти" }).click();
@@ -245,7 +243,7 @@ test.describe("@critical deep module CRUD browser loop", () => {
     // Рядок у GroupedVirtuoso зі sticky day-header: реальний .click()
     // зависає у scroll-into-view; dispatchEvent обходить hit-test.
     // Harness correction: SQLite refresh після reload може транзитно
-    // перемонтувати sheet з «Редагувати витрату» на «Додати витрату» —
+    // перемонтувати sheet з назви операції на «Додати витрату» —
     // атомарний toPass повторює open+delete, поки edit-dialog стабільний.
     await waitForSyncQueueIdle(page);
     await expect(async () => {
@@ -254,7 +252,8 @@ test.describe("@critical deep module CRUD browser loop", () => {
         .filter({ hasText: renamed })
         .dispatchEvent("click");
       const editDialog = page.getByRole("dialog", {
-        name: "Редагувати витрату",
+        name: renamed,
+        exact: true,
       });
       await expect(editDialog).toBeVisible({ timeout: 5000 });
       await editDialog

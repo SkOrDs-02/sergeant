@@ -118,7 +118,9 @@ function TxListItemImpl({
             selected ? "bg-primary border-primary" : "border-muted bg-panel",
           )}
           aria-hidden
-        ></span>
+        >
+          {selected && <Icon name="check" size="sm" className="text-bg" />}
+        </span>
       )}
       <div ref={rowInertRef} className={cn(selectMode && "pl-8", "relative")}>
         <SwipeToAction

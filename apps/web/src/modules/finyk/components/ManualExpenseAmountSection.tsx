@@ -2,14 +2,14 @@
  * Last validated: 2026-07-31
  * Status: Active
  *
- * Amount block for ManualExpenseSheet — quick chips, hero preview,
- * numeric input, and voice dictation. Extracted for Hard Rule #18.
+ * Amount block for ManualExpenseSheet: large numeric input, voice dictation
+ * and quick chips below. Extracted for Hard Rule #18.
  *
  * AI-CONTEXT: the `NumericAccessoryBar` (+10 / +100 / +500 / `.00` strip
  * that used to float under the focused amount field) was removed on
  * founder request 2026-07-31 — it covered the field on both the витрата
  * and надходження tabs and duplicated the numeric keypad. Merchant-driven
- * `amountSuggestions` above the input stay: they are real per-user amounts,
+ * `amountSuggestions` below the input stay: they are real per-user amounts,
  * not blind increments.
  */
 import { useEffect, useRef } from "react";
@@ -19,7 +19,11 @@ import { ChoiceGroup } from "@shared/components/ui/Choice";
 import { Input } from "@shared/components/ui/Input";
 import { Label } from "@shared/components/ui/FormField";
 import { VoiceMicButton } from "@shared/components/ui/VoiceMicButton";
-import { parseExpenseSpeech, formatMoney } from "@sergeant/shared";
+import {
+  parseExpenseSpeech,
+  formatMoney,
+  formatNumberUk,
+} from "@sergeant/shared";
 import {
   canonicalizeAmountInput,
   formatMinorAsInput,
@@ -40,7 +44,6 @@ interface ManualExpenseAmountSectionProps {
   amountId: string;
   amountSuggestions: AmountSuggestion[];
   amountError: string | undefined;
-  amountHeroVisible: boolean;
   amountNumeric: number;
   isSubmitting: boolean;
   register: UseFormRegister<ExpenseFormValues>;
@@ -64,7 +67,6 @@ export function ManualExpenseAmountSection({
   amountId,
   amountSuggestions,
   amountError,
-  amountHeroVisible,
   amountNumeric,
   isSubmitting,
   register,
@@ -104,52 +106,21 @@ export function ManualExpenseAmountSection({
   const amountReg = useGroupedAmountField(register("amount"));
 
   return (
-    <div className="flex gap-2 items-end">
-      <div className="flex-1">
-        <Label htmlFor={amountId}>Сума ₴</Label>
-        {amountSuggestions.length > 0 && (
-          <ChoiceGroup
-            size="sm"
-            ariaLabel="Швидкі суми"
-            className="mb-2"
-            items={amountSuggestions.map(({ value, personal }) => ({
-              value: String(value),
-              label: <span className="tabular-nums">{formatMoney(value)}</span>,
-              ariaLabel: personal
-                ? `${formatMoney(value)} · часта сума`
-                : formatMoney(value),
-            }))}
-            value={
-              amountSuggestions.some(({ value }) => value === amountNumeric)
-                ? String(amountNumeric)
-                : null
-            }
-            onChange={(value) =>
-              setValue("amount", groupIntegerDigits(value), {
-                shouldDirty: true,
-                shouldValidate: Boolean(amountError),
-              })
-            }
-          />
-        )}
-        {/* 6.2: display-hero preview anchors the sheet on the single
-            "must-fill" field. Input stays editable below so users can
-            tap to correct without losing the visual emphasis. Hidden
-            from screen readers (aria-hidden) — the editable input
-            below carries the accessible label + value. */}
-        {amountHeroVisible ? (
-          <div
-            aria-hidden
-            className="text-style-display font-mono tabular-nums text-text leading-none mb-2 select-none"
-          >
-            {/* Копійки не округлюємо: 318,49 ₴, а не «318 ₴» (канон § 6.1). */}
-            {formatMoney(amountNumeric, {
-              minFractionDigits: Number.isInteger(amountNumeric) ? 0 : 2,
-            })}
-          </div>
-        ) : null}
+    <div>
+      <Label htmlFor={amountId}>
+        Сума<span className="sr-only"> ₴</span>
+      </Label>
+      <div className="flex items-start gap-2">
+        {/* Сума єдина обовʼязкова, тож саме поле велике: окремого числа над
+            ним немає, щоб та сама сума не стояла двічі. */}
         <Input
           id={amountId}
+          className="h-16 text-[32px]! font-bold tabular-nums"
+          suffix={
+            <span aria-hidden className="text-style-title">
+              ₴
+            </span>
+          }
           // `type="text"` навмисно: `type="number"` віддає порожній
           // `value` для «12,50», тож нормалізація коми стала б неможливою.
           // `inputMode="decimal"` усе одно піднімає цифрову клавіатуру.
@@ -196,8 +167,7 @@ export function ManualExpenseAmountSection({
             void amountReg.onBlur(e);
           }}
         />
-      </div>
-      {/* Гола іконка мікрофона губилася серед решти хрому форми — люди не
+        {/* Гола іконка мікрофона губилася серед решти хрому форми — люди не
           розуміли, що витрату можна надиктувати цілком. Тому в неї є
           видимий підпис «Сказати».
 
@@ -208,34 +178,64 @@ export function ManualExpenseAmountSection({
           сиротою — підпис без іконки в кожному сценарії, де голосу немає
           (провайдер не підтримується; з 2026-08-10 — вимкнений
           kill-switch). Привʼязка до компонента робить це неможливим. */}
-      <VoiceMicButton
-        module="finyk"
-        size="md"
-        label="Сказати голосом"
-        caption="Сказати"
-        captionWrapperClassName="pb-1"
-        promptHint="Витрата у гривнях: кава 60 гривень, продукти 350 грн, таксі 200, обід 150."
-        onResult={(transcript) => {
-          const parsed = parseExpenseSpeech(transcript);
-          if (!parsed) return;
-          if (parsed.name) {
-            setValue("description", parsed.name, { shouldDirty: true });
+        <VoiceMicButton
+          module="finyk"
+          size="md"
+          label="Сказати голосом"
+          caption="Сказати"
+          captionWrapperClassName="pb-1"
+          promptHint="Витрата у гривнях: кава 60 гривень, продукти 350 грн, таксі 200, обід 150."
+          onResult={(transcript) => {
+            const parsed = parseExpenseSpeech(transcript);
+            if (!parsed) return;
+            if (parsed.name) {
+              setValue("description", parsed.name, { shouldDirty: true });
+            }
+            if (parsed.amount != null) {
+              setValue(
+                "amount",
+                // Копійки зберігаємо: «59,90» → 59.90, а не 60.
+                groupIntegerDigits(
+                  formatMinorAsInput(Math.round(parsed.amount * 100)),
+                ),
+                {
+                  shouldDirty: true,
+                  shouldValidate: Boolean(amountError),
+                },
+              );
+            }
+          }}
+        />
+      </div>
+      {amountSuggestions.length > 0 && (
+        <ChoiceGroup
+          size="sm"
+          ariaLabel="Швидкі суми"
+          // Один рядок, що гортається: у два він відсував категорію вниз.
+          className="no-scrollbar mt-2 flex-nowrap overflow-x-auto [&>*]:shrink-0 [&>*]:grow"
+          items={amountSuggestions.map(({ value, personal }) => ({
+            value: String(value),
+            label: (
+              <span className="tabular-nums">{formatNumberUk(value)}</span>
+            ),
+            // Гривня вже стоїть у полі; скрінрідер чує її в кожній сумі.
+            ariaLabel: personal
+              ? `${formatMoney(value)} · часта сума`
+              : formatMoney(value),
+          }))}
+          value={
+            amountSuggestions.some(({ value }) => value === amountNumeric)
+              ? String(amountNumeric)
+              : null
           }
-          if (parsed.amount != null) {
-            setValue(
-              "amount",
-              // Копійки зберігаємо: «59,90» → 59.90, а не 60.
-              groupIntegerDigits(
-                formatMinorAsInput(Math.round(parsed.amount * 100)),
-              ),
-              {
-                shouldDirty: true,
-                shouldValidate: Boolean(amountError),
-              },
-            );
+          onChange={(value) =>
+            setValue("amount", groupIntegerDigits(value), {
+              shouldDirty: true,
+              shouldValidate: Boolean(amountError),
+            })
           }
-        }}
-      />
+        />
+      )}
     </div>
   );
 }

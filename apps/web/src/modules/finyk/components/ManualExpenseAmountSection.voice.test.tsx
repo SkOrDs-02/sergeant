@@ -28,7 +28,6 @@ describe("ManualExpenseAmountSection: голос зберігає копійки
         amountId="a"
         amountSuggestions={[]}
         amountError={undefined}
-        amountHeroVisible={false}
         amountNumeric={0}
         isSubmitting={false}
         register={

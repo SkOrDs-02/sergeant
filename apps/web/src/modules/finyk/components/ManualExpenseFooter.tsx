@@ -25,12 +25,11 @@ export interface ManualExpenseFooterProps {
   isSubmitting: boolean;
   /**
    * Сховище ще прогрівається (холодний старт): кнопки збереження неактивні, а
-   * головна показує спінер. «Скасувати» лишається доступною.
+   * головна показує спінер.
    */
   storageLoading?: boolean;
   /** Підпис кнопки збереження в режимі створення (заголовок аркуша). */
   createLabel: string;
-  onCancel: () => void;
   onSubmit: () => void;
   onSubmitKeepOpen: () => void;
   onDelete: (() => void) | null;
@@ -43,7 +42,6 @@ export function ManualExpenseFooter({
   isSubmitting,
   storageLoading = false,
   createLabel,
-  onCancel,
   onSubmit,
   onSubmitKeepOpen,
   onDelete,
@@ -51,29 +49,17 @@ export function ManualExpenseFooter({
 }: ManualExpenseFooterProps) {
   return (
     <div className="space-y-2">
-      {/* «Скасувати» природної ширини, головна дія забирає решту й лишається
-          в один рядок: на 390 px дві рівні половини переносили «Додати
-          надходження» на два рядки (зйомка 2026-11-18). */}
-      <div className="flex gap-3">
-        <Button
-          variant="outline"
-          className="shrink-0"
-          onClick={onCancel}
-          disabled={isSubmitting}
-        >
-          {copy.cancel}
-        </Button>
-        <Button
-          className="min-w-0 flex-1 whitespace-nowrap"
-          onClick={onSubmit}
-          disabled={isSubmitting}
-          loading={storageLoading}
-          tone="ink"
-          variant="solid"
-        >
-          {isEditing ? copy.save : createLabel}
-        </Button>
-      </div>
+      {/* Без «Скасувати»: закриває хрестик аркуша, свайп і Esc. */}
+      <Button
+        className="w-full"
+        onClick={onSubmit}
+        disabled={isSubmitting}
+        loading={storageLoading}
+        tone="ink"
+        variant="solid"
+      >
+        {isEditing ? copy.save : createLabel}
+      </Button>
       {/* UX-15 batch entry — лише при створенні: у режимі редагування
           «додати ще» не має предмета. */}
       {!isEditing ? (
@@ -86,26 +72,29 @@ export function ManualExpenseFooter({
           {copy.saveAndAddMore}
         </Button>
       ) : null}
-      {isEditing && onDuplicate ? (
-        <Button
-          variant="ghost"
-          className="w-full"
-          onClick={onDuplicate}
-          disabled={isSubmitting}
-        >
-          {finykOpsMessages.batch.duplicate}
-        </Button>
-      ) : null}
-      {isEditing && onDelete ? (
-        <Button
-          variant="soft"
-          tone="danger"
-          className="w-full"
-          onClick={onDelete}
-          disabled={isSubmitting}
-        >
-          {copy.delete}
-        </Button>
+      {isEditing && (onDuplicate || onDelete) ? (
+        <div className="flex gap-2">
+          {onDuplicate ? (
+            <Button
+              variant="ghost"
+              className="flex-1"
+              onClick={onDuplicate}
+              disabled={isSubmitting}
+            >
+              {finykOpsMessages.batch.duplicate}
+            </Button>
+          ) : null}
+          {onDelete ? (
+            <Button
+              variant="ghost"
+              className="flex-1 text-danger-strong hover:text-danger-strong dark:text-danger dark:hover:text-danger"
+              onClick={onDelete}
+              disabled={isSubmitting}
+            >
+              {copy.delete}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

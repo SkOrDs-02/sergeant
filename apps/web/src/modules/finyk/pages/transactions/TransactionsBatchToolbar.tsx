@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { pluralUa } from "@sergeant/shared";
 import type { FinykTxTagsSlice } from "../../hooks/useFinykTxTags";
 import type { UseTransactionSelectionResult } from "./useTransactionSelection";
 import { Button } from "@shared/components/ui/Button";
 import { Sheet } from "@shared/components/ui/Sheet";
+import { cn } from "@shared/lib/ui/cn";
 import { messages } from "@shared/i18n/uk";
 import { finykOpsMessages } from "@shared/i18n/uk.finykOps";
 import { manualCountPhrase } from "./useBatchManualActions";
@@ -41,6 +42,14 @@ export interface TransactionsBatchToolbarProps {
         >;
       }
     | undefined;
+}
+
+/** Рядок аркуша «Ще»: дія і, де треба, пояснення наслідку. */
+interface MoreAction {
+  label: string;
+  hint?: string;
+  run: () => void;
+  danger?: boolean;
 }
 
 const NO_TAGS: readonly string[] = [];
@@ -85,6 +94,8 @@ export function TransactionsBatchToolbar({
   customCategories,
   tagBatch,
 }: TransactionsBatchToolbarProps) {
+  const moreId = useId();
+  const [moreOpen, setMoreOpen] = useState(false);
   const [tagSheet, setTagSheet] = useState(false);
   const tagCopy = messages.finyk.tags;
   const tagsApi = tagBatch?.tagsApi;
@@ -97,120 +108,125 @@ export function TransactionsBatchToolbar({
           selection.exitSelectMode();
         }
       : undefined;
+  const moreActions: MoreAction[] = [];
+  if (onApplyTag) {
+    moreActions.push({
+      label: tagCopy.batchAction,
+      run: () => setTagSheet(true),
+    });
+  }
+  if (allSelectedExcluded && onApplyInclude) {
+    moreActions.push({
+      label: opsCopy.includeInStats,
+      hint: opsCopy.includeHint,
+      run: onApplyInclude,
+    });
+  } else {
+    moreActions.push({
+      label: opsCopy.exclude,
+      hint: opsCopy.excludeHint,
+      run: onApplyExclude,
+    });
+  }
+  if (onDuplicate && selectedSize === 1) {
+    moreActions.push({ label: opsCopy.duplicate, run: onDuplicate });
+  }
+  if (manualDelete && manualDelete.count > 0) {
+    moreActions.push({
+      label: opsCopy.deleteManual.replace(
+        "{n} {noun}",
+        manualCountPhrase(manualDelete.count),
+      ),
+      hint: opsCopy.deleteHint,
+      run: manualDelete.onRequest,
+      danger: true,
+    });
+  }
   return (
     <>
       {selectMode && selectedSize > 0 && (
         <div
           role="region"
           aria-label="Дії з вибраними операціями"
-          className="max-h-[40%] shrink-0 overflow-y-auto overscroll-contain"
+          className="shrink-0"
         >
-          {/* Сусід списку у flex-колонці. На вузькому екрані дії переносяться
-              і прокручуються окремо, тож останній рядок залишається доступним. */}
-          <div className="max-w-4xl mx-auto px-4 py-3">
-            <div className="bg-panel border border-line rounded-panel shadow-float px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <span className="text-style-label text-text">
-                {selectedSize} обрано
-              </span>
-              <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onClick={onOpenCatPicker}
-                  className="text-style-label px-4 py-2 rounded-lg bg-primary text-bg min-h-[44px] transition-colors"
-                >
-                  Категорія
-                </button>
-                {onApplyTag && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setTagSheet(true)}
-                  >
-                    {tagCopy.batchAction}
-                  </Button>
-                )}
-                <button
-                  type="button"
-                  onClick={allSelectedHidden ? onApplyUnhide : onApplyHide}
-                  className="text-style-label touch-target px-4 py-2 rounded-lg border border-line bg-panel text-text transition-colors hover:border-muted"
-                >
-                  {allSelectedHidden ? "Показати" : "Приховати"}
-                </button>
-                {allSelectedExcluded && onApplyInclude ? (
-                  <button
-                    type="button"
-                    onClick={onApplyInclude}
-                    className="text-style-label px-4 py-2 rounded-lg border border-line bg-panel text-text min-h-[44px] transition-colors hover:border-muted"
-                  >
-                    {opsCopy.includeInStats}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onApplyExclude}
-                    aria-label="Не враховувати у статистиці"
-                    className="text-style-label px-4 py-2 rounded-lg border border-line bg-panel text-text min-h-[44px] transition-colors hover:border-muted"
-                  >
-                    Не враховувати
-                  </button>
-                )}
-                {onDuplicate && selectedSize === 1 && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={onDuplicate}
-                  >
-                    {opsCopy.duplicate}
-                  </Button>
-                )}
-                {manualDelete && manualDelete.count > 0 && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={manualDelete.onRequest}
-                  >
-                    {opsCopy.deleteManual.replace(
-                      "{n} {noun}",
-                      manualCountPhrase(manualDelete.count),
-                    )}
-                  </Button>
-                )}
-              </div>
-            </div>
-            <div className="mt-2 rounded-panel border border-line bg-panel px-3 py-2 text-style-body text-muted">
-              <p>
-                {allSelectedHidden ? (
-                  <>
-                    <strong className="text-text">Показати</strong>: поверне
-                    приховані операції у звичайний список.
-                  </>
-                ) : (
-                  <>
-                    <strong className="text-text">Приховати</strong>: прибере
-                    операції зі звичайного списку, але їх можна повернути в
-                    «Прихованих».
-                  </>
-                )}
-              </p>
-              {allSelectedExcluded && onApplyInclude ? (
-                <p className="mt-1">{opsCopy.includeHint}</p>
-              ) : (
-                <p className="mt-1">
-                  <strong className="text-text">Не враховувати</strong>:
-                  залишить операції у списку, але не включатиме їх у підсумки та
-                  графіки.
-                </p>
-              )}
-              {manualDelete && manualDelete.count > 0 && (
-                <p className="mt-1">{opsCopy.deleteHint}</p>
-              )}
+          {/* Сусід списку у flex-колонці, тож останній рядок доступний. */}
+          <div className="mx-auto max-w-4xl px-4 py-3">
+            <div className="grid grid-cols-3 gap-2 rounded-panel border border-line bg-panel p-2 shadow-float">
+              <Button
+                className="px-2"
+                variant="solid"
+                tone="ink"
+                onClick={onOpenCatPicker}
+              >
+                Категорія
+              </Button>
+              <Button
+                className="px-2"
+                variant="outline"
+                onClick={allSelectedHidden ? onApplyUnhide : onApplyHide}
+              >
+                {allSelectedHidden ? "Показати" : "Приховати"}
+              </Button>
+              <Button
+                className="px-2"
+                variant="outline"
+                onClick={() => setMoreOpen(true)}
+              >
+                {opsCopy.more}
+              </Button>
             </div>
           </div>
         </div>
       )}
+
+      <Sheet
+        open={moreOpen && selectMode && selectedSize > 0}
+        onClose={() => setMoreOpen(false)}
+        title={opsCopy.moreTitle}
+        panelClassName="finyk-sheet"
+        zIndex={70}
+        bodyClassName="px-5 pb-6"
+      >
+        <ul className="divide-y divide-line">
+          {moreActions.map((action, i) => (
+            <li key={action.label}>
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false);
+                  action.run();
+                }}
+                aria-labelledby={`${moreId}-${i}`}
+                aria-describedby={
+                  action.hint ? `${moreId}-${i}-hint` : undefined
+                }
+                className="focus-ring block min-h-[52px] w-full py-3 text-left"
+              >
+                <span
+                  id={`${moreId}-${i}`}
+                  className={cn(
+                    "block text-style-label",
+                    action.danger
+                      ? "text-danger-strong dark:text-danger"
+                      : "text-text",
+                  )}
+                >
+                  {action.label}
+                </span>
+                {action.hint && (
+                  <span
+                    id={`${moreId}-${i}-hint`}
+                    className="mt-0.5 block text-style-caption text-muted"
+                  >
+                    {action.hint}
+                  </span>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Sheet>
 
       {onApplyTag && (
         <Sheet

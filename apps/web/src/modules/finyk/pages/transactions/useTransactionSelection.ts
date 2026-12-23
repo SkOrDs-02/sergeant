@@ -53,6 +53,7 @@ export interface UseTransactionSelectionResult {
   setSelectMode: (v: boolean) => void;
   selectedIds: Set<string>;
   toggleSelect: (id: string) => void;
+  selectAll: (ids: readonly string[]) => void;
   exitSelectMode: () => void;
   batchCatPicker: boolean;
   setBatchCatPicker: (v: boolean) => void;
@@ -112,6 +113,7 @@ export function useTransactionSelection({
     setSelectMode,
     selectedIds,
     toggleSelect,
+    selectAll,
     exitSelectMode: clearSelection,
   } = useListSelection<string>();
   const [batchCatPicker, setBatchCatPicker] = useState(false);
@@ -359,6 +361,7 @@ export function useTransactionSelection({
     setSelectMode,
     selectedIds,
     toggleSelect,
+    selectAll,
     exitSelectMode,
     batchCatPicker,
     setBatchCatPicker,

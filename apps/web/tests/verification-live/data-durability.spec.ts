@@ -442,7 +442,7 @@ async function renameExpense(page: Page, from: string, to: string) {
     .filter({ hasText: from })
     .first()
     .dispatchEvent("click");
-  const dlg = page.getByRole("dialog", { name: "Редагувати витрату" });
+  const dlg = page.getByRole("dialog", { name: from, exact: true });
   await expect(dlg).toBeVisible();
   await dlg.getByLabel("Назва").fill(to);
   await dlg.getByRole("button", { name: "Зберегти" }).click();

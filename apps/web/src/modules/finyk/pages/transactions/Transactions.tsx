@@ -424,6 +424,9 @@ export function Transactions({
               searchOpen={searchOpen}
               onToggleSearch={toggleSearch}
               selectedCount={selection.selectedIds.size}
+              onSelectAll={() =>
+                selection.selectAll(filters.filtered.map((tx) => tx.id))
+              }
             />
             {/* Ф-2 (а): пошук під місяцем; діє разом із вкладкою нижче. */}
             {searchOpen && (

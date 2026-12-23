@@ -22,6 +22,8 @@ export interface TransactionsHeaderProps {
   onToggleSearch: () => void;
   /** Batch selection size — drives the inline "Обери транзакції" hint. */
   selectedCount?: number;
+  /** «Обрати всі» операції видимого списку. */
+  onSelectAll?: (() => void) | undefined;
   /** Підписи місяців від поточного назад для аркуша вибору. */
   recentMonths?: readonly string[];
   /** Скільки місяців тому обраний місяць. */
@@ -42,7 +44,7 @@ const HIDDEN_FORMS = {
  * Шапка «Операцій» (макет решти екранів, рішення власника 2026-12-22): місяць
  * ліворуч, праворуч два значки, пошук і вибір кількох. Приховані й експорт
  * стоять у відкритому рядку пошуку ({@link TransactionsListActions}). У режимі
- * вибору значки поступаються «Скасувати».
+ * вибору весь рядок займають хрестик, «Обрано N» і «Обрати всі».
  */
 export function TransactionsHeader({
   monthLabel,
@@ -54,10 +56,37 @@ export function TransactionsHeader({
   searchOpen,
   onToggleSearch,
   selectedCount = 0,
+  onSelectAll,
   recentMonths = [monthLabel],
   monthsBack = 0,
 }: TransactionsHeaderProps) {
   const [picking, setPicking] = useState(false);
+  if (selectMode) {
+    return (
+      <div className="-ml-3 flex min-h-11 items-center gap-1">
+        <IconButton
+          variant="ghost"
+          aria-label={listCopy.exitSelect}
+          onClick={exitSelectMode}
+        >
+          <Icon name="close" size="md" />
+        </IconButton>
+        <h2
+          className="min-w-0 flex-1 text-style-title text-text"
+          aria-live="polite"
+        >
+          {selectedCount > 0
+            ? listCopy.selectedCount.replace("{n}", String(selectedCount))
+            : listCopy.selectPrompt}
+        </h2>
+        {onSelectAll && (
+          <Button variant="text" className="-mr-2" onClick={onSelectAll}>
+            {listCopy.selectAll}
+          </Button>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-2">
       <div className="-ml-3 min-w-0">
@@ -83,36 +112,23 @@ export function TransactionsHeader({
           }}
         />
       )}
-      {selectMode ? (
-        <div className="flex flex-wrap items-center gap-1">
-          {selectedCount === 0 && (
-            <span className="text-style-caption text-muted">
-              Обери операції
-            </span>
-          )}
-          <Button variant="outline" size="sm" onClick={exitSelectMode}>
-            Скасувати
-          </Button>
-        </div>
-      ) : (
-        <div className="-mr-3 flex items-center">
-          <IconButton
-            variant="ghost"
-            aria-label={searchOpen ? listCopy.closeSearch : listCopy.openSearch}
-            aria-expanded={searchOpen}
-            onClick={onToggleSearch}
-          >
-            <Icon name={searchOpen ? "close" : "search"} size="md" />
-          </IconButton>
-          <IconButton
-            variant="ghost"
-            aria-label={listCopy.selectMany}
-            onClick={() => setSelectMode(true)}
-          >
-            <Icon name="list-checks" size="md" />
-          </IconButton>
-        </div>
-      )}
+      <div className="-mr-3 flex items-center">
+        <IconButton
+          variant="ghost"
+          aria-label={searchOpen ? listCopy.closeSearch : listCopy.openSearch}
+          aria-expanded={searchOpen}
+          onClick={onToggleSearch}
+        >
+          <Icon name={searchOpen ? "close" : "search"} size="md" />
+        </IconButton>
+        <IconButton
+          variant="ghost"
+          aria-label={listCopy.selectMany}
+          onClick={() => setSelectMode(true)}
+        >
+          <Icon name="list-checks" size="md" />
+        </IconButton>
+      </div>
     </div>
   );
 }

@@ -386,9 +386,9 @@ export const finykPageMessages = {
     dateScrubberLabel: "Дата запису",
     dateOther: "Інша дата",
     // Ф-1 (а), OD-26: теги й рахунок під розкривачем після дати.
-    moreTagsAccount: "Більше: теги, рахунок",
-    moreTags: "Більше: теги",
-    moreAccount: "Більше: рахунок",
+    moreTagsAccount: "Теги й рахунок",
+    moreTags: "Теги",
+    moreAccount: "Рахунок",
     tagCountOne: "тег",
     tagCountFew: "теги",
     tagCountMany: "тегів",

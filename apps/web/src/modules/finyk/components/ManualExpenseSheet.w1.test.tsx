@@ -125,16 +125,6 @@ describe("ManualExpenseSheet W1: чернетка сесії (п.1)", () => {
   });
 });
 
-describe("ManualExpenseSheet W1: превʼю суми з копійками (п.2)", () => {
-  it("318.49 показується як 318,49 ₴", async () => {
-    render(<ManualExpenseSheet open onClose={() => {}} />);
-    fireEvent.change(amountField(), { target: { value: "318.49" } });
-    await waitFor(() =>
-      expect(screen.getByText(/^318,49\s₴$/)).toBeInTheDocument(),
-    );
-  });
-});
-
 describe("ManualExpenseSheet W1: дата не з майбутнього (п.3)", () => {
   it("майбутня дата блокує збереження і показує причину", async () => {
     const onSave = vi.fn();

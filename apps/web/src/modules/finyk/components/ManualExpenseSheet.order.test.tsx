@@ -2,7 +2,7 @@
 /**
  * Ф-1 (а), OD-26 (рішення власника 2026-11-18): у формі ручного запису сума й
  * категорія стоять нагорі, далі назва й дата; теги й рахунок живуть під
- * розкривачем «Більше: теги, рахунок». Розкривач не ховає дані мовчки:
+ * розкривачем «Теги й рахунок». Розкривач не ховає дані мовчки:
  * збережені теги чи готівка розкривають його або видні в підписі.
  */
 import { describe, it, expect, vi, afterEach, beforeAll } from "vitest";
@@ -31,8 +31,8 @@ function precedes(a: Element, b: Element): boolean {
 }
 
 function moreDisclosure(): HTMLDetailsElement {
-  // Без поля рахунку (аркуш без `onCreateCashOnHand`) підпис «Більше: теги».
-  const summary = screen.getByText(/^Більше: теги/);
+  // Без поля рахунку (аркуш без `onCreateCashOnHand`) підпис «Теги».
+  const summary = screen.getByText(/^Теги/, { selector: "summary *, summary" });
   const details = summary.closest("details");
   if (!details) throw new Error("«Більше» має бути <details>");
   return details;
@@ -59,7 +59,7 @@ describe("ManualExpenseSheet: порядок полів (Ф-1 а)", () => {
     const name = screen.getByRole("textbox", { name: /Назва/ });
     const date = screen.getByRole("radiogroup", { name: "Дата запису" });
     const more = moreDisclosure();
-    expect(screen.getByText("Більше: теги, рахунок")).toBeInTheDocument();
+    expect(screen.getByText("Теги й рахунок")).toBeInTheDocument();
 
     expect(precedes(kind, amount)).toBe(true);
     expect(precedes(amount, category)).toBe(true);
