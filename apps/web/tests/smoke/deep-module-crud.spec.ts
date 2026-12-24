@@ -308,7 +308,8 @@ test.describe("@critical deep module CRUD browser loop", () => {
     await expect(
       page.getByRole("dialog", { name: "dcrud йогурт" }),
     ).toBeVisible();
-    await page.getByLabel("Кількість").fill("2");
+    await page.getByLabel("Кількість", { exact: true }).fill("2");
+    await page.getByRole("button", { name: /Назва й одиниця/ }).click();
     await page.getByLabel("Одиниця").fill("шт");
     // Harness correction: pantry edits are localStorage-first via setPantries.
     // Using waitForSqliteRefreshAfter here races against the dual-write queue:

@@ -21,6 +21,7 @@ import {
   type PlacedPantryItem,
 } from "@sergeant/nutrition-domain";
 import { appendNutritionPantryEvent } from "../lib/nutritionStorage";
+import { restorePantryRow } from "../lib/restorePantryRow";
 import {
   canonicalFoodKey,
   displayFoodName,
@@ -504,6 +505,39 @@ export function usePantryReplenishWrite({
   };
 
   /**
+   * «Повернути» після «Лишилась половина»: рядок знову такий, як до правки.
+   * Стан читаємо з ref, бо тап по тосту приходить через кілька рендерів.
+   */
+  const restoreRow = (before: PlacedPantryItem) => {
+    const done = restorePantryRow(pantriesRef.current, before);
+    if (!done) return;
+    pantriesRef.current = done.pantries;
+    setPantries((cur) => restorePantryRow(cur, before)?.pantries ?? cur);
+    const checkpoint = (
+      pantryId: string,
+      absQty: number,
+      unit: string | null,
+    ) =>
+      appendNutritionPantryEvent({
+        id: null,
+        pantryId,
+        itemId: before.id ?? null,
+        itemKey: canonicalFoodKey(before.name),
+        kind: "adjust",
+        deltaQty: null,
+        absQty,
+        unit,
+        source: "manual",
+        mealId: null,
+      });
+    const home = done.pantries.some((p) => p.id === before.pantryId)
+      ? before.pantryId
+      : done.foundIn;
+    if (done.foundIn !== home) checkpoint(done.foundIn, 0, null);
+    if (before.qty != null) checkpoint(home, before.qty, before.unit ?? null);
+  };
+
+  /**
    * Тап «шт» чи «г» на підказці: пише позицію з обраною одиницею й
    * запамʼятовує вибір для цього продукту (канон nutrition §6 - не питати
    * вдруге про той самий товар). Індекс адресує `ambiguousPantryItems`, не
@@ -532,6 +566,7 @@ export function usePantryReplenishWrite({
     upsertItem,
     upsertItemForAutoImport,
     revertReplenish,
+    restoreRow,
     ambiguousPantryItems,
     resolveAmbiguousPantryItem,
     dismissAmbiguousPantryItem,

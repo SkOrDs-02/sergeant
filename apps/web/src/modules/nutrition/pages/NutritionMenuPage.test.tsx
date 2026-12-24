@@ -96,6 +96,7 @@ function makePantry(): ReturnType<typeof useNutritionPantries> {
     variantChoice: null,
     resolveVariantChoice: vi.fn(),
     revertConsume: vi.fn(),
+    restoreRow: vi.fn(),
   } as ReturnType<typeof useNutritionPantries>;
 }
 

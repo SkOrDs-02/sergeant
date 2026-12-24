@@ -1,11 +1,12 @@
 /**
- * Last validated: 2026-06-15
+ * Last validated: 2026-12-24
  * Status: Active
  */
 import { cn } from "@shared/lib/ui/cn";
-import type { Dispatch, SetStateAction } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import { Input, FIELD_LABEL } from "@shared/components/ui/Input";
-import { Select } from "@shared/components/ui/Select";
+import { DisclosureRow } from "@shared/components/ui/DisclosureRow";
+import { Icon } from "@shared/components/ui/Icon";
 import { Button } from "@shared/components/ui/Button";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { normalizeUnit } from "../lib/pantryTextParser";
@@ -13,7 +14,10 @@ import { normalizeAmountInput } from "@shared/lib/format/amount";
 import { keepFieldFocusProps } from "@shared/lib/ui/keepFieldFocus";
 import { NAME_MAX_LEN } from "@shared/lib/text/limits";
 import { nutritionPagesMessages } from "@shared/i18n/uk.nutritionPages";
+import { SelectRow } from "./SelectRow";
 import type { Pantry } from "@sergeant/nutrition-domain";
+
+const t = nutritionPagesMessages.item;
 
 /** Абсурдна кількість позиції — межа проти зайвого нуля, не дієтологія. */
 const MAX_ITEM_QTY = 100_000;
@@ -31,6 +35,24 @@ export interface ItemEditState {
   itemId: string;
 }
 
+/** Крок «−» і «+» за одиницею: 500 г по одному граму не гортають. */
+function stepFor(unit: string): number {
+  const u = normalizeUnit(unit);
+  if (u === "г" || u === "мл") return 50;
+  if (u === "кг" || u === "л") return 0.5;
+  return 1;
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+/** Число назад у поле: десяткова кома, як усюди в інтерфейсі. */
+const toField = (n: number) => String(round2(n)).replace(".", ",");
+/** Введена кількість або `null`, якщо поле порожнє чи не число. */
+function parseQty(raw: string): number | null {
+  const str = String(raw || "").trim();
+  const n = str === "" ? NaN : Number(normalizeAmountInput(str));
+  return Number.isFinite(n) ? n : null;
+}
+
 interface ItemEditSheetProps {
   itemEdit: ItemEditState;
   setItemEdit: Dispatch<SetStateAction<ItemEditState>>;
@@ -44,6 +66,15 @@ interface ItemEditSheetProps {
   ) => void;
   /** «Прибрати з комори»; скасування дає тост. */
   onRemove: () => void;
+  /**
+   * «Закінчилось»: прибирає позицію, аркуш лишається відкритим і пропонує
+   * покупки. Повертає відкат або `null`, якщо прибирати вже нічого.
+   */
+  onFinish: () => (() => void) | null;
+  /** Додати назву в список покупок; без нього пропозиції немає. */
+  onAddToShopping?: ((name: string) => void) | undefined;
+  /** Збережено половину: власник показує тост із відкатом. */
+  onHalved: (left: string) => void;
   /** Місця зберігання — для перемикача нижче. */
   places: readonly Pantry[];
 }
@@ -54,152 +85,248 @@ export function ItemEditSheet({
   onClose,
   onSave,
   onRemove,
+  onFinish,
+  onAddToShopping,
+  onHalved,
   places,
 }: ItemEditSheetProps) {
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  // Після «Закінчилось»: відкат уже прибраної позиції.
+  const [finished, setFinished] = useState<{ undo: () => void } | null>(null);
+
+  const close = () => {
+    setFinished(null);
+    setDetailsOpen(false);
+    onClose();
+  };
+  const patch = (next: Partial<ItemEditState>) =>
+    setItemEdit((s) => ({ ...s, err: "", ...next }));
+
+  const qty = parseQty(itemEdit.qty);
+  const step = stepFor(itemEdit.unit);
+  const setQty = (n: number) =>
+    patch({ qty: toField(Math.min(MAX_ITEM_QTY, Math.max(0, n))) });
+
+  /** Зберігає поля аркуша; `false`, якщо щось не заповнено. */
+  const save = (qtyOverride?: number): boolean => {
+    const nameStr = String(itemEdit.name || "").trim();
+    if (!nameStr) {
+      setDetailsOpen(true);
+      setItemEdit((s) => ({ ...s, err: t.nameRequired }));
+      return false;
+    }
+    const unitStr = String(itemEdit.unit || "").trim();
+    const nextQty = qtyOverride ?? qty;
+    // Кома — норма на UA-клавіатурі, тож `parseQty` нормалізує так само, як
+    // усюди; відʼємне й абсурдну кількість відсікаємо тут (спека
+    // beta-input-boundaries).
+    if (
+      (nextQty === null && String(itemEdit.qty || "").trim() !== "") ||
+      (nextQty !== null && (nextQty < 0 || nextQty > MAX_ITEM_QTY))
+    ) {
+      setItemEdit((s) => ({ ...s, err: t.qtyInvalid }));
+      return false;
+    }
+    // Місце їде разом зі «Зберегти», а не одразу при виборі: закритий без
+    // збереження аркуш не мусить лишати переїзд, який уже стався.
+    onSave(
+      itemEdit.idx,
+      nameStr,
+      nextQty,
+      unitStr === "" ? null : normalizeUnit(unitStr),
+      itemEdit.pantryId || null,
+    );
+    setDetailsOpen(false);
+    return true;
+  };
+
+  if (finished) {
+    return (
+      <Sheet
+        open={!!itemEdit.open}
+        onClose={close}
+        title={itemEdit.name}
+        panelClassName="nutrition-sheet"
+        zIndex={120}
+      >
+        <p role="status" className="text-style-body text-text">
+          {t.gone}
+        </p>
+        <div className="mt-4 grid gap-2">
+          {onAddToShopping && (
+            <Button
+              className="w-full"
+              onClick={() => {
+                onAddToShopping(itemEdit.name);
+                close();
+              }}
+            >
+              {t.toShopping}
+            </Button>
+          )}
+          <Button variant="outline" className="w-full" onClick={close}>
+            {t.done}
+          </Button>
+          <Button
+            variant="text"
+            className="w-full"
+            onClick={() => {
+              finished.undo();
+              close();
+            }}
+          >
+            {t.undo}
+          </Button>
+        </div>
+      </Sheet>
+    );
+  }
+
   return (
     <Sheet
       open={!!itemEdit.open}
-      onClose={onClose}
+      onClose={close}
       title={itemEdit.name}
-      description="Назва, кількість і одиниці. Порожнє поле прибирає позицію."
       panelClassName="nutrition-sheet"
       zIndex={120}
     >
-      {/* Поле назви — виправлення помилки згортання чи категоризації за
-          два тапи. До 2026-08-29 назва тільки виводилась у заголовку, тож
-          єдиним способом її поправити було видалити позицію і створити
-          заново, втративши залишок. */}
-      <div className="mb-3">
-        <div className={cn(FIELD_LABEL, "mb-1")}>Назва</div>
-        <Input
-          value={itemEdit.name}
-          onChange={(e) =>
-            setItemEdit((s) => ({ ...s, name: e.target.value, err: "" }))
-          }
-          placeholder="Назва"
-          maxLength={NAME_MAX_LEN}
-          showCharCount={false}
-          aria-label="Назва"
-        />
+      <div className="flex items-center justify-between gap-3">
+        <Button
+          variant="outline"
+          iconOnly
+          className="size-14 shrink-0"
+          aria-label={t.less}
+          disabled={!qty}
+          {...keepFieldFocusProps}
+          onClick={() => setQty((qty ?? 0) - step)}
+        >
+          <Icon name="minus" size="md" aria-hidden />
+        </Button>
+        {/* Число саме є полем: тап ставить курсор, підпис одиниці поруч. */}
+        <div className="flex min-w-0 flex-1 items-baseline justify-center gap-1.5">
+          <div className="min-w-0 max-w-full w-fit">
+            <Input
+              variant="ghost"
+              className="text-style-display text-[40px]! h-14 max-w-full px-1 text-center tabular-nums"
+              style={{ width: `${Math.max(2, itemEdit.qty.length) + 0.5}ch` }}
+              value={itemEdit.qty}
+              onChange={(e) => patch({ qty: e.target.value })}
+              inputMode="decimal"
+              placeholder="0"
+              maxLength={12}
+              aria-label={t.qty}
+              showCharCount={false}
+            />
+          </div>
+          {itemEdit.unit && (
+            <span className="shrink-0 text-style-body text-muted">
+              {itemEdit.unit}
+            </span>
+          )}
+        </div>
+        <Button
+          variant="outline"
+          iconOnly
+          className="size-14 shrink-0"
+          aria-label={t.more}
+          {...keepFieldFocusProps}
+          onClick={() => setQty((qty ?? 0) + step)}
+        >
+          <Icon name="plus" size="md" aria-hidden />
+        </Button>
       </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <div className={cn(FIELD_LABEL, "mb-1")}>Кількість</div>
-          <Input
-            value={itemEdit.qty}
-            onChange={(e) =>
-              setItemEdit((s) => ({ ...s, qty: e.target.value, err: "" }))
-            }
-            inputMode="decimal"
-            placeholder="Кількість"
-            maxLength={12}
-            showCharCount={false}
-            aria-label="Кількість"
-          />
-        </div>
-        <div>
-          <div className={cn(FIELD_LABEL, "mb-1")}>Одиниця</div>
-          <Input
-            value={itemEdit.unit}
-            onChange={(e) =>
-              setItemEdit((s) => ({ ...s, unit: e.target.value, err: "" }))
-            }
-            placeholder="г / кг / мл / л / шт"
-            maxLength={16}
-            showCharCount={false}
-            aria-label="Одиниця"
-          />
-        </div>
-      </div>
-
-      {/*
-        Місце живе тут, а не в рядку списку. Перемикач у КОЖНОМУ рядку
-        рябів дужче за самі продукти і сперечався з назвою за ширину
-        (звіт власника 2026-09-02); список має відповідати на «що в мене
-        є», а «де воно лежить» — це вже про одну конкретну позицію, тобто
-        рівно та розмова, яку веде цей аркуш.
-      */}
-      {itemEdit.pantryId && places.length > 1 && (
-        <div className="mt-3">
-          <div className={cn(FIELD_LABEL, "mb-1")}>Місце</div>
-          <Select
-            value={itemEdit.pantryId}
-            onChange={(e) =>
-              setItemEdit((st) => ({ ...st, pantryId: e.target.value }))
-            }
-            aria-label="Місце зберігання позиції"
-          >
-            {places.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name || "Комора"}
-              </option>
-            ))}
-          </Select>
-        </div>
-      )}
 
       {itemEdit.err ? (
-        <div className="text-style-caption text-danger-strong mt-2">
+        <div
+          role="alert"
+          className="mt-2 text-center text-style-label text-danger-strong"
+        >
           {itemEdit.err}
         </div>
       ) : null}
 
-      <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <div className="mt-4 grid grid-cols-2 gap-2">
         <Button
-          type="button"
-          className="h-12 min-h-[44px]"
+          variant="outline"
+          className="px-2"
+          disabled={!qty}
           onClick={() => {
-            const nameStr = String(itemEdit.name || "").trim();
-            if (!nameStr) {
-              setItemEdit((s) => ({ ...s, err: "Впиши назву продукту." }));
-              return;
-            }
-            const qtyStr = String(itemEdit.qty || "").trim();
-            const unitStr = String(itemEdit.unit || "").trim();
-            // Кома — норма на UA-клавіатурі, тож нормалізуємо так само,
-            // як усюди; вручну відсікаємо Infinity, відʼємне й абсурдну
-            // кількість (спека beta-input-boundaries).
-            const qty =
-              qtyStr === "" ? null : Number(normalizeAmountInput(qtyStr));
-            if (
-              qtyStr !== "" &&
-              (!Number.isFinite(qty) ||
-                (qty as number) < 0 ||
-                (qty as number) > MAX_ITEM_QTY)
-            ) {
-              setItemEdit((s) => ({
-                ...s,
-                err: "Некоректна кількість. Впиши число, наприклад 2 або 0,5.",
-              }));
-              return;
-            }
-            const unit = unitStr === "" ? null : normalizeUnit(unitStr);
-            // Місце їде разом зі «Зберегти», а не одразу при виборі: поруч
-            // стоїть «Скасувати», і переїзд, який уже стався, зробив би цю
-            // кнопку брехнею.
-            onSave(
-              itemEdit.idx,
-              nameStr,
-              Number.isFinite(qty) ? qty : null,
-              unit,
-              itemEdit.pantryId || null,
-            );
+            const half = round2((qty ?? 0) / 2);
+            if (save(half))
+              onHalved(
+                [toField(half), itemEdit.unit].filter(Boolean).join(" "),
+              );
           }}
         >
-          Зберегти
+          {t.half}
         </Button>
         <Button
-          type="button"
           variant="outline"
-          className="h-12 min-h-[44px]"
-          onClick={onClose}
+          onClick={() => {
+            const undo = onFinish();
+            if (undo) setFinished({ undo });
+            else close();
+          }}
         >
-          Скасувати
+          {t.out}
         </Button>
       </div>
+
+      <div className="mt-4">
+        {/* Місце живе тут, а не в рядку списку: список відповідає на «що в
+            мене є», а «де воно лежить» це вже про одну позицію (звіт
+            власника 2026-09-02). */}
+        {itemEdit.pantryId && places.length > 1 && (
+          <SelectRow
+            id="pantry-item-place"
+            label={t.place}
+            value={itemEdit.pantryId}
+            options={places.map((p) => ({
+              value: p.id,
+              label: p.name || nutritionPagesMessages.menu.pantry,
+            }))}
+            onChange={(pantryId) => patch({ pantryId })}
+          />
+        )}
+        <DisclosureRow
+          title={t.nameAndUnit}
+          {...(itemEdit.unit && {
+            value: (
+              <span className="font-normal text-muted">{itemEdit.unit}</span>
+            ),
+          })}
+          open={detailsOpen}
+          onToggle={() => setDetailsOpen((v) => !v)}
+        >
+          <div>
+            <div className={cn(FIELD_LABEL, "mb-1")}>{t.name}</div>
+            <Input
+              value={itemEdit.name}
+              onChange={(e) => patch({ name: e.target.value })}
+              placeholder={t.name}
+              maxLength={NAME_MAX_LEN}
+              showCharCount={false}
+              aria-label={t.name}
+            />
+          </div>
+          <div>
+            <div className={cn(FIELD_LABEL, "mb-1")}>{t.unit}</div>
+            <Input
+              value={itemEdit.unit}
+              onChange={(e) => patch({ unit: e.target.value })}
+              placeholder={t.unitPlaceholder}
+              maxLength={16}
+              showCharCount={false}
+              aria-label={t.unit}
+            />
+          </div>
+        </DisclosureRow>
+      </div>
+
+      <Button className="mt-5 h-12 w-full" onClick={() => save()}>
+        {t.save}
+      </Button>
       <Button
-        type="button"
         variant="text"
         className="mt-2 w-full text-danger-strong hover:text-danger-strong dark:text-danger dark:hover:text-danger"
         {...keepFieldFocusProps}

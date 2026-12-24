@@ -37,6 +37,7 @@ import {
   useNutritionQuickChips,
   type QuickChip,
 } from "../hooks/useNutritionQuickChips";
+import { nutritionPagesMessages } from "@shared/i18n/uk.nutritionPages";
 import { quickMealType } from "../lib/quickMealType";
 import {
   useFavoritesFirst,
@@ -46,6 +47,8 @@ import {
   markComposeSaved,
   useComposeTelemetry,
 } from "../../../core/observability/composeTelemetry";
+
+const t = nutritionPagesMessages.item;
 
 /** Стабільний ключ виміру тертя — той самий на всіх відкриттях шита. */
 const NUTRITION_MEAL_COMPOSE_KEY = "nutrition:add-meal";
@@ -87,6 +90,8 @@ interface NutritionOverlaysProps {
   toast: Toast;
   /** «Списати … із комори?» після швидких записів (OD-27 Х-4 а). */
   pantryOffer?: MealPantryOffer | undefined;
+  /** Продукт закінчився: назва йде в список покупок. */
+  onAddToShopping?: ((name: string) => void) | undefined;
 }
 
 export function NutritionOverlays({
@@ -110,6 +115,7 @@ export function NutritionOverlays({
   onCloseMealTypeSheet,
   toast,
   pantryOffer,
+  onAddToShopping,
 }: NutritionOverlaysProps) {
   // Тертя запису їжі (`entry_compose_finished`, §6 контракту). Вимір
   // висить на ЄДИНОМУ прапорці відкриття шита, а не на кнопках, які його
@@ -127,19 +133,38 @@ export function NutritionOverlays({
     surface: addMealInitialStep ?? "source",
   });
 
-  const removeEditedItem = () => {
+  const takeEditedItem = () => {
     const { itemId, idx } = pantry.itemEdit;
     // Pull міг зсунути позиції, поки аркуш відкритий: адреса це id.
     const at = itemId
       ? pantry.pantryItems.findIndex((item) => item.id === itemId)
       : idx;
     const removed = pantry.pantryItems[at];
-    pantry.setItemEdit((s) => ({ ...s, open: false }));
-    if (!removed) return;
+    if (!removed) return null;
     pantry.removeItemAt(at);
+    return { name: removed.name, undo: () => pantry.upsertItem(removed) };
+  };
+
+  const removeEditedItem = () => {
+    const taken = takeEditedItem();
+    pantry.setItemEdit((s) => ({ ...s, open: false }));
+    if (!taken) return;
     showUndoToast(toast, {
-      msg: `Прибрано «${removed.name}» з комори`,
-      onUndo: () => pantry.upsertItem(removed),
+      msg: t.removed.replace("{name}", taken.name),
+      onUndo: taken.undo,
+    });
+  };
+
+  const showHalved = (left: string) => {
+    // Позиція до збереження: відкат повертає її цілком.
+    const { itemId, idx } = pantry.itemEdit;
+    const before =
+      pantry.pantryItems.find((item) => itemId && item.id === itemId) ??
+      pantry.pantryItems[idx];
+    if (!before) return;
+    showUndoToast(toast, {
+      msg: t.halved.replace("{name}", before.name).replace("{qty}", left),
+      onUndo: () => pantry.restoreRow(before),
     });
   };
 
@@ -223,6 +248,15 @@ export function NutritionOverlays({
         }
         onSave={pantry.onSaveItemEdit}
         onRemove={removeEditedItem}
+        onFinish={() => takeEditedItem()?.undo ?? null}
+        onHalved={showHalved}
+        onAddToShopping={
+          onAddToShopping &&
+          ((name) => {
+            onAddToShopping(name);
+            toast.success(t.inShopping.replace("{name}", name));
+          })
+        }
         places={pantry.pantries}
       />
 

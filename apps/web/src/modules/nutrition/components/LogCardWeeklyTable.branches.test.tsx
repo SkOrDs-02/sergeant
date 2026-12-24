@@ -67,4 +67,19 @@ describe("LogCardWeeklyTable", () => {
     // Четвер із записом: числа на місці.
     expect(rows[3]!.textContent).toContain("400");
   });
+
+  it("день, який ще не настав, показує лише дату", () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 6, 9, 12) });
+    render(
+      <LogCardWeeklyTable
+        log={LOG}
+        selectedDate="2026-07-09"
+        onPickDay={vi.fn()}
+      />,
+    );
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows[2]!.textContent).toContain("немає записів");
+    expect(rows[4]!.textContent).toMatch(/^пт, 10 лип\.?$/);
+    vi.useRealTimers();
+  });
 });
