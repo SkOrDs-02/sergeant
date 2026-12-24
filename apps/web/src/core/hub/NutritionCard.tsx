@@ -164,7 +164,7 @@ export default function NutritionCard({ period, offset }: NutritionCardProps) {
   // запису у сховище (та сама діра, що в ExpensesCard).
   const sqliteTick = useNutritionSqliteReadTick();
 
-  const { cur, prev, prevAny, dates, partial } = useMemo(() => {
+  const { cur, prev, hasMeals, dates, partial } = useMemo(() => {
     void dayKey;
     void bump; // storage-write tick
     void sqliteTick; // module SQLite cache tick (CALC-4) — forces re-read without calling load* inside deps
@@ -188,7 +188,9 @@ export default function NutritionCard({ period, offset }: NutritionCardProps) {
     return {
       cur: aggregateKcal(nutritionLog, w.cur),
       prev: aggregateKcal(nutritionLog, w.prev),
-      prevAny: aggregateKcal(nutritionLog, w.prevAll).avg > 0,
+      hasMeals: [...w.cur, ...w.prevAll].some(
+        (day) => (nutritionLog[day]?.meals.length ?? 0) > 0,
+      ),
       dates: w.dates,
       partial: w.partial,
     };
@@ -196,8 +198,8 @@ export default function NutritionCard({ period, offset }: NutritionCardProps) {
 
   const formattedCurrent = formatNumberUk(cur.avg);
   const formattedPrev = formatNumberUk(prev.avg);
-  // Нуль ккал в обох вікнах означає, що прийомів їжі ще не записували.
-  const empty = cur.avg === 0 && !prevAny;
+  // За наявністю прийомів, не за сумою: запис на 0 ккал теж запис.
+  const empty = !hasMeals;
 
   return (
     <ReportSheet collapsed={collapsed}>

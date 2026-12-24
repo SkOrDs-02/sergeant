@@ -77,6 +77,15 @@ test.describe("правила екрана", () => {
     ]);
   });
 
+  test("прихований текст не вважається порушенням", async ({ page }) => {
+    await page.setContent(`
+      <p>Дата <span style="opacity: 0">2026-12-21</span></p>
+      <div style="opacity: 0"><p>2026-12-22</p></div>
+      <p hidden>2026-12-23</p>
+    `);
+    expect(await findScreenRuleViolations(page)).toEqual([]);
+  });
+
   for (const [world, path] of ROUTES) {
     test(`${world} ${path}`, async ({ page }) => {
       await page.emulateMedia({

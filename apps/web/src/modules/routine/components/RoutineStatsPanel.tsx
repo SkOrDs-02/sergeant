@@ -165,8 +165,10 @@ export function RoutineStatsPanel({
       />
 
       {/* Єдиний тинт вкладки: підсумок зрізу (погоджене полотно 2026-12-22).
-          Відсотка від нуля не буває: коли в зрізі нічого не заплановано,
-          «0%» читався б як провал, тож стоїть факт на звичайній панелі. */}
+          Відсотка від нуля не буває: знаменник порожній, коли в зрізі нічого
+          не заплановано, день позначено «Не зміг» або тижнева ціль гнучкої
+          звички ще досяжна. «0%» читався б як провал, а назвати одну з
+          причин було б здогадом, тож стоїть нейтральний факт. */}
       <Card
         as="section"
         prominence={hasRate ? "hero" : "panel"}
@@ -187,7 +189,7 @@ export function RoutineStatsPanel({
           </p>
         ) : (
           <p className="mt-2 text-style-body text-text">
-            {hasMarks ? COPY.nothingScheduled : COPY.noMarks}
+            {hasMarks ? COPY.noRate : COPY.noMarks}
           </p>
         )}
         {hasRate && summary.counts.scheduled > 0 && (

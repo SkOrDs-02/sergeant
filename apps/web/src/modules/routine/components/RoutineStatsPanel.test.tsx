@@ -120,7 +120,9 @@ describe("RoutineStatsPanel", () => {
       expect(screen.queryByText("0/0")).toBeNull();
       expect(screen.queryByText(/^0\s*%$/)).toBeNull();
       expect(screen.queryByText("–")).toBeNull();
-      expect(screen.getByText("Нічого не заплановано")).toBeInTheDocument();
+      expect(
+        screen.getByText("Відсотка за цей час ще немає"),
+      ).toBeInTheDocument();
     } finally {
       completionRateForRange.mockReturnValue({
         completed: 3,

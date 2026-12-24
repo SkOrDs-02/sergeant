@@ -57,6 +57,12 @@ describe("NutritionCard", () => {
     expect(screen.getByText(messages.hub.reportEmptyMeals)).toBeInTheDocument();
   });
 
+  it("прийом на 0 ккал теж запис: картка не каже «немає записів»", () => {
+    loadNutritionLog.mockReturnValue(logForToday(0));
+    render(<NutritionCard period="week" offset={0} />);
+    expect(screen.queryByText(messages.hub.reportNoRecords)).toBeNull();
+  });
+
   it("renders the bar chart and supports selecting/deselecting a bar", () => {
     loadNutritionLog.mockReturnValue(logForToday(1500));
     render(<NutritionCard period="week" offset={0} />);

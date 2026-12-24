@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
 import { Input } from "@shared/components/ui/Input";
 import { MaxAmountMoneyInput } from "../components/MaxAmountHint";
@@ -20,12 +19,14 @@ import {
   type Debt,
   type Receivable,
 } from "@sergeant/finyk-domain/domain/debtEngine";
+import { localTodayKey } from "@sergeant/finyk-domain/domain/assets";
 import type { ManualAsset, Subscription } from "../hooks/useStorage";
 
 import { DebtAutoLinkField } from "./DebtAutoLinkField";
 import { AssetKindChoice, type AssetKind } from "./AssetKindChoice";
-import { SavingsKindSwitch } from "./SavingsKindPicker";
-import { CancelButton } from "./FormCancelButton";
+import { SavingsKindPicker, type SavingsKindChoice } from "./SavingsKindPicker";
+import { SavingsAssetForm } from "./SavingsAssetForm";
+import { FormActions } from "./FormActions";
 import {
   getLastTxForSubscription,
   type SubscriptionPeriod,
@@ -148,29 +149,22 @@ export function SubscriptionForm({
             : "Заповни назву та вкажи день списання від 1 до 31."}
         </p>
       )}
-      <div className="flex gap-2">
-        <Button
-          className="flex-1"
-          size="sm"
-          disabled={!baseValid || monthMissing}
-          onClick={() => {
-            const created = buildSubscriptionFromForm(
-              newSub,
-              crypto.randomUUID(),
-            );
-            if (!created) return;
-            setSubscriptions((ss) => [...ss, created as Subscription]);
-            notifyFinykRoutineCalendarSync();
-            setNewSub(EMPTY_NEW_SUBSCRIPTION);
-            setShowSubForm(false);
-          }}
-          tone="ink"
-          variant="solid"
-        >
-          Додати
-        </Button>
-        <CancelButton onCancel={() => setShowSubForm(false)} />
-      </div>
+      <FormActions
+        label="Додати"
+        disabled={!baseValid || monthMissing}
+        onSubmit={() => {
+          const created = buildSubscriptionFromForm(
+            newSub,
+            crypto.randomUUID(),
+          );
+          if (!created) return;
+          setSubscriptions((ss) => [...ss, created as Subscription]);
+          notifyFinykRoutineCalendarSync();
+          setNewSub(EMPTY_NEW_SUBSCRIPTION);
+          setShowSubForm(false);
+        }}
+        onCancel={() => setShowSubForm(false)}
+      />
     </Card>
   );
 }
@@ -210,6 +204,41 @@ export function ReceivableForm({
       title={editingId ? recordName || "Редагування запису" : "Новий актив"}
       panelClassName="finyk-sheet"
       bodyClassName="px-5 pb-5 space-y-3"
+      footer={
+        <FormActions
+          label={editingId ? "Зберегти" : "Додати"}
+          disabled={!newRecv.name.trim() || !isPositiveFinite(newRecv.amount)}
+          onSubmit={() => {
+            if (!newRecv.name || !newRecv.amount) return;
+            // <input type="number"> accepts negatives + arbitrary precision;
+            // a Receivable («мені винні») must be strictly positive — a
+            // negative receivable corrupts net-worth aggregation and renders
+            // as "−1 000 ₴" on a row that is supposed to be an asset.
+            const parsedAmount = amountStringToHryvnia(String(newRecv.amount));
+            if (parsedAmount <= 0) return;
+            const next = {
+              ...newRecv,
+              id: crypto.randomUUID(),
+              amount: parsedAmount,
+              linkedTxIds: [],
+            } as Receivable;
+            if (editingId && onUpdate) {
+              onUpdate(editingId, { ...next, id: editingId });
+            } else {
+              setReceivables((rs) => [...rs, next]);
+            }
+            setNewRecv({
+              name: "",
+              emoji: "\u{1F464}",
+              amount: "",
+              note: "",
+              dueDate: "",
+            });
+            setShowRecvForm(false);
+          }}
+          onCancel={() => setShowRecvForm(false)}
+        />
+      }
     >
       {!editingId && onKindChange && (
         <AssetKindChoice value="receivable" onChange={onKindChange} />
@@ -224,7 +253,6 @@ export function ReceivableForm({
       />
       <MaxAmountMoneyInput
         aria-label="Сума у гривнях"
-
         placeholder="Сума ₴"
         value={newRecv.amount}
         onValueChange={(next) =>
@@ -262,46 +290,6 @@ export function ReceivableForm({
           Заповни імʼя та вкажи суму більше нуля.
         </p>
       )}
-      <div className="flex gap-2">
-        <Button
-          className="flex-1"
-          size="sm"
-          disabled={!newRecv.name.trim() || !isPositiveFinite(newRecv.amount)}
-          onClick={() => {
-            if (!newRecv.name || !newRecv.amount) return;
-            // <input type="number"> accepts negatives + arbitrary precision;
-            // a Receivable («мені винні») must be strictly positive — a
-            // negative receivable corrupts net-worth aggregation and renders
-            // as "−1 000 ₴" on a row that is supposed to be an asset.
-            const parsedAmount = amountStringToHryvnia(String(newRecv.amount));
-            if (parsedAmount <= 0) return;
-            const next = {
-              ...newRecv,
-              id: crypto.randomUUID(),
-              amount: parsedAmount,
-              linkedTxIds: [],
-            } as Receivable;
-            if (editingId && onUpdate) {
-              onUpdate(editingId, { ...next, id: editingId });
-            } else {
-              setReceivables((rs) => [...rs, next]);
-            }
-            setNewRecv({
-              name: "",
-              emoji: "\u{1F464}",
-              amount: "",
-              note: "",
-              dueDate: "",
-            });
-            setShowRecvForm(false);
-          }}
-          tone="ink"
-          variant="solid"
-        >
-          {editingId ? "Зберегти" : "Додати"}
-        </Button>
-        <CancelButton onCancel={() => setShowRecvForm(false)} />
-      </div>
     </Sheet>
   );
 }
@@ -328,6 +316,9 @@ export function AssetForm({
 }) {
   const isLegacyNonUah = newAsset.currency !== "UAH";
   const [recordName] = useState(newAsset.name);
+  const [kind, setKind] = useState<SavingsKindChoice>("other");
+  // Правка наявного активу лишається без вибору типу.
+  const savingsKind = !editingId && kind !== "other" ? kind : null;
   return (
     <Sheet
       open
@@ -335,67 +326,14 @@ export function AssetForm({
       title={editingId ? recordName || "Редагування активу" : "Новий актив"}
       panelClassName="finyk-sheet"
       bodyClassName="px-5 pb-5 space-y-3"
-    >
-      {!editingId && onKindChange && (
-        <AssetKindChoice value="asset" onChange={onKindChange} />
-      )}
-      {/* Депозит / ОВДП / фонд — спека finyk-savings-assets. */}
-      <SavingsKindSwitch
-        enabled={!editingId}
-        onAdd={(asset) => {
-          setManualAssets((a) => [...a, asset]);
-          setShowAssetForm(false);
-        }}
-        onCancel={() => setShowAssetForm(false)}
-      >
-        <Input
-          aria-label="Назва активу"
-          placeholder="Назва"
-          maxLength={NAME_MAX_LEN}
-          showCharCount={false}
-          value={newAsset.name}
-          onChange={(e) => setNewAsset((a) => ({ ...a, name: e.target.value }))}
-        />
-        <MaxAmountMoneyInput
-          aria-label="Сума активу"
-
-          placeholder="Сума"
-          value={newAsset.amount}
-          onValueChange={(next) =>
-            setNewAsset((a) => ({
-              ...a,
-              amount: next == null ? "" : String(next),
-            }))
-          }
-        />
-        <div className="rounded-panel border border-line bg-panel px-4 py-3">
-          <div className="text-style-caption text-muted">Валюта активу</div>
-          <div className="text-style-label text-text">
-            {isLegacyNonUah ? newAsset.currency : "UAH"}
-          </div>
-        </div>
-        {isLegacyNonUah && (
-          <p
-            className="text-style-body text-warning-strong dark:text-warning"
-            role="status"
-          >
-            Це старий запис у {newAsset.currency}. Валюту не змінюю без
-            реального курсу. Суму поки не враховую в загальному капіталі.
-          </p>
-        )}
-        {(!newAsset.name.trim() || !isPositiveFinite(newAsset.amount)) && (
-          <p className="text-style-caption text-subtle" role="status">
-            Заповни назву та вкажи суму активу більше нуля.
-          </p>
-        )}
-        <div className="flex gap-2">
-          <Button
-            className="flex-1"
-            size="sm"
+      footer={
+        savingsKind ? undefined : (
+          <FormActions
+            label={editingId ? "Зберегти" : "Додати"}
             disabled={
               !newAsset.name.trim() || !isPositiveFinite(newAsset.amount)
             }
-            onClick={() => {
+            onSubmit={() => {
               if (!newAsset.name || !newAsset.amount) return;
               // <input type="number"> accepts negatives + arbitrary precision;
               // an asset balance must be strictly positive. A negative manual
@@ -425,14 +363,71 @@ export function AssetForm({
               });
               setShowAssetForm(false);
             }}
-            tone="ink"
-            variant="solid"
-          >
-            {editingId ? "Зберегти" : "Додати"}
-          </Button>
-          <CancelButton onCancel={() => setShowAssetForm(false)} />
-        </div>
-      </SavingsKindSwitch>
+            onCancel={() => setShowAssetForm(false)}
+          />
+        )
+      }
+    >
+      {!editingId && onKindChange && (
+        <AssetKindChoice value="asset" onChange={onKindChange} />
+      )}
+      {/* Депозит / ОВДП / фонд — спека finyk-savings-assets. */}
+      {!editingId && <SavingsKindPicker value={kind} onChange={setKind} />}
+      {savingsKind ? (
+        <SavingsAssetForm
+          kind={savingsKind}
+          today={localTodayKey()}
+          onAdd={(asset) => {
+            setManualAssets((a) => [...a, asset]);
+            setShowAssetForm(false);
+          }}
+          onCancel={() => setShowAssetForm(false)}
+        />
+      ) : (
+        <>
+          <Input
+            aria-label="Назва активу"
+            placeholder="Назва"
+            maxLength={NAME_MAX_LEN}
+            showCharCount={false}
+            value={newAsset.name}
+            onChange={(e) =>
+              setNewAsset((a) => ({ ...a, name: e.target.value }))
+            }
+          />
+          <MaxAmountMoneyInput
+            aria-label="Сума активу"
+            placeholder="Сума"
+            value={newAsset.amount}
+            onValueChange={(next) =>
+              setNewAsset((a) => ({
+                ...a,
+                amount: next == null ? "" : String(next),
+              }))
+            }
+          />
+          <div className="rounded-panel border border-line bg-panel px-4 py-3">
+            <div className="text-style-caption text-muted">Валюта активу</div>
+            <div className="text-style-label text-text">
+              {isLegacyNonUah ? newAsset.currency : "UAH"}
+            </div>
+          </div>
+          {isLegacyNonUah && (
+            <p
+              className="text-style-body text-warning-strong dark:text-warning"
+              role="status"
+            >
+              Це старий запис у {newAsset.currency}. Валюту не змінюю без
+              реального курсу. Суму поки не враховую в загальному капіталі.
+            </p>
+          )}
+          {(!newAsset.name.trim() || !isPositiveFinite(newAsset.amount)) && (
+            <p className="text-style-caption text-subtle" role="status">
+              Заповни назву та вкажи суму активу більше нуля.
+            </p>
+          )}
+        </>
+      )}
     </Sheet>
   );
 }
@@ -487,6 +482,39 @@ export function DebtForm({
       }
       panelClassName="finyk-sheet"
       bodyClassName="px-5 pb-5 space-y-3"
+      footer={
+        <FormActions
+          label={editingId ? "Зберегти" : "Додати"}
+          disabled={
+            !newDebt.name.trim() || !isPositiveFinite(newDebt.totalAmount)
+          }
+          onSubmit={() => {
+            if (newDebt.name && newDebt.totalAmount) {
+              const next = {
+                ...newDebt,
+                id: crypto.randomUUID(),
+                amount: amountStringToHryvnia(String(newDebt.totalAmount)),
+                totalAmount: amountStringToHryvnia(String(newDebt.totalAmount)),
+                linkedTxIds: [],
+              } satisfies Debt;
+              if (editingId && onUpdate) {
+                onUpdate(editingId, { ...next, id: editingId });
+              } else {
+                setManualDebts((ds) => [...ds, next]);
+              }
+              setNewDebt({
+                name: "",
+                emoji: "\u{1F4B8}",
+                totalAmount: "",
+                dueDate: "",
+                autoLinkKeyword: "",
+              });
+              setShowDebtForm(false);
+            }
+          }}
+          onCancel={() => setShowDebtForm(false)}
+        />
+      }
     >
       <div className="flex gap-2">
         <Input
@@ -522,7 +550,6 @@ export function DebtForm({
         <MaxAmountMoneyInput
           id="debt-initial-amount"
           aria-label="Початкова сума боргу у гривнях"
-
           placeholder="Початкова сума ₴"
           value={newDebt.totalAmount}
           onValueChange={(next) =>
@@ -587,44 +614,6 @@ export function DebtForm({
           Заповни назву та вкажи суму боргу більше нуля.
         </p>
       )}
-      <div className="flex gap-2">
-        <Button
-          className="flex-1"
-          size="sm"
-          disabled={
-            !newDebt.name.trim() || !isPositiveFinite(newDebt.totalAmount)
-          }
-          onClick={() => {
-            if (newDebt.name && newDebt.totalAmount) {
-              const next = {
-                ...newDebt,
-                id: crypto.randomUUID(),
-                amount: amountStringToHryvnia(String(newDebt.totalAmount)),
-                totalAmount: amountStringToHryvnia(String(newDebt.totalAmount)),
-                linkedTxIds: [],
-              } satisfies Debt;
-              if (editingId && onUpdate) {
-                onUpdate(editingId, { ...next, id: editingId });
-              } else {
-                setManualDebts((ds) => [...ds, next]);
-              }
-              setNewDebt({
-                name: "",
-                emoji: "\u{1F4B8}",
-                totalAmount: "",
-                dueDate: "",
-                autoLinkKeyword: "",
-              });
-              setShowDebtForm(false);
-            }
-          }}
-          tone="ink"
-          variant="solid"
-        >
-          {editingId ? "Зберегти" : "Додати"}
-        </Button>
-        <CancelButton onCancel={() => setShowDebtForm(false)} />
-      </div>
     </Sheet>
   );
 }

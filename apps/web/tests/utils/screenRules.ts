@@ -22,12 +22,11 @@ export async function findScreenRuleViolations(page: Page): Promise<string[]> {
       if (el.closest('[aria-hidden="true"], .sr-only, [hidden], [inert]'))
         return false;
       const box = el.getBoundingClientRect();
-      const style = getComputedStyle(el);
       return (
         box.width > 1 &&
         box.height > 1 &&
-        style.visibility !== "hidden" &&
-        style.opacity !== "0"
+        // Враховує й предків: `opacity: 0` не успадковується в стилях.
+        el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
       );
     };
     const all = (selector: string) =>
@@ -67,8 +66,14 @@ export async function findScreenRuleViolations(page: Page): Promise<string[]> {
         out.push(`правило 9: головне число «${textOf(el)}»`);
     }
 
-    const iso = textOf(root).match(/\b\d{4}-\d{2}-\d{2}\b/);
-    if (iso) out.push(`правило 15: дата ${iso[0]}`);
+    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const { data, parentElement } = texts.currentNode as Text;
+      const iso = data.match(/\b\d{4}-\d{2}-\d{2}\b/);
+      if (!iso || !parentElement || !visible(parentElement)) continue;
+      out.push(`правило 15: дата ${iso[0]}`);
+      break;
+    }
 
     return out;
   });
