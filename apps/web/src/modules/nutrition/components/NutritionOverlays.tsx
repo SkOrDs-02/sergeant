@@ -142,7 +142,10 @@ export function NutritionOverlays({
     const removed = pantry.pantryItems[at];
     if (!removed) return null;
     pantry.removeItemAt(at);
-    return { name: removed.name, undo: () => pantry.upsertItem(removed) };
+    return {
+      name: removed.name,
+      undo: () => pantry.restoreRow(removed, { revive: true }),
+    };
   };
 
   const removeEditedItem = () => {
@@ -158,9 +161,10 @@ export function NutritionOverlays({
   const showHalved = (left: string) => {
     // Позиція до збереження: відкат повертає її цілком.
     const { itemId, idx } = pantry.itemEdit;
-    const before =
-      pantry.pantryItems.find((item) => itemId && item.id === itemId) ??
-      pantry.pantryItems[idx];
+    // За id, а не за індексом: після синку там може лежати чужий рядок.
+    const before = itemId
+      ? pantry.pantryItems.find((item) => item.id === itemId)
+      : pantry.pantryItems[idx];
     if (!before) return;
     showUndoToast(toast, {
       msg: t.halved.replace("{name}", before.name).replace("{qty}", left),

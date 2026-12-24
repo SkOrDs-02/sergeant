@@ -235,7 +235,7 @@ describe("NutritionOverlays", () => {
 
   it("видаляє з аркуша позицію за id, а скасування повертає її", () => {
     const removeItemAt = vi.fn();
-    const upsertItem = vi.fn();
+    const restoreRow = vi.fn();
     const show = vi.fn();
     // Pull підсунув «Сир» першим: індекс 0 з відкриття аркуша вже чужий.
     const milk = { id: "i-milk", name: "Молоко", pantryId: "home" };
@@ -250,7 +250,7 @@ describe("NutritionOverlays", () => {
               milk,
             ],
             removeItemAt,
-            upsertItem,
+            restoreRow,
           }),
         })}
       />,
@@ -259,7 +259,7 @@ describe("NutritionOverlays", () => {
     expect(removeItemAt).toHaveBeenCalledWith(1);
     const undo = show.mock.calls[0]![3] as { onClick: () => void };
     undo.onClick();
-    expect(upsertItem).toHaveBeenCalledWith(milk);
+    expect(restoreRow).toHaveBeenCalledWith(milk, { revive: true });
   });
 
   it("скасування половини повертає рядок цілком, не через аркуш правки", () => {

@@ -2,15 +2,13 @@
  * Last validated: 2026-11-30
  * Status: Active
  */
-import { useCallback, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { canonicalizePreferred } from "@sergeant/nutrition-domain";
 import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
 import { useNutritionPrefsHydrated } from "./useNutritionPrefsHydration";
 import {
   buildRecipeCacheKey,
   buildRecipeEquipmentKey,
-  readRecipeCache,
-  type RecipeCacheEntry,
 } from "../lib/recipeCache";
 
 interface RecipeCacheStateArgs {
@@ -27,12 +25,7 @@ interface RecipeCacheStateArgs {
   preferredEquipment: string | null | undefined;
 }
 
-/**
- * Ключ кешу рецептів, його технічна частина і запис кешу під поточним ключем.
- * Запис перечитується не лише від ключа, а й після кожного запису в кеш
- * (`notifyRecipeCacheWritten`): інакше підказка про кеш сеансу застарівала б
- * після генерації під тим самим ключем.
- */
+/** Ключ кешу рецептів і його технічна частина. */
 export function useRecipeCacheState({
   pantryItems,
   prefs,
@@ -50,15 +43,7 @@ export function useRecipeCacheState({
    * дефолти чи неповні дані, і їхня зміна не «зміна техніки».
    */
   equipmentReady: boolean;
-  recipeCacheEntry: RecipeCacheEntry | null;
-  notifyRecipeCacheWritten: () => void;
 } {
-  const [cacheVersion, setCacheVersion] = useState(0);
-  const notifyRecipeCacheWritten = useCallback(
-    () => setCacheVersion((v) => v + 1),
-    [],
-  );
-
   const { goal, servings, timeMinutes, exclude } = prefs;
   const { kitchenEquipment, kitchenEquipmentCustom } = prefs;
   const recipeCacheKey = useMemo(
@@ -100,12 +85,6 @@ export function useRecipeCacheState({
   const prefsHydrated = useNutritionPrefsHydrated();
   const firstPullPhase = useFirstCloudPullPhase();
   const equipmentReady = prefsHydrated && firstPullPhase !== "loading";
-  const recipeCacheEntry = useMemo(
-    () => readRecipeCache(recipeCacheKey),
-    // `cacheVersion` свідомо в залежностях: перечитати після запису в кеш.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [recipeCacheKey, cacheVersion],
-  );
 
   return {
     recipeCacheKey,
@@ -113,7 +92,5 @@ export function useRecipeCacheState({
     equipmentListKey,
     preferredKey,
     equipmentReady,
-    recipeCacheEntry,
-    notifyRecipeCacheWritten,
   };
 }

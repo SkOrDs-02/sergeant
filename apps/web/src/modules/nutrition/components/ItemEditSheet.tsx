@@ -148,36 +148,38 @@ export function ItemEditSheet({
         title={itemEdit.name}
         panelClassName="nutrition-sheet"
         zIndex={120}
+        footer={
+          <div className="grid gap-2">
+            {onAddToShopping && (
+              <Button
+                className="w-full"
+                onClick={() => {
+                  onAddToShopping(itemEdit.name);
+                  close();
+                }}
+              >
+                {t.toShopping}
+              </Button>
+            )}
+            <Button variant="outline" className="w-full" onClick={close}>
+              {t.done}
+            </Button>
+            <Button
+              variant="text"
+              className="w-full"
+              onClick={() => {
+                finished.undo();
+                close();
+              }}
+            >
+              {t.undo}
+            </Button>
+          </div>
+        }
       >
         <p role="status" className="text-style-body text-text">
           {t.gone}
         </p>
-        <div className="mt-4 grid gap-2">
-          {onAddToShopping && (
-            <Button
-              className="w-full"
-              onClick={() => {
-                onAddToShopping(itemEdit.name);
-                close();
-              }}
-            >
-              {t.toShopping}
-            </Button>
-          )}
-          <Button variant="outline" className="w-full" onClick={close}>
-            {t.done}
-          </Button>
-          <Button
-            variant="text"
-            className="w-full"
-            onClick={() => {
-              finished.undo();
-              close();
-            }}
-          >
-            {t.undo}
-          </Button>
-        </div>
       </Sheet>
     );
   }
@@ -250,6 +252,7 @@ export function ItemEditSheet({
           variant="outline"
           className="px-2"
           disabled={!qty}
+          {...keepFieldFocusProps}
           onClick={() => {
             const half = round2((qty ?? 0) / 2);
             if (save(half))
@@ -262,6 +265,7 @@ export function ItemEditSheet({
         </Button>
         <Button
           variant="outline"
+          {...keepFieldFocusProps}
           onClick={() => {
             const undo = onFinish();
             if (undo) setFinished({ undo });
@@ -323,7 +327,11 @@ export function ItemEditSheet({
         </DisclosureRow>
       </div>
 
-      <Button className="mt-5 h-12 w-full" onClick={() => save()}>
+      <Button
+        className="mt-5 h-12 w-full"
+        {...keepFieldFocusProps}
+        onClick={() => save()}
+      >
         {t.save}
       </Button>
       <Button

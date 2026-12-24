@@ -252,16 +252,14 @@ describe("useNutritionRemoteActions", () => {
       expect(spies.setRecipesTried).not.toHaveBeenLastCalledWith(false);
     });
 
-    it("відповідь під активний ключ іде на екран і сповіщає про запис кешу", async () => {
+    it("відповідь під активний ключ іде на екран", async () => {
       apiRecommendRecipes.mockResolvedValueOnce({
         recipes: [{ id: "r1", title: "Курка" }],
         rawText: "",
       });
-      const onRecipeCacheWritten = vi.fn();
-      const { result, spies } = makeHarness({ onRecipeCacheWritten });
+      const { result, spies } = makeHarness();
       act(() => result.current.recommendRecipes());
       await waitFor(() => expect(spies.setRecipes).toHaveBeenCalled());
-      expect(onRecipeCacheWritten).toHaveBeenCalledTimes(1);
     });
 
     it("posts items + preferences and feeds result through setters", async () => {
