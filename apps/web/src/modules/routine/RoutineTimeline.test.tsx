@@ -53,7 +53,7 @@ function makeCalendarData(): RoutineCalendarData {
     goMonth: vi.fn(),
     goToToday: vi.fn(),
     cells: [],
-    monthDayProgress: new Map(),
+    dayCounts: new Map(),
     listIsEmpty: false,
     hasListFilter: false,
     hasNoHabits: false,

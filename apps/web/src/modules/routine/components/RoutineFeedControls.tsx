@@ -27,6 +27,7 @@ const timeModeItems: ReadonlyArray<{
 
 export interface RoutineFeedControlsProps {
   timeMode: RoutineCalendarData["timeMode"];
+  applyTimeMode: RoutineCalendarActions["applyTimeMode"];
   selectedDay: string;
   todayKey: string;
   tomorrowKey: string;
@@ -44,43 +45,12 @@ export interface RoutineFeedControlsProps {
   habitsCount: number;
 }
 
-/**
- * Перемикач періоду. Стоїть угорі екрана однаково в усіх режимах (рішення
- * власника 2026-12-24): раніше він був під списком, а в місяці під ним
- * зʼявлявся ще один календар із другим списком.
- */
-export function RoutineRangeSwitch({
-  timeMode,
-  applyTimeMode,
-}: {
-  timeMode: RoutineCalendarData["timeMode"];
-  applyTimeMode: RoutineCalendarActions["applyTimeMode"];
-}) {
-  return (
-    <Segmented
-      style="soft"
-      size="sm"
-      variant="routine"
-      ariaLabel={M.rangeAriaLabel}
-      // AI-DANGER: без `overflow-x-auto` навмисно. Чотири рівні чверті вміщаються
-      // й на 320px. Горизонтальний скролер створював композиторний шар, який
-      // iOS малював зі зсувом: заливка обраного чипа зʼявлялась на сусідньому
-      // праворуч (репорт власника 2026-08-17).
-      layout="bar"
-      className="mx-auto w-full max-w-2xl [&>button]:px-1"
-      items={timeModeItems}
-      value={timeMode}
-      onChange={applyTimeMode}
-    />
-  );
-}
-
 /** Поріг рецензента, погоджений власником (spec v3.2, Р: 10 звичок). */
 export const FILTER_FROM_HABITS = 10;
 
 /**
- * Пульт під стрічкою Рутини: тижневий пікер, пошук і чипи джерел. У місяці
- * тижневого пікера немає, там день обирають у календарі.
+ * Пульт фільтрації стрічки Рутини: діапазон, тижневий пікер, пошук і чипи
+ * джерел.
  *
  * Винесено з `RoutineCalendarPanel` з двох причин одразу. Перша механічна —
  * панель уперлась у `max-lines: 600` (Hard Rule #18), і правило вимагає
@@ -112,6 +82,7 @@ const M = messages.routine.feedControls;
 
 export function RoutineFeedControls({
   timeMode,
+  applyTimeMode,
   selectedDay,
   todayKey,
   tomorrowKey,
@@ -136,52 +107,74 @@ export function RoutineFeedControls({
   const showFilter = habitsCount >= FILTER_FROM_HABITS || filterActive;
   return (
     <>
-      {timeMode !== "month" && (
-        <section>
-          {/* Шеврони тут, а не в ряду днів: там вони забирали 100px і не давали
+      <div className="flex flex-col gap-1.5">
+        {/* Без підпису голий ряд «Сьогодні / Завтра / Тиждень / Місяць»
+            читався як перемикач статистики, хоча фільтрує стрічку (репорт
+            тестера 2026-08-17). */}
+        <SectionHeading as="p" size="lg">
+          {M.heading}
+        </SectionHeading>
+
+        <Segmented
+          style="soft"
+          size="sm"
+          variant="routine"
+          ariaLabel={M.rangeAriaLabel}
+          // AI-DANGER: без `overflow-x-auto` навмисно. Чотири чипи діапазону
+          // вміщаються в найвужчий підтримуваний екран, а якщо колись не
+          // вмістяться — перенесуться рядком (`flex-wrap` у `Segmented`).
+          // Горизонтальний скролер тут не потрібен, зате він створював
+          // композиторний шар, який iOS малював зі зсувом: заливка обраного
+          // чипа зʼявлялась на сусідньому ПРАВОРУЧ (обрано «Тиждень» —
+          // рожевий «Місяць»). Репорт власника 2026-08-17, підтверджено
+          // зсувом на двох незалежних рядах.
+          className="[&>button]:shrink-0"
+          items={timeModeItems}
+          value={timeMode}
+          onChange={applyTimeMode}
+        />
+      </div>
+
+      <section>
+        {/* Шеврони тут, а не в ряду днів: там вони забирали 100px і не давали
     сімці клітинок влізти без скролера (див. `WeekDayStrip`). */}
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <SectionHeading as="p" size="lg">
-              {M.weekHeading}
-            </SectionHeading>
-            <WeekShiftControls onShiftWeek={shiftWeekStrip} />
-          </div>
-          <WeekDayStrip
-            anchorKey={selectedDay}
-            selectedDay={selectedDay}
-            todayKey={todayKey}
-            onSelectDay={(k) => {
-              setSelectedDay(k);
-              // Стрічка узгоджена з чипами: тап по сьогоднішній даті дає режим
-              // `today`, по завтрашній — `tomorrow`, і лише довільний день —
-              // `day`. Раніше будь-який тап давав `day`, тож навіть після
-              // вибору СЬОГОДНІ знизу висів припис «Обрано один день…», і
-              // зняти його можна було тільки чипом (репорт власника
-              // 2026-08-17). Діапазон від цього не змінюється: для
-              // `today`/`tomorrow` він такий самий однодневний, як для `day`
-              // із тією ж датою (`useRoutineDerivedData` § range).
-              setTimeMode(
-                k === todayKey
-                  ? "today"
-                  : k === tomorrowKey
-                    ? "tomorrow"
-                    : "day",
-              );
-            }}
-          />
-          {timeMode === "day" && (
-            // AI-NOTE: `text-style-caption` тут навмисно — це підказка під
-            // контролом (пояснення, як зняти обраний день), а не текст, який
-            // читають. Виняток, прямо передбачений правилом
-            // `sergeant-design/no-sentence-in-caption`. Правило спрацювало лише
-            // тепер, бо файл уперше потрапив у staged-набір — сам рядок живе в
-            // `main` з репорту власника 2026-08-17.
-            <p className="mt-2 text-center text-style-caption text-subtle">
-              {M.singleDayHint}
-            </p>
-          )}
-        </section>
-      )}
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <SectionHeading as="p" size="lg">
+            {M.weekHeading}
+          </SectionHeading>
+          <WeekShiftControls onShiftWeek={shiftWeekStrip} />
+        </div>
+        <WeekDayStrip
+          anchorKey={selectedDay}
+          selectedDay={selectedDay}
+          todayKey={todayKey}
+          onSelectDay={(k) => {
+            setSelectedDay(k);
+            // Стрічка узгоджена з чипами: тап по сьогоднішній даті дає режим
+            // `today`, по завтрашній — `tomorrow`, і лише довільний день —
+            // `day`. Раніше будь-який тап давав `day`, тож навіть після
+            // вибору СЬОГОДНІ знизу висів припис «Обрано один день…», і
+            // зняти його можна було тільки чипом (репорт власника
+            // 2026-08-17). Діапазон від цього не змінюється: для
+            // `today`/`tomorrow` він такий самий однодневний, як для `day`
+            // із тією ж датою (`useRoutineDerivedData` § range).
+            setTimeMode(
+              k === todayKey ? "today" : k === tomorrowKey ? "tomorrow" : "day",
+            );
+          }}
+        />
+        {timeMode === "day" && (
+          // AI-NOTE: `text-style-caption` тут навмисно — це підказка під
+          // контролом (пояснення, як зняти обраний день), а не текст, який
+          // читають. Виняток, прямо передбачений правилом
+          // `sergeant-design/no-sentence-in-caption`. Правило спрацювало лише
+          // тепер, бо файл уперше потрапив у staged-набір — сам рядок живе в
+          // `main` з репорту власника 2026-08-17.
+          <p className="mt-2 text-center text-style-caption text-subtle">
+            {M.singleDayHint}
+          </p>
+        )}
+      </section>
 
       {showFilter && (
         <>

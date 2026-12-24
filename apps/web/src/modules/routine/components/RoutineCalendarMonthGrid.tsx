@@ -1,167 +1,239 @@
 /**
- * Last validated: 2026-12-24
+ * Last validated: 2026-05-14
  * Status: Active
  */
 import { cn } from "@shared/lib/ui/cn";
 import { Button } from "@shared/components/ui/Button";
 import { IconButton } from "@shared/components/ui/IconButton";
-import { Icon } from "@shared/components/ui/Icon";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
-import { messages } from "@shared/i18n/uk";
-import { formatUaWeekdayDate } from "@shared/lib/time/uaWeekdayDate";
-import { WEEKDAY_LABELS } from "../lib/routineConstants";
+import { ROUTINE_THEME as C } from "../lib/routineConstants";
+import { HabitStateButton } from "./HabitStateButton";
 import { parseDateKey } from "../lib/hubCalendarAggregate";
-import type { RoutineCalendarData } from "../context/RoutineCalendarContext";
+import type { HubCalendarEvent } from "../lib/types";
+import { Icon } from "@shared/components/ui/Icon";
+import { formatUaWeekdayDate } from "@shared/lib/time/uaWeekdayDate";
 import { ROUTINE_OUTLINE_ICON_BUTTON } from "./routineIconButton";
 
-const M = messages.routine.month;
+type GroupedListItem =
+  { kind: "header"; label: string } | { kind: "event"; e: HubCalendarEvent };
 
-export type RoutineCalendarMonthGridProps = Pick<
-  RoutineCalendarData,
-  | "monthCursor"
-  | "monthTitle"
-  | "cells"
-  | "monthDayProgress"
-  | "completionRate"
-  | "selectedDay"
-  | "todayKey"
-  | "goMonth"
-  | "goToToday"
-> & { onSelectDay: (key: string) => void };
+export interface RoutineCalendarMonthGridProps {
+  monthCursor: { y: number; m: number };
+  monthTitle: string;
+  cells: ReadonlyArray<number | null>;
+  dayCounts: Map<string, number>;
+  selectedDay: string;
+  goMonth: (delta: number) => void;
+  goToToday: () => void;
+  onSelectDay: (key: string) => void;
+  showFizrukShortcut: boolean;
+  onPlanFizruk: (dateKey: string) => void;
+  flatGroupedItems: GroupedListItem[];
+  onToggleHabit: (habitId: string, dateKey: string) => void;
+  /** Сьогодні за годинником пристрою: пізніші дні відмітити не можна. */
+  todayKey?: string | undefined;
+}
 
 /**
- * Календар місяця: назва, підсумок і сітка днів. Смужка під датою показує
- * частку зробленого за день; дні, які ще не настали, приглушені й без
- * смужки. Список обраного дня малює `RoutineCalendarPanel` під сіткою.
+ * Month-mode block: top nav (chevron / month / chevron), "Today" CTA, the 7×N grid
+ * of day cells, the selected-day caption, and an inline list of the
+ * day's grouped events. Only mounted when `timeMode === "month"`, so
+ * the parent controls visibility.
+ *
+ * Day cells highlight `selectedDay` via `C.monthSel`; non-empty days
+ * get a colour dot (and a count badge once `n > 1`). The 7-day weekday
+ * header (Пн…Нд) is fixed Ukrainian, ISO-Monday-first to match the
+ * routine streak invariants documented in AGENTS.md.
  */
 export function RoutineCalendarMonthGrid({
   monthCursor,
   monthTitle,
   cells,
-  monthDayProgress,
-  completionRate,
+  dayCounts,
   selectedDay,
-  todayKey,
   goMonth,
   goToToday,
   onSelectDay,
+  showFizrukShortcut,
+  onPlanFizruk,
+  flatGroupedItems,
+  onToggleHabit,
+  todayKey,
 }: RoutineCalendarMonthGridProps) {
-  const monthKey = `${monthCursor.y}-${String(monthCursor.m + 1).padStart(2, "0")}`;
-  const { completed, scheduled, rate } = completionRate;
-  // Гнучкі звички дають дробові частки: тоді говорить лише відсоток.
-  const summary =
-    scheduled === 0 || monthKey > todayKey.slice(0, 7)
-      ? null
-      : Number.isInteger(completed) && Number.isInteger(scheduled)
-        ? M.summary
-            .replace("{done}", String(completed))
-            .replace("{total}", String(scheduled))
-        : M.summaryRate.replace("{rate}", String(Math.round(rate * 100)));
-
   return (
-    <section className="mx-auto w-full max-w-2xl">
-      <div className="flex items-center justify-between gap-2">
-        <SectionHeading
-          as="h2"
-          size="lg"
-          className="min-w-0 first-letter:uppercase"
-        >
-          {monthTitle}
-        </SectionHeading>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {monthKey !== todayKey.slice(0, 7) && (
-            <Button variant="text" size="sm" onClick={goToToday}>
-              {M.toToday}
-            </Button>
-          )}
+    <>
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
           <IconButton
             size="md"
             variant="ghost"
             className={ROUTINE_OUTLINE_ICON_BUTTON}
             onClick={() => goMonth(-1)}
-            aria-label={M.prev}
+            aria-label="Попередній місяць"
           >
             <Icon name="chevron-left" size="sm" />
           </IconButton>
+          <span className="text-style-label first-letter:uppercase flex-1 text-center">
+            {monthTitle}
+          </span>
           <IconButton
             size="md"
             variant="ghost"
             className={ROUTINE_OUTLINE_ICON_BUTTON}
             onClick={() => goMonth(1)}
-            aria-label={M.next}
+            aria-label="Наступний місяць"
           >
             <Icon name="chevron-right" size="sm" />
           </IconButton>
         </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={goToToday}
+          className={cn("w-full text-style-label font-semibold", C.chipOn)}
+        >
+          Сьогодні
+        </Button>
       </div>
-      {summary && (
-        <p className="text-style-label text-muted tabular-nums">{summary}</p>
-      )}
 
-      <div className="mb-1 mt-4 grid grid-cols-7 gap-1 text-center text-style-caption text-subtle">
-        {WEEKDAY_LABELS.map((d) => (
-          <div key={d}>{d}</div>
-        ))}
-      </div>
-      <div className="grid grid-cols-7 gap-1">
-        {cells.map((day, i) => {
-          if (day == null) return <div key={`e-${i}`} />;
-          const key = `${monthKey}-${String(day).padStart(2, "0")}`;
-          const sel = selectedDay === key;
-          const future = key > todayKey;
-          const progress = future ? undefined : monthDayProgress.get(key);
-          const label = formatUaWeekdayDate(parseDateKey(key), {
-            withYear: true,
-          });
-          return (
-            <button
-              key={key}
-              type="button"
-              onClick={() => onSelectDay(key)}
-              aria-label={
-                progress
-                  ? M.dayAria
-                      .replace("{day}", label)
-                      .replace("{done}", String(progress.completed))
-                      .replace("{total}", String(progress.scheduled))
-                  : label
+      <section>
+        <div className="grid grid-cols-7 gap-1 text-center text-style-caption font-semibold text-subtle mb-2">
+          {["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"].map((d) => (
+            <div key={d}>{d}</div>
+          ))}
+        </div>
+        <div className="grid grid-cols-7 gap-1">
+          {cells.map((day, i) => {
+            if (day == null)
+              return (
+                <div key={`e-${i}`} className="aspect-square min-h-[44px]" />
+              );
+            const key = `${monthCursor.y}-${String(monthCursor.m + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+            const n = dayCounts.get(key) || 0;
+            const sel = selectedDay === key;
+            const label = formatUaWeekdayDate(parseDateKey(key), {
+              withYear: true,
+            });
+            const aria =
+              n > 0
+                ? `${label}, подій: ${n}${sel ? ", обрано" : ""}`
+                : `${label}${sel ? ", обрано" : ""}`;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => onSelectDay(key)}
+                aria-label={aria}
+                aria-pressed={sel}
+                // data-compact: глобальна сітка 44px на coarse давала клітинці
+                // мінімальну ширину 44px, а колонка на 360px має ~38px, і сусідні
+                // зони натиску накладались. Висота 44px лишається, ширина = колонка.
+                data-compact
+                className={cn(
+                  "text-style-label aspect-square min-h-[44px] w-full flex flex-col items-center justify-center gap-0.5 transition-colors focus-ring",
+                  sel
+                    ? C.monthSel
+                    : "border-b-2 border-transparent hover:text-text",
+                )}
+              >
+                <span aria-hidden>{day}</span>
+                {n > 0 && (
+                  <span className="flex items-center gap-0.5" aria-hidden>
+                    <span className={cn("w-1.5 h-1.5 rounded-[3px]", C.dot)} />
+                    {n > 1 && (
+                      <span className="text-style-caption text-subtle tabular-nums">
+                        {n}
+                      </span>
+                    )}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-style-caption text-subtle mt-3 pt-3 border-t border-line">
+          {formatUaWeekdayDate(parseDateKey(selectedDay))}
+        </p>
+        {showFizrukShortcut && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onPlanFizruk(selectedDay)}
+            className="text-style-label mt-3 w-full border border-line rounded-lg text-text"
+          >
+            Планувати тренування
+          </Button>
+        )}
+        {flatGroupedItems.length > 0 && (
+          <div className="mt-3 space-y-1">
+            {flatGroupedItems.map((item, idx) => {
+              if (item.kind === "header") {
+                return (
+                  <SectionHeading
+                    key={`dh-${item.label}`}
+                    as="p"
+                    size="lg"
+                    className={cn("mb-3", idx > 0 && "mt-7")}
+                  >
+                    {item.label}
+                  </SectionHeading>
+                );
               }
-              aria-pressed={sel}
-              aria-current={key === todayKey ? "date" : undefined}
-              // data-compact: глобальна сітка 44px на coarse давала клітинці
-              // мінімальну ширину 44px, а колонка на 360px має ~38px, і сусідні
-              // зони натиску накладались. Висота 44px лишається, ширина = колонка.
-              data-compact
-              className={cn(
-                "focus-ring flex min-h-[44px] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-lg border-2 px-1 text-style-label tabular-nums transition-colors",
-                sel ? "border-text" : "border-transparent",
-                future ? "text-subtle" : "font-semibold text-text",
-                key === todayKey && !sel && "underline underline-offset-4",
-              )}
-            >
-              <span aria-hidden>{day}</span>
-              {!future && (
-                <span
-                  aria-hidden
+              const e = item.e;
+              return (
+                <div
+                  key={`dd-${e.id}`}
+                  role={e.fizruk ? "button" : undefined}
+                  tabIndex={e.fizruk ? 0 : undefined}
+                  onClick={() => e.fizruk && onPlanFizruk(e.date)}
+                  onKeyDown={(ev) => {
+                    if (e.fizruk && (ev.key === "Enter" || ev.key === " ")) {
+                      ev.preventDefault();
+                      onPlanFizruk(e.date);
+                    }
+                  }}
                   className={cn(
-                    "block h-1 w-full max-w-9 overflow-hidden rounded-full",
-                    progress && "bg-line",
+                    "flex min-h-14 items-center gap-2 border-b border-line py-2",
+                    e.fizruk &&
+                      "cursor-pointer hover:text-text min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
                   )}
                 >
-                  {progress && (
-                    <span
-                      className="block h-full rounded-full bg-chart-routine"
-                      style={{
-                        width: `${(progress.completed / progress.scheduled) * 100}%`,
+                  <span
+                    className={cn(
+                      "w-1.5 h-1.5 rounded-[3px] shrink-0",
+                      C.dot,
+                      // Виконане приглушуємо лише на маркері: opacity на всьому
+                      // рядку тягнула `text-subtle` підпис нижче AA.
+                      e.completed && "opacity-40",
+                    )}
+                  />
+                  <span className="text-style-label flex-1 min-w-0 text-text [overflow-wrap:anywhere]">
+                    {e.title}
+                  </span>
+                  <span className="text-style-caption text-subtle shrink-0">
+                    {e.subtitle}
+                  </span>
+                  {e.habitId && (
+                    <HabitStateButton
+                      completed={e.completed === true}
+                      futureDay={todayKey !== undefined && e.date > todayKey}
+                      onClick={() => {
+                        if (e.habitId) onToggleHabit(e.habitId, e.date);
                       }}
+                      aria-label={`Виконано: ${e.title}`}
                     />
                   )}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-    </section>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {flatGroupedItems.length === 0 && (
+          <p className="mt-2 text-style-caption text-subtle text-center">
+            Подій на цей день немає
+          </p>
+        )}
+      </section>
+    </>
   );
 }

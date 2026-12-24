@@ -45,7 +45,7 @@ const routineAppMocks = vi.hoisted(() => ({
     tagChips: [],
     monthTitle: "Червень",
     cells: [],
-    monthDayProgress: {},
+    dayCounts: {},
     listIsEmpty: true,
     hasListFilter: false,
     hasNoHabits: false,
