@@ -374,6 +374,7 @@ export const messagesEn: Partial<{
       "You are talking to an AI, not a person. It can be wrong, so double-check anything important.",
 
     reportNoData: "No data",
+    reportNoRecords: "no records",
     reportChartAria: "Chart",
     reportPrevious: "Previous:",
     reportPreviousToDate: "Previous, same days:",

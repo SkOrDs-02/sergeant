@@ -214,7 +214,7 @@ export default function NutritionCard({ period, offset }: NutritionCardProps) {
           <span className="flex items-baseline gap-2 shrink-0">
             <span className="text-style-body tnum text-text">
               {empty
-                ? "–"
+                ? messages.hub.reportNoRecords
                 : `${formattedCurrent} ${messages.nutrition.kcalUnit}`}
             </span>
             {!empty && (

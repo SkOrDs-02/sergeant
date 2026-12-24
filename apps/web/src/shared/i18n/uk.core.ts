@@ -334,6 +334,8 @@ export const coreMessages = {
     // HubReports per-domain cards (NutritionCard / RoutineCard) — shared
     // inline labels for the lazy-loaded report charts.
     reportNoData: "Немає даних",
+    // Згорнута картка без записів каже факт, а не «–» (screen-rules, 9).
+    reportNoRecords: "немає записів",
     reportChartAria: "Графік",
     reportPrevious: "Минулий:",
     reportPreviousToDate: "Минулий за ті ж дні:",

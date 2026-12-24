@@ -37,8 +37,6 @@ export function AssetsAssetsSection({ state }: { state: State }) {
     setNewAsset,
     editingAssetId,
     setEditingAssetId,
-    assetFormRef,
-    assetNameInputRef,
     showBalance,
     cashBalanceMinor,
     createCashOnHand,
@@ -103,6 +101,9 @@ export function AssetsAssetsSection({ state }: { state: State }) {
 
   // «Мені винні» входять у капітал, але стоять нижче, у «Боргах».
   const have = state.totalAssets - state.totalReceivable;
+  // Без боргів ця сума дорівнює капіталу, який уже стоїть угорі сторінки.
+  const sameAsNetworth =
+    Math.round(have * 100) === Math.round(state.networth * 100);
 
   return (
     <section>
@@ -110,9 +111,11 @@ export function AssetsAssetsSection({ state }: { state: State }) {
         <SectionHeading as="h2" size="lg">
           {t.have}
         </SectionHeading>
-        <span className="text-style-label text-muted tabular-nums">
-          {showBalance ? <Money amount={have} tone="inherit" /> : "••••"}
-        </span>
+        {!sameAsNetworth && (
+          <span className="text-style-label text-muted tabular-nums">
+            {showBalance ? <Money amount={have} tone="inherit" /> : "••••"}
+          </span>
+        )}
       </div>
       <div className="mt-1">
         {showAssetForm && (
@@ -125,8 +128,6 @@ export function AssetsAssetsSection({ state }: { state: State }) {
               setShowAssetForm(next);
               if (!next) setEditingAssetId(null);
             }}
-            assetFormRef={assetFormRef}
-            assetNameInputRef={assetNameInputRef}
             editingId={editingAssetId}
             onUpdate={(id, value) => {
               setManualAssets((as) =>

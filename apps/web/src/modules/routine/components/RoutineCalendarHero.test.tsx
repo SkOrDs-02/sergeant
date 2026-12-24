@@ -58,7 +58,7 @@ describe("RoutineCalendarHero", () => {
           headlineDate="10 липня"
           dayProgress={{ completed: 0, scheduled: 0 }}
           filteredCount={0}
-          activeHabitsCount={0}
+          activeHabitsCount={1}
           completionRate={{ rate: 0, completed: 0, scheduled: 0 }}
           currentStreak={0}
           onOpenDayReport={vi.fn()}
@@ -70,6 +70,23 @@ describe("RoutineCalendarHero", () => {
       cleanup();
     }
     expect(seen.size).toBe(5);
+  });
+
+  it("без жодної звички не показує лічильника", () => {
+    const { container } = render(
+      <RoutineCalendarHero
+        rangeLabel="Сьогодні"
+        timeMode="today"
+        headlineDate="10 липня"
+        dayProgress={{ completed: 0, scheduled: 0 }}
+        filteredCount={0}
+        activeHabitsCount={0}
+        completionRate={{ rate: 0, completed: 0, scheduled: 0 }}
+        currentStreak={0}
+        onOpenDayReport={vi.fn()}
+      />,
+    );
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("opens day report via segmented progress click", () => {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { isMonoDebt } from "../utils";
 import {
   monoHoldingFxRates,
@@ -18,7 +18,6 @@ import type { CashFlowOptions } from "@sergeant/finyk-domain/domain/cashOnHand";
 import type { CashFlowOptionKey } from "../lib/cashFlowOptions";
 import { toDomainAsset } from "../lib/manualAssetAdapter";
 import { useDebtAutoLink } from "../hooks/useDebtAutoLink";
-import { motionScrollBehavior } from "@shared/lib/ui/motion";
 import type { AssetKind } from "./AssetKindChoice";
 import type { MonoAccount } from "@sergeant/finyk-domain/lib/accounts";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
@@ -222,10 +221,6 @@ export function useAssetsState({
   const [open, setOpen] = useState<SectionOpenState>({
     subscriptions: initialOpenSubscriptions,
   });
-  const assetFormRef = useRef<HTMLElement | null>(null);
-  const assetNameInputRef = useRef<HTMLInputElement | null>(null);
-  const debtFormRef = useRef<HTMLElement | null>(null);
-  const debtNameInputRef = useRef<HTMLInputElement | null>(null);
 
   // Поточний курс НБУ, який сервер дописав валютним рахункам і банкам.
   const fxRates = useMemo(
@@ -346,38 +341,6 @@ export function useAssetsState({
     setShowDebtForm(true);
   };
 
-  useEffect(() => {
-    if (!showAssetForm) return;
-    const frame = requestAnimationFrame(() => {
-      assetFormRef.current?.scrollIntoView({
-        behavior: motionScrollBehavior(),
-        block: "start",
-      });
-      try {
-        assetNameInputRef.current?.focus({ preventScroll: true });
-      } catch {
-        assetNameInputRef.current?.focus();
-      }
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [showAssetForm]);
-
-  useEffect(() => {
-    if (!showDebtForm) return;
-    const frame = requestAnimationFrame(() => {
-      debtFormRef.current?.scrollIntoView({
-        behavior: motionScrollBehavior(),
-        block: "start",
-      });
-      try {
-        debtNameInputRef.current?.focus({ preventScroll: true });
-      } catch {
-        debtNameInputRef.current?.focus();
-      }
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [showDebtForm]);
-
   return {
     // Raw data from props
     accounts,
@@ -462,10 +425,6 @@ export function useAssetsState({
     setNewSub,
 
     // Refs
-    assetFormRef,
-    assetNameInputRef,
-    debtFormRef,
-    debtNameInputRef,
 
     // Transaction picker
     txPicker,

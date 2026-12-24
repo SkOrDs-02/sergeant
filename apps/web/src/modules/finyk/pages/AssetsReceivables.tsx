@@ -1,10 +1,9 @@
 /** Status: Active */
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Button } from "@shared/components/ui/Button";
 import { useToast } from "@shared/hooks/useToast";
 import { messages } from "@shared/i18n";
 import { finykPagesMessages } from "@shared/i18n/uk.finykPages";
-import { motionScrollBehavior } from "@shared/lib/ui/motion";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import { localTodayKey } from "@sergeant/finyk-domain/domain/assets";
 import { DebtCard } from "../components/DebtCard";
@@ -65,19 +64,6 @@ export function AssetsReceivables({ state }: { state: State }) {
     });
   };
 
-  // Після перемикання типу у формі активу ця форма зʼявляється нижче за екран.
-  const recvFormRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    if (!showRecvForm) return;
-    const frame = requestAnimationFrame(() =>
-      recvFormRef.current?.scrollIntoView?.({
-        behavior: motionScrollBehavior(),
-        block: "start",
-      }),
-    );
-    return () => cancelAnimationFrame(frame);
-  }, [showRecvForm]);
-
   const renderRecv = (r: (typeof receivables)[number], archived: boolean) => (
     <DebtCard
       key={r.id}
@@ -131,34 +117,32 @@ export function AssetsReceivables({ state }: { state: State }) {
         addAria={t.addReceivableAria}
       />
       {showRecvForm && (
-        <div ref={recvFormRef}>
-          <ReceivableForm
-            onKindChange={switchAssetKind}
-            newRecv={newRecv}
-            setNewRecv={setNewRecv}
-            setReceivables={setReceivables}
-            setShowRecvForm={(next) => {
-              setShowRecvForm(next);
-              if (!next) setEditingRecvId(null);
-            }}
-            editingId={editingRecvId}
-            onUpdate={(id, value) => {
-              setReceivables((rs) =>
-                rs.map((item) =>
-                  item.id === id
-                    ? {
-                        ...item,
-                        ...value,
-                        id,
-                        linkedTxIds: item.linkedTxIds ?? [],
-                      }
-                    : item,
-                ),
-              );
-              setEditingRecvId(null);
-            }}
-          />
-        </div>
+        <ReceivableForm
+          onKindChange={switchAssetKind}
+          newRecv={newRecv}
+          setNewRecv={setNewRecv}
+          setReceivables={setReceivables}
+          setShowRecvForm={(next) => {
+            setShowRecvForm(next);
+            if (!next) setEditingRecvId(null);
+          }}
+          editingId={editingRecvId}
+          onUpdate={(id, value) => {
+            setReceivables((rs) =>
+              rs.map((item) =>
+                item.id === id
+                  ? {
+                      ...item,
+                      ...value,
+                      id,
+                      linkedTxIds: item.linkedTxIds ?? [],
+                    }
+                  : item,
+              ),
+            );
+            setEditingRecvId(null);
+          }}
+        />
       )}
       {activeReceivables
         .slice(0, allReceivablesVisible ? undefined : VISIBLE)

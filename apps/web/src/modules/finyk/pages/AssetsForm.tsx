@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
 import { Input } from "@shared/components/ui/Input";
@@ -5,6 +6,7 @@ import { MaxAmountMoneyInput } from "../components/MaxAmountHint";
 import { Money } from "@shared/components/ui/Money";
 import { DateField } from "@shared/components/ui/DateField";
 import { Label } from "@shared/components/ui/FormField";
+import { Sheet } from "@shared/components/ui/Sheet";
 import { VoiceMicButton } from "@shared/components/ui/VoiceMicButton";
 import {
   formatNumberUk,
@@ -199,11 +201,16 @@ export function ReceivableForm({
   editingId?: string | null;
   onUpdate?: (id: string, value: Receivable) => void;
 }) {
+  // Назва запису на момент відкриття: під час набору заголовок не міняється.
+  const [recordName] = useState(newRecv.name);
   return (
-    <Card className="space-y-3">
-      <div className="text-style-label text-text">
-        {editingId ? "Редагування запису" : "Новий актив"}
-      </div>
+    <Sheet
+      open
+      onClose={() => setShowRecvForm(false)}
+      title={editingId ? recordName || "Редагування запису" : "Новий актив"}
+      panelClassName="finyk-sheet"
+      bodyClassName="px-5 pb-5 space-y-3"
+    >
       {!editingId && onKindChange && (
         <AssetKindChoice value="receivable" onChange={onKindChange} />
       )}
@@ -295,7 +302,7 @@ export function ReceivableForm({
         </Button>
         <CancelButton onCancel={() => setShowRecvForm(false)} />
       </div>
-    </Card>
+    </Sheet>
   );
 }
 
@@ -307,8 +314,6 @@ export function AssetForm({
   setNewAsset,
   setManualAssets,
   setShowAssetForm,
-  assetFormRef,
-  assetNameInputRef,
   editingId,
   onUpdate,
   onKindChange,
@@ -318,125 +323,117 @@ export function AssetForm({
   setNewAsset: React.Dispatch<React.SetStateAction<typeof newAsset>>;
   setManualAssets: React.Dispatch<React.SetStateAction<ManualAsset[]>>;
   setShowAssetForm: (v: boolean) => void;
-  assetFormRef: React.RefObject<HTMLElement | null>;
-  assetNameInputRef: React.RefObject<HTMLInputElement | null>;
   editingId?: string | null;
   onUpdate?: (id: string, value: ManualAsset) => void;
 }) {
   const isLegacyNonUah = newAsset.currency !== "UAH";
+  const [recordName] = useState(newAsset.name);
   return (
-    <>
-      <Card ref={assetFormRef as React.Ref<HTMLElement>} className="space-y-3">
-        <div>
+    <Sheet
+      open
+      onClose={() => setShowAssetForm(false)}
+      title={editingId ? recordName || "Редагування активу" : "Новий актив"}
+      panelClassName="finyk-sheet"
+      bodyClassName="px-5 pb-5 space-y-3"
+    >
+      {!editingId && onKindChange && (
+        <AssetKindChoice value="asset" onChange={onKindChange} />
+      )}
+      {/* Депозит / ОВДП / фонд — спека finyk-savings-assets. */}
+      <SavingsKindSwitch
+        enabled={!editingId}
+        onAdd={(asset) => {
+          setManualAssets((a) => [...a, asset]);
+          setShowAssetForm(false);
+        }}
+        onCancel={() => setShowAssetForm(false)}
+      >
+        <Input
+          aria-label="Назва активу"
+          placeholder="Назва"
+          maxLength={NAME_MAX_LEN}
+          showCharCount={false}
+          value={newAsset.name}
+          onChange={(e) => setNewAsset((a) => ({ ...a, name: e.target.value }))}
+        />
+        <MaxAmountMoneyInput
+          aria-label="Сума активу"
+
+          placeholder="Сума"
+          value={newAsset.amount}
+          onValueChange={(next) =>
+            setNewAsset((a) => ({
+              ...a,
+              amount: next == null ? "" : String(next),
+            }))
+          }
+        />
+        <div className="rounded-panel border border-line bg-panel px-4 py-3">
+          <div className="text-style-caption text-muted">Валюта активу</div>
           <div className="text-style-label text-text">
-            {editingId ? "Редагування активу" : "Новий актив"}
-          </div>
-          <div className="text-style-caption text-muted mt-0.5">
-            Готівка, брокерський рахунок, крипта тощо.
+            {isLegacyNonUah ? newAsset.currency : "UAH"}
           </div>
         </div>
-        {!editingId && onKindChange && (
-          <AssetKindChoice value="asset" onChange={onKindChange} />
+        {isLegacyNonUah && (
+          <p
+            className="text-style-body text-warning-strong dark:text-warning"
+            role="status"
+          >
+            Це старий запис у {newAsset.currency}. Валюту не змінюю без
+            реального курсу. Суму поки не враховую в загальному капіталі.
+          </p>
         )}
-        {/* Депозит / ОВДП / фонд — спека finyk-savings-assets. */}
-        <SavingsKindSwitch
-          enabled={!editingId}
-          onAdd={(asset) => {
-            setManualAssets((a) => [...a, asset]);
-            setShowAssetForm(false);
-          }}
-          onCancel={() => setShowAssetForm(false)}
-        >
-          <Input
-            ref={assetNameInputRef as React.Ref<HTMLInputElement>}
-            aria-label="Назва активу"
-            placeholder="Назва"
-            maxLength={NAME_MAX_LEN}
-            showCharCount={false}
-            value={newAsset.name}
-            onChange={(e) =>
-              setNewAsset((a) => ({ ...a, name: e.target.value }))
+        {(!newAsset.name.trim() || !isPositiveFinite(newAsset.amount)) && (
+          <p className="text-style-caption text-subtle" role="status">
+            Заповни назву та вкажи суму активу більше нуля.
+          </p>
+        )}
+        <div className="flex gap-2">
+          <Button
+            className="flex-1"
+            size="sm"
+            disabled={
+              !newAsset.name.trim() || !isPositiveFinite(newAsset.amount)
             }
-          />
-          <MaxAmountMoneyInput
-            aria-label="Сума активу"
-
-            placeholder="Сума"
-            value={newAsset.amount}
-            onValueChange={(next) =>
-              setNewAsset((a) => ({
-                ...a,
-                amount: next == null ? "" : String(next),
-              }))
-            }
-          />
-          <div className="rounded-panel border border-line bg-panel px-4 py-3">
-            <div className="text-style-caption text-muted">Валюта активу</div>
-            <div className="text-style-label text-text">
-              {isLegacyNonUah ? newAsset.currency : "UAH"}
-            </div>
-          </div>
-          {isLegacyNonUah && (
-            <p
-              className="text-style-body text-warning-strong dark:text-warning"
-              role="status"
-            >
-              Це старий запис у {newAsset.currency}. Валюту не змінюю без
-              реального курсу. Суму поки не враховую в загальному капіталі.
-            </p>
-          )}
-          {(!newAsset.name.trim() || !isPositiveFinite(newAsset.amount)) && (
-            <p className="text-style-caption text-subtle" role="status">
-              Заповни назву та вкажи суму активу більше нуля.
-            </p>
-          )}
-          <div className="flex gap-2">
-            <Button
-              className="flex-1"
-              size="sm"
-              disabled={
-                !newAsset.name.trim() || !isPositiveFinite(newAsset.amount)
+            onClick={() => {
+              if (!newAsset.name || !newAsset.amount) return;
+              // <input type="number"> accepts negatives + arbitrary precision;
+              // an asset balance must be strictly positive. A negative manual
+              // asset shows up as "−1 000 ₴" inside the assets list, flips the
+              // section header to "Активи +−1 000 ₴" (because the formatter
+              // unconditionally prepends `+`), and pulls Загальний капітал
+              // negative.
+              const parsedAmount = amountStringToHryvnia(
+                String(newAsset.amount),
+              );
+              if (parsedAmount <= 0) return;
+              const next = {
+                ...newAsset,
+                id: crypto.randomUUID(),
+                amount: parsedAmount,
+              } as ManualAsset;
+              if (editingId && onUpdate) {
+                onUpdate(editingId, { ...next, id: editingId });
+              } else {
+                setManualAssets((a) => [...a, next]);
               }
-              onClick={() => {
-                if (!newAsset.name || !newAsset.amount) return;
-                // <input type="number"> accepts negatives + arbitrary precision;
-                // an asset balance must be strictly positive. A negative manual
-                // asset shows up as "−1 000 ₴" inside the assets list, flips the
-                // section header to "Активи +−1 000 ₴" (because the formatter
-                // unconditionally prepends `+`), and pulls Загальний капітал
-                // negative.
-                const parsedAmount = amountStringToHryvnia(
-                  String(newAsset.amount),
-                );
-                if (parsedAmount <= 0) return;
-                const next = {
-                  ...newAsset,
-                  id: crypto.randomUUID(),
-                  amount: parsedAmount,
-                } as ManualAsset;
-                if (editingId && onUpdate) {
-                  onUpdate(editingId, { ...next, id: editingId });
-                } else {
-                  setManualAssets((a) => [...a, next]);
-                }
-                setNewAsset({
-                  name: "",
-                  amount: "",
-                  currency: "UAH",
-                  emoji: "\u{1F4B0}",
-                });
-                setShowAssetForm(false);
-              }}
-              tone="ink"
-              variant="solid"
-            >
-              {editingId ? "Зберегти" : "Додати"}
-            </Button>
-            <CancelButton onCancel={() => setShowAssetForm(false)} />
-          </div>
-        </SavingsKindSwitch>
-      </Card>
-    </>
+              setNewAsset({
+                name: "",
+                amount: "",
+                currency: "UAH",
+                emoji: "\u{1F4B0}",
+              });
+              setShowAssetForm(false);
+            }}
+            tone="ink"
+            variant="solid"
+          >
+            {editingId ? "Зберегти" : "Додати"}
+          </Button>
+          <CancelButton onCancel={() => setShowAssetForm(false)} />
+        </div>
+      </SavingsKindSwitch>
+    </Sheet>
   );
 }
 
@@ -448,8 +445,6 @@ export function DebtForm({
   setNewDebt,
   setManualDebts,
   setShowDebtForm,
-  debtFormRef,
-  debtNameInputRef,
   editingId,
   editingDebt,
   transactions = [],
@@ -465,8 +460,6 @@ export function DebtForm({
   setNewDebt: React.Dispatch<React.SetStateAction<typeof newDebt>>;
   setManualDebts: React.Dispatch<React.SetStateAction<Debt[]>>;
   setShowDebtForm: (v: boolean) => void;
-  debtFormRef: React.RefObject<HTMLElement | null>;
-  debtNameInputRef: React.RefObject<HTMLInputElement | null>;
   editingId?: string | null;
   editingDebt?: Debt | undefined;
   transactions?: readonly TxRowTx[];
@@ -482,22 +475,21 @@ export function DebtForm({
   const effectiveTotal = effectiveBase + increases;
   const remaining = Math.max(0, effectiveTotal - paid);
 
+  const [recordName] = useState(newDebt.name);
+
   return (
-    <Card
-      ref={debtFormRef as React.Ref<HTMLElement>}
-      className="space-y-3 mb-2 border-danger/30 bg-panel/40 dark:bg-panel"
+    <Sheet
+      open
+      onClose={() => setShowDebtForm(false)}
+      title={editingId ? recordName || "Редагування боргу" : "Новий борг"}
+      description={
+        editingId ? undefined : "Кредит, борг або інше зобовʼязання."
+      }
+      panelClassName="finyk-sheet"
+      bodyClassName="px-5 pb-5 space-y-3"
     >
-      <div>
-        <div className="text-style-label text-danger-strong dark:text-danger">
-          {editingId ? "Редагування боргу" : "Новий борг"}
-        </div>
-        <div className="text-style-caption text-muted mt-0.5">
-          Кредит, борг або інше зобовʼязання.
-        </div>
-      </div>
       <div className="flex gap-2">
         <Input
-          ref={debtNameInputRef as React.Ref<HTMLInputElement>}
           aria-label="Назва боргу (кредит, позика)"
           className="flex-1"
           placeholder="Назва боргу"
@@ -633,6 +625,6 @@ export function DebtForm({
         </Button>
         <CancelButton onCancel={() => setShowDebtForm(false)} />
       </div>
-    </Card>
+    </Sheet>
   );
 }

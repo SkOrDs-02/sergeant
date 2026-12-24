@@ -3,7 +3,6 @@
  * Tests for AssetsAssetsSection — the assets (receivables + manual assets)
  * portion of the Finyk Assets page.
  */
-import { createRef } from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { ToastProvider } from "@shared/hooks/useToast";
@@ -120,10 +119,6 @@ function makeState(overrides: Partial<State> = {}): State {
     setNewRecv: vi.fn(),
     newAsset: { name: "", emoji: "", amount: 0, currency: "UAH" },
     setNewAsset: vi.fn(),
-    assetFormRef: createRef(),
-    assetNameInputRef: createRef(),
-    debtFormRef: createRef(),
-    debtNameInputRef: createRef(),
     setTxPicker: vi.fn(),
     showBalance: true,
     // Extra fields required by the full State type
@@ -328,12 +323,35 @@ describe("AssetsAssetsSection", () => {
           type: "black",
         } as unknown as State["accounts"][0],
       ],
+      totalAssets: 1000,
+      networth: 400,
       showBalance: false,
     });
     const { container } = render(wrap(<AssetsAssetsSection state={state} />));
     // Bullets stand in both the section total and the account row
     expect(screen.getAllByText("••••")).toHaveLength(2);
     expect(container.textContent).not.toMatch(/1\s?000/);
+  });
+
+  it("не повторює суму, коли вона дорівнює капіталу", () => {
+    const { rerender } = render(
+      wrap(
+        <AssetsAssetsSection
+          state={makeState({ totalAssets: 1000, networth: 1000 })}
+        />,
+      ),
+    );
+    const heading = () => screen.getByRole("heading", { name: "Що є" });
+    expect(heading().parentElement).toHaveTextContent(/^Що є$/);
+
+    rerender(
+      wrap(
+        <AssetsAssetsSection
+          state={makeState({ totalAssets: 1000, networth: 400 })}
+        />,
+      ),
+    );
+    expect(heading().parentElement).toHaveTextContent(/1\s?000/);
   });
 
   it("renders manual assets when present", () => {

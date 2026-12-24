@@ -1,12 +1,14 @@
 import { useMemo, useState } from "react";
 import { Measure } from "@shared/components/ui/Measure";
 import { Card } from "@shared/components/ui/Card";
+import { EmptyState } from "@shared/components/ui/EmptyState";
 import { Segmented } from "@shared/components/ui/Segmented";
 import { cn } from "@shared/lib/ui/cn";
 import { messages } from "@shared/i18n/uk";
 import { routinePagesMessages } from "@shared/i18n/uk.routinePages";
 import { HabitHeatmap } from "./HabitHeatmap";
 import { HabitRangeGrid } from "./HabitRangeGrid";
+import { RoutineEmptyGate } from "./RoutineEmptyGate";
 import {
   completionRateForRange,
   longestStreakAcrossHabits,
@@ -17,7 +19,6 @@ import {
   roundedCompletionCounts,
 } from "@sergeant/routine-domain";
 import { anchoredTodayKey } from "../lib/dayAnchor";
-import { useRoutineReadBootPending } from "../hooks/useRoutineReadBootPending";
 import {
   ROUTINE_STATS_DEFAULT_RANGE,
   ROUTINE_STATS_RANGES,
@@ -48,9 +49,6 @@ export function RoutineStatsPanel({
   // окремий прямий виклик — інакше день тут і в сусідніх картках знову
   // могли б розійтись (unification audit 2026-08-31, finding 2.3).
   const todayKey = anchoredTodayKey();
-  // До кінця читання бази нулі серій неправдиві: показуємо «–», а не 0.
-  const bootPending =
-    useRoutineReadBootPending() && routine.habits.length === 0;
 
   // Вибір зрізу навмисно не переживає перезавантаження: писати його в
   // localStorage означало б новий ключ в allowlist заради стану, який
@@ -121,7 +119,27 @@ export function RoutineStatsPanel({
     range.days,
   ]);
 
-  const hasRate = summary.rate.scheduled > 0;
+  // Поки позначок немає, «0%» і «серія 0» нічого не кажуть: стоїть факт
+  // (screen-rules, правило 9).
+  const hasMarks = Object.values(routine.completions || {}).some(
+    (days) => days.length > 0,
+  );
+  const hasRate = hasMarks && summary.rate.scheduled > 0;
+
+  if (routine.habits.length === 0) {
+    return (
+      <div
+        role="tabpanel"
+        id="routine-panel-stats"
+        aria-labelledby="routine-tab-stats"
+        hidden={hidden}
+      >
+        <RoutineEmptyGate className="py-7">
+          <EmptyState className="py-7" title={messages.routine.emptyHabits} />
+        </RoutineEmptyGate>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -148,7 +166,7 @@ export function RoutineStatsPanel({
 
       {/* Єдиний тинт вкладки: підсумок зрізу (погоджене полотно 2026-12-22).
           Відсотка від нуля не буває: коли в зрізі нічого не заплановано,
-          «0%» читався б як провал, тож лишається «–» на звичайній панелі. */}
+          «0%» читався б як провал, тож стоїть факт на звичайній панелі. */}
       <Card
         as="section"
         prominence={hasRate ? "hero" : "panel"}
@@ -163,13 +181,15 @@ export function RoutineStatsPanel({
         >
           {COPY.doneFor.replace("{range}", range.label.toLowerCase())}
         </p>
-        <p className="mt-2 text-style-display text-text tabular-nums">
-          {hasRate ? (
+        {hasRate ? (
+          <p className="mt-2 text-style-display text-text tabular-nums">
             <Measure value={Math.round(summary.rate.rate * 100)} unit="%" />
-          ) : (
-            "–"
-          )}
-        </p>
+          </p>
+        ) : (
+          <p className="mt-2 text-style-body text-text">
+            {hasMarks ? COPY.nothingScheduled : COPY.noMarks}
+          </p>
+        )}
         {hasRate && summary.counts.scheduled > 0 && (
           <>
             <p className="mt-2 text-style-label text-muted tabular-nums">
@@ -204,20 +224,22 @@ export function RoutineStatsPanel({
             `uk.routine.ts` → `streakMilestone`), названий 2026-11-18. Слово
             «найкраща» спільне навмисно, щоб усі поверхні називали одну
             величину однаково; міняєш формулювання — міняй у всіх. */}
-        <p className="mt-3 flex flex-wrap items-baseline gap-x-1.5 text-style-label text-muted">
-          <span>Найкраща серія:</span>
-          <span>сьогодні</span>
-          <span className="font-semibold text-text tabular-nums">
-            {bootPending ? "–" : currentStreak}
-          </span>
-          <span aria-hidden className="text-subtle">
-            ·
-          </span>
-          <span>за весь час</span>
-          <span className="font-semibold text-text tabular-nums">
-            {bootPending ? "–" : summary.maxAllTime}
-          </span>
-        </p>
+        {hasMarks && (
+          <p className="mt-3 flex flex-wrap items-baseline gap-x-1.5 text-style-label text-muted">
+            <span>Найкраща серія:</span>
+            <span>сьогодні</span>
+            <span className="font-semibold text-text tabular-nums">
+              {currentStreak}
+            </span>
+            <span aria-hidden className="text-subtle">
+              ·
+            </span>
+            <span>за весь час</span>
+            <span className="font-semibold text-text tabular-nums">
+              {summary.maxAllTime}
+            </span>
+          </p>
+        )}
       </Card>
 
       {range.view === "heatmap" && (

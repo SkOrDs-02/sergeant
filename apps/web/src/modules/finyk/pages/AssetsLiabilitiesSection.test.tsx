@@ -3,7 +3,6 @@
  * Tests for AssetsLiabilitiesSection — the liabilities (manual debts +
  * Monobank credit cards) portion of the Finyk Assets page.
  */
-import { createRef } from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { ToastProvider } from "@shared/hooks/useToast";
@@ -74,8 +73,6 @@ function makeState(overrides: Partial<State> = {}): State {
     setShowDebtForm: vi.fn(),
     newDebt: { name: "", emoji: "", amount: 0 },
     setNewDebt: vi.fn(),
-    debtFormRef: createRef(),
-    debtNameInputRef: createRef(),
     setTxPicker: vi.fn(),
     showBalance: true,
     // Remaining fields required by full State type
@@ -93,8 +90,6 @@ function makeState(overrides: Partial<State> = {}): State {
     setNewRecv: vi.fn(),
     newAsset: { name: "", emoji: "", amount: 0, currency: "UAH" },
     setNewAsset: vi.fn(),
-    assetFormRef: createRef(),
-    assetNameInputRef: createRef(),
     subscriptions: [],
     setSubscriptions: vi.fn(),
     showSubForm: false,
