@@ -56,7 +56,7 @@ export interface RoutineCalendarData {
   goMonth: (delta: number) => void;
   goToToday: () => void;
   cells: Array<number | null>;
-  dayCounts: Map<string, number>;
+  monthDayProgress: Map<string, RoutineDayProgress>;
   listIsEmpty: boolean;
   hasListFilter: boolean;
   hasNoHabits: boolean;
