@@ -708,6 +708,9 @@ export default function NutritionApp({
           onCloseMealTypeSheet={() => setOpenMealTypeSheet(null)}
           toast={toast}
           pantryOffer={pantryOffer}
+          onAddToShopping={
+            shopping.syncing ? undefined : (name) => shopping.addItem({ name })
+          }
         />
       </MeshBackground>
     </ModuleAccentProvider>

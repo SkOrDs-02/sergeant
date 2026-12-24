@@ -8,6 +8,7 @@ import { useMemo } from "react";
 import { messages } from "@shared/i18n/uk";
 import { addDaysISODate, getMacrosForDateRange } from "../lib/nutritionStorage";
 import {
+  deviceDayKey,
   deviceWeekStartKey,
   type NutritionLog,
 } from "@sergeant/nutrition-domain";
@@ -42,6 +43,8 @@ export function LogCardWeeklyTable({
     return getMacrosForDateRange(log, weekEnd, 7);
   }, [log, selectedDate]);
 
+  const todayKey = deviceDayKey(new Date());
+
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-style-label text-left tabular-nums">
@@ -70,7 +73,8 @@ export function LogCardWeeklyTable({
                 // Порожній день це неповні дані, а не нульове
                 // споживання (канон §5.2).
                 <td colSpan={4} className="py-1 text-subtle">
-                  {messages.nutrition.weekKcal.emptyDay}
+                  {/* День ще не настав: записів там і не мало бути. */}
+                  {r.date <= todayKey && messages.nutrition.weekKcal.emptyDay}
                 </td>
               ) : (
                 <>
