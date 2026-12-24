@@ -35,7 +35,7 @@ vi.mock("@shared/lib/storage/storage", async () => {
 
 function render(...args: Parameters<typeof renderBase>) {
   const result = renderBase(...args);
-  fireEvent.click(screen.getByRole("button", { name: "Керувати: Теги" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Теги/ }));
   return result;
 }
 

@@ -109,7 +109,7 @@ describe.each([
   it("restores the deleted entity and its habit memberships across remount", () => {
     const first = render(<Harness kind={kind} />);
     fireEvent.click(
-      screen.getByRole("button", { name: `Керувати: ${manager}` }),
+      screen.getByRole("button", { name: new RegExp(`^${manager}`) }),
     );
     fireEvent.click(screen.getByRole("button", { name: `Видалити ${name}` }));
     expect(loadRoutineState()[slice]).toEqual([]);
@@ -136,7 +136,7 @@ describe.each([
   it("does not resurrect a later-deleted habit or attach a new habit, and repeated undo is idempotent", () => {
     render(<Harness kind={kind} />);
     fireEvent.click(
-      screen.getByRole("button", { name: `Керувати: ${manager}` }),
+      screen.getByRole("button", { name: new RegExp(`^${manager}`) }),
     );
     fireEvent.click(screen.getByRole("button", { name: `Видалити ${name}` }));
     act(() => {
@@ -179,7 +179,7 @@ describe.each([
   it("preserves later updates and current memberships while undoing only this deletion", () => {
     render(<Harness kind={kind} />);
     fireEvent.click(
-      screen.getByRole("button", { name: `Керувати: ${manager}` }),
+      screen.getByRole("button", { name: new RegExp(`^${manager}`) }),
     );
     fireEvent.click(screen.getByRole("button", { name: `Видалити ${name}` }));
     act(() => {

@@ -18,7 +18,7 @@ function open() {
       removeTag={removeTag}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Керувати: Теги" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Теги/ }));
   return { renameTag, removeTag };
 }
 

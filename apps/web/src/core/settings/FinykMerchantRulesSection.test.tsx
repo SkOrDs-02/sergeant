@@ -34,7 +34,7 @@ function render(...args: Parameters<typeof renderBase>) {
   const result = renderBase(...args);
   fireEvent.click(
     screen.getByRole("button", {
-      name: "Керувати: Правила категорій",
+      name: /^Правила категорій/,
     }),
   );
   return result;

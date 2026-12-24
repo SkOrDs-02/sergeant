@@ -21,7 +21,7 @@ import {
   collectAllHistory,
   exportAllHistoryCsv,
 } from "@finyk/pages/transactions/exportTransactionsCsv";
-import { SettingsSubGroup } from "./SettingsPrimitives";
+import { SettingsDisclosure } from "./SettingsRows";
 
 const t = messages.finyk.exportAll;
 
@@ -75,7 +75,7 @@ export function FinykExportSection({
   };
 
   return (
-    <SettingsSubGroup variant="bounded" title={t.title}>
+    <SettingsDisclosure title={t.title} value="CSV">
       <p className="text-style-caption text-muted">{t.description}</p>
       <Button
         type="button"
@@ -86,6 +86,6 @@ export function FinykExportSection({
       >
         {t.button}
       </Button>
-    </SettingsSubGroup>
+    </SettingsDisclosure>
   );
 }

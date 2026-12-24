@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { expandAllCollapsedSections } from "../../test/helpers/collapsibleSection";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   cleanup,
@@ -58,11 +59,13 @@ function renderSection(addManualExpense = vi.fn()) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <SilpoIntegrationSection inView addManualExpense={addManualExpense} />
     </QueryClientProvider>,
   );
+  expandAllCollapsedSections(view.container);
+  return view;
 }
 
 describe("SilpoIntegrationSection", () => {
@@ -101,7 +104,7 @@ describe("SilpoIntegrationSection", () => {
 
     renderSection();
 
-    expect(await screen.findByText("Перевіряю…")).toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent("Перевіряю…");
     expect(screen.queryByText("Звʼязати Сільпо")).not.toBeInTheDocument();
   });
 
@@ -187,7 +190,7 @@ describe("SilpoIntegrationSection", () => {
 
     expect(await screen.findByText("Сільпо звʼязано")).toBeInTheDocument();
     expect(screen.getByText(/5 чеків/)).toBeInTheDocument();
-    const receipts = screen.getByRole("region", { name: "Сільпо (чеки)" });
+    const receipts = screen.getByTestId("settings-silpo");
     expect(
       within(receipts).getByRole("button", { name: "Оновити чеки" }),
     ).toBeVisible();

@@ -6,6 +6,7 @@
  * й кешів, окремий рядок «Лишилась історія Monobank», 409 при підключенні,
  * 404 від старого сервера.
  */
+import { expandAllCollapsedSections } from "../../test/helpers/collapsibleSection";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   cleanup,
@@ -115,7 +116,9 @@ function renderSection() {
       <ToastProvider>{children}</ToastProvider>
     </QueryClientProvider>
   );
-  return render(<FinykWebhookServiceSection inView />, { wrapper });
+  const view = render(<FinykWebhookServiceSection inView />, { wrapper });
+  expandAllCollapsedSections(view.container);
+  return view;
 }
 
 async function openDisconnectDialog() {
