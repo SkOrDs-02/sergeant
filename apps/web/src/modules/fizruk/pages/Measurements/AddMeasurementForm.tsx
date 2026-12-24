@@ -91,10 +91,18 @@ export function AddMeasurementForm({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [secondaryOpen, setSecondaryOpen] = useState(false);
 
+  // Історія могла доїхати, коли людина вже пише в розгорнутих полях: тоді
+  // «% жиру» лишається на місці, бо переїзд між групами збив би курсор.
+  const hasPastFat = previous.bodyFatPct !== undefined;
+  const [fatFirst, setFatFirst] = useState(hasPastFat);
+  if (hasPastFat && !fatFirst && !secondaryOpen && !form["bodyFatPct"]) {
+    setFatFirst(true);
+  }
+
   const isPrimary = (f: (typeof MEASURE_FIELDS)[number]) =>
     f.id === "weightKg" ||
     f.id === "waistCm" ||
-    (f.id === "bodyFatPct" && previous.bodyFatPct !== undefined);
+    (f.id === "bodyFatPct" && fatFirst);
   const primaryFields = MEASURE_FIELDS.filter(isPrimary);
   const secondaryFields = MEASURE_FIELDS.filter((f) => !isPrimary(f));
 
@@ -154,10 +162,7 @@ export function AddMeasurementForm({
           className={showPast ? "pr-32" : undefined}
           suffix={
             showPast ? (
-              <span
-                id={`measure-past-${f.id}`}
-                className="pointer-events-none text-style-label"
-              >
+              <span id={`measure-past-${f.id}`} className="text-style-label">
                 {pastDate}
               </span>
             ) : undefined

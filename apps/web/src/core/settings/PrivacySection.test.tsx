@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+import { ToastProvider } from "@shared/hooks/useToast";
+import { expandAllCollapsedSections } from "../../test/helpers/collapsibleSection";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
@@ -100,6 +102,7 @@ async function openSection() {
     name: /Дані та приватність/i,
   });
   fireEvent.click(trigger);
+  expandAllCollapsedSections();
 }
 
 // L-20-фікс притягнув `useQueryClient()` прямо в PrivacySection
@@ -112,7 +115,9 @@ function renderSection() {
     defaultOptions: { queries: { retry: false } },
   });
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>{children}</ToastProvider>
+    </QueryClientProvider>
   );
   const utils = render(<PrivacySection />, { wrapper });
   return { ...utils, queryClient };
@@ -310,9 +315,7 @@ describe("PrivacySection — preferences (analytics / aiMemory / healthDataConse
   it("відкриває саме памʼять профілю", async () => {
     renderSection();
     await openSection();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Відкрити Профіль → Памʼять" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /^Памʼять Сержанта/ }));
     expect(mockSetHubView).toHaveBeenCalledWith("profile", {
       hash: "#profile-memory",
     });
@@ -674,14 +677,7 @@ describe("PrivacySection — preferences (analytics / aiMemory / healthDataConse
   });
 });
 
-// V-12 (аудит 2026-08-08, docs/work/specs/audits/2026-08-08-profile-settings-deep-audit.md
-// §5): «Згода та дані» і вкладений «Що ШІ про тебе памʼятає» переведено на
-// спільний примітив `SettingsSubGroup` замість саморобних `<h3>`/`<h4>`
-// з `text-style-label`. Обидва тепер `<h3 class="text-style-overline">` —
-// heading-order лишається h2→h3→h3 (без розриву рівня), детальне
-// обґрунтування — коментар над `<SettingsSubGroup title="Згода та дані">`
-// у `PrivacySection.tsx`.
-describe("PrivacySection — V-12 (SettingsSubGroup primitive)", () => {
+describe("PrivacySection: рядки (2026-12-24)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -690,14 +686,23 @@ describe("PrivacySection — V-12 (SettingsSubGroup primitive)", () => {
     cleanup();
   });
 
-  it("«Згода та дані» рендериться як SettingsSubGroup (h3 + text-style-overline), а не саморобний h3 з text-style-label", async () => {
+  it("пояснення й тумблери сховані за рядками, доки їх не відкрили", async () => {
     renderSection();
-    await openSection();
-
-    const heading = await screen.findByText("Згода та дані");
-    expect(heading.tagName).toBe("H3");
-    expect(heading).toHaveClass("text-style-label-lg");
-    expect(heading).not.toHaveClass("text-style-label");
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Дані та приватність/i }),
+    );
+    const use = screen.getByRole("button", {
+      name: "Що можна використовувати",
+    });
+    expect(use).toHaveAttribute("aria-expanded", "false");
+    const intro = screen.getByText(/Обери, що Sergeant може/);
+    expect(intro).not.toBeVisible();
+    fireEvent.click(use);
+    expect(intro).toBeVisible();
+    // Копія даних живе тут же, головна дія видима без розкриття рядків.
+    expect(
+      screen.getByRole("button", { name: "Зберегти копію у файл" }),
+    ).toBeVisible();
   });
 
   // PR-S4 (рішення founder-а 2026-09-14). Обидва блоки приїхали з «Резервної
@@ -729,19 +734,14 @@ describe("PrivacySection — V-12 (SettingsSubGroup primitive)", () => {
       renderSection();
       await openSection();
 
-      expect(
-        screen.getByText(/Видалити акаунт з усіма даними/),
-      ).toBeInTheDocument();
-      const open = screen.getByRole("button", { name: /Видалення акаунта/ });
+      const open = screen.getByRole("button", { name: "Видалити акаунт" });
       fireEvent.click(open);
       // Вказівник, який нікуди не веде, гірший за його відсутність.
       expect(mockSetHubView).toHaveBeenCalledWith("profile", {
         hash: "#profile-account-deletion",
       });
       // Ключова половина тесту: саме дія сюди НЕ переїхала.
-      expect(
-        screen.queryByRole("button", { name: /^Видалити акаунт$/ }),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     });
 
     it("несе sunset-обіцянку в продукті, а не лише в умовах використання", async () => {

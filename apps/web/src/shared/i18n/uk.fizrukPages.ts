@@ -112,7 +112,6 @@ export const fizrukPagesMessages = {
     empty: "Під такі умови програми немає",
     reset: "Скинути фільтри",
   },
-  /** «Заміри»: останні значення з різницею, історія одного обхвату. */
   painStart: {
     title: "Є позначка болю",
     description:
@@ -120,6 +119,7 @@ export const fizrukPagesMessages = {
     confirmLabel: "Почати все одно",
     cancelLabel: "Скасувати",
   },
+  /** «Заміри»: останні значення з різницею, історія одного обхвату. */
   measurements: {
     title: "Заміри",
     add: "Додати замір",

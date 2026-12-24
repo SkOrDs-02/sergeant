@@ -4,6 +4,8 @@
  * локальний тумблер аналітики, щоб відкликати згоду (GDPR ст. 7(3)), а не
  * «Увійди в акаунт» і марне «Спробувати ще».
  */
+import { ToastProvider } from "@shared/hooks/useToast";
+import { expandAllCollapsedSections } from "../../test/helpers/collapsibleSection";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cleanup,
@@ -51,7 +53,9 @@ function renderSection() {
     defaultOptions: { queries: { retry: false } },
   });
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>{children}</ToastProvider>
+    </QueryClientProvider>
   );
   return render(<PrivacySection />, { wrapper });
 }
@@ -60,6 +64,7 @@ async function openSection() {
   fireEvent.click(
     await screen.findByRole("button", { name: /Дані та приватність/i }),
   );
+  expandAllCollapsedSections();
 }
 
 beforeEach(() => {
@@ -101,7 +106,9 @@ describe("PrivacySection — гість (priv-18)", () => {
     expect(
       screen.queryByRole("switch", { name: /Дані про здоровʼя/i }),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent(/після входу/i);
+    expect(screen.getByText(/керувати ними можна/)).toHaveTextContent(
+      /після входу/i,
+    );
   });
 
   it("тумблер показує поточну згоду гостя, а перемикання її змінює без серверного запису", async () => {

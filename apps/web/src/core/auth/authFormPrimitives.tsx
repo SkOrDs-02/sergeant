@@ -6,7 +6,14 @@ import { cn } from "@shared/lib/ui/cn";
 import { Icon } from "@shared/components/ui/Icon";
 import { estimatePasswordStrength } from "@shared/lib/auth/passwordStrength";
 
-export function PasswordStrengthBar({ password }: { password: string }) {
+export function PasswordStrengthBar({
+  password,
+  shortHint,
+}: {
+  password: string;
+  /** Вимога до довжини: стоїть замість оцінки, поки пароль закороткий. */
+  shortHint?: string | undefined;
+}) {
   if (!password) return null;
   // PR-15 / §C8 — entropy-aware ladder. Замінює naive довжина-only оцінку,
   // що однаково вважала надійним і `aaaaaaaaaa`, і `Aa1!Aa1!Aa`. Лейбли —
@@ -34,7 +41,7 @@ export function PasswordStrengthBar({ password }: { password: string }) {
         />
       </div>
       <p className={cn("text-style-caption font-medium", labelColors[level])}>
-        {labels[level]}
+        {shortHint ?? labels[level]}
       </p>
     </div>
   );

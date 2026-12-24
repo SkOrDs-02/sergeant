@@ -22,11 +22,8 @@ import { Segmented } from "@shared/components/ui/Segmented";
 import { useToast } from "@shared/hooks/useToast";
 import { messages } from "@shared/i18n/uk";
 import { isIOSBrowserTab } from "@shared/lib/platform/iosStandalone";
-import {
-  SettingsGroup,
-  SettingsSubGroup,
-  ToggleRow,
-} from "./SettingsPrimitives";
+import { SettingsGroup, ToggleRow } from "./SettingsPrimitives";
+import { SettingsRows } from "./SettingsRows";
 import { useServerPreference } from "./useServerPreference";
 import { formatDateTimeShort } from "@shared/lib/time/formatDate";
 
@@ -43,7 +40,7 @@ const sergeantCopy = messages.sergeant;
  * Сховище тумблера не змінювалось: `sergeantNudges` у `/api/me/preferences`.
  */
 export function AIDigestSection() {
-  const { digest, weekRange } = useWeeklyDigest();
+  const { digest } = useWeeklyDigest();
   const { warning: toastWarning } = useToast();
   const { subscribed: pushSubscribed } = usePushNotifications();
   // iPhone/iPad у вкладці Safari: push неможливий, тож замість тосту
@@ -135,6 +132,8 @@ export function AIDigestSection() {
       formatDateTimeShort(new Date(digest.generatedAt))
     : null;
 
+  const reportDescription = `Збирається при першому відкритті Головної після кінця тижня. Ліміт дій не зменшує.${generatedAt ? ` Останній: ${generatedAt}.` : ""}`;
+
   // UX-feedback 2026-05-08: видалили кнопку «Згенерувати звіт зараз» —
   // вона дублювала аналогічну дію на дашборді (`WeeklyDigestCard` /
   // `WeeklyDigestFooter`), тож «Згенерувати/Оновити» було двічі. У
@@ -150,30 +149,43 @@ export function AIDigestSection() {
       title={settingsSectionTitle("ai")}
       value={mondayAuto ? "Звіт щотижня" : "Звіт вимкнено"}
     >
-      <SettingsSubGroup variant="bounded" title="Звіт тижня">
-        <p className="text-style-body text-subtle leading-snug">
-          Підсумок тижня від Сержанта: фінанси, тренування, харчування й звички.
-          Шукай його на головній, у блоці «Звіт тижня».
-        </p>
-        <div>
-          <p className="text-style-label text-text">Поточний тиждень</p>
-          <p className="text-style-caption text-muted mt-0.5">{weekRange}</p>
-          {generatedAt && (
-            <p className="text-style-caption text-subtle mt-1">
-              Згенеровано: {generatedAt}
-            </p>
-          )}
-        </div>
+      <SettingsRows>
         <ToggleRow
-          label="Автогенерація звіту"
-          description="Звіт збирається при першому відкритті головної після кінця тижня. Ліміт дій Сержанта цей звіт не зменшує."
+          label="Звіт тижня"
+          description={reportDescription}
           checked={mondayAuto}
           onChange={handleToggleMondayAuto}
         />
-      </SettingsSubGroup>
+        <ToggleRow
+          label={sergeantCopy.nudgesToggleLabel}
+          description={
+            pushSubscribed
+              ? sergeantCopy.nudgesToggleDescription
+              : `${sergeantCopy.nudgesToggleDescription} ${sergeantCopy.nudgesNeedsPushHint}`
+          }
+          checked={sergeantNudges.value}
+          onChange={handleToggleNudges}
+        />
+        {showInstallHint && <IosInstallPushHint className="mt-2" />}
+        {/* Огляд 2026-09-04: до першого завантаження «помилка» — це гість
+            («увійди, щоб…»), не збій. Червоним лишається лише збій
+            збереження після успішного завантаження. */}
+        {sergeantNudges.error && (
+          <p
+            className={
+              sergeantNudges.loaded
+                ? "text-style-caption text-danger-strong"
+                : "text-style-caption text-muted"
+            }
+            role={sergeantNudges.loaded ? "alert" : "status"}
+          >
+            {sergeantNudges.error}
+          </p>
+        )}
+      </SettingsRows>
 
       {isVoiceInputEnabled() && (
-        <SettingsSubGroup variant="bounded" title={sergeantCopy.voiceTitle}>
+        <SettingsRows title={sergeantCopy.voiceTitle}>
           <ToggleRow
             label={sergeantCopy.voiceReplyToggleLabel}
             description={sergeantCopy.voiceReplyToggleDescription}
@@ -218,37 +230,8 @@ export function AIDigestSection() {
             }}
             onCancel={() => setCloudVoiceNoticeOpen(false)}
           />
-        </SettingsSubGroup>
+        </SettingsRows>
       )}
-
-      <SettingsSubGroup variant="bounded" title="Повідомлення">
-        <ToggleRow
-          label={sergeantCopy.nudgesToggleLabel}
-          description={
-            pushSubscribed
-              ? sergeantCopy.nudgesToggleDescription
-              : `${sergeantCopy.nudgesToggleDescription} ${sergeantCopy.nudgesNeedsPushHint}`
-          }
-          checked={sergeantNudges.value}
-          onChange={handleToggleNudges}
-        />
-        {showInstallHint && <IosInstallPushHint className="mt-2" />}
-        {/* Огляд 2026-09-04: до першого завантаження «помилка» — це гість
-            («увійди, щоб…»), не збій. Червоним лишається лише збій
-            збереження після успішного завантаження. */}
-        {sergeantNudges.error && (
-          <p
-            className={
-              sergeantNudges.loaded
-                ? "text-style-caption text-danger-strong"
-                : "text-style-caption text-muted"
-            }
-            role={sergeantNudges.loaded ? "alert" : "status"}
-          >
-            {sergeantNudges.error}
-          </p>
-        )}
-      </SettingsSubGroup>
     </SettingsGroup>
   );
 }
