@@ -1,6 +1,6 @@
 # Дизайн
 
-> **Last touched:** 2026-09-16 by @claude (індекс звірено з кодом і з усіма 45 файлами папки: редизайн-v2 — історія, showcase — `/design` на 18 розділів, шедулер теми знято, mobile на паузі за ADR-0094). **Next review:** 2027-03-28.
+> **Last touched:** 2026-12-24 by @claude (додано правила екрана, чинні доки звірено з мовою H, специфікацію густини переведено в історію). **Next review:** 2027-03-24.
 > **Status:** Active
 
 Брендбук, дизайн-система, спеціалізовані патерни й історія закритого
@@ -14,6 +14,8 @@
 - **Канонічний контракт для нового UI-коду** → [`design-system.md`](./design-system.md)
   і його пʼять тематичних частин у [`design-system/`](./design-system/).
 - **Бренд (голос, імʼя, палітра)** → [`brandbook.md`](./brandbook.md).
+- **Що на що міняти на екрані і де винятки** → [`screen-rules.md`](./screen-rules.md):
+  16 правил «проблема і рішення» і таблиці вибору.
 - **Чому екран не має виглядати як згенерований** → [`anti-slop-strategy.md`](./anti-slop-strategy.md).
 - **Спеціалізовані UX-патерни** → таблиця нижче.
 - **Закритий v2-редизайн (травень 2026)** → [`redesign-v2/`](./redesign-v2/README.md) — увесь кластер `Reference`.
@@ -33,33 +35,18 @@
   власний `@theme`, модульні кольори як блоки й жодного shared `Button`.
 - **Закриті аудити та реалізовані пропозиції (для governance-trace)** → [immutable Git snapshot](https://github.com/Skords-01/Sergeant/blob/d1a37e0bed4e403477376eae9ee9a078e4179da8/docs/05-design/design/archive/README.md).
 
-## Стан дизайн-шару на 2026-09-16
+## Стан дизайн-шару на 2026-12-24
 
-- **Редизайн v2 закрито 2026-05-21.** Що з нього лишилось каноном —
-  Manrope, ink-типографіка, `InsightCard`, три теми; що ні — glass-поверхні
-  (токени стали back-compat-аліасами з непрозорою заливкою), mesh-свічення
-  (зняті 2026-09-03: фон — «стіл» у hue модуля без радіальних плям), простір
-  радіусів `rounded-r-*` (видалений в аудиті 2026-07). Деталі — шапка
-  [`redesign-v2/README.md`](./redesign-v2/README.md).
-- **Один API кнопки, один модуль дат, одна непрозорість фокус-кільця,
-  токени розмірів іконок** — хвиля C-секції 2026-09-15/16
-  ([`c-section-consistency-migration.md`](../../work/specs/c-section-consistency-migration.md),
-  PR #38 / #41), закріплена храповиком `pnpm lint:ui-canon`. Легасі
-  `variant="primary"` / `module=` у коді нуль — не повертай їх із доків.
-- **Mobile-контур на паузі** ([ADR-0094](../../governance/adr/0094-mobile-web-first-freeze.md),
-  web-first). Доки цієї папки, що адресуються до `apps/mobile`
-  (`empty-states.md`, `radius-rhythm.md`, § mobile у `brandbook.md`),
-  описують чинний код, але продуктового розвитку там не планують без
-  рішення власника; анти-слоп-борг мобілки (F7: емодзі-як-іконка, 129 рядків)
-  лишається відкритим у [аудиті 2026-09-01](../../work/specs/audits/2026-09-01-anti-slop-audit.md).
-- **Відкриті системні знахідки з огляду 2026-09-13** (§ «8. Система»
-  [реєстру](../../work/specs/audits/2026-09-13-product-full-review.md)):
-  рукописні фокус-кільця під стелею `handRolledFocusRing` (не борг на
-  міграцію), три механізми табів (PR-C5, частково), зашитий гліф «+»
-  (PR-C9), desktop-кнопки менші за 44px поза `pointer: coarse` (PR-X4),
-  88px мертвого простору знизу на 12 сторінках (PR-Z5). Ця папка їх не
-  трекає — реєстр знахідок і `tech-debt/frontend.md` є джерелом; тут лише
-  контракт, до якого їх приводять.
+- **Чинна мова веба це мова H** ([v3](../../work/specs/planning/redesign-v3.md),
+  [v3.1](../../work/specs/planning/redesign-v3-1.md),
+  [v3.2](../../work/specs/planning/redesign-v3-2.md)) і правила екрана поверх
+  неї. Скло, тонований фон модуля, градієнтний hero, рамка й тінь картки, модульний
+  колір на кнопках, ілюстрації в порожніх станах зняті: побачиш їх у старій
+  спеці, у код не повертай.
+- **Редизайн v2 закрито 2026-05-21**, кластер [`redesign-v2/`](./redesign-v2/README.md)
+  лишається історією.
+- **Mobile на паузі** ([ADR-0094](../../governance/adr/0094-mobile-web-first-freeze.md)),
+  правила екрана на нього не поширюються.
 
 ## Живий styleguide
 
@@ -94,7 +81,7 @@ showcase, story і відповідну частину `design-system/`.
 | -------------- | ---------------- | -------------- | ----------------------------------------------------------------------------------------------------- |
 | Кольори        | **stable**       | `#colors`      | no raw hex (гейт), opacity scale, `-strong` companion, `no-opacity-on-text-token`                     |
 | Типографіка    | **stable**       | `#typography`  | 8 ролей `.text-style-*`, 12px floor (гейт), no arbitrary text size                                    |
-| Spacing        | **stable**       | `#spacing`     | radius rhythm (`rounded-lg` / `rounded-md` заборонені в новому коді)                                  |
+| Spacing        | **stable**       | `#spacing`     | радіус за роллю, `rounded-xl` і більші заборонені (гейт `bigRadius`)                                  |
 | Elevation      | **stable**       | `#elevation`   | e0–e5 парою з z-tier; ніколи `z-[9999]`                                                               |
 | Motion         | **stable**       | `#motion`      | animation budget, `no-raw-motion-value`                                                               |
 | Форми          | **stable**       | `#forms`       | `focus-visible:` not `focus:` (гейт), `ring-focus/45` (храповик), Button `(variant, tone)` (храповик) |
@@ -103,7 +90,7 @@ showcase, story і відповідну частину `design-system/`.
 | Theming        | **stable**       | `#theming`     | `useTheme` 3 режими; no raw dark pairs, no raw hex                                                    |
 | A11y           | **stable**       | `#a11y`        | `focus-visible:`, `-strong` contrast, 44px touch targets (гейт під coarse)                            |
 | A11y / States  | **beta**         | `#a11y-states` | semantic a11y tokens (`--c-ring`, selection, caret, dividers)                                         |
-| Module accents | **stable**       | `#accents`     | module-accent containment; стіл/зона (`moduleSurfaces`)                                               |
+| Module accents | **stable**       | `#accents`     | module-accent containment; колір у даних і одному тинті                                               |
 | Menus          | **stable**       | `#menus`       | `DropdownMenu` / `CommandPalette` keyboard contract                                                   |
 | Proposals ×3   | **experimental** | `#proposals-*` | пропозиції UI / UX / visual — не контракт                                                             |
 
@@ -136,7 +123,7 @@ brand & status, `-strong` тир і окрему пʼяту - **`categoryColors`
 - [`scripts/check-ui-canon-ratchet.mjs`](../../../scripts/check-ui-canon-ratchet.mjs)
   (`pnpm lint:ui-canon`, бюджет `.tech-debt/ui-canon-budget.json`): легасі-кнопки
   0, неканонічна непрозорість `ring-focus` 0, числові розміри `<Icon>` 0,
-  рукописні фокус-кільця — стеля 226 (лише проти наростання). Рецепт для
+  рукописні фокус-кільця — стеля в бюджеті (лише проти наростання). Рецепт для
   наступних хвиль — [`unify-ui-to-canon.md`](../../start/instructions/unify-ui-to-canon.md).
 - ESLint (`eslint-plugin-sergeant-design`, лише runtime/a11y-інваріанти):
   `no-opacity-on-text-token`, `no-raw-motion-value`, `no-raw-type-size`,
@@ -165,28 +152,28 @@ companions, module-accent containment — свідомо не покриті gre
    — канонічний контракт для нового UI-коду. Якщо патерн / спеціалізована
    дока конфліктує з дизайн-системою — перемагає дизайн-система; якщо
    дока конфліктує з `packages/design-tokens` — перемагають токени.
-2. Спеціалізовані патерни (`anti-slop-strategy.md`, `cross-module-prompts.md`,
-   `density-hierarchy-spec.md`, `empty-states.md`, `module-accent.md`,
+2. Спеціалізовані патерни (`screen-rules.md`, `anti-slop-strategy.md`, `cross-module-prompts.md`,
+   `empty-states.md`, `module-accent.md`,
    `radius-rhythm.md`, `undo-pattern.md`, `unified-bottom-nav.md`) —
    уточнюють конкретні UX-рішення.
 3. Крос-cutting UI-політики поведінки — [`../ui/`](../ui/README.md)
    (шорткати, тости) і [`../i18n/`](../i18n/README.md).
-4. `redesign-v2/`, `mockups-backlog.md`, `design-consistency-audit-2026-07.md`,
+4. `redesign-v2/`, `density-hierarchy-spec.md`, `mockups-backlog.md`, `design-consistency-audit-2026-07.md`,
    Git history — історичний контекст для governance-посилань, не живий
    контракт.
 
 ## Identity / brand
 
-| Документ                         | Опис                                                                                    |
-| -------------------------------- | --------------------------------------------------------------------------------------- |
-| [`brandbook.md`](./brandbook.md) | Бренд-голос, імʼя, палітра (stone-хаб + 4 модулі), hero-градієнти, marketing-references |
+| Документ                         | Опис                                                                          |
+| -------------------------------- | ----------------------------------------------------------------------------- |
+| [`brandbook.md`](./brandbook.md) | Бренд-голос, імʼя, палітра (нейтральний хаб + 4 модулі), marketing-references |
 
 ## Canonical contract
 
 | Документ                                                                                           | Опис                                                                 |
 | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
 | [`design-system.md`](./design-system.md)                                                           | Індекс контракту + якорі                                             |
-| [`design-system/01-tokens-colors.md`](./design-system/01-tokens-colors.md)                         | Принципи, кольорові токени, стіл/зона, WCAG AA                       |
+| [`design-system/01-tokens-colors.md`](./design-system/01-tokens-colors.md)                         | Принципи, кольорові токени, WCAG AA                                  |
 | [`design-system/02-typography.md`](./design-system/02-typography.md)                               | 8 ролей `.text-style-*`                                              |
 | [`design-system/03-spacing-elevation-theming.md`](./design-system/03-spacing-elevation-theming.md) | Spacing, радіуси, elevation × z-tier, три теми                       |
 | [`design-system/04-components.md`](./design-system/04-components.md)                               | Примітиви (Button `(variant, tone)`, Card, EmptyState …), focus/a11y |
@@ -194,16 +181,16 @@ companions, module-accent containment — свідомо не покриті gre
 
 ## Спеціалізовані патерни
 
-| Документ                                                   | Опис                                                                      |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------- |
-| [`anti-slop-strategy.md`](./anti-slop-strategy.md)         | Диференціація від «генерованого» вигляду: аудит, 6 принципів, slop-тест   |
-| [`cross-module-prompts.md`](./cross-module-prompts.md)     | Cross-module nudges із anti-nag-механікою                                 |
-| [`density-hierarchy-spec.md`](./density-hierarchy-spec.md) | Правила 1–2 типографіки по геро-блоках модулів + межа застосовності П2    |
-| [`empty-states.md`](./empty-states.md)                     | Правила empty / error / zero-data станів (3 tier-и)                       |
-| [`module-accent.md`](./module-accent.md)                   | Module-accent CSS variables, containment-конвенція, Tailwind utilities    |
-| [`radius-rhythm.md`](./radius-rhythm.md)                   | Size-driven border-radius scale (Swatch / Marker / Control / Card / Hero) |
-| [`undo-pattern.md`](./undo-pattern.md)                     | Soft-delete + 5-секундний undo-toast для destructive-дій                  |
-| [`unified-bottom-nav.md`](./unified-bottom-nav.md)         | Єдиний bottom-nav патерн для hub / modules                                |
+| Документ                                               | Опис                                                                                   |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| [`screen-rules.md`](./screen-rules.md)                 | 16 правил «проблема і рішення» з винятками; що обрати для деталей, вибору, числа й дії |
+| [`anti-slop-strategy.md`](./anti-slop-strategy.md)     | Диференціація від «генерованого» вигляду: аудит, 6 принципів, slop-тест                |
+| [`cross-module-prompts.md`](./cross-module-prompts.md) | Cross-module nudges із anti-nag-механікою                                              |
+| [`empty-states.md`](./empty-states.md)                 | Правила empty / error / zero-data станів (3 tier-и)                                    |
+| [`module-accent.md`](./module-accent.md)               | Module-accent CSS variables, containment-конвенція, Tailwind utilities                 |
+| [`radius-rhythm.md`](./radius-rhythm.md)               | Size-driven border-radius scale (Swatch / Marker / Control / Card / Hero)              |
+| [`undo-pattern.md`](./undo-pattern.md)                 | Soft-delete + 5-секундний undo-toast для destructive-дій                               |
+| [`unified-bottom-nav.md`](./unified-bottom-nav.md)     | Єдиний bottom-nav патерн для hub / modules                                             |
 
 ## Tooling / process
 
@@ -217,6 +204,7 @@ companions, module-accent containment — свідомо не покриті gre
 | Документ                                                                                                                                                     | Що це                                                                                              |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
 | [`redesign-v2/`](./redesign-v2/README.md)                                                                                                                    | Кластер закритого редизайну (governance, migration, plan, status, backlog, retrospective, phase-7) |
+| [`density-hierarchy-spec.md`](./density-hierarchy-spec.md)                                                                                                   | Прохід ієрархії тексту 2026-09 (Reference); гейт `no-sentence-in-caption` звідти чинний            |
 | [`mockups-backlog.md`](./mockups-backlog.md)                                                                                                                 | Знімок HTML-бібліотеки мокапів на 2026-08-16; дерева `mockups/` у цьому репозиторії немає          |
 | [`design-consistency-audit-2026-07.md`](./design-consistency-audit-2026-07.md)                                                                               | Аудит консистентності 2026-07, усі знахідки закриті (Resolved)                                     |
 | [immutable snapshot `archive/`](https://github.com/Skords-01/Sergeant/blob/d1a37e0bed4e403477376eae9ee9a078e4179da8/docs/05-design/design/archive/README.md) | dark-mode audit (Closed), brand-palette WCAG-AA proposal (Implemented)                             |

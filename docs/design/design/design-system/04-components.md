@@ -1,6 +1,6 @@
 # Design System — Примітиви UI, Focus, A11y та Gestures
 
-> **Last touched:** 2026-11-22 by @claude (легасі-варіанти `Button` і проп `module` знято); 2026-10-23 by @claude (`ChoiceGroup` / `ChoiceCheckbox`, межа «вибір / вкладка / тумблер», `Input` на мові H; рішення власника за v3.1); 2026-10-17 by @codex (цільові підрозділи Профілю та чесний підсумок фото). **Next review:** 2027-04-12.
+> **Last touched:** 2026-12-24 by @claude (Button, Card, SectionHeading, EmptyState, святкування звірено з кодом мови H; попередні рішення в журналі v3.1). **Next review:** 2027-03-24.
 > **Status:** Active
 
 Цей документ охоплює UI-примітиви, focus/disabled/loading контракт, правила кодування, міграційні патерни, нові компоненти та хуки, gestures/a11y, та keyboard-first overlays (DropdownMenu, CommandPalette).
@@ -65,25 +65,25 @@ import {
 
 Підтримані клітинки (решта мовчки падає в `solid` + `neutral`):
 
-| `variant` | `tone`                                       | Що це                                                                                          |
-| --------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `solid`   | `neutral`                                    | Нейтральна головна дія — stone «чорнило на папері». Хаб і дії у формах модулів                 |
-| `solid`   | `finyk` / `fizruk` / `routine` / `nutrition` | Модульна CTA: `-strong` заливка + `text-white` у світлій, tier-400 акцент + чорнило в темній   |
-| `solid`   | `danger`                                     | Деструктивна CTA із заливкою («Видалити акаунт»)                                               |
-| `solid`   | `ink`                                        | Інвертована near-black primary (v2, `bg-ink-strong`)                                           |
-| `soft`    | `finyk` / `fizruk` / `routine` / `nutrition` | Модульна другорядна дія: `-soft` фон + `-soft-fg` текст + `-ring/50` межа                      |
-| `soft`    | `danger`                                     | Мʼяка деструктивна (soft-заливка + межа) — «Видалити» у рядку                                  |
-| `soft`    | `success`                                    | Підтвердження / успіх                                                                          |
-| `outline` | `neutral`                                    | Нейтральна кнопка з власною межею: прозорий фон + `border-border-strong`, без тіні             |
-| `outline` | `danger`                                     | Другорядна дія ризику: прозорий фон, нейтральна межа, danger-текст; підтвердження зберігається |
-| `ghost`   | будь-який (ігнорується)                      | Без межі й заливки, `text-muted`; один нейтральний варіант                                     |
-| `text`    | будь-який (ігнорується)                      | Тихий третій рівень (v3.1): чорнило 15 / 600, без межі й заливки, зона 44 px, hover `bg-panel` |
+| `variant` | `tone`                                       | Що це                                                                                              |
+| --------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `solid`   | `neutral`                                    | Головна дія: заливка чорнилом. Одна на екран, у хабі й модулях                                     |
+| `solid`   | `finyk` / `fizruk` / `routine` / `nutrition` | Лише на тинті hero: `-strong` заливка + `text-white` у світлій, tier-400 акцент + чорнило в темній |
+| `solid`   | `danger`                                     | Деструктивна CTA із заливкою («Видалити акаунт»)                                                   |
+| `solid`   | `ink`                                        | Інвертована near-black primary (v2, `bg-ink-strong`)                                               |
+| `soft`    | `finyk` / `fizruk` / `routine` / `nutrition` | Лише на тинті hero: `-soft` фон + `-soft-fg` текст + `-ring/50` межа                               |
+| `soft`    | `danger`                                     | Мʼяка деструктивна (soft-заливка + межа) — «Видалити» у рядку                                      |
+| `soft`    | `success`                                    | Підтвердження / успіх                                                                              |
+| `outline` | `neutral`                                    | Нейтральна кнопка з власною межею: прозорий фон + `border-border-strong`, без тіні                 |
+| `outline` | `danger`                                     | Другорядна дія ризику: прозорий фон, нейтральна межа, danger-текст; підтвердження зберігається     |
+| `ghost`   | будь-який (ігнорується)                      | Без межі й заливки, `text-muted`; один нейтральний варіант                                         |
+| `text`    | будь-який (ігнорується)                      | Тихий третій рівень (v3.1): чорнило 15 / 600, без межі й заливки, зона 44 px, hover `bg-panel`     |
 
 ```tsx
-<Button variant="solid" tone="finyk">Додати</Button>      // модульна CTA
-<Button variant="soft" tone="finyk">Скасувати</Button>    // модульна другорядна
-<Button variant="solid" tone="danger">Видалити</Button>   // деструктивна CTA
-<Button variant="outline" tone="neutral">Назад</Button>   // нейтральна з межею
+<Button variant="solid">Зберегти</Button>                 // головна дія
+<Button variant="outline">Скасувати</Button>              // другорядна
+<Button variant="text">Показати всі</Button>              // дія в рядку чи заголовку
+<Button variant="solid" tone="danger">Видалити</Button>   // остаточне підтвердження
 ```
 
 **Легасі-імена знято з API.** Плоскі варіанти `primary` /
@@ -122,22 +122,24 @@ import {
 **чи є в кнопки власна межа й чи потрібна вона їй**. Вісь `tone` — окреме
 питання «чий це колір», і відповідь на нього майже завжди `neutral`.
 
-| Роль дії                                                  | Клітинка                                                                 |
-| --------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Головна дія блока / екрана                                | `solid` + `neutral` (модульний `tone` — лише для CTA модуля, див. нижче) |
-| Звичайна дія, яка тримає весь рядок блока                 | `outline` + `neutral`                                                    |
-| Незворотна дія (видалити, очистити, відключити)           | `soft` + `danger` у рядку · `solid` + `danger` як CTA                    |
-| Скасування / відмова в парі з дією                        | `outline` + `neutral`                                                    |
-| Дія ВСЕРЕДИНІ вже обмеженої коробки (рядок «лейбл — дія») | `ghost`                                                                  |
-| Дія в рядку чи заголовку секції: «Показати всі», «Усі»    | `text` (назва = результат, не «Зробити»)                                 |
-| Іконка без підпису в рядку списку                         | `ghost`                                                                  |
+| Роль дії                                                  | Клітинка                                                          |
+| --------------------------------------------------------- | ----------------------------------------------------------------- |
+| Головна дія екрана                                        | `solid` + `neutral`, рівно одна на екран                          |
+| Звичайна дія, яка тримає весь рядок блока                 | `outline` + `neutral`                                             |
+| Видалення запису                                          | текстом усередині запису, не в рядку списку                       |
+| Незворотна дія (видалити акаунт, відключити)              | `outline` + `danger` у блоці · `solid` + `danger` у підтвердженні |
+| Скасування / відмова в парі з дією                        | `outline` + `neutral`                                             |
+| Дія ВСЕРЕДИНІ вже обмеженої коробки (рядок «лейбл — дія») | `ghost`                                                           |
+| Дія в рядку чи заголовку секції: «Показати всі», «Усі»    | `text` (назва = результат, не «Зробити»)                          |
+| Іконка без підпису в рядку списку                         | `ghost`                                                           |
 
-**Модульний тон — на CTA модуля, не на кнопках форм — рішення власника
-2026-09-15 (PR-C1 огляду 2026-09-13).** «Зберегти» / «Скасувати» у формах
-нейтральні і в Хабі, і всередині модулів: модульний акцент лишається на
-заголовках, іконках і картках, а Хаб і модулі говорять однією мовою кнопок.
-`solid` + `tone="<module>"` бере головна дія модуля («Додати» на першому
-екрані, «Почати тренування»), `soft` + `tone="<module>"` — її тиха пара.
+**Кольору модуля на кнопках немає** (рішення власника 2026-10-23, спека
+[v3.2](../../../work/specs/planning/redesign-v3-2.md), гейт `hueOnButton`).
+Рішення 2026-09-15 про модульний тон для головної дії модуля цим знято.
+Клітинки з модульним `tone` лишились в API лише для кнопки на тинті hero.
+
+Де саме стоїть дія і коли її не показувати, вирішують
+[правила екрана](../screen-rules.md#де-поставити-дію).
 
 **`ghost` не є «стриманим outline».** Це `bg-transparent text-muted` без
 бордера: фон секції видно наскрізь, і єдине, що відрізняє таку кнопку від
@@ -185,51 +187,23 @@ import {
 
 ### Card
 
-`Card` має дві ортогональні осі рішень:
+Картка це панель: `bg-panel`, радіус 12, без рамки й тіні. Осі: `prominence` × `tone` × `padding`.
 
-1. **Identity** (`module?: 'finyk'|'fizruk'|'routine'|'nutrition'`) — чи
-   ця картка брендована для конкретного модуля.
-2. **Prominence** (`prominence?`) — наскільки голосно картка має звучати
-   на сторінці:
-   - `hero` — повний насичений brand surface (`bg-hero-{module}` у світлій,
-     `bg-{module}-soft` у темній). Для module dashboard hero / first
-     screen.
-   - `soft` — module surface на панелі, без `/50`-washout. Підкартки
-     всередині module screen.
-   - `tinted` — нейтральна panel + module-tinted hairline. Найтихіше
-     module identity — модуль належить, але контент важливіший.
-   - `flat` / `elevated` / `interactive` / `ghost` / `default` — neutral
-     surfaces без module-tint (працюють і самі, і в парі з `module` для
-     module-tinted hairline).
+| `prominence` | Коли                                                 |
+| ------------ | ---------------------------------------------------- |
+| `panel`      | Дефолт: групує список або блок                       |
+| `hero`       | Тинт модуля (`tone="finyk"`), одна поверхня на екран |
+| `receipt`    | Край і зріз, лише деталь чека Фініка                 |
+| `ghost`      | Без фону, коли потрібен лише відступ                 |
 
-- **Radius** (`radius?: 'md'|'lg'|'xl'`) — дефолт `xl` (rounded-3xl);
-  для legacy-варіантів `*-soft` зберігається історичний дефолт `lg`
-  (rounded-2xl) щоб не ламати call-сайти. **Radius проп завжди виграє** —
-  попередній footgun «module-варіанти мовчки запікали `rounded-3xl`»
-  закритий.
-- **Dark-mode parity**: module surfaces резолвлять tint через
-  `--c-{module}-soft*` з `apps/web/src/index.css`. У світлій темі це
-  `-50/-200`-сім'я; у темній — `-900/-800`. Module identity лишається
-  присутньою через перемикання теми — light-картки більше не колапсують
-  у нейтральний panel у dark.
-- **Padding**: `none` / `sm` / `md` / `lg` / `xl`.
-- **Subcomponents**: `CardHeader`, `CardTitle`, `CardDescription`,
-  `CardContent`, `CardFooter`. Використовуй їх замість ручного
-  `<div className="p-4 flex items-center justify-between">`.
-- **Legacy `variant` prop**: рядкова union (`default` / `interactive` /
-  `flat` / `elevated` / `ghost` / `finyk` / `finyk-soft` / …) лишається
-  робочою — module-стрічки внутрішньо мапляться у `(module, prominence)`.
-  У новому коді **обирай orthogonal API**.
+`padding`: `none` / `sm` / `md` / `lg` / `xl`. Підкомпоненти: `CardHeader`, `CardTitle`, `CardDescription`, `CardContent`, `CardFooter`. Пропів `module`, `variant`, `radius` і варіантів `soft` / `tinted` / `elevated` / `interactive` немає.
 
 ```tsx
-// Нова форма (preferred)
-<Card module="finyk" prominence="hero" radius="xl">…</Card>
-<Card module="finyk" prominence="soft" radius="lg">…</Card>
-<Card module="nutrition" prominence="tinted">…</Card>
-
-// Legacy (досі працює)
-<Card variant="finyk-soft">…</Card>
+<Card>…</Card>
+<Card prominence="hero" tone="finyk">…</Card>
 ```
+
+Запис списку це рядок, а не `Card` ([правило 3](../screen-rules.md#правила)).
 
 ### ContentGroup / ContentRow — ієрархія змісту
 
@@ -393,7 +367,8 @@ h2 налаштування модуля → h3 функція → h4 підти
 
 - **Variants**: `neutral` · `accent` · `success` · `warning` · `danger` ·
   `info` + модульні.
-- **Tones**: `soft` (фон + колір + border) · `solid` (фільд) · `outline`.
+- **Tones**: `soft` (фон + колір + border) · `solid` (заливка) · `outline`.
+- Бейдж несе статус, який інакше не видно. Бейдж над заголовком чи для прикраси не став.
 - **Sizes**: `xs` / `sm` / `md`. Опційно `dot` (кольорова крапка-статус).
 
 ### Stat
@@ -442,56 +417,22 @@ Home/End, `role="tablist"`.
 
 ### SectionHeading
 
-Єдиний стиль для заголовків і ярликів секцій. Замінює розкидані
-`text-2xs font-bold text-subtle uppercase tracking-widest`.
-
-> **Redesign v3.2 (позиція 09):** `xs` = `text-style-label` 14 / 600
-> третім сірим, без капсу. Капс-оверлайн (`text-style-overline`) лише на
-> тинті hero; поза ним гейт `overlineOutsideHero`. Таблиця нижче — історія
-> v2, модульні варіанти рендерять нейтральний сірий.
+Єдиний стиль заголовків і ярликів секцій, без капсу. Праворуч опційно `meta` (лічильник) або `action`.
 
 ```tsx
-<SectionHeading size="xs" action={<Button size="xs">Всі</Button>}>
+<SectionHeading size="lg" as="h2" action={<Button variant="text">Усі</Button>}>
   Нещодавні витрати
 </SectionHeading>
 ```
 
-**Розмір (`size`) vs колір (`variant`)** — окремі осі:
+| `size` | Вигляд                                              | Коли                |
+| ------ | --------------------------------------------------- | ------------------- |
+| `xs`   | 14 / 600 третім сірим                               | Ярлик у шапці блока |
+| `md`   | 14 / 600 чорнилом                                   | Заголовок групи     |
+| `lg`   | 20 / 700; з `variant="muted"` 16 / 700 другим сірим | Заголовок секції    |
+| `xl`   | 26 / 700                                            | Заголовок екрана    |
 
-| size | type-scale                                     | коли                    |
-| ---- | ---------------------------------------------- | ----------------------- |
-| `xs` | `text-xs  font-bold uppercase tracking-wider`  | compact in-card eyebrow |
-| `sm` | `text-xs  font-bold uppercase tracking-widest` | standard section title  |
-| `md` | `text-sm font-semibold`                        | inline group heading    |
-| `lg` | `text-lg font-extrabold leading-tight`         | page sub-section        |
-| `xl` | `text-xl font-extrabold leading-tight`         | page/route title        |
-
-| variant     | клас                                           | коли                                  |
-| ----------- | ---------------------------------------------- | ------------------------------------- |
-| `subtle` \* | `text-subtle`                                  | eyebrow по замовчуванню для `xs`/`sm` |
-| `muted`     | `text-muted`                                   | послаблений підпис                    |
-| `text` \*   | `text-text`                                    | за замовчуванням для `md`/`lg`/`xl`   |
-| `accent`    | `text-accent`                                  | глобальний фокус/лінк (emerald)       |
-| `finyk`     | `text-finyk-strong dark:text-finyk-300/70`     | brand-tint у модулі ФІНІК             |
-| `fizruk`    | `text-fizruk-strong dark:text-fizruk-300/70`   | brand-tint у модулі ФІЗРУК            |
-| `routine`   | `text-routine-strong dark:text-routine-300/70` | brand-tint у модулі Рутина            |
-| `nutrition` | `text-nutrition-strong dark:text-nutrition/70` | brand-tint у модулі Харчування        |
-
-> **Dark-mode AA (Hard Rule a11y):** де-емфазований `/70` підпис має тримати ≥4.5:1 на `--c-panel` (#2a231f після кроку 2 D1 2026-09-12; до нього #1f1a17, а до 2026-08-05 — #201c19). `finyk`/`routine`/`fizruk` беруть світліший `-300`-тир (teal/rose/cyan-300 @ /70 ≈ 5.2–5.9:1); `nutrition` лишається на lime-500 (/70 ≈ 4.64:1 — усе ще AA, але це найтісніша пара цього слота, тож підйом поверхні її зʼїсть першою). DEFAULT-500 у finyk/routine чистий AA лише на повній непрозорості — `-300` застосовуємо **тільки** в `dark:` `/70`-слоті підпису.
-
-Зірочкою (\*) — це значення за замовчуванням; їх можна не передавати.
-
-**Branded eyebrow** (напр. KJВЖ-картки в Харчуванні):
-
-```tsx
-<SectionHeading as="div" size="xs" variant="nutrition">
-  Білки
-</SectionHeading>
-```
-
-Перед `tone` уникай `text-nutrition/70` / `text-nutrition/80` /
-`text-nutrition/90` драфту — усі branded eyebrow'и нормалізовані до
-`/70`.
+Модульні `variant` лишились в API для наявних місць і малюють нейтральний сірий. У новому коді їх не передавай. Капс-оверлайн дозволений лише на тинті hero (гейт `overlineOutsideHero`).
 
 ### Tooltip
 
@@ -619,123 +560,28 @@ import { Popover, PopoverItem, PopoverDivider } from "@shared/components/ui";
 
 ### EmptyState
 
-Канонічний примітив для **порожніх станів і дрібних error/empty карток**
+Факт і одна дія, без іконки, ілюстрації й модульного кольору (redesign v3.2, позиція 17). Коли який рівень брати і як писати текст: [`empty-states.md`](../empty-states.md).
 
-- повноекранних error-сторінок (`/404`, `/500`, `/offline`). Один
-  компонент тримає три розміри (`sm` / `md` / `lg`), п'ять варіантів
-  (`neutral` / `info` / `success` / `warning` / `danger`) і чотири
-  module-accent override-и (`finyk` / `fizruk` / `routine` / `nutrition`)
-  — тож кожна порожня панель в апці пропускається через ту саму tone-
-  палітру, той самий focus-контракт і той самий SR-announce
-  (`role="status"`, `aria-live="polite"`).
+- `title` це факт. `description` у `sm` / `md` чує лише скрінрідер, доки не передано `showDescription`; у `lg` опис видно.
+- `primaryAction` одна. У `sm` / `md` кнопка сама знижується до `outline`, бо суцільна на екрані вже є.
+- `secondaryAction` і `tertiaryLink` потрібні сторінкам помилок.
+- `hint` чує лише скрінрідер.
 
-**Слоти** (всі необов'язкові, окрім `title`):
-
-- Іконки й ілюстрації немає: порожній стан = факт і одна дія (redesign
-  v3.2, позиція 17; проп `illustration` видалено разом із
-  `EmptyStateIllustrations.tsx`).
-- `eyebrow` — короткий ярлик над title-ом ("404"), 14 / 600 без капсу.
-- `title` — короткий заголовок (масштабується розміром).
-- `description` — повний абзац підтримки.
-- `primaryAction` / `secondaryAction` — два слоти для CTA-кнопок
-  (зазвичай `solid` + `neutral` і `outline` + `neutral`).
-- `tertiaryLink` — текстовий link під CTA (наприклад, "докладніше у
-  довідці").
-- `hint` — підказка-tip із lightbulb-іконкою (тон `text-subtle`).
-- `examplePreview` — слот для inline-моку реальних даних (показуємо
-  "як це виглядатиме, коли заповниш модуль").
-- `action` (backward-compat alias до `primaryAction`).
-
-**Розміри**:
-
-| size | Коли                                                                                                               |
-| ---- | ------------------------------------------------------------------------------------------------------------------ |
-| `sm` | In-card / in-list плейсхолдери (порожній transactions list, no-results filter). Padding ≈ 16 px, без illustration. |
-| `md` | Sub-page рівень (порожня вкладка, dialog body). Дефолт.                                                            |
-| `lg` | Повноекранні error-сторінки (404 / 500 / offline), top-level empty states.                                         |
-
-**Варіанти** використовують tone-палітру з §3 — `-soft` фон + `-strong`
-текст (дизайн-конвенція для контрасту ≥ 4.5 : 1). Module-accent (якщо
-заданий) **перекриває** variant — модульна семантика сильніша за
-загальну (порожній стан у `/finyk` завжди має finyk-tint, навіть якщо
-лежить у error-state).
-
-**Tone of voice** (з [`docs/design/design/brandbook.md`](../brandbook.md)):
-
-| Контекст              | Що писати                                                                          | Чого уникати                        |
-| --------------------- | ---------------------------------------------------------------------------------- | ----------------------------------- |
-| Empty list            | "Тут поки нічого немає. Додай першу транзакцію — і Фінік усе порахує."             | "No data."                          |
-| No search results     | "Нічого не знайшли за «{query}». Спробуй інший фільтр."                            | "Empty result set."                 |
-| Offline               | "Немає зʼєднання, але дані не загубляться — синхронізуємо, коли воно повернеться." | "Network error: ENOTCONN."          |
-| 500 / server          | "Щось пішло не так. Спробуй оновити сторінку — зазвичай це допомагає."             | "Internal Server Error (HTTP 500)." |
-| 404 / not found       | "Сторінку не знайдено. Перевір посилання або повернись на головну."                | "Page does not exist."              |
-| Success / celebration | "Готово! +5 KM до тижневого балансу" (емодзі дозволені тут на знак)                | "Operation completed successfully." |
-
-Дві правила-черевики:
-
-1. **Завжди давай шлях назад.** Кожен EmptyState (окрім `sm`-in-card
-   плейсхолдерів) має мати **primaryAction** — кнопку, що повертає
-   користувача в робочий потік. "На головну", "Спробувати ще",
-   "Додати першу транзакцію" — три найчастіші формулювання.
-2. **Уникай blamefulness.** "Ти ввів неправильне посилання" — погано;
-   "Здається, ця адреса вже не існує" — добре. Помилка — це факт
-   стану системи, а не звинувачення користувача.
-
-**Приклади**:
+| `size` | Коли                                        |
+| ------ | ------------------------------------------- |
+| `sm`   | Порожня секція чи результат пошуку          |
+| `md`   | Порожня вкладка, дефолт                     |
+| `lg`   | Сторінки 404, 500 і офлайн (`core/errors/`) |
 
 ```tsx
-// In-card порожній стан (sm)
 <EmptyState
   size="sm"
-  icon={<Icon name="receipt" size="lg" />}
-  title="Транзакцій немає"
-  description="Підключи картку або додай вручну."
-  primaryAction={<Button size="sm">Додати</Button>}
-/>
-
-// Full-page error (lg + danger variant)
-<EmptyState
-  size="lg"
-  variant="danger"
-  eyebrow="500"
-  title="Щось пішло не так"
-  description="Сервер тимчасово не зміг обробити запит."
-  primaryAction={
-    <Button variant="solid" tone="neutral" size="lg" onClick={reload}>
-      <Icon name="refresh-cw" size="md" />
-      Оновити сторінку
-    </Button>
-  }
-/>
-
-// Module-accent (override variant)
-<ModuleEmptyState
-  module="finyk"
-  variant="default"
-  onAction={openCreate}
+  title="Операцій немає"
+  primaryAction={<Button onClick={openAdd}>Додати витрату</Button>}
 />
 ```
 
-**Three canonical error pages** (`apps/web/src/core/errors/`):
-
-| Сторінка              | Variant   | Illustration              | CTA                    |
-| --------------------- | --------- | ------------------------- | ---------------------- |
-| `NotFoundPage` 404    | `info`    | `NotFoundIllustration`    | "На головну" + "Назад" |
-| `ServerErrorPage` 500 | `danger`  | `ServerErrorIllustration` | "Оновити сторінку"     |
-| `OfflinePage`         | `warning` | `OfflineIllustration`     | "Спробувати ще"        |
-
-Всі три — composition над `<EmptyState size="lg">`, тож focus-контракт,
-motion-budget і SR-announce ідентичні. Жодного inline-стилю,
-жодного hex — все через tokens.
-
-**Ілюстрації** (`apps/web/src/assets/illustrations/`):
-`EmptyListIllustration`, `NoResultsIllustration`, `OfflineIllustration`,
-`ServerErrorIllustration`, `NotFoundIllustration`,
-`SuccessCelebrationIllustration` — кожна побудована тільки на
-`currentColor` + token-utility класах (`fill-panelHi`, `stroke-line`,
-`fill-danger-soft`, …), тож автоматично перефарбовується для світлої/
-темної теми та інтегрується в module-accent overrides без додаткового
-коду.
+Помилка описує стан системи і дає шлях далі: «Сторінку не знайдено», кнопка «На головну». Людину не звинувачує.
 
 ### Spinner
 
@@ -852,7 +698,7 @@ single-значення та range (дві тумби), тіки, валю-toolt
 | `:disabled`      | `opacity-50`, `cursor-not-allowed`, `pointer-events-none`                                                                                                                                                                  |
 | `loading`        | Показує `Spinner`, встановлює `aria-busy="true"`, disables pointer events                                                                                                                                                  |
 | `:active`        | `active:scale-[0.98]` для прес-feedback                                                                                                                                                                                    |
-| `:hover`         | Тільки там, де `hover:` реально працює (не-touch); на `interactive` картках — `translate-y-[-2px] shadow-float`                                                                                                            |
+| `:hover`         | Тільки там, де `hover:` реально працює (не-touch); зсуву, збільшення й тіні на hover немає                                                                                                                                 |
 
 ### 6.1 Semantic A11y / states tokens (Wave 2, 2026-05-13)
 
@@ -927,15 +773,7 @@ Tabs/SubTabs з module variant (`finyk`, `fizruk`, `routine`, `nutrition`)
 
 #### Contrast / WCAG notes
 
-- `--c-ring` (#0f766e teal-700 light / #2dd4bf teal-400 dark) на `--c-panel` (#ffffff /
-  #2a231f) резольвиться ≥ 3:1 в обох темах (5.47:1 і 8.30:1) — WCAG 1.4.11
-  «non-text contrast» для focus-indicator passed.
-- `--c-ring-strong` (#115e59 teal-800 light / #5eead4 teal-300 dark) для кольорових hero
-  surfaces де базовий ring втрачає видимість (градієнтні
-  картки) — ratio ≥ 4.5:1.
-- `--c-selection-bg` / `--c-selection-fg` (#a7f3d0 / #064e3b light;
-  #047857 / #d1fae5 dark) — ratio 7.8:1 light, 6.4:1 dark; selected
-  text завжди читається (WCAG 1.4.3 AA для text).
+- Кільце фокусу бере суцільний `--c-focus-solid`, ≥ 3:1 проти кожної поверхні в обох темах (WCAG 1.4.11, гейт `theme.controlFocus.test.ts`).
 - `--c-divider-weak` — явно нижче 3:1 проти panel; використовувати
   тільки як hairline (не єдиний індикатор розмежування).
 
@@ -955,7 +793,7 @@ Tabs/SubTabs з module variant (`finyk`, `fizruk`, `routine`, `nutrition`)
 - `eslint no-restricted-syntax` блокує retired-палітри `forest-*` і
   `accent-NNN` (табличні варіанти). Використовуй `accent`, `brand-500`,
   `fizruk`, `routine`, `nutrition`, `finyk`.
-- Не створюй кастомних кнопок / картки поза `@shared/components/ui`.
+- Не створюй кастомних кнопок і карток поза `@shared/components/ui`.
   Якщо потрібен новий паттерн — додай варіант у примітив, а не пиши
   inline `<button className="h-11 px-5 bg-teal-500 text-white ...">`.
 - Не пиши hex-кольори в `className`. Додай CSS-змінну + Tailwind alias.
@@ -966,17 +804,18 @@ Tabs/SubTabs з module variant (`finyk`, `fizruk`, `routine`, `nutrition`)
 
 ## 11. Міграційні патерни
 
-Якщо рефакториш існуючий екран:
+Правиш наявний екран і бачиш ліворуч, заміни на праворуч:
 
-| Знайди                                                                | Заміни на                                            |
-| --------------------------------------------------------------------- | ---------------------------------------------------- |
-| `text-2xs font-bold text-subtle uppercase tracking-widest`            | `<SectionHeading size="xs">`                         |
-| `<button className="h-9 w-9 rounded-full ...">...</button>`           | `<IconButton aria-label="…">...</IconButton>`        |
-| `bg-white dark:bg-stone-900 border border-stone-200`                  | `bg-surface border border-border`                    |
-| `bg-red-50 text-red-600 border border-red-200 dark:bg-red-900/20 ...` | `bg-danger-soft text-danger border border-danger/30` |
-| Ad-hoc `<svg className="animate-spin ...">`                           | `<Spinner size="sm" />`                              |
-| `text-gray-500` / `text-stone-500`                                    | `text-muted`                                         |
-| `focus:ring-*`                                                        | `focus-visible:ring-*`                               |
+| Знайди                                               | Заміни на                     |
+| ---------------------------------------------------- | ----------------------------- |
+| Капс-ярлик `uppercase tracking-*` поза hero          | `<SectionHeading size="xs">`  |
+| `<button className="h-9 w-9 rounded-full ...">`      | `<IconButton aria-label="…">` |
+| `bg-white dark:bg-stone-900 border border-stone-200` | `bg-panel` без рамки          |
+| Рядки списку, кожен у `Card`                         | Рядки з лінією в одній панелі |
+| Червона чи жовта рамка навколо попередження          | Текст статусу без рамки       |
+| Ad-hoc `<svg className="animate-spin ...">`          | `<Spinner size="sm" />`       |
+| `text-gray-500` / `text-stone-500`                   | `text-muted`                  |
+| `focus:ring-*`                                       | `focus-visible:ring-*`        |
 
 ---
 
@@ -984,29 +823,11 @@ Tabs/SubTabs з module variant (`finyk`, `fizruk`, `routine`, `nutrition`)
 
 ### CelebrationModal
 
-Універсальний модал для святкування досягнень з confetti та анімаціями.
+Модалка лише для рідкісної віхи: перший запис, досягнута ціль накопичення. Звичайне збереження підтверджує тост, позначка звички показує стан сама.
 
-```tsx
-import { useCelebration } from "@shared/components/ui/CelebrationModal";
-
-const { success, achievement, confetti, goalCompleted, levelUp, streak } =
-  useCelebration();
-
-// Простий success toast
-success("Збережено!", "Дані оновлено");
-
-// Achievement з rewards
-achievement("Перша транзакція!", "Ти зробив перший крок", [
-  { icon: "💰", label: "Фінансист" },
-]);
-
-// Full confetti celebration
-confetti("Готово!", "Онбординг завершено", "high");
-```
-
-**Типи:** `success` | `achievement` | `goal` | `levelUp` | `streak` | `confetti`
-**AutoClose:** 4.5-6 секунд залежно від типу
-**Accessibility:** Focus trap, Escape to close, reduced-motion safe
+- Текст називає факт із числом: «Ціль досягнуто: 20 000 ₴». Похвали характеру, окликів і емодзі немає (рішення власника 2026-09-23).
+- Конфеті не супроводжує щоденну дію.
+- Фокус-трап, Escape і `prefers-reduced-motion` підтримано.
 
 ### ModulePageLoader
 

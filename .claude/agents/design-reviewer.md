@@ -96,6 +96,21 @@ Quote the line, name the test, and ask the summary question against that surface
 
 The table above lists **signals seen so far**, not the closed set. A search bounded by a literal list closes that list, not the defect — that failure is on record: a glyph sweep enumerated `▾ ▴ ▲ ▼ ▸ ○ ⓘ ⊕ ⊗ ← ↑ ↓ ↻ ↺ ↶`, called itself complete, and left 18 `‹ ›` untouched because guillemets were not on the list. When a diff shows a structure that threatens one of the three tests but matches no row here, report it anyway and say which test it threatens.
 
+### Screen rules: questions for a reworked screen
+
+`docs/design/design/screen-rules.md` holds 16 problem → solution rules with their exceptions, for `apps/web` screens only: skip this step for `apps/mobile` and `apps/landing`. Read it before this step, check the exception column first, and report a hit as `QUESTION` with the rule number. Ask only what the diff makes relevant:
+
+| Ask | Rule |
+|---|---|
+| Is there one main number or one solid action, and does the corner «Додати» count as that action, including the empty state? | 1 |
+| Does the screen state the same fact twice (number + percent + phrase, page name twice)? | 2 |
+| Is each record its own `Card` where rows would do? Is the main content collapsed? | 3, 4 |
+| Does a list row carry a second button or its own «Видалити»? Does a form open inline inside a list? | 5, 6 |
+| With no records, does it show `0/0`, `–` or a zero streak instead of the fact and the first action? Do search and filters appear before there is anything to search? | 9, 16 |
+| Is there enough data for the chart or conclusion, and are the compared periods equally complete? | 10, 11 |
+| Does a checkmark sit on something nobody completed (hidden, skipped, a tip)? | 14 |
+| Can a raw date (`2026-12-21`) or a machine unit («65 хв») reach the text? | 15 |
+
 ## Anchor check — confirm every `file:line` before it leaves this agent
 
 A finding that points at the wrong line wastes the reviewer's trust faster than a missed one. For each finding, before writing it up:

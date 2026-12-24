@@ -1,6 +1,6 @@
 # Design System — Spacing, Elevation та Theming
 
-> **Last touched:** 2026-10-01 by @claude. **Next review:** 2027-04-06.
+> **Last touched:** 2026-12-24 by @claude (радіуси, тіні, фон модуля зведено до мови H). **Next review:** 2027-03-24.
 > **Status:** Active (v2 redesign foundation merged 2026-05)
 
 Цей документ охоплює spacing scale, радіуси, тіні, мобільні брейкпоінти та темну тему / High Contrast.
@@ -15,35 +15,11 @@
 
 Tailwind `spacing` (базова шкала 4px) + кастомні:
 `p-4.5` (18px), `h-13` (52px), `h-15` (60px), `h-18` (72px), `h-22` (88px).
-Гайдлайн: padding карток ≥16px (`p-4`), гутер між картками ≥12px
-(`gap-3`), в hero — `p-6`.
+Панель має `p-4`, hero `p-5`, між секціями 24 px. Екран складають рядки й одна-дві панелі, а не стос карток ([правила екрана](../screen-rules.md)).
 
 ### Радіуси
 
-Три семантичні тири (`borderRadius` у
-[`tailwind-preset.js`](../../../../packages/design-tokens/tailwind-preset.js),
-розбір — [`radius-rhythm.md`](../radius-rhythm.md)):
-
-| Тир     | Клас           | Значення | Використання                                                     |
-| ------- | -------------- | -------- | ---------------------------------------------------------------- |
-| CONTROL | `rounded-xl`   | 12 px    | Кнопки, інпути, бейджі, чипи, icon-buttons, segmented            |
-| CARD    | `rounded-2xl`  | 16 px    | Картки, панелі, рядки списку, dropdown-и, sticky-банери          |
-| HERO    | `rounded-3xl`  | 24 px    | `Modal`, `Sheet`, hero-картки, bento-плитки модулів              |
-| PILL    | `rounded-full` | 9999 px  | FAB, аватари, статус-точки, теги                                 |
-| SWATCH  | `rounded-sm`   | 2 px     | Комірки heatmap, точки легенди чарта                             |
-| —       | `rounded-4xl`  | 32 px    | **Не частина ритму** — one-off ілюстративні поверхні (5xl 40 px) |
-
-**Заборонено в новому коді:** `rounded-lg` (8 px — між CONTROL і CARD
-без ролі), `rounded-md` (6 px — злито в CONTROL, бери `rounded-xl`),
-`rounded` / `rounded-DEFAULT` (4 px — без семантичного слота). Колишнє
-ESLint-правило `no-rounded-lg` retired
-[ADR-0081](../../../governance/adr/0081-repository-simplification.md) —
-конвенцію тримають tokens + review. Паралельний v2-namespace
-(`r-md`/`r-lg`/`r-xl`/`r-2xl`, 12/14/18/24 px) прибрано в design-audit
-2026-07.
-
-Правило: **одна картка — один радіус**. Не змішуй `rounded-xl`
-header + `rounded-2xl` body.
+Радіус визначає роль елемента: панель 12, кнопка й поле 8, дрібна дія 7, сегмент 6, чекбокс 5, свотч і бар 3 px. Таблиця класів і винятки: [`radius-rhythm.md`](../radius-rhythm.md). `rounded-xl` і більші заборонені гейтом `bigRadius`.
 
 ### Тіні (елеваційна шкала e0..e5)
 
@@ -54,64 +30,35 @@ header + `rounded-2xl` body.
 і автоматично перемикаються в `.dark` — ніяких `dark:shadow-*`
 (дизайн-конвенція).
 
-| Клас        | Рівень      | Коли                                     | Z-tier       |
-| ----------- | ----------- | ---------------------------------------- | ------------ |
-| `shadow-e0` | Flat        | Фон сторінки, секції, інпути             | `z-base`     |
-| `shadow-e1` | Raised      | Дефолт `Card`, рядки списку, панелі      | `z-base`     |
-| `shadow-e2` | Interactive | Hover підйом карток / pressables         | `z-base`     |
-| `shadow-e3` | Overlay     | Popover, dropdown, tooltip, menu         | `z-dropdown` |
-| `shadow-e4` | Modal       | `<Modal>`, `<Sheet>`, drawer             | `z-modal`    |
-| `shadow-e5` | Toast       | `<Toast>`, snackbar (top-most ephemeral) | `z-toast`    |
+| Клас        | Рівень | Коли                             | Z-tier       |
+| ----------- | ------ | -------------------------------- | ------------ |
+| `shadow-e0` | Flat   | Уміст сторінки: панелі, рядки    | `z-base`     |
+| `shadow-e3` | Шар    | Popover, dropdown, tooltip, меню | `z-dropdown` |
+| `shadow-e4` | Діалог | `Modal`, `Sheet`                 | `z-modal`    |
+| `shadow-e5` | Тост   | `Toast`                          | `z-toast`    |
+
+У мові H вміст сторінки тіні не має: `Card` без рамки й тіні, глибину дає тон панелі. `shadow-e1` і `shadow-e2` лишились у токенах для наявних місць, у новому коді їх не бери. У темній темі тіні вниз немає зовсім.
 
 Парний z-index тір (`zTier` в токенах):
 
-| Семантика  | Клас         | Значення | Призначення                               |
-| ---------- | ------------ | -------- | ----------------------------------------- |
-| `base`     | `z-base`     | `0`      | Контент сторінки, картки, кнопки (e0..e2) |
-| `dropdown` | `z-dropdown` | `50`     | Попапи, меню, tooltip (e3)                |
-| `sticky`   | `z-sticky`   | `100`    | Sticky header / toolbar                   |
-| `overlay`  | `z-overlay`  | `150`    | Non-modal overlays, scrim під модалкою    |
-| `modal`    | `z-modal`    | `200`    | Modal, Sheet, drawer (e4)                 |
-| `toast`    | `z-toast`    | `300`    | Toast, snackbar (e5)                      |
-
-Правило: **рівень елевації рухається в парі з z-tier**. Якщо піднімаєш
-shadow до e4 — бери `z-modal`. Їх розсинхронізація = popover під модалкою
-або toast під drawer-ом.
+| Семантика  | Клас         | Значення | Призначення                            |
+| ---------- | ------------ | -------- | -------------------------------------- |
+| `base`     | `z-base`     | `0`      | Контент сторінки, панелі, кнопки       |
+| `dropdown` | `z-dropdown` | `50`     | Попапи, меню, tooltip (e3)             |
+| `sticky`   | `z-sticky`   | `100`    | Sticky header / toolbar                |
+| `overlay`  | `z-overlay`  | `150`    | Non-modal overlays, scrim під модалкою |
+| `modal`    | `z-modal`    | `200`    | Modal, Sheet, drawer (e4)              |
+| `toast`    | `z-toast`    | `300`    | Toast, snackbar (e5)                   |
 
 #### ДО ї НЕ ТРЕБА
 
-**ДО** — вибирай найменший рівень, який передає роль елемента. Дефолтний Card — e1.
-
-```tsx
-<Card prominence="interactive">  {/* shadow-e1, hover → shadow-e2 */}
-  <Stat label="Баланс" value="₴12 345" />
-</Card>
-
-<Modal>                            {/* shadow-e4 + z-modal */}
-  <CelebrationCopy />
-</Modal>
-
-<Toast>                            {/* shadow-e5 + z-toast */}
-  Запис збережено.
-</Toast>
-```
-
-**НЕ ТРЕБА** — не додавай `dark:shadow-*`, не копіюй raw `boxShadow` в inline-style,
-не бери `shadow-e4` для плоскої картки "щоб було popping". Що більший рівень —
-тим вище має бути z-tier.
-
-```tsx
-/* ⛔ НЕ ТРЕБА — вибиває візуальну ієрархію */
-<Card className="shadow-e4" />                          /* картка не має важити як Modal */
-<div className="shadow-card dark:shadow-2xl" />         /* парні dark: — дизайн-конвенція */
-<div className="shadow-e3 z-toast" />                   /* попап на toast тірі — розсинхрон з e3 */
-```
+- Панель чи рядок: без тіні. Тінь отримує лише те, що лежить поверх сторінки.
+- Не додавай `dark:shadow-*` і сирий `boxShadow` в inline-style.
+- Рівень тіні й z-tier піднімай разом: `shadow-e3 z-toast` це розсинхрон.
 
 #### Legacy aliases
 
-Наявні класи `shadow-soft / shadow-card / shadow-float / shadow-glow` продовжують
-працювати — вони внутрішньо мапляться на нову шкалу (`card → e1`,
-`float → e3`, `soft → e4`). Новий код має вживати явний `shadow-eN`.
+`shadow-soft`, `shadow-card` і `shadow-float` лишаються аліасами на `e4`, `e1` і `e3`. У новому коді пиши `shadow-eN`.
 
 ---
 
@@ -280,26 +227,9 @@ audit X4 — деталі в докстрингу `ThemeSwitcher.tsx`.
 <div className="bg-surface border border-border">
 ```
 
-Dark-override потрібен тільки коли ефект несиметричний між темами
-(напр. градієнти hero-картки). У таких випадках документуй у комменті.
+Dark-override потрібен тільки коли ефект несиметричний між темами.
+У такому разі поясни причину в коментарі.
 
 ### 8.5 Стіл і зона (фон у hue модуля)
 
-Фонова система web з 2026-09-03 (рішення власника; замінила mesh —
-радіальних свічень більше немає в жодній темі). **Стіл** — фон сторінки,
-зсунутий у hue модуля (хрома ≤5%, світлота майже як `--c-bg`, бо
-`--c-subtle` має тримати ≥4.5:1 на кожному столі — гейт
-`contrast.test.js`); **зона** — той самий hue на крок глибше, лише під
-шапкою й табами модуля. Хаб нейтральний, без hue, щоб не читатись як
-п'ятий модуль. Темна тема: стіл один для всіх (ink base `#14100e`), зона —
-7% tier-400 акценту на ньому. HC зводить обидва до `--c-bg-base`.
-
-Джерело hex — `moduleSurfaces` у
-[`tokens.js`](../../../../packages/design-tokens/tokens.js); дзеркало —
-`--module-desk-rgb` / `--module-zone-rgb` у `theme.css` (модульні значення
-через `[data-module-accent=…]`, який ставить `ModuleAccentProvider`).
-Класи: `.bg-mesh` (лишив назву заради `MeshBackground.tsx`) малює стіл,
-`.bg-zone` — зону (її рендерить `ModuleHeader`), `.zone-chip` — прозорі
-контроли в зоні з контуром 30% сильного акценту модуля. Міняй пару
-tokens.js ↔ theme.css разом; поглиблюючи стіл чи зону, спершу дивись у
-`contrast.test.js`, чи тримає драбина третинних тонів.
+Знято в redesign v3 PR7: фон сторінки однаковий у хабі й модулях (`--c-bg`), шапка модуля власного фону не має. Клас `.bg-mesh` лишив назву заради `MeshBackground.tsx` і малює `--c-bg`. Токенів `moduleSurfaces` і класу `.zone-chip` більше немає; `.bg-zone` лишився в `theme.css` без вживань і малює `--c-bg`. Не повертай їх зі старих спек.

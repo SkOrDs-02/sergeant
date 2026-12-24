@@ -1,6 +1,6 @@
 # Cross-module prompts — pattern, fatigue, anti-nag
 
-> **Last touched:** 2026-09-11 by @claude. **Next review:** 2027-03-13.
+> **Last touched:** 2026-12-24 by @claude (підпис дії без стрілки, як у коді). **Next review:** 2027-03-24.
 > **Status:** Active
 
 > Sergeant — це 4 модулі (Finyk · Fizruk · Routine · Nutrition), що
@@ -18,7 +18,7 @@ import { openHubModuleWithAction } from "@shared/lib/modules/hubNav";
 tryShowCrossModulePrompt(toast, {
   id: "finyk-restaurant-to-meal",
   msg: "Додати прийом їжі з ресторану?",
-  acceptLabel: "Додати →",
+  acceptLabel: "Додати",
   onAccept: () => openHubModuleWithAction("nutrition", "add_meal"),
 });
 ```
@@ -74,7 +74,7 @@ Toast (info, 6 s) з'являється _після_ успіху основно
 (MCC 5812/5813/5814) або `food` (MCC 5411/5412/…).
 
 **Prompt:** info-toast «Додати прийом їжі з ресторану?» + CTA
-«Додати →».
+«Додати».
 
 **Action:** `openHubModuleWithAction("nutrition", "add_meal")` —
 переключає Hub в Nutrition + ініціює add-meal-action (PWA-shortcut
@@ -86,8 +86,7 @@ prompt би створив шум.
 
 ## Шаблон Fizruk finish → Nutrition (вдосконалено)
 
-`WorkoutFinishSheets` уже мав inline-link «Додати білок після тренування
-→». Цей PR додає `isCrossModulePromptSuppressed("fizruk-finish-to-meal")`
+`WorkoutFinishSheets` уже мав inline-link «Додати білок після тренування». Цей PR додає `isCrossModulePromptSuppressed("fizruk-finish-to-meal")`
 guard:
 
 - Tap accept → 12 h snooze (другий workout того ж вечора не показує
@@ -190,8 +189,7 @@ onSave: (expense) => {
 - **Question form** з `?`: «Додати прийом їжі?» — користувач відчуває,
   що це opt-in.
 - **Avoid imperative** («Додай!» → дратує).
-- **CTA з → стрілкою**: «Додати →» — натякає на навігацію в інший
-  екран.
+- **CTA без стрілки**: «Додати». Стрілка в підписі це гліф у ролі іконки.
 - **Не описуй джерело**, описуй _next action_: «Додати прийом їжі»
   > > «Ви були у ресторані, додайте прийом їжі» (другий — patronizing).
 
