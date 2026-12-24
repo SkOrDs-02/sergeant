@@ -156,7 +156,7 @@ export function NutritionOverlays({
   };
 
   const showHalved = (left: string) => {
-    // Позиція до збереження: відкат повертає її кількість, назву й місце.
+    // Позиція до збереження: відкат повертає її цілком.
     const { itemId, idx } = pantry.itemEdit;
     const before =
       pantry.pantryItems.find((item) => itemId && item.id === itemId) ??
@@ -164,13 +164,7 @@ export function NutritionOverlays({
     if (!before) return;
     showUndoToast(toast, {
       msg: t.halved.replace("{name}", before.name).replace("{qty}", left),
-      onUndo: () =>
-        pantry.onSaveItemEdit(
-          idx,
-          before.name,
-          before.qty ?? null,
-          before.unit ?? null,
-        ),
+      onUndo: () => pantry.restoreRow(before),
     });
   };
 

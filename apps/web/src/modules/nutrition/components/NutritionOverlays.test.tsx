@@ -34,15 +34,18 @@ vi.mock("./ItemEditSheet", () => ({
     itemEdit,
     onClose,
     onRemove,
+    onHalved,
   }: {
     itemEdit: { open: boolean };
     onClose: () => void;
     onRemove: () => void;
+    onHalved: (left: string) => void;
   }) =>
     itemEdit?.open ? (
       <div data-testid="item-edit-sheet">
         <button onClick={onClose}>close-item-edit</button>
         <button onClick={onRemove}>remove-item</button>
+        <button onClick={() => onHalved("500 г")}>halve-item</button>
       </div>
     ) : null,
 }));
@@ -257,6 +260,31 @@ describe("NutritionOverlays", () => {
     const undo = show.mock.calls[0]![3] as { onClick: () => void };
     undo.onClick();
     expect(upsertItem).toHaveBeenCalledWith(milk);
+  });
+
+  it("скасування половини повертає рядок цілком, не через аркуш правки", () => {
+    const restoreRow = vi.fn();
+    const onSaveItemEdit = vi.fn();
+    const show = vi.fn();
+    const milk = { id: "i-milk", name: "Молоко", qty: 1000, pantryId: "home" };
+    render(
+      <NutritionOverlays
+        {...baseProps({
+          toast: { show, dismiss: vi.fn() } as never,
+          pantry: makePantry({
+            itemEdit: { open: true, idx: 0, itemId: "i-milk" },
+            pantryItems: [milk],
+            restoreRow,
+            onSaveItemEdit,
+          }),
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByText("halve-item"));
+    const undo = show.mock.calls[0]![3] as { onClick: () => void };
+    undo.onClick();
+    expect(restoreRow).toHaveBeenCalledWith(milk);
+    expect(onSaveItemEdit).not.toHaveBeenCalled();
   });
 
   it("shows BarcodeScanner only when pantryScannerOpen is true", () => {
