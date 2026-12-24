@@ -75,6 +75,8 @@ export function RegisterForm({ onCheckEmail }: RegisterFormProps) {
           type="text"
           placeholder={"Твоє імʼя"}
           autoComplete="name"
+          // eslint-disable-next-line jsx-a11y/no-autofocus -- signup form: перше поле екрана, курсор не перескакує через імʼя
+          autoFocus
           error={!!errors.name}
           aria-invalid={!!errors.name}
           aria-describedby={errors.name ? "auth-name-error" : undefined}
@@ -96,8 +98,6 @@ export function RegisterForm({ onCheckEmail }: RegisterFormProps) {
           type="email"
           placeholder="email@example.com"
           autoComplete="email"
-          // eslint-disable-next-line jsx-a11y/no-autofocus -- signup form: first required input (name is optional)
-          autoFocus
           error={!!errors.email}
           aria-invalid={!!errors.email}
           aria-describedby={errors.email ? "auth-email-error" : undefined}
@@ -118,7 +118,8 @@ export function RegisterForm({ onCheckEmail }: RegisterFormProps) {
           <Input
             id="auth-password"
             type={showPassword ? "text" : "password"}
-            placeholder="Мінімум 10 символів"
+            // Та сама вимога стоїть у помилці під полем: двічі її не пишемо.
+            placeholder={errors.password ? undefined : "Мінімум 10 символів"}
             autoComplete="new-password"
             className="pr-12"
             error={!!errors.password}

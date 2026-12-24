@@ -25,6 +25,11 @@ import { isFizrukReadBootInFlight } from "../hooks/useFizrukSqliteReadBoot";
 import { estimateWorkoutMinutes } from "../lib/estimateWorkoutMinutes";
 import { useWorkouts } from "../hooks/useWorkouts";
 import { useResolveActiveWorkout } from "../hooks/useResolveActiveWorkout";
+import { PAIN_START_COPY } from "../lib/painStartCopy";
+import {
+  recoveringMuscles,
+  recoveringMusclesLine,
+} from "../lib/recoveringMuscles";
 import { QuickTemplatesCard } from "../components/dashboard/QuickTemplatesCard";
 import { StartConflictSheet } from "../components/dashboard/StartConflictSheet";
 import { useMonthlyPlan } from "../hooks/useMonthlyPlan";
@@ -209,11 +214,13 @@ export function Dashboard({
     if (!picks?.length) return;
     // Травма входить у ту саму перевірку (ADR-0083): без `injurySites`
     // домен вважав, що позначок немає, і план стартував без підтвердження.
-    const risky = picks.some(
+    // Втома старту не зупиняє: її перелік уже стоїть на картці.
+    const painful = picks.some(
       (ex) =>
-        recoveryConflictsForExercise(ex, rec.by, rec.injurySites).hasWarning,
+        recoveryConflictsForExercise(ex, rec.by, rec.injurySites).injury
+          .blocked,
     );
-    if (risky) {
+    if (painful) {
       setPendingPicks(picks);
       setPendingTemplateId(templateId || null);
       setPlanConfirmOpen(true);
@@ -223,13 +230,6 @@ export function Dashboard({
     setPendingTemplateId(null);
     requestWorkoutFromPlan(picks, templateId);
   };
-
-  // Аркуш підтвердження каже, ЩО саме зупинило старт: біль і втома — різні
-  // за вагою застереження, і текст про відновлення мʼязів для травми бреше.
-  const pendingHasInjury = (pendingPicks ?? []).some(
-    (ex) =>
-      recoveryConflictsForExercise(ex, rec.by, rec.injurySites).injury.blocked,
-  );
 
   // П-11 (Б), рішення власника 2026-11-18: активна програма без сесії
   // сьогодні і без плану місяця на сьогодні — день відпочинку. Hero каже
@@ -253,6 +253,9 @@ export function Dashboard({
           exerciseCount: (session.exerciseIds || []).length,
           sessionKey: todaySession.sessionKey,
           slot: todaySession.slot,
+          picks: (session.exerciseIds || [])
+            .map((id) => exercises.find((e) => e.id === id))
+            .filter((e): e is RawExerciseDef => Boolean(e)),
         };
       }
     }
@@ -394,6 +397,7 @@ export function Dashboard({
         exerciseCount: primaryAction.exerciseCount,
         estimatedMin: estimatedDurationMin,
         hint: primaryAction.hint,
+        recovering: recoveringMusclesLine(primaryAction.picks, rec.by),
       };
     }
     if (restNext) {
@@ -422,6 +426,7 @@ export function Dashboard({
     nextPlanSession,
     templates,
     estimatedDurationMin,
+    rec.by,
   ]);
 
   // N-10 (аудит 2026-09-16): герой і список шаблонів не повторюють одну
@@ -434,14 +439,18 @@ export function Dashboard({
         : null;
     return (recentlyUsed.length > 0 ? recentlyUsed : templates.slice(0, 3))
       .filter((tpl) => tpl.id !== heroTemplateId)
-      .map((tpl) => ({
-        id: tpl.id,
-        name: tpl.name,
-        picks: (tpl.exerciseIds || [])
+      .map((tpl) => {
+        const picks = (tpl.exerciseIds || [])
           .map((id) => exercises.find((e) => e.id === id))
-          .filter((e): e is RawExerciseDef => Boolean(e)),
-      }));
-  }, [heroState, primaryAction, recentlyUsed, templates, exercises]);
+          .filter((e): e is RawExerciseDef => Boolean(e));
+        return {
+          id: tpl.id,
+          name: tpl.name,
+          picks,
+          recoveringCount: recoveringMuscles(picks, rec.by).length,
+        };
+      });
+  }, [heroState, primaryAction, recentlyUsed, templates, exercises, rec.by]);
 
   const openWorkoutsTab = () => {
     onNavigate(
@@ -582,7 +591,7 @@ export function Dashboard({
       <Sheet
         open={planConfirmOpen}
         onClose={closePlanConfirm}
-        title={pendingHasInjury ? "Є позначка болю" : "Мʼязи ще відновлюються"}
+        title={PAIN_START_COPY.title}
         panelClassName="fizruk-sheet max-w-md"
         zIndex={100}
         footer={
@@ -592,7 +601,7 @@ export function Dashboard({
               className="flex-1 h-12 min-h-[44px]"
               onClick={closePlanConfirm}
             >
-              Скасувати
+              {PAIN_START_COPY.cancelLabel}
             </Button>
             <Button
               variant="solid"
@@ -606,15 +615,13 @@ export function Dashboard({
                 requestWorkoutFromPlan(picks, templateId);
               }}
             >
-              Почати все одно
+              {PAIN_START_COPY.confirmLabel}
             </Button>
           </div>
         }
       >
         <p className="text-style-body text-muted leading-relaxed">
-          {pendingHasInjury
-            ? "У цьому шаблоні є вправа на зону, де ти позначив біль. Навантажувати її не раджу. Почати все одно?"
-            : "У цьому шаблоні є вправи на мʼязи, які ще відновлюються. Продовжити старт тренування?"}
+          {PAIN_START_COPY.description}
         </p>
       </Sheet>
 

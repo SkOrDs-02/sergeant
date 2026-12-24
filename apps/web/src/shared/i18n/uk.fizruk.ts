@@ -22,6 +22,9 @@ export const fizrukPageMessages = {
     openSession: "Сесія відкрита",
     planned: "У плані",
     recovery: "Стан відновлення",
+    /** Мʼязи з цього тренування; повного переліку рядками тут немає. */
+    recovering: "Ще відновлюються:",
+    recoveringMore: "{list} й ще {n}",
     /** Коли всі мʼязи в одному стані, він сказаний раз, а не шість разів. */
     allGreen: "Відновились",
     allYellow: "Майже відновились",
@@ -165,6 +168,7 @@ export const fizrukPageMessages = {
     /** Коли hero вже пропонує тренування, шаблони стають альтернативою. */
     otherTitle: "Інший план",
     noExercises: "Немає вправ у каталозі",
+    recovering: "Ще відновлюються мʼязи: {n}",
   },
   /** Секція шаблонів: одна дія — одна назва з сесією (`session.ungroup`). */
   templateSection: {

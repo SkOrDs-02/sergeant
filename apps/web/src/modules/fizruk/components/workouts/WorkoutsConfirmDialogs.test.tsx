@@ -28,9 +28,7 @@ describe("WorkoutsConfirmDialogs", () => {
   it("renders neither dialog when both are closed", () => {
     render(<WorkoutsConfirmDialogs {...baseProps()} />);
     expect(screen.queryByText("Видалити вправу?")).not.toBeInTheDocument();
-    expect(
-      screen.queryByText("Є жорстке застереження"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Є позначка болю")).not.toBeInTheDocument();
   });
 
   it("opens the delete-exercise confirm and wires confirm/cancel", () => {
@@ -72,9 +70,9 @@ describe("WorkoutsConfirmDialogs", () => {
         })}
       />,
     );
-    expect(screen.getByText("Є жорстке застереження")).toBeInTheDocument();
+    expect(screen.getByText("Є позначка болю")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("Так, почати"));
+    fireEvent.click(screen.getByText("Почати все одно"));
     expect(onRiskyTemplateConfirm).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByText("Скасувати"));

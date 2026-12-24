@@ -470,7 +470,7 @@ describe("Dashboard extended coverage", () => {
     expect(hero.getAttribute("data-hero-kind")).toBe("active");
   });
 
-  it("plan confirm sheet opens when tryStartPlan detects a recovery conflict", () => {
+  it("втома мʼязів старту не зупиняє: перелік стоїть у рядку", () => {
     // `recoveryConflictsForExercise` from @sergeant/fizruk-domain checks
     // `by[muscle].status === "red"`.  Set the mock values to match.
     vi.mocked(useExerciseCatalog).mockReturnValueOnce({
@@ -531,17 +531,17 @@ describe("Dashboard extended coverage", () => {
 
     render(<Dashboard {...defaultProps} />);
 
-    // Click the template button — recovery conflict → plan confirm sheet opens
+    // HeroCard тут замокано, тож лишається рядок шаблону.
+    expect(screen.getByText("Ще відновлюються мʼязи: 1")).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", {
         name: /Почати тренування за шаблоном «Спина»/,
       }),
     );
-
-    // Sheet title "Мʼязи ще відновлюються" should appear
-    expect(screen.getByText("Мʼязи ще відновлюються")).toBeInTheDocument();
-    expect(screen.getByText("Скасувати")).toBeInTheDocument();
-    expect(screen.getByText("Почати все одно")).toBeInTheDocument();
+    expect(screen.queryByText("Почати все одно")).toBeNull();
+    expect(mockNavigate).toHaveBeenCalledWith(
+      expect.stringMatching(/^workout\//),
+    );
   });
 
   it("позначка болю на зоні вправи теж зупиняє старт плану (ADR-0083)", () => {
@@ -591,7 +591,6 @@ describe("Dashboard extended coverage", () => {
         }),
       );
       expect(screen.getByText("Є позначка болю")).toBeInTheDocument();
-      expect(screen.queryByText("Мʼязи ще відновлюються")).toBeNull();
     } finally {
       vi.mocked(useExerciseCatalog).mockImplementation(catalogImpl!);
       vi.mocked(useRecovery).mockImplementation(recoveryImpl!);
@@ -621,7 +620,7 @@ describe("Dashboard — navigation callbacks", () => {
     vi.mocked(useExerciseCatalog).mockReturnValueOnce({
       exercises: [
         {
-          id: "bench",
+          id: "bench_press_barbell",
           name: { uk: "Жим лежачи", en: "Bench press" },
           primaryGroup: "chest",
           muscles: { primary: ["pec"], secondary: [] },
@@ -634,8 +633,8 @@ describe("Dashboard — navigation callbacks", () => {
         // Два шаблони навмисно: перший стає пропозицією героя, і після N-10
         // його рядок зі списку зникає. Тест тут про аркуш підтвердження, а
         // не про дедуп, тож клікати треба саме ДРУГИЙ рядок.
-        { id: "tpl1", name: "Грудні", exerciseIds: ["bench"] },
-        { id: "tpl2", name: "Спина", exerciseIds: ["bench"] },
+        { id: "tpl1", name: "Грудні", exerciseIds: ["bench_press_barbell"] },
+        { id: "tpl2", name: "Спина", exerciseIds: ["bench_press_barbell"] },
       ] as unknown as ReturnType<typeof useWorkoutTemplates>["templates"],
       loaded: true,
       recentlyUsed: [],
@@ -670,7 +669,7 @@ describe("Dashboard — navigation callbacks", () => {
         stale: false,
         windowHours: 72,
       },
-      injurySites: new Set<never>(),
+      injurySites: new Set<InjurySiteId>(["shoulder"]),
     } as ReturnType<typeof useRecovery>);
 
     render(<Dashboard {...defaultProps} />);
@@ -680,13 +679,11 @@ describe("Dashboard — navigation callbacks", () => {
       }),
     );
     // Sheet is now open
-    expect(screen.getByText("Мʼязи ще відновлюються")).toBeInTheDocument();
+    expect(screen.getByText("Є позначка болю")).toBeInTheDocument();
     // Click Скасувати to dismiss
     fireEvent.click(screen.getByText("Скасувати"));
     // Sheet should be gone
-    expect(
-      screen.queryByText("Мʼязи ще відновлюються"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Є позначка болю")).not.toBeInTheDocument();
   });
 
   it("calls onNavigate('workouts') when InsightCard is activated", () => {
@@ -725,7 +722,7 @@ describe("Dashboard — Продовжити confirm flow", () => {
     vi.mocked(useExerciseCatalog).mockReturnValueOnce({
       exercises: [
         {
-          id: "squat",
+          id: "bench_press_barbell",
           name: { uk: "Присідання", en: "Squat" },
           primaryGroup: "quads",
           muscles: { primary: ["quad"], secondary: [] },
@@ -737,8 +734,8 @@ describe("Dashboard — Продовжити confirm flow", () => {
       templates: [
         // Другий шаблон - з тієї ж причини, що вище: перший забирає герой,
         // і після N-10 його рядок зі списку зникає.
-        { id: "leg-day", name: "Ноги", exerciseIds: ["squat"] },
-        { id: "arm-day", name: "Руки", exerciseIds: ["squat"] },
+        { id: "leg-day", name: "Ноги", exerciseIds: ["bench_press_barbell"] },
+        { id: "arm-day", name: "Руки", exerciseIds: ["bench_press_barbell"] },
       ] as unknown as ReturnType<typeof useWorkoutTemplates>["templates"],
       loaded: true,
       recentlyUsed: [],
@@ -773,7 +770,7 @@ describe("Dashboard — Продовжити confirm flow", () => {
         stale: false,
         windowHours: 72,
       },
-      injurySites: new Set<never>(),
+      injurySites: new Set<InjurySiteId>(["shoulder"]),
     } as ReturnType<typeof useRecovery>);
   }
 
@@ -793,14 +790,12 @@ describe("Dashboard — Продовжити confirm flow", () => {
         name: /Почати тренування за шаблоном «Руки»/,
       }),
     );
-    expect(screen.getByText("Мʼязи ще відновлюються")).toBeInTheDocument();
+    expect(screen.getByText("Є позначка болю")).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Почати все одно"));
 
     // Sheet closes
-    expect(
-      screen.queryByText("Мʼязи ще відновлюються"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Є позначка болю")).not.toBeInTheDocument();
     // Lands straight in the freshly created session
     const started = restoreWorkout.mock.calls[0]![0] as { id: string };
     expect(mockNavigate).toHaveBeenCalledWith(`workout/${started.id}`);

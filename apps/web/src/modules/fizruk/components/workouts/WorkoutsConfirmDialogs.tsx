@@ -2,6 +2,7 @@ import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
 import { Modal } from "@shared/components/ui/Modal";
 import { Button } from "@shared/components/ui/Button";
 import { messages } from "@shared/i18n/uk";
+import { PAIN_START_COPY } from "../../lib/painStartCopy";
 import type { WorkoutTemplate } from "../../hooks/useWorkoutTemplates";
 
 export interface WorkoutsConfirmDialogsProps {
@@ -12,7 +13,7 @@ export interface WorkoutsConfirmDialogsProps {
 
   /**
    * Holds the template to start when the user confirms the
-   * "muscles still recovering" warning. `null` keeps the dialog
+   * "pain mark" warning (ADR-0083). `null` keeps the dialog
    * closed.
    */
   riskyTemplate: WorkoutTemplate | null;
@@ -23,19 +24,6 @@ export interface WorkoutsConfirmDialogsProps {
   onDiscardActiveAndContinue: () => void;
   onCancelActiveConflict: () => void;
 }
-
-/**
- * Текст підтвердження жорсткого застереження (червоний мʼяз або позначка
- * болю, ADR-0083) на старті. Один на старт шаблону й старт програми
- * (`FizrukApp`), щоб людина не бачила двох різних формулювань того самого.
- */
-export const HARD_BLOCK_START_COPY = {
-  title: "Є жорстке застереження",
-  description:
-    "Ти позначив біль або ця група ще не відновилась. Навантажувати її не раджу. Почати все одно?",
-  confirmLabel: "Так, почати",
-  cancelLabel: "Скасувати",
-} as const;
 
 /**
  * Bottom-of-page confirmation dialogs for the Workouts page. The
@@ -73,10 +61,10 @@ export function WorkoutsConfirmDialogs({
 
       <ConfirmDialog
         open={!!riskyTemplate}
-        title={HARD_BLOCK_START_COPY.title}
-        description={HARD_BLOCK_START_COPY.description}
-        confirmLabel={HARD_BLOCK_START_COPY.confirmLabel}
-        cancelLabel={HARD_BLOCK_START_COPY.cancelLabel}
+        title={PAIN_START_COPY.title}
+        description={PAIN_START_COPY.description}
+        confirmLabel={PAIN_START_COPY.confirmLabel}
+        cancelLabel={PAIN_START_COPY.cancelLabel}
         danger={false}
         onConfirm={onRiskyTemplateConfirm}
         onCancel={onRiskyTemplateCancel}

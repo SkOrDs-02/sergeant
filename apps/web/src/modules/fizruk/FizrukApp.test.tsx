@@ -166,7 +166,7 @@ describe("FizrukApp smoke tests", () => {
     ).not.toThrow();
   });
 
-  it("жорстке застереження на старті програми питає підтвердження (ADR-0083)", () => {
+  it("позначка болю на старті програми питає підтвердження (ADR-0083)", () => {
     // Сам гейт тестується в `useFizrukProgramStart.test.tsx`; тут — що
     // оболонка справді показує діалог і продовжує старт лише після «так».
     render(<FizrukApp />);
@@ -174,9 +174,9 @@ describe("FizrukApp smoke tests", () => {
     expect(args?.injurySites).toBeInstanceOf(Set);
     const proceed = vi.fn();
     act(() => args?.onRecoveryConflict(proceed));
-    expect(screen.getByText("Є жорстке застереження")).toBeInTheDocument();
+    expect(screen.getByText("Є позначка болю")).toBeInTheDocument();
     expect(proceed).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Так, почати" }));
+    fireEvent.click(screen.getByRole("button", { name: "Почати все одно" }));
     expect(proceed).toHaveBeenCalledTimes(1);
   });
 });

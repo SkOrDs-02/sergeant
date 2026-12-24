@@ -16,6 +16,8 @@ export interface QuickTemplateRow {
   readonly id: string;
   readonly name: string;
   readonly picks: readonly RawExerciseDef[];
+  /** Скільки мʼязів шаблону ще відновлюються. Назви стоять лише в hero. */
+  readonly recoveringCount: number;
 }
 
 export interface QuickTemplatesCardProps {
@@ -51,6 +53,11 @@ export function QuickTemplatesCard({
                   ? `${row.picks.length} ${pluralExercises(row.picks.length)}`
                   : copy.noExercises}
               </div>
+              {row.recoveringCount > 0 && (
+                <div className="text-style-label text-muted">
+                  {copy.recovering.replace("{n}", String(row.recoveringCount))}
+                </div>
+              )}
             </div>
             <Button
               variant="text"

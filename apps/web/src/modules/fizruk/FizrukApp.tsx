@@ -26,7 +26,7 @@ import { useExerciseCatalog } from "./hooks/useExerciseCatalog";
 import { useFizrukProgramStart } from "./hooks/useFizrukProgramStart";
 import { useRecovery } from "./hooks/useRecovery";
 import { useInjuries } from "./hooks/useInjuries";
-import { HARD_BLOCK_START_COPY } from "./components/workouts/WorkoutsConfirmDialogs";
+import { PAIN_START_COPY } from "./lib/painStartCopy";
 import { useFizrukDualWriteBoot } from "./hooks/useFizrukDualWriteBoot";
 import { useFizrukSqliteReadBoot } from "./hooks/useFizrukSqliteReadBoot";
 import { useFizrukWorkoutReminder } from "./hooks/useFizrukWorkoutReminder";
@@ -344,10 +344,10 @@ function FizrukAppBody({
           </SwipePages>
           <ConfirmDialog
             open={pendingRiskyProgramStart !== null}
-            title={HARD_BLOCK_START_COPY.title}
-            description={HARD_BLOCK_START_COPY.description}
-            confirmLabel={HARD_BLOCK_START_COPY.confirmLabel}
-            cancelLabel={HARD_BLOCK_START_COPY.cancelLabel}
+            title={PAIN_START_COPY.title}
+            description={PAIN_START_COPY.description}
+            confirmLabel={PAIN_START_COPY.confirmLabel}
+            cancelLabel={PAIN_START_COPY.cancelLabel}
             danger={false}
             onConfirm={() => {
               const proceed = pendingRiskyProgramStart;
