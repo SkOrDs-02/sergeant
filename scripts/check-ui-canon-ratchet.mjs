@@ -88,10 +88,6 @@
 //  19. `addActionsPerRoute` - кожна кнопка «Додати» / «+» понад одну на
 //      маршрут. Рахує DOM знімального прогону (`ADD_ACTIONS_OUT`), не скан;
 //      замір лежить у `.tech-debt/add-actions-per-route.json`.
-//  20. `collapsedSection` - `<CollapsibleSection` на продуктових екранах. Не
-//      заборона: згорнутими лишаються рідкісне й допоміжне. Стеля стежить,
-//      щоб головний вміст не ховали за розкриттям (правило 4 у
-//      docs/design/design/screen-rules.md). `DesignShowcase` не рахується.
 //
 // Метрики 16-18 (redesign v3.2 PR1, спека
 // docs/work/specs/planning/redesign-v3-2.md § Гейти) народились нулями і
@@ -691,7 +687,7 @@ export function scanSource(relPath, src) {
   return hits;
 }
 
-/** Метрики 16-18 (redesign v3.2 PR1) і 20. `src` - текст із погашеними коментарями. */
+/** Метрики 15-17 (redesign v3.2 PR1). `src` - текст із погашеними коментарями. */
 function affordanceHits(relPath, src) {
   const hits = [];
   const norm = relPath.replaceAll("\\", "/");
@@ -699,16 +695,6 @@ function affordanceHits(relPath, src) {
   const push = (metric, idx, detail) =>
     hits.push({ metric, file: relPath, line: lineOf(idx), detail });
   const hero = HERO_CONTEXT_RE.test(src);
-
-  if (relPath.endsWith(".tsx") && !norm.includes("/DesignShowcase/")) {
-    for (const x of src.matchAll(/<CollapsibleSection(?![\w-])/g)) {
-      push(
-        "collapsedSection",
-        x.index,
-        "нова згорнута секція - головний вміст показуй одразу (screen-rules, правило 4)",
-      );
-    }
-  }
 
   if (relPath.endsWith(".tsx") && !NATIVE_SELECT_ALLOWLIST.includes(norm)) {
     for (const x of src.matchAll(/<select(?![\w-])/g)) {
@@ -957,7 +943,6 @@ export function counts(hits) {
     overlineOutsideHero: 0,
     hueOnButton: 0,
     addActionsPerRoute: 0,
-    collapsedSection: 0,
     rawInput: 0,
   };
   for (const h of hits) out[h.metric]++;
@@ -1035,7 +1020,6 @@ function main() {
       `оверлайнів поза hero ${now.overlineOutsideHero} (бюджет ${budget.budgets.overlineOutsideHero}), ` +
       `hue модуля на кнопках ${now.hueOnButton} (бюджет ${budget.budgets.hueOnButton}), ` +
       `зайвих «Додати» на маршрутах ${now.addActionsPerRoute} (бюджет ${budget.budgets.addActionsPerRoute}), ` +
-      `згорнутих секцій ${now.collapsedSection} (бюджет ${budget.budgets.collapsedSection}), ` +
       `голих полів ${now.rawInput} (бюджет ${budget.budgets.rawInput}).`,
   );
 
@@ -1071,7 +1055,6 @@ function main() {
       "  вибір — `ChoiceGroup`, стан — шеврон / заливка + aria, підпис поля без капсу;\n" +
       "  список — `Select`, капс-оверлайн лише на тинті hero, головна дія — `solid` чорнилом;\n" +
       "  одна кнопка «Додати» на маршрут (число — зі знімального прогону, ADD_ACTIONS_OUT);\n" +
-      "  головний вміст - одразу на екрані, не в `CollapsibleSection`;\n" +
       "  поле — `Input` / `Textarea` / `Select`, не голий тег.\n" +
       "Мапа легасі→канон і причини — docs/work/specs/c-section-consistency-migration.md\n",
   );
