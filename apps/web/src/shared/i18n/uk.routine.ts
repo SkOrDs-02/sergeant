@@ -23,6 +23,12 @@ export const routinePageMessages = {
     filter: "Фільтр",
     filterOn: "увімкнено",
   },
+  feedRow: {
+    done: "Виконано",
+    undo: "Скасувати",
+    details: "Деталі",
+    finyk: "Фінік",
+  },
   newHabit: "Нова звичка",
   emptyHabits: "Звичок ще немає",
   emptyHabitsDescription: "Серія починається з першої відмітки.",
@@ -45,7 +51,12 @@ export const routinePageMessages = {
     "Нова ціль діятиме з понеділка, {date}. Цей тиждень дораховую за старою.",
   addTag: "Додати",
   addTime: "Додати час",
-  noReminder: "Без нагадування",
+  reminders: {
+    label: "Нагадати",
+    several: "можна кілька",
+    none: "Нічого не вибрано, нагадувань не буде.",
+  },
+  recurrence: { label: "Як часто", other: "Інший розклад" },
   // Пояснення до лічильника «N/M» у «Зведенні», коли серед звичок є гнучкі.
   completionCountNote:
     "Лічильник без звичок „N разів на тиждень“: у них рахую лише відсоток.",

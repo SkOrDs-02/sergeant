@@ -49,7 +49,7 @@ const ALLOWED: Record<string, string> = {
     "en-CA = день-ключ YYYY-MM-DD як ДАНІ (ADR-0078), не підпис",
   "modules/fizruk/components/dashboard/HeroRecoveryBars.tsx":
     "лише короткий день тижня під стовпцем",
-  "modules/routine/components/RoutineCalendarPanel.tsx":
+  "modules/routine/components/RoutineFeedRow.tsx":
     "короткий день тижня з датою («пн, 13 вер.»): скорочення дня не відмінюється",
   "modules/fizruk/pages/Body/JournalEntryCard.tsx":
     "короткий день тижня з датою і роком у картці журналу тіла",

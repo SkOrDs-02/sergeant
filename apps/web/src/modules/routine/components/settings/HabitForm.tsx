@@ -41,6 +41,20 @@ import { WeekdayPicker } from "./WeekdayPicker";
 
 import type { HabitDraft, RoutineState } from "../../lib/types";
 
+// Щодня, будні й дні тижня видно одразу, рідкісні розклади за «Інший
+// розклад» (рішення власника 2026-12-24).
+const MAIN_RECURRENCE = ["daily", "weekdays", "weekly"];
+const recurrenceItem = (o: (typeof RECURRENCE_OPTIONS)[number]) => ({
+  value: o.value,
+  label: o.shortLabel ?? o.label,
+});
+const MAIN_OPTIONS = RECURRENCE_OPTIONS.filter((o) =>
+  MAIN_RECURRENCE.includes(o.value),
+).map(recurrenceItem);
+const OTHER_OPTIONS = RECURRENCE_OPTIONS.filter(
+  (o) => !MAIN_RECURRENCE.includes(o.value),
+).map(recurrenceItem);
+
 export interface HabitFormErrors {
   name?: string | undefined;
   weekdays?: string | undefined;
@@ -124,6 +138,14 @@ export function HabitForm({
     ? routine.habits.find((h) => h.id === editingId)?.startDate
     : undefined;
   const cueId = useId();
+  const otherId = `${fieldIds}-other-recurrence`;
+  const recurrence = habitDraft.recurrence || "daily";
+  const isOther = !MAIN_RECURRENCE.includes(recurrence);
+  // Обраний рідкісний розклад не ховаємо: інакше не видно, що діє.
+  const [showOther, setShowOther] = useState(false);
+  const otherOpen = showOther || isOther;
+  const setRecurrence = (value: HabitDraft["recurrence"]) =>
+    setHabitDraft((d) => ({ ...d, recurrence: value }));
   const nameMaxLen = Math.max(HABIT_NAME_MAX_LEN, savedNameLen);
   const [voiceTrimmed, setVoiceTrimmed] = useState(false);
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -243,20 +265,37 @@ export function HabitForm({
 
       <div>
         <div id={recurrenceLabelId} className={`${FIELD_LABEL} mb-1`}>
-          Регулярність
+          {messages.routine.recurrence.label}
         </div>
         <ChoiceGroup
+          variant="segment"
           ariaLabelledBy={recurrenceLabelId}
           className="grid grid-cols-3"
-          value={habitDraft.recurrence || "daily"}
-          items={RECURRENCE_OPTIONS.map((o) => ({
-            value: o.value,
-            label: o.shortLabel ?? o.label,
-          }))}
-          onChange={(recurrence) =>
-            setHabitDraft((d) => ({ ...d, recurrence }))
-          }
+          value={isOther ? null : recurrence}
+          items={MAIN_OPTIONS}
+          onChange={setRecurrence}
         />
+        <Button
+          variant="text"
+          className="mt-1 -ml-2 gap-2"
+          onClick={() => setShowOther((v) => !v)}
+          aria-expanded={otherOpen}
+          aria-controls={otherId}
+        >
+          {messages.routine.recurrence.other}
+          <MorphChevron open={otherOpen} className="text-subtle" />
+        </Button>
+        {otherOpen && (
+          <div id={otherId}>
+            <ChoiceGroup
+              ariaLabel={messages.routine.recurrence.other}
+              className="grid grid-cols-3"
+              value={isOther ? recurrence : null}
+              items={OTHER_OPTIONS}
+              onChange={setRecurrence}
+            />
+          </div>
+        )}
       </div>
 
       {/* When user picks «Дні тижня», surface the weekday selector inline
@@ -344,34 +383,12 @@ export function HabitForm({
         </div>
       )}
 
-      {/* Reminder presets — previously hidden under "Більше опцій". Push
-          notifications are the single highest-value habit feature, so the
-          chip row lives on the first screen. The time-input list and the
-          "+ Додати час" affordance still live in advanced for users who
-          want to customise — the inline version only renders the preset
-          chips. */}
-      <label
-        htmlFor={cueId}
-        className="block space-y-1 text-style-label text-muted"
-      >
-        Коли це зручно (необовʼязково)
-        <Input
-          className="w-full"
-          id={cueId}
-          placeholder="Коли закрию робочий ноутбук"
-          maxLength={120}
-          value={habitDraft.cue ?? ""}
-          onChange={(e) => {
-            const cue = e.target.value;
-            setHabitDraft((d) => ({ ...d, cue }));
-          }}
-        />
-      </label>
+      {/* Нагадування на першому екрані: найцінніша опція звички. */}
       <ReminderPresets habitDraft={habitDraft} setHabitDraft={setHabitDraft} />
 
       <Button
         variant="text"
-        className="gap-2"
+        className="-ml-2 gap-2"
         onClick={() => setShowAdvanced((v) => !v)}
         aria-expanded={showAdvanced}
         aria-controls={advancedId}
@@ -382,6 +399,23 @@ export function HabitForm({
 
       {showAdvanced && (
         <div id={advancedId} className="space-y-3">
+          <label
+            htmlFor={cueId}
+            className="block space-y-1 text-style-label text-muted"
+          >
+            Коли це зручно
+            <Input
+              className="w-full"
+              id={cueId}
+              placeholder="Коли закрию робочий ноутбук"
+              maxLength={120}
+              value={habitDraft.cue ?? ""}
+              onChange={(e) => {
+                const cue = e.target.value;
+                setHabitDraft((d) => ({ ...d, cue }));
+              }}
+            />
+          </label>
           <div>
             <div className={`${FIELD_LABEL} mb-1`}>Іконка</div>
             <HabitGlyphPicker

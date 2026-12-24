@@ -5,7 +5,6 @@ import { flexibleMaxActiveStreak } from "@sergeant/routine-domain";
  */
 import { useEffect, useMemo, useState } from "react";
 import { cn } from "@shared/lib/ui/cn";
-import { RoutineMomentLine } from "./RoutineMomentLine";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Button } from "@shared/components/ui/Button";
 import { Icon } from "@shared/components/ui/Icon";
@@ -15,12 +14,10 @@ import { EmptyState } from "@shared/components/ui/EmptyState";
 import { RoutineEmptyGate } from "./RoutineEmptyGate";
 import { HabitDetailSheet } from "./HabitDetailSheet";
 import { FizrukDayPlanSheet } from "@fizruk/components/planning/FizrukDayPlanSheet";
-import { SwipeToAction } from "@shared/components/ui/SwipeToAction";
 import { completionNoteKey } from "../lib/completionNoteKey";
 import { useCompletionNoteDrafts } from "../hooks/useCompletionNoteDrafts";
 import { DayReportSheet } from "./DayReportSheet";
 import {
-  habitCountTarget,
   isFlexibleHabit,
   timeOfDayBucket,
   weekDoneCountExcludingDate,
@@ -28,6 +25,7 @@ import {
 } from "@sergeant/routine-domain";
 import { RoutineCalendarHero } from "./RoutineCalendarHero";
 import { RoutineCalendarMonthGrid } from "./RoutineCalendarMonthGrid";
+import { RoutineFeedRow } from "./RoutineFeedRow";
 import { RoutineFeedControls } from "./RoutineFeedControls";
 import {
   parseDateKey,
@@ -42,29 +40,8 @@ import { InsightCard } from "@shared/components/ui/InsightCard";
 import { emitHubBus } from "@shared/lib/modules/hubBus";
 import { useAskAiQuotaExhausted } from "@shared/lib/insights/useAskAiQuota";
 import { useStreakRecordPendingInsight } from "../hooks/useStreakRecordPendingInsight";
-import {
-  groupedFeed,
-  isSkipped,
-  singleDayFeed,
-  type FeedItem,
-} from "../lib/dayFeed";
-import { HabitStateButton } from "./HabitStateButton";
-import { HabitCounterControl } from "./HabitCounterControl";
+import { groupedFeed, singleDayFeed, type FeedItem } from "../lib/dayFeed";
 import { formatUaWeekdayDate } from "@shared/lib/time/uaWeekdayDate";
-
-/** Підпис рядка без службового «Звичка»: рядок і так звичка (v3.2, 11). */
-function rowSubtitle(subtitle: string): string {
-  const rest = subtitle.replace(/^Звичка(?: · )?/, "");
-  return rest ? ` · ${rest}` : "";
-}
-
-/**
- * Підпис рядка в режимі одного дня: без дати й без «Звичка»/«Зроблено»
- * (стан і так на кнопці). Порожній рядок означає «підпису немає».
- */
-function singleDayDetail(subtitle: string): string {
-  return subtitle.replace(/^(?:Звичка|Зроблено)(?: · )?/, "").trim();
-}
 
 export interface RoutineCalendarPanelProps {
   hidden?: boolean;
@@ -354,193 +331,23 @@ export function RoutineCalendarPanel({
                   </SectionHeading>
                 );
               }
-              const e = item.e;
-              // Capture as a const so TypeScript narrows it to `string` inside
-              // the guarded closures below without a non-null assertion.
-              const habitId = e.habitId;
-              // Звичка з лічильником (Р-1 (а)): «−» / «2 з 3» / «+» замість
-              // кружка, якщо модуль дав дію кроку.
-              const counterHabit = habitId ? habitById.get(habitId) : undefined;
-              const counterTarget = onStepHabitCounter
-                ? habitCountTarget(counterHabit)
-                : null;
-              const counterUnit = counterHabit?.countUnit ?? undefined;
-              const skipped = isSkipped(e, routine.skips);
-              const dayDetail = skipped
-                ? messages.routine.dayFeed.skipped
-                : singleDayDetail(e.subtitle);
               return (
-                <div key={key} className="">
-                  <SwipeToAction
-                    onSwipeRight={
-                      habitId && !e.completed && !skipped && e.date <= todayKey
-                        ? () => onToggleHabit(habitId, e.date)
-                        : undefined
-                    }
-                    onSwipeLeft={
-                      habitId && e.completed
-                        ? () => onToggleHabit(habitId, e.date)
-                        : undefined
-                    }
-                    // Кнопка стану вже виконує дію свайпу. Дубль поверх неї
-                    // перехоплює клік мишею навіть за нульової прозорості.
-                    showDesktopActions={counterTarget !== null}
-                    leftLabel="Виконано"
-                    leftColor="bg-success-strong"
-                    rightLabel="Скасувати"
-                    rightColor="bg-brand-strong"
-                  >
-                    <div
-                      className={cn(
-                        "border-b border-line py-1.5 flex flex-col gap-2",
-                        counterTarget !== null && "pointer-fine:pr-12",
-                      )}
-                    >
-                      <div className="flex items-start justify-between gap-3 sm:gap-2">
-                        <div
-                          className={cn(
-                            "min-w-0 flex-1 flex flex-col justify-center",
-                            (e.habitId || e.fizruk) &&
-                              "cursor-pointer min-h-[44px] rounded-lg focus-ring",
-                          )}
-                          role={e.habitId || e.fizruk ? "button" : undefined}
-                          tabIndex={e.habitId || e.fizruk ? 0 : undefined}
-                          onClick={() => {
-                            if (e.habitId)
-                              setDetail({ habitId: e.habitId, date: e.date });
-                            else if (e.fizruk) setFizrukPlanDateKey(e.date);
-                          }}
-                          onKeyDown={(ev) => {
-                            if (
-                              (e.habitId || e.fizruk) &&
-                              (ev.key === "Enter" || ev.key === " ")
-                            ) {
-                              ev.preventDefault();
-                              if (e.habitId)
-                                setDetail({ habitId: e.habitId, date: e.date });
-                              else if (e.fizruk) setFizrukPlanDateKey(e.date);
-                            }
-                          }}
-                          aria-label={
-                            e.habitId
-                              ? `Деталі: ${e.title}`
-                              : e.fizruk
-                                ? `План тренування: ${e.title}`
-                                : undefined
-                          }
-                        >
-                          <p className="font-semibold text-text text-style-label-lg leading-snug [overflow-wrap:anywhere]">
-                            {e.title}
-                          </p>
-                          {singleDay ? (
-                            // Один день: дата вже в заголовку, стан видно з
-                            // кнопки праворуч. Лишається лише те, що додає
-                            // інформацію (час, «2 з 3»), повторний аудит
-                            // слопу 2026-12-15.
-                            dayDetail && (
-                              <p className="text-style-label text-muted mt-0.5">
-                                {dayDetail}
-                              </p>
-                            )
-                          ) : (
-                            <p className="text-style-label text-muted mt-0.5">
-                              {parseDateKey(e.date).toLocaleDateString(
-                                "uk-UA",
-                                {
-                                  weekday: "short",
-                                  day: "numeric",
-                                  month: "short",
-                                },
-                              )}
-                              {skipped
-                                ? ` · ${messages.routine.dayFeed.skipped}`
-                                : rowSubtitle(e.subtitle)}
-                            </p>
-                          )}
-                        </div>
-                        <div className="flex items-start gap-2 shrink-0">
-                          {e.fizruk && (
-                            <Button
-                              tone="neutral"
-                              size="sm"
-                              variant="outline"
-                              className="h-9! px-3! text-style-label"
-                              type="button"
-                              onClick={() => setFizrukPlanDateKey(e.date)}
-                            >
-                              Деталі
-                            </Button>
-                          )}
-                          {e.finykSub && typeof onOpenModule === "function" && (
-                            <Button
-                              tone="neutral"
-                              size="sm"
-                              variant="outline"
-                              className="h-9! px-3! text-style-label"
-                              type="button"
-                              onClick={() =>
-                                onOpenModule("finyk", { hash: "assets" })
-                              }
-                            >
-                              Фінік
-                            </Button>
-                          )}
-                          {habitId && counterTarget !== null && !skipped && (
-                            <HabitCounterControl
-                              name={e.title}
-                              count={routine.counts?.[habitId]?.[e.date] ?? 0}
-                              target={counterTarget}
-                              unit={counterUnit}
-                              done={e.completed === true}
-                              futureDay={e.date > todayKey}
-                              onStep={(d) =>
-                                onStepHabitCounter?.(habitId, e.date, d)
-                              }
-                            />
-                          )}
-                          {habitId && (counterTarget === null || skipped) && (
-                            <HabitStateButton
-                              completed={e.completed === true}
-                              futureDay={e.date > todayKey}
-                              skipped={skipped}
-                              onClick={() =>
-                                skipped
-                                  ? openDayReport(e.date)
-                                  : onToggleHabit(habitId, e.date)
-                              }
-                              aria-label={
-                                skipped
-                                  ? messages.routine.dayFeed.skippedChange.replace(
-                                      "{name}",
-                                      e.title,
-                                    )
-                                  : `Виконано: ${e.title}`
-                              }
-                            />
-                          )}
-                        </div>
-                      </div>
-                      {habitId && (
-                        <RoutineMomentLine target={habitId} onDate={e.date} />
-                      )}
-                      {/* Нотатка відкривається тапом по рядку (аркуш
-                          деталей); у рядку лише вона сама, коли вже є. */}
-                      {habitId &&
-                        e.completed &&
-                        routine.completionNotes?.[
-                          completionNoteKey(habitId, e.date)
-                        ] && (
-                          <p className="text-style-label text-muted [overflow-wrap:anywhere]">
-                            {
-                              routine.completionNotes[
-                                completionNoteKey(habitId, e.date)
-                              ]
-                            }
-                          </p>
-                        )}
-                    </div>
-                  </SwipeToAction>
-                </div>
+                <RoutineFeedRow
+                  key={key}
+                  e={item.e}
+                  routine={routine}
+                  todayKey={todayKey}
+                  oneDay={singleDay}
+                  habit={
+                    item.e.habitId ? habitById.get(item.e.habitId) : undefined
+                  }
+                  onToggleHabit={onToggleHabit}
+                  onStepHabitCounter={onStepHabitCounter}
+                  onOpenModule={onOpenModule}
+                  onOpenDetail={setDetail}
+                  onOpenPlan={setFizrukPlanDateKey}
+                  onOpenDayReport={openDayReport}
+                />
               );
             })}
           </div>

@@ -8,6 +8,7 @@ import {
   isHabitDraftValid,
   matchReminderPreset,
   normalizeReminderTimes,
+  reminderPartOf,
   routineTodayDate,
   validateHabitDraft,
   weeklyTargetChangeStart,
@@ -164,6 +165,13 @@ describe("routine-domain/drafts", () => {
       draft.weekdays = [];
       expect(validateHabitDraft(draft)).toEqual({});
     });
+  });
+
+  it("reminderPartOf відносить час до найближчої частини доби", () => {
+    expect(reminderPartOf("08:00")).toBe("morning");
+    expect(reminderPartOf("11:00")).toBe("afternoon");
+    expect(reminderPartOf("23:00")).toBe("evening");
+    expect(reminderPartOf("не-час")).toBeNull();
   });
 
   describe("matchReminderPreset", () => {

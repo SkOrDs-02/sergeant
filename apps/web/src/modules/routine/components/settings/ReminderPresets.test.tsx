@@ -63,19 +63,28 @@ describe("ReminderPresets", () => {
     vi.unstubAllGlobals();
   });
 
-  it("selects a reminder preset", () => {
+  it("частини доби вмикаються разом, кожна зі своїм часом", () => {
     render(<Harness />);
-    const morning = screen.getByRole("radio", { name: "Ранок" });
-    fireEvent.click(morning);
-    expect(morning).toBeChecked();
+    expect(
+      screen.getByText("Нічого не вибрано, нагадувань не буде."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Вечір" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Ранок" }));
+    expect(screen.getByRole("checkbox", { name: "Ранок" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "День" })).not.toBeChecked();
+    expect(
+      screen
+        .getAllByDisplayValue(/\d{2}:\d{2}/)
+        .map((el) => (el as HTMLInputElement).value),
+    ).toEqual(["08:00", "20:00"]);
   });
 
-  it("clears reminders via «Без» option", () => {
-    render(<Harness initial={{ reminderTimes: ["08:00"] }} />);
-    fireEvent.click(screen.getByRole("radio", { name: "Без нагадування" }));
-    expect(
-      screen.getByRole("radio", { name: "Без нагадування" }),
-    ).toBeChecked();
+  it("повторний дотик вимикає лише свою частину доби", () => {
+    render(<Harness initial={{ reminderTimes: ["07:15", "21:30"] }} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Ранок" }));
+    expect(screen.queryByDisplayValue("07:15")).toBeNull();
+    // Поправлений вечірній час лишається, а не скидається на типовий.
+    expect(screen.getByDisplayValue("21:30")).toBeInTheDocument();
   });
 
   it("removes a custom reminder time", () => {

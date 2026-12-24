@@ -8,7 +8,7 @@ export {
   REMINDER_PRESETS,
   emptyHabitDraft,
   habitDraftToPatch,
-  matchReminderPreset,
   normalizeReminderTimes,
+  reminderPartOf,
   routineTodayDate,
 } from "@sergeant/routine-domain";
