@@ -7,7 +7,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { SetStateAction } from "react";
 import type { NutritionPrefs } from "@sergeant/nutrition-domain";
-import { GeneratorCard } from "./RecipesCard.Generator";
+import { describeRecipeRequest, GeneratorCard } from "./RecipesCard.Generator";
 import { setAiRequestActive } from "../lib/aiRequestActivity";
 
 const PREFS = {
@@ -20,20 +20,22 @@ const PREFS = {
 } as NutritionPrefs;
 
 describe("GeneratorCard", () => {
-  it("shows session cache hint when recipe cache has entries", () => {
-    render(
-      <GeneratorCard
-        prefs={PREFS}
-        setPrefs={vi.fn()}
-        recommendRecipes={vi.fn()}
-        recipes={[]}
-        fmtMacro={(v) => String(v)}
-        onSave={vi.fn()}
-        onAddToLog={vi.fn()}
-        recipeCacheEntry={{ recipes: [{ id: "r1" }], recipesRaw: "" }}
-      />,
+  it("речення під дією каже, що буде враховано", () => {
+    expect(
+      describeRecipeRequest({ ...PREFS, servings: 1, timeMinutes: 25 }),
+    ).toBe("1 порція, до 25 хв, переважно з комори.");
+    expect(
+      describeRecipeRequest({
+        ...PREFS,
+        timeMinutes: 0,
+        recipeMealType: "dinner",
+        recipePantryMode: "ignore",
+        goal: "high_protein",
+        exclude: " арахіс ",
+      }),
+    ).toBe(
+      "2 порції, на вечерю, без огляду на комору, більше білка, не використовувати: арахіс.",
     );
-    expect(screen.getByText(/є кеш сеансу/)).toBeInTheDocument();
   });
 
   it("підказка про зміну техніки: лише в порожньому стані до генерації", () => {
@@ -168,7 +170,7 @@ describe("GeneratorCard", () => {
     // «-» відкидається, лишається «5».
     expect(currentPrefs).toMatchObject({ timeMinutes: 5 });
 
-    fireEvent.change(screen.getByPlaceholderText("Продукти"), {
+    fireEvent.change(screen.getByLabelText("Не використовувати"), {
       target: { value: "арахіс" },
     });
     expect(currentPrefs).toMatchObject({ exclude: "арахіс" });
@@ -178,7 +180,7 @@ describe("GeneratorCard", () => {
     });
     expect(currentPrefs).toMatchObject({ recipeMealType: "lunch" });
 
-    fireEvent.change(screen.getByLabelText("Використання комори"), {
+    fireEvent.change(screen.getByLabelText("Комора"), {
       target: { value: "only" },
     });
     expect(currentPrefs).toMatchObject({ recipePantryMode: "only" });

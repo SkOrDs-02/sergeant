@@ -135,7 +135,6 @@ function makeProps(
     recipesTried: false,
     err: null,
     fmtMacro,
-    recipeCacheEntry: null,
     addMealToLog: vi.fn(),
     selectedDate: "2026-06-02",
     ...overrides,
@@ -356,12 +355,13 @@ describe("RecipesCard — addRecipeAsMeal branches", () => {
   });
 });
 
-describe("RecipesCard — saved section auto-expand", () => {
-  it("auto-expands saved section when recipes load from empty to non-empty", async () => {
+describe("RecipesCard — збережене", () => {
+  it("завантажені рецепти лишаються згорнутими, видно кількість", async () => {
     mockListSavedRecipes.mockResolvedValue([SAVED_RECIPE]);
     renderCard(makeProps());
-    await waitFor(() =>
-      expect(screen.getByText(SAVED_RECIPE.title)).toBeTruthy(),
-    );
+    expect(
+      await screen.findByRole("button", { name: /Мої рецепти\s*1/ }),
+    ).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText(SAVED_RECIPE.title)).toBeNull();
   });
 });

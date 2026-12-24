@@ -26,7 +26,6 @@ import type {
   NutritionWeekPlan,
 } from "../hooks/useNutritionUiState";
 import type { MenuSubTab } from "../lib/nutritionRouter";
-import type { RecipeCacheEntry } from "../lib/recipeCache";
 import { fmtMacro } from "../lib/nutritionFormat";
 
 const t = nutritionPagesMessages.menu;
@@ -64,7 +63,6 @@ interface NutritionMenuPageProps {
   recipesRaw: string;
   preferredEquipment?: string | null | undefined;
   onPreferredEquipmentChange?: ((value: string | null) => void) | undefined;
-  recipeCacheEntry: RecipeCacheEntry<unknown> | null;
   /** Добірку очищено зміною техніки (підказка в порожньому стані генератора). */
   equipmentChanged?: boolean | undefined;
   wrappedSaveMeal: (meal: Meal) => void | Promise<void>;
@@ -98,7 +96,6 @@ export function NutritionMenuPage({
   recipesRaw,
   preferredEquipment,
   onPreferredEquipmentChange,
-  recipeCacheEntry,
   equipmentChanged,
   wrappedSaveMeal,
   selectedDate,
@@ -184,7 +181,6 @@ export function NutritionMenuPage({
             onPreferredEquipmentChange={onPreferredEquipmentChange}
             err={err}
             fmtMacro={fmtMacro}
-            recipeCacheEntry={recipeCacheEntry}
             equipmentChanged={equipmentChanged}
             addMealToLog={wrappedSaveMeal}
             selectedDate={selectedDate}
@@ -194,7 +190,9 @@ export function NutritionMenuPage({
           title={messages.nutrition.myFoods.open}
           caption={t.myFoodsHint}
           onClick={() => setMyFoodsOpen(true)}
-          className="border-t border-line pt-3"
+          className={
+            menuSubTab === "recipes" ? "-mt-7" : "border-t border-line pt-3"
+          }
         />
         <MyFoodsSheet
           open={myFoodsOpen}

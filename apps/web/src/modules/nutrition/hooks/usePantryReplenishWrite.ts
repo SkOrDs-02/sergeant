@@ -505,14 +505,21 @@ export function usePantryReplenishWrite({
   };
 
   /**
-   * «Повернути» після «Лишилась половина»: рядок знову такий, як до правки.
-   * Стан читаємо з ref, бо тап по тосту приходить через кілька рендерів.
+   * «Повернути» після правки чи видалення рядка: він знову такий, як був, на
+   * своєму місці. `upsertItem` тут не годиться: він доливає кількість і обирає
+   * місце за назвою. Стан читаємо з ref, бо тап по тосту приходить через
+   * кілька рендерів.
    */
-  const restoreRow = (before: PlacedPantryItem) => {
-    const done = restorePantryRow(pantriesRef.current, before);
+  const restoreRow = (
+    before: PlacedPantryItem,
+    { revive = false }: { revive?: boolean } = {},
+  ) => {
+    const done = restorePantryRow(pantriesRef.current, before, revive);
     if (!done) return;
     pantriesRef.current = done.pantries;
-    setPantries((cur) => restorePantryRow(cur, before)?.pantries ?? cur);
+    setPantries(
+      (cur) => restorePantryRow(cur, before, revive)?.pantries ?? cur,
+    );
     const checkpoint = (
       pantryId: string,
       absQty: number,
@@ -530,11 +537,10 @@ export function usePantryReplenishWrite({
         source: "manual",
         mealId: null,
       });
-    const home = done.pantries.some((p) => p.id === before.pantryId)
-      ? before.pantryId
-      : done.foundIn;
-    if (done.foundIn !== home) checkpoint(done.foundIn, 0, null);
-    if (before.qty != null) checkpoint(home, before.qty, before.unit ?? null);
+    if (done.movedFrom) checkpoint(done.movedFrom, 0, null);
+    if (before.qty != null) {
+      checkpoint(done.home, before.qty, before.unit ?? null);
+    }
   };
 
   /**

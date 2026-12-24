@@ -129,7 +129,6 @@ function makeProps(
     recipesTried: false,
     err: null,
     fmtMacro,
-    recipeCacheEntry: null,
     addMealToLog: vi.fn(),
     selectedDate: "2026-06-02",
     ...overrides,
@@ -237,7 +236,7 @@ describe("RecipesCard — saved-recipes section", () => {
 describe("RecipesCard — recipe generator section", () => {
   it("renders the generator card heading", () => {
     renderCard(makeProps());
-    expect(screen.getByText("Підібрати новий рецепт")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Новий рецепт" })).toBeTruthy();
   });
 
   it("renders the 'Запропонувати рецепти' button", () => {
@@ -297,18 +296,6 @@ describe("RecipesCard — recipe generator section", () => {
   it("shows empty-state hint when recipesTried=true, no recipes, no error", () => {
     renderCard(makeProps({ recipesTried: true, recipes: [], err: null }));
     expect(screen.getByText(/Рецептів не повернулося/i)).toBeTruthy();
-  });
-
-  it("shows cache hint when recipeCacheEntry has recipes", () => {
-    renderCard(
-      makeProps({
-        recipeCacheEntry: {
-          recipes: [GENERATED_RECIPE],
-          recipesRaw: "[]",
-        },
-      }),
-    );
-    expect(screen.getByText(/є кеш сеансу/i)).toBeTruthy();
   });
 
   it("shows raw AI response details element when recipesRaw is set", () => {

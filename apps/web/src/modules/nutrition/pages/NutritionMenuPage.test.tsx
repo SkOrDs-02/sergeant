@@ -30,7 +30,6 @@ import type {
   NutritionDayPlan,
   NutritionRecipe,
 } from "../hooks/useNutritionUiState";
-import type { RecipeCacheEntry } from "../lib/recipeCache";
 import type { PlanMeal } from "../components/DailyPlanMealRow";
 import { NutritionMenuPage } from "./NutritionMenuPage";
 
@@ -189,7 +188,6 @@ function renderMenuPage(overrides: RenderMenuPageOptions = {}) {
             recipes={overrides.recipes ?? []}
             recipesTried={false}
             recipesRaw=""
-            recipeCacheEntry={null as RecipeCacheEntry<unknown> | null}
             wrappedSaveMeal={vi.fn()}
             selectedDate="2025-01-01"
           />
