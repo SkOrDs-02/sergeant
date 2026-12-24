@@ -315,7 +315,15 @@ export function RoutineCalendarPanel({
             }
           />
         )}
-        {monthMode && listIsEmpty && !hasListFilter && (
+        {monthMode && listIsEmpty && !hasListFilter && hasNoHabits && (
+          // Без звичок «подій немає» може бути ще не прочитаною базою.
+          <RoutineEmptyGate compact>
+            <p className="text-style-body text-muted">
+              {messages.routine.month.emptyDay}
+            </p>
+          </RoutineEmptyGate>
+        )}
+        {monthMode && listIsEmpty && !hasListFilter && !hasNoHabits && (
           <p className="text-style-body text-muted">
             {messages.routine.month.emptyDay}
           </p>

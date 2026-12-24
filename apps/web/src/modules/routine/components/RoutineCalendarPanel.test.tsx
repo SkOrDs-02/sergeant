@@ -12,6 +12,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { defaultRoutineState, type Habit } from "@sergeant/routine-domain";
 import type { ReactNode } from "react";
+import { messages } from "@shared/i18n/uk";
+import { ROUTINE_LOCAL_LOADING_TITLE } from "./RoutineEmptyGate";
+import {
+  __resetRoutineReadBootStateForTests,
+  expectRoutineReadBootNow,
+} from "../lib/readBootState";
 import type { HubCalendarEvent } from "../lib/types";
 import type {
   RoutineCalendarData,
@@ -635,6 +641,20 @@ describe("RoutineCalendarPanel", () => {
       "data-habit",
       "h1",
     );
+  });
+
+  it("місяць без звичок показує завантаження, доки локальна база не прочитана", () => {
+    dataFixture.mockReturnValue(
+      baseData({ timeMode: "month", hasNoHabits: true, listIsEmpty: true }),
+    );
+    expectRoutineReadBootNow();
+    try {
+      render(<RoutineCalendarPanel />);
+      expect(screen.getByText(ROUTINE_LOCAL_LOADING_TITLE)).toBeInTheDocument();
+      expect(screen.queryByText(messages.routine.month.emptyDay)).toBeNull();
+    } finally {
+      __resetRoutineReadBootStateForTests();
+    }
   });
 
   it("renders the month grid when timeMode is 'month'", () => {
