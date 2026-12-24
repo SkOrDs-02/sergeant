@@ -77,7 +77,7 @@ Legacy aliases (`ease-smooth`, `ease-bounce`, `ease-spring`) залишають�
 
 #### Stagger
 
-Блоки екрана не зʼявляються по черзі: у мові H рух позначає зміну стану, а не появу вмісту. `.stagger-children`, `.stagger-enter` і `animate-stagger-in` лишились у CSS, у новому коді їх не бери.
+Блоки екрана не зʼявляються по черзі: у мові H рух позначає зміну стану, а не появу вмісту. Класів `.stagger-children`, `.stagger-enter` і `animate-stagger-in` більше немає, не повертай їх.
 
 #### Enter / exit helpers (sheets, modals, menus)
 
@@ -123,11 +123,7 @@ paused`. Елемент залишається composed, але рух зупи�
 ### 14.4 Legacy animation-class inventory
 
 Покриває `apps/web/src/styles/animations.css` (всі класи pinned до
-motion-tokens, без magic numbers). Виняток — `animate-stagger-in`: це
-Tailwind-утиліта з `theme.extend.animation` у
-`packages/design-tokens/tailwind-preset.js` (`fadeSlideUp × duration-slow ×
-ease-standard`), а не клас із `animations.css`; у CSS-файлі під тим самим
-ім'ям живуть лише `@keyframes stagger-in` для `.stagger-children`.
+motion-tokens, без magic numbers).
 
 | Class                      | Tier      | Використання                                    |
 | -------------------------- | --------- | ----------------------------------------------- |
@@ -136,7 +132,6 @@ ease-standard`), а не клас із `animations.css`; у CSS-файлі пі�
 | `animate-confetti-burst`   | CELEBRATE | `AnimatedCheckbox` (`confetti-particle-burst`)  |
 | `animate-streak-milestone` | CELEBRATE | Achievement / streak cards                      |
 | `animate-scale-out`        | RESPONSE  | Modal exit                                      |
-| `animate-stagger-in`       | LEGACY    | Не вживати: поява по черзі знята в мові H       |
 | `animate-shimmer`          | AMBIENT   | Skeleton placeholder                            |
 | `animate-streak-glow`      | AMBIENT   | StreakFlame ≥ 7-day glow                        |
 | `animate-pull-rotate`      | AMBIENT   | Pull-to-refresh spinner                         |
