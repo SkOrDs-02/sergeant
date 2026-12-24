@@ -265,11 +265,12 @@ test("allowlist не масивом — голосна помилка, а не �
   assert.throws(() => allowlistHits({ files: [] }), /масивом/);
 });
 
-test("лічильник знає про всі девʼятнадцять метрик — інакше baseline-гейт не побачить нову", () => {
+test("лічильник знає про всі двадцять метрик — інакше baseline-гейт не побачить нову", () => {
   assert.deepEqual(Object.keys(counts([])).sort(), [
     "addActionsPerRoute",
     "bigRadius",
     "capsFormLabel",
+    "collapsedSection",
     "cyrillicJsxAllowlist",
     "enterMotion",
     "glass",
@@ -686,6 +687,23 @@ test("hueOnButton: tone і заливка модуля на кнопці поз�
   assert.match(hits[0].detail, /чорнилом/);
   const hero = `<Card prominence="hero" tone="finyk"><Button variant="solid" tone="finyk">A</Button></Card>`;
   assert.deepEqual(onlyTsx(hero, "hueOnButton"), []);
+});
+
+test("collapsedSection: кожна згорнута секція - hit, імпорт і showcase - ні", () => {
+  const src = `
+    import { CollapsibleSection } from "@shared/components/ui/CollapsibleSection";
+    // <CollapsibleSection> у коментарі
+    <CollapsibleSection title="A">…</CollapsibleSection>
+    <CollapsibleSection
+      title="B"
+    />`;
+  assert.equal(onlyTsx(src, "collapsedSection").length, 2);
+  assert.deepEqual(
+    scanSource("apps/web/src/core/DesignShowcase/sections/A.tsx", src).filter(
+      (h) => h.metric === "collapsedSection",
+    ),
+    [],
+  );
 });
 
 test("addActionsPerRoute: кожна кнопка «Додати» понад одну - hit", () => {
