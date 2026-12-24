@@ -91,7 +91,8 @@ export function expandSingleCollapsedSection(
 }
 
 /**
- * Рендерить `ui` і одразу розкриває його зовнішній `SettingsGroup` —
+ * Рендерить `ui` і одразу розкриває його зовнішній `SettingsGroup` разом із
+ * рядками всередині (`SettingsDisclosure`, 2026-12-24) —
  * канонічний хелпер для тестів секцій `apps/web/src/core/settings/**`, що
  * монтують секцію ОКРЕМО (без `HubSettingsPage`), тож зовнішня
  * `SettingsGroup` завжди згорнута за замовчуванням (`defaultOpen={false}`
@@ -103,6 +104,11 @@ export function expandSingleCollapsedSection(
  */
 export function renderSettingsSection(ui: ReactElement): RenderResult {
   const view = render(ui);
-  expandSingleCollapsedSection(view.container);
+  const group = view.container.querySelector<HTMLButtonElement>(
+    COLLAPSED_TRIGGER_SELECTOR,
+  );
+  if (!group) throw new Error("renderSettingsSection: секції не знайдено");
+  fireEvent.click(group);
+  expandAllCollapsedSections(view.container);
   return view;
 }

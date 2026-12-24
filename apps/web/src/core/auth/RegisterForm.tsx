@@ -16,6 +16,8 @@ import {
 } from "./authFormPrimitives";
 import { restoreFocusIfLost } from "./restoreFocusIfLost";
 
+const PASSWORD_HINT = "Мінімум 10 символів";
+
 interface RegisterFormProps {
   /**
    * sec-46: сервер сесії не видав, далі екран «Перевір пошту». Та сама
@@ -75,6 +77,8 @@ export function RegisterForm({ onCheckEmail }: RegisterFormProps) {
           type="text"
           placeholder={"Твоє імʼя"}
           autoComplete="name"
+          // eslint-disable-next-line jsx-a11y/no-autofocus -- signup form: перше поле екрана, курсор не перескакує через імʼя
+          autoFocus
           error={!!errors.name}
           aria-invalid={!!errors.name}
           aria-describedby={errors.name ? "auth-name-error" : undefined}
@@ -96,8 +100,6 @@ export function RegisterForm({ onCheckEmail }: RegisterFormProps) {
           type="email"
           placeholder="email@example.com"
           autoComplete="email"
-          // eslint-disable-next-line jsx-a11y/no-autofocus -- signup form: first required input (name is optional)
-          autoFocus
           error={!!errors.email}
           aria-invalid={!!errors.email}
           aria-describedby={errors.email ? "auth-email-error" : undefined}
@@ -118,7 +120,8 @@ export function RegisterForm({ onCheckEmail }: RegisterFormProps) {
           <Input
             id="auth-password"
             type={showPassword ? "text" : "password"}
-            placeholder="Мінімум 10 символів"
+            // Та сама вимога стоїть у помилці під полем: двічі її не пишемо.
+            placeholder={errors.password ? undefined : PASSWORD_HINT}
             autoComplete="new-password"
             className="pr-12"
             error={!!errors.password}
@@ -133,7 +136,15 @@ export function RegisterForm({ onCheckEmail }: RegisterFormProps) {
           />
         </div>
         <FieldError id="auth-pw-error" message={errors.password?.message} />
-        <PasswordStrengthBar password={passwordValue} />
+        <PasswordStrengthBar
+          password={passwordValue}
+          // Плейсхолдер зникає з першим символом, а вимога ще потрібна.
+          shortHint={
+            !errors.password && passwordValue.length < 10
+              ? PASSWORD_HINT
+              : undefined
+          }
+        />
       </div>
 
       {authError && (

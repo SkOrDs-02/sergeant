@@ -67,7 +67,7 @@ const routineAppMocks = vi.hoisted(() => {
       goMonth: vi.fn(),
       goToToday: vi.fn(),
       cells: [],
-      dayCounts: new Map<string, number>(),
+      monthDayProgress: new Map(),
       listIsEmpty: true,
       hasListFilter: false,
       hasNoHabits: false,

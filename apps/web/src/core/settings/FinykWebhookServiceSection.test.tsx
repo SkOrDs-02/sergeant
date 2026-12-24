@@ -12,6 +12,7 @@
  * retry, а НЕ форма вводу токена; чесний `status: "disconnected"` →
  * форма вводу токена лишається на місці.
  */
+import { expandAllCollapsedSections } from "../../test/helpers/collapsibleSection";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   act,
@@ -68,9 +69,7 @@ function renderSection() {
     </QueryClientProvider>
   );
   const result = render(<FinykWebhookServiceSection inView />, { wrapper });
-  // `SettingsSubGroup` (Варіант A, profile/settings deep audit 2026-08-08
-  // §0.1) is no longer an accordion — it renders its content directly, so
-  // there is nothing to expand before querying by role here.
+  expandAllCollapsedSections(result.container);
   return { ...result, queryClient };
 }
 
@@ -103,9 +102,25 @@ describe("FinykWebhookServiceSection — L-15 network-error vs disconnected", ()
     syncStateMock.mockReturnValue(new Promise(() => {}));
     renderSection();
 
-    expect(await screen.findByText("Перевіряю…")).toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent("Перевіряю…");
     expect(
       screen.queryByPlaceholderText("Токен Monobank API"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("до підключення не показує дій оновлення і перезавантаження", async () => {
+    syncStateMock.mockResolvedValue({
+      status: "disconnected",
+      webhookActive: false,
+      lastEventAt: null,
+      lastBackfillAt: null,
+      accountsCount: 0,
+    });
+    renderSection();
+    expect(await screen.findByText("Підключити")).toBeInTheDocument();
+    expect(screen.queryByText("Оновити дані")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Перезавантажити операції"),
     ).not.toBeInTheDocument();
   });
 
@@ -149,7 +164,7 @@ describe("FinykWebhookServiceSection — L-15 network-error vs disconnected", ()
     });
     renderSection();
     await screen.findByText("Синхронізація активна");
-    const bank = screen.getByRole("region", { name: "Monobank" });
+    const bank = screen.getByTestId("settings-monobank");
     for (const name of [
       "Синхронізувати історію",
       "Оновити дані",

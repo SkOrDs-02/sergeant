@@ -70,7 +70,7 @@ function getSaveButton() {
 describe("Measurements page", () => {
   it("зберігає початий замір, коли історія догружається під час введення", () => {
     const { rerender } = render(<Measurements />);
-    const weight = screen.getByLabelText(/Вага · кг/);
+    const weight = screen.getByLabelText(/Вага, кг/);
     fireEvent.change(weight, { target: { value: "83,7" } });
     mockEntries = [
       { id: "previous", at: "2026-12-01T12:00:00Z", weightKg: 78.5 },
@@ -83,10 +83,10 @@ describe("Measurements page", () => {
       screen.getByRole("button", { name: /Як правильно робити заміри/ }),
     );
     expect(
-      screen.queryByRole("textbox", { name: /Вага · кг/ }),
+      screen.queryByRole("textbox", { name: /Вага, кг/ }),
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Назад до замірів" }));
-    expect(screen.getByLabelText(/Вага · кг/)).toHaveValue("83,7");
+    expect(screen.getByLabelText(/Вага, кг/)).toHaveValue("83,7");
     expect(
       screen.queryByRole("button", { name: "Додати замір" }),
     ).not.toBeInTheDocument();
@@ -98,8 +98,8 @@ describe("Measurements page", () => {
   });
   it("після очищення останнього поля повертає кнопку додавання без запису", () => {
     const { rerender } = render(<Measurements />);
-    const weight = screen.getByLabelText(/Вага · кг/);
-    const waist = screen.getByLabelText(/Талія · см/);
+    const weight = screen.getByLabelText(/Вага, кг/);
+    const waist = screen.getByLabelText(/Талія, см/);
     fireEvent.change(weight, { target: { value: "80" } });
     fireEvent.change(waist, { target: { value: "85" } });
     mockEntries = [
@@ -107,7 +107,7 @@ describe("Measurements page", () => {
     ];
     rerender(<Measurements />);
     fireEvent.change(weight, { target: { value: "" } });
-    expect(screen.getByLabelText(/Талія · см/)).toHaveValue("85");
+    expect(screen.getByLabelText(/Талія, см/)).toHaveValue("85");
     fireEvent.change(waist, { target: { value: "" } });
     expect(
       screen.getByRole("button", { name: "Додати замір" }),
@@ -167,7 +167,7 @@ describe("Measurements page", () => {
 
   it("enables submit once a valid numeric field is entered", () => {
     render(<Measurements />);
-    fireEvent.change(screen.getByLabelText(/Вага · кг/), {
+    fireEvent.change(screen.getByLabelText(/Вага, кг/), {
       target: { value: "82.5" },
     });
     expect(getSaveButton()).toBeEnabled();
@@ -175,7 +175,7 @@ describe("Measurements page", () => {
 
   it("persists an in-range value on submit", () => {
     render(<Measurements />);
-    fireEvent.change(screen.getByLabelText(/Вага · кг/), {
+    fireEvent.change(screen.getByLabelText(/Вага, кг/), {
       target: { value: "82.5" },
     });
     fireEvent.click(getSaveButton());
@@ -185,7 +185,8 @@ describe("Measurements page", () => {
   it("parses a decimal field value before persisting", () => {
     render(<Measurements />);
     // % жиру range is 2..70 — a dot decimal within bounds.
-    fireEvent.change(screen.getByLabelText(/% жиру · %/), {
+    fireEvent.click(screen.getByRole("button", { name: "Більше полів" }));
+    fireEvent.change(screen.getByLabelText(/% жиру/), {
       target: { value: "12.5" },
     });
     fireEvent.click(getSaveButton());
@@ -198,7 +199,7 @@ describe("Measurements page", () => {
     // below existed but was unreachable. `type="text"` lets the comma reach
     // state; `Number(v.replace(",", "."))` on submit does the rest.
     render(<Measurements />);
-    fireEvent.change(screen.getByLabelText(/Вага · кг/), {
+    fireEvent.change(screen.getByLabelText(/Вага, кг/), {
       target: { value: "82,5" },
     });
     expect(getSaveButton()).toBeEnabled();
@@ -209,7 +210,7 @@ describe("Measurements page", () => {
   it("blocks an out-of-range value and marks the offending field (F3)", () => {
     render(<Measurements />);
     // weightKg max is 300 — 99999 must be rejected.
-    const weight = screen.getByLabelText(/Вага · кг/);
+    const weight = screen.getByLabelText(/Вага, кг/);
     fireEvent.change(weight, { target: { value: "99999" } });
     fireEvent.click(getSaveButton());
     expect(addEntry).not.toHaveBeenCalled();
@@ -222,7 +223,7 @@ describe("Measurements page", () => {
 
   it("прибирає помилку поля, щойно користувач починає правити значення", () => {
     render(<Measurements />);
-    const weight = screen.getByLabelText(/Вага · кг/);
+    const weight = screen.getByLabelText(/Вага, кг/);
     fireEvent.change(weight, { target: { value: "99999" } });
     fireEvent.click(getSaveButton());
     expect(weight).toHaveAttribute("aria-invalid", "true");
@@ -233,7 +234,7 @@ describe("Measurements page", () => {
 
   it("нечислове значення не зберігається мовчки: помилка поля, запису немає (F3/F4)", () => {
     render(<Measurements />);
-    const weight = screen.getByLabelText(/Вага · кг/);
+    const weight = screen.getByLabelText(/Вага, кг/);
     fireEvent.change(weight, { target: { value: "abc" } });
     fireEvent.click(getSaveButton());
     expect(addEntry).not.toHaveBeenCalled();
@@ -302,7 +303,7 @@ describe("Measurements page", () => {
     // 14 numeric fields, each with htmlFor/id binding (F13 closed earlier).
     // `type="text"` + `inputMode="decimal"` (not `type="number"`) so a UA
     // comma decimal separator reaches state — see the comma bugfix test.
-    const waist = screen.getByLabelText(/Талія · см/);
+    const waist = screen.getByLabelText(/Талія, см/);
     expect(waist).toHaveAttribute("type", "text");
     expect(waist).toHaveAttribute("inputMode", "decimal");
   });

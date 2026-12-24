@@ -27,11 +27,8 @@ import type { TagSummary } from "@sergeant/finyk-domain/domain/tags";
 import { FinykPrivatBankSection } from "./FinykPrivatBankSection";
 import { FinykWebhookServiceSection } from "./FinykWebhookServiceSection";
 import { SilpoIntegrationSection } from "./SilpoIntegrationSection";
-import {
-  SettingsGroup,
-  SettingsSubGroup,
-  ToggleRow,
-} from "./SettingsPrimitives";
+import { SettingsGroup, ToggleRow } from "./SettingsPrimitives";
+import { SettingsRows } from "./SettingsRows";
 
 // ПриватБанк-секція готова, але без live-rollout рішення лишається за
 // env-прапорцем (дефолт off), той самий патерн, що інші env-гейти web
@@ -183,177 +180,183 @@ export function FinykSection() {
         }
         anchorId="settings-finyk"
       >
-        {setShowBalance ? (
-          <SettingsSubGroup variant="bounded" title="Показ сум">
+        <SettingsRows>
+          {setShowBalance ? (
             <ToggleRow
               label="Приховувати суми"
               description={messages.collection.finykHideAmountsDescription}
               checked={!showBalance}
               onChange={(hide) => setShowBalance(!hide)}
             />
-          </SettingsSubGroup>
-        ) : null}
-        <CollectionManager
-          title="Власні категорії"
-          count={customCategories.length}
-          limit={80}
-          description={messages.collection.finykCategoriesDescription}
-        >
-          {(query) => {
-            const visibleCategories = customCategories.filter(
-              (category) =>
-                (category.kind ?? "expense") === newCategoryKind &&
-                category.label.toLocaleLowerCase("uk-UA").includes(query),
-            );
-            return (
-              <>
-                <Segmented
-                  layout="bar"
-                  semantics="filter"
-                  ariaLabel={messages.collection.categoryKindLabel}
-                  value={newCategoryKind}
-                  onChange={setNewCategoryKind}
-                  items={[
-                    { value: "expense", label: "Витрата" },
-                    { value: "income", label: "Надходження" },
-                  ]}
-                />
+          ) : null}
+          <CollectionManager
+            title="Власні категорії"
+            count={customCategories.length}
+            limit={80}
+            description={messages.collection.finykCategoriesDescription}
+          >
+            {(query) => {
+              const visibleCategories = customCategories.filter(
+                (category) =>
+                  (category.kind ?? "expense") === newCategoryKind &&
+                  category.label.toLocaleLowerCase("uk-UA").includes(query),
+              );
+              return (
+                <>
+                  <Segmented
+                    layout="bar"
+                    semantics="filter"
+                    ariaLabel={messages.collection.categoryKindLabel}
+                    value={newCategoryKind}
+                    onChange={setNewCategoryKind}
+                    items={[
+                      { value: "expense", label: "Витрата" },
+                      { value: "income", label: "Надходження" },
+                    ]}
+                  />
 
-                <div className="flex gap-2">
-                  <Input
-                    type="text"
-                    value={newCategoryLabel}
-                    onChange={(event) =>
-                      setNewCategoryLabel(event.target.value)
-                    }
-                    placeholder={"Назва категорії"}
-                    aria-label={messages.collection.categoryNameLabel}
-                    disabled={customCategories.length >= 80}
-                    maxLength={80}
-                    showCharCount={false}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" && newCategoryLabel.trim()) {
-                        addCategory();
+                  <div className="flex gap-2">
+                    <Input
+                      type="text"
+                      value={newCategoryLabel}
+                      onChange={(event) =>
+                        setNewCategoryLabel(event.target.value)
                       }
-                    }}
-                  />
-                  <Button
-                    type="button"
-                    className="shrink-0 h-12 px-4"
-                    onClick={addCategory}
-                    disabled={
-                      !newCategoryLabel.trim() || customCategories.length >= 80
-                    }
-                  >
-                    Додати
-                  </Button>
-                </div>
-                {customCategories.length >= 80 && (
-                  <p className="text-style-body text-muted" role="status">
-                    {messages.collection.limitReached.replace("{limit}", "80")}
+                      placeholder={"Назва категорії"}
+                      aria-label={messages.collection.categoryNameLabel}
+                      disabled={customCategories.length >= 80}
+                      maxLength={80}
+                      showCharCount={false}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" && newCategoryLabel.trim()) {
+                          addCategory();
+                        }
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      className="shrink-0 h-12 px-4"
+                      onClick={addCategory}
+                      disabled={
+                        !newCategoryLabel.trim() ||
+                        customCategories.length >= 80
+                      }
+                    >
+                      Додати
+                    </Button>
+                  </div>
+                  {customCategories.length >= 80 && (
+                    <p className="text-style-body text-muted" role="status">
+                      {messages.collection.limitReached.replace(
+                        "{limit}",
+                        "80",
+                      )}
+                    </p>
+                  )}
+                  <p className="text-style-caption text-muted" role="status">
+                    {messages.collection.foundLabel}: {visibleCategories.length}
                   </p>
-                )}
-                <p className="text-style-caption text-muted" role="status">
-                  {messages.collection.foundLabel}: {visibleCategories.length}
-                </p>
-                {visibleCategories.length > 0 ? (
-                  <ul className="divide-y divide-line">
-                    {visibleCategories.map((category) => (
-                      <li
-                        key={category.id}
-                        className="flex items-center justify-between gap-2 py-3"
-                      >
-                        <span className="min-w-0">
-                          <span className="block text-style-label break-words">
-                            {category.label}
-                          </span>
-                          <span className="block text-style-caption text-subtle">
-                            {category.kind === "income"
-                              ? "Надходження"
-                              : "Витрата"}
-                          </span>
-                        </span>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          tone="danger"
-                          onClick={() => setPendingDelete(category)}
-                          className="shrink-0"
-                          aria-label={messages.collection.categoryDeleteLabel.replace(
-                            "{name}",
-                            category.label,
-                          )}
+                  {visibleCategories.length > 0 ? (
+                    <ul className="divide-y divide-line">
+                      {visibleCategories.map((category) => (
+                        <li
+                          key={category.id}
+                          className="flex items-center justify-between gap-2 py-3"
                         >
-                          Видалити
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <EmptyState
-                    compact
-                    title={
-                      customCategories.length === 0
-                        ? "Поки немає власних категорій"
-                        : messages.collection.categoryEmptySearch
+                          <span className="min-w-0">
+                            <span className="block text-style-label break-words">
+                              {category.label}
+                            </span>
+                            <span className="block text-style-caption text-subtle">
+                              {category.kind === "income"
+                                ? "Надходження"
+                                : "Витрата"}
+                            </span>
+                          </span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            tone="danger"
+                            onClick={() => setPendingDelete(category)}
+                            className="shrink-0"
+                            aria-label={messages.collection.categoryDeleteLabel.replace(
+                              "{name}",
+                              category.label,
+                            )}
+                          >
+                            Видалити
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <EmptyState
+                      compact
+                      title={
+                        customCategories.length === 0
+                          ? "Поки немає власних категорій"
+                          : messages.collection.categoryEmptySearch
+                      }
+                      description="Додай першу вище, вона зʼявиться в операціях, сплітах і лімітах."
+                    />
+                  )}
+                  <ConfirmDialog
+                    open={pendingDelete !== null}
+                    title="Видалити категорію?"
+                    description={
+                      <>
+                        Операції з «{pendingDelete?.label}» перейдуть в «Інше».
+                        Ліміти лише з цією категорією видалю
+                        {soleLimitsCount > 0
+                          ? ` (зараз їх: ${soleLimitsCount})`
+                          : ""}
+                        , з комбінованих вона просто зникне. Скасувати можна
+                        одразу після видалення.
+                      </>
                     }
-                    description="Додай першу вище, вона зʼявиться в операціях, сплітах і лімітах."
+                    confirmLabel="Видалити"
+                    onConfirm={() => {
+                      if (pendingDelete) confirmDelete(pendingDelete);
+                      setPendingDelete(null);
+                    }}
+                    onCancel={() => setPendingDelete(null)}
                   />
-                )}
-                <ConfirmDialog
-                  open={pendingDelete !== null}
-                  title="Видалити категорію?"
-                  description={
-                    <>
-                      Операції з «{pendingDelete?.label}» перейдуть в «Інше».
-                      Ліміти лише з цією категорією видалю
-                      {soleLimitsCount > 0
-                        ? ` (зараз їх: ${soleLimitsCount})`
-                        : ""}
-                      , з комбінованих вона просто зникне. Скасувати можна
-                      одразу після видалення.
-                    </>
-                  }
-                  confirmLabel="Видалити"
-                  onConfirm={() => {
-                    if (pendingDelete) confirmDelete(pendingDelete);
-                    setPendingDelete(null);
-                  }}
-                  onCancel={() => setPendingDelete(null)}
-                />
-              </>
-            );
-          }}
-        </CollectionManager>
+                </>
+              );
+            }}
+          </CollectionManager>
 
-        <FinykMerchantRulesSection
-          rules={merchantRules ?? NO_MERCHANT_RULES}
-          customCategories={customCategories}
-          deleteMerchantRule={deleteMerchantRule}
-          restoreMerchantRules={restoreMerchantRules}
-        />
-
-        {tagList && renameTag && removeTag && (
-          <FinykTagsSection
-            tags={tagList}
-            renameTag={renameTag}
-            removeTag={removeTag}
+          <FinykMerchantRulesSection
+            rules={merchantRules ?? NO_MERCHANT_RULES}
+            customCategories={customCategories}
+            deleteMerchantRule={deleteMerchantRule}
+            restoreMerchantRules={restoreMerchantRules}
           />
-        )}
 
-        <FinykExportSection
-          manualExpenses={manualExpenses ?? []}
-          hiddenTxIds={hiddenTxIds ?? []}
-          txCategories={txCategories ?? {}}
-          merchantRuleIndex={merchantRuleIndex}
-          customCategories={customCategories}
-        />
+          {tagList && renameTag && removeTag && (
+            <FinykTagsSection
+              tags={tagList}
+              renameTag={renameTag}
+              removeTag={removeTag}
+            />
+          )}
 
-        <FinykWebhookServiceSection inView={inView} />
-        <SilpoIntegrationSection
-          inView={inView}
-          addManualExpense={addManualExpense}
-        />
+          <FinykExportSection
+            manualExpenses={manualExpenses ?? []}
+            hiddenTxIds={hiddenTxIds ?? []}
+            txCategories={txCategories ?? {}}
+            merchantRuleIndex={merchantRuleIndex}
+            customCategories={customCategories}
+          />
+        </SettingsRows>
+
+        <SettingsRows title={messages.collection.connectionsTitle}>
+          <FinykWebhookServiceSection inView={inView} />
+          <SilpoIntegrationSection
+            inView={inView}
+            addManualExpense={addManualExpense}
+          />
+        </SettingsRows>
         <FinykPrivatBankSection enabled={PRIVAT_ENABLED} />
       </SettingsGroup>
     </div>

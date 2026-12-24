@@ -20,7 +20,10 @@ import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
-import { AddMeasurementForm } from "./Measurements/AddMeasurementForm";
+import {
+  AddMeasurementForm,
+  type PreviousMeasurements,
+} from "./Measurements/AddMeasurementForm";
 import { selectBodyWeightSamples } from "@sergeant/fizruk-domain";
 import { useDailyLog } from "../hooks/useDailyLog";
 import {
@@ -107,6 +110,19 @@ export function Measurements() {
         : null),
     [latest, latestWeight],
   );
+  // Сірим у формі: останнє значення кожного поля, навіть якщо в останньому
+  // записі його не міряли. Вага з того самого зведення, що й «Зараз».
+  const previous = useMemo(() => {
+    const out: PreviousMeasurements = {};
+    for (const f of MEASURE_FIELDS) {
+      const entry = entries.find((e) => e[f.id] != null);
+      const value = Number(entry?.[f.id]);
+      if (entry && Number.isFinite(value)) out[f.id] = { value, at: entry.at };
+    }
+    if (latestWeight)
+      out.weightKg = { value: latestWeight.weightKg, at: latestWeight.at };
+    return out;
+  }, [entries, latestWeight]);
   const deltas = useMemo<Record<string, number>>(() => {
     const prev = entries[1] || null;
     const out: Record<string, number> = {};
@@ -290,6 +306,7 @@ export function Measurements() {
         {(!latest || inlineDraft) && (
           <AddMeasurementForm
             addEntry={addEntry}
+            previous={previous}
             onDraftChange={setInlineDraft}
             onSaved={() => setInlineDraft(false)}
           />
@@ -327,6 +344,7 @@ export function Measurements() {
       >
         <AddMeasurementForm
           addEntry={addEntry}
+          previous={previous}
           inSheet
           onSaved={() => setAddOpen(false)}
         />

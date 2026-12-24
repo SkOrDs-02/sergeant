@@ -208,6 +208,7 @@ describe("HabitQuickCreateDialog", () => {
     fireEvent.change(screen.getByLabelText("Назва звички"), {
       target: { value: "Звіт" },
     });
+    fireEvent.click(screen.getByRole("button", { name: "Інший розклад" }));
     fireEvent.click(screen.getByRole("radio", { name: "Щомісяця" }));
     fireEvent.change(screen.getByLabelText("Число місяця"), {
       target: { value: "0" },

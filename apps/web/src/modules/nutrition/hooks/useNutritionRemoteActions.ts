@@ -137,8 +137,6 @@ export interface UseNutritionRemoteActionsParams {
    * запиту; решта налаштувань (комора, ціль, порції) відповідь не відкидає.
    */
   equipmentKey?: string;
-  /** Викликається після запису відповіді в кеш рецептів (будь-який ключ). */
-  onRecipeCacheWritten?: () => void;
   weekPlan: UiNutritionWeekPlan | null;
   setWeekPlan: (value: UiNutritionWeekPlan | null) => void;
   /** Потрібен для відкату: структура і сирий текст мають вертатись разом. */
@@ -186,7 +184,6 @@ export function useNutritionRemoteActions({
   recipesTried = false,
   recipeCacheKey,
   equipmentKey = "",
-  onRecipeCacheWritten,
   // week plan
   weekPlan,
   setWeekPlan,
@@ -284,7 +281,6 @@ export function useNutritionRemoteActions({
       const raw = typeof data?.rawText === "string" ? data.rawText : "";
       const requestKey = ctx?.cacheKey ?? recipeCacheKey;
       writeRecipeCache(requestKey, { recipes: list, recipesRaw: raw });
-      onRecipeCacheWritten?.();
       // Людина могла змінити техніку чи разовий вибір, поки йшов запит:
       // тоді добірка лягає лише в кеш, а екран лишається під поточну техніку.
       if ((ctx?.equipmentKey ?? equipmentKey) === equipmentKeyRef.current) {

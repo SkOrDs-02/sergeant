@@ -132,19 +132,13 @@ export const SETTINGS_SECTIONS_CATALOG: readonly SettingsSectionMeta[] = [
     // дані для AI» і «Якщо Sergeant колись закриється», а пошукові токени
     // за ними не поїхали; тут же згода на памʼять Сержанта.
     keywords:
-      "конфіденційність приватність privacy згода consent аналітика здоровʼя дані data правові документи умови ai субпроцесори закриється закриття sunset памʼять сержант",
+      "конфіденційність приватність privacy згода consent аналітика здоровʼя дані data правові документи умови ai субпроцесори закриється закриття sunset памʼять сержант експорт імпорт export import json csv резервна копія backup hub перенос відновити права на дані",
   },
   {
     id: "pwa",
     title: "Оновлення та кеш",
     keywords:
       "pwa офлайн offline service worker sw кеш cache діагностика скинути reset застрягло стара версія оновлення",
-  },
-  {
-    id: "dataExport",
-    title: "Резервна копія",
-    keywords:
-      "експорт імпорт export import json резервна копія backup hub дані data перенос права на дані",
   },
   {
     // V-7 audit finding (2026-08-08): title used to be "Експериментальні" —

@@ -405,7 +405,6 @@ export function DailyPlanCard({
           dayPlanBusy={dayPlanBusy}
         />
         <PantryModeSelect
-          row
           prefs={prefs}
           setPrefs={setPrefs}
           disabled={busy || dayPlanBusy || weekPlanBusy}

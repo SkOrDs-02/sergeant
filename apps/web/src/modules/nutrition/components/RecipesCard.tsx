@@ -43,7 +43,6 @@ import {
 import { RecipeBuilderSheet } from "./RecipeBuilderSheet";
 import { getCachedNutritionSqliteState } from "../lib/sqliteReader";
 import { useNutritionSqliteReadTick } from "../lib/sqliteReadGate";
-import type { RecipeCacheEntry as StoredRecipeCacheEntry } from "../lib/recipeCache";
 import { newMealId } from "../lib/mealId";
 import {
   guessMealTypeIdNow,
@@ -66,7 +65,6 @@ interface RecipesCardProps {
   onPreferredEquipmentChange?: ((value: string | null) => void) | undefined;
   err?: string | null;
   fmtMacro: (v: unknown) => string | number;
-  recipeCacheEntry?: StoredRecipeCacheEntry<unknown> | null;
   equipmentChanged?: boolean | undefined;
   addMealToLog?: (meal: Meal) => void | Promise<void>;
   selectedDate?: string;
@@ -84,7 +82,6 @@ export function RecipesCard({
   onPreferredEquipmentChange,
   err,
   fmtMacro,
-  recipeCacheEntry,
   equipmentChanged,
   addMealToLog,
   selectedDate,
@@ -132,14 +129,6 @@ export function RecipesCard({
       cancelled = true;
     };
   }, [setSaved]);
-
-  const [prevSavedLen, setPrevSavedLen] = useState(saved.length);
-  if (saved.length > prevSavedLen && prevSavedLen === 0) {
-    setPrevSavedLen(saved.length);
-    setSavedOpen(true);
-  } else if (saved.length !== prevSavedLen) {
-    setPrevSavedLen(saved.length);
-  }
 
   async function refreshSaved() {
     setSavedBusy(true);
@@ -242,6 +231,24 @@ export function RecipesCard({
 
   return (
     <>
+      {/* ── Генератор рецептів ── */}
+      <GeneratorCard
+        busy={busy}
+        prefs={prefs}
+        setPrefs={setPrefs}
+        recommendRecipes={recommendRecipes}
+        recipes={recipes}
+        recipesTried={recipesTried}
+        recipesRaw={recipesRaw}
+        preferredEquipment={preferredEquipment}
+        onPreferredEquipmentChange={onPreferredEquipmentChange}
+        err={err}
+        fmtMacro={fmtMacro}
+        equipmentChanged={equipmentChanged}
+        onSave={(r) => void saveOne(r)}
+        onAddToLog={(r, key) => void addRecipeAsMeal(r, key)}
+      />
+
       {/* ── Мої рецепти ── */}
       <SavedSection
         saved={saved}
@@ -263,25 +270,6 @@ export function RecipesCard({
         onAddToLog={(r, key) => void addRecipeAsMeal(r, key)}
         onDeleteClick={setDeleteRecipeConfirm}
         fmtMacro={fmtMacro}
-      />
-
-      {/* ── Генератор рецептів ── */}
-      <GeneratorCard
-        busy={busy}
-        prefs={prefs}
-        setPrefs={setPrefs}
-        recommendRecipes={recommendRecipes}
-        recipes={recipes}
-        recipesTried={recipesTried}
-        recipesRaw={recipesRaw}
-        preferredEquipment={preferredEquipment}
-        onPreferredEquipmentChange={onPreferredEquipmentChange}
-        err={err}
-        fmtMacro={fmtMacro}
-        recipeCacheEntry={recipeCacheEntry}
-        equipmentChanged={equipmentChanged}
-        onSave={(r) => void saveOne(r)}
-        onAddToLog={(r, key) => void addRecipeAsMeal(r, key)}
       />
 
       {builder && (

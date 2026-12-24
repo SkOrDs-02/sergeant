@@ -209,7 +209,7 @@ export const CAPABILITY_GROUPS: readonly CapabilityGroup[] = [
         description:
           "Забрати всі свої дані одним JSON-файлом або перенести їх на інший пристрій.",
         icon: "download",
-        href: "/?tab=settings&group=advanced#settings-dataExport",
+        href: "/?tab=settings&group=advanced#settings-privacy",
       },
     ],
   },

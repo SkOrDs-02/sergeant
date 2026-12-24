@@ -196,11 +196,9 @@ export function ActiveState({
 
 export function TodayState({
   state,
-  body,
   onStartToday,
 }: {
   readonly state: Extract<HeroCardState, { kind: "today" }>;
-  readonly body: HeroBodyInfo;
   readonly onStartToday: () => void;
 }) {
   const metaParts = [
@@ -219,11 +217,14 @@ export function TodayState({
           <p className="text-style-label text-muted">{state.hint}</p>
         )}
       </div>
-      <HeroRecoveryBars
-        rows={body.recoveryRows}
-        recoverByDate={body.recoverByDate}
-        onOpenAtlas={body.onOpenAtlas}
-      />
+      {state.recovering && (
+        <p className="text-style-body text-text">
+          <span className="font-semibold">
+            {messages.fizruk.hero.recovering}
+          </span>{" "}
+          {state.recovering}
+        </p>
+      )}
       <Button
         variant="solid"
         className="w-full"

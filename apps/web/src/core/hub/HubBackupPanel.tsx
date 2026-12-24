@@ -6,11 +6,11 @@ import {
 } from "@shared/lib/backup/restoreMode";
 import { useAuthOptional } from "../auth/AuthContext";
 import { outboxCheckpoint } from "../syncEngine/outboxCheckpoint";
-import { Notice } from "@shared/components/ui/Notice";
 import { Button } from "@shared/components/ui/Button";
 import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
 import { useToast } from "@shared/hooks/useToast";
-import { cn } from "@shared/lib/ui/cn";
+import { messages } from "@shared/i18n/uk";
+import { SettingsDisclosure } from "../settings/SettingsRows";
 import {
   applyHubBackupPayload,
   assertHubBackupPayload,
@@ -24,9 +24,12 @@ import { useHubRestoreBlock } from "./useHubRestoreReady";
 /** Повідомлення, написане людиною для людини, містить кирилицю. */
 const UA_TEXT_RE = /[А-Яа-яІіЇїЄєҐґ]/;
 
+const copy = messages.dataExport.rows;
+
 interface HubBackupPanelProps {
   onExported?: () => void;
-  className?: string;
+  /** Коли копію зберігали востаннє, готовим текстом. */
+  lastLabel?: string | undefined;
 }
 
 // Adversarial review (backup group) #2: назва модуля → людський опис. Ключі
@@ -79,7 +82,7 @@ function sectionsThatWillBeOverwritten(data: unknown): string[] {
   return sections;
 }
 
-export function HubBackupPanel({ className, onExported }: HubBackupPanelProps) {
+export function HubBackupPanel({ lastLabel, onExported }: HubBackupPanelProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const toast = useToast();
   // Розібраний, ще НЕ застосований JSON. `null` — діалог закритий і дані
@@ -230,46 +233,25 @@ export function HubBackupPanel({ className, onExported }: HubBackupPanelProps) {
   };
 
   return (
-    <div
-      className={cn(
-        "rounded-panel border border-line bg-panelHi px-3 py-2.5 flex flex-col gap-3 text-style-body text-subtle",
-        className,
-      )}
-    >
-      <p className="font-semibold text-text leading-snug">
-        Резервна копія всього Hub (Фінік, Фізрук, Рутина, Їжа) у JSON-файл.
-      </p>
-      <p className="leading-relaxed text-style-body">
-        Токен Monobank у файл не входить, після імпорту підключи банк знову.
-      </p>
-      <p className="leading-relaxed text-style-body">
-        У файлі твої суми, борги й нотатки. Зберігай його приватно і не
-        пересилай у відкритих чатах.
-      </p>
-      <Notice tone="ink">
-        {signedIn
-          ? "Ручні записи синхронізуються з твоїм акаунтом. Експорт стане в пригоді перед зміною телефона чи очищенням даних."
-          : "Без входу ручні записи живуть лише на цьому пристрої, банк відновиться сам. Зроби експорт перед зміною телефона чи очищенням даних."}
-      </Notice>
-      <div className="flex flex-wrap items-center gap-2">
+    <div>
+      <p className="text-style-body text-muted">{copy.copyIntro}</p>
+      <div className="mt-3 flex flex-col gap-2">
         <Button
-          variant="ghost"
-          size="sm"
-          className="h-9 min-h-[44px]"
+          variant="solid"
+          className="w-full"
           type="button"
           onClick={exportJson}
         >
-          Експорт JSON
+          {copy.copySave}
         </Button>
         <Button
-          variant="ghost"
-          size="sm"
-          className="h-9 min-h-[44px]"
+          variant="text"
+          className="w-full"
           type="button"
           disabled={!ready || busy}
           onClick={() => fileRef.current?.click()}
         >
-          {busy ? "Імпортую…" : "Імпорт…"}
+          {busy ? copy.copyRestoring : copy.copyRestore}
         </Button>
         <input
           ref={fileRef}
@@ -281,7 +263,7 @@ export function HubBackupPanel({ className, onExported }: HubBackupPanelProps) {
       </div>
       {restoreBlock === "loading" && (
         <p className="text-style-body text-muted" role="status">
-          Дані ще завантажуються, імпорт скоро стане доступним.
+          Дані ще завантажуються, відновлення скоро стане доступним.
         </p>
       )}
       {restoreBlock === "failed" && (
@@ -294,6 +276,25 @@ export function HubBackupPanel({ className, onExported }: HubBackupPanelProps) {
           Чекаю на синхронізацію з акаунтом, для неї потрібен інтернет.
         </p>
       )}
+      {lastLabel && (
+        <p className="mt-1 text-center text-style-caption text-muted">
+          {copy.copyLast.replace("{date}", lastLabel)}
+        </p>
+      )}
+      <SettingsDisclosure title={copy.copyContentsTitle}>
+        <p className="text-style-body text-text">
+          Резервна копія всього Hub (Фінік, Фізрук, Рутина, Їжа) у JSON-файл.
+        </p>
+        <p className="text-style-body text-muted">
+          Токен Monobank у файл не входить, після відновлення підключи банк
+          знову.
+        </p>
+        <p className="text-style-body text-muted">
+          {signedIn
+            ? "Ручні записи синхронізуються з твоїм акаунтом. Копія стане в пригоді перед зміною телефона чи очищенням даних."
+            : "Без входу ручні записи живуть лише на цьому пристрої, банк відновиться сам. Збережи копію перед зміною телефона чи очищенням даних."}
+        </p>
+      </SettingsDisclosure>
       <ConfirmDialog
         open={pendingImport !== null}
         title={

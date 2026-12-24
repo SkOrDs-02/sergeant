@@ -213,7 +213,12 @@ export function SettingsGroup({
           aria-describedby={hasValue ? valueId : undefined}
           className="flex min-h-[52px] w-full items-center gap-3 text-left focus-ring"
         >
-          <span className="min-w-0 flex-1 text-style-body font-medium text-text">
+          <span
+            className={cn(
+              "min-w-0 flex-1 text-text",
+              open ? "text-style-title" : "text-style-body font-medium",
+            )}
+          >
             {title}
           </span>
           {hasValue && (

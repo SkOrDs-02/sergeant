@@ -32,7 +32,8 @@ import {
 } from "@finyk/hooks/useSilpoMutations";
 import { useSilpoSyncState } from "@finyk/hooks/useSilpoSyncState";
 import { useSilpoUpdateSettings } from "@finyk/hooks/useSilpoReceipts";
-import { SettingsSubGroup, ToggleRow } from "./SettingsPrimitives";
+import { ToggleRow } from "./SettingsPrimitives";
+import { SettingsDisclosure } from "./SettingsRows";
 import { ContentGroup, ContentRow } from "@shared/components/ui/ContentGroup";
 import { SilpoPrivacyPromise } from "./SilpoPrivacyPromise";
 import {
@@ -54,7 +55,13 @@ interface SilpoIntegrationSectionProps {
 }
 
 const COPY = {
-  title: "Сільпо (чеки)",
+  title: "Сільпо, чеки",
+  rowConnect: "Звʼязати",
+  rowConnected: "Звʼязано",
+  rowReauth: "Увійди ще раз",
+  rowCheckFailed: "Не перевірено",
+  rowDisabled: "Недоступно",
+  rowStale: "Не оновлюється",
   help: "Товари з чеків Сільпо зʼявляться в операціях Monobank. Токен лишається на сервері, у браузер не потрапляє.",
   // Обіцянка приватності Silpo-інтеграції — затверджена founder-ом
   // дослівно (гейт №2, спека silpo-mcp-integration.md § Відкриті гейти).
@@ -247,21 +254,26 @@ export function SilpoIntegrationSection({
 
   if (status === "disabled") {
     return (
-      <SettingsSubGroup title={COPY.title}>
-        <ContentGroup
-          as="section"
-          variant="bounded"
-          className="p-4"
-          aria-label={COPY.title}
-        >
-          <p className="text-style-label text-text">{COPY.disabledTitle}</p>
-          <p className="mt-1 text-style-caption text-subtle">
-            {COPY.disabledBody}
-          </p>
-        </ContentGroup>
-      </SettingsSubGroup>
+      <SettingsDisclosure title={COPY.title} value={COPY.rowDisabled}>
+        <p className="text-style-label text-text">{COPY.disabledTitle}</p>
+        <p className="mt-1 text-style-caption text-subtle">
+          {COPY.disabledBody}
+        </p>
+      </SettingsDisclosure>
     );
   }
+
+  const rowValue = isLoading
+    ? COPY.checking
+    : checkFailed
+      ? COPY.rowCheckFailed
+      : status === "reauth_required"
+        ? COPY.rowReauth
+        : status !== "connected"
+          ? COPY.rowConnect
+          : syncState?.lastFailedAt
+            ? COPY.rowStale
+            : COPY.rowConnected;
 
   return (
     <>
@@ -287,157 +299,153 @@ export function SilpoIntegrationSection({
         }}
       />
 
-      <SettingsSubGroup title={COPY.title}>
-        <ContentGroup
-          as="section"
-          variant="bounded"
-          className="space-y-4 p-4"
-          aria-label={COPY.title}
-        >
-          <p className="text-style-caption text-subtle leading-snug">
-            {COPY.help}
-          </p>
+      <SettingsDisclosure
+        title={COPY.title}
+        data-testid="settings-silpo"
+        value={rowValue}
+        needsAttention={checkFailed || status === "reauth_required"}
+      >
+        <p className="text-style-caption text-subtle leading-snug">
+          {COPY.help}
+        </p>
 
-          {isLoading ? (
-            <p className="text-style-body text-subtle" role="status">
-              {COPY.checking}
+        {isLoading ? (
+          <p className="text-style-body text-subtle" role="status">
+            {COPY.checking}
+          </p>
+        ) : checkFailed ? (
+          <div className="space-y-3">
+            <p
+              className="text-style-body text-danger bg-danger/10 rounded-panel px-3 py-2"
+              role="alert"
+            >
+              {COPY.checkFailed}
             </p>
-          ) : checkFailed ? (
-            <div className="space-y-3">
-              <p
-                className="text-style-body text-danger bg-danger/10 rounded-panel px-3 py-2"
-                role="alert"
+            <Button
+              variant="outline"
+              className="w-full h-11"
+              onClick={() => void refetch()}
+              disabled={isFetching}
+            >
+              {isFetching ? COPY.checking : COPY.retryCheck}
+            </Button>
+          </div>
+        ) : status === "connected" ? (
+          <div className="space-y-3">
+            {syncState?.lastFailedAt ? (
+              <div
+                className="flex items-start gap-3 p-3 rounded-panel border border-warning/40 bg-warning/15"
+                role="status"
               >
-                {COPY.checkFailed}
-              </p>
-              <Button
-                variant="outline"
-                className="w-full h-11"
-                onClick={() => void refetch()}
-                disabled={isFetching}
-              >
-                {isFetching ? COPY.checking : COPY.retryCheck}
-              </Button>
-            </div>
-          ) : status === "connected" ? (
-            <div className="space-y-3">
-              {syncState?.lastFailedAt ? (
-                <div
-                  className="flex items-start gap-3 p-3 rounded-panel border border-warning/40 bg-warning/15"
-                  role="status"
-                >
-                  <div className="flex-1 min-w-0">
-                    <div className="text-style-label">{COPY.failedTitle}</div>
-                    <div className="text-style-caption text-subtle mt-0.5">
-                      {COPY.failedSince}{" "}
-                      {formatKyivDateTime(syncState.lastFailedAt)}
-                      {syncState.lastErrorCode
-                        ? ` · ${syncState.lastErrorCode}`
-                        : ""}
-                    </div>
-                    <div className="text-style-caption text-subtle mt-1">
-                      {COPY.failedAction}
-                    </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-style-label">{COPY.failedTitle}</div>
+                  <div className="text-style-caption text-subtle mt-0.5">
+                    {COPY.failedSince}{" "}
+                    {formatKyivDateTime(syncState.lastFailedAt)}
+                    {syncState.lastErrorCode
+                      ? ` · ${syncState.lastErrorCode}`
+                      : ""}
+                  </div>
+                  <div className="text-style-caption text-subtle mt-1">
+                    {COPY.failedAction}
                   </div>
                 </div>
-              ) : null}
-              <ContentGroup>
-                <ContentRow className="flex items-center gap-3">
-                  <div className="w-2.5 h-2.5 rounded-mark shrink-0 bg-success" />
-                  <div className="flex-1 min-w-0">
-                    <div className="text-style-label">{COPY.connected}</div>
-                    <div className="text-style-caption text-subtle mt-0.5">
-                      {syncState?.receiptsCount ?? 0} {COPY.receipts}
-                      {" · "}
-                      {syncState?.lastSyncAt
-                        ? `${COPY.lastSync} ${formatKyivDateTime(syncState.lastSyncAt)}`
-                        : COPY.neverSynced}
-                    </div>
+              </div>
+            ) : null}
+            <ContentGroup>
+              <ContentRow className="flex items-center gap-3">
+                <div className="w-2.5 h-2.5 rounded-mark shrink-0 bg-success" />
+                <div className="flex-1 min-w-0">
+                  <div className="text-style-label">{COPY.connected}</div>
+                  <div className="text-style-caption text-subtle mt-0.5">
+                    {syncState?.receiptsCount ?? 0} {COPY.receipts}
+                    {" · "}
+                    {syncState?.lastSyncAt
+                      ? `${COPY.lastSync} ${formatKyivDateTime(syncState.lastSyncAt)}`
+                      : COPY.neverSynced}
                   </div>
-                </ContentRow>
-                <ContentRow className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    className="flex-1 h-11"
-                    onClick={runSync}
-                    disabled={syncMutation.isPending}
-                  >
-                    {syncMutation.isPending ? COPY.syncing : COPY.sync}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    tone="danger"
-                    className="flex-1 h-11"
-                    onClick={() => setConfirmKind("disconnect")}
-                    disabled={destructivePending}
-                  >
-                    {COPY.disconnect}
-                  </Button>
-                </ContentRow>
-              </ContentGroup>
-              <ToggleRow
-                label={COPY.autoImportLabel}
-                description={COPY.autoImportDescription}
-                checked={syncState?.pantryAutoImportSince != null}
-                onChange={(checked) => void runToggleAutoImport(checked)}
-                disabled={updateSettingsMutation.isPending}
-              />
-              {/* Той самий текст, що в disconnected-стані, але згорнутий —
+                </div>
+              </ContentRow>
+              <ContentRow className="flex gap-2">
+                <Button
+                  variant="outline"
+                  className="flex-1 h-11"
+                  onClick={runSync}
+                  disabled={syncMutation.isPending}
+                >
+                  {syncMutation.isPending ? COPY.syncing : COPY.sync}
+                </Button>
+                <Button
+                  variant="outline"
+                  tone="danger"
+                  className="flex-1 h-11"
+                  onClick={() => setConfirmKind("disconnect")}
+                  disabled={destructivePending}
+                >
+                  {COPY.disconnect}
+                </Button>
+              </ContentRow>
+            </ContentGroup>
+            <ToggleRow
+              label={COPY.autoImportLabel}
+              description={COPY.autoImportDescription}
+              checked={syncState?.pantryAutoImportSince != null}
+              onChange={(checked) => void runToggleAutoImport(checked)}
+              disabled={updateSettingsMutation.isPending}
+            />
+            {/* Той самий текст, що в disconnected-стані, але згорнутий —
                 щоденно не муляє, лишається на відстані одного тапу. */}
-              <SilpoPrivacyPromise copy={COPY} variant="details" />
-              <SilpoUnmatchedReceipts
-                enabled={status === "connected"}
-                addManualExpense={addManualExpense}
-              />
-            </div>
-          ) : status === "reauth_required" ? (
-            <div className="space-y-3">
-              <Notice tone="ink" role="alert">
-                <div>{COPY.reauthTitle}</div>
-                <p className="mt-0.5 font-normal text-muted">
-                  {COPY.reauthBody}
-                </p>
-              </Notice>
-              <Button
-                variant="outline"
-                className="w-full h-11"
-                onClick={goToSilpoConnect}
-              >
-                {COPY.reauthCta}
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {/* Обіцянка приватності — ПЕРЕД рішенням підключити, не після
+            <SilpoPrivacyPromise copy={COPY} variant="details" />
+            <SilpoUnmatchedReceipts
+              enabled={status === "connected"}
+              addManualExpense={addManualExpense}
+            />
+          </div>
+        ) : status === "reauth_required" ? (
+          <div className="space-y-3">
+            <Notice tone="ink" role="alert">
+              <div>{COPY.reauthTitle}</div>
+              <p className="mt-0.5 font-normal text-muted">{COPY.reauthBody}</p>
+            </Notice>
+            <Button
+              variant="outline"
+              className="w-full h-11"
+              onClick={goToSilpoConnect}
+            >
+              {COPY.reauthCta}
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {/* Обіцянка приватності — ПЕРЕД рішенням підключити, не після
                 (гейт №2 спеки). */}
-              <SilpoPrivacyPromise copy={COPY} variant="inline" />
-              <Button
-                variant="outline"
-                className="w-full h-11"
-                onClick={goToSilpoConnect}
-              >
-                {COPY.connect}
-              </Button>
-            </div>
-          )}
-          {(status === "connected" ||
-            status === "reauth_required" ||
-            (syncState?.receiptsCount ?? 0) > 0) && (
-            <ContentRow>
-              <p className="text-style-label text-text">{COPY.dangerTitle}</p>
-              <Button
-                variant="outline"
-                tone="danger"
-                className="mt-3 w-full h-11"
-                onClick={() => setConfirmKind("wipe")}
-                disabled={destructivePending}
-              >
-                {COPY.wipeCta}
-              </Button>
-            </ContentRow>
-          )}
-        </ContentGroup>
-      </SettingsSubGroup>
+            <SilpoPrivacyPromise copy={COPY} variant="inline" />
+            <Button
+              variant="outline"
+              className="w-full h-11"
+              onClick={goToSilpoConnect}
+            >
+              {COPY.connect}
+            </Button>
+          </div>
+        )}
+        {(status === "connected" ||
+          status === "reauth_required" ||
+          (syncState?.receiptsCount ?? 0) > 0) && (
+          <ContentRow>
+            <p className="text-style-label text-text">{COPY.dangerTitle}</p>
+            <Button
+              variant="outline"
+              tone="danger"
+              className="mt-3 w-full h-11"
+              onClick={() => setConfirmKind("wipe")}
+              disabled={destructivePending}
+            >
+              {COPY.wipeCta}
+            </Button>
+          </ContentRow>
+        )}
+      </SettingsDisclosure>
     </>
   );
 }

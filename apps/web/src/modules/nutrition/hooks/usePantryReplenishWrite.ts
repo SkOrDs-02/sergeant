@@ -21,6 +21,7 @@ import {
   type PlacedPantryItem,
 } from "@sergeant/nutrition-domain";
 import { appendNutritionPantryEvent } from "../lib/nutritionStorage";
+import { restorePantryRow } from "../lib/restorePantryRow";
 import {
   canonicalFoodKey,
   displayFoodName,
@@ -504,6 +505,45 @@ export function usePantryReplenishWrite({
   };
 
   /**
+   * «Повернути» після правки чи видалення рядка: він знову такий, як був, на
+   * своєму місці. `upsertItem` тут не годиться: він доливає кількість і обирає
+   * місце за назвою. Стан читаємо з ref, бо тап по тосту приходить через
+   * кілька рендерів.
+   */
+  const restoreRow = (
+    before: PlacedPantryItem,
+    { revive = false }: { revive?: boolean } = {},
+  ) => {
+    const done = restorePantryRow(pantriesRef.current, before, revive);
+    if (!done) return;
+    pantriesRef.current = done.pantries;
+    setPantries(
+      (cur) => restorePantryRow(cur, before, revive)?.pantries ?? cur,
+    );
+    const checkpoint = (
+      pantryId: string,
+      absQty: number,
+      unit: string | null,
+    ) =>
+      appendNutritionPantryEvent({
+        id: null,
+        pantryId,
+        itemId: before.id ?? null,
+        itemKey: canonicalFoodKey(before.name),
+        kind: "adjust",
+        deltaQty: null,
+        absQty,
+        unit,
+        source: "manual",
+        mealId: null,
+      });
+    if (done.movedFrom) checkpoint(done.movedFrom, 0, null);
+    if (before.qty != null) {
+      checkpoint(done.home, before.qty, before.unit ?? null);
+    }
+  };
+
+  /**
    * Тап «шт» чи «г» на підказці: пише позицію з обраною одиницею й
    * запамʼятовує вибір для цього продукту (канон nutrition §6 - не питати
    * вдруге про той самий товар). Індекс адресує `ambiguousPantryItems`, не
@@ -532,6 +572,7 @@ export function usePantryReplenishWrite({
     upsertItem,
     upsertItemForAutoImport,
     revertReplenish,
+    restoreRow,
     ambiguousPantryItems,
     resolveAmbiguousPantryItem,
     dismissAmbiguousPantryItem,

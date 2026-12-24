@@ -30,7 +30,6 @@ import {
 import { AIDigestSection } from "../settings/AIDigestSection";
 import { CapabilitiesSection } from "../settings/CapabilitiesSection";
 import { DashboardSection } from "../settings/DashboardSection";
-import { DataExportSection } from "../settings/DataExportSection";
 import { ExperimentalSection } from "../settings/ExperimentalSection";
 import { FeedbackSection } from "../feedback/FeedbackSection";
 import { NotificationsSection } from "../settings/NotificationsSection";
@@ -116,7 +115,6 @@ const SECTION_RENDERERS: Readonly<Record<string, () => React.JSX.Element>> = {
   nutrition: () => <NutritionSection />,
   privacy: () => <PrivacySection />,
   pwa: () => <PWASection />,
-  dataExport: () => <DataExportSection />,
   experimental: () => <ExperimentalSection />,
 };
 
@@ -235,14 +233,7 @@ export const GROUPS = [
   {
     id: "advanced",
     label: "Додатково",
-    sections: [
-      "privacy",
-      "dataExport",
-      "capabilities",
-      "feedback",
-      "pwa",
-      "experimental",
-    ],
+    sections: ["privacy", "capabilities", "feedback", "pwa", "experimental"],
   },
 ] as const;
 
@@ -274,7 +265,10 @@ const SILPO_ERROR_REASON_MESSAGES: Readonly<Record<string, string>> = {
 function readSettingsSectionHash(hash: string): string | null {
   const raw = hash.replace(/^#/, "");
   if (!raw.startsWith("settings-")) return null;
-  return raw.replace(/^settings-/, "");
+  const id = raw.replace(/^settings-/, "");
+  // «Резервна копія» влилась у «Дані та приватність» (2026-12-24): збережені
+  // посилання на неї мають відкривати розділ, де копія живе тепер.
+  return id === "dataExport" ? "privacy" : id;
 }
 
 // `readBillingReturnSectionId` / `groupForSection` / `readSettingsGroupParam`

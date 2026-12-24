@@ -295,16 +295,16 @@ describe("useFizrukProgramStart — захисти старту", () => {
     expect(createWorkout).toHaveBeenCalledTimes(1);
   });
 
-  it("червоний статус мʼяза теж просить підтвердження, як у шаблону", () => {
+  it("червоний статус мʼяза старту не зупиняє: його видно на картці", () => {
     const { start, createWorkout, onRecoveryConflict } = setup([], {
       recoveryBy: { pectoralis_major: { status: "red" } },
     });
     start({ exerciseIds: ["bench_press_barbell"] });
-    expect(createWorkout).not.toHaveBeenCalled();
-    expect(onRecoveryConflict).toHaveBeenCalledTimes(1);
+    expect(onRecoveryConflict).not.toHaveBeenCalled();
+    expect(createWorkout).toHaveBeenCalledTimes(1);
   });
 
-  it("жовтий статус не зупиняє: це порада, не жорстке застереження", () => {
+  it("жовтий статус не зупиняє: це порада", () => {
     const { start, createWorkout, onRecoveryConflict } = setup([], {
       recoveryBy: { pectoralis_major: { status: "yellow" } },
     });

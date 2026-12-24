@@ -141,7 +141,7 @@ vi.mock("./useRoutineDerivedData", () => ({
     tagChips: [],
     monthTitle: "",
     cells: [],
-    dayCounts: {},
+    monthDayProgress: {},
     listIsEmpty: false,
     hasListFilter: false,
     hasNoHabits: false,

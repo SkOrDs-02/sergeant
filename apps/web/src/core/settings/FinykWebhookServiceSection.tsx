@@ -28,7 +28,7 @@ import {
   monoFlowErrorMessage,
 } from "@finyk/lib/monoDisconnectFlow";
 import { MonoDisconnectDialog } from "./MonoDisconnectDialog";
-import { SettingsSubGroup } from "./SettingsPrimitives";
+import { SettingsDisclosure } from "./SettingsRows";
 import { MonoTokenInlineForm } from "./MonoTokenInlineForm";
 import { failedCopy } from "@shared/i18n/failedCopy";
 import { useSessionReady } from "../auth/useSessionReady";
@@ -49,6 +49,12 @@ const COPY = {
     "Токен зберігається на сервері, не в браузері. Mono → Налаштування → Інші → API.",
   connect: "Підключити Monobank",
   integrationTitle: "Monobank",
+  rowConnect: "Підключити",
+  rowActive: "Підключено",
+  rowPending: "Очікує",
+  rowFailed: "Не працює",
+  rowReconnect: "Потрібен новий токен",
+  rowCheckFailed: "Не перевірено",
   serviceRefreshTitle: "Оновлення операцій",
   serviceCacheTitle: "Відновлення списку операцій",
   serviceRefreshHelp:
@@ -271,6 +277,20 @@ export function FinykWebhookServiceSection({
     }
   };
 
+  const rowValue = syncStateQuery.isLoading
+    ? COPY.checking
+    : webhookNeedsReconnect
+      ? COPY.rowReconnect
+      : webhookCheckFailed
+        ? COPY.rowCheckFailed
+        : !webhookConnected
+          ? COPY.rowConnect
+          : webhookSyncState.status === "active"
+            ? COPY.rowActive
+            : webhookSyncState.status === "pending"
+              ? COPY.rowPending
+              : COPY.rowFailed;
+
   return (
     <>
       <ConfirmDialog
@@ -287,235 +307,237 @@ export function FinykWebhookServiceSection({
       />
       <MonoDisconnectDialog flow={disconnectFlow} />
 
-      <SettingsSubGroup title={COPY.integrationTitle}>
-        <ContentGroup
-          as="section"
-          variant="bounded"
-          className="p-4"
-          aria-label={COPY.integrationTitle}
-        >
-          {syncStateQuery.isLoading ? (
-            // Без CTA: доки стан невідомий, «Підключити» бреше людині з живим
-            // підключенням.
-            <p className="text-style-body text-subtle" role="status">
-              {COPY.checking}
-            </p>
-          ) : webhookConnected && webhookSyncState ? (
-            <div className="space-y-3">
-              <ContentGroup>
-                <ContentRow className="flex items-center gap-3">
-                  <div
-                    className={cn(
-                      "w-2.5 h-2.5 rounded-mark shrink-0",
-                      webhookSyncState.status === "active"
-                        ? "bg-success"
-                        : webhookSyncState.status === "pending"
-                          ? "bg-warning"
-                          : "bg-danger",
-                    )}
-                  />
-                  <div className="flex-1 min-w-0">
-                    <div className="text-style-label">
-                      {webhookSyncState.status === "active"
-                        ? "Синхронізація активна"
-                        : webhookSyncState.status === "pending"
-                          ? "Синхронізація очікує"
-                          : "Синхронізація не працює"}
-                    </div>
-                    <div className="text-style-caption text-subtle mt-0.5">
-                      {webhookSyncState.accountsCount} {COPY.accounts}
-                      {webhookSyncState.lastEventAt && (
-                        <>
-                          {" · "}
-                          {formatDateTimeShort(
-                            new Date(webhookSyncState.lastEventAt),
-                            { timeZone: KYIV_TIME_ZONE },
-                          )}
-                        </>
-                      )}
-                    </div>
+      <SettingsDisclosure
+        title={COPY.integrationTitle}
+        data-testid="settings-monobank"
+        value={rowValue}
+        needsAttention={webhookNeedsReconnect || webhookCheckFailed}
+      >
+        {syncStateQuery.isLoading ? (
+          // Без CTA: доки стан невідомий, «Підключити» бреше людині з живим
+          // підключенням.
+          <p className="text-style-body text-subtle" role="status">
+            {COPY.checking}
+          </p>
+        ) : webhookConnected && webhookSyncState ? (
+          <div className="space-y-3">
+            <ContentGroup>
+              <ContentRow className="flex items-center gap-3">
+                <div
+                  className={cn(
+                    "w-2.5 h-2.5 rounded-mark shrink-0",
+                    webhookSyncState.status === "active"
+                      ? "bg-success"
+                      : webhookSyncState.status === "pending"
+                        ? "bg-warning"
+                        : "bg-danger",
+                  )}
+                />
+                <div className="flex-1 min-w-0">
+                  <div className="text-style-label">
+                    {webhookSyncState.status === "active"
+                      ? "Синхронізація активна"
+                      : webhookSyncState.status === "pending"
+                        ? "Синхронізація очікує"
+                        : "Синхронізація не працює"}
                   </div>
-                </ContentRow>
-                <ContentRow className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    className="flex-1 h-11"
-                    onClick={triggerBackfill}
-                    disabled={backfillProgress?.status === "running"}
-                  >
-                    {backfillProgress?.status === "running"
-                      ? "Повторна синхронізація…"
-                      : "Синхронізувати історію"}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    tone="danger"
-                    className="flex-1 h-11"
-                    onClick={() => disconnectFlow.begin("disconnect")}
-                  >
-                    {monoCopy.button}
-                  </Button>
-                </ContentRow>
-              </ContentGroup>
-              <BackfillProgressPill progress={backfillProgress} />
-            </div>
-          ) : webhookNeedsReconnect ? (
-            <div className="space-y-3">
-              <Notice tone="ink" role="alert">
-                <div>{COPY.reconnectTitle}</div>
-                <p className="mt-0.5 font-normal text-muted">
-                  {COPY.reconnectBody}
-                </p>
-              </Notice>
-              <MonoTokenInlineForm
-                value={webhookTokenInput}
-                onChange={setWebhookTokenInput}
-                onSubmit={connectWebhook}
-                submitting={webhookConnecting}
-                submitLabel={COPY.reconnect}
-                help={null}
-              />
-              <Button
-                variant="outline"
-                tone="danger"
-                className="w-full h-11"
-                onClick={() => disconnectFlow.begin("disconnect")}
-              >
-                {monoCopy.button}
-              </Button>
-            </div>
-          ) : webhookCheckFailed ? (
-            <div className="space-y-3">
-              <p
-                className="text-style-body text-danger bg-danger/10 rounded-panel px-3 py-2"
-                role="alert"
-              >
-                {COPY.checkFailed}
-              </p>
-              <Button
-                variant="outline"
-                className="w-full h-11"
-                onClick={() => syncStateQuery.refetch()}
-                disabled={syncStateQuery.isFetching}
-              >
-                {syncStateQuery.isFetching ? COPY.checking : COPY.retryCheck}
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {historyStatus.bankDisconnectedWithHistory && (
-                <ContentGroup>
-                  <ContentRow className="space-y-2">
-                    <div>
-                      <div className="text-style-label">
-                        {hasStoredServerHistory
-                          ? monoCopy.storedHistoryRow
-                          : historyLine}
-                      </div>
-                      {hasStoredServerHistory && (
-                        <div className="text-style-caption text-subtle mt-0.5">
-                          {historyLine}
-                        </div>
-                      )}
-                    </div>
-                    {hasStoredServerHistory && (
-                      <Button
-                        variant="outline"
-                        tone="danger"
-                        className="w-full h-11"
-                        onClick={() => disconnectFlow.begin("deleteOnly")}
-                      >
-                        {monoCopy.storedHistoryDelete}
-                      </Button>
+                  <div className="text-style-caption text-subtle mt-0.5">
+                    {webhookSyncState.accountsCount} {COPY.accounts}
+                    {webhookSyncState.lastEventAt && (
+                      <>
+                        {" · "}
+                        {formatDateTimeShort(
+                          new Date(webhookSyncState.lastEventAt),
+                          { timeZone: KYIV_TIME_ZONE },
+                        )}
+                      </>
                     )}
-                  </ContentRow>
-                </ContentGroup>
-              )}
-              <MonoTokenInlineForm
-                value={webhookTokenInput}
-                onChange={setWebhookTokenInput}
-                onSubmit={connectWebhook}
-                submitting={webhookConnecting}
-                submitLabel={COPY.connect}
-                help={COPY.tokenHelp}
-              />
-            </div>
-          )}
-          {historyConflict && (
-            <div
-              className="mt-3 space-y-2 rounded-panel border border-warning/40 bg-panel px-3 py-2.5"
-              role="alert"
+                  </div>
+                </div>
+              </ContentRow>
+              <ContentRow className="flex gap-2">
+                <Button
+                  variant="outline"
+                  className="flex-1 h-11"
+                  onClick={triggerBackfill}
+                  disabled={backfillProgress?.status === "running"}
+                >
+                  {backfillProgress?.status === "running"
+                    ? "Повторна синхронізація…"
+                    : "Синхронізувати історію"}
+                </Button>
+                <Button
+                  variant="outline"
+                  tone="danger"
+                  className="flex-1 h-11"
+                  onClick={() => disconnectFlow.begin("disconnect")}
+                >
+                  {monoCopy.button}
+                </Button>
+              </ContentRow>
+            </ContentGroup>
+            <BackfillProgressPill progress={backfillProgress} />
+          </div>
+        ) : webhookNeedsReconnect ? (
+          <div className="space-y-3">
+            <Notice tone="ink" role="alert">
+              <div>{COPY.reconnectTitle}</div>
+              <p className="mt-0.5 font-normal text-muted">
+                {COPY.reconnectBody}
+              </p>
+            </Notice>
+            <MonoTokenInlineForm
+              value={webhookTokenInput}
+              onChange={setWebhookTokenInput}
+              onSubmit={connectWebhook}
+              submitting={webhookConnecting}
+              submitLabel={COPY.reconnect}
+              help={null}
+            />
+            <Button
+              variant="outline"
+              tone="danger"
+              className="w-full h-11"
+              onClick={() => disconnectFlow.begin("disconnect")}
             >
-              <p className="text-style-label text-text">
-                {monoCopy.conflict.title}
-              </p>
-              <p className="text-style-caption text-muted">
-                {monoCopy.conflict.body}
-              </p>
-              <Button
-                variant="solid"
-                tone="danger"
-                className="w-full h-11"
-                disabled={resolvingConflict}
-                loading={resolvingConflict}
-                onClick={() => void resolveHistoryConflict()}
-              >
-                {resolvingConflict
-                  ? monoCopy.conflict.working
-                  : monoCopy.conflict.deleteAndConnect}
-              </Button>
-              <Button
-                variant="outline"
-                className="w-full h-11"
-                disabled={resolvingConflict}
-                onClick={() => setHistoryConflict(false)}
-              >
-                {monoCopy.conflict.cancel}
-              </Button>
-            </div>
-          )}
-          {webhookError && (
+              {monoCopy.button}
+            </Button>
+          </div>
+        ) : webhookCheckFailed ? (
+          <div className="space-y-3">
             <p
               className="text-style-body text-danger bg-danger/10 rounded-panel px-3 py-2"
               role="alert"
             >
-              {webhookError}
-            </p>
-          )}
-          <ContentRow className="mt-4">
-            <p className="text-style-label text-text">
-              {COPY.serviceRefreshTitle}
-            </p>
-            <p className="mt-1 text-style-caption text-subtle leading-snug">
-              {COPY.serviceRefreshHelp}
+              {COPY.checkFailed}
             </p>
             <Button
               variant="outline"
-              className="mt-3 w-full h-11"
-              onClick={refreshAllData}
-              disabled={refreshing}
+              className="w-full h-11"
+              onClick={() => syncStateQuery.refetch()}
+              disabled={syncStateQuery.isFetching}
             >
-              {refreshing ? COPY.refreshing : COPY.refresh}
+              {syncStateQuery.isFetching ? COPY.checking : COPY.retryCheck}
             </Button>
-          </ContentRow>
-          <ContentRow>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {historyStatus.bankDisconnectedWithHistory && (
+              <ContentGroup>
+                <ContentRow className="space-y-2">
+                  <div>
+                    <div className="text-style-label">
+                      {hasStoredServerHistory
+                        ? monoCopy.storedHistoryRow
+                        : historyLine}
+                    </div>
+                    {hasStoredServerHistory && (
+                      <div className="text-style-caption text-subtle mt-0.5">
+                        {historyLine}
+                      </div>
+                    )}
+                  </div>
+                  {hasStoredServerHistory && (
+                    <Button
+                      variant="outline"
+                      tone="danger"
+                      className="w-full h-11"
+                      onClick={() => disconnectFlow.begin("deleteOnly")}
+                    >
+                      {monoCopy.storedHistoryDelete}
+                    </Button>
+                  )}
+                </ContentRow>
+              </ContentGroup>
+            )}
+            <MonoTokenInlineForm
+              value={webhookTokenInput}
+              onChange={setWebhookTokenInput}
+              onSubmit={connectWebhook}
+              submitting={webhookConnecting}
+              submitLabel={COPY.connect}
+              help={COPY.tokenHelp}
+            />
+          </div>
+        )}
+        {historyConflict && (
+          <div
+            className="mt-3 space-y-2 rounded-panel border border-warning/40 bg-panel px-3 py-2.5"
+            role="alert"
+          >
             <p className="text-style-label text-text">
-              {COPY.serviceCacheTitle}
+              {monoCopy.conflict.title}
             </p>
-            <p className="mt-1 text-style-caption text-subtle leading-snug">
-              {COPY.serviceCacheHelp}
+            <p className="text-style-caption text-muted">
+              {monoCopy.conflict.body}
             </p>
             <Button
-              variant="outline"
-              className="mt-3 w-full h-11"
-              onClick={() => setConfirmKind("cache")}
-              disabled={reloading}
+              variant="solid"
+              tone="danger"
+              className="w-full h-11"
+              disabled={resolvingConflict}
+              loading={resolvingConflict}
+              onClick={() => void resolveHistoryConflict()}
             >
-              {reloading ? COPY.reloading : COPY.clearTransactions}
+              {resolvingConflict
+                ? monoCopy.conflict.working
+                : monoCopy.conflict.deleteAndConnect}
             </Button>
-          </ContentRow>
-        </ContentGroup>
-      </SettingsSubGroup>
+            <Button
+              variant="outline"
+              className="w-full h-11"
+              disabled={resolvingConflict}
+              onClick={() => setHistoryConflict(false)}
+            >
+              {monoCopy.conflict.cancel}
+            </Button>
+          </div>
+        )}
+        {webhookError && (
+          <p
+            className="text-style-body text-danger bg-danger/10 rounded-panel px-3 py-2"
+            role="alert"
+          >
+            {webhookError}
+          </p>
+        )}
+        {webhookConnected && (
+          <ContentGroup>
+            <ContentRow>
+              <p className="text-style-label text-text">
+                {COPY.serviceRefreshTitle}
+              </p>
+              <p className="mt-1 text-style-caption text-subtle leading-snug">
+                {COPY.serviceRefreshHelp}
+              </p>
+              <Button
+                variant="outline"
+                className="mt-3 w-full h-11"
+                onClick={refreshAllData}
+                disabled={refreshing}
+              >
+                {refreshing ? COPY.refreshing : COPY.refresh}
+              </Button>
+            </ContentRow>
+            <ContentRow>
+              <p className="text-style-label text-text">
+                {COPY.serviceCacheTitle}
+              </p>
+              <p className="mt-1 text-style-caption text-subtle leading-snug">
+                {COPY.serviceCacheHelp}
+              </p>
+              <Button
+                variant="outline"
+                className="mt-3 w-full h-11"
+                onClick={() => setConfirmKind("cache")}
+                disabled={reloading}
+              >
+                {reloading ? COPY.reloading : COPY.clearTransactions}
+              </Button>
+            </ContentRow>
+          </ContentGroup>
+        )}
+      </SettingsDisclosure>
     </>
   );
 }

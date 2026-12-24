@@ -188,9 +188,7 @@ describe("FinykSection interactions", () => {
     mockedSyncState.mockResolvedValue(DISCONNECTED);
     renderSection();
     expect(screen.queryByText("Хобі")).not.toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Керувати: Власні категорії" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /^Власні категорії/ }));
     expect(screen.getByText("Хобі")).toBeInTheDocument();
     expect(screen.queryByText("Оренда")).not.toBeInTheDocument();
     fireEvent.change(screen.getByRole("searchbox"), {
@@ -210,9 +208,7 @@ describe("FinykSection interactions", () => {
     }));
     mockedSyncState.mockResolvedValue(DISCONNECTED);
     renderSection();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Керувати: Власні категорії" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /^Власні категорії/ }));
     expect(screen.getByLabelText("Назва нової категорії")).toBeDisabled();
     expect(screen.getByRole("button", { name: "Додати" })).toBeDisabled();
     expect(storageMock.addCustomCategory).not.toHaveBeenCalled();
@@ -223,7 +219,7 @@ describe("FinykSection interactions", () => {
     renderSection();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Керувати: Власні категорії",
+        name: /^Власні категорії/,
       }),
     );
     expect(
@@ -236,7 +232,7 @@ describe("FinykSection interactions", () => {
     renderSection();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Керувати: Власні категорії",
+        name: /^Власні категорії/,
       }),
     );
     const input = await screen.findByPlaceholderText("Назва категорії");
@@ -251,7 +247,7 @@ describe("FinykSection interactions", () => {
     renderSection();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Керувати: Власні категорії",
+        name: /^Власні категорії/,
       }),
     );
     const input = await screen.findByPlaceholderText("Назва категорії");
@@ -265,7 +261,7 @@ describe("FinykSection interactions", () => {
     renderSection();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Керувати: Власні категорії",
+        name: /^Власні категорії/,
       }),
     );
     fireEvent.click(await screen.findByRole("button", { name: "Надходження" }));
@@ -283,7 +279,7 @@ describe("FinykSection interactions", () => {
     renderSection();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Керувати: Власні категорії",
+        name: /^Власні категорії/,
       }),
     );
     expect(await screen.findByText("🎨 Хобі")).toBeInTheDocument();
@@ -301,9 +297,7 @@ describe("FinykSection interactions", () => {
     storageMock.removeCustomCategory.mockReturnValueOnce(removal);
     mockedSyncState.mockResolvedValue(DISCONNECTED);
     renderSection();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Керувати: Власні категорії" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /^Власні категорії/ }));
     fireEvent.click(await screen.findByText("Видалити"));
     const dialog = await screen.findByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Видалити" }));
@@ -341,7 +335,7 @@ describe("FinykSection interactions", () => {
     renderSection();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Керувати: Власні категорії",
+        name: /^Власні категорії/,
       }),
     );
     fireEvent.click(await screen.findByText("Видалити"));
@@ -355,7 +349,7 @@ describe("FinykSection interactions", () => {
     renderSection();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Керувати: Власні категорії",
+        name: /^Власні категорії/,
       }),
     );
     fireEvent.click(await screen.findByText("Видалити"));
@@ -463,7 +457,12 @@ describe("FinykSection interactions", () => {
   });
 
   it("reloads transaction queries through the confirm modal without removing local storage", async () => {
-    mockedSyncState.mockResolvedValue(DISCONNECTED);
+    mockedSyncState.mockResolvedValue({
+      ...DISCONNECTED,
+      status: "active",
+      webhookActive: true,
+      accountsCount: 1,
+    });
     renderSection();
     fireEvent.click(await screen.findByText("Перезавантажити операції"));
 
@@ -474,7 +473,12 @@ describe("FinykSection interactions", () => {
   });
 
   it("refreshes all data on demand", async () => {
-    mockedSyncState.mockResolvedValue(DISCONNECTED);
+    mockedSyncState.mockResolvedValue({
+      ...DISCONNECTED,
+      status: "active",
+      webhookActive: true,
+      accountsCount: 1,
+    });
     renderSection();
     const btn = await screen.findByText("Оновити дані");
     fireEvent.click(btn);

@@ -318,7 +318,7 @@ describe("FinykSection branch gaps", () => {
     renderSection();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Керувати: Власні категорії",
+        name: /^Власні категорії/,
       }),
     );
     const input = (await screen.findByPlaceholderText(

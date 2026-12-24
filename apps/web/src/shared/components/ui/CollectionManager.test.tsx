@@ -48,16 +48,18 @@ function Harness() {
 describe("CollectionManager", () => {
   it("keeps a large collection out of settings until the manager opens", () => {
     render(<Harness />);
-    expect(screen.getByText("Записів: 60")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^Каталог\s?60$/ }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Керувати: Каталог" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Каталог/ }));
     const dialog = screen.getByRole("dialog", { name: "Каталог" });
     expect(within(dialog).getAllByRole("listitem")).toHaveLength(60);
   });
 
   it("searches inside the manager, applies actions, and clears search on reopening", () => {
     render(<Harness />);
-    fireEvent.click(screen.getByRole("button", { name: "Керувати: Каталог" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Каталог/ }));
     const dialog = screen.getByRole("dialog", { name: "Каталог" });
     fireEvent.change(within(dialog).getByRole("searchbox"), {
       target: { value: "  ЗАПИС 59  " },
@@ -68,8 +70,10 @@ describe("CollectionManager", () => {
     );
     expect(within(dialog).queryByRole("listitem")).not.toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Закрити" }));
-    expect(screen.getByText("Записів: 59")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Керувати: Каталог" }));
+    expect(
+      screen.getByRole("button", { name: /^Каталог\s?59$/ }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Каталог/ }));
     expect(screen.getByRole("searchbox")).toHaveValue("");
     expect(screen.getAllByRole("listitem")).toHaveLength(59);
   });

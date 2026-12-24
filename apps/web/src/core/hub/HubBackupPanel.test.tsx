@@ -128,8 +128,8 @@ describe("HubBackupPanel", () => {
 
   it("renders the panel with Експорт і Імпорт buttons", () => {
     render(<HubBackupPanel />);
-    expect(screen.getByText("Експорт JSON")).toBeTruthy();
-    expect(screen.getByText("Імпорт…")).toBeTruthy();
+    expect(screen.getByText("Зберегти копію у файл")).toBeTruthy();
+    expect(screen.getByText("Відновити з файлу")).toBeTruthy();
   });
 
   it("renders privacy disclaimer text", () => {
@@ -141,7 +141,7 @@ describe("HubBackupPanel", () => {
     const onExported = vi.fn();
     render(<HubBackupPanel onExported={onExported} />);
     await act(async () => {
-      fireEvent.click(screen.getByText("Експорт JSON"));
+      fireEvent.click(screen.getByText("Зберегти копію у файл"));
     });
     expect(buildPayloadMock).toHaveBeenCalledWith({ includeChat: false });
     expect(onExported).toHaveBeenCalledTimes(1);
@@ -158,7 +158,7 @@ describe("HubBackupPanel", () => {
       "input[type='file']",
     ) as HTMLInputElement;
     const clickSpy = vi.spyOn(fileInput, "click");
-    fireEvent.click(screen.getByText("Імпорт…"));
+    fireEvent.click(screen.getByText("Відновити з файлу"));
     expect(clickSpy).toHaveBeenCalledTimes(1);
   });
 
@@ -671,7 +671,9 @@ describe("HubBackupPanel", () => {
     readyState.value = "loading";
     render(<HubBackupPanel />);
 
-    const importButton = screen.getByRole("button", { name: "Імпорт…" });
+    const importButton = screen.getByRole("button", {
+      name: "Відновити з файлу",
+    });
     expect((importButton as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole("status").textContent).toContain(
       "Дані ще завантажуються",
@@ -682,7 +684,9 @@ describe("HubBackupPanel", () => {
     readyState.value = "failed";
     render(<HubBackupPanel />);
 
-    const importButton = screen.getByRole("button", { name: "Імпорт…" });
+    const importButton = screen.getByRole("button", {
+      name: "Відновити з файлу",
+    });
     expect((importButton as HTMLButtonElement).disabled).toBe(true);
     const text = screen.getByRole("alert").textContent ?? "";
     expect(text).toContain("Не вдалося прочитати локальні дані Рутини");
@@ -694,7 +698,9 @@ describe("HubBackupPanel", () => {
     readyState.value = "sync";
     render(<HubBackupPanel />);
 
-    const importButton = screen.getByRole("button", { name: "Імпорт…" });
+    const importButton = screen.getByRole("button", {
+      name: "Відновити з файлу",
+    });
     expect((importButton as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole("status").textContent).toContain(
       "Чекаю на синхронізацію з акаунтом",
@@ -703,7 +709,9 @@ describe("HubBackupPanel", () => {
 
   it("кнопка імпорту активна, коли все готове", () => {
     render(<HubBackupPanel />);
-    const importButton = screen.getByRole("button", { name: "Імпорт…" });
+    const importButton = screen.getByRole("button", {
+      name: "Відновити з файлу",
+    });
     expect((importButton as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
@@ -723,9 +731,10 @@ describe("HubBackupPanel", () => {
     );
   });
 
-  it("accepts an optional className prop", () => {
-    const { container } = render(<HubBackupPanel className="custom-cls" />);
-    const panel = container.firstChild as HTMLElement;
-    expect(panel.className).toContain("custom-cls");
+  it("показує, коли копію зберігали востаннє", () => {
+    render(<HubBackupPanel lastLabel="24 гру 2026, 10:00" />);
+    expect(
+      screen.getByText("Остання копія: 24 гру 2026, 10:00"),
+    ).toBeInTheDocument();
   });
 });

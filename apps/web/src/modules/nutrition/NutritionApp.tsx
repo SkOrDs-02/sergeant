@@ -239,8 +239,6 @@ export default function NutritionApp({
     equipmentListKey,
     preferredKey,
     equipmentReady,
-    recipeCacheEntry,
-    notifyRecipeCacheWritten,
   } = useRecipeCacheState({
     pantryItems: pantry.effectiveItems,
     prefs,
@@ -371,7 +369,6 @@ export default function NutritionApp({
     recipesTried,
     recipeCacheKey,
     equipmentKey,
-    onRecipeCacheWritten: notifyRecipeCacheWritten,
     weekPlan,
     setWeekPlan,
     weekPlanRaw,
@@ -660,7 +657,6 @@ export default function NutritionApp({
                     recipesRaw={recipesRaw}
                     preferredEquipment={effectivePreferred}
                     onPreferredEquipmentChange={setPreferredEquipment}
-                    recipeCacheEntry={recipeCacheEntry}
                     equipmentChanged={equipmentChanged}
                     wrappedSaveMeal={wrappedSaveMeal}
                     selectedDate={log.selectedDate}
@@ -708,6 +704,9 @@ export default function NutritionApp({
           onCloseMealTypeSheet={() => setOpenMealTypeSheet(null)}
           toast={toast}
           pantryOffer={pantryOffer}
+          onAddToShopping={
+            shopping.syncing ? undefined : (name) => shopping.addItem({ name })
+          }
         />
       </MeshBackground>
     </ModuleAccentProvider>

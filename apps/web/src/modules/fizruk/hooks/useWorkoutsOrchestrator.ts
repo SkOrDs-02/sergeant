@@ -356,7 +356,8 @@ export function useWorkoutsOrchestrator(
         toast.warning("У шаблоні немає вправ з каталогу. Додай їх у шаблон.");
         return;
       }
-      const risky = picks.some((ex) => conflictsOf(ex).hasHardBlock);
+      // Втома старту не зупиняє (рішення власника 2026-12-24), лише біль.
+      const risky = picks.some((ex) => conflictsOf(ex).injury.blocked);
       if (risky) {
         setRiskyTemplateConfirm(tpl);
         return;

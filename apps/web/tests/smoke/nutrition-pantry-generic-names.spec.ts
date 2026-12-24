@@ -282,6 +282,8 @@ test("@critical pantry: назва з чека згортається до ро�
   // доступною назвою «Назва продукту» (`PantryCard`). Без `exact` локатор
   // ловить обидва і падає на strict-mode violation — саме це й сталось,
   // щойно тому полю додали `aria-label` замість самого placeholder.
+  // Поле назви згорнуте під «Назва й одиниця»: частіше міняють кількість.
+  await page.getByRole("button", { name: /Назва й одиниця/ }).click();
   const nameField = page.getByLabel("Назва", { exact: true });
   await nameField.fill("Молочко");
   await page.getByRole("button", { name: "Зберегти" }).click();

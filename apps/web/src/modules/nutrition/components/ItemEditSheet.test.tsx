@@ -6,7 +6,7 @@
  */
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { SetStateAction } from "react";
+import { useState, type SetStateAction } from "react";
 
 import type { Pantry } from "@sergeant/nutrition-domain";
 
@@ -42,6 +42,8 @@ describe("ItemEditSheet", () => {
         onClose={vi.fn()}
         onSave={vi.fn()}
         onRemove={vi.fn()}
+        onFinish={vi.fn(() => null)}
+        onHalved={vi.fn()}
         places={PLACES}
       />,
     );
@@ -62,6 +64,8 @@ describe("ItemEditSheet", () => {
         onClose={vi.fn()}
         onSave={onSave}
         onRemove={vi.fn()}
+        onFinish={vi.fn(() => null)}
+        onHalved={vi.fn()}
         places={PLACES}
       />,
     );
@@ -86,6 +90,8 @@ describe("ItemEditSheet", () => {
         onClose={vi.fn()}
         onSave={onSave}
         onRemove={vi.fn()}
+        onFinish={vi.fn(() => null)}
+        onHalved={vi.fn()}
         places={PLACES}
       />,
     );
@@ -103,6 +109,8 @@ describe("ItemEditSheet", () => {
         onClose={vi.fn()}
         onSave={onSave}
         onRemove={vi.fn()}
+        onFinish={vi.fn(() => null)}
+        onHalved={vi.fn()}
         places={PLACES}
       />,
     );
@@ -110,7 +118,7 @@ describe("ItemEditSheet", () => {
     expect(onSave).toHaveBeenCalledWith(0, "Молоко", null, null, "fridge");
   });
 
-  it("invokes onClose from cancel", () => {
+  it("invokes onClose from the close button", () => {
     const onClose = vi.fn();
     render(
       <ItemEditSheet
@@ -119,10 +127,12 @@ describe("ItemEditSheet", () => {
         onClose={onClose}
         onSave={vi.fn()}
         onRemove={vi.fn()}
+        onFinish={vi.fn(() => null)}
+        onHalved={vi.fn()}
         places={PLACES}
       />,
     );
-    fireEvent.click(screen.getByText("Скасувати"));
+    fireEvent.click(screen.getAllByRole("button", { name: "Закрити" })[0]!);
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -134,6 +144,8 @@ describe("ItemEditSheet", () => {
         onClose={vi.fn()}
         onSave={vi.fn()}
         onRemove={vi.fn()}
+        onFinish={vi.fn(() => null)}
+        onHalved={vi.fn()}
         places={PLACES}
       />,
     );
@@ -152,6 +164,8 @@ describe("ItemEditSheet", () => {
         onClose={vi.fn()}
         onSave={vi.fn()}
         onRemove={vi.fn()}
+        onFinish={vi.fn(() => null)}
+        onHalved={vi.fn()}
         places={PLACES}
       />,
     );
@@ -177,10 +191,94 @@ describe("ItemEditSheet", () => {
         onClose={vi.fn()}
         onSave={vi.fn()}
         onRemove={onRemove}
+        onFinish={vi.fn(() => null)}
+        onHalved={vi.fn()}
         places={PLACES}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Прибрати з комори" }));
     expect(onRemove).toHaveBeenCalledTimes(1);
+  });
+
+  /** Аркуш зі справжнім станом: кнопки міняють поле, яке самі ж читають. */
+  function Harness({
+    initial,
+    ...props
+  }: {
+    initial?: Partial<ItemEditState>;
+  } & Partial<Parameters<typeof ItemEditSheet>[0]>) {
+    const [itemEdit, setItemEdit] = useState(() => state(initial));
+    return (
+      <ItemEditSheet
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+        onRemove={vi.fn()}
+        onFinish={vi.fn(() => null)}
+        onHalved={vi.fn()}
+        places={PLACES}
+        {...props}
+        itemEdit={itemEdit}
+        setItemEdit={setItemEdit}
+      />
+    );
+  }
+
+  it("крок «−» і «+» залежить від одиниці, нижче нуля не йде", () => {
+    render(<Harness initial={{ qty: "80", unit: "г" }} />);
+    const qty = screen.getByLabelText("Кількість");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Збільшити кількість" }),
+    );
+    expect(qty).toHaveValue("130");
+    const less = screen.getByRole("button", { name: "Зменшити кількість" });
+    for (let i = 0; i < 3; i += 1) fireEvent.click(less);
+    expect(qty).toHaveValue("0");
+    expect(less).toBeDisabled();
+  });
+
+  it("«Лишилась половина» зберігає одним дотиком", () => {
+    const onSave = vi.fn();
+    const onHalved = vi.fn();
+    render(
+      <Harness
+        initial={{ qty: "0,5", unit: "л" }}
+        onSave={onSave}
+        onHalved={onHalved}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Лишилась половина" }));
+    expect(onSave).toHaveBeenCalledWith(0, "Молоко", 0.25, "л", "fridge");
+    expect(onHalved).toHaveBeenCalledWith("0,25 л");
+  });
+
+  it("«Закінчилось» прибирає продукт і пропонує покупки", () => {
+    const undo = vi.fn();
+    const onAddToShopping = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <Harness
+        onFinish={() => undo}
+        onAddToShopping={onAddToShopping}
+        onClose={onClose}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Закінчилось" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Прибрано з комори.");
+    fireEvent.click(screen.getByRole("button", { name: "Додати в покупки" }));
+    expect(onAddToShopping).toHaveBeenCalledWith("Молоко");
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(undo).not.toHaveBeenCalled();
+  });
+
+  it("«Повернути в комору» відкочує «Закінчилось»", () => {
+    const undo = vi.fn();
+    render(<Harness onFinish={() => undo} />);
+    fireEvent.click(screen.getByRole("button", { name: "Закінчилось" }));
+    // Без списку покупок (хмара ще не підтягнулась) пропозиції немає.
+    expect(
+      screen.queryByRole("button", { name: "Додати в покупки" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Повернути в комору" }));
+    expect(undo).toHaveBeenCalledTimes(1);
   });
 });

@@ -14,8 +14,7 @@ import { downloadString } from "@shared/lib/ui/export";
 import { messages } from "@shared/i18n/uk";
 import { useAuthOptional } from "../auth/AuthContext";
 import { HubBackupPanel } from "../hub/HubBackupPanel";
-import { settingsSectionTitle } from "../hub/settingsSectionsCatalog";
-import { SettingsGroup, SettingsSubGroup } from "./SettingsPrimitives";
+import { SettingsDisclosure, SettingsRows } from "./SettingsRows";
 
 const m = messages.dataExport;
 
@@ -63,7 +62,13 @@ function toCsvSections(payload: MeExportResponse): ExportCsvSection[] {
   ];
 }
 
-export function DataExportSection() {
+/**
+ * «Копія даних» у розділі «Дані та приватність»: файл цього пристрою і
+ * експорт акаунта. Окремий розділ «Резервна копія» знято рішенням власника
+ * 2026-12-24: своє «що ви про мене знаєте» і «дай мені файл» людина шукає
+ * в одному місці.
+ */
+export function DataCopyRows() {
   const auth = useAuthOptional();
   /**
    * Три стани, а не два: `null` означає «ще не знаємо».
@@ -121,33 +126,25 @@ export function DataExportSection() {
   };
 
   return (
-    <SettingsGroup
-      title={settingsSectionTitle("dataExport")}
-      value={lastLabel ? `Експорт · ${lastLabel}` : undefined}
-    >
-      <p className="text-style-body text-subtle leading-snug">
-        Збережи локальні дані у файл, щоб потім імпортувати назад. Експорт даних
-        акаунта нижче.
-      </p>
+    <SettingsRows title={m.rows.copyTitle}>
       <HubBackupPanel
-        className=""
+        lastLabel={lastLabel}
         onExported={() => {
           const now = Date.now();
           safeWriteLSDurable(key, now);
           setLast(now);
         }}
       />
-
-      {/* V-12 (аудит 2026-08-08, docs/work/specs/audits/2026-08-08-profile-settings-deep-audit.md
-          §5): три саморобні `<h3 class="text-style-label">` → спільний
-          примітив `SettingsSubGroup` (h3, `text-style-overline`) — той
-          самий рецепт, канонічно пояснений у `PrivacySection.tsx`.
-          Функціональна межа тепер належить bounded-варіанту спільного
-          примітиву: заголовок, пояснення й дії експорту в одній групі. */}
-      <SettingsSubGroup variant="bounded" title="Права на дані">
+      <SettingsDisclosure
+        title={m.rows.accountTitle}
+        caption={
+          signedIn === false
+            ? m.rows.accountCaptionGuest
+            : m.rows.accountCaption
+        }
+      >
         <p className="text-style-body text-subtle leading-relaxed">
-          Серверний експорт не включає секрети й токени. Видалити акаунт можна в
-          профілі.
+          {m.rows.accountNote}
         </p>
         {/* PR-S14: дві кнопки б'ють у `meApi.exportAccount`, який для гостя
               завжди 401. Доти гість натискав їх і отримував помилку — тобто
@@ -198,14 +195,7 @@ export function DataExportSection() {
             {serverError}
           </p>
         ) : null}
-      </SettingsSubGroup>
-
-      {/* Тут раніше стояли дві декларації — «Куди їдуть дані для AI»
-          (рішення founder-а #10) і sunset-обіцянка (рішення #6). Вони
-          переїхали в «Дані та приватність» (`PrivacySection`) рішенням
-          founder-а 2026-09-14, знахідка PR-S4 продуктового огляду: питання
-          «що ви про мене знаєте» людина носить у приватність, а сюди йде по
-          файл. Розділ тепер про самі файли й нічого більше. */}
-    </SettingsGroup>
+      </SettingsDisclosure>
+    </SettingsRows>
   );
 }
