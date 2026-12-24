@@ -26,7 +26,7 @@ import {
 import { RoutineCalendarHero } from "./RoutineCalendarHero";
 import { RoutineCalendarMonthGrid } from "./RoutineCalendarMonthGrid";
 import { RoutineFeedRow } from "./RoutineFeedRow";
-import { RoutineFeedControls } from "./RoutineFeedControls";
+import { RoutineFeedControls, RoutineRangeSwitch } from "./RoutineFeedControls";
 import {
   parseDateKey,
   habitScheduledOnDate,
@@ -75,7 +75,7 @@ export function RoutineCalendarPanel({
     goMonth,
     goToToday,
     cells,
-    dayCounts,
+    monthDayProgress,
     listIsEmpty,
     hasListFilter,
     hasNoHabits,
@@ -96,6 +96,11 @@ export function RoutineCalendarPanel({
   } = useRoutineCalendarActions();
   const singleDay =
     timeMode === "today" || timeMode === "tomorrow" || timeMode === "day";
+  const monthMode = timeMode === "month";
+  // Пульт ховається лише там, де екран каже «додай першу звичку», і лише на
+  // вкладці «Сьогодні»: з інших режимів людині треба мати чим вийти.
+  const showControls =
+    timeMode !== "today" || !(listIsEmpty && !hasListFilter && hasNoHabits);
 
   const streakInsight = useStreakRecordPendingInsight(routine);
   const askAiDisabled = useAskAiQuotaExhausted();
@@ -126,16 +131,16 @@ export function RoutineCalendarPanel({
   const { noteDrafts, scheduleNoteFlush, flushNoteDraft } =
     useCompletionNoteDrafts(setRoutine);
 
-  const feedItems = useMemo<FeedItem[]>(
-    () =>
-      singleDay
-        ? singleDayFeed(grouped || [], routine.skips, {
-            dayKey: progressDayKey,
-            todayKey,
-          })
-        : groupedFeed(grouped || []),
-    [grouped, singleDay, routine.skips, progressDayKey, todayKey],
-  );
+  const feedItems = useMemo<FeedItem[]>(() => {
+    if (!singleDay && !monthMode) return groupedFeed(grouped || []);
+    const feed = singleDayFeed(grouped || [], routine.skips, {
+      dayKey: progressDayKey,
+      todayKey,
+    });
+    // У місяці заголовок один, дата обраного дня; порядок «невиконане
+    // першим» лишається.
+    return monthMode ? feed.filter((item) => item.kind === "event") : feed;
+  }, [grouped, singleDay, monthMode, routine.skips, progressDayKey, todayKey]);
 
   // Денний звіт іде за ТИМ днем, який показує кільце прогресу
   // (`progressDayKey` — обраний день для однодневних режимів, інакше
@@ -203,22 +208,41 @@ export function RoutineCalendarPanel({
       hidden={panelHidden}
       className="space-y-7"
     >
-      <RoutineCalendarHero
-        rangeLabel={rangeLabel}
-        timeMode={timeMode}
-        headlineDate={headlineDate}
-        dayProgress={dayProgress}
-        filteredCount={filtered.length}
-        activeHabitsCount={routine.habits.filter((h) => !h.archived).length}
-        completionRate={completionRate}
-        currentStreak={currentStreak}
-        skippedCount={
-          scheduledHabitsForReport.filter(
-            (h) => !h.completed && skipsForReportDay[h.id],
-          ).length
-        }
-        onOpenDayReport={() => setDayReportOpen(true)}
-      />
+      {showControls && (
+        <RoutineRangeSwitch timeMode={timeMode} applyTimeMode={applyTimeMode} />
+      )}
+
+      {monthMode ? (
+        <RoutineCalendarMonthGrid
+          monthCursor={monthCursor}
+          monthTitle={monthTitle}
+          cells={cells}
+          monthDayProgress={monthDayProgress}
+          completionRate={completionRate}
+          selectedDay={selectedDay}
+          todayKey={todayKey}
+          goMonth={goMonth}
+          goToToday={goToToday}
+          onSelectDay={setSelectedDay}
+        />
+      ) : (
+        <RoutineCalendarHero
+          rangeLabel={rangeLabel}
+          timeMode={timeMode}
+          headlineDate={headlineDate}
+          dayProgress={dayProgress}
+          filteredCount={filtered.length}
+          activeHabitsCount={routine.habits.filter((h) => !h.archived).length}
+          completionRate={completionRate}
+          currentStreak={currentStreak}
+          skippedCount={
+            scheduledHabitsForReport.filter(
+              (h) => !h.completed && skipsForReportDay[h.id],
+            ).length
+          }
+          onOpenDayReport={() => setDayReportOpen(true)}
+        />
+      )}
 
       <DayReportSheet
         open={dayReportOpen}
@@ -250,10 +274,28 @@ export function RoutineCalendarPanel({
         onClearSkip={(habitId) => onClearHabitSkip(habitId, progressDayKey)}
       />
 
-      {/* Список дня стоїть одразу під героєм, фільтри й тиждень під ним.
+      {/* Список дня стоїть одразу під героєм (у місяці під календарем),
+          тиждень і фільтр під ним.
           «Відмітити всі» тиха дія в шапці невиконаного, і лише коли там
           дві звички або більше. */}
       <section className="space-y-3 pb-2 max-w-2xl mx-auto">
+        {monthMode && (
+          <SectionHeading
+            as="h2"
+            size="lg"
+            meta={
+              dayProgress.scheduled > 0
+                ? messages.routine.month.dayCount
+                    .replace("{done}", String(dayProgress.completed))
+                    .replace("{total}", String(dayProgress.scheduled))
+                : undefined
+            }
+          >
+            {formatUaWeekdayDate(parseDateKey(selectedDay), {
+              capitalize: true,
+            })}
+          </SectionHeading>
+        )}
         {listIsEmpty && hasListFilter && (
           <EmptyState
             title="Нічого не знайшов"
@@ -273,14 +315,27 @@ export function RoutineCalendarPanel({
             }
           />
         )}
-        {listIsEmpty && !hasListFilter && hasNoHabits && (
+        {monthMode && listIsEmpty && !hasListFilter && hasNoHabits && (
+          // Без звичок «подій немає» може бути ще не прочитаною базою.
+          <RoutineEmptyGate compact>
+            <p className="text-style-body text-muted">
+              {messages.routine.month.emptyDay}
+            </p>
+          </RoutineEmptyGate>
+        )}
+        {monthMode && listIsEmpty && !hasListFilter && !hasNoHabits && (
+          <p className="text-style-body text-muted">
+            {messages.routine.month.emptyDay}
+          </p>
+        )}
+        {!monthMode && listIsEmpty && !hasListFilter && hasNoHabits && (
           // Поки читання локальної бази не дало першого рішення, а далі поки
           // копія не наздогнала акаунт (data-59/60), тут стан завантаження.
           <RoutineEmptyGate className="py-7">
             <EmptyState className="py-7" title={messages.routine.emptyHabits} />
           </RoutineEmptyGate>
         )}
-        {listIsEmpty && !hasListFilter && !hasNoHabits && (
+        {!monthMode && listIsEmpty && !hasListFilter && !hasNoHabits && (
           <EmptyState
             compact
             title="Порожній період"
@@ -337,7 +392,7 @@ export function RoutineCalendarPanel({
                   e={item.e}
                   routine={routine}
                   todayKey={todayKey}
-                  oneDay={singleDay}
+                  oneDay={singleDay || monthMode}
                   habit={
                     item.e.habitId ? habitById.get(item.e.habitId) : undefined
                   }
@@ -352,23 +407,35 @@ export function RoutineCalendarPanel({
             })}
           </div>
         )}
+        {monthMode && routine.prefs.showFizrukInCalendar !== false && (
+          <Button
+            variant="text"
+            className="-ml-2"
+            onClick={() => setFizrukPlanDateKey(selectedDay)}
+          >
+            {messages.routine.month.planWorkout}
+          </Button>
+        )}
         {/* Вхід «нова звичка» рядком у кінці списку (redesign v3, PR4b),
-            замість смуги над tab bar. Він же єдина дія порожнього стану. */}
-        <Button
-          variant="outline"
-          className="mt-3 w-full"
-          onClick={() => onOpenQuickAddHabit()}
-        >
-          <Icon name="plus" size="md" aria-hidden />
-          {messages.routine.newHabit}
-        </Button>
+            замість смуги над tab bar. Він же єдина дія порожнього стану.
+            У місяці його немає: там переглядають, а не додають. */}
+        {!monthMode && (
+          <Button
+            variant="outline"
+            className="mt-3 w-full"
+            onClick={() => onOpenQuickAddHabit()}
+          >
+            <Icon name="plus" size="md" aria-hidden />
+            {messages.routine.newHabit}
+          </Button>
+        )}
       </section>
 
       {/* Інсайт майже-рекорду стоїть під списком, бо список дня головний
           зміст екрана. Вечірню «N звичок чекають» тут не показуємо: список
           прямо над нею показує ті самі звички (у хабі вона лишається через
           `useRoutineInsights`). */}
-      {streakInsight && (
+      {streakInsight && !monthMode && (
         <InsightCard
           id={streakInsight.id}
           title={streakInsight.title}
@@ -385,13 +452,10 @@ export function RoutineCalendarPanel({
       )}
 
       {/* Пульт фільтрації живе окремо, див. `RoutineFeedControls`:
-          там і умова показу, і чому вона саме така. Предикат ТОЧНО той
-          самий, що й у порожнього стану «Почни з однієї звички» вище:
-          пульт зникає рівно тоді, коли ми й так кажемо «додай першу». */}
-      {!(listIsEmpty && !hasListFilter && hasNoHabits) && (
+          там і чому умова показу саме така. */}
+      {showControls && (
         <RoutineFeedControls
           timeMode={timeMode}
-          applyTimeMode={applyTimeMode}
           selectedDay={selectedDay}
           todayKey={todayKey}
           tomorrowKey={tomorrowKey}
@@ -408,24 +472,6 @@ export function RoutineCalendarPanel({
             routine.prefs.showFinykSubscriptionsInCalendar !== false
           }
           habitsCount={routine.habits.filter((h) => !h.archived).length}
-        />
-      )}
-
-      {timeMode === "month" && (
-        <RoutineCalendarMonthGrid
-          monthCursor={monthCursor}
-          monthTitle={monthTitle}
-          cells={cells}
-          dayCounts={dayCounts}
-          selectedDay={selectedDay}
-          goMonth={goMonth}
-          goToToday={goToToday}
-          onSelectDay={setSelectedDay}
-          showFizrukShortcut={routine.prefs.showFizrukInCalendar !== false}
-          onPlanFizruk={setFizrukPlanDateKey}
-          flatGroupedItems={feedItems}
-          onToggleHabit={onToggleHabit}
-          todayKey={todayKey}
         />
       )}
 

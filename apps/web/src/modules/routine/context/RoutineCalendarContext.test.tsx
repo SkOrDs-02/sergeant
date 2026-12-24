@@ -52,7 +52,7 @@ function makeData(
     goMonth: vi.fn(),
     goToToday: vi.fn(),
     cells: [1, 2, 3],
-    dayCounts: new Map(),
+    monthDayProgress: new Map(),
     listIsEmpty: false,
     hasListFilter: false,
     hasNoHabits: false,

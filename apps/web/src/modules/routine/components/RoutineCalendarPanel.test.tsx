@@ -12,6 +12,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { defaultRoutineState, type Habit } from "@sergeant/routine-domain";
 import type { ReactNode } from "react";
+import { messages } from "@shared/i18n/uk";
+import { ROUTINE_LOCAL_LOADING_TITLE } from "./RoutineEmptyGate";
+import {
+  __resetRoutineReadBootStateForTests,
+  expectRoutineReadBootNow,
+} from "../lib/readBootState";
 import type { HubCalendarEvent } from "../lib/types";
 import type {
   RoutineCalendarData,
@@ -200,7 +206,7 @@ function baseData(
     goMonth: vi.fn(),
     goToToday: vi.fn(),
     cells: [],
-    dayCounts: new Map(),
+    monthDayProgress: new Map(),
     listIsEmpty: true,
     hasListFilter: false,
     // Дефолт — «звички Є». Пульт фільтрації (діапазон, тижневий пікер,
@@ -343,6 +349,7 @@ describe("RoutineCalendarPanel", () => {
     // із першою звичкою, не раніше.
     dataFixture.mockReturnValue(
       baseData({
+        timeMode: "today",
         listIsEmpty: true,
         hasListFilter: false,
         hasNoHabits: true,
@@ -351,7 +358,9 @@ describe("RoutineCalendarPanel", () => {
     );
     render(<RoutineCalendarPanel />);
 
-    expect(screen.queryByText("Показувати у стрічці")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("tablist", { name: "Діапазон стрічки" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("searchbox", { name: "Пошук подій" }),
     ).not.toBeInTheDocument();
@@ -374,7 +383,9 @@ describe("RoutineCalendarPanel", () => {
     );
     render(<RoutineCalendarPanel />);
 
-    expect(screen.getByText("Показувати у стрічці")).toBeInTheDocument();
+    expect(
+      screen.getByRole("tablist", { name: "Діапазон стрічки" }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Попередній тиждень" }),
     ).toBeInTheDocument();
@@ -395,7 +406,9 @@ describe("RoutineCalendarPanel", () => {
     );
     render(<RoutineCalendarPanel />);
 
-    expect(screen.getByText("Показувати у стрічці")).toBeInTheDocument();
+    expect(
+      screen.getByRole("tablist", { name: "Діапазон стрічки" }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Попередній тиждень" }),
     ).toBeInTheDocument();
@@ -408,7 +421,9 @@ describe("RoutineCalendarPanel", () => {
     );
     render(<RoutineCalendarPanel />);
 
-    expect(screen.getByText("Показувати у стрічці")).toBeInTheDocument();
+    expect(
+      screen.getByRole("tablist", { name: "Діапазон стрічки" }),
+    ).toBeInTheDocument();
   });
 
   it("shows the 'nothing found' empty state when a filter is active", () => {
@@ -525,7 +540,7 @@ describe("RoutineCalendarPanel", () => {
   /**
    * Критика екранів 2026-09: головний зміст (список звичок дня) стояв під
    * згином, за героєм, банером, bulk-кнопкою, фільтрами й тижнем. Тепер
-   * список іде одразу за героєм, а весь пульт фільтрації після нього.
+   * список іде одразу за героєм, а тиждень і фільтр після нього.
    */
   describe("список першим", () => {
     const withHabits = () =>
@@ -538,13 +553,13 @@ describe("RoutineCalendarPanel", () => {
     const before = (a: Node, b: Node) =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
-    it("рядок звички стоїть у DOM раніше за фільтри і тиждень", () => {
+    it("рядок звички стоїть під перемикачем і раніше за тиждень", () => {
       dataFixture.mockReturnValue(withHabits());
       render(<RoutineCalendarPanel />);
       const row = screen.getByText("Пити воду");
-      expect(before(row, screen.getByText("Показувати у стрічці"))).toBe(true);
+      // Перемикач періоду стоїть угорі, однаково в усіх режимах.
       expect(
-        before(row, screen.getByRole("tablist", { name: "Діапазон стрічки" })),
+        before(screen.getByRole("tablist", { name: "Діапазон стрічки" }), row),
       ).toBe(true);
       expect(
         before(row, screen.getByRole("button", { name: "Попередній тиждень" })),
@@ -628,10 +643,64 @@ describe("RoutineCalendarPanel", () => {
     );
   });
 
+  it("місяць без звичок показує завантаження, доки локальна база не прочитана", () => {
+    dataFixture.mockReturnValue(
+      baseData({ timeMode: "month", hasNoHabits: true, listIsEmpty: true }),
+    );
+    expectRoutineReadBootNow();
+    try {
+      render(<RoutineCalendarPanel />);
+      expect(screen.getByText(ROUTINE_LOCAL_LOADING_TITLE)).toBeInTheDocument();
+      expect(screen.queryByText(messages.routine.month.emptyDay)).toBeNull();
+    } finally {
+      __resetRoutineReadBootStateForTests();
+    }
+  });
+
   it("renders the month grid when timeMode is 'month'", () => {
     dataFixture.mockReturnValue(baseData({ timeMode: "month" }));
     render(<RoutineCalendarPanel />);
     expect(screen.getByTestId("month-grid")).toBeInTheDocument();
+  });
+
+  it("місяць: один календар, один список обраного дня, невиконане перше", () => {
+    dataFixture.mockReturnValue(
+      baseData({
+        timeMode: "month",
+        selectedDay: "2026-06-23",
+        progressDayKey: "2026-06-23",
+        listIsEmpty: false,
+        hasNoHabits: false,
+        dayProgress: { completed: 1, scheduled: 2 },
+        grouped: [
+          [
+            "Ранок",
+            [
+              makeEvent({ id: "a", title: "Вода", completed: true }),
+              makeEvent({ id: "b", habitId: "h2", title: "Зарядка" }),
+            ],
+          ],
+        ],
+      }),
+    );
+    render(<RoutineCalendarPanel />);
+    expect(
+      screen.getByRole("heading", { name: "Вівторок, 23 червня" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("1 із 2")).toBeInTheDocument();
+    expect(
+      screen
+        .getAllByRole("button", { name: /^Деталі: / })
+        .map((el) => el.getAttribute("aria-label")),
+    ).toEqual(["Деталі: Зарядка", "Деталі: Вода"]);
+    // Тижнева стрічка й «Нова звичка» лишаються іншим режимам.
+    expect(
+      screen.queryByRole("button", { name: "Попередній тиждень" }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Нова звичка" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Планувати тренування" }),
+    ).toBeInTheDocument();
   });
 
   it("renders tag chips and toggles a tag filter", () => {

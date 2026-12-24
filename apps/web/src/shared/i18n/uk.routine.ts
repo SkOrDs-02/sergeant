@@ -14,7 +14,6 @@ export const routinePageMessages = {
   // Рутині 18 контролів фільтрації висіли над списком, у якому нема чого
   // фільтрувати).
   feedControls: {
-    heading: "Показувати у стрічці",
     rangeAriaLabel: "Діапазон стрічки",
     weekHeading: "Тиждень",
     singleDayHint: "Один день. «Сьогодні» або «Тиждень» повертає зріз.",
@@ -22,6 +21,18 @@ export const routinePageMessages = {
     searchAriaLabel: "Пошук подій",
     filter: "Фільтр",
     filterOn: "увімкнено",
+  },
+  // Місяць: один календар і один список обраного дня.
+  month: {
+    prev: "Попередній місяць",
+    next: "Наступний місяць",
+    toToday: "До сьогодні",
+    summary: "Виконано {done} із {total} запланованих",
+    summaryRate: "Виконано {rate}% запланованого",
+    dayCount: "{done} із {total}",
+    dayAria: "{day}, виконано {done} із {total}",
+    emptyDay: "На цей день нічого не заплановано.",
+    planWorkout: "Планувати тренування",
   },
   feedRow: {
     done: "Виконано",

@@ -569,6 +569,40 @@ describe("useRoutineDerivedData", () => {
     });
   });
 
+  it("month: лічильник дня й смужки йдуть за календарем, майбутнє без смужок", () => {
+    const { result } = renderHook(() =>
+      useRoutineDerivedData(
+        buildParams({
+          routine: mkRoutine({
+            habits: [{ id: "h1", name: "Вода", recurrence: "daily" }],
+            completions: { h1: ["2026-06-02"] },
+          }),
+          timeState: mkTimeState({
+            timeMode: "month",
+            selectedDay: "2026-06-02",
+            monthCursor: { y: 2026, m: 5 },
+          }),
+        }),
+      ),
+    );
+    expect(result.current.progressDayKey).toBe("2026-06-02");
+    expect(result.current.dayProgress).toMatchObject({
+      completed: 1,
+      scheduled: 1,
+    });
+    const days = result.current.monthDayProgress;
+    expect([...days.keys()]).toEqual([
+      "2026-06-01",
+      "2026-06-02",
+      "2026-06-03",
+      "2026-06-04",
+    ]);
+    expect(days.get("2026-06-01")).toMatchObject({
+      completed: 0,
+      scheduled: 1,
+    });
+  });
+
   describe("completionRate за період", () => {
     const routine = mkRoutine({
       habits: [{ id: "h1", name: "Вода", recurrence: "daily" }],
