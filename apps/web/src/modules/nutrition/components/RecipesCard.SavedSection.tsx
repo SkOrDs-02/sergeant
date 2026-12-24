@@ -163,7 +163,7 @@ export function SavedSection({
                           onClick={() =>
                             setOpenSavedId((id) => (id === r.id ? null : r.id))
                           }
-                          className="flex min-w-0 flex-1 basis-full items-start justify-between gap-2 rounded-lg text-left focus-ring sm:basis-auto"
+                          className="flex min-h-11 min-w-0 flex-1 basis-full items-start justify-between gap-2 rounded-lg text-left focus-ring sm:basis-auto"
                           aria-expanded={isOpen}
                         >
                           <span className="min-w-0">

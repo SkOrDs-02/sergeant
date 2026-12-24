@@ -180,6 +180,7 @@ type ConflictResult = {
   hasHardBlock: boolean;
   red: { label: string }[];
   yellow: { label: string }[];
+  injury: { blocked: boolean };
 };
 
 const mockRecoveryConflicts = vi.fn<
@@ -189,6 +190,7 @@ const mockRecoveryConflicts = vi.fn<
   hasHardBlock: false,
   red: [],
   yellow: [],
+  injury: { blocked: false },
 }));
 
 vi.mock("@sergeant/fizruk-domain", async () => {
@@ -262,6 +264,7 @@ beforeEach(() => {
     hasHardBlock: false,
     red: [],
     yellow: [],
+    injury: { blocked: false },
   });
   mockCreateWorkout.mockReturnValue({
     id: "w-new",
@@ -473,6 +476,7 @@ describe("useWorkoutsOrchestrator – startWorkoutFromTemplate", () => {
       hasHardBlock: true,
       red: [],
       yellow: [],
+      injury: { blocked: true },
     });
     const { result } = renderHook(() => useWorkoutsOrchestrator());
     const riskyTpl = makeTpl({ id: "tpl-risky" });
@@ -497,6 +501,7 @@ describe("useWorkoutsOrchestrator – handleRiskyTemplateConfirm", () => {
       hasHardBlock: true,
       red: [],
       yellow: [],
+      injury: { blocked: true },
     });
     const { result } = renderHook(() => useWorkoutsOrchestrator());
     const riskyTpl = makeTpl({ id: "tpl-risky-confirm" });

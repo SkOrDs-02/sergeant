@@ -113,6 +113,13 @@ export const fizrukPagesMessages = {
     reset: "Скинути фільтри",
   },
   /** «Заміри»: останні значення з різницею, історія одного обхвату. */
+  painStart: {
+    title: "Є позначка болю",
+    description:
+      "Тут є вправа на зону, де ти позначив біль. Навантажувати її не раджу. Почати все одно?",
+    confirmLabel: "Почати все одно",
+    cancelLabel: "Скасувати",
+  },
   measurements: {
     title: "Заміри",
     add: "Додати замір",
@@ -120,5 +127,6 @@ export const fizrukPagesMessages = {
     since: "різниця від",
     history: "Історія",
     historyField: "Що показати в історії",
+    pastHint: "Сірим показано минулий замір. Порожні поля не запишуться.",
   },
 } as const;

@@ -330,7 +330,6 @@ describe("HeroCard · empty state", () => {
 // тіла» рендеряться в `today`/`upcoming`/`empty`, ніколи в `active`.
 describe("HeroCard · recovery bars", () => {
   it.each([
-    ["today", { kind: "today", label: "Push A", exerciseCount: 6 }],
     [
       "upcoming",
       {
@@ -364,10 +363,26 @@ describe("HeroCard · recovery bars", () => {
 
   it("tapping a recovery row calls onOpenAtlas with the row's atlasId", () => {
     const { onOpenAtlas } = renderHero(
-      { kind: "today", label: "Push A", exerciseCount: 6 },
+      { kind: "empty", hasTemplates: true },
       { recoveryRows: [CHEST_ROW] },
     );
     fireEvent.click(screen.getByRole("button", { name: /Груди/ }));
     expect(onOpenAtlas).toHaveBeenCalledWith("chest");
+  });
+
+  it("сьогоднішнє тренування називає лише свої мʼязи одним реченням", () => {
+    renderHero(
+      {
+        kind: "today",
+        label: "Push A",
+        exerciseCount: 6,
+        recovering: "груди, трицепс",
+      },
+      { recoveryRows: [CHEST_ROW] },
+    );
+    expect(
+      screen.getByText("Ще відновлюються:").parentElement,
+    ).toHaveTextContent("Ще відновлюються: груди, трицепс");
+    expect(screen.queryByRole("button", { name: /Груди/ })).toBeNull();
   });
 });

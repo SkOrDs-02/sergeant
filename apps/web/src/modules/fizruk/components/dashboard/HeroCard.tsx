@@ -30,6 +30,8 @@
  * `active` — рішення 2): up to six "стан тіла" rows under the kicker
  * (`HeroRecoveryBars.tsx`). Серія, тиждень і рекорд живуть рядками
  * під hero (`DashboardFacts.tsx`).
+ * З 2026-12-24 `today` замість рядків називає лише мʼязи цього тренування,
+ * які ще відновлюються, одним реченням (рішення власника).
  * The four state layouts + their shared chrome (`HeroShell`, `HeroKicker`,
  * timer helpers, …) live in `HeroCardStates.tsx` — this file only keeps the
  * public type surface and the state-selection switch, to stay under Hard
@@ -75,6 +77,8 @@ export type HeroCardState =
       readonly estimatedMin?: number | null;
       /** Context line, e.g. "З місячного плану" or program name. */
       readonly hint?: string | null;
+      /** Мʼязи цього тренування, які ще відновлюються (`recoveringMusclesLine`). */
+      readonly recovering?: string | null;
     }
   | {
       readonly kind: "upcoming";
@@ -156,13 +160,7 @@ export function HeroCard(props: HeroCardProps) {
     case "active":
       return <ActiveState state={state} kicker={kicker} />;
     case "today":
-      return (
-        <TodayState
-          state={state}
-          body={body}
-          onStartToday={props.onStartToday}
-        />
-      );
+      return <TodayState state={state} onStartToday={props.onStartToday} />;
     case "upcoming":
       return (
         <UpcomingState

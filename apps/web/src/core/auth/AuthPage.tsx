@@ -139,11 +139,6 @@ export function AuthPage({ onContinueWithoutAccount }: AuthPageProps) {
                     ? "Вхід в акаунт"
                     : "Створити акаунт"}
               </h2>
-              {checkEmailFor === null && mode === "register" && (
-                <p className="text-style-label text-subtle mt-2">
-                  Email і пароль: мінімум 10 символів
-                </p>
-              )}
             </div>
 
             {checkEmailFor !== null ? (

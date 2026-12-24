@@ -52,9 +52,8 @@ interface WorkoutsApi {
  * `progressionKg`, or the `ACTIVE_WORKOUT_KEY` session handoff.
  *
  * AI-DANGER: старт програми проходить ту саму перевірку, що й старт
- * шаблону (`useWorkoutsOrchestrator.startWorkoutFromTemplate`): жорстке
- * застереження (`hasHardBlock` — червоний мʼяз або активна позначка травми,
- * ADR-0083) спершу питає підтвердження через `onRecoveryConflict`, і лише
+ * шаблону (`useWorkoutsOrchestrator.startWorkoutFromTemplate`): активна
+ * позначка травми (ADR-0083) спершу питає підтвердження через `onRecoveryConflict`, і лише
  * потім іде конфлікт з активним тренуванням. `recoveryBy` / `injurySites`
  * обовʼязкові: без них домен мовчки вважає, що застережень немає.
  */
@@ -79,7 +78,7 @@ export function useFizrukProgramStart({
   injurySites: ReadonlySet<InjurySiteId>;
   /** `useInjuries().all` — усі позначки, для режиму повернення після травми. */
   injuryMarks: readonly InjuryMark[];
-  /** Показати підтвердження жорсткого застереження; `start` — продовжити. */
+  /** Показати підтвердження позначки болю; `start` — продовжити. */
   onRecoveryConflict: (start: () => void) => void;
 }) {
   return useCallback(
@@ -163,8 +162,8 @@ export function useFizrukProgramStart({
       };
       const risky = picks.some(
         (ex) =>
-          recoveryConflictsForExercise(ex, recoveryBy, injurySites)
-            .hasHardBlock,
+          recoveryConflictsForExercise(ex, recoveryBy, injurySites).injury
+            .blocked,
       );
       if (risky) {
         onRecoveryConflict(proceed);
