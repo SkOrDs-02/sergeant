@@ -140,4 +140,18 @@ describe("AddMeasurementForm: минулий замір", () => {
     });
     expect(screen.queryByText("21 грудня")).toBeNull();
   });
+
+  it("історія, що доїхала посеред введення, не переносить % жиру", () => {
+    const view = render(<AddMeasurementForm addEntry={vi.fn()} />);
+    fireEvent.click(getMoreFieldsToggle());
+    const fat = screen.getByLabelText(/% жиру/);
+    fireEvent.change(fat, { target: { value: "18" } });
+    view.rerender(
+      <AddMeasurementForm
+        addEntry={vi.fn()}
+        previous={{ bodyFatPct: { value: 19, at: "2026-12-19T09:00:00" } }}
+      />,
+    );
+    expect(screen.getByLabelText(/% жиру/)).toBe(fat);
+  });
 });

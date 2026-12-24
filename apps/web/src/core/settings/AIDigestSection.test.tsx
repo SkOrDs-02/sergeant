@@ -68,9 +68,7 @@ describe("AIDigestSection: усе, що Сержант робить сам (PR-S
   it("тримає і звіт тижня, і повідомлення від Сержанта", () => {
     stubNotification("granted");
     renderSettingsSection(<AIDigestSection />);
-    expect(
-      screen.getByRole("switch", { name: "Автогенерація звіту" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Звіт тижня" })).toBeTruthy();
     expect(screen.getByRole("switch", { name: NUDGES })).toBeTruthy();
   });
 
@@ -123,24 +121,14 @@ describe("AIDigestSection — текст автогенерації", () => {
 
   it("описує нову поведінку і не обіцяє понеділок", () => {
     renderSettingsSection(<AIDigestSection />);
-    expect(screen.getByText("Автогенерація звіту")).toBeInTheDocument();
+    expect(screen.getByText("Звіт тижня")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Звіт збирається при першому відкритті головної після кінця тижня. Ліміт дій Сержанта цей звіт не зменшує.",
+        "Збирається при першому відкритті Головної після кінця тижня. Ліміт дій не зменшує.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/щопонеділка/)).toBeNull();
-    // Під рядком «Поточний тиждень» слова «цей тиждень» читались як поточний.
     expect(screen.queryByText(/за цей тиждень/)).toBeNull();
-  });
-
-  it("абзац над тумблером без подвійного «і» і однозначно про тиждень, що минув", () => {
-    renderSettingsSection(<AIDigestSection />);
-    expect(
-      screen.getByText(
-        "Підсумок тижня від Сержанта: фінанси, тренування, харчування й звички. Шукай його на головній, у блоці «Звіт тижня».",
-      ),
-    ).toBeInTheDocument();
   });
 });
 

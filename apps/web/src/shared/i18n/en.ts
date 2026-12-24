@@ -299,6 +299,25 @@ export const messagesEn: Partial<{
   },
 
   dataExport: {
+    rows: {
+      useTitle: "What may be used",
+      memoryTitle: "Sergeant's memory",
+      memoryCaption: "What it remembers and how to erase it",
+      subprocessorsCaption: "Models, voice, photos",
+      deleteAccount: "Delete account",
+      copyTitle: "Copy of your data",
+      copyIntro:
+        "The file holds your amounts, debts and notes. Keep it private and do not send it in open chats.",
+      copySave: "Save a copy to a file",
+      copyRestore: "Restore from a file",
+      copyRestoring: "Restoring…",
+      copyLast: "Last copy: {date}",
+      copyContentsTitle: "What the copy contains",
+      accountTitle: "Export from the account",
+      accountNote: "The server export leaves out secrets and tokens.",
+      accountCaption: "JSON or CSV",
+      accountCaptionGuest: "JSON or CSV, after signing in",
+    },
     busy: "Preparing export…",
     downloadJson: "Download JSON",
     downloadCsv: "Download CSV",

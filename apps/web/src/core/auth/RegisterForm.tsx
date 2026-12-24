@@ -16,6 +16,8 @@ import {
 } from "./authFormPrimitives";
 import { restoreFocusIfLost } from "./restoreFocusIfLost";
 
+const PASSWORD_HINT = "Мінімум 10 символів";
+
 interface RegisterFormProps {
   /**
    * sec-46: сервер сесії не видав, далі екран «Перевір пошту». Та сама
@@ -119,7 +121,7 @@ export function RegisterForm({ onCheckEmail }: RegisterFormProps) {
             id="auth-password"
             type={showPassword ? "text" : "password"}
             // Та сама вимога стоїть у помилці під полем: двічі її не пишемо.
-            placeholder={errors.password ? undefined : "Мінімум 10 символів"}
+            placeholder={errors.password ? undefined : PASSWORD_HINT}
             autoComplete="new-password"
             className="pr-12"
             error={!!errors.password}
@@ -134,7 +136,15 @@ export function RegisterForm({ onCheckEmail }: RegisterFormProps) {
           />
         </div>
         <FieldError id="auth-pw-error" message={errors.password?.message} />
-        <PasswordStrengthBar password={passwordValue} />
+        <PasswordStrengthBar
+          password={passwordValue}
+          // Плейсхолдер зникає з першим символом, а вимога ще потрібна.
+          shortHint={
+            !errors.password && passwordValue.length < 10
+              ? PASSWORD_HINT
+              : undefined
+          }
+        />
       </div>
 
       {authError && (

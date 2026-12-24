@@ -1,4 +1,3 @@
-import { reminderSummary } from "./reminderSummary";
 /**
  * Last validated: 2026-08-03
  * Status: Active
@@ -17,11 +16,8 @@ import { useRoutineState } from "../../modules/routine/hooks/useRoutineState";
 import { TagsSection } from "../../modules/routine/components/settings/TagsSection";
 import { CategoriesSection } from "../../modules/routine/components/settings/CategoriesSection";
 import type { CategoryDraft } from "../../modules/routine/lib/types";
-import {
-  SettingsGroup,
-  SettingsSubGroup,
-  ToggleRow,
-} from "./SettingsPrimitives";
+import { SettingsGroup, ToggleRow } from "./SettingsPrimitives";
+import { SettingsRows } from "./SettingsRows";
 
 export function RoutineSection() {
   const { routine, setRoutine, updatePref } = useRoutineState();
@@ -35,28 +31,22 @@ export function RoutineSection() {
   return (
     // V-13 — акцент бейджа вимагає пари `icon` + `module`; чому саме так,
     // розписано у `FinykSection.tsx`.
-    <SettingsGroup
-      title="Рутина"
-      value={reminderSummary(Boolean(routine.prefs?.routineRemindersEnabled))}
-    >
-      <div className="space-y-7 [&_[data-row]]:mx-0 [&_[data-row]]:px-0">
-        <SettingsSubGroup variant="bounded" title="Календар">
-          <ToggleRow
-            label="Тренування з Фізрука"
-            description="Заплановані тренування поруч зі звичками."
-            checked={routine.prefs?.showFizrukInCalendar !== false}
-            onChange={(checked) => updatePref("showFizrukInCalendar", checked)}
-          />
-          <ToggleRow
-            label="Підписки з Фініка"
-            description="Майбутні списання поруч із завданнями дня."
-            checked={routine.prefs?.showFinykSubscriptionsInCalendar !== false}
-            onChange={(checked) =>
-              updatePref("showFinykSubscriptionsInCalendar", checked)
-            }
-          />
-        </SettingsSubGroup>
-
+    <SettingsGroup title="Рутина">
+      <SettingsRows>
+        <ToggleRow
+          label="Тренування з Фізрука"
+          description="Заплановані тренування в календарі Рутини."
+          checked={routine.prefs?.showFizrukInCalendar !== false}
+          onChange={(checked) => updatePref("showFizrukInCalendar", checked)}
+        />
+        <ToggleRow
+          label="Підписки з Фініка"
+          description="Майбутні списання в календарі Рутини."
+          checked={routine.prefs?.showFinykSubscriptionsInCalendar !== false}
+          onChange={(checked) =>
+            updatePref("showFinykSubscriptionsInCalendar", checked)
+          }
+        />
         <TagsSection
           routine={routine}
           setRoutine={setRoutine}
@@ -69,7 +59,7 @@ export function RoutineSection() {
           catDraft={catDraft}
           setCatDraft={setCatDraft}
         />
-      </div>
+      </SettingsRows>
     </SettingsGroup>
   );
 }

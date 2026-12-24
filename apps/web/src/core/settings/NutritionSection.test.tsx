@@ -59,14 +59,14 @@ describe("NutritionSection", () => {
   it("renders the section and does NOT write anything on mount", () => {
     renderSection();
     expect(screen.getByText("Їжа")).toBeInTheDocument();
-    expect(screen.getByText("Денна норма")).toBeInTheDocument();
+    expect(screen.getByText("Вода на день")).toBeInTheDocument();
     // data-04: раніше mount-ефект слав цілий blob з холодного кешу.
     expect(patchNutritionPrefs).not.toHaveBeenCalled();
   });
 
   it("commits an edited number field on blur as a single-field patch", () => {
     renderSection();
-    const waterLabel = screen.getByText("Денна норма").closest("label")!;
+    const waterLabel = screen.getByText("Вода на день").closest("label")!;
     const waterInput = within(waterLabel).getByRole("spinbutton");
     fireEvent.change(waterInput, { target: { value: "2500" } });
     fireEvent.blur(waterInput);
@@ -77,7 +77,7 @@ describe("NutritionSection", () => {
   it("shows a storage error banner when persisting fails", async () => {
     patchNutritionPrefs.mockReturnValue(false);
     renderSection();
-    const waterLabel = screen.getByText("Денна норма").closest("label")!;
+    const waterLabel = screen.getByText("Вода на день").closest("label")!;
     const waterInput = within(waterLabel).getByRole("spinbutton");
     fireEvent.change(waterInput, { target: { value: "2500" } });
     fireEvent.blur(waterInput);
@@ -91,7 +91,7 @@ describe("NutritionSection", () => {
   it("data-04: до гідратації контроли заблоковані й нічого не пишеться", () => {
     hydration.value = false;
     renderSection();
-    const waterLabel = screen.getByText("Денна норма").closest("label")!;
+    const waterLabel = screen.getByText("Вода на день").closest("label")!;
     const waterInput = within(waterLabel).getByRole("spinbutton");
     expect(waterInput).toBeDisabled();
     const toggle = screen.getByRole("switch", {
@@ -108,7 +108,7 @@ describe("NutritionSection", () => {
     loadNutritionPrefs.mockReturnValue({ ...DEFAULT_PREFS, waterGoalMl: 2000 });
     const view = renderSection();
     const waterInput = () =>
-      within(screen.getByText("Денна норма").closest("label")!).getByRole(
+      within(screen.getByText("Вода на день").closest("label")!).getByRole(
         "spinbutton",
       ) as HTMLInputElement;
     expect(waterInput().value).toBe("2000");
@@ -170,23 +170,17 @@ describe("NutritionSection", () => {
   // не має жодного поля вибору, а копія каже про всі місця зберігання.
   it("має лише перехід у менеджер, без вибору активної комори (PR-N3)", () => {
     renderSection();
-    const block = screen
-      .getByText("Підстановка з комори")
-      .closest("section, div") as HTMLElement;
-    const group = block.parentElement ?? block;
-    expect(within(group).queryByRole("combobox")).toBeNull();
-    expect(within(group).queryByRole("radiogroup")).toBeNull();
-    expect(within(group).queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
     expect(
-      within(group).getByText(/продукти з усіх місць зберігання/),
+      screen.getByRole("button", { name: /^Комора і місця зберігання/ }),
     ).toBeInTheDocument();
-    expect(within(group).queryByText(/активн/i)).toBeNull();
   });
 
   it("navigates to the pantry manager", () => {
     renderSection();
     fireEvent.click(
-      screen.getByRole("button", { name: /Відкрити менеджер комори/i }),
+      screen.getByRole("button", { name: /^Комора і місця зберігання/ }),
     );
     expect(navigate).toHaveBeenCalledWith("/nutrition/pantry");
   });

@@ -80,16 +80,12 @@ const SETTINGS_PRESENTATION: Readonly<
     // акаунта поїхало разом з ним (`DangerZoneSection`) — ця секція
     // Налаштувань лишає собі тільки згоди й юрдокументи
     // (`PrivacySection.tsx`: аналітика, AI-памʼять, памʼять про здоровʼя).
-    description: "Згоди на аналітику й памʼять ШІ, юридичні документи",
+    description: "Згоди, копія даних у файл, юридичні документи",
     icon: "lock",
   },
   pwa: {
     description: "Застрягле оновлення, файли застосунку",
     icon: "wifi-off",
-  },
-  dataExport: {
-    description: "Резервна копія Hub, перенос даних",
-    icon: "download",
   },
   experimental: {
     description: "Ранні функції на цьому пристрої",

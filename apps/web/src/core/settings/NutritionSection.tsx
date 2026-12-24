@@ -1,7 +1,5 @@
-import { reminderSummary } from "./reminderSummary";
 import { useCallback, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Button } from "@shared/components/ui/Button";
 import { Input } from "@shared/components/ui/Input";
 import {
   TRAINING_DAY_PROTEIN_FALLBACK_BONUS_G,
@@ -15,11 +13,9 @@ import {
   type NutritionPrefs,
 } from "../../modules/nutrition/lib/nutritionStorage";
 import { useNutritionPrefsSnapshot } from "../../modules/nutrition/hooks/useNutritionPrefsHydration";
-import {
-  SettingsGroup,
-  SettingsSubGroup,
-  ToggleRow,
-} from "./SettingsPrimitives";
+import { NavRow } from "@shared/components/ui/NavRow";
+import { SettingsGroup, ToggleRow } from "./SettingsPrimitives";
+import { SettingsRows } from "./SettingsRows";
 
 function numberOrNullToInput(v: number | null): string {
   return v == null ? "" : String(Math.round(v));
@@ -64,7 +60,7 @@ function NumberField({
   }
 
   return (
-    <label className="flex items-center gap-3 min-h-[44px]">
+    <label className="flex min-h-[52px] items-center gap-3 border-b border-line py-2">
       <span className="text-style-label text-text flex-1 min-w-0">{label}</span>
       <div className="flex items-center gap-1.5 shrink-0">
         <span className="w-24 shrink-0">
@@ -121,7 +117,7 @@ export function NutritionSection() {
     // розписано у `FinykSection.tsx`.
     <SettingsGroup
       title="Їжа"
-      value={reminderSummary(Boolean(prefs.reminderEnabled))}
+      value={prefs.waterGoalMl ? `Вода ${prefs.waterGoalMl} мл` : undefined}
     >
       {storageErr && (
         <div className="rounded-panel border border-danger/40 bg-danger/10 px-3 py-2 text-style-body text-danger-strong">
@@ -135,12 +131,9 @@ export function NutritionSection() {
         </p>
       )}
 
-      <SettingsSubGroup variant="bounded" title="Вода">
-        <p className="text-style-body text-subtle leading-snug">
-          Для трекера води в Їжі.
-        </p>
+      <SettingsRows>
         <NumberField
-          label="Денна норма"
+          label="Вода на день"
           suffix="мл"
           value={prefs.waterGoalMl}
           placeholder="2000"
@@ -151,9 +144,6 @@ export function NutritionSection() {
             })
           }
         />
-      </SettingsSubGroup>
-
-      <SettingsSubGroup variant="bounded" title="Ціль калорій">
         <ToggleRow
           label="Коригувати норму за вагою"
           description="Щотижня уточнює ціль за журналом їжі й вагою. Ручна правка денного плану ставить його на паузу."
@@ -175,30 +165,15 @@ export function NutritionSection() {
             patchPrefs({ trainingDayProteinEnabled: checked })
           }
         />
-      </SettingsSubGroup>
-
-      <SettingsSubGroup variant="bounded" title="Підстановка з комори">
-        {/* PR-N3 (аудит 2026-09-13, хвиля 7 2026-11-18): вибору «активної
-            комори» тут немає і бути не має: аркуш прийому бере
-            `effectiveItems` з усіх місць (`useNutritionPantries.ts`).
-            Модуль називає їх «місця зберігання» (холодильник, морозилка,
-            комора), тож «усі комори» читалось би як одне з трьох місць. */}
-        <p className="text-style-body text-subtle leading-snug">
-          У «Додати прийом їжі» продукти з усіх місць зберігання можна вибрати
-          одним тапом.
-        </p>
-        <p className="text-style-body text-subtle">
-          Продукти й місця зберігання редагуються в менеджері комори.
-        </p>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
+        {/* PR-N3: вибору «активної комори» тут немає, аркуш прийому бере
+            продукти з усіх місць зберігання (`useNutritionPantries.ts`). */}
+        <NavRow
+          title="Комора і місця зберігання"
+          caption="Продукти звідси можна додати в прийом їжі одним тапом."
+          className="border-b border-line"
           onClick={openPantryManager}
-        >
-          Відкрити менеджер комори →
-        </Button>
-      </SettingsSubGroup>
+        />
+      </SettingsRows>
     </SettingsGroup>
   );
 }

@@ -185,12 +185,12 @@ const STATIC_CASES: readonly StaticCase[] = [
   { id: "fizruk", file: join(HERE, "FizrukSection.tsx") },
   { id: "finyk", file: join(HERE, "FinykSection.tsx") },
   { id: "nutrition", file: join(HERE, "NutritionSection.tsx") },
-  // Огляд 2026-09-04: `dashboard`, `privacy`, `pwa`, `dataExport` тепер
+  // Огляд 2026-09-04: `dashboard`, `privacy`, `pwa` тепер
   // читають заголовок із каталогу через `settingsSectionTitle(id)` — парність
   // у них за побудовою, як у Notifications/AI/Experimental вище.
 ];
 
-describe("V-7: full catalog — static source parity (14 sections, no render)", () => {
+describe("V-7: full catalog — static source parity (13 sections, no render)", () => {
   it.each(STATIC_CASES)(
     "$id: source title matches SETTINGS_SECTIONS_CATALOG",
     ({ id, file, expressionValue }) => {
@@ -211,7 +211,6 @@ describe("V-7: full catalog — static source parity (14 sections, no render)", 
       "dashboard",
       "privacy",
       "pwa",
-      "dataExport",
     ]);
     const catalogIds = SETTINGS_SECTIONS_CATALOG.map((s) => s.id).filter(
       (id) => !renderTested.has(id),

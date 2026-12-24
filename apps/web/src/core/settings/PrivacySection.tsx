@@ -15,11 +15,10 @@ import { PROFILE_SECTION_HASHES } from "../profile/profileSectionNavigation";
 import { LegalLinks } from "../legal/LegalLinks";
 import { fillAiProcessorNames } from "../legal/legalShared";
 import { settingsSectionTitle } from "../hub/settingsSectionsCatalog";
-import {
-  SettingsGroup,
-  SettingsSubGroup,
-  ToggleRow,
-} from "./SettingsPrimitives";
+import { NavRow } from "@shared/components/ui/NavRow";
+import { DataCopyRows } from "./DataCopyRows";
+import { SettingsGroup, ToggleRow } from "./SettingsPrimitives";
+import { SettingsDisclosure, SettingsRows } from "./SettingsRows";
 import {
   getAnalyticsConsent,
   hydrateAnalyticsConsent,
@@ -38,6 +37,7 @@ import {
 // напряму, а не виводити з відрендереного виводу (2026-08-08 adversarial
 // review, finding #4).
 const disclosure = messages.dataDisclosure;
+const copy = messages.dataExport.rows;
 const AI_DATA_ROW_TITLES = {
   text: "Текстові запити",
   photo: "Фото",
@@ -209,38 +209,41 @@ export function PrivacySection() {
       title={settingsSectionTitle("privacy")}
       anchorId="settings-privacy"
     >
-      <SettingsSubGroup variant="bounded" title="Згода та дані">
-        <p className="text-style-body text-subtle leading-relaxed">
-          Обери, що Sergeant може використовувати. Дані для входу, безпеки й
-          оплати потрібні завжди. Сповіщення – в окремому розділі.
-        </p>
-        {preferencesLoaded ? (
-          <>
-            <ToggleRow
-              label="Аналітика продукту"
-              description={
-                savingPreferences.analytics
-                  ? "Зберігаю…"
-                  : "Показує, де інтерфейс незручний або ламається."
-              }
-              checked={preferences.analytics}
-              disabled={savingPreferences.analytics === true}
-              onChange={(checked) =>
-                void updatePreference("analytics", checked)
-              }
-            />
-            <ToggleRow
-              label="Памʼять для Сержанта"
-              description={
-                savingPreferences.aiMemory
-                  ? "Зберігаю…"
-                  : "Сержант памʼятає корисні факти між розмовами. Вимкнення не видаляє збережене."
-              }
-              checked={preferences.aiMemory}
-              disabled={savingPreferences.aiMemory === true}
-              onChange={(checked) => void updatePreference("aiMemory", checked)}
-            />
-            {/* Рішення власника 2026-09-29 (вузький гейт, GDPR Art. 9): це
+      <SettingsRows>
+        <SettingsDisclosure title={copy.useTitle}>
+          <p className="text-style-body text-subtle leading-relaxed">
+            Обери, що Sergeant може використовувати. Дані для входу, безпеки й
+            оплати потрібні завжди. Сповіщення – в окремому розділі.
+          </p>
+          {preferencesLoaded ? (
+            <>
+              <ToggleRow
+                label="Аналітика продукту"
+                description={
+                  savingPreferences.analytics
+                    ? "Зберігаю…"
+                    : "Показує, де інтерфейс незручний або ламається."
+                }
+                checked={preferences.analytics}
+                disabled={savingPreferences.analytics === true}
+                onChange={(checked) =>
+                  void updatePreference("analytics", checked)
+                }
+              />
+              <ToggleRow
+                label="Памʼять для Сержанта"
+                description={
+                  savingPreferences.aiMemory
+                    ? "Зберігаю…"
+                    : "Сержант памʼятає корисні факти між розмовами. Вимкнення не видаляє збережене."
+                }
+                checked={preferences.aiMemory}
+                disabled={savingPreferences.aiMemory === true}
+                onChange={(checked) =>
+                  void updatePreference("aiMemory", checked)
+                }
+              />
+              {/* Рішення власника 2026-09-29 (вузький гейт, GDPR Art. 9): це
                 ЄДИНА згода на дані про здоровʼя, і вона працює на СЕРВЕРІ —
                 без неї тренування, вага, самопочуття й харчування не йдуть у
                 модель (чат, коуч, тижневий звіт, фото страв) і не осідають у
@@ -250,194 +253,185 @@ export function PrivacySection() {
                 скасовано, бо згода без наслідків не має юридичної сили.
                 Копія каже рівно те, що робить код, включно з тим, чого
                 тумблер НЕ охоплює (вільний текст у повідомленнях). */}
-            <ToggleRow
-              label="Дані про здоровʼя для Сержанта"
-              description={
-                savingPreferences.healthDataConsent
-                  ? "Зберігаю…"
-                  : "Сержант бачить і памʼятає тренування, вагу, самопочуття й харчування: у чаті, повідомленнях дня, тижневих звітах і аналізі фото страв. Без згоди не бачить, фінанси й звички працюють як завжди. Вимкнення не видаляє збережене."
-              }
-              checked={preferences.healthDataConsent}
-              disabled={savingPreferences.healthDataConsent === true}
-              onChange={(checked) =>
-                void updatePreference("healthDataConsent", checked)
-              }
-            />
-            {/* Рішення власника 2026-12-14: opt-out. Фото страв і те, як
+              <ToggleRow
+                label="Дані про здоровʼя для Сержанта"
+                description={
+                  savingPreferences.healthDataConsent
+                    ? "Зберігаю…"
+                    : "Сержант бачить і памʼятає тренування, вагу, самопочуття й харчування: у чаті, повідомленнях дня, тижневих звітах і аналізі фото страв. Без згоди не бачить, фінанси й звички працюють як завжди. Вимкнення не видаляє збережене."
+                }
+                checked={preferences.healthDataConsent}
+                disabled={savingPreferences.healthDataConsent === true}
+                onChange={(checked) =>
+                  void updatePreference("healthDataConsent", checked)
+                }
+              />
+              {/* Рішення власника 2026-12-14: opt-out. Фото страв і те, як
                 людина їх виправила, лягають у датасет для навчання власної
                 моделі розпізнавання (міграція 189). Збір іде лише з фото, які
                 й так аналізуються за згодою на дані про здоровʼя вище.
                 Вимкнення СТИРАЄ зібране (`upsertUserPreferences`), і копія
                 каже саме це. */}
-            <ToggleRow
-              label="Фото страв для навчання моделі"
-              description={
-                savingPreferences.aiTrainingConsent
-                  ? "Зберігаю…"
-                  : "Фото, які ти зберіг у журнал, і твої виправлення назв, ваги й КБЖВ допомагають навчити розпізнавання точніше. Вимкнення стирає вже зібране."
-              }
-              checked={preferences.aiTrainingConsent}
-              disabled={savingPreferences.aiTrainingConsent === true}
-              onChange={(checked) =>
-                void updatePreference("aiTrainingConsent", checked)
-              }
-            />
-            {preferencesError ? (
-              // Finding #7: рендериться одразу біля групи тумблерів, що не
-              // зберіглась — зрячий юзер, що щойно бачив, як тумблер
-              // мовчки відкотився, потребує пояснення поруч із контролом.
+              <ToggleRow
+                label="Фото страв для навчання моделі"
+                description={
+                  savingPreferences.aiTrainingConsent
+                    ? "Зберігаю…"
+                    : "Фото, які ти зберіг у журнал, і твої виправлення назв, ваги й КБЖВ допомагають навчити розпізнавання точніше. Вимкнення стирає вже зібране."
+                }
+                checked={preferences.aiTrainingConsent}
+                disabled={savingPreferences.aiTrainingConsent === true}
+                onChange={(checked) =>
+                  void updatePreference("aiTrainingConsent", checked)
+                }
+              />
+              {preferencesError ? (
+                // Finding #7: рендериться одразу біля групи тумблерів, що не
+                // зберіглась — зрячий юзер, що щойно бачив, як тумблер
+                // мовчки відкотився, потребує пояснення поруч із контролом.
+                <p
+                  className="text-style-caption text-danger-strong"
+                  role="alert"
+                >
+                  {preferencesError}
+                </p>
+              ) : null}
+            </>
+          ) : loadFailure === "auth" ? (
+            // priv-18 (аудит 2026-10-01): гість теж дає згоду на аналітику
+            // (крок онбордингу, банер), тож і відкликати її має змогу тут,
+            // «так само легко, як дати» (GDPR ст. 7(3)); крок і банер обіцяють
+            // «Передумати можна в Налаштуваннях». Серверних записів немає:
+            // рішення лишається на пристрої з позначкою `pendingServerSync`, і
+            // після входу `useAnalyticsConsentBoot` віддасть його акаунту.
+            // «Спробувати ще» тут марне — повторний запит дасть той самий 401.
+            <>
+              <ToggleRow
+                label="Аналітика продукту"
+                description="Показує, де інтерфейс незручний або ламається. Вибір живе на пристрої, після входу перейде в акаунт."
+                checked={localAnalyticsConsent}
+                onChange={(checked) =>
+                  setAnalyticsConsent(checked, { pendingServerSync: true })
+                }
+              />
+              <p
+                className="text-style-body text-subtle leading-relaxed"
+                role="status"
+              >
+                Памʼять і дані про здоровʼя живуть в акаунті, керувати ними
+                можна після входу.
+              </p>
+            </>
+          ) : preferencesError ? (
+            // Збій завантаження, що НЕ є «ти гість» (гість — гілка вище): офлайн
+            // чи 500 — це таки поломка, і людина має почути її як поломку (PR-S2,
+            // 2026-09-14: подача іде за ПРИЧИНОЮ). Помилка ЗБЕРЕЖЕННЯ (гілка ще
+            // вище) теж червона: тумблер щойно відкотився.
+            // Finding #9: справжній retry, а не глухий кут.
+            <div className="flex flex-col items-start gap-2">
               <p className="text-style-caption text-danger-strong" role="alert">
                 {preferencesError}
               </p>
-            ) : null}
-          </>
-        ) : loadFailure === "auth" ? (
-          // priv-18 (аудит 2026-10-01): гість теж дає згоду на аналітику
-          // (крок онбордингу, банер), тож і відкликати її має змогу тут,
-          // «так само легко, як дати» (GDPR ст. 7(3)); крок і банер обіцяють
-          // «Передумати можна в Налаштуваннях». Серверних записів немає:
-          // рішення лишається на пристрої з позначкою `pendingServerSync`, і
-          // після входу `useAnalyticsConsentBoot` віддасть його акаунту.
-          // «Спробувати ще» тут марне — повторний запит дасть той самий 401.
-          <>
-            <ToggleRow
-              label="Аналітика продукту"
-              description="Показує, де інтерфейс незручний або ламається. Вибір живе на пристрої, після входу перейде в акаунт."
-              checked={localAnalyticsConsent}
-              onChange={(checked) =>
-                setAnalyticsConsent(checked, { pendingServerSync: true })
-              }
-            />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setPreferencesError(null);
+                  setLoadFailure(null);
+                  loadPreferences();
+                }}
+              >
+                Спробувати ще
+              </Button>
+            </div>
+          ) : (
+            // L-3: до відповіді сервера екран не має стверджувати НІ
+            // "увімкнено", НІ "вимкнено" — явний loading-стан без тумблерів.
             <p
-              className="text-style-body text-subtle leading-relaxed"
+              className="text-style-caption text-subtle"
               role="status"
+              aria-live="polite"
             >
-              Памʼять і дані про здоровʼя живуть в акаунті, керувати ними можна
-              після входу.
+              Завантажую налаштування…
             </p>
-          </>
-        ) : preferencesError ? (
-          // Збій завантаження, що НЕ є «ти гість» (гість — гілка вище): офлайн
-          // чи 500 — це таки поломка, і людина має почути її як поломку (PR-S2,
-          // 2026-09-14: подача іде за ПРИЧИНОЮ). Помилка ЗБЕРЕЖЕННЯ (гілка ще
-          // вище) теж червона: тумблер щойно відкотився.
-          // Finding #9: справжній retry, а не глухий кут.
-          <div className="flex flex-col items-start gap-2">
-            <p className="text-style-caption text-danger-strong" role="alert">
-              {preferencesError}
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setPreferencesError(null);
-                setLoadFailure(null);
-                loadPreferences();
-              }}
-            >
-              Спробувати ще
-            </Button>
-          </div>
-        ) : (
-          // L-3: до відповіді сервера екран не має стверджувати НІ
-          // "увімкнено", НІ "вимкнено" — явний loading-стан без тумблерів.
-          <p
-            className="text-style-caption text-subtle"
-            role="status"
-            aria-live="polite"
-          >
-            Завантажую налаштування…
-          </p>
-        )}
-        {/* Що саме Сержант памʼятає і як це стерти — у Профілі, поруч із
-            фактами, які людина розповіла сама (один вхід замість двох). */}
+          )}
+        </SettingsDisclosure>
+        {/* Що саме Сержант памʼятає і як це стерти: у Профілі, поруч із
+          фактами, які людина розповіла сама (один вхід замість двох). */}
         {shell ? (
+          <NavRow
+            title={copy.memoryTitle}
+            caption={copy.memoryCaption}
+            className="border-b border-line"
+            onClick={() =>
+              shell.ui.setHubView("profile", {
+                hash: PROFILE_SECTION_HASHES.memory,
+              })
+            }
+          />
+        ) : null}
+        {/* PR-S4 (рішення founder-а 2026-09-14): обидві декларації стоять ПІСЛЯ
+          згод навмисно, спершу те, чим людина керує. Тексти не змінені
+          (2026-12-24), вони відкриваються з рядка. Назви обробників
+          підставляються з `legal/legalShared.ts` (одне джерело з політикою
+          приватності, 2026-11-19). */}
+        <SettingsDisclosure
+          title={disclosure.subprocessors.title}
+          caption={copy.subprocessorsCaption}
+        >
           <ContentGroup>
-            <ContentRow className="flex flex-col items-start gap-1">
-              <p className="text-style-body text-subtle leading-relaxed">
-                Що Сержант памʼятає і як це стерти.
+            <ContentRow>
+              <p className="text-style-label text-text">
+                {AI_DATA_ROW_TITLES.text}
               </p>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() =>
-                  shell.ui.setHubView("profile", {
-                    hash: PROFILE_SECTION_HASHES.memory,
-                  })
-                }
-              >
-                Відкрити Профіль → Памʼять
-              </Button>
+              <p className="mt-1 text-style-body text-subtle leading-relaxed">
+                {fillAiProcessorNames(disclosure.subprocessors.body)}
+              </p>
             </ContentRow>
-            {/* Рішення founder-а 2026-09-14. Видалення акаунта ІСНУЄ —
-            `profile/DangerZoneSection` із підтвердженням, — але живе воно в
-            Профілі, а шукають його тут: це та сама поличка «мої дані й що з
-            ними можна зробити», що й експорт зі згодами. Продуктовий огляд
-            спершу записав це як «пункту немає взагалі», і помилився; чинна
-            знахідка вужча — його немає ТАМ, ДЕ ЙОГО ШУКАЮТЬ.
-
-            Тому тут вказівник, а не друга кнопка. Дублювати незворотну дію
-            в два місця означало б два шляхи до неї й два місця, де може
-            розʼїхатись підтвердження. Форма та сама, що у вказівника на
-            памʼять вище. */}
-            <ContentRow className="flex flex-col items-start gap-1">
-              <p className="text-style-body text-subtle leading-relaxed">
-                Видалити акаунт з усіма даними.
+            <ContentRow>
+              <p className="text-style-label text-text">
+                {AI_DATA_ROW_TITLES.photo}
               </p>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() =>
-                  shell.ui.setHubView("profile", {
-                    hash: PROFILE_SECTION_HASHES["account-deletion"],
-                  })
-                }
-              >
-                Відкрити Профіль → Видалення акаунта
-              </Button>
+              <p className="mt-1 text-style-body text-subtle leading-relaxed">
+                {disclosure.subprocessors.photoNote}
+              </p>
             </ContentRow>
           </ContentGroup>
+        </SettingsDisclosure>
+        <SettingsDisclosure title={disclosure.sunset.title}>
+          <p className="text-style-body text-subtle leading-relaxed">
+            {disclosure.sunset.body}
+          </p>
+          <p className="text-style-body text-subtle leading-relaxed">
+            {disclosure.sunset.bankNote}
+          </p>
+        </SettingsDisclosure>
+      </SettingsRows>
+
+      <DataCopyRows />
+
+      <div className="space-y-2">
+        <LegalLinks compact className="justify-start [&_a:first-child]:pl-0" />
+        {/* Рішення founder-а 2026-09-14: видалення акаунта живе в Профілі
+            (`profile/DangerZoneSection` із підтвердженням), а шукають його
+            тут. Тому це вказівник: незворотна дія лишається в одному місці. */}
+        {shell ? (
+          <Button
+            type="button"
+            variant="text"
+            tone="danger"
+            className="px-0 text-danger-strong dark:text-danger"
+            onClick={() =>
+              shell.ui.setHubView("profile", {
+                hash: PROFILE_SECTION_HASHES["account-deletion"],
+              })
+            }
+          >
+            {copy.deleteAccount}
+          </Button>
         ) : null}
-        <LegalLinks compact className="justify-start" />
-      </SettingsSubGroup>
-
-      {/* PR-S4 (рішення founder-а 2026-09-14): обидві декларації переїхали
-          сюди з «Резервної копії». Вони стоять ПІСЛЯ згод і юрдоків
-          навмисно — спершу те, чим людина керує, потім те, що їй обіцяють.
-          Назви обробників у тексті підставляються з `legal/legalShared.ts`
-          (одне джерело з політикою приватності, 2026-11-19). */}
-      <SettingsSubGroup title={disclosure.subprocessors.title}>
-        <ContentGroup>
-          <ContentRow>
-            <p className="text-style-label text-text">
-              {AI_DATA_ROW_TITLES.text}
-            </p>
-            <p className="mt-1 text-style-body text-subtle leading-relaxed">
-              {fillAiProcessorNames(disclosure.subprocessors.body)}
-            </p>
-          </ContentRow>
-          <ContentRow>
-            <p className="text-style-label text-text">
-              {AI_DATA_ROW_TITLES.photo}
-            </p>
-            <p className="mt-1 text-style-body text-subtle leading-relaxed">
-              {disclosure.subprocessors.photoNote}
-            </p>
-          </ContentRow>
-        </ContentGroup>
-      </SettingsSubGroup>
-
-      <SettingsSubGroup title={disclosure.sunset.title}>
-        <p className="text-style-body text-subtle leading-relaxed">
-          {disclosure.sunset.body}
-        </p>
-        <p className="text-style-body text-subtle leading-relaxed">
-          {disclosure.sunset.bankNote}
-        </p>
-      </SettingsSubGroup>
+      </div>
     </SettingsGroup>
   );
 }

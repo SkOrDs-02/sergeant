@@ -78,7 +78,6 @@ describe("FizrukSection", () => {
         value: { request: () => Promise.resolve({}) },
       });
       renderSettingsSection(<FizrukSection />);
-      expect(screen.getByText("Під час тренування")).toBeInTheDocument();
       const toggle = screen.getByRole("switch", { name: "Не гасити екран" });
       expect(toggle).toBeChecked();
       fireEvent.click(toggle);

@@ -35,9 +35,9 @@ vi.mock("../hub/HubBackupPanel", () => ({
 }));
 
 import { messages } from "@shared/i18n/uk";
-import { DataExportSection } from "./DataExportSection";
+import { DataCopyRows } from "./DataCopyRows";
 
-describe("DataExportSection", () => {
+describe("DataCopyRows", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     // Дефолт — «провайдера немає», як було до цієї правки: наявні тести
@@ -51,7 +51,7 @@ describe("DataExportSection", () => {
   });
 
   it("renders the backup panel and data-rights actions", () => {
-    render(<DataExportSection />);
+    render(<DataCopyRows />);
     expect(screen.getByTestId("hub-backup-panel")).toBeInTheDocument();
     expect(screen.getByText("Завантажити JSON")).toBeInTheDocument();
     expect(screen.getByText("Завантажити CSV")).toBeInTheDocument();
@@ -60,7 +60,7 @@ describe("DataExportSection", () => {
 
   it("downloads a server export and shows a success message", async () => {
     apiMocks.exportData.mockResolvedValue({ user: { id: "u1" } });
-    render(<DataExportSection />);
+    render(<DataCopyRows />);
 
     fireEvent.click(screen.getByText("Завантажити JSON"));
 
@@ -82,7 +82,7 @@ describe("DataExportSection", () => {
 
   it("shows an error message when the server export fails", async () => {
     apiMocks.exportData.mockRejectedValue(new Error("nope"));
-    render(<DataExportSection />);
+    render(<DataCopyRows />);
 
     fireEvent.click(screen.getByText("Завантажити JSON"));
 
@@ -114,7 +114,7 @@ describe("DataExportSection", () => {
         excluded: [],
       },
     });
-    render(<DataExportSection />);
+    render(<DataCopyRows />);
 
     fireEvent.click(screen.getByText("Завантажити CSV"));
 
@@ -136,35 +136,11 @@ describe("DataExportSection", () => {
     expect(content).not.toContain('"user"');
   });
 
-  // V-12 (аудит 2026-08-08, docs/work/specs/audits/2026-08-08-profile-settings-deep-audit.md
-  // §5): саморобні `<h3 class="text-style-label">` переведено на спільний
-  // примітив `SettingsSubGroup` — тепер усі `<h3 class="text-style-overline">`.
-  //
-  // PR-S4 (2026-09-14): підблоків тут лишився ОДИН. «Куди їдуть дані для AI»
-  // і «Якщо Sergeant колись закриється» переїхали в «Дані та приватність»,
-  // і тепер їх стереже `PrivacySection.test.tsx`. Перевірка типографіки
-  // лишається на тому, що тут ще є, — інакше переїзд забрав би разом із
-  // блоками й гарантію, що заголовки не роз'їдуться назад.
-  it("V-12: підблок рендерить h3 із text-style-overline (SettingsSubGroup), а не text-style-label", () => {
-    const { container } = render(<DataExportSection />);
-
-    const rightsHeading = screen.getByText("Права на дані");
-    expect(rightsHeading.tagName).toBe("H3");
-    expect(rightsHeading).toHaveClass("text-style-label-lg");
-    expect(rightsHeading).not.toHaveClass("text-style-label");
-
-    const levels = Array.from(
-      container.querySelectorAll("h1,h2,h3,h4,h5,h6"),
-    ).map((el) => Number(el.tagName.slice(1)));
-    // PR-S4: було [2, 3, 3, 3] — два зайвих h3 пішли разом із блоками.
-    expect(levels).toEqual([2, 3]);
-  });
-
   // PR-S4: регрес у зворотний бік. Якщо блоки колись повернуться сюди
   // копіпастом, розділ знову відповідатиме на питання, яке йому не
   // адресоване, і в приватності лишиться половина відповіді.
   it("PR-S4: розділ більше не несе декларацій про дані — вони в приватності", () => {
-    render(<DataExportSection />);
+    render(<DataCopyRows />);
     expect(
       screen.queryByText("Куди їдуть дані для ШІ"),
     ).not.toBeInTheDocument();
@@ -178,7 +154,7 @@ describe("DataExportSection", () => {
   // пропонував дію, якої для його стану не існує.
   it("PR-S14: гість бачить, що серверний експорт потребує входу, ДО натискання", () => {
     authState.value = { user: null, isLoading: false };
-    render(<DataExportSection />);
+    render(<DataCopyRows />);
 
     expect(
       screen.getByText("Завантажити JSON").closest("button"),
@@ -195,7 +171,7 @@ describe("DataExportSection", () => {
   // («гейт не має зачепити нікого зайвого»), а не як докази дефекту.
   it("PR-S14: залогінений користувач кнопок не втрачає", () => {
     authState.value = { user: { id: "u1" }, isLoading: false };
-    render(<DataExportSection />);
+    render(<DataCopyRows />);
 
     expect(
       screen.getByText("Завантажити JSON").closest("button"),
@@ -210,7 +186,7 @@ describe("DataExportSection", () => {
   // частку секунди — рівно дефект, який PR-S2 лікував у сусідній секції.
   it("PR-S14: поки сесія не відома, нічого не стверджує", () => {
     authState.value = { user: null, isLoading: true };
-    render(<DataExportSection />);
+    render(<DataCopyRows />);
 
     expect(
       screen.getByText("Завантажити JSON").closest("button"),
