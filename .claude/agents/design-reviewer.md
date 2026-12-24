@@ -92,6 +92,21 @@ The three tests (`DESIGN.md § Slop-тест`) are judgment calls you cannot set
 | The same entrance (fade + slide) applied to every child of a new surface, or `hover:scale-*` on every card/image | Генератор — one motion signature for everything; motion should mark a state change (audit 2026-09-23 N5, N9) |
 | A celebration/success surface whose text praises the person ("легенда", "стаєш сильнішим") or relies on `!` instead of stating the fact with its number | Дані — the event has a number; praise of character is the generated register (audit 2026-09-23 P1-3) |
 
+### Screen rules: questions for a reworked screen
+
+`docs/design/design/screen-rules.md` holds 16 problem → solution rules with their exceptions. Read it before this step, check the exception column first, and report a hit as `QUESTION` with the rule number. Ask only what the diff makes relevant:
+
+| Ask | Rule |
+|---|---|
+| Is there one main number or one solid action, and does the corner «Додати» count as that action, including the empty state? | 1 |
+| Does the screen state the same fact twice (number + percent + phrase, page name twice)? | 2 |
+| Is each record its own `Card` where rows would do? Is the main content collapsed? | 3, 4 |
+| Does a list row carry a second button or its own «Видалити»? Does a form open inline inside a list? | 5, 6 |
+| With no records, does it show `0/0`, `–` or a zero streak instead of the fact and the first action? Do search and filters appear before there is anything to search? | 9, 16 |
+| Is there enough data for the chart or conclusion, and are the compared periods equally complete? | 10, 11 |
+| Does a checkmark sit on something nobody completed (hidden, skipped, a tip)? | 14 |
+| Can a raw date (`2026-12-21`) or a machine unit («65 хв») reach the text? | 15 |
+
 Quote the line, name the test, and ask the summary question against that surface: **"що на цьому екрані не міг би зробити ніхто інший?"** If the diff answers it, say so and move on — a surface that passes deserves the note as much as one that doesn't.
 
 The table above lists **signals seen so far**, not the closed set. A search bounded by a literal list closes that list, not the defect — that failure is on record: a glyph sweep enumerated `▾ ▴ ▲ ▼ ▸ ○ ⓘ ⊕ ⊗ ← ↑ ↓ ↻ ↺ ↶`, called itself complete, and left 18 `‹ ›` untouched because guillemets were not on the list. When a diff shows a structure that threatens one of the three tests but matches no row here, report it anyway and say which test it threatens.
