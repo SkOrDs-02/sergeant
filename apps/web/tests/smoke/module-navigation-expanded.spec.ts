@@ -64,9 +64,10 @@ test("@critical routine: stats tab deep-link round-trips to calendar", async ({
   await stats.click();
   await expect(page).toHaveURL(/\/routine\/stats$/);
   await expect(stats).toHaveAttribute("aria-selected", "true");
-  // Підпис змінено разом із PR-R10: обидва числа в рядку — крос-звичкові
-  // максимуми, тож «Серія сьогодні» читалось як власна суцільна серія.
-  await expect(page.getByText("Найкраща серія:")).toBeVisible();
+  // Світ без звичок: Статистика каже факт, а не серії з нулями (screen-rules, 9).
+  await expect(
+    page.locator("#routine-panel-stats").getByText("Звичок ще немає"),
+  ).toBeVisible();
 
   const overview = nav.getByRole("tab", { name: "Огляд" });
   await overview.click();
