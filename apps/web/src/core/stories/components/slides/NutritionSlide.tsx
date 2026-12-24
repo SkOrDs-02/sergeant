@@ -19,7 +19,7 @@ export function NutritionSlide({ slide }: { slide: NutritionSlideData }) {
       </p>
 
       <div className="mb-5">
-        <div className="text-style-label text-white/75">
+        <div className="text-style-label text-white/85">
           Середнє калорій/день
         </div>
         <div className="flex items-baseline gap-3 mt-1">
@@ -34,7 +34,7 @@ export function NutritionSlide({ slide }: { slide: NutritionSlideData }) {
             style={{ width: `${Math.min(100, kcalPct)}%` }}
           />
         </div>
-        <div className="text-style-caption text-white/75 mt-1">
+        <div className="text-style-caption text-white/85 mt-1">
           {kcalPct}% від цілі · записано{" "}
           {agg?.daysWithMeals ?? agg?.daysLogged ?? 0} / 7 днів
         </div>
@@ -42,19 +42,19 @@ export function NutritionSlide({ slide }: { slide: NutritionSlideData }) {
 
       <div className="grid grid-cols-3 gap-2 mb-4">
         <div className="rounded-panel bg-white/15 border border-white/20 px-3 py-2 text-center">
-          <div className="text-style-overline text-white/75">Білки</div>
+          <div className="text-style-overline text-white/85">Білки</div>
           <div className="text-style-title font-black tabular-nums mt-0.5">
             {fmtNum(agg?.avgProtein)}г
           </div>
         </div>
         <div className="rounded-panel bg-white/15 border border-white/20 px-3 py-2 text-center">
-          <div className="text-style-overline text-white/75">Жири</div>
+          <div className="text-style-overline text-white/85">Жири</div>
           <div className="text-style-title font-black tabular-nums mt-0.5">
             {fmtNum(agg?.avgFat)}г
           </div>
         </div>
         <div className="rounded-panel bg-white/15 border border-white/20 px-3 py-2 text-center">
-          <div className="text-style-overline text-white/75">Вугл.</div>
+          <div className="text-style-overline text-white/85">Вугл.</div>
           <div className="text-style-title font-black tabular-nums mt-0.5">
             {fmtNum(agg?.avgCarbs)}г
           </div>

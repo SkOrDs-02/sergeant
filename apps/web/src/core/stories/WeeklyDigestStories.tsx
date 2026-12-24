@@ -14,7 +14,6 @@ import { buildSlides } from "./buildSlides";
 import { SLIDE_MS } from "./constants";
 import { renderSlide } from "./components/slides";
 import { StoriesProgressHeader } from "./components/StoriesProgressHeader";
-import { StoryNavHints } from "./components/StoryNavHints";
 import { useBodyScrollLock } from "@shared/hooks/useBodyScrollLock";
 import { useStoriesAutoplay } from "./hooks/useStoriesAutoplay";
 import { useStoriesKeyboard } from "./hooks/useStoriesKeyboard";
@@ -115,7 +114,6 @@ export function WeeklyDigestStories({
           weekRange={weekRange}
           onClose={handleClose}
         />
-        <StoryNavHints />
       </div>
     </div>
   );

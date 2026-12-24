@@ -44,13 +44,13 @@ export function RoutineSlide({ slide }: { slide: RoutineSlideData }) {
             <div className="text-3xl font-black leading-none tabular-nums">
               {agg?.overallRate ?? 0}%
             </div>
-            <div className="text-style-overline text-white/75 mt-0.5">
+            <div className="text-style-overline text-white/85 mt-0.5">
               виконано
             </div>
           </div>
         </div>
         <div>
-          <div className="text-style-caption uppercase tracking-wider text-white/75 font-bold">
+          <div className="text-style-caption uppercase tracking-wider text-white/85 font-bold">
             Активних звичок
           </div>
           <div className="text-style-headline leading-tight tabular-nums">
@@ -61,7 +61,7 @@ export function RoutineSlide({ slide }: { slide: RoutineSlideData }) {
 
       {top.length > 0 && (
         <div className="mb-4 space-y-2">
-          <p className="text-style-caption uppercase tracking-wider text-white/75 font-bold">
+          <p className="text-style-caption uppercase tracking-wider text-white/85 font-bold">
             Топ-звички
           </p>
           {top.map((h) => (
