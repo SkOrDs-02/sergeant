@@ -1,28 +1,9 @@
 # Unified Bottom Navigation
 
-> **Last validated:** 2026-07-28 by Codex (solid active indicator, active-only label і tablist keyboard contract verified; 2026-10-01 @claude: висота треку нав-бару — мінімум, а не константа). **Next review:** 2027-03-11.
+> **Last touched:** 2026-12-24 by @claude (форма за мовою H: підписи видимі, активний таб чорнилом). **Next review:** 2027-03-24.
 > **Status:** Active — **form unified**. `HubBottomNav` і `ModuleBottomNav` ділять один shell.
 
-> **TL;DR:** Хаб і 4 модулі живуть під **одним** навігаційним патерном —
-> `bottom-nav`. Hybrid «top-tabs у хабі + bottom-nav у модулях» більше немає.
->
-> ✅ **Form unified (verified 2026-07-28).** Обидва nav використовують спільний
-> shell — `bottom-nav-shell border border-line bg-panel shadow-lg` — і один
-> патерн вибору: активний item отримує **solid fill** та розкриває текстову
-> назву; неактивні items показують лише іконку (назва лишається `sr-only`).
-> Hub використовує brand fill, модулі — власний `*-strong` fill у світлій темі
-> та luminescent accent у «Чорнилі».
-> Це і є target-стан, що раніше трекався як «pending PR-8» — закрито у redesign-v2
-> (Phases 0–6, fully closed 2026-05-21). Реалізована форма відрізняється від раннього
-> ескізу (`bg-panel` shell, не `bg-surface-strong-glass`; `rounded-3xl`, не `rounded-r-2xl`).
-
-## Було → Стало
-
-| Шар                                  | До                                      | Після                                         |
-| ------------------------------------ | --------------------------------------- | --------------------------------------------- |
-| Хаб                                  | `HubTabs` угорі (top-tab strip)         | `HubBottomNav` унизу (bottom-nav)             |
-| Finyk / Fizruk / Routine / Nutrition | `ModuleBottomNav` унизу                 | без змін                                      |
-| FAB «Асистент»                       | pill угорі над `safe-area-inset-bottom` | `compact` варіант 48×48, `76px` вище нав-бару |
+> **TL;DR:** Хаб і чотири модулі мають одну нижню навігацію. Панель притиснута до низу екрана, непрозора, з лінією зверху. Підпис під іконкою видно завжди. Активний таб показують чорнило й вага, без пігулки й кольору модуля.
 
 ## Чому
 
@@ -30,7 +11,7 @@
    зверху вниз (у хабі) і один раз знизу вгору (у модулі). Bottom-only =
    одна m.m. від thumb-a до всіх навігаційних цілей.
 2. **Consistency контракт.** `HubTabs` і `ModuleBottomNav` дрейфували по
-   висоті / блюру / активному індикаторі. Уніфікація через спільну форму.
+   висоті й активному індикаторі. Уніфікація через спільну форму.
 3. **Безпечність зони пальця.** За iOS/Material 3 guidelines основна
    навігація має жити в thumb-zone — нижня третина екрану.
 
@@ -42,9 +23,8 @@
   <HintsOrchestrator />
   <OfflineBanner />
   <HubHeader />            ← safe-area-top власним inline style
-  <HubMainContent />       ← flex-1 overflow-y-auto; pb-28 для FAB clearance
+  <HubMainContent />       ← flex-1 overflow-y-auto
   <HubBottomNav />         ← shrink-0 safe-area-pb; мін. 60/64 px (росте з текстом)
-  <HubFloatingActions compact />
   <ActiveWorkoutBanner />  ← bottom: 5.25rem + safe-area (над bottom-nav)
   <HubModals />
 </div>
@@ -56,8 +36,6 @@
   прокручується замість внутрішнього `HubMainContent`.
 - `safe-area-pt` на wrapper (не `safe-area-pt-pb`), бо `HubBottomNav` сам
   додає `safe-area-pb` — інакше подвоюємо iOS inset.
-- FAB (`HubFloatingActions`) завжди `compact` у хабі — piks-identичний
-  з тим що рендериться в модулях.
 - `ActiveWorkoutBanner` вже має `bottom: 5.25rem` (84 px), що вище
   60-64 px нав-бару; `rem` росте разом із текстом, як і нав. Без змін.
 - Висота треку нав-бару — **мінімум** (`min-h-[60px]`, `pointer-coarse:min-h-[64px]`),
@@ -67,32 +45,18 @@
   `--sgt-bottom-nav-inset` (`useBottomInsetVar`), а 60/64 лишає нижньою межею
   через `max()` — не хардкодь висоту нава.
 
-## `HubBottomNav` vs `ModuleBottomNav`
+## `HubBottomNav` і `ModuleBottomNav`
 
-**Поточна реальність (verified 2026-07-28):** **одна форма.** Обидва nav ділять
-shell `bottom-nav-shell`, solid active-indicator та active-only visible label.
+| Що             | Контракт для обох                                                                    |
+| -------------- | ------------------------------------------------------------------------------------ |
+| Оболонка       | `bottom-nav-shell border border-line bg-panel`: на всю ширину, прямі кути, без тіні  |
+| Активний таб   | `text-text` і більша вага; неактивний `text-subtle`                                  |
+| Підпис         | Видимий завжди, має вміщатись на 320 і 393 px (`tests/mobile/nav-label-fit.spec.ts`) |
+| Висота треку   | Мінімум 60 px, 64 px на сенсорі                                                      |
+| Клавіатура     | `tablist` з ArrowLeft / Right / Home / End                                           |
+| Нижній відступ | `bottom-nav-shell` сам додає `safe-area-pb`                                          |
 
-### Уніфікований контракт (shipped)
-
-|                  | `HubBottomNav`                                           | `ModuleBottomNav`                                                                    |
-| ---------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Items            | 2-3 (Головна / Звіти? / Налаштування)                    | 4 per module (finyk/fizruk/routine/nutrition)                                        |
-| Shell            | `bottom-nav-shell border border-line bg-panel shadow-lg` | `bottom-nav-shell border border-line bg-panel shadow-lg` (identical)                 |
-| Shell shape      | `mx-3`, `rounded-3xl`, safe-area `mb`                    | identical (через `bottom-nav-shell` utility)                                         |
-| Active indicator | rounded solid fill + visible label                       | rounded solid fill + visible label                                                   |
-| Active tint      | brand solid fill                                         | `bg-{module}-strong`; dark luminescent accent — **identity carrier**                 |
-| `safe-area-pb`   | ✓ (через `bottom-nav-shell`)                             | ✓                                                                                    |
-| `role`           | tablist + ArrowLeft/Right/Home/End                       | nav; у режимі tablist — та сама клавіатурна модель                                   |
-| Висота           | items `min-h-[48px]` / `pointer-coarse:52px`             | identical                                                                            |
-| FAB integration  | N/A                                                      | Routine special-case: center FAB як sibling (z-index >, над pill); інші модулі — N/A |
-
-> **Module identity:** несе **колір solid fill** активного таба, а не окрема
-> форма. Hub лишається brand-agnostic. Це
-> уніфікація без втрати модульної ідентичності.
-
-> **PWA standalone vs browser:** `bottom-nav-shell` docks edge-to-edge у standalone
-> (rounded лише зверху, фон заповнює safe-area) і floating-pill у браузері — деталі
-> в JSDoc обох компонентів (`HubBottomNav.tsx`, `ModuleBottomNav.tsx`).
+Кольором модуль представляють дані й hero, навігація нейтральна.
 
 ## Тестовий рецепт
 
@@ -141,7 +105,5 @@ PR 5.2 видалив `HubTabs.tsx`. Якщо якийсь сторонній к
 
 - `docs/design/design/module-accent.md` — `--module-accent` CSS var, як модулі
   оголошують свій ambient brand color.
-- `docs/design/design/brandbook.md` — WCAG `-strong` tier, чому активні таби
-  використовують `brand-strong` (а не `brand-500`).
 - `apps/web/src/shared/components/ui/ModuleBottomNav.tsx` — sibling
   nav для модулів.

@@ -1,16 +1,19 @@
 # Module-accent — канонічний reference
 
-> **Last touched:** 2026-09-19 by @claude. **Next review:** 2027-04-08.
+> **Last touched:** 2026-12-24 by @claude (приклади зведено до мови H: колір у даних і одному тинті). **Next review:** 2027-03-24.
 > **Status:** Active
 
 > Sergeant — 4 модулі з власним брендовим кольором. Замість того, щоб кожен компонент отримував пропс `module="finyk"` / `module="fizruk"` й мапив це у `bg-finyk` / `bg-fizruk`, ми публікуємо активний акцент як CSS-variable на дереві модуля і маємо одну Tailwind-утиліту, що тягне цей колір у будь-яку поверхню всередині модуля.
+
+## Де колір модуля дозволений
+
+Мова H звузила роль акценту. Він живе у даних (бар, лінія, свотч) і в одному тинтованому блоці на екран (`Card prominence="hero"`). Кнопки, обрані плитки, навігація, рамки й фон сторінки нейтральні. Механізм нижче лишається для спільних компонентів, які малюють дані.
 
 ## TL;DR
 
 ```tsx
 <ModuleShell module="finyk" ...>
-  <div className="bg-module-accent/10 border border-module-accent/30" />
-  <button className="bg-module-accent-strong text-white">CTA</button>
+  <div className="h-2 rounded-mark bg-module-accent" /> {/* бар із даними */}
 </ModuleShell>
 ```
 
@@ -68,28 +71,6 @@
 
 4. **Hub-chrome лишається нейтральним.** `HubHeader`, `HubTabs`, `HubDashboard`, HubChat, дашборди з усіма 4 модулями поряд — мають тримати токени `bg-brand-*` (нейтральна палітра Sergeant) або мікс-тити per-module-токени за іменем. НЕ використовуйте `bg-module-accent*` тут — немає ambient-модуля.
 
-## Міграція (інкрементально, без big-bang)
-
-`bg-module-accent*` — **аддитивне**. Існуючі `bg-finyk` / `bg-fizruk` / тощо досі працюють. Мігруйте по одній поверхні за раз, коли поверхня вже стайл-иться через `ModuleAccentProvider`:
-
-```diff
-  // Inside FinykApp.tsx, NutritionApp.tsx, etc.
-- <div className="rounded-2xl bg-finyk-soft/40 dark:bg-finyk-surface-dark/8" />
-+ <div className="rounded-2xl bg-module-accent/8 dark:bg-module-accent/10" />
-```
-
-Гарні кандидати на міграцію:
-
-- Спільні `Skeleton*`-плейсхолдери з `module`-пропом — drop-aйте проп, коли skeleton завжди рендериться всередині `ModuleAccentProvider`.
-- Sub-секції `ModulePageLoader` (`FinykLoader`, `FizrukLoader`, …) — обʼєднуються в один `ModuleLoader`, який читає ambient-акцент.
-- Tint-washes на `Card` / `Sheet` overlay-ях — однакова opacity 8 % / 10 % / 15 % між модулями.
-
-НЕ мігруйте:
-
-- `WelcomeScreen.tsx`, `ModuleChecklist.tsx`, `moduleConfigs.tsx`, `HubInsightsPanel.tsx` — показують кілька модулів поряд. Кожна картка має нести власний хардкоднутий module-токен (`bg-finyk-soft`, `bg-fizruk-soft`, …), бо немає ambient-акценту.
-- Module-варіанти `Button` (`variant="finyk"` / `module="finyk"`) — вони явно обирають модуль; так API чіткіший.
-- Будь-що всередині `core/**` (hub-level). Hub — module-agnostic.
-
 ## Анти-патерни
 
 ```tsx
@@ -118,8 +99,8 @@ const TINT = {
 
 // ✅ GOOD — ambient-акцент усередині поверхні модуля
 <ModuleShell module="routine">
-  <Card className="bg-module-accent/8 border-module-accent/20" />
-  <Button className="bg-module-accent-strong text-white">Зберегти</Button>
+  <Card prominence="hero" tone="routine">…</Card>
+  <Button variant="solid">Зберегти</Button>
 </ModuleShell>
 ```
 

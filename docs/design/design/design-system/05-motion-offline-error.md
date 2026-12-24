@@ -1,6 +1,6 @@
 # Design System — Motion, Animation та Offline/Error стани
 
-> **Last touched:** 2026-09-19 by @claude. **Next review:** 2027-03-22.
+> **Last touched:** 2026-12-24 by @claude (рух лише на зміні стану, порожній стан зведено до empty-states.md). **Next review:** 2027-03-24.
 > **Status:** Active (v2 redesign foundation merged 2026-05)
 
 Цей документ охоплює motion tokens, choreography rules, reduced-motion стратегію та патерни для offline/empty/error станів.
@@ -64,6 +64,8 @@ Legacy aliases (`ease-smooth`, `ease-bounce`, `ease-spring`) залишають�
 - **3 tiers** з різною семантикою — див. таблицю нижче.
 - **Max 1 AMBIENT + 1 RESPONSE simultaneously** на екрані. Stagger-група
   рахується як **одна** RESPONSE незалежно від кількості дітей.
+- **Поява сторінки не анімується.** Однаковий fade зі зсувом на кожному блоці й
+  `scale` на hover це ознаки шаблону ([`DESIGN.md § Заборонено`](../../../../DESIGN.md#заборонено-анти-slop-enforced-лінтом-де-можливо)).
 - **CELEBRATE — лише milestone-події** (7/30/100/365 day streaks, weekly
   goal hit, first entry). NOT every checkbox.
 
@@ -75,19 +77,7 @@ Legacy aliases (`ease-smooth`, `ease-bounce`, `ease-spring`) залишають�
 
 #### Stagger
 
-- Канонічна утиліта — `.stagger-children` (нова, token-driven). Старий
-  `.stagger-enter` — legacy alias з тим же розкладом, його не вживай у
-  новому коді.
-- **Cadence:** `animation-delay: index × 30 ms`, починаючи з 6-ї дитини
-  застряє на `150 ms` total cap.
-- **Бюджет:** group counts as 1 RESPONSE; не пушай ще одну RESPONSE
-  поверх неї одночасно.
-
-```html
-<ul class="stagger-children">
-  <!-- 6+ дітей: 0 ms, 30 ms, 60 ms, 90 ms, 120 ms, 150 ms (cap) -->
-</ul>
-```
+Блоки екрана не зʼявляються по черзі: у мові H рух позначає зміну стану, а не появу вмісту. `.stagger-children`, `.stagger-enter` і `animate-stagger-in` лишились у CSS, у новому коді їх не бери.
 
 #### Enter / exit helpers (sheets, modals, menus)
 
@@ -146,7 +136,7 @@ ease-standard`), а не клас із `animations.css`; у CSS-файлі пі�
 | `animate-confetti-burst`   | CELEBRATE | `AnimatedCheckbox` (`confetti-particle-burst`)  |
 | `animate-streak-milestone` | CELEBRATE | Achievement / streak cards                      |
 | `animate-scale-out`        | RESPONSE  | Modal exit                                      |
-| `animate-stagger-in`       | RESPONSE  | List item stagger entrance (preset)             |
+| `animate-stagger-in`       | LEGACY    | Не вживати: поява по черзі знята в мові H       |
 | `animate-shimmer`          | AMBIENT   | Skeleton placeholder                            |
 | `animate-streak-glow`      | AMBIENT   | StreakFlame ≥ 7-day glow                        |
 | `animate-pull-rotate`      | AMBIENT   | Pull-to-refresh spinner                         |
@@ -168,19 +158,7 @@ ease-standard`), а не клас із `animations.css`; у CSS-файлі пі�
 
 ### Empty
 
-`EmptyState` з §5 — **єдиний** примітив для «немає даних» (порожній
-дашборд, тренування без сетів, пуста історія). Не пиши власні
-"плейсхолдер-карточки" — `compact` режим закриває in-card випадки. Action
-property — це CTA-стартер потоку (наприклад, «Додати першу витрату»).
-
-```tsx
-<EmptyState
-  icon="receipt"
-  title="Поки що немає витрат"
-  description="Додай першу — і ми покажемо твій бюджет на цей місяць."
-  action={{ label: "Додати витрату", onClick: openAddTx }}
-/>
-```
+`EmptyState` це єдиний примітив для «немає даних», власних плейсхолдер-карток не пиши. Він показує факт і одну дію. Рівні, копія й антипатерни: [`empty-states.md`](../empty-states.md).
 
 ### Offline
 

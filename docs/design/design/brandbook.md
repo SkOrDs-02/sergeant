@@ -1,6 +1,6 @@
 # Sergeant Brandbook & Design-система
 
-> **Last touched:** 2026-12-22 by @claude (лендінг на мові H). **Next review:** 2027-06-20.
+> **Last touched:** 2026-12-24 by @claude (вигляд зведено до мови H: рецепти тіней, градієнтів, карток і руху замінено посиланнями на канон). **Next review:** 2027-03-24.
 > **Status:** Active
 
 Для `apps/web` діє мова H: сторінка `#fbfbfa` / `#0e1116`, панель `#f2f2f0` / `#171c23`, тинт лише на одному блоці даних. Невживані web-токени `cream` і `moduleSurfaces` прибрано в redesign v3 PR7. Лендінг перейшов на ту саму мову H 2026-12-22 ([контракт](./specs/2026-09-17-landing-design.md)); заморожений mobile поза цим редизайном.
@@ -124,29 +124,16 @@ Cyan 800: #155e75  (fizruk-strong v2 — WCAG AA companion)
 
 #### Chart series
 
-Bar-чарти у `HubReports` та майбутніх дашбордах використовують семантичні
-`chart-{module}` токени замість raw Tailwind-палітри. Кожен токен маппується
-до `-strong` тіру (-800) свого модуля — це гарантує ≥ 5:1 на фоні сторінки
-`bg-bg` `#ecebe7`. Живі значення — `--c-chart-{module}` у `theme.css`
-(перемикаються за темою); статичний фолбек у пресеті лишається на
-попередньому тирі (наприклад `chart-routine` → `172 76 100` = rose-700
-`#ac4c64`) лише для споживачів без CSS-змінних.
+Графіки беруть семантичні `chart-{module}`, а не сиру палітру. Живі значення в `theme.css`, перемикаються за темою. Контраст із фоном сторінки у світлій темі:
 
-| Токен             | Utility              | Hex (light, `theme.css`) | Contrast vs `bg-bg` |
-| ----------------- | -------------------- | ------------------------ | ------------------- |
-| `chart-finyk`     | `bg-chart-finyk`     | `#115e59` (teal-800)     | 6.36 : 1            |
-| `chart-fizruk`    | `bg-chart-fizruk`    | `#155e75` (cyan-800)     | 6.09 : 1            |
-| `chart-routine`   | `bg-chart-routine`   | `#8d4256` (rose-800)     | 5.78 : 1            |
-| `chart-nutrition` | `bg-chart-nutrition` | `#466212` (lime-800)     | 5.84 : 1            |
+| Токен             | Світла    | До сторінки |
+| ----------------- | --------- | ----------- |
+| `chart-finyk`     | `#0f766e` | 5.29 : 1    |
+| `chart-fizruk`    | `#0e7490` | 5.17 : 1    |
+| `chart-routine`   | `#c0506e` | 4.40 : 1    |
+| `chart-nutrition` | `#567c0f` | 4.73 : 1    |
 
-> Попередні числа в цій таблиці (5.12 / 7.50 / 5.06 / 6.64) міряли контраст
-> проти білого, а не проти фону сторінки; `chart-routine` до 2026-08-07
-> сидів на rose-700 і давав 4.43 — єдиний тир, що вибивався з AA.
-
-Raw `bg-sky-500`, `bg-orange-500`, `bg-emerald-500`, `bg-lime-500` тощо у
-`core/hub/Hub*.tsx` заборонені дизайн-конвенцією module-accent containment
-(tokens + review, ex-Hard Rule #12, retired ADR-0081; G2, 2026-05-14).
-Додавай лише `bg-chart-*` токени.
+`chart-routine` це бар і лінія, для тексту він затьмяний.
 
 ### Семантичні кольори
 
@@ -159,109 +146,30 @@ Info:     #0ea5e9 (Sky 500)
 
 ### WCAG-AA-тір `-strong`
 
-Насичені відтінки вище коректні для **бренд-ідентичності** (лого, marketing-asset-и, dark-mode-рендер, App Store-скріншоти, solid-module-surface-и), але **не** проходять WCAG 2.1 AA 4.5 : 1 на фоні сторінки `bg-bg` (`#ecebe7`) чи чисто білому `bg-panel` (`#ffffff`) на body-розмірах. Кожен насичений brand-колір має `-strong`-companion-а. **Використовуй тір strong, коли колір рендериться як текст або як fill під `text-white`.**
+Насичені відтінки вище коректні для бренд-ідентичності (лого, marketing-asset-и, скріншоти магазинів), але як текст на `body` не проходять WCAG 2.1 AA. Кожен має `-strong`-пару: бери її, коли колір стає текстом або заливкою під `text-white`.
 
-| Family  | Saturated (DEFAULT) | Strong (Tailwind utility)                                 | Hex       | vs `bg-bg` `#ecebe7` | vs `text-white` |
-| ------- | ------------------- | --------------------------------------------------------- | --------- | -------------------- | --------------- |
-| brand   | `#44403c`           | `bg-brand-strong` / `text-brand-strong` (= stone-800)     | `#292524` | 12.72 : 1            | 15.17 : 1       |
-| success | `#10b981`           | `bg-success-strong` / `text-success-strong` (emerald-800) | `#065f46` | 6.44 : 1             | 7.68 : 1        |
-| warning | `#f59e0b`           | `bg-warning-strong` / `text-warning-strong` (amber-800)   | `#92400e` | 5.94 : 1             | 7.09 : 1        |
-| danger  | `#ef4444`           | `bg-danger-strong` / `text-danger-strong` (red-800)       | `#991b1b` | 6.97 : 1             | 8.31 : 1        |
-| info    | `#0ea5e9`           | `bg-info-strong` / `text-info-strong` (sky-800)           | `#075985` | 6.34 : 1             | 7.56 : 1        |
+| Family    | Насичений | `-strong`             | Hex       | До сторінки `#fbfbfa` | До `text-white` |
+| --------- | --------- | --------------------- | --------- | --------------------- | --------------- |
+| brand     | `#44403c` | brand (stone-800)     | `#292524` | 14.65 : 1             | 15.17 : 1       |
+| success   | `#10b981` | success (emerald-800) | `#065f46` | 7.42 : 1              | 7.68 : 1        |
+| warning   | `#f59e0b` | warning (amber-800)   | `#92400e` | 6.85 : 1              | 7.09 : 1        |
+| danger    | `#ef4444` | danger (red-800)      | `#991b1b` | 8.03 : 1              | 8.31 : 1        |
+| info      | `#0ea5e9` | info (sky-800)        | `#075985` | 7.30 : 1              | 7.56 : 1        |
+| finyk     | `#0f766e` | finyk (teal-800)      | `#115e59` | 7.32 : 1              | 7.58 : 1        |
+| fizruk    | `#0e7490` | fizruk (cyan-800)     | `#155e75` | 7.02 : 1              | 7.27 : 1        |
+| routine   | `#eb7691` | routine (rose-800)    | `#8d4256` | 6.66 : 1              | 6.89 : 1        |
+| nutrition | `#92cc17` | nutrition (lime-800)  | `#466212` | 6.72 : 1              | 6.96 : 1        |
 
-| finyk | `#0f766e` | `bg-finyk-strong` / `text-finyk-strong` (teal-800) | `#115e59` | 6.36 : 1 | 7.58 : 1 |
-| fizruk | `#0e7490` | `bg-fizruk-strong` / `text-fizruk-strong` (cyan-800) | `#155e75` | 6.09 : 1 | 7.27 : 1 |
-| routine | `#eb7691` | `bg-routine-strong` / `text-routine-strong` (rose-800) | `#8d4256` | 5.78 : 1 | 6.89 : 1 |
-| nutrition | `#92cc17` | `bg-nutrition-strong` / `text-nutrition-strong` (lime-800) | `#466212` | 5.84 : 1 | 6.96 : 1 |
+У темній темі тексту потрібен світліший тир, ніж заливці, тому роль розведено:
 
-> **Темна тема: `text-{status}-strong` більше НЕ дорівнює колонці «Hex».**
-> Таблиця вище описує **світлий** тир. У «Чорнилі» той самий red-800 на
-> картці `#2a231f` дає **1.86 : 1** — тобто текст помилки форми був там
-> практично невидимий, і саме це приніс тестер 2026-08-21 («червоні літери
-> погано видно»). Дефект був системний: `text-{status}-strong` стоїть у 376
-> місцях, і лише дві третини мали ручну пару `dark:text-{status}`.
->
-> Тому роль `-strong` розведено на дві, кожна зі своїм джерелом:
->
-> | Роль                                 | Утиліта                          | Джерело                               | Світла тема | «Чорнило» |
-> | ------------------------------------ | -------------------------------- | ------------------------------------- | ----------- | --------- |
-> | Заливка під `text-white`, рамка      | `bg-{status}-strong`, `border-…` | `statusStrongHex` (пресет, статичний) | тир -800    | тир -800  |
-> | Текст на поверхні сторінки чи картки | `text-{status}-strong`           | `--c-{status}-ink` (theme.css)        | тир -800    | тир -400  |
->
-> Спільного значення між ролями не існує: тексту на чорнилі потрібна
-> люмінантність ≥0.20, заливці під білим — ≤0.183. Чорнильний тир (-400):
-> success `#34d399` · warning `#fbbf24` · danger `#f87171` · info `#38bdf8`
-> — 6.09…11.33 : 1 на ink-поверхнях. Гейти: `contrast.test.js` і
-> `apps/web/src/styles/theme.softContrast.test.ts`.
->
-> **2026-09-02: те саме розведення дістали бренд і чотири модулі.**
-> `text-{accent}-strong` (`brand`, `finyk`, `fizruk`, `routine`,
-> `nutrition`) резолвиться через `--c-{accent}-ink` — тир -400 для модулів
-> і stone-300 для нейтрального бренду, той самий щабель, що вже несуть
-> `--c-{module}-accent` і `--c-brand-soft-fg` у «Чорнилі». Джерело значень
-> — `accentInkHex` / `accentStrongHex` у `tokens.js`.
->
-> **Головна знахідка того проходу — не число, а метрика.** Борг був
-> записаний як «46 місць без ручної `dark:`-пари». Виявилось, що рахувати
-> відсутність пари недостатньо: 33 місця бренду пару **мали** —
-> `text-brand-strong dark:text-brand` — але `dark:text-brand` віддає
-> stone-700, тобто **1.75 : 1** на картці. Пара, яка сама нечитабельна,
-> гірша за її відсутність: вона виглядає як полагоджене місце і переживає
-> будь-який аудит «скільки лишилось без пари». Ті пари знято, а не
-> доповнено — саме тому механізмом лікування є змінна, а не клас.
+| Роль                        | Утиліта                | Світла тема | Темна тема                     |
+| --------------------------- | ---------------------- | ----------- | ------------------------------ |
+| Заливка під `text-white`    | `bg-{accent}-strong`   | тир -800    | тир -800                       |
+| Текст на сторінці чи панелі | `text-{accent}-strong` | тир -800    | тир -400, для бренду stone-300 |
 
-> **Числа переміряно 2026-08-07 — попередні були не тим, чим підписані.**
-> Колонка називалася «Contrast vs `bg-bg`», але кожне число в ній збігалося
-> з контрастом проти **білого**, а не проти фону сторінки. Тобто таблиця
-> двічі показувала один і той самий замір під двома різними заголовками, і
-> гірший з двох випадків (текст на фоні сторінки, а не на картці) не був
-> покритий узагалі. Рядок `finyk` до того ж лишався на `emerald-700` —
-> кольорі, який зник із коду ще в M1-ребренді 2026-07.
->
-> **Наслідок, який видно лише після перезаміру:** `warning-strong` на
-> `amber-700` давав **4.21 : 1** на фоні сторінки — нижче AA. `success`
-> (4.60) та `info` (4.97) проходили, але з запасом менше 0.5 — рівно
-> той стан, у якому були модульні акценти перед зміною бази: формально
-> зелено, а будь-який наступний зсув фону ламає мовчки.
->
-> **Закрито 2026-08-07: усі чотири семантичні тири пішли на `-800`**, на
-> той самий тир, що й чотири модульні акценти. Змішані тири і були тим
-> ґрунтом, на якому виростали сироти: система з двома конвенціями не має
-> способу відрізнити «свідомий виняток» від «забули підняти». Тепер
-> найслабший тир у палітрі — 5.78, і жоден не сидить на межі.
->
-> Значення живуть у `statusStrongHex` (`packages/design-tokens/tokens.js`),
-> звідки їх читають і Tailwind-пресет, і `contrast.test.js`. До цього вони
-> були літералами в пресеті, який тест не імпортує — саме тому 4.21 жило
-> непоміченим.
->
-> **Примітка про nutrition.** Lime винятково світлий на кожному степі;
-> `lime-700` (`#567c0f`) дає 4.67 : 1 проти білого — лише 0.17 над порогом.
-> Тому nutrition-`-strong` піднято на `lime-800`. Той самий крок згодом
-> зробили finyk, fizruk і routine; на `-700` із чотирьох модулів не лишився
-> жоден.
+Темний тир статусів (success `#34d399`, warning `#fbbf24`, danger `#f87171`, info `#38bdf8`) дає від 5.57 до 11.33 : 1 на поверхнях темної теми. Джерела значень: `statusStrongHex`, `accentStrongHex` і `accentInkHex` у `packages/design-tokens/tokens.js`; гейти: `contrast.test.js` і `apps/web/src/styles/theme.softContrast.test.ts`.
 
-#### Матриця рішень — який тір для якого примітиву
-
-| Primitive           | Variant / tone                                              | Background                     | Text                   | Tier rule                                    |
-| ------------------- | ----------------------------------------------------------- | ------------------------------ | ---------------------- | -------------------------------------------- |
-| `Button`            | `primary`, `destructive`                                    | `bg-{brand,danger}-strong`     | `text-white`           | **strong** for fill + `text-white`           |
-| `Button`            | `secondary`, `ghost`                                        | `bg-panel` / transparent       | `text-text`            | no brand colour involved                     |
-| `Button`            | module solid (`finyk` / `fizruk` / `routine` / `nutrition`) | `bg-{module}-strong`           | `text-white`           | **strong**                                   |
-| `Button`            | module soft (`*-soft`)                                      | `bg-{module}-soft`             | `text-{module}-strong` | **strong** for text                          |
-| `Badge`             | solid (any tone)                                            | `bg-{tone}-strong`             | `text-white`           | **strong**                                   |
-| `Badge`             | soft (any tone)                                             | `bg-{tone}-soft`               | `text-{tone}-strong`   | **strong** for text                          |
-| `Badge`             | outline (any tone)                                          | transparent                    | `text-{tone}-strong`   | **strong** for text; border keeps `*-500/60` |
-| `Tabs`              | active label                                                | page bg                        | `text-{c}-strong`      | **strong** for text                          |
-| `Segmented`         | active solid                                                | `bg-{c}-strong`                | `text-white`           | **strong**                                   |
-| `Stat`              | coloured value                                              | inherited                      | `text-{c}-strong`      | **strong** for text                          |
-| `SectionHeading`    | `accent` variant                                            | inherited                      | `text-brand-strong`    | **strong**                                   |
-| `FormField`         | error message                                               | inherited                      | `text-danger-strong`   | **strong**                                   |
-| `Banner`            | success / warning / danger / info                           | tinted soft surface            | `text-{tone}-strong`   | **strong** for text                          |
-| `ProgressRing` SVG  | stroke colour                                               | n/a (decorative stroke ≠ text) | inherited              | saturated `-500` is fine; stroke isn't text  |
-| Icons (decorative)  | any                                                         | n/a                            | n/a                    | saturated `-500` is fine                     |
-| Marketing / hero    | logo, illustration                                          | n/a                            | n/a                    | **always** saturated `-500`                  |
-| Dark-mode (`.dark`) | any                                                         | dark surface                   | brand `-300/400/500`   | **never** `-strong` (would regress contrast) |
+Який тир бере конкретний примітив, описує [`04-components.md`](./design-system/04-components.md).
 
 Cross-platform: `-strong`-Tailwind-утиліти вивезені через
 `packages/design-tokens/tailwind-preset.js`, тож їх автоматично отримують
@@ -290,13 +198,8 @@ Muted Text:     #55555a (--c-muted, другий сірий H)
 Subtle Text:    #6e6e73 (--c-subtle, третій сірий H)
 ```
 
-> **Було `#1c1917` / `#57534e` / `#a8a29e` (stone-900/600/400).** Стара
-> `subtle`-тінь stone-400 не проходила AA як текст на body-розмірах, а
-> проміжні значення 2026-09-11 (`#5c665f` / `#6b645d`) сиділи рівно на
-> порозі 4.5:1 і «поїхали» на тонованому столі й зоні (#1063). Джерело
-> істини — `--c-text` / `--c-muted` / `--c-subtle` у
-> [`theme.css`](../../../apps/web/src/styles/theme.css); гейт —
-> `contrast.test.js`.
+Джерело істини: `--c-text` / `--c-muted` / `--c-subtle` у
+[`theme.css`](../../../apps/web/src/styles/theme.css); гейт `contrast.test.js`.
 
 ---
 
@@ -305,8 +208,7 @@ Subtle Text:    #6e6e73 (--c-subtle, третій сірий H)
 ### Font Family
 
 **Manrope Variable** — геометричний sans-serif, дружній і водночас
-професійний; з v2-редизайну (2026-05) він і `sans`, і `display` (display —
-та сама родина, вага 800 у hero/H1). **DM Sans** лишається в стеку лише як
+професійний; він і `sans`, і `display`. **DM Sans** лишається в стеку лише як
 фолбек після `Manrope Fallback` (метрики підігнані через Capsize у
 `theme.css`). Технічні значення (великі числа, гроші, код) — `font-mono` =
 **JetBrains Mono Variable**. Джерело — `fontFamily` у
@@ -328,35 +230,11 @@ font-family:
 
 ### Type-scale
 
-Мінімум для будь-якого user-facing-тексту — **12px (`text-xs`)** (дизайн-конвенція —
-tokens + review, ex-Hard Rule #16, retired [ADR-0081](../../governance/adr/0081-repository-simplification.md)).
-`text-2xs` (10px) зареєстрований у preset-і, але зарезервований виключно під chart axis ticks;
-у будь-якому іншому продуктовому UI — deprecated, **ніколи не використовувати для primary content**.
-Повний контракт —
-у [`design-system/02-typography.md` § 3](./design-system/02-typography.md#3-типографічна-шкала).
-Для семантичних use-case-ів використовуй утиліти `.text-style-*`
-(`.text-style-caption`, `.text-style-label`, `.text-style-body`, …) — вони
-прив'язані до ролей, а не до сирих pixel-розмірів (повний перелік ролей —
-§ _Type scale_ нижче).
-
-| Назва | Size | Line Height | Weight   | Сфера                                              |
-| ----- | ---- | ----------- | -------- | -------------------------------------------------- |
-| 2xs   | 10px | 14px        | Medium   | **Reserved:** chart axis ticks, decorative badges  |
-| xs    | 12px | 16px        | Medium   | Caption-и, badge-і, метадата (мінімум для UI-text) |
-| sm    | 14px | 20px        | Regular  | Body small, кнопки                                 |
-| base  | 16px | 24px        | Regular  | Body-текст                                         |
-| lg    | 18px | 28px        | Medium   | Large body                                         |
-| xl    | 20px | 28px        | Semibold | Заголовки карток                                   |
-| 2xl   | 24px | 32px        | Bold     | Заголовки секцій                                   |
-| 3xl   | 30px | 36px        | Bold     | Заголовки сторінок                                 |
-| 4xl   | 36px | 40px        | Bold     | Hero-заголовки                                     |
+Ролі, розміри й нижня межа 12 px: [`design-system/02-typography.md`](./design-system/02-typography.md#3-типографічна-шкала).
 
 ### Товщина шрифту
 
-- Regular (400): body-текст
-- Medium (500): лейбли, caption-и
-- Semibold (600): кнопки, заголовки карток
-- Bold (700): заголовки, важливі числа
+Вага зашита в роль: 400 текст, 500 підписи, 600 кнопки, 700 заголовки й числа.
 
 ---
 
@@ -382,197 +260,36 @@ tokens + review, ex-Hard Rule #16, retired [ADR-0081](../../governance/adr/0081-
 
 ## Border-radius
 
-М'які, органічні, дружні форми:
-
-```
-xl:   12px  (Small buttons, chips)
-2xl:  16px  (Buttons, inputs)
-3xl:  24px  (Cards, panels)
-4xl:  32px  (Large cards, modals)
-5xl:  40px  (Hero sections)
-full: 9999px (Pills, avatars)
-```
-
-> **Канонічний контракт H:** радіус за роллю, не розміром: панель `rounded-panel` 12 px, кнопка/поле `rounded-lg` 8 px, дрібна дія `rounded-action` 7 px, сегмент `rounded-segment` 6 px, чекбокс `rounded-check` 5 px, бар/свотч `rounded-mark` 3 px. `rounded-full` лише для семантичних кіл за allowlist гейта. Числова таблиця вище — довідка примітивів Tailwind, не рекомендація для web. Деталі — [`radius-rhythm.md`](./radius-rhythm.md).
+Радіус задає роль елемента, шкала в [`radius-rhythm.md`](./radius-rhythm.md).
 
 ---
 
 ## Тіні
 
-Шаристі м'які тіні для глибини без різкості:
-
-### Card-тінь
-
-```css
-box-shadow:
-  0 1px 3px rgba(28, 25, 23, 0.04),
-  0 4px 16px rgba(28, 25, 23, 0.08),
-  inset 0 1px 0 rgba(255, 255, 255, 0.9);
-```
-
-### Float-тінь (Elevated/Hover)
-
-```css
-box-shadow:
-  0 2px 8px rgba(28, 25, 23, 0.06),
-  0 12px 40px rgba(28, 25, 23, 0.12),
-  inset 0 1px 0 rgba(255, 255, 255, 0.85);
-```
-
-### Glow (focus-states)
-
-```css
-box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
-```
-
-> **Канонічний контракт:** в коді не пиши inline `box-shadow` —
-> використовуй токени `shadow-card` / `shadow-float` / `shadow-glow`,
-> вивезені через `packages/design-tokens/tailwind-preset.js`. Повний
-> список + dark-mode-варіанти — у [`design-system.md` § 4.6](./design-system.md).
+Панелі й рядки тіні не мають. Тінь отримує лише те, що лежить поверх сторінки: меню, аркуш, діалог, тост. Рівні: [`03 § Тіні`](./design-system/03-spacing-elevation-theming.md#4-spacing-радіуси-тіні).
 
 ---
 
 ## Компоненти
 
-### Кнопки
+Контракт примітивів: [`design-system/04-components.md`](./design-system/04-components.md). Коротко про характер:
 
-#### Primary-кнопка
-
-- Background: `bg-brand-strong` (= stone-800, `#292524`) — ~14 : 1 проти
-  `text-white`. До M1 (2026-07) це був emerald-700 `#047857`; насичений
-  emerald-500 `#10b981` давав лише ~2.5 : 1 і був виведений з CTA ще в
-  PR #855; див. _WCAG-AA `-strong`-тір_ вище.
-- Text: `text-white`
-- Hover: темніший відтінок + легкий glow
-- Active: scale down до 98 %
-
-#### Secondary-кнопка
-
-- Background: білий panel
-- Border: line-color
-- Hover: легкий фон, зміна кольору border-а
-
-#### Ghost-кнопка
-
-- Background: прозорий
-- Text: muted-колір
-- Hover: легкий fill фону
-
-### Картки
-
-#### Default-картка
-
-```css
-.card {
-  background: white;
-  border: 1px solid #ebe4da;
-  border-radius: 24px;
-  box-shadow: /* card shadow */;
-  padding: 16px;
-}
-```
-
-#### Interactive-картка
-
-Те саме, що default + hover-lift-анімація:
-
-- Transform: translateY(-2px)
-- Shadow: float-тінь
-- Transition: 200ms ease-smooth
-
-#### Hero-картка (module-branded)
-
-Градієнтний фон відповідно до module-color.
-
-### Progress-ring
-
-Круглий індикатор прогресу в дусі Duolingo:
-
-- Анімований філ при mount-і
-- Центроване відображення відсотка/значення
-- Module-color-варіанти
-
-### Badge-і
-
-Pill-status-індикатори. Усі solid-тони використовують `-strong`-fill,
-щоб лейбли лишалися читабельними на body-розмірах (див. _WCAG-AA `-strong`-тір_).
-
-- Success: `bg-success-strong` (emerald-800 `#065f46`) + `text-white`
-- Warning: `bg-warning-strong` (amber-800 `#92400e`) + `text-white`
-- Danger: `bg-danger-strong` (red-800 `#991b1b`) + `text-white`
-  (усі чотири статуси на `-800` з 2026-08-07 — `statusStrongHex` у `tokens.js`)
-- Outline / soft-варіанти: `text-{tone}-strong` на tinted-
-  або прозорій surface
-- Розміри: xs, sm, md, lg
+- Головна кнопка чорнилом, одна на екран. Кольору модуля на кнопках немає.
+- Панель тональна, без рамки й тіні. Записи списку це рядки.
+- Колір модуля несуть дані й один блок із тинтом.
+- Прогрес до межі показує смуга й сума, що лишилась. `ProgressRing` на екранах не вживається.
 
 ---
 
 ## Анімації
 
-### Timing-функції
-
-```css
-ease-smooth: cubic-bezier(0.25, 0.46, 0.45, 0.94)
-ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1)
-```
-
-### Тривалість
-
-- Fast: 150ms (hover-states)
-- Default: 200ms (більшість transition-ів)
-- Slow: 300ms (складні анімації)
-
-### Ключові анімації
-
-#### Page-Enter
-
-Fade in + slide up від 8px.
-
-#### Module-Slide
-
-Slide in справа (32px) при вході в модуль.
-
-#### Check-Pop (Duolingo-style)
-
-Scale 0 → 1.2 → 1 з bounce-easing.
-
-#### Success-Pulse
-
-Розширюваний ring-glow від центру.
-
-#### Hover-Lift
-
-translateY(-2px) + upgrade-тіні.
-
-#### Stagger-Enter
-
-Діти анімуються послідовно з затримкою 50ms кожен.
+Рух позначає зміну стану. Появи блоків по черзі, підскоків і збільшення на hover немає. Токени, бюджет і `prefers-reduced-motion`: [`design-system/05-motion-offline-error.md`](./design-system/05-motion-offline-error.md).
 
 ---
 
 ## Градієнти
 
-### Hero-градієнти (light-фони)
-
-```css
-/* Teal (Finyk) — teal-50 / 100 / 200; до 2026-07 — emerald */
-background: linear-gradient(135deg, #f0fdfa 0%, #ccfbf1 50%, #99f6e4 100%);
-
-/* Cyan (Fizruk) — cyan-50 / 100 / 200; до v2 (2026-05) — teal */
-background: linear-gradient(135deg, #ecfeff 0%, #cffafe 50%, #a5f3fc 100%);
-
-/* Rose (Routine) */
-background: linear-gradient(135deg, #fff5f6 0%, #ffe7eb 50%, #fed3db 100%);
-
-/* Lime (Nutrition) */
-background: linear-gradient(135deg, #f8fee7 0%, #effccb 50%, #dff99d 100%);
-```
-
-### Hub-Hero
-
-```css
-background: linear-gradient(150deg, #fdf9f3 0%, #fefdfb 50%, #f0fdfa 100%);
-```
+У вебі градієнтів на поверхнях немає: hero має рівний тинт модуля (`bg-{module}-tint`). Градієнт лишається службовим, наприклад край прокрутки в `WheelPicker`.
 
 ---
 
@@ -608,8 +325,7 @@ Heroicons — лише стилістичний референс (stroke, round 
 
 ### Focus-states
 
-- Видимий ring: 2px brand-color при 50 % opacity
-- Offset: 2px від елемента
+Кільце 2 px суцільним `--c-focus-solid`, лише `focus-visible:`; поля вводу показують фокус межею чорнилом.
 
 ### Колірний контраст
 
@@ -619,7 +335,7 @@ Heroicons — лише стилістичний референс (stroke, round 
   `danger` / `info` / `finyk` / `fizruk` / `routine` / `nutrition`)
   мають `-strong`-companion-а, який проходить 4.5 : 1 на body-розмірах.
   Використовуй його, коли колір виступає як текст або як fill під `text-white`.
-  Повне мапування — у _Кольорова система → WCAG-AA `-strong`-тір_. Це дизайн-конвенція —
+  Повна таблиця в _Кольорова система → WCAG-AA `-strong`-тір_. Це дизайн-конвенція —
   tokens + review (колишнє ESLint-правило `no-low-contrast-text-on-fill`
   retired ADR-0081); saturated-tier-помилки ловляться на design-review.
 - Showcase-роут `/design` гейтиться axe-core у CI (див.
@@ -629,39 +345,7 @@ Heroicons — лише стилістичний референс (stroke, round 
 
 ### Motion
 
-Motion-словник синхронізовано з `design-system.md` § Motion. Три бюджети:
-
-- **Ambient** — фонові стани (skeleton, spinner, pulse-soft).
-- **Response** — реакція на дію користувача (button press, focus, success).
-- **Celebrate** — рідкі віхи (стрік 7/30/100, level-up, milestone reached).
-
-Усі контракти задокументовані в `design-system.md` § Motion і відображені в
-живому showcase у розділі `#motion`. Жодна анімація не запускається без
-`motion-safe:` обгортки — `prefers-reduced-motion: reduce` гасить
-все, окрім opacity-transitions.
-
-- Поважати `prefers-reduced-motion`
-- Жодних автозапускних анімацій, довших за 5 секунд
-
-### Elevation
-
-Toolkit: `shadow-soft`, `shadow-card`, `shadow-float` плюс card-варіанти
-(`default`, `interactive`, `flat`, `elevated`, `ghost`). Module hero cards
-використовують `module-accent-strong` тон + `shadow-card`. Деталі —
-[`design-system.md`](./design-system.md) § Elevation і showcase-якір
-`#elevation`.
-
-### Type scale
-
-Канонічний type-scale живе в `design-system.md` § Typography. Вісім
-семантичних ролей
-`.text-style-{display,headline,title,body,label,caption,overline,code}`
-(реєструються в `tailwind-preset.js` через `addUtilities`) — обов'язкові для
-нового UI-коду. `.text-style-hero` — колишня назва слота page-H1 /
-hero-стат; клас **не зареєстрований**, пиши `.text-style-headline`. Голий `text-2xl font-extrabold` і eyebrow combo
-(`uppercase + tracking-* + text-*`) — порушення дизайн-конвенції (tokens +
-review; колишні lint-правила `prefer-text-style` / `no-eyebrow-drift`
-retired ADR-0081).
+Див. [`05-motion-offline-error.md`](./design-system/05-motion-offline-error.md).
 
 ---
 
@@ -677,54 +361,17 @@ retired ADR-0081).
 
 ## Dark-режим
 
-Повна підтримка dark-режиму з теплими підтонами:
+Темна тема веба це холодний графіт: сторінка `#0e1116`, панель `#171c23`, поле `#1f252e`. Таблиця значень: [`01-tokens-colors.md`](./design-system/01-tokens-colors.md#21-семантичні-поверхні).
 
-> **Блок нижче — генерація ДО «Чорнила» (2026-08-05), лишений як історія.**
-> Актуальні значення живуть у `.dark` у
-> [`apps/web/src/styles/theme.css`](../../../apps/web/src/styles/theme.css) і
-> дзеркалять `inkTheme.surface`: `#14100e` / `#2a231f` / `#3a302b`. Коротка
-> зведена таблиця — [`DESIGN.md § Темна тема`](../../../DESIGN.md).
-> Значення нижче не мертві й не «застарілі»: `apps/mobile/global.css` шипить
-> саме їх, і рішенням власника (2026-09-12) мобайл лишається на цій темі
-> свідомо — це ДРУГА чинна темна тема продукту, а не відкладена міграція
-> (розбір — § 2.1 у
-> [`01-tokens-colors.md`](./design-system/01-tokens-colors.md)).
-
-```css
-.dark {
-  --c-bg: 23 20 18; /* #171412 — warm dark */
-  --c-panel: 32 28 25; /* #201c19 — elevated surface */
-  --c-panel-hi: 48 42 37; /* #302a25 — hover / input */
-  --c-line: 82 74 65; /* #524a41 — warm border */
-  --c-border-strong: 112 102 90; /* #70665a — prominent divider */
-  --c-text: 250 247 241; /* #faf7f1 — warm white */
-  --c-muted: 180 174 169; /* #b4aea9 — medium warm gray */
-  --c-subtle: 135 128 121; /* #878079 — readable tertiary */
-}
-```
-
-> Contrast intent: `muted` / `subtle` / `line` були підняті після WCAG-аудиту
-> (PR-серія dark-mode contrast lift: [#316](https://github.com/Skords-01/Sergeant/pull/316),
-> [#550](https://github.com/Skords-01/Sergeant/pull/550); подальші точкові
-> патчі див. у [`archive/dark-mode-audit.md`](https://github.com/Skords-01/Sergeant/blob/d1a37e0bed4e403477376eae9ee9a078e4179da8/docs/05-design/design/archive/dark-mode-audit.md)). Dark-mode border
-> тепер читається на `--c-panel` ≥3:1, а `--c-subtle` забезпечує ≥4.5:1
-> на всіх поверхнях.
+Мобайл лишається на власній теплій темній темі в [`apps/mobile/global.css`](../../../apps/mobile/global.css) за рішенням власника 2026-09-12.
 
 ---
 
 ## Посилання й натхнення
 
-### Основні референси
-
-- **Duolingo:** гейміфікація, дружні персонажі, святкові анімації
-- **Yazio:** чиста візуалізація health-даних, macro-tracking UI
-- **Monobank:** плавні анімації, swipe-жести, мінімалістичний fintech
-
-### Запозичені дизайн-принципи
-
-- Streak-святкування й progress-ring-и Duolingo
-- Macro-circle-візуалізації Yazio
-- Card-інтеракції й transaction-list-и Monobank
+- **Yazio:** щоденний облік їжі без зайвих кроків.
+- **Monobank:** список операцій і дія за тапом по рядку.
+- **Duolingo:** регулярність як звичка. Персонажів, конфеті на щоденній дії й кілець прогресу звідти не беремо.
 
 ---
 
@@ -736,17 +383,13 @@ retired ADR-0081).
 - **Сирі visual-токени:** `packages/design-tokens/tokens.js`
 - **Mobile-only-токени (NativeWind):** `packages/design-tokens/mobile.js`
 - **Глобальний CSS (семантичні variable-и):** `apps/web/src/index.css`
-- **Chart-тема (series, palette, gradients):** `apps/web/src/shared/charts/chartTheme.ts`
+- **Chart-тема (series, palette):** `apps/web/src/shared/charts/chartTheme.ts`
 - **UI-примітиви (web):** `apps/web/src/shared/components/ui/`
 - **UI-примітиви (mobile):** `apps/mobile/src/components/ui/`
 
 ### Ключові компоненти
 
-- `Button` — усі варіанти кнопок
-- `Card` — card-контейнери з варіантами
-- `ProgressRing` — круглі progress-індикатори
-- `Badge` — status-pill-и й тег-и
-- `Input` — form-input-и зі стейтами
+Перелік і контракти: [`04-components.md`](./design-system/04-components.md).
 
 ---
 
@@ -823,12 +466,12 @@ Mobile успадковує type-scale від `@sergeant/design-tokens` (той 
 
 ### Dark-режим
 
-Палітра з секції [Dark-режим](#dark-режим) вище — канонічна.
-Mobile просто резолвить її з OS-теми:
+Mobile має власну теплу палітру (див. [Dark-режим](#dark-режим) вище)
+і резолвить її з OS-теми:
 
 - Читати `useColorScheme()` з React Native; за промовчанням — за системою.
 - Ті самі token-імена, що й в web (`--c-bg`, `--c-panel`, `--c-text`, …) —
-  відрізняються лише резолвлені значення, обробляються всередині `@sergeant/design-tokens`.
+  відрізняються резолвлені значення, обробляються всередині `@sergeant/design-tokens`.
 - Дозволити per-user-override у `HubSettings` (system / light / dark),
   збережений у MMKV.
 
