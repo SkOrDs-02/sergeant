@@ -42,7 +42,7 @@ const hasText = (needle: string) => (content: string) =>
 
 function render(...args: Parameters<typeof renderBase>) {
   const result = renderBase(...args);
-  fireEvent.click(screen.getByRole("button", { name: "Керувати: Категорії" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Категорії/ }));
   return result;
 }
 

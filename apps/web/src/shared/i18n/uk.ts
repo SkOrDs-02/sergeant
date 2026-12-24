@@ -44,8 +44,7 @@ import { coreMessages } from "./uk.core";
 export const messages = {
   collection: {
     finykCategoriesDescription: "Категорії для операцій, сплітів і лімітів.",
-    finykHideAmountsDescription:
-      "Баланс, бюджети, аналітика й суми операцій показують «••••». Те саме на головному.",
+    finykHideAmountsDescription: "Замість сум «••••», на Головній теж.",
     categoryKindLabel: "Тип категорій",
     categoryNameLabel: "Назва нової категорії",
     categoryDeleteLabel: "Видалити категорію: {name}",
@@ -56,8 +55,8 @@ export const messages = {
     routineCategoriesDescription: "Категорії групують звички.",
     categoryEditTitle: "Редагувати категорію",
     pwaFilesTitle: "Файли застосунку",
-    countLabel: "Записів",
-    manage: "Керувати",
+    connectionsTitle: "Підключення",
+    limitHint: "До {limit} записів.",
     search: "Пошук",
     searchPlaceholder: "Пошук за назвою",
     foundLabel: "Знайдено",

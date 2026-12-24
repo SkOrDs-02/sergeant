@@ -1,19 +1,19 @@
-import { useId, useState, type ReactNode } from "react";
-import { Button } from "@shared/components/ui/Button";
+import { useState, type ReactNode } from "react";
 import { Input } from "@shared/components/ui/Input";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { messages } from "@shared/i18n/uk";
-import { ContentGroup } from "./ContentGroup";
+import { NavRow } from "./NavRow";
 
 interface CollectionManagerProps {
   title: string;
   count: number;
+  /** Стеля записів: видно у шторці, поруч з описом. */
   limit?: number;
   description: ReactNode;
   children: (query: string) => ReactNode;
 }
 
-/** Settings show the function; its searchable collection owns the sheet. */
+/** Рядок у налаштуваннях з кількістю; опис, пошук і список у шторці. */
 export function CollectionManager({
   title,
   count,
@@ -22,36 +22,19 @@ export function CollectionManager({
   children,
 }: CollectionManagerProps) {
   const copy = messages.collection;
-  const titleId = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   return (
-    <ContentGroup
-      as="section"
-      variant="bounded"
-      aria-labelledby={titleId}
-      className="space-y-3"
-    >
-      <h3 id={titleId} className="text-style-label-lg font-semibold text-text">
-        {title}
-      </h3>
-      <p className="text-style-body text-muted leading-snug">{description}</p>
-      <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
-        <span className="text-style-caption text-muted">
-          {copy.countLabel}: {count}
-          {limit !== undefined ? ` / ${limit}` : ""}
-        </span>
-        <Button
-          variant="outline"
-          aria-label={`${copy.manage}: ${title}`}
-          onClick={() => {
-            setQuery("");
-            setOpen(true);
-          }}
-        >
-          {copy.manage}
-        </Button>
-      </div>
+    <>
+      <NavRow
+        title={title}
+        value={count}
+        className="border-b border-line"
+        onClick={() => {
+          setQuery("");
+          setOpen(true);
+        }}
+      />
       <Sheet
         open={open}
         onClose={() => setOpen(false)}
@@ -59,6 +42,11 @@ export function CollectionManager({
         zIndex={120}
       >
         <div className="space-y-4">
+          <p className="text-style-body text-muted leading-snug">
+            {description}
+            {limit !== undefined &&
+              ` ${copy.limitHint.replace("{limit}", String(limit))}`}
+          </p>
           <Input
             type="search"
             value={query}
@@ -69,6 +57,6 @@ export function CollectionManager({
           {children(query.trim().toLocaleLowerCase("uk-UA"))}
         </div>
       </Sheet>
-    </ContentGroup>
+    </>
   );
 }

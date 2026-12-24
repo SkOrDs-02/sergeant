@@ -174,7 +174,12 @@ describe("FinykSection extra branches", () => {
   // 2026-08-08); канонічна оболонка одна, `@shared/components/ui/ConfirmDialog`.
 
   it("cancels the cache-clear confirm modal without clearing anything", async () => {
-    mockedSyncState.mockResolvedValue(DISCONNECTED);
+    mockedSyncState.mockResolvedValue({
+      ...DISCONNECTED,
+      status: "active",
+      webhookActive: true,
+      accountsCount: 1,
+    });
     renderSection();
     fireEvent.click(await screen.findByText("Перезавантажити операції"));
 
@@ -294,7 +299,7 @@ describe("FinykSection extra branches", () => {
     renderSection();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Керувати: Власні категорії",
+        name: /^Власні категорії/,
       }),
     );
     const input = await screen.findByPlaceholderText("Назва категорії");
@@ -307,7 +312,12 @@ describe("FinykSection extra branches", () => {
   // ── Refreshing guard (idempotent) ────────────────────────────────────────
 
   it("triggers exactly three invalidations per refresh click", async () => {
-    mockedSyncState.mockResolvedValue(DISCONNECTED);
+    mockedSyncState.mockResolvedValue({
+      ...DISCONNECTED,
+      status: "active",
+      webhookActive: true,
+      accountsCount: 1,
+    });
     renderSection();
     const btn = await screen.findByText("Оновити дані");
     fireEvent.click(btn);
@@ -322,7 +332,12 @@ describe("FinykSection extra branches", () => {
   // ── Cache clear confirm executes clearTxCache ─────────────────────────────
 
   it("reloads transactions without removing local storage when confirmed", async () => {
-    mockedSyncState.mockResolvedValue(DISCONNECTED);
+    mockedSyncState.mockResolvedValue({
+      ...DISCONNECTED,
+      status: "active",
+      webhookActive: true,
+      accountsCount: 1,
+    });
     renderSection();
     fireEvent.click(await screen.findByText("Перезавантажити операції"));
 
@@ -373,7 +388,7 @@ describe("FinykSection extra branches", () => {
     renderSection();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Керувати: Власні категорії",
+        name: /^Власні категорії/,
       }),
     );
     const input = await screen.findByPlaceholderText("Назва категорії");

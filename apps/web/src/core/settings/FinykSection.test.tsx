@@ -267,7 +267,7 @@ describe("FinykSection", () => {
     fireEvent.click(screen.getByRole("button", { name: "Фінік" }));
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Керувати: Правила категорій",
+        name: /^Правила категорій/,
       }),
     );
     expect(screen.getByText("Правил поки немає")).toBeInTheDocument();
@@ -289,7 +289,6 @@ describe("FinykSection", () => {
     });
     storageState.showBalance = true;
     renderWithProviders();
-    expect(screen.getByText("Показ сум")).toBeInTheDocument();
     // Група «Фінік» на першому рендері згорнута (`inert` + `aria-hidden`,
     // див. `SettingsGroup`), тож без `hidden: true` роль не знаходиться.
     const toggle = screen.getByRole("switch", {
