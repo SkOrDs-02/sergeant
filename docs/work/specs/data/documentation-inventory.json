@@ -221,7 +221,7 @@
       "canonical_owner": "docs/design/design/redesign-v2/retrospective-2026-05-21.md"
     },
     {
-      "old_path": null,
+      "old_path": "docs/design/design/screen-rules.md",
       "new_path": "docs/design/design/screen-rules.md",
       "action": "keep",
       "genre": "reference",
