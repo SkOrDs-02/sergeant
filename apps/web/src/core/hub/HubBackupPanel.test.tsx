@@ -87,6 +87,7 @@ vi.mock("@shared/hooks/useToast", () => ({
 }));
 
 import { trackOutboxWrite } from "../syncEngine/outboxCheckpoint";
+import { createZip } from "@shared/lib/files/zip";
 import { HubBackupPanel } from "./HubBackupPanel";
 
 // Реалістичний повний експорт — один не-`version` ключ під `finyk` і truthy
@@ -180,6 +181,43 @@ describe("HubBackupPanel", () => {
       fireEvent.change(fileInput);
     });
   }
+
+  async function selectZip(files: { name: string; text: string }[]) {
+    const fileInput = document.querySelector(
+      "input[type='file']",
+    ) as HTMLInputElement;
+    await act(async () => {
+      Object.defineProperty(fileInput, "files", {
+        value: [new File([createZip(files)], "sergeant-2026-12-25.zip")],
+        configurable: true,
+      });
+      fireEvent.change(fileInput);
+    });
+  }
+
+  it("архів «Зберегти все» відкриває той самий діалог, що й JSON", async () => {
+    render(<HubBackupPanel />);
+    await selectZip([
+      { name: "Фінік/Операції.csv", text: "Дата" },
+      { name: "Відновлення.json", text: JSON.stringify(FULL_BACKUP_PAYLOAD) },
+    ]);
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("Фінік");
+    expect(applyPayloadMock).not.toHaveBeenCalled();
+  });
+
+  it("архів без файлу відновлення каже про це, а не відкриває діалог", async () => {
+    render(<HubBackupPanel />);
+    await selectZip([{ name: "Фінік/Операції.csv", text: "Дата" }]);
+    await waitFor(() =>
+      expect(toastErrorMock).toHaveBeenCalledWith(
+        "В архіві немає файлу для відновлення. Обери інший.",
+        undefined,
+        expect.anything(),
+      ),
+    );
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
 
   // Adversarial review (backup group) #5: попередній коментар тут
   // стверджував, що без L-5-фіксу перевірки нижче впадуть з "expected spy
