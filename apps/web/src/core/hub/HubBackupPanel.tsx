@@ -10,7 +10,9 @@ import { Button } from "@shared/components/ui/Button";
 import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
 import { useToast } from "@shared/hooks/useToast";
 import { messages } from "@shared/i18n/uk";
+import { dataArchiveMessages as archiveCopy } from "@shared/i18n/uk.dataArchive";
 import { SettingsDisclosure } from "../settings/SettingsRows";
+import { readArchiveBackup } from "./dataArchive";
 import {
   applyHubBackupPayload,
   assertHubBackupPayload,
@@ -145,10 +147,9 @@ export function HubBackupPanel({ lastLabel, onExported }: HubBackupPanelProps) {
   const runImport = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     if (!f) return;
-    const r = new FileReader();
-    r.onload = () => {
+    const accept = (raw: string) => {
       try {
-        const data = JSON.parse(r.result as string);
+        const data = JSON.parse(raw);
         // Adversarial review (backup group) #1 (HIGH): раніше форма файлу
         // перевірялась лише всередині applyHubBackupPayload, ПІСЛЯ того як
         // юзер тиснув "Перезаписати" на діалозі, що попереджає про
@@ -170,6 +171,20 @@ export function HubBackupPanel({ lastLabel, onExported }: HubBackupPanelProps) {
       } catch (err) {
         showParseError(err);
       }
+    };
+    if (/\.zip$/i.test(f.name)) {
+      e.target.value = "";
+      void readArchiveBackup(f)
+        .then((raw) => {
+          if (raw === null) throw new Error(archiveCopy.noBackupInZip);
+          accept(raw);
+        })
+        .catch(showParseError);
+      return;
+    }
+    const r = new FileReader();
+    r.onload = () => {
+      accept(r.result as string);
       e.target.value = "";
     };
     // Дефект #4 (CodeRabbit post-merge review PR #756): без onerror збій
@@ -256,7 +271,7 @@ export function HubBackupPanel({ lastLabel, onExported }: HubBackupPanelProps) {
         <input
           ref={fileRef}
           type="file"
-          accept="application/json,.json"
+          accept="application/json,.json,application/zip,.zip"
           className="hidden"
           onChange={runImport}
         />
