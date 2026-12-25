@@ -80,7 +80,7 @@ export function BalanceForecastRow({
             {t.title}
           </span>
           <span className="block text-style-caption text-muted">
-            {countCaption(entries)}
+            {entries.length > 0 ? countCaption(entries) : t.noAmounts}
           </span>
         </span>
         <span

@@ -13,6 +13,7 @@ export const finykForecastMessages = {
     many: "повернень боргу",
   },
   and: " й ",
+  noAmounts: "Немає сум для розрахунку",
   now: "Зараз на картках і готівкою",
   left: "лишиться",
   on: "На {date}",

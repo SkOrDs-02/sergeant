@@ -298,23 +298,24 @@ export function PlanningSubscriptions({
         {...upcoming.sheet}
         showBalance={showBalance}
       />
-      {forecast && forecast.entries.length > 0 && (
-        <>
-          <SectionHeading
-            as="h2"
-            size="lg"
-            className="pb-1"
-            meta={f.until.replace("{date}", formatDayMonth(forecast.endDate))}
-          >
-            {f.section}
-          </SectionHeading>
-          <BalanceForecastRow
-            forecast={forecast}
-            showBalance={showBalance}
-            onAddPayment={openSubscriptionForm}
-          />
-        </>
-      )}
+      {forecast &&
+        (forecast.entries.length > 0 || forecast.skipped.length > 0) && (
+          <>
+            <SectionHeading
+              as="h2"
+              size="lg"
+              className="pb-1"
+              meta={f.until.replace("{date}", formatDayMonth(forecast.endDate))}
+            >
+              {f.section}
+            </SectionHeading>
+            <BalanceForecastRow
+              forecast={forecast}
+              showBalance={showBalance}
+              onAddPayment={openSubscriptionForm}
+            />
+          </>
+        )}
       {(!isEmpty || open.subscriptions) && (
         <button
           type="button"
