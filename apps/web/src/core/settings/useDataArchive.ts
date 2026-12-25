@@ -3,7 +3,7 @@
  *
  * Збереження «Мої дані»: увесь архів, лише Фінік або операції за місяць.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 import { deviceDayKey } from "@sergeant/shared";
 import { useFinykHistoryTable } from "@finyk/hooks/useFinykHistoryTable";
@@ -20,15 +20,23 @@ export type ArchiveScope = "all" | "finyk";
 
 export function useDataArchive(onSaved: () => void) {
   const toast = useToast();
-  const { transactions, toCsv } = useFinykHistoryTable();
+  const table = useFinykHistoryTable();
+  const { transactions, toCsv } = table;
+  // «Повторити» збирає копію заново, тож і операції бере свіжі, а не з дотику,
+  // що впав: інакше таблиця й файл відновлення розійдуться.
+  const tableRef = useRef(table);
+  useEffect(() => {
+    tableRef.current = table;
+  });
   const [busy, setBusy] = useState(false);
 
   const deliver = async (file: File, isArchive: boolean): Promise<void> => {
     const result = await saveFile(file);
     if (result === "cancelled") return;
     if (result === "blocked") {
-      // iOS дозволяє «Поділитись» лише з дотику, а він уже минув.
-      toast.info(t.readyToast, undefined, {
+      // iOS дозволяє «Поділитись» лише з дотику, а він уже минув. Тост чекає
+      // відповіді: файл тримає лише його кнопка.
+      toast.info(t.readyToast, null, {
         label: t.readyAction,
         onClick: () => void deliver(file, isArchive),
       });
@@ -67,10 +75,11 @@ export function useDataArchive(onSaved: () => void) {
               exportedAt: base.exportedAt,
               finyk: base.finyk,
             };
+      const latest = tableRef.current;
       const zip = buildDataArchive({
         payload,
-        operationsCsv: toCsv(transactions),
-        transactions,
+        operationsCsv: latest.toCsv(latest.transactions),
+        transactions: latest.transactions,
       });
       const day = deviceDayKey(new Date());
       return new File(

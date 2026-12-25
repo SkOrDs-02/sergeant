@@ -20,9 +20,12 @@ vi.mock("@shared/lib/ui/export", async (importOriginal) => ({
 
 // Історія Фініка й копія модулів тягнуть сховища чотирьох доменів; архів
 // тут збирається справжній.
+const history = vi.hoisted(() => ({
+  transactions: [] as { id: string; amount: number; time: number }[],
+}));
 vi.mock("@finyk/hooks/useFinykHistoryTable", () => ({
   useFinykHistoryTable: () => ({
-    transactions: [{ id: "кава", amount: -100, time: 1 }],
+    transactions: history.transactions,
     toCsv: (txs: { id: string }[]) =>
       ["Опис", ...txs.map((x) => x.id)].join("\n"),
   }),
@@ -46,8 +49,10 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 );
 const setup = () => {
   const onSaved = vi.fn();
-  const { result } = renderHook(() => useDataArchive(onSaved), { wrapper });
-  return { result, onSaved };
+  const { result, rerender } = renderHook(() => useDataArchive(onSaved), {
+    wrapper,
+  });
+  return { result, rerender, onSaved };
 };
 const savedFile = () => saveFile.mock.calls.at(-1)![0] as File;
 const readSaved = async (name: string) =>
@@ -60,6 +65,7 @@ describe("useDataArchive", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     saveFile.mockResolvedValue("downloaded");
+    history.transactions = [{ id: "кава", amount: -100, time: 1 }];
     buildPayload.mockReturnValue({
       kind: "hub-backup",
       schemaVersion: 2,
@@ -127,16 +133,38 @@ describe("useDataArchive", () => {
     expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
+  it("кнопка готового архіву чекає, а не зникає за кілька секунд", async () => {
+    saveFile.mockResolvedValueOnce("blocked");
+    const { result } = setup();
+    vi.useFakeTimers();
+    try {
+      await act(() => result.current.saveArchive("all"));
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(
+        screen.getByRole("button", { name: "Зберегти" }),
+      ).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("збій збірки показує помилку з повтором", async () => {
     buildPayload.mockImplementationOnce(() => {
       throw new Error("boom");
     });
-    const { result, onSaved } = setup();
+    const { result, rerender, onSaved } = setup();
     await act(() => result.current.saveArchive("all"));
     expect(result.current.busy).toBe(false);
+    // Синк приніс операцію між збоєм і повтором: вона має бути в таблиці.
+    history.transactions = [
+      ...history.transactions,
+      { id: "чай", amount: -50, time: 2 },
+    ];
+    rerender();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Повторити" }));
     });
     expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(await readSaved("Фінік/Операції.csv")).toContain("чай");
   });
 });
