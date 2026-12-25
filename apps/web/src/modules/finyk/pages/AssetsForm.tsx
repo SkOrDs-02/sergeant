@@ -87,6 +87,7 @@ export function SubscriptionForm({
   return (
     <Card className="space-y-3 mt-2">
       <Input
+        id="finyk-subscription-name"
         aria-label="Назва підписки"
         placeholder="Назва"
         maxLength={NAME_MAX_LEN}

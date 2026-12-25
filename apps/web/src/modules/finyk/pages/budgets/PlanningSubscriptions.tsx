@@ -9,7 +9,12 @@ import { MorphChevron } from "@shared/components/ui/MorphChevron";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pluralUa } from "@sergeant/shared";
 import { withManualExpenses } from "@sergeant/finyk-domain/domain/transactions";
+import { buildBalanceForecast } from "@sergeant/finyk-domain/domain/balanceForecast";
+import { filterVisibleAccounts } from "@sergeant/finyk-domain/lib/accounts";
+import { SectionHeading } from "@shared/components/ui/SectionHeading";
+import { finykForecastMessages } from "@shared/i18n/uk.finykForecast";
 import { getKyivDateParts } from "@shared/lib/time/kyivTime";
+import { motionScrollBehavior } from "@shared/lib/ui/motion";
 import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
 import { messages } from "@shared/i18n/uk";
 import { RecurringSuggestions } from "../../components/RecurringSuggestions";
@@ -21,6 +26,7 @@ import { AssetsSubscriptionsSection } from "../AssetsSubscriptionsSection";
 import { AssetsTxPickerView } from "../AssetsTxPickerView";
 import { useAssetsState, type AssetsProps } from "../useAssetsState";
 import { useFlowSchedule } from "../overview/useFlowSchedule";
+import { BalanceForecastRow } from "./BalanceForecast";
 import { PlannedFlowsCard } from "./PlannedFlowsCard";
 import { UpcomingSubscriptionSheet } from "./UpcomingSubscriptionSheet";
 import { useUpcomingSubscriptionSheet } from "./useUpcomingSubscriptionSheet";
@@ -41,6 +47,7 @@ import { useUpcomingSubscriptionSheet } from "./useUpcomingSubscriptionSheet";
  */
 const t = messages.finyk.planning;
 const p = finykPagesMessages.plan;
+const f = finykForecastMessages;
 
 export function PlanningSubscriptions({
   mono,
@@ -115,12 +122,16 @@ export function PlanningSubscriptions({
   // й у «Можна сьогодні» (Огляд, Планування): без цього та сама підписка
   // давала різну суму в гривні на двох екранах.
   const historyTx = useBankHistoryTx(mono.transactions);
-  const fxRates = useMemo(
-    () =>
-      latestFxRatesFromTransactions(
-        withManualExpenses(historyTx, storage.manualExpenses),
-      ),
+  // Розклад теж читає історію, а не місячний `transactions`: інакше першого
+  // числа списання з кінця минулого місяця не видно, і вже сплачений платіж
+  // показувався б як майбутній.
+  const scheduleTx = useMemo(
+    () => withManualExpenses(historyTx, storage.manualExpenses),
     [historyTx, storage.manualExpenses],
+  );
+  const fxRates = useMemo(
+    () => latestFxRatesFromTransactions(scheduleTx),
+    [scheduleTx],
   );
 
   const prevSubscriptionSignal = useRef(openSubscriptionSignal);
@@ -136,17 +147,66 @@ export function PlanningSubscriptions({
     // повторний запуск безпечний: `prevSubscriptionSignal` уже дорівнює сигналу.
   }, [openSubscriptionSignal, openSubscriptionForm]);
 
+  // Форма відкривається під списком підписок: прокрутка й фокус, як у формі
+  // ліміту (`Budgets.tsx`), інакше після дотику на екрані нічого не міняється.
+  const listRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!state.showSubForm) return;
+    const input = listRef.current?.querySelector<HTMLElement>(
+      "#finyk-subscription-name",
+    );
+    input?.scrollIntoView?.({
+      behavior: motionScrollBehavior(),
+      block: "center",
+    });
+    input?.focus({ preventScroll: true });
+  }, [state.showSubForm]);
+
   const nowMs = useKyivDayNow();
   const kyivToday = getKyivDateParts(nowMs);
   const { plannedFlows, subscriptionFlows } = useFlowSchedule({
     subscriptions,
     manualDebts,
     receivables,
-    transactions,
+    transactions: scheduleTx,
     kyivYear: kyivToday.year,
     kyivMonth: kyivToday.month - 1,
     kyivDay: kyivToday.day,
   });
+
+  // Без карток і готівки рахувати нема від чого.
+  const { cashBalanceMinor, monoTotal } = state;
+  const hasBalance =
+    cashBalanceMinor != null ||
+    filterVisibleAccounts(
+      state.accounts as Parameters<typeof filterVisibleAccounts>[0],
+      state.hiddenAccounts,
+    ).length > 0;
+  const forecast = useMemo(
+    () =>
+      hasBalance
+        ? buildBalanceForecast({
+            subscriptions,
+            manualDebts,
+            receivables,
+            transactions: scheduleTx,
+            nowMs,
+            fxRates,
+            balanceMinor: Math.round(monoTotal * 100) + (cashBalanceMinor ?? 0),
+          })
+        : null,
+    [
+      hasBalance,
+      subscriptions,
+      manualDebts,
+      receivables,
+      scheduleTx,
+      nowMs,
+      fxRates,
+      monoTotal,
+      cashBalanceMinor,
+    ],
+  );
 
   const recurring = useRecurringCandidates({
     transactions: recurringTx,
@@ -157,7 +217,7 @@ export function PlanningSubscriptions({
 
   // Найближче списання чи борг: одне, з повним списком за тапом.
   const next = [...plannedFlows, ...subscriptionFlows]
-    .filter((f) => f.daysLeft >= 0 && Number.isFinite(f.dueDate.getTime()))
+    .filter((x) => x.daysLeft >= 0 && Number.isFinite(x.dueDate.getTime()))
     .sort((x, y) => x.daysLeft - y.daysLeft)[0];
   const [editRequest, setEditRequest] = useState<{
     subId: string;
@@ -238,6 +298,24 @@ export function PlanningSubscriptions({
         {...upcoming.sheet}
         showBalance={showBalance}
       />
+      {forecast &&
+        (forecast.entries.length > 0 || forecast.skipped.length > 0) && (
+          <>
+            <SectionHeading
+              as="h2"
+              size="lg"
+              className="pb-1"
+              meta={f.until.replace("{date}", formatDayMonth(forecast.endDate))}
+            >
+              {f.section}
+            </SectionHeading>
+            <BalanceForecastRow
+              forecast={forecast}
+              showBalance={showBalance}
+              onAddPayment={openSubscriptionForm}
+            />
+          </>
+        )}
       {(!isEmpty || open.subscriptions) && (
         <button
           type="button"
@@ -250,7 +328,7 @@ export function PlanningSubscriptions({
           <span className="min-w-0 flex-1">
             <span className="sr-only">{t.subscriptionsTitle}. </span>
             <span className="block text-style-body font-semibold text-text wrap-break-word">
-              {next?.title ?? t.subscriptionsTitle}
+              {next ? `${f.nearest} ${next.title}` : t.subscriptionsTitle}
             </span>
             <span className="block text-style-caption text-muted">
               {[caption || (possibleLabel ? null : p.noSubs), possibleLabel]
@@ -276,7 +354,7 @@ export function PlanningSubscriptions({
         </button>
       )}
       {open.subscriptions && (
-        <div className="space-y-4 pb-4">
+        <div ref={listRef} className="space-y-4 pb-4">
           <PlannedFlowsCard
             plannedFlows={upcoming.flowsWithHints}
             showBalance={showBalance}

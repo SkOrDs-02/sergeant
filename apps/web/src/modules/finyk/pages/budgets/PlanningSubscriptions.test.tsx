@@ -302,4 +302,99 @@ describe("PlanningSubscriptions", () => {
     expect(screen.getByText("Найближчі платежі")).toBeInTheDocument();
     expect(screen.getAllByText("Netflix")[0]).toBeInTheDocument();
   });
+
+  it("показує залишок після відомих платежів, коли є від чого рахувати", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-21T10:00:00Z"));
+    const storage = makeStorage({
+      cashBalanceMinor: 50_000,
+      subscriptions: [
+        {
+          id: "s1",
+          name: "Netflix",
+          keyword: "",
+          billingDay: 28,
+          currency: "UAH",
+          expectedAmount: 27_900,
+        },
+      ] as unknown as AssetsProps["storage"]["subscriptions"],
+    });
+    const withCard: AssetsProps["mono"] = {
+      accounts: [
+        // Кредитний ліміт не власні гроші: з 6 000 ₴ своїх лише 1 000 ₴.
+        { id: "a", balance: 600_000, creditLimit: 500_000, currencyCode: 980 },
+      ],
+      transactions: [],
+    };
+    render(wrap(<PlanningSubscriptions mono={withCard} storage={storage} />));
+    expect(screen.getByText("до 20 січня")).toBeInTheDocument();
+    const row = screen.getByRole("button", { name: /Після відомих платежів/ });
+    expect(row.textContent?.replace(/\s/g, "")).toContain("1221₴");
+    cleanup();
+
+    render(
+      wrap(
+        <PlanningSubscriptions
+          mono={mono}
+          storage={{ ...storage, cashBalanceMinor: null }}
+        />,
+      ),
+    );
+    expect(screen.queryByText("Після відомих платежів")).toBeNull();
+  });
+
+  it("платежі без сум: рядок називає причину, а не число", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-21T10:00:00Z"));
+    render(
+      wrap(
+        <PlanningSubscriptions
+          mono={mono}
+          storage={makeStorage({
+            cashBalanceMinor: 50_000,
+            subscriptions: [
+              { id: "s1", name: "Хмара", keyword: "", billingDay: 28 },
+            ] as unknown as AssetsProps["storage"]["subscriptions"],
+          })}
+        />,
+      ),
+    );
+    const row = screen.getByRole("button", { name: /Після відомих платежів/ });
+    expect(row).toHaveTextContent("Немає сум для розрахунку");
+    expect(row).not.toHaveTextContent("₴");
+    fireEvent.click(row);
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "Не враховано: Хмара (сума невідома)",
+    );
+    expect(screen.queryByTestId("forecast-end")).toBeNull();
+  });
+
+  it("списання з минулого місяця закриває платіж першого числа", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-01-01T10:00:00Z"));
+    __setFinykMonoMirrorCacheForTests({
+      transactions: [
+        {
+          id: "gym",
+          amount: -120_000,
+          currencyCode: 980,
+          description: "GYM CLUB",
+          time: Date.parse("2026-12-31T10:00:00Z") / 1000,
+        } as unknown as Transaction,
+      ],
+    });
+    render(
+      wrap(
+        <PlanningSubscriptions
+          mono={mono}
+          storage={makeStorage({
+            subscriptions: [
+              { id: "s1", name: "Зал", keyword: "gym", billingDay: 1 },
+            ] as unknown as AssetsProps["storage"]["subscriptions"],
+          })}
+        />,
+      ),
+    );
+    expect(screen.getByText(/1 лютого/)).toBeInTheDocument();
+  });
 });
