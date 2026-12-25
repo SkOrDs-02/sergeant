@@ -13,7 +13,7 @@ export default function ExportClaimShort() {
         href="/vyhid"
         className="font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
-        Як забрати обидва
+        Що в ньому є
       </a>
       .
     </>

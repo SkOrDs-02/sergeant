@@ -15,6 +15,7 @@ import {
   generatePDFReport,
   escapeReportHtml,
   trustedReportHtml,
+  saveFile,
   saveStringAsFile,
   type ExportColumn,
 } from "./export";
@@ -523,6 +524,23 @@ describe("saveStringAsFile — системне «Поділитись» в iOS 
     expect(result).toBe("cancelled");
     expect(createObjectURL).not.toHaveBeenCalled();
     expect(clickSpy).not.toHaveBeenCalled();
+  });
+
+  it("saveFile: прострочений жест повертає blocked, а не веде застосунок на blob", async () => {
+    share.mockRejectedValue(new DOMException("denied", "NotAllowedError"));
+    const zip = new File(["x"], "sergeant.zip", { type: "application/zip" });
+
+    expect(await saveFile(zip)).toBe("blocked");
+    expect(createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it("saveFile: поза iOS віддає той самий файл без змін", async () => {
+    platform.iosStandalone = false;
+    const zip = new File(["x"], "sergeant.zip", { type: "application/zip" });
+
+    expect(await saveFile(zip)).toBe("downloaded");
+    expect(createObjectURL).toHaveBeenCalledWith(zip);
+    expect(share).not.toHaveBeenCalled();
   });
 
   it("AbortError, що не є DOMException, теж читається як скасування", async () => {

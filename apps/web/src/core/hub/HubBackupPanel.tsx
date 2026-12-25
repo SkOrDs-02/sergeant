@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { downloadJson } from "@sergeant/shared";
 import {
   BACKUP_RESTORE_READ_FAILED_MESSAGE,
@@ -11,7 +11,6 @@ import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
 import { useToast } from "@shared/hooks/useToast";
 import { messages } from "@shared/i18n/uk";
 import { dataArchiveMessages as archiveCopy } from "@shared/i18n/uk.dataArchive";
-import { SettingsDisclosure } from "../settings/SettingsRows";
 import { readArchiveBackup } from "./dataArchive";
 import {
   applyHubBackupPayload,
@@ -29,7 +28,8 @@ const UA_TEXT_RE = /[А-Яа-яІіЇїЄєҐґ]/;
 const copy = messages.dataExport.rows;
 
 interface HubBackupPanelProps {
-  onExported?: () => void;
+  /** Вступ і кнопка збереження: архів збирає `useDataArchive`. */
+  children?: ReactNode;
   /** Коли копію зберігали востаннє, готовим текстом. */
   lastLabel?: string | undefined;
 }
@@ -84,7 +84,7 @@ function sectionsThatWillBeOverwritten(data: unknown): string[] {
   return sections;
 }
 
-export function HubBackupPanel({ lastLabel, onExported }: HubBackupPanelProps) {
+export function HubBackupPanel({ lastLabel, children }: HubBackupPanelProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const toast = useToast();
   // Розібраний, ще НЕ застосований JSON. `null` — діалог закритий і дані
@@ -106,24 +106,6 @@ export function HubBackupPanel({ lastLabel, onExported }: HubBackupPanelProps) {
   const restoreBlock = useHubRestoreBlock();
   const ready = restoreBlock === null;
   const signedIn = Boolean(useAuthOptional()?.user);
-
-  const exportJson = async () => {
-    try {
-      const payload = await withNutritionRecipes(
-        await withNutritionFoods(buildHubBackupPayload({ includeChat: false })),
-      );
-      await downloadJson(
-        `hub-backup-${new Date().toISOString().slice(0, 10)}.json`,
-        payload,
-      );
-      onExported?.();
-    } catch {
-      toast.error("Не вдалося експортувати копію.", undefined, {
-        label: "Спробувати ще раз",
-        onClick: () => void exportJson(),
-      });
-    }
-  };
 
   const showParseError = (err: unknown) => {
     // Текст помилки показуємо лише людський (українською): технічний `Error`
@@ -248,17 +230,9 @@ export function HubBackupPanel({ lastLabel, onExported }: HubBackupPanelProps) {
   };
 
   return (
-    <div>
-      <p className="text-style-body text-muted">{copy.copyIntro}</p>
-      <div className="mt-3 flex flex-col gap-2">
-        <Button
-          variant="solid"
-          className="w-full"
-          type="button"
-          onClick={exportJson}
-        >
-          {copy.copySave}
-        </Button>
+    <div className="pb-3">
+      <div className="flex flex-col gap-2">
+        {children}
         <Button
           variant="text"
           className="w-full"
@@ -296,20 +270,6 @@ export function HubBackupPanel({ lastLabel, onExported }: HubBackupPanelProps) {
           {copy.copyLast.replace("{date}", lastLabel)}
         </p>
       )}
-      <SettingsDisclosure title={copy.copyContentsTitle}>
-        <p className="text-style-body text-text">
-          Резервна копія всього Hub (Фінік, Фізрук, Рутина, Їжа) у JSON-файл.
-        </p>
-        <p className="text-style-body text-muted">
-          Токен Monobank у файл не входить, після відновлення підключи банк
-          знову.
-        </p>
-        <p className="text-style-body text-muted">
-          {signedIn
-            ? "Ручні записи синхронізуються з твоїм акаунтом. Копія стане в пригоді перед зміною телефона чи очищенням даних."
-            : "Без входу ручні записи живуть лише на цьому пристрої, банк відновиться сам. Збережи копію перед зміною телефона чи очищенням даних."}
-        </p>
-      </SettingsDisclosure>
       <ConfirmDialog
         open={pendingImport !== null}
         title={

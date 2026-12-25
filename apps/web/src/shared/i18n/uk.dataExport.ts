@@ -26,18 +26,11 @@ export const dataExportMessages = {
     memoryCaption: "Що він памʼятає і як це стерти",
     subprocessorsCaption: "Моделі, голос, фото",
     deleteAccount: "Видалити акаунт",
-    copyTitle: "Копія даних",
-    copyIntro:
-      "У файлі твої суми, борги й нотатки. Зберігай його приватно і не пересилай у відкритих чатах.",
-    copySave: "Зберегти копію у файл",
     copyRestore: "Відновити з файлу",
     copyRestoring: "Відновлюю…",
     copyLast: "Остання копія: {date}",
-    copyContentsTitle: "Що входить у копію",
     accountTitle: "Експорт з акаунта",
     accountNote: "Серверний експорт не включає секрети й токени.",
-    accountCaption: "JSON або CSV",
-    accountCaptionGuest: "JSON або CSV, після входу",
   },
   busy: "Готую експорт…",
   downloadJson: "Завантажити JSON",
@@ -52,7 +45,7 @@ export const dataExportMessages = {
   // (`guestHint` нижче), тож повідомлення може говорити правду про збій.
   failed: "Не вдалося створити серверний експорт. Спробуй ще раз.",
   guestHint:
-    "Експорт акаунта доступний після входу. Локальну копію можна зібрати вище.",
+    "Експорт акаунта доступний після входу. Архів можна зберегти й без нього.",
   sections: {
     moduleData: "Дані модулів",
     monoAccounts: "Рахунки Monobank",

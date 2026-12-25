@@ -14,7 +14,11 @@ import { downloadString } from "@shared/lib/ui/export";
 import { messages } from "@shared/i18n/uk";
 import { useAuthOptional } from "../auth/AuthContext";
 import { HubBackupPanel } from "../hub/HubBackupPanel";
-import { SettingsDisclosure, SettingsRows } from "./SettingsRows";
+import { NavRow } from "@shared/components/ui/NavRow";
+import { dataArchiveMessages as t } from "@shared/i18n/uk.dataArchive";
+import { ArchiveContentsSheet, ArchivePartSheet } from "./DataArchiveSheets";
+import { SettingsRows } from "./SettingsRows";
+import { useDataArchive } from "./useDataArchive";
 
 const m = messages.dataExport;
 
@@ -63,8 +67,8 @@ function toCsvSections(payload: MeExportResponse): ExportCsvSection[] {
 }
 
 /**
- * «Копія даних» у розділі «Дані та приватність»: файл цього пристрою і
- * експорт акаунта. Окремий розділ «Резервна копія» знято рішенням власника
+ * «Мої дані» у розділі «Дані та приватність»: один архів, що в ньому буде,
+ * і «Зберегти частину» (там же експорт акаунта). Окремий розділ «Резервна копія» знято рішенням власника
  * 2026-12-24: своє «що ви про мене знаєте» і «дай мені файл» людина шукає
  * в одному місці.
  */
@@ -94,6 +98,12 @@ export function DataCopyRows() {
           withYear: true,
         })
       : undefined;
+  const archive = useDataArchive(() => {
+    const now = Date.now();
+    safeWriteLSDurable(key, now);
+    setLast(now);
+  });
+  const [sheet, setSheet] = useState<"contents" | "part" | null>(null);
   const [serverExportBusy, setServerExportBusy] = useState(false);
   const [serverMessage, setServerMessage] = useState<string | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -126,24 +136,45 @@ export function DataCopyRows() {
   };
 
   return (
-    <SettingsRows title={m.rows.copyTitle}>
-      <HubBackupPanel
-        lastLabel={lastLabel}
-        onExported={() => {
-          const now = Date.now();
-          safeWriteLSDurable(key, now);
-          setLast(now);
-        }}
+    <SettingsRows title={t.title}>
+      <HubBackupPanel lastLabel={lastLabel}>
+        <p className="mb-1 text-style-body text-muted">{t.intro}</p>
+        <Button
+          type="button"
+          variant="solid"
+          className="w-full"
+          disabled={archive.busy}
+          onClick={() => void archive.saveArchive("all")}
+        >
+          {archive.busy ? t.saving : t.saveAll}
+        </Button>
+      </HubBackupPanel>
+      <NavRow
+        title={t.contentsTitle}
+        caption={t.contentsCaption}
+        className="border-b border-line"
+        onClick={() => setSheet("contents")}
       />
-      <SettingsDisclosure
-        title={m.rows.accountTitle}
-        caption={
-          signedIn === false
-            ? m.rows.accountCaptionGuest
-            : m.rows.accountCaption
-        }
+      <NavRow
+        title={t.partTitle}
+        caption={t.partCaption}
+        onClick={() => setSheet("part")}
+      />
+      <ArchiveContentsSheet
+        open={sheet === "contents"}
+        onClose={() => setSheet(null)}
+        archive={archive}
+        signedOut={signedIn === false}
+      />
+      <ArchivePartSheet
+        open={sheet === "part"}
+        onClose={() => setSheet(null)}
+        archive={archive}
       >
-        <p className="text-style-body text-subtle leading-relaxed">
+        <h3 className="text-style-body font-semibold text-text">
+          {m.rows.accountTitle}
+        </h3>
+        <p className="mb-3 text-style-caption text-muted">
           {m.rows.accountNote}
         </p>
         {/* PR-S14: дві кнопки б'ють у `meApi.exportAccount`, який для гостя
@@ -195,7 +226,7 @@ export function DataCopyRows() {
             {serverError}
           </p>
         ) : null}
-      </SettingsDisclosure>
+      </ArchivePartSheet>
     </SettingsRows>
   );
 }

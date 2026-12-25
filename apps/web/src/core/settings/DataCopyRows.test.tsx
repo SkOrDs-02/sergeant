@@ -20,6 +20,24 @@ vi.mock("@shared/api", () => ({
 const downloadString = vi.hoisted(() => vi.fn());
 vi.mock("@shared/lib/ui/export", () => ({ downloadString }));
 
+// Збірка файлів перевіряється в `useDataArchive.test.tsx`; тут аркуші й те,
+// що вони просять зберегти.
+const archive = vi.hoisted(() => ({
+  busy: false,
+  transactions: [] as { id: string; amount: number; time: number }[],
+  saveArchive: vi.fn(),
+  saveOperations: vi.fn(),
+}));
+vi.mock("./useDataArchive", () => ({
+  useDataArchive: (onSaved: () => void) => ({
+    ...archive,
+    saveArchive: (scope: string) => {
+      archive.saveArchive(scope);
+      if (scope === "all") onSaved();
+    },
+  }),
+}));
+
 // PR-S14: секція тепер питає стан сесії. Мок дає керувати всіма ТРЬОМА
 // станами — гість, залогінений і «ще не знаємо» — бо саме третій стан
 // відрізняє цей гейт від наївного `!signedIn`.
@@ -31,11 +49,28 @@ vi.mock("../auth/AuthContext", () => ({
 }));
 
 vi.mock("../hub/HubBackupPanel", () => ({
-  HubBackupPanel: () => <div data-testid="hub-backup-panel" />,
+  HubBackupPanel: ({
+    children,
+    lastLabel,
+  }: {
+    children?: ReactNode;
+    lastLabel?: string;
+  }) => (
+    <div data-testid="hub-backup-panel">
+      {children}
+      {lastLabel && <p>Остання копія: {lastLabel}</p>}
+    </div>
+  ),
 }));
 
+import type { ReactNode } from "react";
 import { messages } from "@shared/i18n/uk";
 import { DataCopyRows } from "./DataCopyRows";
+
+const renderRows = () => render(<DataCopyRows />);
+/** Експорт акаунта живе в аркуші «Зберегти частину». */
+const openPart = () =>
+  fireEvent.click(screen.getByRole("button", { name: /Зберегти частину/ }));
 
 describe("DataCopyRows", () => {
   beforeEach(() => {
@@ -51,7 +86,8 @@ describe("DataCopyRows", () => {
   });
 
   it("renders the backup panel and data-rights actions", () => {
-    render(<DataCopyRows />);
+    renderRows();
+    openPart();
     expect(screen.getByTestId("hub-backup-panel")).toBeInTheDocument();
     expect(screen.getByText("Завантажити JSON")).toBeInTheDocument();
     expect(screen.getByText("Завантажити CSV")).toBeInTheDocument();
@@ -60,7 +96,8 @@ describe("DataCopyRows", () => {
 
   it("downloads a server export and shows a success message", async () => {
     apiMocks.exportData.mockResolvedValue({ user: { id: "u1" } });
-    render(<DataCopyRows />);
+    renderRows();
+    openPart();
 
     fireEvent.click(screen.getByText("Завантажити JSON"));
 
@@ -82,7 +119,8 @@ describe("DataCopyRows", () => {
 
   it("shows an error message when the server export fails", async () => {
     apiMocks.exportData.mockRejectedValue(new Error("nope"));
-    render(<DataCopyRows />);
+    renderRows();
+    openPart();
 
     fireEvent.click(screen.getByText("Завантажити JSON"));
 
@@ -114,7 +152,8 @@ describe("DataCopyRows", () => {
         excluded: [],
       },
     });
-    render(<DataCopyRows />);
+    renderRows();
+    openPart();
 
     fireEvent.click(screen.getByText("Завантажити CSV"));
 
@@ -140,7 +179,8 @@ describe("DataCopyRows", () => {
   // копіпастом, розділ знову відповідатиме на питання, яке йому не
   // адресоване, і в приватності лишиться половина відповіді.
   it("PR-S4: розділ більше не несе декларацій про дані — вони в приватності", () => {
-    render(<DataCopyRows />);
+    renderRows();
+    openPart();
     expect(
       screen.queryByText("Куди їдуть дані для ШІ"),
     ).not.toBeInTheDocument();
@@ -154,7 +194,8 @@ describe("DataCopyRows", () => {
   // пропонував дію, якої для його стану не існує.
   it("PR-S14: гість бачить, що серверний експорт потребує входу, ДО натискання", () => {
     authState.value = { user: null, isLoading: false };
-    render(<DataCopyRows />);
+    renderRows();
+    openPart();
 
     expect(
       screen.getByText("Завантажити JSON").closest("button"),
@@ -171,7 +212,8 @@ describe("DataCopyRows", () => {
   // («гейт не має зачепити нікого зайвого»), а не як докази дефекту.
   it("PR-S14: залогінений користувач кнопок не втрачає", () => {
     authState.value = { user: { id: "u1" }, isLoading: false };
-    render(<DataCopyRows />);
+    renderRows();
+    openPart();
 
     expect(
       screen.getByText("Завантажити JSON").closest("button"),
@@ -186,7 +228,8 @@ describe("DataCopyRows", () => {
   // частку секунди — рівно дефект, який PR-S2 лікував у сусідній секції.
   it("PR-S14: поки сесія не відома, нічого не стверджує", () => {
     authState.value = { user: null, isLoading: true };
-    render(<DataCopyRows />);
+    renderRows();
+    openPart();
 
     expect(
       screen.getByText("Завантажити JSON").closest("button"),
@@ -194,5 +237,76 @@ describe("DataCopyRows", () => {
     expect(
       screen.queryByText(/доступний після входу/i),
     ).not.toBeInTheDocument();
+  });
+
+  describe("архів", () => {
+    const at = (iso: string) => Date.parse(iso) / 1000;
+
+    beforeEach(() => {
+      localStorage.clear();
+      archive.transactions = [
+        { id: "грудень", amount: -100, time: at("2026-12-05T10:00:00Z") },
+        { id: "листопад", amount: -100, time: at("2026-11-05T10:00:00Z") },
+      ];
+    });
+
+    it("«Зберегти все» просить повний архів і показує дату копії", () => {
+      renderRows();
+      fireEvent.click(screen.getByRole("button", { name: "Зберегти все" }));
+      expect(archive.saveArchive).toHaveBeenCalledWith("all");
+      expect(screen.getByText(/Остання копія/)).toBeInTheDocument();
+    });
+
+    it("«Лише Фінік» просить лише його і дату повної копії не рухає", () => {
+      renderRows();
+      openPart();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Зберегти: Лише Фінік" }),
+      );
+      expect(archive.saveArchive).toHaveBeenCalledWith("finyk");
+      expect(screen.queryByText(/Остання копія/)).not.toBeInTheDocument();
+    });
+
+    it("операції за місяць беруть лише обраний місяць", () => {
+      renderRows();
+      openPart();
+      fireEvent.change(screen.getByLabelText("Місяць"), {
+        target: { value: "2026-11" },
+      });
+      fireEvent.click(
+        screen.getByRole("button", { name: "Зберегти: Операції за місяць" }),
+      );
+      expect(archive.saveOperations).toHaveBeenCalledWith(
+        [archive.transactions[1]],
+        "2026-11",
+      );
+    });
+
+    it("без операцій замість вибору місяця стоїть пояснення", () => {
+      archive.transactions = [];
+      renderRows();
+      openPart();
+      expect(screen.getByText("Операцій ще немає")).toBeInTheDocument();
+      expect(screen.queryByLabelText("Місяць")).not.toBeInTheDocument();
+    });
+
+    it("«Що буде в архіві» рахує записи й каже, чого там немає", () => {
+      renderRows();
+      fireEvent.click(screen.getByRole("button", { name: /Що буде в архіві/ }));
+      expect(screen.getByText("Операції").closest("li")).toHaveTextContent("2");
+      expect(
+        screen.getByText("Ліміти, цілі й регулярні платежі").closest("li"),
+      ).toHaveTextContent("0");
+      expect(screen.getByText(/доступ до Monobank/)).toBeInTheDocument();
+      // Поки сесія не відома, «живуть лише тут» не стверджуємо.
+      expect(screen.queryByText(/лише на цьому пристрої/)).toBeNull();
+    });
+
+    it("гостю каже, що записи живуть лише на цьому пристрої", () => {
+      authState.value = { user: null, isLoading: false };
+      renderRows();
+      fireEvent.click(screen.getByRole("button", { name: /Що буде в архіві/ }));
+      expect(screen.getByText(/лише на цьому пристрої/)).toBeInTheDocument();
+    });
   });
 });

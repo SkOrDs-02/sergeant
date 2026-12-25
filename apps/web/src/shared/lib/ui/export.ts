@@ -109,9 +109,13 @@ export function downloadString(
   filename: string,
   mimeType: string = "text/plain",
 ): void {
-  const blob = new Blob(["\uFEFF" + content], {
-    type: `${mimeType};charset=utf-8`,
-  });
+  downloadBlob(
+    new Blob(["\uFEFF" + content], { type: `${mimeType};charset=utf-8` }),
+    filename,
+  );
+}
+
+function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -160,35 +164,60 @@ export async function saveStringAsFile(
   filename: string,
   mimeType: string = "text/plain",
 ): Promise<FileDeliveryResult> {
-  if (
-    isIOSStandalonePWA() &&
-    typeof navigator.share === "function" &&
-    typeof navigator.canShare === "function"
-  ) {
+  if (isIOSStandalonePWA()) {
     // BOM лишається: Excel без нього читає UTF-8 як Windows-1251.
-    const file = new File(["\uFEFF" + content], filename, { type: mimeType });
-    let canShare = false;
-    try {
-      canShare = navigator.canShare({ files: [file] });
-    } catch {
-      canShare = false;
-    }
-    if (canShare) {
-      try {
-        await navigator.share({ files: [file] });
-        return "shared";
-      } catch (error) {
-        // За імʼям, а не `instanceof`: DOMException може прийти з іншого
-        // realm-а й не бути нащадком `Error` у цьому.
-        if ((error as { name?: unknown } | null)?.name === "AbortError") {
-          return "cancelled";
-        }
-        // Інша відмова — падаємо в завантаження нижче.
-      }
-    }
+    const shared = await shareFile(
+      new File(["\uFEFF" + content], filename, { type: mimeType }),
+    );
+    if (shared === "shared" || shared === "cancelled") return shared;
+    // Інша відмова: падаємо в завантаження нижче.
   }
   downloadString(content, filename, mimeType);
   return "downloaded";
+}
+
+/**
+ * Віддає готовий файл. На відміну від {@link saveStringAsFile}, має стан
+ * `blocked`: архів збирається асинхронно, і активація жесту на iOS до
+ * `navigator.share` може вже згоріти. Завантаження там водить застосунок
+ * на blob, тож викликач має показати кнопку й повторити з її кліку.
+ */
+export async function saveFile(
+  file: File,
+): Promise<FileDeliveryResult | "blocked"> {
+  if (isIOSStandalonePWA()) {
+    const shared = await shareFile(file);
+    if (shared !== "unsupported") return shared;
+  }
+  downloadBlob(file, file.name);
+  return "downloaded";
+}
+
+/** `navigator.share` викликається синхронно: `await` до нього з'їдає жест. */
+async function shareFile(
+  file: File,
+): Promise<"shared" | "cancelled" | "blocked" | "unsupported"> {
+  if (
+    typeof navigator.share !== "function" ||
+    typeof navigator.canShare !== "function"
+  ) {
+    return "unsupported";
+  }
+  try {
+    if (!navigator.canShare({ files: [file] })) return "unsupported";
+  } catch {
+    return "unsupported";
+  }
+  try {
+    await navigator.share({ files: [file] });
+    return "shared";
+  } catch (error) {
+    // За імʼям, а не `instanceof`: DOMException може прийти з іншого
+    // realm-а й не бути нащадком `Error` у цьому.
+    const name = (error as { name?: unknown } | null)?.name;
+    if (name === "AbortError") return "cancelled";
+    return name === "NotAllowedError" ? "blocked" : "unsupported";
+  }
 }
 
 /**

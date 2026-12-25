@@ -22,11 +22,11 @@
  * порядку. Експорт, який мовчки віддає більше за видиме, робить із кнопки
  * лотерею — людина не може перевірити результат очима.
  *
- * Уся історія — ОКРЕМА явно підписана дія в Налаштуваннях → Фінік
- * (`exportAllHistoryCsv`): той самий формат і правила рядка, джерело —
+ * Уся історія йде в архів «Зберегти все» (Дані та приватність,
+ * `useFinykHistoryTable`): той самий формат і правила рядка, джерело —
  * SQLite-дзеркало банку плюс ручні записи без прихованих (так само, як
  * екран за замовчуванням; виключені зі статистики лишаються, бо екран їх
- * теж показує). Імʼя файла несе діапазон дат.
+ * теж показує).
  *
  * ## Рішення, які тут не випадкові
  *
@@ -176,33 +176,4 @@ export function collectAllHistory(
   return withManualExpenses(mirrorTransactions, manualExpenses)
     .filter((tx) => !hidden.has(tx.id))
     .sort((a, b) => (b.time || 0) - (a.time || 0));
-}
-
-/** `finyk-2024-01-15_2026-10-20.csv`: найстаріший і найновіший київський день. */
-export function csvRangeFilename(transactions: readonly Transaction[]): string {
-  const keys = transactions
-    .filter((tx) => txTimeMs(tx.time) > 0)
-    .map((tx) => dayKeyFromTx(tx.time))
-    .sort();
-  const from = keys[0];
-  const to = keys[keys.length - 1];
-  return from && to ? `finyk-${from}_${to}.csv` : "finyk.csv";
-}
-
-/**
- * Віддати всю історію одним файлом. Порожній набір файлу не створює
- * (`result: "empty"`), щоб не віддавати CSV лише із заголовками.
- */
-export async function exportAllHistoryCsv(
-  transactions: readonly Transaction[],
-  getEffectiveCat: EffectiveCategoryResolver,
-): Promise<{ count: number; result: FileDeliveryResult | "empty" }> {
-  if (transactions.length === 0) return { count: 0, result: "empty" };
-  const rows = toCsvRows(transactions, getEffectiveCat);
-  const result = await exportToCSV(
-    rows,
-    COLUMNS,
-    csvRangeFilename(transactions),
-  );
-  return { count: rows.length, result };
 }

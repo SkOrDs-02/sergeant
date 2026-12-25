@@ -700,9 +700,7 @@ describe("PrivacySection: рядки (2026-12-24)", () => {
     fireEvent.click(use);
     expect(intro).toBeVisible();
     // Копія даних живе тут же, головна дія видима без розкриття рядків.
-    expect(
-      screen.getByRole("button", { name: "Зберегти копію у файл" }),
-    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Зберегти все" })).toBeVisible();
   });
 
   // PR-S4 (рішення founder-а 2026-09-14). Обидва блоки приїхали з «Резервної

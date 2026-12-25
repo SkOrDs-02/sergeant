@@ -50,49 +50,40 @@ export default function VyhidPage() {
       </p>
 
       <section className="mt-14">
-        <h2 className={h2}>Експорт двома файлами</h2>
+        <h2 className={h2}>Усе одним архівом</h2>
+        <p className={body}>{EXPORT_CLAIM}</p>
         <div className="mt-8 grid gap-px bg-cardline sm:grid-cols-2">
           <div className="bg-background p-6">
             <h3 className="text-xl font-bold leading-tight text-foreground-strong">
-              Дані з акаунта
+              Архів із пристрою
             </h3>
             <p className="mt-2 text-[15px] leading-relaxed text-muted">
-              Усе, що знає сервер: витрати й операції, тренування, звички,
-              харчування, підключення банку, оплати. Вивантажується з
-              налаштувань одним файлом, і він сам перелічує, чого в ньому немає.
+              Налаштування, «Дані та приватність», кнопка «Зберегти все».
+              Операції, ліміти, активи, їжа, тренування і звички, зокрема
+              записи, зроблені без акаунта. Можна забрати лише Фінік або
+              операції за один місяць.
             </p>
           </div>
           <div className="bg-background p-6">
             <h3 className="text-xl font-bold leading-tight text-foreground-strong">
-              Те, що сервер не бачив
+              Експорт з акаунта
             </h3>
             <p className="mt-2 text-[15px] leading-relaxed text-muted">
-              Записи без входу в акаунт і все, що ще не синхронізувалось із
-              пристрою. Знімається окремим локальним бекапом.
+              Те, що знає сервер: ті самі записи після синхронізації, а ще
+              підключення банку й оплати. Лежить поруч, у рядку «Зберегти
+              частину».
             </p>
           </div>
         </div>
 
-        <h3 className={h3}>Чому це не одна кнопка</h3>
+        <h3 className={h3}>Як повернути записи</h3>
         <p className={body}>
-          Сервер бачить лише те, що синхронізувалось із твоїм акаунтом. Записи,
-          зроблені до першого входу, переїдуть в акаунт, коли ти увійдеш на тому
-          самому пристрої. Несинхронізоване лишається тільки на пристрої.
+          Там само є «Відновити з файлу»: вибираєш архів, розпаковувати його не
+          треба. Банк після відновлення підключається заново, і його операції
+          приходять уже звідти.
         </p>
         <p className={body}>
-          Один файл на обидві частини стоїть у списку «в розробці» на{" "}
-          <a
-            href="/stan"
-            className="font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-          >
-            сторінці стану
-          </a>
-          .
-        </p>
-
-        <h3 className={h3}>У якому форматі</h3>
-        <p className={body}>
-          {EXPORT_CLAIM} Обидва файли відкриваються без Sergeant.
+          Таблиці й файли з архіву відкриваються і без Sergeant.
         </p>
       </section>
 
