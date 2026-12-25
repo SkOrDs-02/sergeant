@@ -27,4 +27,5 @@ export * from "./cashOnHand.js";
 export * from "./accountBreakdown.js";
 export * from "./tags.js";
 export * from "./flowSchedule.js";
+export * from "./balanceForecast.js";
 export * from "./limitPush.js";
