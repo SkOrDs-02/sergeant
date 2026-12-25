@@ -28,7 +28,7 @@ vi.mock("./AssetsReceivables", () => ({
 function openAdd(row: RegExp) {
   act(() => {
     fireEvent.click(
-      within(screen.getByTestId("corner-action")).getByRole("button", {
+      screen.getByRole("button", {
         name: "Додати",
       }),
     );
@@ -164,7 +164,7 @@ describe("AssetsTable", () => {
     expect(state.openDebtForm).toHaveBeenCalledTimes(1);
     act(() => {
       fireEvent.click(
-        within(screen.getByTestId("corner-action")).getByRole("button", {
+        screen.getByRole("button", {
           name: "Додати",
         }),
       );

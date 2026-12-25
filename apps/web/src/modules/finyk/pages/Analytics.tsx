@@ -1,4 +1,3 @@
-import { FinykContentEnd } from "../components/FinykAddAction";
 import { messages } from "@shared/i18n";
 import { useState, useEffect, useMemo, Suspense } from "react";
 import { Skeleton } from "@shared/components/ui/Skeleton";
@@ -419,7 +418,6 @@ export function Analytics({
   return (
     <div className="flex-1 overflow-y-auto">
       <div className="relative max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7">
-        <FinykContentEnd />
         <h1 className="sr-only">{messages.finykRedesign.analyticsTitle}</h1>
         <AnalyticsPeriodNav
           period={period}

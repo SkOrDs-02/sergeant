@@ -36,7 +36,7 @@ async function open(page: Page, world: World, path: string) {
 }
 const addThen = async (page: Page, row: RegExp) => {
   await page
-    .getByTestId("corner-action")
+    .getByTestId("nav-action")
     .getByRole("button", { name: "Додати" })
     .click();
   await pause(page);
@@ -105,7 +105,7 @@ const CASES: Case[] = [
         for (const b of Array.from(document.querySelectorAll("button")))
           if (
             (b.textContent || "").trim() === "Додати прийом їжі" &&
-            !b.closest("[data-testid=corner-action]")
+            !b.closest("[data-testid=nav-action]")
           )
             b.remove();
       });
@@ -408,7 +408,7 @@ const CASES: Case[] = [
           b.textContent = "Самопочуття";
           src.insertAdjacentElement("afterend", b);
         }
-        document.querySelector("[data-testid=corner-action]")?.remove();
+        document.querySelector("[data-testid=nav-action]")?.remove();
       });
     },
   },
@@ -478,7 +478,7 @@ const CASES: Case[] = [
         for (const b of Array.from(document.querySelectorAll("button")))
           if (
             (b.textContent || "").trim() === "Додати прийом їжі" &&
-            !b.closest("[data-testid=corner-action]")
+            !b.closest("[data-testid=nav-action]")
           )
             b.remove();
         for (const el of Array.from(document.querySelectorAll("p")))

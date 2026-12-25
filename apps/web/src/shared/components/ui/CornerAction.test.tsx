@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { SHEET_FOOTER_INSET_VAR } from "../../hooks/useBottomInsetVar";
 import { FAB_INSET_VAR, FAB_WIDTH_VAR } from "../../hooks/useBottomInsetVar";
 import { AddAction, CornerAction } from "./CornerAction";
+import { ModuleBottomNav } from "./ModuleBottomNav";
+import { NavActionLayout } from "./NavAction";
 
 afterEach(() => {
   cleanup();
@@ -31,23 +33,28 @@ describe("AddAction", () => {
         "Після входу",
       );
   });
-  it("прокидає className ширини колонки; без нього лишається max-w-lg", () => {
-    const src = [{ id: "m", label: "Вручну", hint: "Запис", onSelect() {} }];
-    const { rerender } = render(<AddAction sources={src} />);
-    expect(screen.getByTestId("corner-action").className).toContain("max-w-lg");
-    rerender(<AddAction sources={src} className="max-w-4xl" />);
-    const cls = screen.getByTestId("corner-action").className;
-    expect(cls).toContain("max-w-4xl");
-    expect(cls).not.toContain("max-w-lg");
-  });
-
-  it("iconOnly: кнопка 56 px лише з іконкою, підпис у accessible name", () => {
-    const src = [{ id: "m", label: "Вручну", hint: "Запис", onSelect() {} }];
-    render(<AddAction sources={src} iconOnly />);
-    const btn = screen.getByRole("button", { name: "Додати" });
-    expect(btn.className).toContain("h-14");
-    expect(btn.className).toContain("w-14");
-    expect(btn.textContent).toBe("");
+  it("у меню модуля «+» стоїть поруч із вкладками, а не серед них", () => {
+    const items = [{ id: "a", label: "Огляд", icon: null }];
+    const nav = (
+      <ModuleBottomNav
+        items={items}
+        activeId="a"
+        onChange={vi.fn()}
+        module="routine"
+        role="tablist"
+      />
+    );
+    const { rerender } = render(
+      <NavActionLayout>
+        {nav}
+        <AddAction sources={[]} />
+      </NavActionLayout>,
+    );
+    const add = screen.getByRole("button", { name: "Додати" });
+    expect(screen.getByRole("navigation")).toContainElement(add);
+    expect(screen.getByRole("tablist")).not.toContainElement(add);
+    rerender(nav);
+    expect(screen.queryByTestId("nav-action")).toBeNull();
   });
 
   it("тримає тости над усім аркушем джерел, включно з кнопкою закриття і звільняє смугу після вибору", () => {

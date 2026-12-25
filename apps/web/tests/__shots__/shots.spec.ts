@@ -28,7 +28,7 @@ const addThen =
   (row: RegExp): Step =>
   async (page) => {
     await page
-      .getByTestId("corner-action")
+      .getByTestId("nav-action")
       .getByRole("button", { name: "Додати" })
       .click();
     await pause(page);
@@ -91,12 +91,7 @@ const ROUTES: Array<[string, World, string, Step?]> = [
   ["routine-end", "routine-streaks", "/routine", scrollEnd],
   ["routine-habits", "routine-streaks", "/routine/habits"],
   ["routine-stats", "routine-streaks", "/routine/stats"],
-  [
-    "routine-new-habit",
-    "routine-streaks",
-    "/routine",
-    click("Нова звичка", true),
-  ],
+  ["routine-new-habit", "routine-streaks", "/routine", click("Додати", true)],
   ["fizruk", "fizruk-active-session", "/fizruk"],
   ["fizruk-workouts", "fizruk-active-session", "/fizruk/workouts"],
   ["fizruk-progress", "fizruk-active-session", "/fizruk/progress"],

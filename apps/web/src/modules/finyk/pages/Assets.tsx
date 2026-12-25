@@ -1,4 +1,3 @@
-import { FinykContentEnd } from "../components/FinykAddAction";
 import { messages } from "@shared/i18n";
 import { useAssetsState, type AssetsProps } from "./useAssetsState";
 import { AssetsTxPickerView } from "./AssetsTxPickerView";
@@ -48,7 +47,6 @@ export function Assets({
   return (
     <div className="flex-1 overflow-y-auto">
       <div className="relative max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7">
-        <FinykContentEnd />
         <h1 className="sr-only">{messages.finykRedesign.assetsTitle}</h1>
         <AssetsTable state={state} onConnectBank={onConnectBank} />
         <AssetsMonthlySaved

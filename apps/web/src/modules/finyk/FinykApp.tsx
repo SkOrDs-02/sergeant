@@ -42,7 +42,7 @@ import {
 import { ManualExpenseSheet } from "./components/ManualExpenseSheet";
 import { FORM_DRAFT_IDS, peekFormDraft } from "@shared/lib/storage/formDrafts";
 import { FinykLoginScreen } from "./components/FinykLoginScreen";
-import { FinykAddLayout, FinykAddSlot } from "./components/FinykAddAction";
+import { NavActionLayout } from "@shared/components/ui/NavAction";
 import { FinykScanEntryPoints } from "./components/FinykScanEntryPoints";
 import { NAV_ICONS, NAV_IDS, NAV_ITEMS } from "./components/finykNav";
 import { useFinykRoute, useFinykQueryParam } from "./hooks/useFinykRoute";
@@ -522,7 +522,7 @@ export default function App({
           тож змінну для портальованих `Sheet` має виставити саме він:
           маршрутна оболонка (`core/app/ModuleShell`) навігації не володіє. */}
       <MeshBackground className="bottom-nav-height-var">
-        <FinykAddLayout page={page}>
+        <NavActionLayout>
           <ModuleHeader
             module="finyk"
             switcher="finyk"
@@ -543,7 +543,6 @@ export default function App({
                   2026-10-08, анти-слоп раунд 4, Q5): шість контролів у
                   шапці на 375px лишали назві модуля 27px, і «Фінік /
                   Фінанси» різалось до «Фі… / Фіна…». */}
-                <FinykAddSlot />
                 <ModuleHeaderAssistantButton />
               </div>
             }
@@ -581,152 +580,152 @@ export default function App({
               showCorner={page !== "assets" && page !== "budgets"}
             />
           )}
-        </FinykAddLayout>
-        {mono.authError && (
-          <AuthErrorBanner
-            authError={mono.authError}
-            onOpenSettings={onOpenSettings}
-            onOpenAuth={onOpenAuth}
-            setAuthError={mono.setAuthError}
-          />
-        )}
-
-        <ManualExpenseSheet
-          keepDraftUnderLock
-          open={showExpenseSheet}
-          storageLoading={storageWarming}
-          onClose={() => {
-            setShowExpenseSheet(false);
-            setEditingManualExpenseId(null);
-            setQuickAddCategory(null);
-            setQuickAddDescription(null);
-            duplicate.clearPrefill();
-          }}
-          initialExpense={editingManualExpense}
-          initialCategory={duplicate.prefill?.category ?? quickAddCategory}
-          initialDescription={
-            duplicate.prefill?.description ?? quickAddDescription
-          }
-          {...duplicate.sheetProps}
-          onDuplicate={
-            editingManualExpense
-              ? () =>
-                  duplicate.duplicateEditing(
-                    editingManualExpense,
-                    storage.txTags,
-                  )
-              : undefined
-          }
-          receiptId={
-            editingManualExpenseId
-              ? receiptLinks.getReceiptId(editingManualExpenseId)
-              : null
-          }
-          txSplits={storage.txSplits}
-          onSplitChange={handleManualSplitChange}
-          tags={
-            editingManualExpenseId
-              ? storage.txTags[manualLinkKey(editingManualExpenseId)]
-              : undefined
-          }
-          knownTags={storage.tagList}
-          onTagsChange={(next) => {
-            if (editingManualExpenseId) {
-              storage.setTxTags(manualLinkKey(editingManualExpenseId), next);
-            }
-          }}
-          manualDebts={storage.manualDebts}
-          setManualDebts={storage.setManualDebts}
-          setLinkedTxRole={storage.setLinkedTxRole}
-          frequentCategories={frequentCategories}
-          frequentMerchants={frequentMerchants}
-          customCategories={storage.customCategories}
-          cashOnHandExists={storage.cashOnHand != null}
-          cashOnHandCreatedAt={storage.cashOnHand?.createdAt}
-          defaultAccount={storage.cashOnHand?.preferForManual ? "cash" : null}
-          onCreateCashOnHand={storage.createCashOnHand}
-          onSave={(expense) => {
-            if (expense.account !== undefined) {
-              storage.rememberManualAccount(expense.account);
-            }
-            handleExpenseSave(expense);
-            handlePostSavePrompt(expense);
-          }}
-          onDelete={(id) => {
-            // Знімок береться ДО видалення. `restoreManualExpense` повертає
-            // запис під тим самим id (теги, розбивка, нотатка й лінк чека
-            // висять на id і лишаються), а повний запис — з рахунком —
-            // бере зі знімка, який зробив `removeManualExpense`.
-            const snapshot = (storage.manualExpenses || []).find(
-              (e) => String(e.id) === String(id),
-            );
-            const isIncome = snapshot?.kind === "income";
-            const removedLinks = storage.removeManualExpense(id);
-            setEditingManualExpenseId(null);
-            if (snapshot) {
-              showUndoToast(toast, {
-                msg: isIncome ? "Надходження видалено" : "Витрату видалено",
-                onUndo: () =>
-                  storage.restoreManualExpense(snapshot, removedLinks),
-              });
-            } else {
-              toast.success("Витрату видалено");
-            }
-          }}
-        />
-
-        <ModuleBottomNav
-          items={NAV_ITEMS.map((item) => ({
-            id: item.id,
-            label: item.label,
-            // Умовний спред, а не `visibleLabel: item.visibleLabel`:
-            // під `exactOptionalPropertyTypes` явний `undefined` не те саме,
-            // що відсутнє поле.
-            ...(item.visibleLabel ? { visibleLabel: item.visibleLabel } : {}),
-            icon: NAV_ICONS[item.id],
-          }))}
-          activeId={page}
-          onChange={navigate}
-          onPrefetch={preloadFinykPage}
-          module="finyk"
-          ariaLabel={messages.nav.finykSections}
-        />
-
-        {showLoginOverlay && (
-          <div
-            ref={loginOverlayRef}
-            className="fixed inset-0 z-50 overflow-y-auto bg-bg"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Підключення Monobank"
-          >
-            <FinykLoginScreen
-              authError={authError}
-              error={error}
-              connecting={connecting}
-              onConnect={(token) => connect(token)}
-              onContinueWithoutBank={() => {
-                enableFinykManualOnly();
-                setShowLoginOverlay(false);
-              }}
-              onBackToHub={() => setShowLoginOverlay(false)}
-              historyConflict={mono.foreignHistoryConflict}
-              resolvingHistoryConflict={mono.resolvingForeignHistory}
-              onResolveHistoryConflict={mono.resolveForeignHistory}
-              onDismissHistoryConflict={mono.dismissForeignHistory}
+          {mono.authError && (
+            <AuthErrorBanner
+              authError={mono.authError}
+              onOpenSettings={onOpenSettings}
               onOpenAuth={onOpenAuth}
-              backLabel="Назад"
+              setAuthError={mono.setAuthError}
             />
-          </div>
-        )}
-        {/* Рівень 3: частки боргу в розподілі не лишилось. Питаємо, а не
+          )}
+
+          <ManualExpenseSheet
+            keepDraftUnderLock
+            open={showExpenseSheet}
+            storageLoading={storageWarming}
+            onClose={() => {
+              setShowExpenseSheet(false);
+              setEditingManualExpenseId(null);
+              setQuickAddCategory(null);
+              setQuickAddDescription(null);
+              duplicate.clearPrefill();
+            }}
+            initialExpense={editingManualExpense}
+            initialCategory={duplicate.prefill?.category ?? quickAddCategory}
+            initialDescription={
+              duplicate.prefill?.description ?? quickAddDescription
+            }
+            {...duplicate.sheetProps}
+            onDuplicate={
+              editingManualExpense
+                ? () =>
+                    duplicate.duplicateEditing(
+                      editingManualExpense,
+                      storage.txTags,
+                    )
+                : undefined
+            }
+            receiptId={
+              editingManualExpenseId
+                ? receiptLinks.getReceiptId(editingManualExpenseId)
+                : null
+            }
+            txSplits={storage.txSplits}
+            onSplitChange={handleManualSplitChange}
+            tags={
+              editingManualExpenseId
+                ? storage.txTags[manualLinkKey(editingManualExpenseId)]
+                : undefined
+            }
+            knownTags={storage.tagList}
+            onTagsChange={(next) => {
+              if (editingManualExpenseId) {
+                storage.setTxTags(manualLinkKey(editingManualExpenseId), next);
+              }
+            }}
+            manualDebts={storage.manualDebts}
+            setManualDebts={storage.setManualDebts}
+            setLinkedTxRole={storage.setLinkedTxRole}
+            frequentCategories={frequentCategories}
+            frequentMerchants={frequentMerchants}
+            customCategories={storage.customCategories}
+            cashOnHandExists={storage.cashOnHand != null}
+            cashOnHandCreatedAt={storage.cashOnHand?.createdAt}
+            defaultAccount={storage.cashOnHand?.preferForManual ? "cash" : null}
+            onCreateCashOnHand={storage.createCashOnHand}
+            onSave={(expense) => {
+              if (expense.account !== undefined) {
+                storage.rememberManualAccount(expense.account);
+              }
+              handleExpenseSave(expense);
+              handlePostSavePrompt(expense);
+            }}
+            onDelete={(id) => {
+              // Знімок береться ДО видалення. `restoreManualExpense` повертає
+              // запис під тим самим id (теги, розбивка, нотатка й лінк чека
+              // висять на id і лишаються), а повний запис — з рахунком —
+              // бере зі знімка, який зробив `removeManualExpense`.
+              const snapshot = (storage.manualExpenses || []).find(
+                (e) => String(e.id) === String(id),
+              );
+              const isIncome = snapshot?.kind === "income";
+              const removedLinks = storage.removeManualExpense(id);
+              setEditingManualExpenseId(null);
+              if (snapshot) {
+                showUndoToast(toast, {
+                  msg: isIncome ? "Надходження видалено" : "Витрату видалено",
+                  onUndo: () =>
+                    storage.restoreManualExpense(snapshot, removedLinks),
+                });
+              } else {
+                toast.success("Витрату видалено");
+              }
+            }}
+          />
+
+          <ModuleBottomNav
+            items={NAV_ITEMS.map((item) => ({
+              id: item.id,
+              label: item.label,
+              // Умовний спред, а не `visibleLabel: item.visibleLabel`:
+              // під `exactOptionalPropertyTypes` явний `undefined` не те саме,
+              // що відсутнє поле.
+              ...(item.visibleLabel ? { visibleLabel: item.visibleLabel } : {}),
+              icon: NAV_ICONS[item.id],
+            }))}
+            activeId={page}
+            onChange={navigate}
+            onPrefetch={preloadFinykPage}
+            module="finyk"
+            ariaLabel={messages.nav.finykSections}
+          />
+
+          {showLoginOverlay && (
+            <div
+              ref={loginOverlayRef}
+              className="fixed inset-0 z-50 overflow-y-auto bg-bg"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Підключення Monobank"
+            >
+              <FinykLoginScreen
+                authError={authError}
+                error={error}
+                connecting={connecting}
+                onConnect={(token) => connect(token)}
+                onContinueWithoutBank={() => {
+                  enableFinykManualOnly();
+                  setShowLoginOverlay(false);
+                }}
+                onBackToHub={() => setShowLoginOverlay(false)}
+                historyConflict={mono.foreignHistoryConflict}
+                resolvingHistoryConflict={mono.resolvingForeignHistory}
+                onResolveHistoryConflict={mono.resolveForeignHistory}
+                onDismissHistoryConflict={mono.dismissForeignHistory}
+                onOpenAuth={onOpenAuth}
+                backLabel="Назад"
+              />
+            </div>
+          )}
+          {/* Рівень 3: частки боргу в розподілі не лишилось. Питаємо, а не
             відвʼязуємо самі — людина може бути посеред редагування. */}
-        <DebtSplitUnlinkDialog
-          pending={splitSync.pendingUnlink}
-          showBalance={showBalance}
-          onConfirm={splitSync.confirmUnlink}
-          onDismiss={splitSync.dismissUnlink}
-        />
+          <DebtSplitUnlinkDialog
+            pending={splitSync.pendingUnlink}
+            showBalance={showBalance}
+            onConfirm={splitSync.confirmUnlink}
+            onDismiss={splitSync.dismissUnlink}
+          />
+        </NavActionLayout>
       </MeshBackground>
     </ModuleAccentProvider>
   );

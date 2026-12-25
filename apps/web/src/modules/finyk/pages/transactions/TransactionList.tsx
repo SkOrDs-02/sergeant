@@ -1,4 +1,3 @@
-import { FinykContentEnd } from "../../components/FinykAddAction";
 import { messages } from "@shared/i18n";
 import { useCallback, useState, useMemo, type ReactNode } from "react";
 import { VirtualList } from "@shared/components/ui/VirtualList";
@@ -403,7 +402,6 @@ export function TransactionList({
 
   const content = (
     <div className="relative max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad">
-      {!selectMode && <FinykContentEnd />}
       {/* Назву екрана вже каже нижнє меню; заголовок лишається для читачів. */}
       <h1 className="sr-only">{messages.finykRedesign.transactionsTitle}</h1>
       {header}

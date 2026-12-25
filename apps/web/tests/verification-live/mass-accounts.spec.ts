@@ -165,7 +165,7 @@ async function tryExpense(
 ): Promise<string> {
   await goto(page, "/finyk/transactions");
   await page
-    .getByTestId("corner-action")
+    .getByTestId("nav-action")
     .getByRole("button", { name: "Додати" })
     .click();
   await page

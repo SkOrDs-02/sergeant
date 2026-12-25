@@ -24,11 +24,11 @@ test("@critical finyk: planning route opens the limit/goal form", async ({
     "page",
   );
 
-  // Планування додає кутова кнопка: аркуш «Підписка / Ліміт / Ціль»
+  // Планування додає «+» нижнього меню: аркуш «Підписка / Ліміт / Ціль»
   // (redesign v3.2, позиція 03), без «+ Запланувати» внизу сторінки.
   // Доступне імʼя рядка містить і підпис, і опис, тому якір.
   await page
-    .getByTestId("corner-action")
+    .getByTestId("nav-action")
     .getByRole("button", { name: "Додати" })
     .click();
   await page
@@ -64,10 +64,10 @@ test("@critical finyk: assets route opens subscription form", async ({
   );
 
   // Підписки живуть у Плануванні (2026-09-03). Вхід - рядок «Підписка»
-  // аркуша кутової кнопки (redesign v3.2, позиція 03); він сигналить у
+  // аркуша «+» нижнього меню (redesign v3.2, позиція 03); він сигналить у
   // `PlanningSubscriptions`, той розгортає секцію і відкриває форму.
   await page
-    .getByTestId("corner-action")
+    .getByTestId("nav-action")
     .getByRole("button", { name: "Додати" })
     .click();
   await page
@@ -96,7 +96,7 @@ test.describe("Пакетний вибір у Фініку", () => {
       page.getByRole("button", { name, exact: true });
     for (const title of ["Кава", "Чай", "Вода"]) {
       await page
-        .getByTestId("corner-action")
+        .getByTestId("nav-action")
         .getByRole("button", { name: "Додати" })
         .click();
       await page

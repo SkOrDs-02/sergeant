@@ -1,4 +1,3 @@
-import { createPortal } from "react-dom";
 import {
   useEffect,
   useId,
@@ -16,14 +15,13 @@ import {
   useBottomInsetVar,
 } from "@shared/hooks/useBottomInsetVar";
 import { messages } from "@shared/i18n/uk";
-import { Icon } from "./Icon";
-import { NavAddButton, useHasNavAction } from "./NavAction";
+import { NavAddButton } from "./NavAction";
 import { Sheet } from "./Sheet";
 
 /**
- * Головна дія модуля (мова H, redesign v3, поправка власника 2026-10-10):
- * чорна кнопка в правому куті над tab bar, 16 px від краю колонки і 14 px
- * від навігації. Замінила смугу `AddActionBar` на всю ширину.
+ * Плаваюча дія над tab bar: чорна кнопка в правому куті, 16 px від краю
+ * колонки і 14 px від навігації. Лишилась Фізруку («Продовжити
+ * тренування»); «Додати» інших модулів живе в нижньому меню (`NavAction`).
  *
  * Тінь дозволена, бо кнопка плаває над контентом, як аркуш. Смугу, яку
  * займає, публікує в `--sgt-fab-inset`, тож `page-tabbar-pad` дає
@@ -34,20 +32,8 @@ import { Sheet } from "./Sheet";
  * клавіатурою кнопка зникає, як і нав.
  */
 export interface CornerActionProps {
-  /** Окрема смуга поза прокруткою SwipePages. */
-  docked?: boolean;
-  /** Місце для компактної дії, коли під плаваючою кнопкою є дані. */
-  compactSlot?: HTMLElement | null;
   label: string;
   onClick: () => void;
-  /** Іконка «+» перед підписом: лише для «Додати». */
-  plus?: boolean;
-  /**
-   * Лише іконка «+» 56 px, підпис іде в accessible name. Для екранів, де
-   * та сама дія вже стоїть у порожньому стані: повна кнопка перекривала
-   * картки під собою (Їжа, Огляд, слоп-аудит 2026-12).
-   */
-  iconOnly?: boolean;
   className?: string;
 }
 
@@ -64,10 +50,9 @@ const SCROLL_EDGE_PX = 48;
  * `scroll` у фазі захоплення, бо прокручується не завжди вікно, а й
  * контейнер сторінки.
  */
-function useHideOnScrollDown(enabled: boolean): boolean {
+function useHideOnScrollDown(): boolean {
   const [hidden, setHidden] = useState(false);
   useEffect(() => {
-    if (!enabled) return;
     const last = new WeakMap<EventTarget, number>();
     const onScroll = (e: Event) => {
       const t = e.target;
@@ -103,7 +88,7 @@ function useHideOnScrollDown(enabled: boolean): boolean {
     });
     return () =>
       document.removeEventListener("scroll", onScroll, { capture: true });
-  }, [enabled]);
+  }, []);
   return hidden;
 }
 
@@ -112,31 +97,19 @@ const FAB_EDGE_GAP_PX = 16;
 /** Зазор між правою межею тексту рядка й кнопкою (довільний, оптичний). */
 const FAB_ROW_GAP_PX = 12;
 
-export function CornerAction({
-  docked = false,
-  compactSlot = null,
-  label,
-  onClick,
-  plus = false,
-  iconOnly = false,
-  className,
-}: CornerActionProps) {
+export function CornerAction({ label, onClick, className }: CornerActionProps) {
   const ref = useRef<HTMLDivElement>(null);
   const kbOpen = useVisualKeyboardInset(true) > 0;
   const buttonRef = useRef<HTMLButtonElement>(null);
-  // У шапці кнопка нічого не перекриває, тож ховати її нема від чого: на довгій
-  // сторінці дія зникала аж до кінця списку (фідбек власника 2026-12-22).
-  const floating = !docked && !compactSlot;
-  const scrolledAway = useHideOnScrollDown(floating);
+  const scrolledAway = useHideOnScrollDown();
   const [focused, setFocused] = useState(false);
-  const hidden = floating && scrolledAway && !focused;
+  const hidden = scrolledAway && !focused;
   useBottomInsetVar(ref, FAB_INSET_VAR, !kbOpen);
-  useBottomInsetVar(ref, "--sgt-add-inset", docked && !kbOpen);
-  // Ширину міряємо, а не рахуємо: підпис змінний («Додати», «Запланувати»).
+  // Ширину міряємо, а не рахуємо: підпис змінний від екрана до екрана.
   // Під клавіатурою кнопки нема, тож і змінну знімаємо.
   useLayoutEffect(() => {
     const el = buttonRef.current;
-    if (kbOpen || docked || !el) return;
+    if (kbOpen || !el) return;
     const root = document.documentElement;
     const publish = () => {
       const w =
@@ -155,42 +128,32 @@ export function CornerAction({
       observer?.disconnect();
       root.style.removeProperty(FAB_WIDTH_VAR);
     };
-  }, [kbOpen, docked, label, plus, iconOnly, compactSlot]);
-  useLayoutEffect(() => {
-    if (focused) buttonRef.current?.focus({ preventScroll: true });
-  }, [compactSlot, focused]);
+  }, [kbOpen, label]);
   if (kbOpen) return null;
 
   const button = (
     <button
       ref={buttonRef}
       type="button"
-      aria-label={iconOnly || compactSlot ? label : undefined}
       // Лише фокус із клавіатури тримає кнопку видимою: після тапу чи кліку
       // вона лишається у фокусі, і FAB більше не ховався б (ревю PR #1912).
       onFocus={(e) => setFocused(e.currentTarget.matches(":focus-visible"))}
       onBlur={() => setFocused(false)}
       className={cn(
-        "inline-flex items-center rounded-lg bg-text text-style-body font-semibold text-bg shadow-[0_2px_8px_rgba(0,0,0,0.18)] hover:bg-text/90 active:bg-text/80 focus-ring",
+        "inline-flex h-11 items-center rounded-lg bg-text px-4 text-style-body font-semibold text-bg shadow-[0_2px_8px_rgba(0,0,0,0.18)] hover:bg-text/90 active:bg-text/80 focus-ring",
         // Ховаємо саму кнопку, а не обгортку: обгортку міряє
         // `useBottomInsetVar`, і трансформ зсунув би запас для тостів.
         "motion-safe:transition-[transform,opacity,background-color] duration-base",
         hidden
           ? "pointer-events-none translate-y-4 opacity-0"
           : "pointer-events-auto",
-        compactSlot
-          ? "size-11 justify-center"
-          : iconOnly
-            ? "h-14 w-14 justify-center"
-            : "h-11 gap-1.5 px-4",
       )}
       onClick={() => {
         hapticTap();
         onClick();
       }}
     >
-      {(plus || iconOnly) && <Icon name="plus" size="lg" aria-hidden />}
-      {!iconOnly && !compactSlot && label}
+      {label}
     </button>
   );
   return (
@@ -200,14 +163,10 @@ export function CornerAction({
       className={cn(
         "pointer-events-none fixed inset-x-0 z-40 mx-auto flex max-w-lg justify-end px-4 pb-3.5",
         "bottom-[max(var(--sgt-bottom-nav-inset,0px),var(--sgt-consent-banner-inset,0px))]",
-        // Висота плаваючої кнопки з тач-мінімумом не має змінюватись
-        // при переході в шапку, інакше кінець списку стрибає.
-        compactSlot && "before:h-11 before:min-h-[44px] before:content-['']",
-        docked && "border-t border-line bg-bg py-1.5",
         className,
       )}
     >
-      {compactSlot ? createPortal(button, compactSlot) : button}
+      {button}
     </div>
   );
 }
@@ -221,7 +180,7 @@ export interface AddSource {
 }
 
 /**
- * «+ Додати» в куті і аркуш «Додати» зі списком джерел. Рядки текстові,
+ * «+» у нижньому меню і аркуш «Додати» зі списком джерел. Рядки текстові,
  * без іконок: назва 16 / 600 і підпис 14 другим сірим. Аркуш
  * закривається до виклику джерела, щоб наступний аркуш відкривався вже
  * без нього.
@@ -234,49 +193,19 @@ export function AddAction({
   sources,
   gatedHint,
   lead,
-  docked = true,
-  compactSlot = null,
-  hidden = false,
-  iconOnly = false,
-  className,
 }: {
-  /** false — плаваюча кнопка з відступом лише наприкінці списку. */
-  docked?: boolean;
-  compactSlot?: HTMLElement | null;
   sources: readonly AddSource[];
   gatedHint?: string | undefined;
   lead?: ((close: () => void) => ReactNode) | undefined;
-  /**
-   * Сховати кнопку, поки на сторінці відкрита інлайн-форма з власними
-   * «Додати» / «Скасувати»: друга «Додати» в куті лягала на них.
-   */
-  hidden?: boolean | undefined;
-  /** Кнопка в куті лише з іконкою, див. `CornerActionProps.iconOnly`. */
-  iconOnly?: boolean | undefined;
-  /** Ширина колонки модуля (напр. `max-w-4xl`); без нього кнопка у `max-w-lg`. */
-  className?: string | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const hintId = useId();
   const gatedStart = sources.findIndex((s) => s.gated);
   const title = messages.actions.add;
-  // Їжа вже має «+» у нижньому меню; Фінік переходить окремим PR.
-  const inNav = useHasNavAction();
 
   return (
     <>
-      {inNav && <NavAddButton onClick={() => setOpen(true)} />}
-      {!inNav && !hidden && (
-        <CornerAction
-          docked={docked}
-          compactSlot={compactSlot}
-          label={title}
-          plus
-          iconOnly={iconOnly}
-          onClick={() => setOpen(true)}
-          {...(className ? { className } : {})}
-        />
-      )}
+      <NavAddButton onClick={() => setOpen(true)} />
       {/* Тут усе тіло — список дій, а не звичайний контент аркуша. Тост має
           стояти над джерелами навіть без footer, щоб не перекривати вибір. */}
       <Sheet

@@ -15,6 +15,7 @@ import {
   screen,
   cleanup,
   fireEvent,
+  within,
   waitFor,
 } from "@testing-library/react";
 
@@ -353,22 +354,28 @@ vi.mock("./components/FinykLoginScreen", () => ({
   ),
 }));
 
-vi.mock("@shared/components/ui/ModuleBottomNav", () => ({
-  ModuleBottomNav: ({
-    activeId,
-    ariaLabel,
-  }: {
-    activeId: string;
-    items: unknown[];
-    onChange: () => void;
-    module: string;
-    ariaLabel: string;
-  }) => (
-    <nav aria-label={ariaLabel} data-testid="finyk-nav">
-      <span data-testid="active-page">{activeId}</span>
-    </nav>
-  ),
-}));
+vi.mock("@shared/components/ui/ModuleBottomNav", async () => {
+  const { NavActionSlot } = await vi.importActual<
+    typeof import("@shared/components/ui/NavAction")
+  >("@shared/components/ui/NavAction");
+  return {
+    ModuleBottomNav: ({
+      activeId,
+      ariaLabel,
+    }: {
+      activeId: string;
+      items: unknown[];
+      onChange: () => void;
+      module: string;
+      ariaLabel: string;
+    }) => (
+      <nav aria-label={ariaLabel} data-testid="finyk-nav">
+        <span data-testid="active-page">{activeId}</span>
+        <NavActionSlot />
+      </nav>
+    ),
+  };
+});
 
 // ── Imports under test (must come after vi.mock declarations) ─────────────────
 import FinykApp from "./FinykApp";
@@ -406,14 +413,14 @@ describe("FinykApp (extra) — corner add button opens expense sheet", () => {
     "budgets",
     "analytics",
     "assets",
-  ] as const)("module corner add button on %s", (page) => {
-    // На Плані й Активах кут свій (redesign v3.2, позиція 03, його тестують
-    // Budgets.test і AssetsTable.test), тож модульний кут там ховається.
+  ] as const)("module nav add button on %s", (page) => {
+    // На Плані й Активах «+» має свої джерела (redesign v3.2, позиція 03, його тестують
+    // Budgets.test і AssetsTable.test), тож модульна дія там не рендериться.
     vi.mocked(useFinykRoute).mockReturnValueOnce([page, navigateMock]);
     render(<FinykApp onOpenAuth={NOOP_AUTH} />);
-    const corner = screen.queryByTestId("corner-action");
-    if (page === "budgets" || page === "assets") expect(corner).toBeNull();
-    else expect(corner).toBeInTheDocument();
+    const add = within(screen.getByTestId("nav-action")).queryByRole("button");
+    if (page === "budgets" || page === "assets") expect(add).toBeNull();
+    else expect(add).toBeInTheDocument();
   });
 
   it("closing ManualExpenseSheet hides it", () => {

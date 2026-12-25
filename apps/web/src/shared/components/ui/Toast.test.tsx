@@ -536,7 +536,7 @@ describe("Toast — трей над футером відкритого арку
     const root = document.documentElement;
     render(
       <ToastProvider>
-        <CornerAction label="Додати" plus onClick={() => {}} />
+        <CornerAction label="Додати" onClick={() => {}} />
         <ToastContainer />
       </ToastProvider>,
     );

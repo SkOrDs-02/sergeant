@@ -107,7 +107,7 @@ afterEach(() => {
   useAuthOptionalMock.mockReturnValue(null);
 });
 
-/** Кнопка «+ Додати» в куті, далі рядок джерела в аркуші. */
+/** Кнопка «+», далі рядок джерела в аркуші. */
 function pickSource(label: string) {
   fireEvent.click(screen.getByRole("button", { name: "Додати" }));
   fireEvent.click(
@@ -116,15 +116,8 @@ function pickSource(label: string) {
 }
 
 describe("FinykScanEntryPoints", () => {
-  it("renders the corner button; the sources sheet lists all three entries", () => {
+  it("renders the add button; the sources sheet lists all three entries", () => {
     renderEntryPoints();
-    const action = screen.getByTestId("corner-action");
-    expect(action).toHaveClass("fixed");
-    expect(action).not.toHaveClass("border-t");
-    expect(action).not.toHaveClass("bg-bg");
-    expect(
-      document.documentElement.style.getPropertyValue("--sgt-add-inset"),
-    ).toBe("");
     expect(screen.queryByTestId("add-sources")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Додати" }));
     for (const label of ["Вручну", "Чек", "Документи"]) {

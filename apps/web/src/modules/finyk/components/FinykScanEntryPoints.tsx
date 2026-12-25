@@ -27,7 +27,7 @@ import {
   safeRemoveSS,
 } from "@shared/lib/storage/storage";
 import { Suspense, useEffect, useState } from "react";
-import { FinykAddAction } from "./FinykAddAction";
+import { AddAction } from "@shared/components/ui/CornerAction";
 import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
 import { SectionErrorBoundary } from "@shared/components/ui/SectionErrorBoundary";
 import { Spinner } from "@shared/components/ui/Spinner";
@@ -155,7 +155,7 @@ export function FinykScanEntryPoints({
   return (
     <>
       {showCorner && (
-        <FinykAddAction
+        <AddAction
           gatedHint={isAnonymous ? src.accountRequiredHint : undefined}
           sources={[
             { id: "manual", ...src.manual, onSelect: onAddExpense },

@@ -17,7 +17,7 @@ describe("AnalyticsConsentBanner + CornerAction", () => {
   it("банер публікує інсет, а кнопка дії піднімається над ним", () => {
     const { container, unmount } = render(
       <MemoryRouter>
-        <CornerAction label="Додати" plus onClick={() => {}} />
+        <CornerAction label="Додати" onClick={() => {}} />
         <AnalyticsConsentBanner />
       </MemoryRouter>,
     );
