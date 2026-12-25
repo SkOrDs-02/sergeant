@@ -400,6 +400,7 @@ export const messages = {
     activePrefix: "На паузі",
     activeOpenPrefix: "На паузі з",
     plannedPrefix: "Заплановано:",
+    cancelPlanned: "Скасувати паузу",
     fromShort: "з",
   },
 
