@@ -221,7 +221,7 @@ export function captureStdout(command, args, env = process.env) {
         stdio: ["ignore", fd, "pipe"],
         // Windows resolves `pnpm` to `pnpm.cmd` only through a shell; the
         // args are fixed literals so there is no injection surface.
-        shell: process.platform === "win32",
+        shell: process.platform === "win32" && command === "pnpm",
       });
     } finally {
       closeSync(fd);
