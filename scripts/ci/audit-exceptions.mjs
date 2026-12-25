@@ -19,8 +19,15 @@
 //
 // Exit 0 = clean or fully waived; exit 1 = at least one un-waived advisory.
 
-import { readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import {
+  closeSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -191,6 +198,43 @@ function todayIso() {
   return new Date().toISOString().slice(0, 10);
 }
 
+/**
+ * Запускає команду і повертає весь її stdout. Звіт іде у файл, а не в pipe:
+ * з `maxBuffer` 64 МБ більший звіт обрізався б посередині, і гейт падав на
+ * «non-JSON output» замість перевірки (так було в нічному прогоні 2026-12-21).
+ *
+ * @param {string} command
+ * @param {string[]} args
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {{ stdout: string, detail: string }}
+ */
+export function captureStdout(command, args, env = process.env) {
+  const dir = mkdtempSync(path.join(tmpdir(), "audit-exceptions-"));
+  const file = path.join(dir, "stdout.json");
+  try {
+    const fd = openSync(file, "w");
+    let result;
+    try {
+      result = spawnSync(command, args, {
+        encoding: "utf8",
+        env,
+        stdio: ["ignore", fd, "pipe"],
+        // Windows resolves `pnpm` to `pnpm.cmd` only through a shell; the
+        // args are fixed literals so there is no injection surface.
+        shell: process.platform === "win32",
+      });
+    } finally {
+      closeSync(fd);
+    }
+    return {
+      stdout: readFileSync(file, "utf8"),
+      detail: result.stderr || result.error?.message || "",
+    };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 function main() {
   const prod = process.argv.includes("--prod");
   // `--audit-level high` звужує і JSON-звіт, і сам обхід графа залежностей
@@ -202,34 +246,22 @@ function main() {
   const args = ["audit", "--json", "--audit-level", "high"];
   if (prod) args.push("--prod");
 
-  let json = "";
-  try {
-    json = execFileSync("pnpm", args, {
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-      env: {
-        ...process.env,
-        // Дублює heap-запас з CI job env (див. ci.yml) на випадок
-        // локального прогону без NODE_OPTIONS — pnpm сам є Node-процесом
-        // і успадковує цю змінну.
-        NODE_OPTIONS:
-          `${process.env.NODE_OPTIONS ?? ""} --max-old-space-size=6144`.trim(),
-      },
-      // Windows resolves `pnpm` to `pnpm.cmd` only through a shell; the
-      // args are fixed literals so there is no injection surface.
-      shell: process.platform === "win32",
-    });
-  } catch (err) {
-    // `pnpm audit` exits non-zero when advisories exist — that is expected;
-    // its stdout still holds the JSON report.
-    json = err.stdout ? String(err.stdout) : "";
-    if (!json) {
-      console.error(
-        "audit-exceptions: pnpm audit produced no JSON output\n",
-        err.stderr ? String(err.stderr) : err.message,
-      );
-      process.exit(1);
-    }
+  const { stdout: json, detail } = captureStdout("pnpm", args, {
+    ...process.env,
+    // Дублює heap-запас з CI job env (див. ci.yml) на випадок локального
+    // прогону без NODE_OPTIONS — pnpm сам є Node-процесом і успадковує цю
+    // змінну.
+    NODE_OPTIONS:
+      `${process.env.NODE_OPTIONS ?? ""} --max-old-space-size=6144`.trim(),
+  });
+  // `pnpm audit` виходить з ненульовим кодом, коли advisory є, і це очікувано:
+  // дивимось на звіт, а не на код.
+  if (!json) {
+    console.error(
+      "audit-exceptions: pnpm audit produced no JSON output\n",
+      detail,
+    );
+    process.exit(1);
   }
 
   // Без розпарсеного звіту гейт нічого не перевірив — це «невідомо», а не

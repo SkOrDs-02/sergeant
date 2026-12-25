@@ -10,6 +10,7 @@ import {
   parseAuditExceptions,
   evaluateAudit,
   parseAuditJson,
+  captureStdout,
 } from "../audit-exceptions.mjs";
 
 const LEDGER = `# Audit-винятки
@@ -209,5 +210,14 @@ describe("parseAuditJson", () => {
 
   it("returns [] on a non-JSON banner instead of throwing", () => {
     assert.deepEqual(parseAuditJson("ERR_PNPM_REGISTRY unreachable"), []);
+  });
+});
+
+describe("captureStdout", () => {
+  it("віддає звіт понад 64 МБ цілим, навіть коли команда вийшла з кодом 1", () => {
+    const size = 70 * 1024 * 1024;
+    const script = `const fs=require("node:fs");const b=Buffer.alloc(1024*1024,"a");for(let i=0;i<70;i++)fs.writeSync(1,b);process.exitCode=1`;
+    const { stdout } = captureStdout(process.execPath, ["-e", script]);
+    assert.equal(stdout.length, size);
   });
 });

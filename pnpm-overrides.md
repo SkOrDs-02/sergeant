@@ -1,6 +1,6 @@
 # pnpm Overrides Rationale
 
-> **Last touched:** 2026-12-08 by @claude (аудит-свіп: нові override-и `cross-spawn` (6.x і 7.x), межі `tar` і `dompurify` підняті над новими advisory; таблицю реєстру звірено з `package.json`). Раніше 2026-11-18: межі `react-server-dom-webpack`, `shell-quote`, `undici`, `sharp`, `dompurify`. **Next review:** 2027-01-23.
+> **Last touched:** 2026-12-25 by @claude (аудит-свіп: `parse5`, `domutils`, `es-toolkit`, межа `axios`). Раніше 2026-12-08 (аудит-свіп: нові override-и `cross-spawn` (6.x і 7.x), межі `tar` і `dompurify` підняті над новими advisory; таблицю реєстру звірено з `package.json`). Раніше 2026-11-18: межі `react-server-dom-webpack`, `shell-quote`, `undici`, `sharp`, `dompurify`. **Next review:** 2027-01-23.
 > **Status:** Active
 
 Документація кожного запису в `pnpm.overrides` кореневого `package.json`.
@@ -213,7 +213,7 @@ pin на `tmp >=0.2.6`, або advisory буде відкликано.
 | `js-yaml@>=3.0.0 <3.15.2`         | `3.15.2`          | — (борг)              |
 | `js-yaml@>=4.0.0 <4.3.2`          | `4.3.2`           | — (борг)              |
 | `qs@>=6.11.1 <6.16.0`             | `6.16.0`          | — (борг)              |
-| `axios@>=1.15.2 <1.20.0`          | `>=1.20.0`        | — (борг)              |
+| `axios@>=1.7.6 <1.21.0`           | `^1.21.0`         | ✅ так                |
 | `@grpc/grpc-js@>=1.14.0 <1.14.5`  | `>=1.14.5`        | — (борг)              |
 | `fast-uri`                        | `^3.1.8`          | ✅ так                |
 | `ip-address@<10.7.1`              | `^10.7.1`         | — (борг)              |
@@ -224,8 +224,11 @@ pin на `tmp >=0.2.6`, або advisory буде відкликано.
 | `moment@>=2.29.2 <2.31.0`         | `2.31.0`          | ✅ так                |
 | `cross-spawn@<6.0.8`              | `^6.0.8`          | ✅ так                |
 | `cross-spawn@>=7.0.0 <7.1.1`      | `^7.1.2`          | ✅ так                |
+| `parse5@>=7.0.0 <8.1.1`           | `^8.1.1`          | ✅ так                |
+| `es-toolkit@>=1.26.0 <1.53.1`     | `^1.53.1`         | ✅ так                |
+| `domutils@>=1.3.0 <4.1.0`         | `^4.1.0`          | ✅ так                |
 
-Всього: **43** override-и. Борг на дописування обґрунтувань трекається політикою
+Всього: **46** override-ів. Борг на дописування обґрунтувань трекається політикою
 [`pnpm-overrides-policy.md`](docs/governance/governance/pnpm-overrides-policy.md) § Правила п.1.
 
 ---
@@ -402,3 +405,28 @@ override тримав один мажор (`pnpm-overrides-policy.md` § Пра�
 жодної копії нижче пропатченої версії.
 
 **Last reviewed:** 2026-12-08
+
+---
+
+## Аудит-свіп 2026-12-25: `parse5`, `domutils`, `es-toolkit`, `axios`
+
+Пʼять нових high у повному дереві, для всіх є пропатчена версія, тож винятків не додано.
+
+| Override                                  | Advisory (high)                                                                                                                                    | Було → стало у lockfile |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `parse5@>=7.0.0 <8.1.1` → `^8.1.1`        | [GHSA-WP8C-JM64-5G84](https://github.com/advisories/GHSA-wp8c-jm64-5g84)                                                                           | 7.3.0, 8.0.1 → 8.1.1    |
+| `domutils@>=1.3.0 <4.1.0` → `^4.1.0`      | [GHSA-42H4-GPJH-8XHF](https://github.com/advisories/GHSA-42h4-gpjh-8xhf), [GHSA-67QX-9G9R-35QR](https://github.com/advisories/GHSA-67qx-9g9r-35qr) | 3.2.2 → 4.1.2           |
+| `es-toolkit@>=1.26.0 <1.53.1` → `^1.53.1` | [GHSA-MC5P-3GJ7-H877](https://github.com/advisories/GHSA-mc5p-3gj7-h877)                                                                           | 1.46.1 → 1.54.0         |
+| `axios@>=1.7.6 <1.21.0` → `^1.21.0`       | [GHSA-6746-99MH-37FC](https://github.com/advisories/GHSA-6746-99mh-37fc)                                                                           | 1.20.0 → 1.23.0         |
+
+**Хто тягне.** `parse5`: `scripts/lint-html-sri.mjs` і `jsdom` (тести). `es-toolkit`: `commitlint`.
+`axios`: `@pact-foundation/pact` (контрактні тести). Усе це інструменти, не рантайм.
+
+**`domutils` стрибає через мажор.** Його тягне `react-native-svg > css-select@5`, а 4.x лише ESM.
+`css-select` вантажить тільки вхід `react-native-svg/css` (`SvgCss`, `SvgCssUri`), якого `apps/mobile`
+не використовує. Якщо цей вхід знадобиться, спершу перевір збірку Metro.
+
+**Drop when:** для кожного рядка, коли `pnpm why <pkg> -r` без override не покаже
+жодної копії нижче пропатченої версії.
+
+**Last reviewed:** 2026-12-25

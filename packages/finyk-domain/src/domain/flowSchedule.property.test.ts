@@ -285,11 +285,16 @@ describe("розклад потоків не залежить від поясу 
     );
   });
 
-  it("зміна поясу в цьому процесі справді діє (інакше тест вище нічого не міряє)", () => {
-    process.env["TZ"] = "Pacific/Kiritimati";
-    const east = new Date(0).getTimezoneOffset();
-    process.env["TZ"] = "America/Los_Angeles";
-    const west = new Date(0).getTimezoneOffset();
-    expect(east).not.toBe(west);
-  });
+  // Stryker жорстко запускає Vitest у worker threads, а там `process.env` лише
+  // копія і пояс процесу не міняється. Звичайний прогін цю перевірку не минає.
+  it.skipIf(process.env["STRYKER_MUTATOR_WORKER"] !== undefined)(
+    "зміна поясу в цьому процесі справді діє (інакше тест вище нічого не міряє)",
+    () => {
+      process.env["TZ"] = "Pacific/Kiritimati";
+      const east = new Date(0).getTimezoneOffset();
+      process.env["TZ"] = "America/Los_Angeles";
+      const west = new Date(0).getTimezoneOffset();
+      expect(east).not.toBe(west);
+    },
+  );
 });
