@@ -46,12 +46,14 @@ function renderPile(
   items: NowItem[],
   onOpenTarget = vi.fn(),
   onCheckHabit?: (habitId: string) => void,
+  habitsClosed = false,
 ) {
   const now: UseNowItemsResult = {
     items,
     check: mocks.check,
     checked: [],
     uncheck: vi.fn(),
+    habitsClosed,
   };
   render(
     <MemoryRouter>
@@ -119,9 +121,22 @@ describe("NowPile", () => {
   it("порожня купа: один рядок факту без кнопок", () => {
     renderPile([]);
     expect(screen.getByTestId("now-empty")).toHaveTextContent(
-      "На сьогодні все закрито",
+      "На сьогодні справ немає.",
     );
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("закриті звички поруч із попередженням: рядок каже лише про звички", () => {
+    renderPile(
+      [item({ id: "budget_over_food", module: "finyk", severity: "danger" })],
+      vi.fn(),
+      undefined,
+      true,
+    );
+    expect(screen.getByTestId("now-empty")).toHaveTextContent(
+      "Усі звички на сьогодні закрито.",
+    );
+    expect(screen.getByTestId("tip-row")).toBeInTheDocument();
   });
 
   it("порада не має квадрата: рядок веде до дії, хрестик ховає до завтра", () => {
@@ -300,7 +315,13 @@ describe("ChecklistNowRows", () => {
     render(
       <MemoryRouter>
         <NowPile
-          now={{ items: [], check: mocks.check, checked: [], uncheck: vi.fn() }}
+          now={{
+            items: [],
+            check: mocks.check,
+            checked: [],
+            uncheck: vi.fn(),
+            habitsClosed: false,
+          }}
           onOpenTarget={vi.fn()}
           checklist={{
             moduleId: "finyk",
@@ -337,7 +358,13 @@ describe("рядки звичок (Р-2 (а), П-16 (А))", () => {
     const pile = (items: NowItem[]) => (
       <MemoryRouter>
         <NowPile
-          now={{ items, check: mocks.check, checked: [], uncheck: vi.fn() }}
+          now={{
+            items,
+            check: mocks.check,
+            checked: [],
+            uncheck: vi.fn(),
+            habitsClosed: false,
+          }}
           onOpenTarget={vi.fn()}
           onCheckHabit={vi.fn()}
         />

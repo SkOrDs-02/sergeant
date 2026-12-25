@@ -160,6 +160,22 @@ describe("Р-2 (а): звички для «Зараз» (П-15 (А))", () => {
     expect(r.totalOpen).toBe(4);
   });
 
+  it("closedCount: виконані й заявлені «не зміг», без відкритих", () => {
+    const s = state({
+      habits: [habit("done"), habit("skipped"), habit("open")],
+      completions: { done: [today] },
+      skips: { skipped: { [today]: skip() } },
+    });
+    expect(selectHabitsForNow(s, today)).toMatchObject({
+      closedCount: 2,
+      totalOpen: 1,
+    });
+    expect(selectHabitsForNow(state({ habits: [] }), today)).toMatchObject({
+      closedCount: 0,
+      totalOpen: 0,
+    });
+  });
+
   it("ручний порядок усередині секції, паузи й архів поза списком", () => {
     const s = state({
       habits: [
@@ -209,6 +225,7 @@ describe("Р-2 (а): звички для «Зараз» (П-15 (А))", () => {
     expect(selectHabitsForNow(state(), today)).toEqual({
       items: [],
       moreCount: 0,
+      closedCount: 0,
       totalOpen: 0,
     });
   });

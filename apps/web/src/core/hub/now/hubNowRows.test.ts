@@ -45,6 +45,7 @@ describe("habitNowItems", () => {
       ],
       moreCount: 3,
       totalOpen: 5,
+      closedCount: 0,
     });
     expect(rows.map((r) => r.title)).toEqual([
       "Вода",
@@ -65,9 +66,9 @@ describe("habitNowItems", () => {
   });
 
   it("немає відкритих звичок: рядків немає", () => {
-    expect(habitNowItems({ items: [], moreCount: 0, totalOpen: 0 })).toEqual(
-      [],
-    );
+    expect(
+      habitNowItems({ items: [], moreCount: 0, totalOpen: 0, closedCount: 0 }),
+    ).toEqual([]);
   });
 });
 
@@ -118,6 +119,7 @@ describe("withModuleRows", () => {
     items: [{ habitId: "h1", name: "Вода", timeOfDay: "" }],
     moreCount: 0,
     totalOpen: 1,
+    closedCount: 0,
   });
 
   it("рядки звичок замінюють близнюка «Сьогодні ще не виконано»", () => {
