@@ -29,6 +29,9 @@ describe("ManualExpenseAmountSection: голос зберігає копійки
         amountSuggestions={[]}
         amountError={undefined}
         amountNumeric={0}
+        currency="UAH"
+        onCurrencyChange={vi.fn()}
+        rateRow={null}
         isSubmitting={false}
         register={
           ((name: string) => ({

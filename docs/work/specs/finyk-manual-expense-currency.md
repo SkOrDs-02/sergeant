@@ -1,7 +1,7 @@
 # SPEC: ручний запис Фініка в чужій валюті
 
-> **Last touched:** 2026-12-25 by @claude (спеку написано, виконано домен і сервер). **Next review:** 2027-01-25.
-> **Status:** Active - домен (`packages/finyk-domain/src/domain/manualExpenseFx.ts`) і курси НБУ на сервері готові, форма окремим PR.
+> **Last touched:** 2026-12-25 by @claude (спеку написано й виконано). **Next review:** 2027-01-25.
+> **Status:** Implemented - домен `packages/finyk-domain/src/domain/manualExpenseFx.ts`, форма `ManualExpenseCurrency.tsx` і `useManualExpenseRate.ts` у `apps/web/src/modules/finyk/`, ширший перелік валют у `POST /api/finyk/nbu-rates`.
 
 ## Проблема
 

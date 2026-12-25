@@ -33,6 +33,7 @@ import { toKyivISODate } from "@sergeant/shared";
 import { addTxTag, type TagSummary } from "@sergeant/finyk-domain/domain/tags";
 import type { ManualExpenseKind } from "@sergeant/finyk-domain/domain/transactions";
 import type { ManualAccount } from "./ManualExpenseAccountSection";
+import { OWN_RATE, UAH_FIELDS } from "./manualExpenseForm";
 
 export interface ManualExpenseSessionDraft {
   description: string;
@@ -44,6 +45,21 @@ export interface ManualExpenseSessionDraft {
   kind: ManualExpenseKind;
   account: ManualAccount;
   tags: readonly string[];
+  /** Валюта й курс; відсутні в чернетках до 2026-12-25 (гривня). */
+  currency?: string;
+  rate?: string;
+  rateOn?: string;
+}
+
+/** Поля валюти з чернетки (сесії чи замку); стара чернетка гривнева. */
+export function draftFxFields(
+  d: Pick<ManualExpenseSessionDraft, "currency" | "rate" | "rateOn">,
+): { currency: string; rate: string; rateOn: string } {
+  return {
+    currency: d.currency ?? UAH_FIELDS.currency,
+    rate: d.rate ?? UAH_FIELDS.rate,
+    rateOn: d.rateOn ?? UAH_FIELDS.rateOn,
+  };
 }
 
 /**
@@ -83,7 +99,8 @@ function isValidDraft(d: unknown): d is ManualExpenseSessionDraft {
     (r.kind === "expense" || r.kind === "income") &&
     (r.account === null || r.account === "cash") &&
     Array.isArray(r.tags) &&
-    r.tags.every(isString)
+    r.tags.every(isString) &&
+    [r.currency, r.rate, r.rateOn].every((x) => x === undefined || isString(x))
   );
 }
 
@@ -141,6 +158,10 @@ export function manualExpenseDraftContentKey(
     d.kind,
     d.account,
     d.tags,
+    // Курс НБУ підтягується сам і вводом людини не є.
+    ...(d.currency && d.currency !== UAH_FIELDS.currency
+      ? [d.currency, d.rateOn === OWN_RATE ? d.rate : ""]
+      : []),
   ]);
 }
 
@@ -233,6 +254,10 @@ export interface ManualExpenseSessionDraftInput {
   kind: ManualExpenseKind;
   account: ManualAccount;
   draftTags: readonly string[];
+  /** Без полів валюти форма гривнева. */
+  currency?: string;
+  rate?: string;
+  rateOn?: string;
   /** Набраний, але не доданий текст тегу. */
   pendingTag: string;
   knownTags: readonly TagSummary[] | undefined;
@@ -285,6 +310,7 @@ export function useManualExpenseSessionDraft(
     knownTags,
     baseline,
   } = input;
+  const { currency, rate, rateOn } = draftFxFields(input);
   const snapshot = useMemo<ManualExpenseSessionDraft | null>(
     () =>
       open &&
@@ -309,6 +335,9 @@ export function useManualExpenseSessionDraft(
             dateIsToday: date === toKyivISODate(),
             kind,
             account,
+            currency,
+            rate,
+            rateOn,
             tags: addTxTag(draftTags, pendingTag, knownTags ?? []),
           }
         : null,
@@ -321,6 +350,9 @@ export function useManualExpenseSessionDraft(
       date,
       kind,
       account,
+      currency,
+      rate,
+      rateOn,
       draftTags,
       pendingTag,
       knownTags,

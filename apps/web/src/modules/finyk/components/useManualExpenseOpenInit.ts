@@ -47,6 +47,7 @@ interface Args {
   initialDescription: string | null | undefined;
   initialAmount: number | null | undefined;
   initialDate: string | null | undefined;
+  initialCurrency: string | undefined;
   initialKind: ManualExpenseKind | null | undefined;
   initialAccount: ManualAccount | undefined;
   initialTags: readonly string[] | null | undefined;
@@ -77,6 +78,7 @@ export function useManualExpenseOpenInit({
   initialDescription,
   initialAmount,
   initialDate,
+  initialCurrency,
   initialKind,
   initialAccount,
   initialTags,
@@ -174,6 +176,7 @@ export function useManualExpenseOpenInit({
           initialDescription,
           initialAmount,
           initialDate,
+          initialCurrency,
           initialKind,
           initialAccount,
           initialTags,
@@ -204,6 +207,7 @@ export function useManualExpenseOpenInit({
     initialDescription,
     initialAmount,
     initialDate,
+    initialCurrency,
     initialKind,
     initialAccount,
     initialTags,

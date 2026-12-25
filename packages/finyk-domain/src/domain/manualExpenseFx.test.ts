@@ -15,6 +15,7 @@ describe("валюта ручного запису", () => {
     expect(manualFxToUah(12, 44.75)).toBe(537);
     expect(manualFxToUah(0.1, 41.555)).toBe(4.16);
     expect(manualFxToUah(19.99, 1.8412)).toBe(36.81);
+    expect(manualFxToUah(1, 1.005)).toBe(1.01);
   });
 
   it("операція входить в облік гривнею, а валютна сума їде поруч", () => {

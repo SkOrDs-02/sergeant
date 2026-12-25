@@ -3,6 +3,7 @@ import { useLockDraft } from "@shared/hooks/useLockDraft";
 import { FORM_DRAFT_IDS } from "@shared/lib/storage/formDrafts";
 import type { ManualExpenseKind } from "@sergeant/finyk-domain/domain/transactions";
 import type { ManualAccount } from "./ManualExpenseAccountSection";
+import { draftFxFields } from "./useManualExpenseSessionDraft";
 
 /**
  * Чернетка ручної витрати під замком застосунку (sec-13, priv-15, рішення
@@ -18,6 +19,9 @@ export interface ManualExpenseLockDraft {
   kind: ManualExpenseKind;
   account: ManualAccount;
   tags: readonly string[];
+  currency?: string;
+  rate?: string;
+  rateOn?: string;
   /**
    * Ревізія сесійної чернетки, за якою охоронялась форма в момент блокування:
    * рядок, або `null` — чернетки сесії форма не мала. Відсутнє в старих записах.
@@ -42,6 +46,9 @@ interface Options {
       amount: string;
       category: string;
       date: string;
+      currency: string;
+      rate: string;
+      rateOn: string;
     }) => void;
     setKind: (v: ManualExpenseKind) => void;
     setAccount: (v: ManualAccount) => void;
@@ -61,6 +68,7 @@ export function useManualExpenseLockDraft(
   { values, restore, getSessionRev, getSessionKey }: Options,
 ): void {
   const { description, amount, category, date, kind, account, tags } = values;
+  const { currency, rate, rateOn } = draftFxFields(values);
   const dirty = description.trim() !== "" || amount !== "";
   const snapshot = useMemo<ManualExpenseLockDraft | null>(
     () =>
@@ -73,6 +81,9 @@ export function useManualExpenseLockDraft(
             kind,
             account,
             tags,
+            currency,
+            rate,
+            rateOn,
             // Лінивий геттер: знімок читається у момент віддачі бази іншій
             // вкладці чи розмонтування, а ревізія змінюється без рендеру.
             get sessionRev() {
@@ -96,6 +107,9 @@ export function useManualExpenseLockDraft(
       kind,
       account,
       tags,
+      currency,
+      rate,
+      rateOn,
     ],
   );
   const { take } = useLockDraft<ManualExpenseLockDraft>(
@@ -119,6 +133,7 @@ export function useManualExpenseLockDraft(
         amount: restored.amount,
         category: restored.category,
         date: restored.date,
+        ...draftFxFields(restored),
       });
       restore.onRestored?.(restored);
     });

@@ -9,12 +9,15 @@
 import { useCallback, useState } from "react";
 import { toKyivISODate } from "@sergeant/shared";
 import type { ManualExpense } from "@sergeant/finyk-domain/domain/personalization";
+import { readManualFx } from "@sergeant/finyk-domain/domain/manualExpenseFx";
 import { manualLinkKey } from "@sergeant/finyk-domain/domain/debtLinkKeys";
 
 export interface ManualExpensePrefill {
   category: string | null;
   description: string | null;
+  /** У валюті запису (`currency`). */
   amount: number | null;
+  currency?: string;
   kind: "expense" | "income";
   account: "cash" | null;
   tags: readonly string[];
@@ -25,10 +28,12 @@ export function buildDuplicatePrefill(
   expense: ManualExpense,
   tags: readonly string[],
 ): ManualExpensePrefill {
+  const fx = readManualFx(expense.fx);
   return {
     category: expense.category ?? null,
     description: expense.description ?? null,
-    amount: Math.abs(Number(expense.amount) || 0),
+    amount: fx ? fx.amount : Math.abs(Number(expense.amount) || 0),
+    ...(fx ? { currency: fx.currency } : {}),
     kind: expense.kind === "income" ? "income" : "expense",
     account: expense.account === "cash" ? "cash" : null,
     tags: [...tags],
@@ -39,6 +44,7 @@ export function buildDuplicatePrefill(
 /** Пропси prefill-у для `ManualExpenseSheet` (лише ключі з значенням). */
 export function prefillSheetProps(prefill: ManualExpensePrefill | null): {
   initialAmount?: number;
+  initialCurrency?: string;
   initialDate?: string;
   initialKind?: "expense" | "income";
   initialAccount?: "cash" | null;
@@ -47,6 +53,7 @@ export function prefillSheetProps(prefill: ManualExpensePrefill | null): {
   if (!prefill) return {};
   return {
     ...(prefill.amount !== null ? { initialAmount: prefill.amount } : {}),
+    ...(prefill.currency ? { initialCurrency: prefill.currency } : {}),
     initialDate: prefill.date,
     initialKind: prefill.kind,
     initialAccount: prefill.account,

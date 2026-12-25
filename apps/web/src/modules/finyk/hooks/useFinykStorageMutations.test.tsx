@@ -494,6 +494,8 @@ describe("addManualExpense", () => {
   });
 });
 
+type Mutations = ReturnType<typeof renderMutations>["result"]["current"];
+
 describe("removeManualExpense / editManualExpense", () => {
   it("removes by id and tracks deletion", () => {
     const { slots, state } = makeSlots({
@@ -529,6 +531,39 @@ describe("removeManualExpense / editManualExpense", () => {
     expect(arr[0]!["description"]).toBe("new");
     expect(arr[0]!["amount"]).toBe(999);
     expect(arr[0]!["date"]).toBe("d1");
+  });
+
+  describe("валюта запису", () => {
+    const fx = { currency: "USD" as const, amount: 12, uahPerUnit: 41 };
+    const edit = (patch: Parameters<Mutations["editManualExpense"]>[1]) => {
+      const { slots, state } = makeSlots({
+        manualExpenses: [
+          {
+            id: "a",
+            date: "d1",
+            description: "",
+            amount: 492,
+            category: "cafe",
+            fx,
+          },
+        ],
+      });
+      const { result } = renderMutations(slots);
+      result.current.editManualExpense("a", patch);
+      return (state["manualExpenses"] as Array<Record<string, unknown>>)[0]!;
+    };
+
+    it("правка назви валюти не чіпає", () => {
+      expect(edit({ description: "Кава", amount: 492 })["fx"]).toEqual(fx);
+    });
+    it("форма замінює або знімає валюту", () => {
+      const next = { ...fx, amount: 10 };
+      expect(edit({ amount: 410, fx: next })["fx"]).toEqual(next);
+      expect(edit({ amount: 492, fx: null })).not.toHaveProperty("fx");
+    });
+    it("нова гривнева сума без валюти (чат) знімає «12 $»", () => {
+      expect(edit({ amount: 300 })).not.toHaveProperty("fx");
+    });
   });
 
   it("normalizes an emptied expense category to the canonical other slug", () => {

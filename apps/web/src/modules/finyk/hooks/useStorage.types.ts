@@ -1,3 +1,4 @@
+import type { ManualExpenseFx } from "@sergeant/finyk-domain/domain/manualExpenseFx";
 import type {
   Debt,
   Receivable,
@@ -56,6 +57,8 @@ export type ManualExpense = {
   kind?: "expense" | "income";
   /** `"cash"` = «Готівка на руках»; відсутнє поле = «Без рахунку». */
   account?: "cash";
+  /** Валюта запису; `amount` тоді вже гривневий еквівалент. */
+  fx?: ManualExpenseFx;
 };
 
 export type CustomCategory = {
