@@ -649,9 +649,9 @@ export function Workouts({
         deleteExerciseConfirm={o.deleteExerciseConfirm}
         onDeleteExerciseConfirm={o.handleDeleteExerciseConfirm}
         onDeleteExerciseCancel={() => o.setDeleteExerciseConfirm(false)}
-        riskyTemplate={o.riskyTemplateConfirm}
-        onRiskyTemplateConfirm={o.handleRiskyTemplateConfirm}
-        onRiskyTemplateCancel={() => o.setRiskyTemplateConfirm(null)}
+        riskyStartOpen={!!o.riskyStartConfirm}
+        onRiskyStartConfirm={o.handleRiskyStartConfirm}
+        onRiskyStartCancel={() => o.setRiskyStartConfirm(null)}
         activeWorkoutConflictOpen={o.activeWorkoutConflictOpen}
         onFinishActiveAndContinue={o.finishActiveAndContinue}
         onDiscardActiveAndContinue={o.discardActiveAndContinue}

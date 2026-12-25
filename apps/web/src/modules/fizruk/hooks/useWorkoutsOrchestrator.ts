@@ -157,8 +157,9 @@ export function useWorkoutsOrchestrator(
   const { all: injuryMarks } = useInjuries();
   const [finishFlash, setFinishFlash] = useState<FinishFlashState | null>(null);
   const [deleteExerciseConfirm, setDeleteExerciseConfirm] = useState(false);
-  const [riskyTemplateConfirm, setRiskyTemplateConfirm] =
-    useState<WorkoutTemplate | null>(null);
+  const [riskyStartConfirm, setRiskyStartConfirm] = useState<
+    WorkoutTemplate | { repeat: Workout } | null
+  >(null);
   const [pendingWorkoutStart, setPendingWorkoutStart] = useState<
     (() => void) | null
   >(null);
@@ -359,7 +360,7 @@ export function useWorkoutsOrchestrator(
       // Втома старту не зупиняє (рішення власника 2026-12-24), лише біль.
       const risky = picks.some((ex) => conflictsOf(ex).injury.blocked);
       if (risky) {
-        setRiskyTemplateConfirm(tpl);
+        setRiskyStartConfirm(tpl);
         return;
       }
       requestWorkoutStart(() => executeTemplateStart(tpl));
@@ -535,7 +536,7 @@ export function useWorkoutsOrchestrator(
    * `requestWorkoutStart` so it respects the same "one active workout"
    * invariant/conflict dialog as every other start path.
    */
-  const repeatWorkout = useCallback(
+  const executeRepeat = useCallback(
     (source: Workout) => {
       requestWorkoutStart(() => {
         const w = createWorkout();
@@ -566,6 +567,23 @@ export function useWorkoutsOrchestrator(
     [createWorkout, addItem, onWorkoutStarted, requestWorkoutStart],
   );
 
+  const repeatWorkout = useCallback(
+    (source: Workout) => {
+      if (
+        source.items?.some(
+          (item) =>
+            recoveryConflictsForExercise(item, rec.by, rec.injurySites).injury
+              .blocked,
+        )
+      ) {
+        setRiskyStartConfirm({ repeat: source });
+        return;
+      }
+      executeRepeat(source);
+    },
+    [executeRepeat, rec.by, rec.injurySites],
+  );
+
   const handleDeleteExerciseConfirm = useCallback(() => {
     if (selected) {
       const snapshot = selected;
@@ -580,12 +598,21 @@ export function useWorkoutsOrchestrator(
     setDeleteExerciseConfirm(false);
   }, [selected, removeExercise, addExercise, toast]);
 
-  const handleRiskyTemplateConfirm = useCallback(() => {
-    const tpl = riskyTemplateConfirm;
-    setRiskyTemplateConfirm(null);
-    if (!tpl) return;
-    requestWorkoutStart(() => executeTemplateStart(tpl));
-  }, [riskyTemplateConfirm, executeTemplateStart, requestWorkoutStart]);
+  const handleRiskyStartConfirm = useCallback(() => {
+    const pending = riskyStartConfirm;
+    setRiskyStartConfirm(null);
+    if (!pending) return;
+    if ("exerciseIds" in pending) {
+      requestWorkoutStart(() => executeTemplateStart(pending));
+    } else {
+      executeRepeat(pending.repeat);
+    }
+  }, [
+    riskyStartConfirm,
+    executeTemplateStart,
+    executeRepeat,
+    requestWorkoutStart,
+  ]);
 
   return {
     toast,
@@ -631,8 +658,8 @@ export function useWorkoutsOrchestrator(
     setFinishFlash,
     deleteExerciseConfirm,
     setDeleteExerciseConfirm,
-    riskyTemplateConfirm,
-    setRiskyTemplateConfirm,
+    riskyStartConfirm,
+    setRiskyStartConfirm,
     longSessionDialog,
     activeWorkoutConflictOpen: pendingWorkoutStart !== null,
     finishActiveAndContinue: () => continuePendingWorkoutStart("finish"),
@@ -660,7 +687,7 @@ export function useWorkoutsOrchestrator(
     submitPastWorkout,
     ...quickLog,
     handleDeleteExerciseConfirm,
-    handleRiskyTemplateConfirm,
+    handleRiskyStartConfirm,
     summarizeWorkoutForFinish,
     recoveryConflictsForExercise,
   };

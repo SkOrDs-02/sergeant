@@ -138,7 +138,7 @@ describe("useWorkoutsOrchestrator", () => {
     // Either executed (view=log + active set) or routed to risky-confirm.
     const executed =
       result.current.view === "log" && result.current.activeWorkoutId !== null;
-    const risky = result.current.riskyTemplateConfirm !== null;
+    const risky = result.current.riskyStartConfirm !== null;
     expect(executed || risky).toBe(true);
   });
 
@@ -180,18 +180,18 @@ describe("useWorkoutsOrchestrator", () => {
     expect(result.current.deleteExerciseConfirm).toBe(false);
   });
 
-  it("handleRiskyTemplateConfirm clears the pending template", () => {
+  it("handleRiskyStartConfirm clears the pending template", () => {
     const { result } = setup();
     const ex = result.current.exercises[0]!;
     act(() =>
-      result.current.setRiskyTemplateConfirm({
+      result.current.setRiskyStartConfirm({
         id: "t1",
         name: "R",
         exerciseIds: [ex.id],
       } as never),
     );
-    act(() => result.current.handleRiskyTemplateConfirm());
-    expect(result.current.riskyTemplateConfirm).toBeNull();
+    act(() => result.current.handleRiskyStartConfirm());
+    expect(result.current.riskyStartConfirm).toBeNull();
   });
 
   describe("submitPastWorkout — внести проведене заняття", () => {

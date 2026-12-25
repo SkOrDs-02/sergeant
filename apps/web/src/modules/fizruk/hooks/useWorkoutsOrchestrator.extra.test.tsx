@@ -113,7 +113,7 @@ describe("useWorkoutsOrchestrator – extra branches", () => {
     // Either executed (view=log) or moved to risky confirm — either is valid.
     const executed =
       result.current.view === "log" && result.current.activeWorkoutId !== null;
-    const risky = result.current.riskyTemplateConfirm !== null;
+    const risky = result.current.riskyStartConfirm !== null;
     expect(executed || risky).toBe(true);
 
     if (executed) {
@@ -143,7 +143,7 @@ describe("useWorkoutsOrchestrator – extra branches", () => {
     expect(result.current.deleteExerciseConfirm).toBe(false);
   });
 
-  it("startWorkoutFromTemplate sets riskyTemplateConfirm for a risky exercise", () => {
+  it("startWorkoutFromTemplate sets riskyStartConfirm for a risky exercise", () => {
     const { result } = setup();
     // A risky exercise is one that triggers `recoveryConflictsForExercise.hasWarning`.
     // We can't easily know which one without seeding recovery data, but we can
@@ -160,7 +160,7 @@ describe("useWorkoutsOrchestrator – extra branches", () => {
     });
     // One of the two branches must have been taken.
     const executed = result.current.activeWorkoutId !== null;
-    const pendingConfirm = result.current.riskyTemplateConfirm !== null;
+    const pendingConfirm = result.current.riskyStartConfirm !== null;
     expect(executed || pendingConfirm).toBe(true);
   });
 
