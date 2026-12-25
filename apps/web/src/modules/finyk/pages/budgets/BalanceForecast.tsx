@@ -83,14 +83,16 @@ export function BalanceForecastRow({
             {entries.length > 0 ? countCaption(entries) : t.noAmounts}
           </span>
         </span>
-        <span
-          className={cn(
-            "shrink-0 text-style-body font-semibold tabular-nums",
-            showBalance && endMinor < 0 ? negativeTone : "text-text",
-          )}
-        >
-          <Sum minor={endMinor} show={showBalance} />
-        </span>
+        {entries.length > 0 && (
+          <span
+            className={cn(
+              "shrink-0 text-style-body font-semibold tabular-nums",
+              showBalance && endMinor < 0 ? negativeTone : "text-text",
+            )}
+          >
+            <Sum minor={endMinor} show={showBalance} />
+          </span>
+        )}
         <Icon
           name="chevron-right"
           size="sm"
@@ -165,18 +167,20 @@ export function BalanceForecastRow({
             </li>
           ))}
         </ul>
-        <p className="flex items-baseline justify-between gap-3 pt-4 text-style-body text-text">
-          <span>{t.on.replace("{date}", endLabel)}</span>
-          <span
-            data-testid="forecast-end"
-            className={cn(
-              "text-style-headline font-semibold tabular-nums",
-              showBalance && endMinor < 0 && negativeTone,
-            )}
-          >
-            <Sum minor={endMinor} show={showBalance} />
-          </span>
-        </p>
+        {entries.length > 0 && (
+          <p className="flex items-baseline justify-between gap-3 pt-4 text-style-body text-text">
+            <span>{t.on.replace("{date}", endLabel)}</span>
+            <span
+              data-testid="forecast-end"
+              className={cn(
+                "text-style-headline font-semibold tabular-nums",
+                showBalance && endMinor < 0 && negativeTone,
+              )}
+            >
+              <Sum minor={endMinor} show={showBalance} />
+            </span>
+          </p>
+        )}
         <p className="mt-3 text-style-caption text-muted">{t.note}</p>
         {skipped.length > 0 && (
           <p className="mt-2 text-style-caption text-muted">

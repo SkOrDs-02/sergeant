@@ -343,6 +343,32 @@ describe("PlanningSubscriptions", () => {
     expect(screen.queryByText("Після відомих платежів")).toBeNull();
   });
 
+  it("платежі без сум: рядок називає причину, а не число", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-21T10:00:00Z"));
+    render(
+      wrap(
+        <PlanningSubscriptions
+          mono={mono}
+          storage={makeStorage({
+            cashBalanceMinor: 50_000,
+            subscriptions: [
+              { id: "s1", name: "Хмара", keyword: "", billingDay: 28 },
+            ] as unknown as AssetsProps["storage"]["subscriptions"],
+          })}
+        />,
+      ),
+    );
+    const row = screen.getByRole("button", { name: /Після відомих платежів/ });
+    expect(row).toHaveTextContent("Немає сум для розрахунку");
+    expect(row).not.toHaveTextContent("₴");
+    fireEvent.click(row);
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "Не враховано: Хмара (сума невідома)",
+    );
+    expect(screen.queryByTestId("forecast-end")).toBeNull();
+  });
+
   it("списання з минулого місяця закриває платіж першого числа", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2027-01-01T10:00:00Z"));
