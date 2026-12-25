@@ -160,7 +160,7 @@ export function PlanningSubscriptions({
       block: "center",
     });
     input?.focus({ preventScroll: true });
-  }, [state.showSubForm]);
+  }, [state.showSubForm, open.subscriptions]);
 
   const nowMs = useKyivDayNow();
   const kyivToday = getKyivDateParts(nowMs);
