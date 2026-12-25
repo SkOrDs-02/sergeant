@@ -17,10 +17,7 @@ interface Props {
  */
 export function StoryShell({ slide, children }: Props) {
   return (
-    <div
-      className={cn("absolute inset-0 bg-linear-to-br text-white", slide.bg)}
-    >
-      <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.25),transparent_60%)]" />
+    <div className={cn("absolute inset-0 text-white", slide.bg)}>
       <div
         className="relative h-full w-full flex flex-col px-6 overflow-y-auto"
         style={{

@@ -529,12 +529,3 @@
 @utility text-pretty {
   text-wrap: pretty;
 }
-
-@utility text-gradient-emerald {
-  /* Gradient text for hero sections */
-  @apply bg-linear-to-r from-brand-600 to-teal-600 bg-clip-text text-transparent;
-}
-
-@utility text-gradient-rose {
-  @apply bg-linear-to-r from-rose-500 to-rose-600 bg-clip-text text-transparent;
-}

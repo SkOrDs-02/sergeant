@@ -4,7 +4,7 @@ import {
   aggregateNutrition,
   aggregateRoutine,
 } from "../insights/useWeeklyDigest";
-import { BG_GRADIENTS } from "./constants";
+import { SLIDE_BG } from "./constants";
 import type { Slide } from "./types";
 
 export function buildSlides(
@@ -17,7 +17,7 @@ export function buildSlides(
       id: "intro",
       kind: "intro",
       label: "Тиждень",
-      bg: BG_GRADIENTS.intro,
+      bg: SLIDE_BG.intro,
     },
   ];
 
@@ -27,7 +27,7 @@ export function buildSlides(
       id: "finyk",
       kind: "finyk",
       label: "Фінанси",
-      bg: BG_GRADIENTS.finyk,
+      bg: SLIDE_BG.finyk,
       agg: finykAgg,
       ai: digest?.["finyk"] ?? null,
     });
@@ -39,7 +39,7 @@ export function buildSlides(
       id: "fizruk",
       kind: "fizruk",
       label: "Тренування",
-      bg: BG_GRADIENTS.fizruk,
+      bg: SLIDE_BG.fizruk,
       agg: fizrukAgg,
       ai: digest?.["fizruk"] ?? null,
     });
@@ -51,7 +51,7 @@ export function buildSlides(
       id: "nutrition",
       kind: "nutrition",
       label: "Їжа",
-      bg: BG_GRADIENTS.nutrition,
+      bg: SLIDE_BG.nutrition,
       agg: nutritionAgg,
       ai: digest?.["nutrition"] ?? null,
     });
@@ -63,7 +63,7 @@ export function buildSlides(
       id: "routine",
       kind: "routine",
       label: "Звички",
-      bg: BG_GRADIENTS.routine,
+      bg: SLIDE_BG.routine,
       agg: routineAgg,
       ai: digest?.["routine"] ?? null,
     });
@@ -77,7 +77,7 @@ export function buildSlides(
       id: "overall",
       kind: "overall",
       label: "Підсумок",
-      bg: BG_GRADIENTS.overall,
+      bg: SLIDE_BG.overall,
       recommendations: digest["overallRecommendations"],
     });
   }

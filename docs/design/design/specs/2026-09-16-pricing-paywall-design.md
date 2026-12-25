@@ -2,7 +2,7 @@
 
 # Дизайн-контракт: тарифи й paywall
 
-> **Last touched:** 2026-11-22 by @claude. **Next review:** 2027-06-08.
+> **Last touched:** 2026-12-25 by @claude. **Next review:** 2027-07-11.
 > **Status:** Active — контракт as-built: описує `PricingPage.tsx`, `core/billing/PaywallModal.tsx`, `useFeatureGate.ts`, `core/access/featureAccess.ts`, `core/settings/PlanSection.tsx` станом на 2026-09-16 (рішення власника по аудиту дизайн-доків, пункт 4, варіант A: повні контракти для pricing/paywall і onboarding). Усі розбіжності з кодом, які контракт вимагав закрити, закриті 2026-09-16; 2026-09-17 знайдено один новий **[борг]** — копі `PlanSection.tsx` (див. § Копі).
 
 Поверхня, на якій продукт просить гроші: `/pricing` (окремий маршрут поза
@@ -49,16 +49,16 @@ paywall лежить у трьох різних місцях.
 
 ## Палітра і тон поверхні
 
-| Елемент                 | Канон                                                                                                                                                                                                                                                |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Оболонка `/pricing`     | `MeshBackground` (як auth), `main#main` із safe-area, stone-бренд. Модульного акценту на сторінці **немає**, крім однієї свідомої позики нижче.                                                                                                      |
-| Картка Premium          | `Card as="article" module="finyk" prominence="hero" radius="xl" padding="lg"` + `ring-1 ring-brand-200/40`; текст `text-hero-ink` (`/70`, `/60` для muted / subtle). Позика teal Фініка — **свідома**: єдина «гаряча» поверхня на сторінці.          |
-| Картка Free             | `Card prominence="default"`, `text-text` / `text-muted` / `text-subtle`, галочки `text-brand-strong`.                                                                                                                                                |
-| Бейдж «Зараз твій план» | `Badge size="sm"`, на Premium `variant="neutral" tone="outline"`, на Free `variant="accent" tone="soft"`.                                                                                                                                            |
-| `PaywallModal`          | `Modal size="md"` з `panelClassName="bg-gradient-to-b from-brand/8 to-surface border-brand/20"`; булети `text-style-label text-text` з крапкою `text-brand-strong`. **Лише бренд**, жодного модульного акценту, навіть коли гейт спрацював у модулі. |
-| Типографіка             | `text-style-title` (h1), `text-style-headline` (hero, два рядки), `text-style-display` для ціни; решта — `body` / `label` / `caption`. Нижче 12px нічого.                                                                                            |
-| Motion                  | `motion-safe:animate-stagger-in` по картках, крок `min(idx * 30, 150)` ms. Без конфеті, без пульсації ціни.                                                                                                                                          |
-| Ілюстрації / емодзі     | Немає. Іконки — `Icon` з ручних path-ів, не Lucide, не емодзі.                                                                                                                                                                                       |
+| Елемент                 | Канон                                                                                                                                                                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Оболонка `/pricing`     | `MeshBackground` (як auth), `main#main` із safe-area, stone-бренд. Модульного акценту на сторінці **немає**, крім однієї свідомої позики нижче.                                                                                             |
+| Картка Premium          | `Card as="article" module="finyk" prominence="hero" radius="xl" padding="lg"` + `ring-1 ring-brand-200/40`; текст `text-hero-ink` (`/70`, `/60` для muted / subtle). Позика teal Фініка — **свідома**: єдина «гаряча» поверхня на сторінці. |
+| Картка Free             | `Card prominence="default"`, `text-text` / `text-muted` / `text-subtle`, галочки `text-brand-strong`.                                                                                                                                       |
+| Бейдж «Зараз твій план» | `Badge size="sm"`, на Premium `variant="neutral" tone="outline"`, на Free `variant="accent" tone="soft"`.                                                                                                                                   |
+| `PaywallModal`          | `Modal size="md"` без власного фону (градієнт знято 2026-12-24); булети `text-style-label text-text` з крапкою `text-brand-strong`. **Лише бренд**, жодного модульного акценту, навіть коли гейт спрацював у модулі.                        |
+| Типографіка             | `text-style-title` (h1), `text-style-headline` (hero, два рядки), `text-style-display` для ціни; решта — `body` / `label` / `caption`. Нижче 12px нічого.                                                                                   |
+| Motion                  | `motion-safe:animate-stagger-in` по картках, крок `min(idx * 30, 150)` ms. Без конфеті, без пульсації ціни.                                                                                                                                 |
+| Ілюстрації / емодзі     | Немає. Іконки — `Icon` з ручних path-ів, не Lucide, не емодзі.                                                                                                                                                                              |
 
 ## Примітиви й кнопки
 

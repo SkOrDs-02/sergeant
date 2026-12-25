@@ -24,7 +24,7 @@ export function FizrukSlide({ slide }: { slide: FizrukSlideData }) {
 
       <div className="grid grid-cols-2 gap-3 mb-6">
         <div className="rounded-panel bg-white/15 border border-white/20 px-4 py-3">
-          <div className="text-style-caption uppercase tracking-wider text-white/75 font-bold">
+          <div className="text-style-caption uppercase tracking-wider text-white/85 font-bold">
             Тренувань
           </div>
           <div className="text-style-headline leading-none tabular-nums mt-1">
@@ -32,7 +32,7 @@ export function FizrukSlide({ slide }: { slide: FizrukSlideData }) {
           </div>
         </div>
         <div className="rounded-panel bg-white/15 border border-white/20 px-4 py-3">
-          <div className="text-style-caption uppercase tracking-wider text-white/75 font-bold">
+          <div className="text-style-caption uppercase tracking-wider text-white/85 font-bold">
             Обʼєм, {VOLUME_UNIT}
           </div>
           <div className="text-style-headline leading-none tabular-nums mt-1">
@@ -43,7 +43,7 @@ export function FizrukSlide({ slide }: { slide: FizrukSlideData }) {
 
       {topEx.length > 0 && (
         <div className="mb-4">
-          <p className="text-style-caption uppercase tracking-wider text-white/75 font-bold mb-2">
+          <p className="text-style-caption uppercase tracking-wider text-white/85 font-bold mb-2">
             Головні вправи
           </p>
           <div className="space-y-1">

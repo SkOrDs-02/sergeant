@@ -51,18 +51,6 @@ const MODULE_COLORS: Record<ModuleTheme, string[]> = {
   default: ["#10B981", "#F97066", "#84CC16", "#14B8A6"],
 };
 
-const MODULE_GRADIENTS: Record<ModuleTheme, string> = {
-  finyk: "from-teal-600/20 to-teal-400/10",
-  fizruk: "from-cyan-500/20 to-cyan-400/10",
-  routine: "from-rose-500/20 to-orange-500/10",
-  nutrition: "from-lime-500/20 to-green-500/10",
-  // 2026-07: was `from-brand-500/20 to-emerald-500/10`, a stray
-  // migration artefact — after the stone rebrand `brand-500` is a grey,
-  // so it paired a grey→green cross-temperature gradient. Normalised to
-  // a single-hue teal pair, matching every other module row above.
-  default: "from-teal-500/20 to-teal-400/10",
-};
-
 export interface CelebrationModalProps {
   /** Тип святкування */
   type: CelebrationType;
@@ -419,14 +407,6 @@ export const CelebrationModal = memo(function CelebrationModal({
           isExiting ? "animate-scale-out" : "animate-streak-milestone",
         )}
       >
-        {/* Gradient background accent */}
-        <div
-          className={cn(
-            "absolute inset-0 bg-linear-to-br pointer-events-none",
-            MODULE_GRADIENTS[theme],
-          )}
-        />
-
         {/* Content */}
         <div className="relative px-6 py-8 flex flex-col items-center gap-4">
           {/* Icon */}

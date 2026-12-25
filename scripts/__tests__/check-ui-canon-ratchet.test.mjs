@@ -31,6 +31,7 @@ import {
   counts,
   NATIVE_CHOICE_ALLOWLIST,
   RAW_INPUT_ALLOWLIST,
+  GRADIENT_ALLOWLIST,
   ROUNDED_FULL_ALLOWLIST,
   ICON_SIZE_TOKENS,
   maskedRanges,
@@ -265,12 +266,14 @@ test("allowlist не масивом — голосна помилка, а не �
   assert.throws(() => allowlistHits({ files: [] }), /масивом/);
 });
 
-test("лічильник знає про всі девʼятнадцять метрик — інакше baseline-гейт не побачить нову", () => {
+test("лічильник знає про всю двадцять одну метрику — інакше baseline-гейт не побачить нову", () => {
   assert.deepEqual(Object.keys(counts([])).sort(), [
     "addActionsPerRoute",
     "bigRadius",
     "capsFormLabel",
+    "collapsedSection",
     "cyrillicJsxAllowlist",
+    "decorGradient",
     "enterMotion",
     "glass",
     "handRolledFocusRing",
@@ -613,6 +616,7 @@ test("ZERO_ONLY_METRICS: ненульовий бюджет для заборон
       hueOnButton: 2,
       rawInput: 0,
       addActionsPerRoute: 0,
+      decorGradient: 0,
     }),
     ["nativeChoice", "hueOnButton"],
   );
@@ -625,6 +629,7 @@ test("ZERO_ONLY_METRICS: ненульовий бюджет для заборон
       hueOnButton: 0,
       rawInput: 0,
       addActionsPerRoute: 0,
+      decorGradient: 0,
     }),
     ["textStateLabel"],
     "відсутній ключ - теж не нуль",
@@ -688,6 +693,43 @@ test("hueOnButton: tone і заливка модуля на кнопці поз�
   assert.deepEqual(onlyTsx(hero, "hueOnButton"), []);
 });
 
+test("collapsedSection: кожна згорнута секція - hit, імпорт і showcase - ні", () => {
+  const src = `
+    import { CollapsibleSection } from "@shared/components/ui/CollapsibleSection";
+    // <CollapsibleSection> у коментарі
+    <CollapsibleSection title="A">…</CollapsibleSection>
+    <CollapsibleSection
+      title="B"
+    />`;
+  assert.equal(onlyTsx(src, "collapsedSection").length, 2);
+  assert.deepEqual(
+    scanSource("apps/web/src/core/DesignShowcase/sections/A.tsx", src).filter(
+      (h) => h.metric === "collapsedSection",
+    ),
+    [],
+  );
+});
+
+test("decorGradient: декоративний градієнт - hit, службовий і рівна заливка - ні", () => {
+  const src = `
+    // bg-linear-to-r у коментарі
+    <div className="bg-gradient-to-b from-brand/8 to-surface" />
+    <div className="absolute bg-linear-to-br" />
+    <div className="bg-[radial-gradient(ellipse_at_top,red,transparent)]" />
+    <div className="bg-teal-900" />`;
+  assert.equal(onlyTsx(src, "decorGradient").length, 3);
+  for (const file of [
+    ...GRADIENT_ALLOWLIST,
+    "apps/web/src/core/DesignShowcase/sections/A.tsx",
+  ]) {
+    assert.deepEqual(
+      scanSource(file, src).filter((h) => h.metric === "decorGradient"),
+      [],
+      file,
+    );
+  }
+});
+
 test("addActionsPerRoute: кожна кнопка «Додати» понад одну - hit", () => {
   const hits = addActionHits({
     "nutrition-log": 2,
@@ -713,7 +755,7 @@ test("addActionsPerRoute: збережений замір читається і 
   for (const v of Object.values(perRoute)) assert.equal(typeof v, "number");
 });
 
-test("ZERO_ONLY_METRICS: чинний бюджет тримає всі вісім заборон у нулі", () => {
+test("ZERO_ONLY_METRICS: чинний бюджет тримає всі девʼять заборон у нулі", () => {
   const here = dirname(fileURLToPath(import.meta.url));
   const budget = JSON.parse(
     readFileSync(
@@ -731,5 +773,6 @@ test("ZERO_ONLY_METRICS: чинний бюджет тримає всі вісі�
     "hueOnButton",
     "rawInput",
     "addActionsPerRoute",
+    "decorGradient",
   ]);
 });

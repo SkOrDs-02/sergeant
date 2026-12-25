@@ -15,7 +15,7 @@ const baseSlide = {
   id: "intro",
   kind: "intro",
   label: "Старт",
-  bg: "from-brand to-brand-strong",
+  bg: "bg-brand-800",
   weekRange: "20–26 липня",
 } satisfies Slide;
 
