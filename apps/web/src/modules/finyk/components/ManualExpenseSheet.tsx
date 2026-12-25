@@ -64,6 +64,7 @@ import { SilpoReceiptSection } from "./SilpoReceiptSection";
 import { ManualExpenseAmountSection } from "./ManualExpenseAmountSection";
 import { ManualExpenseDescriptionSection } from "./ManualExpenseDescriptionSection";
 import { ManualExpenseCategorySection } from "./ManualExpenseCategorySection";
+import { ManualExpenseLimitPreview } from "./ManualExpenseLimitPreview";
 import { ReceiptItemsSection } from "./ReceiptItemsSection";
 import { useManualCategoryHydration } from "./useManualCategoryHydration";
 import { ManualExpenseKindTabs } from "./ManualExpenseKindTabs";
@@ -718,6 +719,14 @@ export function ManualExpenseSheet({
           setValue={setValue}
           setAiAppliedCategory={setAiAppliedCategory}
         />
+        {!isIncome && (
+          <ManualExpenseLimitPreview
+            expenseId={expenseId}
+            amount={amountNumeric}
+            category={categorySlug}
+            date={date}
+          />
+        )}
 
         <ManualExpenseDescriptionSection
           formId={formId}

@@ -7,6 +7,7 @@ import {
   buildAtRiskKey,
   calcLimitPace,
   calcLimitUsages,
+  previewLimitWithDraft,
   projectMonthEndSpend,
   calculateGoalProgress,
   calculateGoalSavedAmount,
@@ -256,6 +257,104 @@ describe("budget: limit usage", () => {
         forecastOverLimit: true,
         daysUntilOver: 5,
       });
+    });
+  });
+
+  describe("previewLimitWithDraft: ліміт уже з чернеткою витрати", () => {
+    const now = new Date("2026-06-15T09:00:00Z");
+    const june = Math.floor(Date.UTC(2026, 5, 10, 9) / 1000);
+    const tx = (
+      id: string,
+      amount: number,
+      categoryId: string,
+      time = june,
+    ) => ({
+      id,
+      amount,
+      time,
+      description: "",
+      mcc: 0,
+      manual: true,
+      categoryId,
+    });
+    const cafe = {
+      id: "c",
+      type: "limit",
+      categoryId: "restaurant",
+      limit: 500,
+    };
+    const history = [tx("a", -40_050, "restaurant")];
+
+    it("рахує залишок після запису і залишок до нього", () => {
+      const p = previewLimitWithDraft(
+        [cafe] as never,
+        history,
+        tx("draft", -5_000, "restaurant"),
+        { now },
+      );
+      expect(p?.usage).toMatchObject({ spent: 450.5, overLimit: false });
+      expect(p?.remainingBefore).toBe(99.5);
+    });
+
+    it("рахує перевищення", () => {
+      const p = previewLimitWithDraft(
+        [cafe] as never,
+        history,
+        tx("draft", -20_000, "restaurant"),
+        { now },
+      );
+      expect(p?.usage).toMatchObject({ spent: 600.5, overLimit: true });
+      expect(p?.usage.exceededBy).toBe(100.5);
+    });
+
+    it("редагування замінює старий запис, а не додає другий", () => {
+      const p = previewLimitWithDraft(
+        [cafe] as never,
+        history,
+        tx("a", -10_000, "restaurant"),
+        { now },
+      );
+      expect(p?.usage.spent).toBe(100);
+      expect(p?.remainingBefore).toBe(500);
+    });
+
+    it("null, коли ліміт цю категорію чи цей місяць не рахує", () => {
+      expect(
+        previewLimitWithDraft(
+          [cafe] as never,
+          history,
+          tx("d", -100, "transport"),
+          {
+            now,
+          },
+        ),
+      ).toBeNull();
+      expect(
+        previewLimitWithDraft(
+          [cafe] as never,
+          history,
+          tx("d", -100, "restaurant", Math.floor(Date.UTC(2026, 4, 10) / 1000)),
+          { now },
+        ),
+      ).toBeNull();
+    });
+
+    it("з кількох лімітів бере найближчий до межі", () => {
+      const p = previewLimitWithDraft(
+        [
+          {
+            ...cafe,
+            id: "wide",
+            limit: 5000,
+            categoryIds: ["restaurant", "food"],
+          },
+          cafe,
+        ] as never,
+        history,
+        tx("draft", -1_000, "restaurant"),
+        { now },
+      );
+      expect(p?.usage.budget.id).toBe("c");
     });
   });
 
