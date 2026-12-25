@@ -118,8 +118,8 @@ describe("POST /api/finyk/nbu-rates", () => {
 
   it.each([
     [
-      "валюту поза USD і EUR",
-      { pairs: [{ currencyCode: 985, date: "2026-03-10" }] },
+      "валюту поза переліком",
+      { pairs: [{ currencyCode: 392, date: "2026-03-10" }] },
     ],
     ["гривню", { pairs: [{ currencyCode: 980, date: "2026-03-10" }] }],
     ["майбутню дату", { pairs: [{ currencyCode: 840, date: kyivDay(2) }] }],

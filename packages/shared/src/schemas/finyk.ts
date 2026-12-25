@@ -157,10 +157,10 @@ export type MerchantCategoryResolveResponse = z.infer<
 >;
 
 /**
- * Валюти, для яких Фінік читає курс НБУ за датою: ISO-4217 числові коди USD
- * і EUR, бо форма активу інших не дає.
+ * Валюти, для яких Фінік читає курс НБУ за датою, ISO-4217 числові коди:
+ * USD, EUR, PLN, GBP, CHF, CZK. Активи беруть перші дві, ручний запис усі.
  */
-export const NBU_RATE_CURRENCY_CODES = [840, 978] as const;
+export const NBU_RATE_CURRENCY_CODES = [840, 978, 985, 826, 756, 203] as const;
 /** Стеля різних дат в одному запиті (= стеля звернень сервера до НБУ). */
 export const NBU_RATES_MAX_DATES = 14;
 
@@ -172,7 +172,7 @@ export const NbuRatesRequestSchema = z.object({
   pairs: z
     .array(
       z.object({
-        currencyCode: z.union([z.literal(840), z.literal(978)]),
+        currencyCode: z.literal(NBU_RATE_CURRENCY_CODES),
         date: boundedDayKeySchema,
       }),
     )

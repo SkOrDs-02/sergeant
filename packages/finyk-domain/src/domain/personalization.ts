@@ -11,6 +11,7 @@
 //  - для мерчантів додатково зберігаємо найчастішу категорію
 //    (щоб quick add міг підставити її автоматично).
 // Без ML, без ваг на зразок TF-IDF — тільки підрахунки + сортування.
+import type { ManualExpenseFx } from "./manualExpenseFx.js";
 import {
   getCategory,
   getExpenseCategoryForTransaction,
@@ -33,6 +34,8 @@ export interface ManualExpense {
   kind?: "expense" | "income";
   /** `"cash"` = «Готівка на руках»; відсутнє поле = «Без рахунку» (Р3). */
   account?: "cash";
+  /** Валюта запису; `amount` тоді вже гривневий еквівалент. */
+  fx?: ManualExpenseFx;
 }
 
 export interface FrequentCategory {

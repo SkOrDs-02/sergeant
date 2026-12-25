@@ -1,6 +1,7 @@
 export * from "./types.js";
 export * from "./categories.js";
 export * from "./transactions.js";
+export * from "./manualExpenseFx.js";
 export * from "./budget.js";
 export * from "./debtEngine.js";
 export * from "./debtAutoLink.js";
