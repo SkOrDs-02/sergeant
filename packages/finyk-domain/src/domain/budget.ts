@@ -496,6 +496,49 @@ export function calcLimitUsages<
   return out;
 }
 
+export interface LimitDraftPreview {
+  /** Ліміт, найближчий до межі після запису чернетки. */
+  usage: LimitUsageEntry;
+  /** Залишок ліміту до запису, грн; відʼємний, коли його вже перевищено. */
+  remainingBefore: number;
+}
+
+/**
+ * Що буде з лімітом, якщо записати чернетку витрати. Рахує `calcLimitUsages`
+ * двічі, з чернеткою і без неї, тож період, набір категорій і повернення
+ * діють так само, як на картці ліміту. Запис із тим самим `id` (редагування)
+ * з історії вилучається. `null`: жоден ліміт цю витрату не рахує. Коли її
+ * рахують кілька лімітів, перемагає той, де відсоток після запису найвищий.
+ */
+export function previewLimitWithDraft<
+  T extends SpendingTxLike & {
+    id: string;
+    time?: number | undefined;
+    date?: string | undefined;
+  },
+>(
+  budgets: readonly Budget[] | null | undefined,
+  transactions: readonly T[],
+  draft: T,
+  opts: LimitUsagesOptions = {},
+): LimitDraftPreview | null {
+  const at = opts.now ?? new Date();
+  const rest = transactions.filter((tx) => tx.id !== draft.id);
+  const before = calcLimitUsages(budgets, rest, { ...opts, now: at });
+  const after = calcLimitUsages(budgets, [...rest, draft], {
+    ...opts,
+    now: at,
+  });
+  let worst: LimitDraftPreview | null = null;
+  after.forEach((usage, i) => {
+    const prev = before[i];
+    if (!prev || usage.spent <= prev.spent) return;
+    if (worst && worst.usage.pctRaw >= usage.pctRaw) return;
+    worst = { usage, remainingBefore: prev.limit - prev.spent };
+  });
+  return worst;
+}
+
 // Правило для блоку Overview «бюджети під загрозою» — саме воно визначає,
 // чи показувати alert-картку. З 2026-11-18 (PR-F8) поріг той самий, що
 // попередження на Плануванні й у хабі: 80%, а не окремі 60%.

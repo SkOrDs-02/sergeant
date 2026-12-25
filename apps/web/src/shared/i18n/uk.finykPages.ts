@@ -46,6 +46,18 @@ export const finykPagesMessages = {
     goalDetails: "Деталі цілі",
     topUp: "Поповнити",
   },
+  /** Рядок ліміту під категорією у формі витрати. */
+  limitPreview: {
+    left: "Після запису лишиться",
+    over: "Вийде на",
+    overTail: "понад ліміт",
+    exhausted: "Ліміт буде вичерпано",
+    of: "із",
+    wasLeft: "лишалось",
+    wasOver: "ліміт уже вичерпано",
+    hiddenOver: "Вийде понад ліміт",
+    hiddenOk: "У межах ліміту",
+  },
   /** «Аналіз»: підсумок періоду й один список категорій. */
   analysis: {
     spentFor: {

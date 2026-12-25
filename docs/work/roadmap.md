@@ -46,14 +46,14 @@
 
 ## Колись
 
-| Робота                             | Наступна дія                                                                              | Документ                                                                          |
-| ---------------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Інтеграція Strava                  | Живий спайк §0 на акаунті founder-а: go/no-go по AI-обмеженнях API Agreement              | [`strava-integration`](./specs/strava-integration.md)                             |
-| Sync-wiring Phase 3/4              | ADR-0065 (retention) або свідомо відкласти до тригера multi-instance                      | [`sync-client-wiring`](./specs/planning/sync-client-wiring.md)                    |
-| Продуктовий беклог                 | Згорнути закриті хвилі 0-4, винести відкрите (хвиля 5, «Знахідки на винос») наверх        | [`product-knowledge-backlog`](./specs/planning/product-knowledge-backlog.md)      |
-| Хвости продуктового аудиту 2026-09 | CI-8, AI-2, AI-6, VIS-2; після OD-4 перенести в `product-full-review` і закрити           | [`product-audit/report.md`](./specs/audits/2026-09-01-product-audit/report.md)    |
-| Уніфікація модулів                 | Ревалідувати решту §1-§2, залишок у фронт-борг, документ у `Reference`                    | [`unification-modules`](./specs/audits/unification-modules.md)                    |
-| MCP-сервер і публічний OpenAPI     | Лише ідея, рішення «колись / ні»                                                          | [`agent-readiness`](./specs/audits/2026-09-21-agent-readiness.md)                 |
-| Ідеї Фініка                        | Прогноз балансу, чужа валюта, повний експорт, попередження ліміту — після OD-5            | [`finyk-analytics-handson`](./specs/audits/2026-09-24-finyk-analytics-handson.md) |
-| Фронт-борг                         | Квартальна звірка, «Recommended next steps» пп. 11-12                                     | [`tech-debt/frontend.md`](./specs/tech-debt/frontend.md)                          |
-| Бекенд-борг                        | Квартальна звірка (P0 = 0); push credentials і audit trail env у Coolify чекають власника | [`tech-debt/backend.md`](./specs/tech-debt/backend.md)                            |
+| Робота                             | Наступна дія                                                                                                | Документ                                                                          |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Інтеграція Strava                  | Живий спайк §0 на акаунті founder-а: go/no-go по AI-обмеженнях API Agreement                                | [`strava-integration`](./specs/strava-integration.md)                             |
+| Sync-wiring Phase 3/4              | ADR-0065 (retention) або свідомо відкласти до тригера multi-instance                                        | [`sync-client-wiring`](./specs/planning/sync-client-wiring.md)                    |
+| Продуктовий беклог                 | Згорнути закриті хвилі 0-4, винести відкрите (хвиля 5, «Знахідки на винос») наверх                          | [`product-knowledge-backlog`](./specs/planning/product-knowledge-backlog.md)      |
+| Хвости продуктового аудиту 2026-09 | CI-8, AI-2, AI-6, VIS-2; після OD-4 перенести в `product-full-review` і закрити                             | [`product-audit/report.md`](./specs/audits/2026-09-01-product-audit/report.md)    |
+| Уніфікація модулів                 | Ревалідувати решту §1-§2, залишок у фронт-борг, документ у `Reference`                                      | [`unification-modules`](./specs/audits/unification-modules.md)                    |
+| MCP-сервер і публічний OpenAPI     | Лише ідея, рішення «колись / ні»                                                                            | [`agent-readiness`](./specs/audits/2026-09-21-agent-readiness.md)                 |
+| Ідеї Фініка                        | Погоджено 2026-12-25, у роботі: залишок після відомих платежів, один архів експорту, витрата в чужій валюті | [`finyk-analytics-handson`](./specs/audits/2026-09-24-finyk-analytics-handson.md) |
+| Фронт-борг                         | Квартальна звірка, «Recommended next steps» пп. 11-12                                                       | [`tech-debt/frontend.md`](./specs/tech-debt/frontend.md)                          |
+| Бекенд-борг                        | Квартальна звірка (P0 = 0); push credentials і audit trail env у Coolify чекають власника                   | [`tech-debt/backend.md`](./specs/tech-debt/backend.md)                            |

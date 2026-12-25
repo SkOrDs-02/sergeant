@@ -55,6 +55,19 @@ export function toExpenseInstant(dayKey: string, now = new Date()): string {
 }
 
 /**
+ * Мить, з якою запис збережеться: правка без зміни дня лишає записану мить,
+ * інакше кожне виправлення суми переставляло б час запису на час правки.
+ */
+export function savedExpenseInstant(
+  dayKey: string,
+  initialDate?: string | null,
+): string {
+  return initialDate && toKyivISODate(initialDate) === dayKey
+    ? initialDate
+    : toExpenseInstant(dayKey);
+}
+
+/**
  * Чи мітка часу (мс) є плейсхолдером «лише день», а не записаною миттю:
  * UTC-полудень, який ставить `toExpenseInstant`, або UTC-північ старих
  * записів із голим «YYYY-MM-DD». Стеля: справжній запис рівно об одній із
