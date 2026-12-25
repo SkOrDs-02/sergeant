@@ -718,6 +718,18 @@ test("decorGradient: декоративний градієнт - hit, служб
     <div className="bg-[radial-gradient(ellipse_at_top,red,transparent)]" />
     <div className="bg-teal-900" />`;
   assert.equal(onlyTsx(src, "decorGradient").length, 3);
+  const inline = `<div style={{ background: "linear-gradient(red, blue)" }} />`;
+  assert.equal(onlyTsx(inline, "decorGradient").length, 1);
+  const css = `
+    /* linear-gradient( у коментарі */
+    .a { @apply bg-linear-to-r from-finyk-900; }
+    .b { background: radial-gradient(red, blue); }`;
+  assert.equal(
+    scanSource("apps/web/src/styles/x.css", css).filter(
+      (h) => h.metric === "decorGradient",
+    ).length,
+    2,
+  );
   for (const file of [
     ...GRADIENT_ALLOWLIST,
     "apps/web/src/core/DesignShowcase/sections/A.tsx",

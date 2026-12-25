@@ -93,8 +93,8 @@
 //      щоб головний вміст не ховали за розкриттям (правило 4 у
 //      docs/design/design/screen-rules.md). `DesignShowcase` не рахується.
 //  21. `decorGradient` - градієнт Tailwind (`bg-linear-*`, `bg-gradient-*`,
-//      `bg-radial*`, `bg-conic*`, `bg-[…gradient(…)]`) поза
-//      `GRADIENT_ALLOWLIST`. Заборона (рішення власника 2026-12-24): у вебі
+//      `bg-radial*`, `bg-conic*`) або `*-gradient(` у класі, інлайн-стилі чи
+//      CSS поза `GRADIENT_ALLOWLIST`. Заборона (рішення власника 2026-12-24): у вебі
 //      лишаються тільки службові, край прокрутки й мерехтіння скелета.
 //
 // Метрики 16-18 (redesign v3.2 PR1, спека
@@ -182,10 +182,15 @@ export const ICON_SIZE_TOKENS = {
   24: "xl",
 };
 
-/** Службові градієнти: край прокрутки барабана й мерехтіння скелета. */
+/**
+ * Службові градієнти: край прокрутки барабана, мерехтіння скелета і маска, що
+ * ріже смужку дня на поділки (видимого переходу кольору немає).
+ */
 export const GRADIENT_ALLOWLIST = [
+  "apps/web/src/modules/routine/components/DayProgress.tsx",
   "apps/web/src/shared/components/ui/Skeleton.tsx",
   "apps/web/src/shared/components/ui/WheelPicker.tsx",
+  "apps/web/src/styles/components.css",
 ];
 
 /**
@@ -537,6 +542,31 @@ export function scanSource(relPath, src) {
   // сирий скан рахував як такий, що її додає, і вимагав ратчет угору на
   // борг, якого не існує.
   const ringSrc = blankComments(src);
+  const norm = relPath.replaceAll("\\", "/");
+  const simple = (metric, re, detail) => {
+    for (const x of ringSrc.matchAll(re)) {
+      hits.push({
+        metric,
+        file: relPath,
+        line: lineOf(x.index),
+        detail: detail(x[0]),
+      });
+    }
+  };
+  // ── 21. декоративний градієнт ──
+  // До виходу для CSS: `linear-gradient(` чи `@apply bg-linear-*` у стилях
+  // малює градієнт так само, як клас у розмітці.
+  if (
+    !GRADIENT_ALLOWLIST.includes(norm) &&
+    !norm.includes("/DesignShowcase/")
+  ) {
+    simple(
+      "decorGradient",
+      /(?<![\w-])bg-(?:linear-|gradient-|radial|conic)[\w-]*|(?:linear|radial|conic)-gradient\(/g,
+      (t) => `${t} - декоративний градієнт заборонено (brandbook § Градієнти)`,
+    );
+  }
+
   const ringRe = /focus-visible:ring-2/g;
   while ((m = ringRe.exec(ringSrc))) {
     hits.push({
@@ -648,17 +678,6 @@ export function scanSource(relPath, src) {
   // ── 7-11. рух, скло, радіуси, кікер ──
   // Без `blankComments` була б та сама фантомна згадка в докстрінгах; рядки
   // не гасимо: класи живуть у `className="…"`.
-  const norm = relPath.replaceAll("\\", "/");
-  const simple = (metric, re, detail) => {
-    for (const x of ringSrc.matchAll(re)) {
-      hits.push({
-        metric,
-        file: relPath,
-        line: lineOf(x.index),
-        detail: detail(x[0]),
-      });
-    }
-  };
   simple(
     "hoverMotion",
     /(?:hover|active):(?:scale|-translate-y|shadow-glow)[\w.[\]/-]*/g,
@@ -670,16 +689,6 @@ export function scanSource(relPath, src) {
     (t) => `${t} - вхідна анімація поза каноном`,
   );
   simple("glass", /backdrop-blur[\w[\]-]*/g, (t) => `${t} - скло поза каноном`);
-  if (
-    !GRADIENT_ALLOWLIST.includes(norm) &&
-    !norm.includes("/DesignShowcase/")
-  ) {
-    simple(
-      "decorGradient",
-      /(?<![\w-])bg-(?:linear-|gradient-|radial|conic|\[[^\]\s]*gradient\()[\w-]*/g,
-      (t) => `${t} - декоративний градієнт заборонено (brandbook § Градієнти)`,
-    );
-  }
   const radiusRe =
     /(?<![\w-])rounded-(?:(?:tl|tr|bl|br|ss|se|es|ee|t|r|b|l|s|e)-)?(xl|2xl|3xl|full)(?![\w-])/g;
   const fullOk = ROUNDED_FULL_ALLOWLIST.includes(norm);

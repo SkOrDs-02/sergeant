@@ -1,6 +1,6 @@
 # Sergeant — Pre-launch Marketing Execution Plan
 
-> **Last touched:** 2026-09-17 by @claude (IA лендінгу, стек SSR-prerender, `/llms.txt`, JSON-LD і деплой звірено з `apps/landing`; попередня звірка з кодом — 2026-07-31). **Next review:** 2026-12-16.
+> **Last touched:** 2026-12-25 by @claude (один слоган, § Tagline); раніше 2026-09-17 (IA лендінгу, стек SSR-prerender, `/llms.txt`, JSON-LD і деплой звірено з `apps/landing`; попередня звірка з кодом — 2026-07-31). **Next review:** 2026-12-16.
 > **Status:** Reference — **voice- і channel-канон, не execution plan**. Технічна частина (стек вейтліста, форма, referral) розійшлася з реалізацією; актуальний стан — у розділі «Що з цього реалізовано» нижче.
 > **Companion docs:** [`../design/brandbook.md`](../../design/design/brandbook.md) (voice + palette) · [`../design/redesign-v2/execution-plan.md`](../../design/design/redesign-v2/execution-plan.md) (parallel product polish plan).
 
@@ -8,7 +8,7 @@
 
 Цей файл писався як **pre-implementation план** для побудови маркетингу з нуля. Лендінг і вейтліст відтоді реалізовані — **іншим стеком, ніж описано нижче**. Тому:
 
-- **Бери звідси:** persona archetype, voice playbook per channel, UA lexicon, tagline lineup, content pillars, SEO-кластери, email-копію, prepublish-чеклист. Це все лишається канонічним.
+- **Бери звідси:** persona archetype, voice playbook per channel, UA lexicon, tagline, content pillars, SEO-кластери, email-копію, prepublish-чеклист. Це все лишається канонічним.
 - **Не бери звідси:** Airtable, n8n-флоу, Astro-стек, `nanoid(8)` ref-коди, Google Sheet як лічильник. Нічого з цього в репо немає.
 
 **Реальні поверхні для звірки:** `apps/landing/src/pages/HomePage.tsx`, `apps/landing/src/components/` (`TelegramCta`, `HomeSections`, `DashboardPreview`), `apps/landing/src/lib/links.ts`, `apps/web/src/core/pricing/WaitlistForm.tsx`, server `/api/v1/waitlist` і `/api/v1/telegram/webhook`, [`telegram-waitlist.md`](https://github.com/Skords-01/Sergeant/blob/d1a37e0bed4e403477376eae9ee9a078e4179da8/docs/90-work/planning/specs/archive/telegram-waitlist.md).
@@ -51,7 +51,7 @@
 
 ## Context
 
-Sergeant — це багатомодульний застосунок life management (Finyk фінанси / Fizruk фітнес / Routine звички / Nutrition харчування). Tagline working: "Твій персональний хаб життя". Voice: "дружній, мотивуючий, як корисний друг, не drill-сержант" (з [`brandbook.md`](../../design/design/brandbook.md)).
+Sergeant — це багатомодульний застосунок life management (Finyk фінанси / Fizruk фітнес / Routine звички / Nutrition харчування). Tagline: "Усе про себе в одному місці". Voice: "дружній, мотивуючий, як корисний друг, не drill-сержант" (з [`brandbook.md`](../../design/design/brandbook.md)).
 
 **Стан на момент створення плану (травень 2026):**
 
@@ -75,18 +75,9 @@ Sergeant — це багатомодульний застосунок life manag
 - **Routine** — тихий чемпіон звичок. «Один плюс сьогодні» — маленькі перемоги, без грандіозних обіцянок.
 - **Nutrition** — нейтральний і практичний. «Що їв сьогодні?» — жодних суджень «корисно/шкідливо».
 
-## Tagline lineup (per context, не один слоган)
+## Tagline
 
-| Контекст                          | Tagline                                                     | Чому                                                      |
-| --------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------- |
-| Landing hero H1                   | «Усе про себе — в одному місці.»                            | Інтрига + конкретика, не корпоративно                     |
-| Landing sub                       | «Фінанси, тренування, звички та харчування. Нарешті разом.» | Розкриває модулі + "нарешті" = м'яка іронія на pain point |
-| Nav logo descriptor               | «Твій персональний хаб життя»                               | Working tagline, охоплює all 4 modules                    |
-| App Store subtitle (30 chars max) | «Усе про себе — в одному місці»                             | Short reuse                                               |
-| Onboarding splash                 | «Твій персональний хаб життя»                               | Continuity з App Store                                    |
-| Social bio (Telegram/X/Instagram) | «Маленькі кроки. Щоденно.»                                  | Ритмічний, не обіцяє революції                            |
-
-Усі 5 варіантів voice-compliant. Landing-власник може swap'нути hero H1 між двома основними варіантами на основі A/B даних.
+Один слоган на всі поверхні: **«Усе про себе в одному місці»** (рішення власника 2026-12-25). Він стоїть у заголовку сайту, на превʼю посилань, у біо соцмереж і в підзаголовку App Store (27 символів за ліміту 30). Поруч іде пояснення «Гроші, тренування, звички і їжа». Попередні «Твій персональний хаб життя», «Маленькі кроки. Щоденно.» і «Порядок без крику» не вживаємо.
 
 ## Voice playbook per channel (canonical)
 
@@ -251,7 +242,7 @@ Submit → inline success card на тій самій сторінці (no redir
 
 **Чому 4 emails, не 5**: видалений Day 7 social-proof email — milestone celebration виноситься у Telegram-канал (social-growth pillar), не дублюється у email. Email сегмент тримає функціональну послідовність welcome → value → referral → teaser, без soft-touch padding.
 
-**Якщо module-interest не зібрано на post-submit poll** (~30-40% юзерів): Email 2 fallback = generic Hub-level value «Sergeant — твій персональний хаб життя. Чотири модулі, одна звичка щодня.»
+**Якщо module-interest не зібрано на post-submit poll** (~30-40% юзерів): Email 2 fallback = generic Hub-level value «Sergeant: усе про себе в одному місці. Чотири модулі, одна звичка щодня.»
 
 **Email 2 — per-module opener bank (фінальні, brand-voice approved, forward-looking):**
 
@@ -520,7 +511,7 @@ CTA copy: «Увійди в перших 500» / «Спробуй першим �
 | 4.3 | N8n flow #9 (keyword position check + Telegram alert)                                            | M      |
 | 4.4 | N8n flow #7 (X mention CRM capture + weekly digest)                                              | S      |
 | 4.5 | UA creator collab outreach — beta access в обмін на огляд у 3-5 UA productivity Telegram каналах | M      |
-| 4.6 | A/B test hero H1 ("Усе про себе — в одному місці" vs alternative)                                | S      |
+| 4.6 | ~~A/B test hero H1~~ (слоган обрано 2026-12-25, § Tagline)                                       | S      |
 | 4.7 | Pillar content #4, #5 (brand story + comparison)                                                 | M      |
 
 ### Phase 5 — Launch transition (when App Store approval lands)
@@ -575,7 +566,7 @@ Phase 5 — Launch transition (depends on App Store approval — exogenous)
 
 **Закриті фактом реалізації:**
 
-- ~~**Hero H1 final**: «Усе про себе — в одному місці» vs «Один застосунок. Чотири модулі. Уся картина.»~~ — **обрано третій варіант**: «Бачить звʼязки між усім, що важливо» (редизайн `b0286bc81`). Позиціювання зсунулось з «усе в одному місці» на «бачить звʼязки»; таблиця tagline lineup вище цього зсуву ще не відображає — звіряти перед використанням.
+- ~~**Hero H1 final**~~: «Усе про себе в одному місці» (рішення власника 2026-12-25, § Tagline).
 - ~~**Tally.so vs custom form**~~ — власна форма, як і рекомендувалось (`WaitlistForm` → `/api/v1/waitlist`). Tally в стеці немає.
 - ~~**Invite-only з position number vs simple waitlist**~~ — simple waitlist, без позицій і без інвайт-кодів. Гейт бети — список адресатів Telegram-розсилки.
 
