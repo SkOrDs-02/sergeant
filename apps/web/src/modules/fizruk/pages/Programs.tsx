@@ -56,12 +56,14 @@ interface ProgramsProps {
   activeProgramId: string | null;
   activeProgram: TrainingProgramDef | null;
   readFailed?: boolean;
+  journalPending?: boolean;
   activateProgram: (id: string) => void;
   deactivateProgram: () => void;
 }
 
 export function Programs({
   readFailed = false,
+  journalPending = false,
   onStartWorkout,
   activeProgramId,
   activeProgram,
@@ -145,6 +147,7 @@ export function Programs({
                 variant="solid"
                 tone="neutral"
                 className="h-12 w-full text-base"
+                disabled={journalPending}
                 onClick={() => startToday(activeProgram, activeToday)}
               >
                 {messages.fizruk.programs.startToday}

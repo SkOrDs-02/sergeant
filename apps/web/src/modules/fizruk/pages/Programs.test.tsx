@@ -159,6 +159,21 @@ describe("Programs page", () => {
     ).toBeInTheDocument();
   });
 
+  it("чекає на позначки болю перед стартом програми", () => {
+    mockWeekdayIndex.mockReturnValue(firstTrainingDay - 1);
+    const props = {
+      ...baseProps(),
+      activeProgramId: firstProgram.id,
+      activeProgram: firstProgram,
+    };
+    const { rerender } = render(<Programs {...props} journalPending />);
+    const start = () =>
+      screen.getByRole("button", { name: "Розпочати сьогодні" });
+    expect(start()).toBeDisabled();
+    rerender(<Programs {...props} journalPending={false} />);
+    expect(start()).toBeEnabled();
+  });
+
   it("фарбує активну програму й дні тренувань акцентом модуля, не success", () => {
     // Module-accent containment: усередині Фізрука зелений `success`
     // читається як чужий hue (критика екранів 2026-09-23). Виняток є лише
