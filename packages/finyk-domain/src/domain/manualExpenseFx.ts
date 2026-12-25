@@ -37,9 +37,13 @@ export function isManualFxCurrency(value: unknown): value is ManualFxCurrency {
   );
 }
 
-/** Гривні за курсом, з копійками. */
+/**
+ * Гривні за курсом, з копійками. `toFixed(6)` прибирає похибку двійкового
+ * множення: `100 × 1.005` дає 100.49999999999999 і без нього губить копійку.
+ */
 export function manualFxToUah(amount: number, uahPerUnit: number): number {
-  return Math.round(Math.round(amount * 100) * uahPerUnit) / 100;
+  const kopiykas = Math.round(amount * 100) * uahPerUnit;
+  return Math.round(Number(kopiykas.toFixed(6))) / 100;
 }
 
 const isPositive = (n: unknown): n is number =>
