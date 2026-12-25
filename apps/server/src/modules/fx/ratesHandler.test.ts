@@ -107,6 +107,28 @@ describe("POST /api/finyk/nbu-rates", () => {
     });
   });
 
+  it.each([985, 826, 756, 203])(
+    "валюта ручного запису %i дозволена",
+    async (code) => {
+      getNbuRates.mockResolvedValue(
+        new Map([
+          [
+            nbuRateKey(code, "2026-03-10"),
+            { uahPerUnit: 11.2, sourceDate: "2026-03-10" },
+          ],
+        ]),
+      );
+      const res = makeRes();
+      await nbuRatesHandler(
+        req({ pairs: [{ currencyCode: code, date: "2026-03-10" }] }),
+        res,
+      );
+      expect(res.body).toMatchObject({
+        rates: [{ currencyCode: code, uahPerUnit: 11.2 }],
+      });
+    },
+  );
+
   it("сьогоднішня дата за Києвом дозволена", async () => {
     const res = makeRes();
     await nbuRatesHandler(
