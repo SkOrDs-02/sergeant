@@ -135,7 +135,11 @@ async function addPantry(
     await expect(input).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 20_000 });
   await input.fill(title);
-  const add = page.getByRole("button", { name: "Додати", exact: true }).last();
+  // «+» нижнього меню має ту саму назву, але без тексту: беремо кнопку форми.
+  const add = page
+    .getByRole("button", { name: "Додати", exact: true })
+    .filter({ hasText: "Додати" })
+    .last();
   await expect(add).toBeEnabled();
   await add.click();
   await expect(visibleText(page, title)).toBeVisible();
