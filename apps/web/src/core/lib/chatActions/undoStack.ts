@@ -25,6 +25,11 @@ export interface ChatUndoEntry {
   at: number;
   /** Відкат уже виконано (тостом або інструментом). */
   consumed: boolean;
+  /**
+   * Запис став верхнім після ВІДМОВИ скасувати новіший. Людина далі каже
+   * «скасуй» про ту саму новішу дію, тож відкат цього запису питає згоди.
+   */
+  needsConfirm?: boolean;
 }
 
 const stack: ChatUndoEntry[] = [];
@@ -48,6 +53,23 @@ export function peekUndoEntry(): ChatUndoEntry | undefined {
 /** Знімає верхній запис. */
 export function popUndoEntry(): ChatUndoEntry | undefined {
   return stack.pop();
+}
+
+/** Після відмови: наступний запис відкочується лише за згодою людини. */
+export function requireConfirmForTop(): void {
+  const top = peekUndoEntry();
+  if (top) top.needsConfirm = true;
+}
+
+/** Чи питати згоди перед відкатом верхнього запису попри пряме «скасуй». */
+export function topUndoNeedsConfirm(now: number = Date.now()): boolean {
+  const top = peekUndoEntry();
+  return Boolean(
+    top?.needsConfirm &&
+    top.undo &&
+    !top.consumed &&
+    !isUndoEntryStale(top, now),
+  );
 }
 
 /** Стеля віку: запис старший за 15 хв застарів. */

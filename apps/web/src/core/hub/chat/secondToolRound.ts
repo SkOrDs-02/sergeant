@@ -20,7 +20,11 @@ import { logger } from "@shared/lib";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import { executeActions } from "../../lib/hubChatActions";
 import { stripTechnicalIds } from "../../lib/chatDisplayText";
-import { pushUndoEntry, runEntryUndo } from "../../lib/chatActions/undoStack";
+import {
+  pushUndoEntry,
+  runEntryUndo,
+  topUndoNeedsConfirm,
+} from "../../lib/chatActions/undoStack";
 import { trackEvent } from "../../observability/analytics";
 import { summarizeDestructiveToolInput } from "./destructiveConfirmSummary";
 import {
@@ -71,7 +75,13 @@ export function destructiveConfirmItems(
       // Хід із файлом: згоди просить усе, що змінює дані (текст файлу
       // пише хто завгодно). Виняток для «скасуй» тут не діє.
       if (opts.fileTurn) return requiresConfirmationOnFileTurn(tc.name);
-      if (tc.name === "undo_last_action" && isUndoRequest(opts.userMessage)) {
+      // Після відмови верхнім лежить СТАРІШИЙ запис: «скасуй» про нього не
+      // просило, тож діалог називає його і питає.
+      if (
+        tc.name === "undo_last_action" &&
+        isUndoRequest(opts.userMessage) &&
+        !topUndoNeedsConfirm()
+      ) {
         return false;
       }
       return requiresConfirmation(tc.name);
