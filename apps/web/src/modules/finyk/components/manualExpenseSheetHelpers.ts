@@ -29,10 +29,19 @@ import {
   upgradeIncomeCategory,
 } from "./manualIncomeCategories";
 import { FORM_DRAFT_IDS, peekFormDraft } from "@shared/lib/storage/formDrafts";
-import type { ExpenseFormValues } from "./manualExpenseForm";
+import {
+  readManualFx,
+  type ManualExpenseFx,
+} from "@sergeant/finyk-domain/domain/manualExpenseFx";
+import {
+  OWN_RATE,
+  UAH_FIELDS,
+  type ExpenseFormValues,
+} from "./manualExpenseForm";
 import type { ManualExpenseLockDraft } from "./useManualExpenseLockDraft";
 import type { ManualAccount } from "./ManualExpenseAccountSection";
 import {
+  draftFxFields,
   manualExpenseDraftContentKey,
   peekManualExpenseSessionDraftWithRev,
   type ManualExpenseDraftBaseline,
@@ -73,6 +82,7 @@ export function emptyExpenseValues(): ExpenseFormValues {
     amount: "",
     category: DEFAULT_CATEGORY,
     date: toKyivISODate(),
+    ...UAH_FIELDS,
   };
 }
 
@@ -122,6 +132,7 @@ type EditableExpense = {
   date?: string;
   kind?: string;
   type?: string;
+  fx?: ManualExpenseFx;
 };
 
 /** Значення форми для редагування збереженого запису. */
@@ -132,9 +143,21 @@ export function editFormValues(
 ): ExpenseFormValues {
   const isIncome = resolveManualExpenseKind(expense) === "income";
   const raw = String(expense.category ?? "");
+  const fx = readManualFx(expense.fx);
   return {
     description: String(expense.description || ""),
-    amount: expense.amount != null ? String(expense.amount) : "",
+    amount: fx
+      ? String(fx.amount)
+      : expense.amount != null
+        ? String(expense.amount)
+        : "",
+    ...(fx
+      ? {
+          currency: fx.currency,
+          rate: String(fx.uahPerUnit),
+          rateOn: fx.asOf ?? OWN_RATE,
+        }
+      : UAH_FIELDS),
     category: isIncome
       ? customIncomeIds.has(raw)
         ? raw
@@ -245,6 +268,7 @@ export function initNewEntry(args: {
   initialDescription: string | null | undefined;
   initialAmount: number | null | undefined;
   initialDate: string | null | undefined;
+  initialCurrency?: string | undefined;
   /** Prefill «Дублювати»: тип, рахунок і теги оригіналу. */
   initialKind?: ManualExpenseKind | null | undefined;
   initialAccount?: ManualAccount | undefined;
@@ -314,6 +338,7 @@ export function initNewEntry(args: {
         category: draft.category,
         // Дата, яку людина не міняла («сьогодні» тоді), стає сьогоднішньою тепер.
         date,
+        ...draftFxFields(draft),
       },
     };
   }
@@ -340,6 +365,9 @@ export function initNewEntry(args: {
             args.customIds,
           ),
     date: args.initialDate || toKyivISODate(),
+    ...UAH_FIELDS,
+    // Повтор бере валюту, а курс свіжий: його підтягне форма.
+    ...(args.initialCurrency ? { currency: args.initialCurrency } : {}),
   };
   const tags = args.initialTags?.length ? args.initialTags : null;
   return {

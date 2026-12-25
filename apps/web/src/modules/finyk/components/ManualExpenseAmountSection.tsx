@@ -13,7 +13,7 @@
  * not blind increments.
  */
 import { useEffect, useRef } from "react";
-import type { MutableRefObject } from "react";
+import type { MutableRefObject, ReactNode } from "react";
 import type { UseFormRegister, UseFormSetValue } from "react-hook-form";
 import { ChoiceGroup } from "@shared/components/ui/Choice";
 import { Input } from "@shared/components/ui/Input";
@@ -30,7 +30,10 @@ import {
 } from "@shared/lib/format/amount";
 import { groupIntegerDigits } from "@shared/lib/format/digitGrouping";
 import { useGroupedAmountField } from "@shared/hooks/useGroupedAmountField";
+import { CurrencyPicker } from "./ManualExpenseCurrency";
 import {
+  UAH_FIELDS,
+  currencySymbol,
   fixLeadingDecimalAmount,
   type ExpenseFormValues,
 } from "./manualExpenseForm";
@@ -45,6 +48,10 @@ interface ManualExpenseAmountSectionProps {
   amountSuggestions: AmountSuggestion[];
   amountError: string | undefined;
   amountNumeric: number;
+  /** Валюта суми; рядок курсу під полем малює `rateRow`. */
+  currency: string;
+  onCurrencyChange: (currency: string) => void;
+  rateRow: ReactNode;
   isSubmitting: boolean;
   register: UseFormRegister<ExpenseFormValues>;
   setValue: UseFormSetValue<ExpenseFormValues>;
@@ -68,6 +75,9 @@ export function ManualExpenseAmountSection({
   amountSuggestions,
   amountError,
   amountNumeric,
+  currency,
+  onCurrencyChange,
+  rateRow,
   isSubmitting,
   register,
   setValue,
@@ -108,65 +118,69 @@ export function ManualExpenseAmountSection({
   return (
     <div>
       <Label htmlFor={amountId}>
-        Сума<span className="sr-only"> ₴</span>
+        Сума<span className="sr-only"> {currencySymbol(currency)}</span>
       </Label>
       <div className="flex items-start gap-2">
         {/* Сума єдина обовʼязкова, тож саме поле велике: окремого числа над
             ним немає, щоб та сама сума не стояла двічі. */}
-        <Input
-          id={amountId}
-          className="h-16 text-[32px]! font-bold tabular-nums"
-          suffix={
-            <span aria-hidden className="text-style-title">
-              ₴
-            </span>
-          }
-          // `type="text"` навмисно: `type="number"` віддає порожній
-          // `value` для «12,50», тож нормалізація коми стала б неможливою.
-          // `inputMode="decimal"` усе одно піднімає цифрову клавіатуру.
-          type="text"
-          inputMode="decimal"
-          autoComplete="off"
-          placeholder="0"
-          maxLength={20}
-          showCharCount={false}
-          {...(autoFocusOnOpen ? { "data-autofocus": "" } : {})}
-          error={!!amountError}
-          disabled={isSubmitting}
-          helperText={amountError ?? undefined}
-          {...amountReg}
-          ref={(el) => {
-            amountReg.ref(el);
-            inputRef.current = el;
-          }}
-          onKeyDown={(e) => {
-            if (
-              e.key === "Enter" &&
-              onEnterSubmit &&
-              !isSubmitting &&
-              !e.nativeEvent.isComposing
-            ) {
-              e.preventDefault();
-              onEnterSubmit();
-            }
-          }}
-          onBlur={(e) => {
-            // «Виправити й показати результат»: « 12,50 » → 12.50. На
-            // UA-клавіатурі кома — норма, тож показуємо, як зрозуміли,
-            // замість inline-помилки. Невалідний ввід лишаємо як є —
-            // помилка валідації має пояснювати саме те, що набрали.
-            const canonical = groupIntegerDigits(
-              canonicalizeAmountInput(fixLeadingDecimalAmount(e.target.value)),
-            );
-            if (canonical !== e.target.value) {
-              setValue("amount", canonical, {
-                shouldDirty: true,
-                shouldValidate: Boolean(amountError),
-              });
-            }
-            void amountReg.onBlur(e);
-          }}
-        />
+        <div className="relative min-w-0 flex-1">
+          <Input
+            id={amountId}
+            className="h-16 pr-20 text-[32px]! font-bold tabular-nums"
+            // `type="text"` навмисно: `type="number"` віддає порожній
+            // `value` для «12,50», тож нормалізація коми стала б неможливою.
+            // `inputMode="decimal"` усе одно піднімає цифрову клавіатуру.
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="0"
+            maxLength={20}
+            showCharCount={false}
+            {...(autoFocusOnOpen ? { "data-autofocus": "" } : {})}
+            error={!!amountError}
+            disabled={isSubmitting}
+            helperText={amountError ?? undefined}
+            {...amountReg}
+            ref={(el) => {
+              amountReg.ref(el);
+              inputRef.current = el;
+            }}
+            onKeyDown={(e) => {
+              if (
+                e.key === "Enter" &&
+                onEnterSubmit &&
+                !isSubmitting &&
+                !e.nativeEvent.isComposing
+              ) {
+                e.preventDefault();
+                onEnterSubmit();
+              }
+            }}
+            onBlur={(e) => {
+              // «Виправити й показати результат»: « 12,50 » → 12.50. На
+              // UA-клавіатурі кома — норма, тож показуємо, як зрозуміли,
+              // замість inline-помилки. Невалідний ввід лишаємо як є —
+              // помилка валідації має пояснювати саме те, що набрали.
+              const canonical = groupIntegerDigits(
+                canonicalizeAmountInput(
+                  fixLeadingDecimalAmount(e.target.value),
+                ),
+              );
+              if (canonical !== e.target.value) {
+                setValue("amount", canonical, {
+                  shouldDirty: true,
+                  shouldValidate: Boolean(amountError),
+                });
+              }
+              void amountReg.onBlur(e);
+            }}
+          />
+          <CurrencyPicker
+            currency={currency}
+            disabled={isSubmitting}
+            onChange={onCurrencyChange}
+          />
+        </div>
         {/* Гола іконка мікрофона губилася серед решти хрому форми — люди не
           розуміли, що витрату можна надиктувати цілком. Тому в неї є
           видимий підпис «Сказати».
@@ -192,6 +206,8 @@ export function ManualExpenseAmountSection({
               setValue("description", parsed.name, { shouldDirty: true });
             }
             if (parsed.amount != null) {
+              // Голос розбирає суму в гривнях.
+              onCurrencyChange(UAH_FIELDS.currency);
               setValue(
                 "amount",
                 // Копійки зберігаємо: «59,90» → 59.90, а не 60.
@@ -207,7 +223,8 @@ export function ManualExpenseAmountSection({
           }}
         />
       </div>
-      {amountSuggestions.length > 0 && (
+      {rateRow}
+      {amountSuggestions.length > 0 && currency === UAH_FIELDS.currency && (
         <ChoiceGroup
           size="sm"
           ariaLabel="Швидкі суми"

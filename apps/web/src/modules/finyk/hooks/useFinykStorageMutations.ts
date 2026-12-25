@@ -10,6 +10,10 @@ import {
   limitBudgetCategoryIds,
   normalizeLimitBudget,
 } from "@sergeant/finyk-domain/domain/budget";
+import {
+  readManualFx,
+  type ManualExpenseFx,
+} from "@sergeant/finyk-domain/domain/manualExpenseFx";
 import { stripCategoryEmoji } from "@sergeant/finyk-domain/lib/manualTaxonomy";
 import {
   trackEvent,
@@ -65,6 +69,11 @@ import {
  * можна тестувати, перейменовувати чи декомпонувати самостійно
  * (initiative 0001 — module decomposition).
  */
+/** Правка запису: `fx: null` повертає його в гривню. */
+type ManualExpensePatch = Partial<Omit<ManualExpense, "fx">> & {
+  fx?: ManualExpenseFx | null;
+};
+
 export function useFinykStorageMutations(slots: FinykStorageSlots) {
   const queryClient = useQueryClient();
   const {
@@ -129,7 +138,7 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
   };
 
   const addManualExpense = (
-    expense: Partial<ManualExpense> & { id?: unknown },
+    expense: ManualExpensePatch & { id?: unknown },
     /** Привʼязки до боргів, зняті `removeManualExpense` (undo) — `data-24`. */
     restoredLinks?: readonly ManualExpenseLinkSnapshot[],
     /**
@@ -170,6 +179,7 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
 
     const source = opts?.source ?? "manual";
     const isIncome = expense.kind === "income";
+    const fx = readManualFx(expense.fx);
     const entry: ManualExpense = {
       id: expense?.id != null ? String(expense.id) : generatePrefixedId("mx"),
       // eslint-disable-next-line no-restricted-syntax -- UTC wall-clock fallback for a missing entry date, not a Kyiv day-boundary computation.
@@ -179,6 +189,7 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
       category: expense.category || (isIncome ? "other-income" : "other"),
       kind: isIncome ? "income" : "expense",
       ...(expense.account === "cash" ? { account: "cash" as const } : {}),
+      ...(fx ? { fx } : {}),
     };
     setManualExpenses((prev) => [entry, ...prev]);
     addedThisSession.current.set(entry.id, entry);
@@ -291,7 +302,7 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
 
   const editManualExpense = (
     id: string,
-    patch: Partial<ManualExpense> | null | undefined,
+    patch: ManualExpensePatch | null | undefined,
   ) => {
     const pid = String(id);
     setManualExpenses((prev) =>
@@ -304,6 +315,12 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
         if (patch?.category != null)
           next.category = String(patch.category || "other");
         if (patch?.amount != null) next.amount = Number(patch.amount) || 0;
+        // Форма завжди каже про валюту (`fx`). Хто править лише гривневу суму
+        // (чат), знімає валюту: «12 $» біля іншої суми було б неправдою.
+        const fx = readManualFx(patch?.fx);
+        if (fx) next.fx = fx;
+        else if ((patch && "fx" in patch) || next.amount !== e.amount)
+          delete next.fx;
         if (patch?.kind === "income" || patch?.kind === "expense")
           next.kind = patch.kind;
         // Ключ `account` у патчі означає вибір рахунку у формі: `"cash"`

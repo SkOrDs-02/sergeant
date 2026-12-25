@@ -3,7 +3,9 @@ import type { FrequentCategory } from "@sergeant/finyk-domain/domain/personaliza
 import { toKyivISODate } from "@sergeant/shared";
 import {
   expenseAmountHryvnia,
+  UAH_FIELDS,
   expenseFormSchema,
+  parseRate,
   getFrequentCategorySlugs,
   isExpenseDayPlaceholder,
   toExpenseInstant,
@@ -63,7 +65,7 @@ describe("toExpenseInstant / isExpenseDayPlaceholder", () => {
 });
 
 describe("expenseFormSchema: сума «,5» і дата", () => {
-  const base = { description: "", category: "food", date: "" };
+  const base = { description: "", category: "food", date: "", ...UAH_FIELDS };
   it("«,5» і «.5» приймаються як 0,50", () => {
     expect(expenseFormSchema.safeParse({ ...base, amount: ",5" }).success).toBe(
       true,
@@ -89,5 +91,25 @@ describe("expenseFormSchema: сума «,5» і дата", () => {
     expect(parse(today).success).toBe(true);
     expect(parse("2020-01-01").success).toBe(true);
     expect(parse("2099-01-01").success).toBe(false);
+  });
+  it("валютна сума без курсу чи поза межами гривні відхиляється", () => {
+    const parse = (amount: string, rate: string) =>
+      expenseFormSchema.safeParse({
+        ...base,
+        amount,
+        currency: "CZK",
+        rate,
+      }).success;
+    expect(parse("100", "1,84")).toBe(true);
+    expect(parse("100", "")).toBe(false);
+    expect(parse("0,01", "0,1")).toBe(false);
+    expect(parse("9999999", "44")).toBe(false);
+  });
+  it("курс: кома й крапка, лише додатне число", () => {
+    expect(parseRate(" 44,75 ")).toBe(44.75);
+    expect(parseRate("44.7512")).toBe(44.7512);
+    for (const bad of ["", "0", "-1", "1e3", "44,7,5", "abc"]) {
+      expect(parseRate(bad), bad).toBeNull();
+    }
   });
 });
