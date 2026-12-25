@@ -145,12 +145,11 @@ export default function HomePage() {
       <section className="mx-auto flex w-full max-w-6xl flex-col items-start gap-10 px-5 py-12 sm:px-8 sm:py-16 lg:flex-row lg:items-center lg:justify-between lg:gap-12">
         <div className="flex max-w-2xl flex-col items-start gap-6">
           <h1 className="text-[44px] font-bold leading-[1.05] tracking-tight text-foreground-strong sm:text-6xl lg:text-[72px]">
-            Порядок
-            <br />
-            без крику
+            Усе про себе
+            <br />в одному місці
           </h1>
           <p className="max-w-lg text-lg leading-relaxed text-pretty text-muted">
-            Гроші, тренування, звички і їжа в одному приватному застосунку. Коли
+            Гроші, тренування, звички і їжа у приватному застосунку. Коли
             записів вистачає, він показує, що з чим збігається.
           </p>
           <div className="flex flex-col gap-2.5">
