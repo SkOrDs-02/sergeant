@@ -89,5 +89,36 @@ describe("ManualExpenseLimitPreview", () => {
     seed({ showBalance: false });
     show({ amount: 1200 });
     expect(text()).toBe("Вийде понад ліміт");
+    cleanup();
+    show({ amount: 1020 });
+    expect(text()).toBe("Ліміт буде вичерпано");
+  });
+
+  it("правка без зміни дня рахує збережену мить, а не полудень", () => {
+    const day = "2026-12-24";
+    const saved = `${day}T08:00:00.000Z`;
+    seed({
+      budgets: [
+        {
+          id: "l",
+          type: "limit",
+          categoryId: "restaurant",
+          limit: 2500,
+          period: "one_time",
+          createdAt: `${day}T15:00:00.000Z`,
+        },
+      ],
+    });
+    stat.current["statTransactions"] = [
+      manualExpenseToTransaction({
+        id: "a",
+        amount: 100,
+        category: "restaurant",
+        date: saved,
+        kind: "expense",
+      }),
+    ];
+    show({ expenseId: "a", amount: 300, date: day, initialDate: saved });
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });

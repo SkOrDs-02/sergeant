@@ -57,7 +57,7 @@ import {
   makeExpenseFormSchema,
   getFrequentCategorySlugs,
   sortCategoriesByFrequency,
-  toExpenseInstant,
+  savedExpenseInstant,
   type ExpenseFormValues,
 } from "./manualExpenseForm";
 import { SilpoReceiptSection } from "./SilpoReceiptSection";
@@ -328,13 +328,10 @@ export function ManualExpenseSheet({
             customIds,
             customIncomeIds,
           ),
-          // Редагування без зміни дня лишає записану мить: інакше кожне
-          // виправлення суми переставляло б час запису на час правки.
-          date:
-            initialExpense?.date &&
-            toKyivISODate(initialExpense.date) === values.date
-              ? initialExpense.date
-              : toExpenseInstant(values.date || toKyivISODate()),
+          date: savedExpenseInstant(
+            values.date || toKyivISODate(),
+            initialExpense?.date,
+          ),
           kind,
           ...(onCreateCashOnHand !== undefined ? { account } : {}),
           ...(!isEditing && savedDraftTags.length > 0
@@ -725,6 +722,7 @@ export function ManualExpenseSheet({
             amount={amountNumeric}
             category={categorySlug}
             date={date}
+            initialDate={initialExpense?.date}
           />
         )}
 

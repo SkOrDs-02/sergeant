@@ -16,7 +16,7 @@ import {
 } from "@sergeant/finyk-domain/domain/budget";
 import { manualExpenseToTransaction } from "@sergeant/finyk-domain/domain/transactions";
 import { useFinykStatTransactions } from "../hooks/useFinykStatTransactions";
-import { toExpenseInstant } from "./manualExpenseForm";
+import { savedExpenseInstant } from "./manualExpenseForm";
 
 const t = finykPagesMessages.limitPreview;
 const plan = finykPagesMessages.plan;
@@ -39,6 +39,8 @@ interface ManualExpenseLimitPreviewProps {
   category: string;
   /** День запису, `YYYY-MM-DD`. */
   date: string;
+  /** Мить збереженого запису, коли його редагують. */
+  initialDate?: string | undefined;
 }
 
 export function ManualExpenseLimitPreview({
@@ -46,6 +48,7 @@ export function ManualExpenseLimitPreview({
   amount,
   category,
   date,
+  initialDate,
 }: ManualExpenseLimitPreviewProps) {
   const { statTransactions, slots, refundCredits } = useFinykStatTransactions();
   const { budgets, txCategories, txSplits, customCategories, showBalance } =
@@ -57,7 +60,7 @@ export function ManualExpenseLimitPreview({
       id: expenseId ?? "draft",
       amount,
       category,
-      date: toExpenseInstant(date),
+      date: savedExpenseInstant(date, initialDate),
       kind: "expense",
     });
     // Прихований чи виключений зі статистики запис ліміт не рахує й після
@@ -79,6 +82,7 @@ export function ManualExpenseLimitPreview({
     amount,
     category,
     date,
+    initialDate,
     expenseId,
     budgets,
     statTransactions,
@@ -107,23 +111,24 @@ export function ManualExpenseLimitPreview({
         : null,
   ].filter(Boolean);
 
-  const headline = !showBalance ? (
-    overLimit ? (
-      t.hiddenOver
+  const headline =
+    overLimit && overKopecks <= 0 ? (
+      t.exhausted
+    ) : !showBalance ? (
+      overLimit ? (
+        t.hiddenOver
+      ) : (
+        t.hiddenOk
+      )
+    ) : !overLimit ? (
+      <>
+        {t.left} <Sum value={limit - spent} />
+      </>
     ) : (
-      t.hiddenOk
-    )
-  ) : !overLimit ? (
-    <>
-      {t.left} <Sum value={limit - spent} />
-    </>
-  ) : overKopecks <= 0 ? (
-    t.exhausted
-  ) : (
-    <>
-      {t.over} <Sum value={overKopecks / 100} /> {t.overTail}
-    </>
-  );
+      <>
+        {t.over} <Sum value={overKopecks / 100} /> {t.overTail}
+      </>
+    );
 
   const detail = !showBalance ? null : !overLimit ? (
     <>
