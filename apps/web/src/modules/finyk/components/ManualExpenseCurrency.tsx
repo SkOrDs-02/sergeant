@@ -95,10 +95,7 @@ export function ManualExpenseRateRow({
   return (
     <div className="mt-2">
       <div className="flex min-h-11 items-center gap-2">
-        <p
-          role="status"
-          className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 tabular-nums"
-        >
+        <p className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 tabular-nums">
           {amountUah > 0 && (
             <span className="text-style-body font-semibold text-text">
               ≈{" "}
@@ -109,7 +106,12 @@ export function ManualExpenseRateRow({
               />
             </span>
           )}
-          <span className="text-style-caption text-muted">
+          {/* Лише стан курсу: сума й власний курс міняються на кожну цифру. */}
+          <span
+            role="status"
+            aria-live={own && parsed !== null ? "off" : "polite"}
+            className="text-style-caption text-muted"
+          >
             {parsed !== null
               ? `${t.rate
                   .replace(

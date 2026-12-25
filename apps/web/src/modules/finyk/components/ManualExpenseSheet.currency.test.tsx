@@ -202,4 +202,15 @@ describe("ManualExpenseSheet: валюта", () => {
     await waitFor(() => expect(onSave).toHaveBeenCalled());
     expect(onSave.mock.calls[0]![0]).toMatchObject({ amount: 500, fx: null });
   });
+
+  it("скрінрідер чує стан курсу, а не суму після кожної цифри", async () => {
+    await setup();
+    pick("USD");
+    typeAmount("12");
+    const status = await screen.findByText(/НБУ/);
+    expect(status).toHaveAttribute("role", "status");
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(screen.getByText(/≈/)).toHaveTextContent("537");
+    expect(status).not.toHaveTextContent("537");
+  });
 });
