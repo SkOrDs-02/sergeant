@@ -5030,7 +5030,7 @@
       "canonical_owner": "docs/work/specs/finyk-limit-and-recurring-push.md"
     },
     {
-      "old_path": null,
+      "old_path": "docs/work/specs/finyk-manual-expense-currency.md",
       "new_path": "docs/work/specs/finyk-manual-expense-currency.md",
       "action": "keep",
       "genre": "active-work",
