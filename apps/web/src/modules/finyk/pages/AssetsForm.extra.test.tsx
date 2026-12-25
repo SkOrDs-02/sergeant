@@ -15,7 +15,7 @@ import {
   DebtForm,
   ReceivableForm,
 } from "./AssetsForm";
-import { createRef, type ReactNode } from "react";
+import { type ReactNode } from "react";
 
 // ── VoiceMicButton exposes onResult ─────────────────────────────────────────
 
@@ -105,7 +105,7 @@ describe("SubscriptionForm (extra) — empty name guard", () => {
 describe("ReceivableForm (extra) — empty name guard", () => {
   it("does not commit when name is empty even with a positive amount", () => {
     const setReceivables = vi.fn();
-    const { container } = render(
+    const { baseElement: container } = render(
       <ReceivableForm
         newRecv={{ name: "", emoji: "", amount: "500", note: "", dueDate: "" }}
         setNewRecv={vi.fn()}
@@ -127,15 +127,13 @@ describe("ReceivableForm (extra) — empty name guard", () => {
 describe("AssetForm (extra) — empty name guard", () => {
   it("does not commit when name is empty even with a positive amount", () => {
     const setManualAssets = vi.fn();
-    const { container } = render(
+    const { baseElement: container } = render(
       withQueryClient(
         <AssetForm
           newAsset={{ name: "", amount: "500", currency: "UAH", emoji: "" }}
           setNewAsset={vi.fn()}
           setManualAssets={setManualAssets}
           setShowAssetForm={vi.fn()}
-          assetFormRef={createRef()}
-          assetNameInputRef={createRef()}
         />,
       ),
     );
@@ -164,8 +162,6 @@ describe("AssetForm (extra) — UAH-only", () => {
           setNewAsset={vi.fn()}
           setManualAssets={vi.fn()}
           setShowAssetForm={vi.fn()}
-          assetFormRef={createRef()}
-          assetNameInputRef={createRef()}
         />,
       ),
     );
@@ -188,8 +184,6 @@ describe("AssetForm (extra) — UAH-only", () => {
           setNewAsset={vi.fn()}
           setManualAssets={vi.fn()}
           setShowAssetForm={vi.fn()}
-          assetFormRef={createRef()}
-          assetNameInputRef={createRef()}
         />,
       ),
     );
@@ -209,8 +203,6 @@ describe("AssetForm (extra) — UAH-only", () => {
           setNewAsset={vi.fn()}
           setManualAssets={vi.fn()}
           setShowAssetForm={vi.fn()}
-          assetFormRef={createRef()}
-          assetNameInputRef={createRef()}
         />,
       ),
     );
@@ -235,8 +227,6 @@ describe("DebtForm (extra) — voice input", () => {
         setNewDebt={setNewDebt}
         setManualDebts={vi.fn()}
         setShowDebtForm={vi.fn()}
-        debtFormRef={createRef()}
-        debtNameInputRef={createRef()}
       />,
     );
     fireEvent.click(screen.getByTestId("voice-mic"));
@@ -274,8 +264,6 @@ describe("DebtForm (extra) — voice input", () => {
         setNewDebt={setNewDebt}
         setManualDebts={vi.fn()}
         setShowDebtForm={vi.fn()}
-        debtFormRef={createRef()}
-        debtNameInputRef={createRef()}
       />,
     );
     fireEvent.click(screen.getByTestId("voice-mic"));

@@ -138,6 +138,17 @@ export function RoutineCalendarHero({
     });
   }, [flame.visible, flame.count]);
 
+  // Без жодної звички лічити нічого: факт і перша дія стоять у списку нижче
+  // (screen-rules, правило 9).
+  if (
+    activeHabitsCount === 0 &&
+    !hasData &&
+    skippedCount === 0 &&
+    !bootPending
+  ) {
+    return null;
+  }
+
   // H replaces the flame glyph with text; keep the historical analytics
   // surface "hero_flame" so existing exposure/check-in funnels stay intact.
   return (

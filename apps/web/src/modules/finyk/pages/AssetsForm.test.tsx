@@ -9,7 +9,7 @@ import {
   DebtForm,
   ReceivableForm,
 } from "./AssetsForm";
-import { createRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 // AssetForm uses `useFeatureGate("multi-currency")` (Phase 7 D2) which calls
 // react-query via usePlan; renders of it need a QueryClientProvider. It also
@@ -214,8 +214,6 @@ describe("AssetForm", () => {
           setNewAsset={vi.fn()}
           setManualAssets={vi.fn()}
           setShowAssetForm={vi.fn()}
-          assetFormRef={createRef()}
-          assetNameInputRef={createRef()}
         />,
       ),
     );
@@ -235,8 +233,6 @@ describe("AssetForm", () => {
       setNewAsset: vi.fn(),
       setManualAssets: vi.fn(),
       setShowAssetForm: vi.fn(),
-      assetFormRef: createRef<HTMLElement>(),
-      assetNameInputRef: createRef<HTMLInputElement>(),
       onKindChange,
     };
     const { rerender } = render(withQueryClient(<AssetForm {...props} />));
@@ -252,15 +248,13 @@ describe("AssetForm", () => {
 
   it("calls setShowAssetForm(false) on cancel", () => {
     const setShowAssetForm = vi.fn();
-    const { container } = render(
+    const { baseElement: container } = render(
       withQueryClient(
         <AssetForm
           newAsset={{ name: "Cash", amount: "100", currency: "UAH", emoji: "" }}
           setNewAsset={vi.fn()}
           setManualAssets={vi.fn()}
           setShowAssetForm={setShowAssetForm}
-          assetFormRef={createRef()}
-          assetNameInputRef={createRef()}
         />,
       ),
     );
@@ -281,8 +275,6 @@ describe("AssetForm", () => {
           setNewAsset={setNewAsset}
           setManualAssets={vi.fn()}
           setShowAssetForm={vi.fn()}
-          assetFormRef={createRef()}
-          assetNameInputRef={createRef()}
         />,
       ),
     );
@@ -320,15 +312,13 @@ describe("AssetForm", () => {
     const base = { name: "Cash", currency: "UAH", emoji: "\u{1F4B0}" };
 
     // -1000 — must NOT be committed
-    const { container: c1, unmount: u1 } = render(
+    const { baseElement: c1, unmount: u1 } = render(
       withQueryClient(
         <AssetForm
           newAsset={{ ...base, amount: "-1000" }}
           setNewAsset={vi.fn()}
           setManualAssets={setManualAssets}
           setShowAssetForm={setShowAssetForm}
-          assetFormRef={createRef()}
-          assetNameInputRef={createRef()}
         />,
       ),
     );
@@ -341,15 +331,13 @@ describe("AssetForm", () => {
     u1();
 
     // 0 — must NOT be committed (asset of "0" is meaningless)
-    const { container: c2, unmount: u2 } = render(
+    const { baseElement: c2, unmount: u2 } = render(
       withQueryClient(
         <AssetForm
           newAsset={{ ...base, amount: "0" }}
           setNewAsset={vi.fn()}
           setManualAssets={setManualAssets}
           setShowAssetForm={setShowAssetForm}
-          assetFormRef={createRef()}
-          assetNameInputRef={createRef()}
         />,
       ),
     );
@@ -362,15 +350,13 @@ describe("AssetForm", () => {
     u2();
 
     // 1500 — happy path
-    const { container: c3 } = render(
+    const { baseElement: c3 } = render(
       withQueryClient(
         <AssetForm
           newAsset={{ ...base, amount: "1500" }}
           setNewAsset={vi.fn()}
           setManualAssets={setManualAssets}
           setShowAssetForm={setShowAssetForm}
-          assetFormRef={createRef()}
-          assetNameInputRef={createRef()}
         />,
       ),
     );
@@ -386,7 +372,7 @@ describe("AssetForm", () => {
   it("updates an existing asset when editingId is present", () => {
     const onUpdate = vi.fn();
     const setManualAssets = vi.fn();
-    const { container } = render(
+    const { baseElement: container } = render(
       withQueryClient(
         <AssetForm
           newAsset={{
@@ -398,8 +384,6 @@ describe("AssetForm", () => {
           setNewAsset={vi.fn()}
           setManualAssets={setManualAssets}
           setShowAssetForm={vi.fn()}
-          assetFormRef={createRef()}
-          assetNameInputRef={createRef()}
           editingId="asset-1"
           onUpdate={onUpdate}
         />,
@@ -480,7 +464,7 @@ describe("ReceivableForm", () => {
 
   it("calls setShowRecvForm(false) on cancel", () => {
     const setShowRecvForm = vi.fn();
-    const { container } = render(
+    const { baseElement: container } = render(
       <ReceivableForm
         newRecv={{
           name: "Alice",
@@ -508,7 +492,7 @@ describe("ReceivableForm", () => {
     const base = { name: "Alice", emoji: "", note: "", dueDate: "" };
 
     // -500 — must NOT be committed
-    const { container: c1, unmount: u1 } = render(
+    const { baseElement: c1, unmount: u1 } = render(
       <ReceivableForm
         newRecv={{ ...base, amount: "-500" }}
         setNewRecv={vi.fn()}
@@ -525,7 +509,7 @@ describe("ReceivableForm", () => {
     u1();
 
     // 0 — must NOT be committed
-    const { container: c2, unmount: u2 } = render(
+    const { baseElement: c2, unmount: u2 } = render(
       <ReceivableForm
         newRecv={{ ...base, amount: "0" }}
         setNewRecv={vi.fn()}
@@ -542,7 +526,7 @@ describe("ReceivableForm", () => {
     u2();
 
     // 500 — happy path
-    const { container: c3 } = render(
+    const { baseElement: c3 } = render(
       <ReceivableForm
         newRecv={{ ...base, amount: "500" }}
         setNewRecv={vi.fn()}
@@ -574,8 +558,6 @@ describe("DebtForm", () => {
         setNewDebt={vi.fn()}
         setManualDebts={vi.fn()}
         setShowDebtForm={vi.fn()}
-        debtFormRef={createRef()}
-        debtNameInputRef={createRef()}
       />,
     );
     expect(screen.getByText("Новий борг")).toBeInTheDocument();
@@ -590,7 +572,7 @@ describe("DebtForm", () => {
 
   it("calls setShowDebtForm(false) on cancel", () => {
     const onCancel = vi.fn();
-    const { container } = render(
+    const { baseElement: container } = render(
       <DebtForm
         newDebt={{
           name: "",
@@ -602,8 +584,6 @@ describe("DebtForm", () => {
         setNewDebt={vi.fn()}
         setManualDebts={vi.fn()}
         setShowDebtForm={onCancel}
-        debtFormRef={createRef()}
-        debtNameInputRef={createRef()}
       />,
     );
     const cancelBtn = within(container)
@@ -627,8 +607,6 @@ describe("DebtForm", () => {
         setNewDebt={setNewDebt}
         setManualDebts={vi.fn()}
         setShowDebtForm={vi.fn()}
-        debtFormRef={createRef()}
-        debtNameInputRef={createRef()}
       />,
     );
 
@@ -674,7 +652,7 @@ describe("DebtForm", () => {
   it("commits a valid debt (name + totalAmount) and closes the form", () => {
     const setManualDebts = vi.fn();
     const setShowDebtForm = vi.fn();
-    const { container } = render(
+    const { baseElement: container } = render(
       <DebtForm
         newDebt={{
           name: "Кредит",
@@ -686,8 +664,6 @@ describe("DebtForm", () => {
         setNewDebt={vi.fn()}
         setManualDebts={setManualDebts}
         setShowDebtForm={setShowDebtForm}
-        debtFormRef={createRef()}
-        debtNameInputRef={createRef()}
       />,
     );
     fireEvent.click(
@@ -702,7 +678,7 @@ describe("DebtForm", () => {
   it("updates an existing debt when editingId is present", () => {
     const onUpdate = vi.fn();
     const setManualDebts = vi.fn();
-    const { container } = render(
+    const { baseElement: container } = render(
       <DebtForm
         newDebt={{
           name: "Кредит",
@@ -714,8 +690,6 @@ describe("DebtForm", () => {
         setNewDebt={vi.fn()}
         setManualDebts={setManualDebts}
         setShowDebtForm={vi.fn()}
-        debtFormRef={createRef()}
-        debtNameInputRef={createRef()}
         editingId="debt-1"
         onUpdate={onUpdate}
       />,
@@ -739,7 +713,7 @@ describe("DebtForm", () => {
   });
 
   it("пояснює суму пасиву з source та increase без подвійного обліку", () => {
-    const { container } = render(
+    const { baseElement: container } = render(
       <DebtForm
         newDebt={{
           name: "Сашка",
@@ -751,8 +725,6 @@ describe("DebtForm", () => {
         setNewDebt={vi.fn()}
         setManualDebts={vi.fn()}
         setShowDebtForm={vi.fn()}
-        debtFormRef={createRef()}
-        debtNameInputRef={createRef()}
         editingId="debt-1"
         editingDebt={{
           id: "debt-1",
@@ -775,7 +747,7 @@ describe("DebtForm", () => {
 
   it("does not commit a debt when name is empty", () => {
     const setManualDebts = vi.fn();
-    const { container } = render(
+    const { baseElement: container } = render(
       <DebtForm
         newDebt={{
           name: "",
@@ -787,8 +759,6 @@ describe("DebtForm", () => {
         setNewDebt={vi.fn()}
         setManualDebts={setManualDebts}
         setShowDebtForm={vi.fn()}
-        debtFormRef={createRef()}
-        debtNameInputRef={createRef()}
       />,
     );
     fireEvent.click(

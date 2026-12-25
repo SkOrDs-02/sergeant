@@ -33,7 +33,6 @@ export function AssetsTable({
       />
 
       <FinykAddAction
-        hidden={state.showAssetForm || state.showDebtForm || state.showRecvForm}
         sources={[
           {
             id: "asset",

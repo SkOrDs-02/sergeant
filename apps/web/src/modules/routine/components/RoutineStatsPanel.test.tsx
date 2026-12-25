@@ -67,7 +67,12 @@ vi.mock("../lib/streaks", () => ({
 import { RoutineStatsPanel } from "./RoutineStatsPanel";
 
 function makeRoutine(overrides: Partial<RoutineState> = {}): RoutineState {
-  return { ...defaultRoutineState(), ...overrides };
+  return {
+    ...defaultRoutineState(),
+    habits: [{ id: "h", name: "Вода" }] as RoutineState["habits"],
+    completions: { h: ["2026-07-09"] },
+    ...overrides,
+  };
 }
 
 /** Inclusive `[start, end]` window the last rate call was made with. */
@@ -102,7 +107,7 @@ describe("RoutineStatsPanel", () => {
   //
   // Слово «найкраща» взяте з `RoutineCalendarHero`, де ту саму величину вже
   // виправили раніше — дві поверхні мусять називати її однаково.
-  it("показує тире замість «0%» і «0/0», коли в зрізі нічого не заплановано", () => {
+  it("показує факт замість «0%» і «0/0», коли в зрізі нічого не заплановано", () => {
     // Відсотка від нуля не буває: «0%» при «0/0» подає порожній зріз як
     // провал (критика екранів 2026-09-23).
     completionRateForRange.mockReturnValue({
@@ -114,7 +119,10 @@ describe("RoutineStatsPanel", () => {
       render(<RoutineStatsPanel routine={makeRoutine()} currentStreak={0} />);
       expect(screen.queryByText("0/0")).toBeNull();
       expect(screen.queryByText(/^0\s*%$/)).toBeNull();
-      expect(screen.getByText("–")).toBeInTheDocument();
+      expect(screen.queryByText("–")).toBeNull();
+      expect(
+        screen.getByText("Відсотка за цей час ще немає"),
+      ).toBeInTheDocument();
     } finally {
       completionRateForRange.mockReturnValue({
         completed: 3,
@@ -122,6 +130,32 @@ describe("RoutineStatsPanel", () => {
         rate: 0.43,
       });
     }
+  });
+
+  it("без звичок показує факт, а не тире, нулі серій і порожні сітки", () => {
+    render(
+      <RoutineStatsPanel
+        routine={makeRoutine({ habits: [], completions: {} })}
+        currentStreak={0}
+      />,
+    );
+    expect(screen.getByText("Звичок ще немає")).toBeInTheDocument();
+    expect(screen.queryByText("–")).toBeNull();
+    expect(screen.queryByText("Найкраща серія:")).toBeNull();
+    expect(screen.queryByTestId("habit-heatmap")).toBeNull();
+    expect(screen.queryByTestId("habit-range-grid")).toBeNull();
+  });
+
+  it("до першої позначки каже про це замість відсотка й серії", () => {
+    render(
+      <RoutineStatsPanel
+        routine={makeRoutine({ completions: {} })}
+        currentStreak={0}
+      />,
+    );
+    expect(screen.getByText("Позначок ще немає")).toBeInTheDocument();
+    expect(screen.queryByText("Найкраща серія:")).toBeNull();
+    expect(screen.queryByText(/%/)).toBeNull();
   });
 
   it("лічильник «N/M» рахується лише по негнучких, а пояснення є тільки з гнучкими", () => {

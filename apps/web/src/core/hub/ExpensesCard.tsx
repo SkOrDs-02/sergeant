@@ -278,7 +278,9 @@ export default function ExpensesCard({ period, offset }: ExpensesCardProps) {
         {collapsed && (
           <span className="flex items-baseline gap-2 shrink-0">
             {empty ? (
-              <span className="text-style-body font-bold text-text">–</span>
+              <span className="text-style-body text-text">
+                {messages.hub.reportNoRecords}
+              </span>
             ) : (
               <>
                 {hidden ? (

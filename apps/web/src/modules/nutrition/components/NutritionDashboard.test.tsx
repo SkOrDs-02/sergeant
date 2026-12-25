@@ -65,26 +65,6 @@ function logWithSources(entries: Array<{ kcal: number; macroSource: string }>) {
   } as never;
 }
 
-/**
- * `mealTypes` lets a test control how many DISTINCT meal occasions the
- * fixture carries — as opposed to how many journal rows it has. Passing the
- * same type N times (e.g. `["dinner", "dinner", "dinner"]`) reproduces the
- * nutrition audit PR-N2 fixture: a single photo saved as N rows of one meal.
- */
-function logWithMealTypes(mealTypes: string[]) {
-  return {
-    [today]: {
-      meals: mealTypes.map((mealType, i) => ({
-        id: `m${i + 1}`,
-        time: "12:00",
-        mealType,
-        name: `Прийом ${i + 1}`,
-        macros: { kcal: 300, protein_g: 20, fat_g: 10, carbs_g: 30 },
-      })),
-    },
-  } as never;
-}
-
 const GOAL_PREFS = {
   dailyTargetKcal: 2000,
   dailyTargetProtein_g: 120,
@@ -352,7 +332,7 @@ describe("NutritionDashboard", () => {
     ).toBeInTheDocument();
   });
 
-  it("новачок (жодного прийому за весь час): є «Додай перший прийом», але немає «Записано 0 із 4»", () => {
+  it("новачок (жодного прийому за весь час): без «Записано 0 із 4» і без другої кнопки додавання", () => {
     render(
       <NutritionDashboard
         onPickMeal={vi.fn()}
@@ -360,13 +340,12 @@ describe("NutritionDashboard", () => {
         prefs={{} as never}
       />,
     );
-    expect(
-      screen.getByRole("button", { name: "Додай перший прийом" }),
-    ).toBeInTheDocument();
+    // Прийом додає кутова «Додати», друга суцільна кнопка її дублювала.
+    expect(screen.queryByRole("button", { name: /Додай/ })).toBeNull();
     expect(screen.queryByText(/Записано \d+ із 4/)).not.toBeInTheDocument();
   });
 
-  it("порожній день: без тире сегментів і «0 г» макросів, одна дія", () => {
+  it("порожній день: без тире сегментів і «0 г» макросів", () => {
     render(
       <NutritionDashboard
         onPickMeal={vi.fn()}
@@ -376,22 +355,8 @@ describe("NutritionDashboard", () => {
     );
     expect(screen.queryByTestId("meal-rows")).toBeNull();
     expect(screen.queryByText("Білки")).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Додай перший прийом" }),
-    ).toBeInTheDocument();
-  });
-
-  it("є хоч один запис: блок перших кроків не показується щодня", () => {
-    render(
-      <NutritionDashboard
-        onPickMeal={vi.fn()}
-        log={logWithMealTypes(["lunch"])}
-        prefs={{} as never}
-      />,
-    );
-    expect(
-      screen.queryByRole("button", { name: "Додай перший прийом" }),
-    ).toBeNull();
+    // Прийом додає кутова «Додати», друга суцільна кнопка її дублювала.
+    expect(screen.queryByRole("button", { name: /Додай/ })).toBeNull();
   });
 
   it("shows the ≈ badge and caption when photoAI kcal share is above 50% (nutrition audit E-5)", () => {

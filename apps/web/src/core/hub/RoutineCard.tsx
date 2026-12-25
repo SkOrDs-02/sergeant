@@ -192,7 +192,7 @@ export default function RoutineCard({ period, offset }: RoutineCardProps) {
         {collapsed && (
           <span className="flex items-baseline gap-2 shrink-0">
             <span className="text-style-body tnum text-text">
-              {empty ? "–" : curLabel}
+              {empty ? messages.hub.reportNoRecords : curLabel}
             </span>
             {!empty && showDelta && (
               <DeltaChip

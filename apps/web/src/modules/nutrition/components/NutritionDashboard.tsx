@@ -9,7 +9,6 @@ import { emitHubBus } from "@shared/lib/modules/hubBus";
 import { useAskAiQuotaExhausted } from "@shared/lib/insights/useAskAiQuota";
 import { useProteinLowInsight } from "../hooks/useProteinLowInsight";
 import { useStreakSevenDaysInsight } from "../hooks/useStreakSevenDaysInsight";
-import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
 import { MealRows, type MealRowsSegment } from "./MealRows";
 import { MealStrip } from "./MealStrip";
@@ -38,7 +37,6 @@ import {
 } from "../lib/nutritionStorage";
 import { mealsByTypeForDay, mealTypeKcalForDay } from "../lib/nutritionStats";
 import { nextMealLabel } from "../lib/nextMealLabel";
-import { quickMealType } from "../lib/quickMealType";
 import { WaterTrackerCard } from "./WaterTrackerCard";
 import { WeekKcalCard } from "./WeekKcalCard";
 import { useToast } from "@shared/hooks/useToast";
@@ -128,16 +126,6 @@ export function NutritionDashboard({
   const heroLoading = firstPullLoading && !summary.hasMeals;
 
   const hasGoal = (prefs.dailyTargetKcal || todayGoal.kcal || 0) > 0;
-
-  // Новачок: за весь час у журналі жодного прийому. Блок перших кроків
-  // не з'являється щодня, доки сьогодні порожньо (це робить сам `MealStrip`).
-  const isNewcomer = useMemo(
-    () =>
-      Object.values(log ?? {}).every(
-        (day) => !(day as { meals?: unknown[] } | undefined)?.meals?.length,
-      ),
-    [log],
-  );
 
   // Nutrition audit E-5 / founder decision 2026-08-04: share is calorie-
   // weighted (see `getDaySummary`), threshold is strictly ">50%" — exactly
@@ -356,19 +344,6 @@ export function NutritionDashboard({
             }
           />
           <TrainingDayProteinNote bonusG={trainingProtein.bonusG} />
-          {/* Перший вхід лишається на «Огляді» (рішення власника 2026-11-29):
-              другий явний крок поряд із «Задати ціль» у hero. */}
-          {isEmptyDay && !firstPullLoading && (
-            <div>
-              <Button
-                variant="solid"
-                size="md"
-                onClick={() => onPickMeal(quickMealType())}
-              >
-                {isNewcomer ? "Додай перший прийом" : "Додай прийом"}
-              </Button>
-            </div>
-          )}
         </div>
       </Card>
 

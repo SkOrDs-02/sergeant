@@ -21,6 +21,8 @@ export const routinePagesMessages = {
   stats: {
     doneFor: "Виконано за {range}",
     counts: "{done} із {total} запланованих відміток",
+    noMarks: "Позначок ще немає",
+    noRate: "Відсотка за цей час ще немає",
     byHabit: "По звичках",
     weakestFirst: "від найслабшої",
     dots: "Квадратик на день, сьогодні праворуч. Контур: не заплановано.",

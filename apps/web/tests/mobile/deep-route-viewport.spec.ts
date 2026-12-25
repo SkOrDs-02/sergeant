@@ -12,7 +12,7 @@ const ROUTES: ReadonlyArray<{
     // знято (redesign v3.2, позиція 02).
     id: "FINYK_ASSETS",
     path: "/finyk/assets",
-    visibleText: "Загальний капітал",
+    visibleText: "Додай рахунок, готівку чи вклад",
   },
   {
     id: "FIZRUK_WORKOUTS",
@@ -22,8 +22,8 @@ const ROUTES: ReadonlyArray<{
   {
     id: "ROUTINE_STATS",
     path: "/routine/stats",
-    // Підпис змінено разом із PR-R10 (крос-звичковий максимум, не власна серія).
-    visibleText: "Найкраща серія:",
+    // Світ без звичок: Статистика каже факт, а не серії з нулями.
+    visibleText: "Звичок ще немає",
   },
 ];
 
@@ -91,7 +91,10 @@ test.describe("mobile deep-route viewport smoke", () => {
 
       await page.goto(routeCase.path, { waitUntil: "domcontentloaded" });
       await auditMobileShell(page, routeCase.id);
-      await expect(page.getByText(routeCase.visibleText).first()).toBeVisible();
+      // Панелі сусідніх вкладок лишаються в DOM прихованими, тож беремо видиму.
+      await expect(
+        page.getByText(routeCase.visibleText).filter({ visible: true }).first(),
+      ).toBeVisible();
     });
   }
 });

@@ -42,8 +42,6 @@ export function AssetsLiabilitiesSection({ state }: { state: State }) {
     setNewDebt,
     editingDebtId,
     setEditingDebtId,
-    debtFormRef,
-    debtNameInputRef,
     setTxPicker,
     showBalance,
     fxRates,
@@ -142,8 +140,6 @@ export function AssetsLiabilitiesSection({ state }: { state: State }) {
             setShowDebtForm(next);
             if (!next) setEditingDebtId(null);
           }}
-          debtFormRef={debtFormRef}
-          debtNameInputRef={debtNameInputRef}
           editingId={editingDebtId}
           editingDebt={manualDebts.find((debt) => debt.id === editingDebtId)}
           transactions={transactions}

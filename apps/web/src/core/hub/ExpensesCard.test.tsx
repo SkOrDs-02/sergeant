@@ -132,10 +132,10 @@ describe("ExpensesCard", () => {
 
   it("без жодної витрати показує порожній стан, а не «0 ₴»", () => {
     // Нуль в обох вікнах не результат, а відсутність предмета (критика
-    // екранів 2026-09-23): у шапці тире, розгорнуто текст із дією.
+    // екранів 2026-09-23): у шапці факт, розгорнуто текст із дією.
     render(<ExpensesCard period="week" offset={0} />);
     expect(screen.queryByText(/0\s*₴/)).toBeNull();
-    expect(screen.getByText("–")).toBeInTheDocument();
+    expect(screen.getByText("немає записів")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Витрати/i }));
     expect(screen.getByText(/Витрат ще не записано/)).toBeInTheDocument();
