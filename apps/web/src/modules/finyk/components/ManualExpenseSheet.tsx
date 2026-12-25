@@ -233,6 +233,8 @@ export function ManualExpenseSheet({
           keepOpenRef.current = false;
           batchSessionRef.current = true;
           clearManualExpenseSessionDraft();
+          // Відновлену витрату щойно збережено: наступна форма вже нова.
+          setRestoredKind(null);
           // Обрані категорія й дата лишаються «типовими» для пачки записів.
           setBaseline(
             makeDraftBaseline(
