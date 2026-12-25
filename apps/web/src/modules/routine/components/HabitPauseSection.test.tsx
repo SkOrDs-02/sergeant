@@ -7,11 +7,14 @@ import type { Habit } from "../lib/types";
 
 const pauseHabitBetween = vi.fn((s: unknown) => s);
 const resumeHabitFrom = vi.fn((s: unknown) => s);
+const cancelPlannedPause = vi.fn((s: unknown) => s);
 
 vi.mock("../lib/routineStorage", () => ({
   loadRoutineState: () => ({ completions: {} }),
   pauseHabitBetween: (...a: unknown[]) => pauseHabitBetween(...(a as [never])),
   resumeHabitFrom: (...a: unknown[]) => resumeHabitFrom(...(a as [never])),
+  cancelPlannedPause: (...a: unknown[]) =>
+    cancelPlannedPause(...(a as [never])),
 }));
 
 const TODAY = "2026-08-02";
@@ -39,6 +42,7 @@ const runUpdater = (_next: unknown) => {};
 beforeEach(() => {
   pauseHabitBetween.mockClear();
   resumeHabitFrom.mockClear();
+  cancelPlannedPause.mockClear();
 });
 afterEach(cleanup);
 
@@ -104,7 +108,7 @@ describe("HabitPauseSection", () => {
         name: "Скасувати паузу: 10.08.2026 – 17.08.2026",
       }),
     );
-    expect(resumeHabitFrom).toHaveBeenCalledWith(
+    expect(cancelPlannedPause).toHaveBeenCalledWith(
       expect.anything(),
       "h1",
       "2026-08-10",

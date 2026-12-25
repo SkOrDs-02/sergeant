@@ -95,3 +95,24 @@ export function applyResumeHabitFrom(
     habits: state.habits.map((h) => (h.id === habitId ? updated : h)),
   };
 }
+
+/**
+ * Скасувати паузу, що ще не почалась. На відміну від `applyResumeHabitFrom`
+ * не чіпає `paused`: звичка може бути на паузі вже зараз, і скасування
+ * майбутньої дати не повинно її відновити.
+ */
+export function applyCancelPlannedPause(
+  state: RoutineState,
+  habitId: string,
+  fromKey: string,
+): RoutineState {
+  const habit = state.habits.find((h) => h.id === habitId);
+  const intervals = habit?.pauseIntervals || [];
+  const next = intervals.filter((iv) => iv.from !== fromKey);
+  if (!habit || next.length === intervals.length) return state;
+  const updated: Habit = { ...habit, pauseIntervals: next };
+  return {
+    ...state,
+    habits: state.habits.map((h) => (h.id === habitId ? updated : h)),
+  };
+}
