@@ -7,7 +7,6 @@ import { useEffect, useMemo, useState } from "react";
 import { cn } from "@shared/lib/ui/cn";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Button } from "@shared/components/ui/Button";
-import { Icon } from "@shared/components/ui/Icon";
 import { Input } from "@shared/components/ui/Input";
 import { messages } from "@shared/i18n/uk";
 import { EmptyState } from "@shared/components/ui/EmptyState";
@@ -332,7 +331,15 @@ export function RoutineCalendarPanel({
           // Поки читання локальної бази не дало першого рішення, а далі поки
           // копія не наздогнала акаунт (data-59/60), тут стан завантаження.
           <RoutineEmptyGate className="py-7">
-            <EmptyState className="py-7" title={messages.routine.emptyHabits} />
+            <EmptyState
+              className="py-7"
+              title={messages.routine.emptyHabits}
+              action={
+                <Button variant="outline" onClick={() => onOpenQuickAddHabit()}>
+                  {messages.routine.newHabit}
+                </Button>
+              }
+            />
           </RoutineEmptyGate>
         )}
         {!monthMode && listIsEmpty && !hasListFilter && !hasNoHabits && (
@@ -414,19 +421,6 @@ export function RoutineCalendarPanel({
             onClick={() => setFizrukPlanDateKey(selectedDay)}
           >
             {messages.routine.month.planWorkout}
-          </Button>
-        )}
-        {/* Вхід «нова звичка» рядком у кінці списку (redesign v3, PR4b),
-            замість смуги над tab bar. Він же єдина дія порожнього стану.
-            У місяці його немає: там переглядають, а не додають. */}
-        {!monthMode && (
-          <Button
-            variant="outline"
-            className="mt-3 w-full"
-            onClick={() => onOpenQuickAddHabit()}
-          >
-            <Icon name="plus" size="md" aria-hidden />
-            {messages.routine.newHabit}
           </Button>
         )}
       </section>

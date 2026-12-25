@@ -125,11 +125,6 @@ export function ActiveHabitsSection({
                 })}`
               : COPY.emptyHeading}
           </SectionHeading>
-          {hasActive && (
-            <Button variant="text" className="-mr-2" onClick={onCreateHabit}>
-              {COPY.add}
-            </Button>
-          )}
         </div>
         {hasActive && (
           <p className="text-style-label text-muted">

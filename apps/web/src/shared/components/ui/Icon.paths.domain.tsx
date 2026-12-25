@@ -47,7 +47,9 @@ export const DOMAIN_PATHS: Record<string, ReactNode> = {
   // Fitness
   dumbbell: (
     <>
-      <path d="M6 6v12M10 4v16M14 4v16M18 6v12M2 10v4M22 10v4" />
+      <rect x="4" y="8" width="4" height="8" rx="1" />
+      <rect x="16" y="8" width="4" height="8" rx="1" />
+      <path d="M2 12h2M20 12h2M8 12h8" />
     </>
   ),
   activity: <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />,

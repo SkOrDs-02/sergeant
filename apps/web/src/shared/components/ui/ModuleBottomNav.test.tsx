@@ -63,7 +63,7 @@ describe("ModuleBottomNav", () => {
     );
 
     const track = screen.getByRole("navigation", { name: "Module sections" })
-      .firstElementChild as HTMLElement;
+      .firstElementChild?.firstElementChild as HTMLElement;
 
     expect(track).toHaveClass("min-h-[60px]", "pointer-coarse:min-h-[64px]");
     expect(track.className).not.toMatch(/(?:^|[\s:])h-\[\d+px\]/);
@@ -145,13 +145,10 @@ describe("ModuleBottomNav", () => {
     expect(inactivePill.className).toContain("h-full");
   });
 
-  // Підпис, що не влазить у колонку, переноситься, а не ріжеться. Колись
-  // його обрізало посеред слова без жодного знаку («Прогрес і замір» у
-  // Фізруку, QA-аудит 2026-08-04), потім — трьома крапками, і при 200%
-  // тексту від підписів лишалось «Ог…», «Фі…» без способу прочитати повний
-  // (bv-a11y-forced-colors-200). Перенос показує текст цілком; на 100% він
-  // не спрацьовує, бо підписи влазять в один рядок (`nav-label-fit.spec.ts`).
-  it("wraps an over-long label instead of clipping or ellipsising it", () => {
+  // Підпис ніколи не ріжеться і не переноситься: колонка не вужча за нього,
+  // а кегль при 200% тексту обмежує `nav-label`. Чи влазить меню в екран,
+  // міряє `nav-label-fit.spec.ts` рендером.
+  it("keeps a label whole on one line at any text size", () => {
     render(
       <ModuleBottomNav
         items={items}
@@ -165,9 +162,8 @@ describe("ModuleBottomNav", () => {
     const activeVisualLabel = screen.getByText("Overview", {
       selector: "span:not(.sr-only)",
     });
-    expect(activeVisualLabel.className).toContain("[overflow-wrap:anywhere]");
+    expect(activeVisualLabel).toHaveClass("nav-label", "whitespace-nowrap");
     expect(activeVisualLabel.className).not.toContain("text-ellipsis");
-    expect(activeVisualLabel.className).not.toContain("whitespace-nowrap");
     expect(activeVisualLabel.className).not.toContain("overflow-hidden");
   });
 

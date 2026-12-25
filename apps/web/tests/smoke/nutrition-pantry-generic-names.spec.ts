@@ -342,9 +342,9 @@ test("@critical pantry: списання з позиції на два варі�
   // описана в `demo-mode-smoke.spec.ts`).
   await page.getByRole("button", { name: "Журнал" }).click();
   // Кнопки «Додати прийом їжі» під журналом більше немає (redesign v3.2,
-  // позиція 01): додає кутова кнопка. Комора належить пошуку.
+  // позиція 01): додає «+» нижнього меню. Комора належить пошуку.
   await page
-    .getByTestId("corner-action")
+    .getByTestId("nav-action")
     .getByRole("button", { name: "Додати" })
     .click({ timeout: 60_000 });
   await page

@@ -4,11 +4,11 @@
  * Split out of `RoutineApp.tsx` as part of the Phase 2 decomposition
  * (initiative 0001). The bottom nav and the bottom-sheet dialog form
  * a tight visual cluster — both anchor to the bottom of the viewport.
- * The «Нова звичка» entry is a row at the end of the day list
- * (`RoutineCalendarPanel`).
+ * The «+» sits in the nav itself (`NavAction`) and opens the dialog.
  */
 
 import type { Dispatch, SetStateAction } from "react";
+import { NavActionLayout, NavAddButton } from "@shared/components/ui/NavAction";
 import { HabitQuickCreateDialog } from "./components/HabitQuickCreateDialog";
 import { RoutineBottomNav } from "./components/RoutineBottomNav";
 import type { RoutineMainTab } from "./context/RoutineCalendarContext";
@@ -21,6 +21,7 @@ export interface RoutineActionsProps {
   setRoutine: Dispatch<SetStateAction<RoutineState>>;
   quickAddHabitOpen: boolean;
   quickAddFocusTick: number;
+  onOpenQuickAddHabit: () => void;
   onCloseQuickAddHabit: () => void;
 }
 
@@ -31,11 +32,13 @@ export function RoutineActions({
   setRoutine,
   quickAddHabitOpen,
   quickAddFocusTick,
+  onOpenQuickAddHabit,
   onCloseQuickAddHabit,
 }: RoutineActionsProps) {
   return (
-    <>
+    <NavActionLayout>
       <RoutineBottomNav mainTab={mainTab} onSelectTab={setMainTab} />
+      <NavAddButton onClick={onOpenQuickAddHabit} />
       <HabitQuickCreateDialog
         open={quickAddHabitOpen}
         routine={routine}
@@ -43,6 +46,6 @@ export function RoutineActions({
         onClose={onCloseQuickAddHabit}
         focusTick={quickAddFocusTick}
       />
-    </>
+    </NavActionLayout>
   );
 }

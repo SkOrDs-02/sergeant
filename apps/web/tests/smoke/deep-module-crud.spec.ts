@@ -393,9 +393,7 @@ test.describe("@critical deep module CRUD browser loop", () => {
 
     await page.goto("/routine", { waitUntil: "domcontentloaded" });
 
-    await page
-      .getByRole("button", { name: "Нова звичка", exact: true })
-      .click();
+    await page.getByTestId("nav-action").getByRole("button").click();
     const createDialog = page.getByRole("dialog", { name: "Нова звичка" });
     await expect(createDialog).toBeVisible();
     await createDialog.getByLabel("Назва звички").fill(name);

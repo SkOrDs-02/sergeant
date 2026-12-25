@@ -194,7 +194,7 @@ function HubBottomNavTab({
         <span
           data-nav-label
           className={cn(
-            "max-w-full text-style-caption font-medium leading-tight text-center hyphens-auto [overflow-wrap:anywhere]",
+            "max-w-full nav-label whitespace-nowrap font-medium leading-tight text-center",
           )}
         >
           {visibleLabel ?? label}
@@ -323,7 +323,7 @@ export function HubBottomNav({
       panelId: "hub-panel-dashboard",
       active: hubView === "dashboard",
       onClick: () => onChange("dashboard"),
-      iconName: "grid",
+      iconName: "home",
       label: "Головна",
     },
   ];

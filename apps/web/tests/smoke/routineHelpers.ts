@@ -46,7 +46,7 @@ export async function prepareRoutinePage(
 }
 
 export const newHabitButton = (page: Page): Locator =>
-  page.getByRole("button", { name: "Нова звичка", exact: true });
+  page.getByTestId("nav-action").getByRole("button");
 
 /** Кнопка-герой «Прогрес дня: N з M…» (одночасно вхід у денний звіт). */
 export const heroButton = (page: Page): Locator =>
