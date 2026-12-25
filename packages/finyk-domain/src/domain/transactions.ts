@@ -10,6 +10,11 @@
  * очікує саме такий формат, тож одиниці зберігаємо, а нові поля лише додаємо.
  */
 
+import {
+  MANUAL_FX_CURRENCY_CODES,
+  readManualFx,
+  type ManualExpenseFx,
+} from "./manualExpenseFx.js";
 import { CASH_ACCOUNT_ID, CURRENCY, INTERNAL_TRANSFER_ID } from "../constants";
 import { txTimeMs } from "../lib/transactions.js";
 import type { Transaction, TransactionSource, TransactionType } from "./types";
@@ -417,6 +422,8 @@ export interface ManualExpenseEntry {
    * «Готівку на руках», відсутнє поле означає «Без рахунку».
    */
   account?: "cash";
+  /** Валюта запису; `amount` тоді вже гривневий еквівалент. */
+  fx?: ManualExpenseFx;
 }
 
 export type ManualExpenseKind = "expense" | "income";
@@ -445,6 +452,8 @@ export function manualExpenseToTransaction(
   const time = e.date ? (parseTimestampSeconds(e.date) ?? 0) : 0;
   const isIncome = resolveManualExpenseKind(e) === "income";
   const amountMinor = Math.abs(Math.round(Number(e.amount || 0) * 100));
+  const sign = isIncome ? 1 : -1;
+  const fx = readManualFx(e.fx);
   return normalizeTransaction(
     {
       id: `manual_${e.id}`,
@@ -453,9 +462,21 @@ export function manualExpenseToTransaction(
       time,
       // UI зберігає amount як додатнє число у гривнях → конвертуємо у
       // копійки зі знаком за kind (expense мінус, income плюс).
-      amount: isIncome ? amountMinor : -amountMinor,
+      amount: sign * amountMinor,
       description: e.description || "",
       mcc: 0,
+      // Та сама форма, що й в операції валютної картки: рядок списку, пошук
+      // підписок і повернень читають її без окремої гілки для ручних.
+      ...(fx
+        ? {
+            accountCurrencyCode: MANUAL_FX_CURRENCY_CODES[fx.currency],
+            accountAmount: sign * Math.round(fx.amount * 100),
+            amountUah: sign * amountMinor,
+            fxRate: fx.asOf
+              ? { uahPerUnit: fx.uahPerUnit, date: fx.asOf }
+              : null,
+          }
+        : {}),
       raw: { category: e.category },
     },
     {

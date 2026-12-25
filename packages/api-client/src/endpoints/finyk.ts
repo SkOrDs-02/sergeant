@@ -69,7 +69,8 @@ export interface FinykEndpoints
   ) => Promise<MerchantCategoryResolveResponse>;
   /**
    * `POST /api/v1/finyk/nbu-rates`: курс НБУ на дату для внесків і повернень
-   * валютних активів (спека `finyk-saved-fx-at-contribution`). Пара без курсу
+   * валютних активів і для ручних записів у валюті (спеки
+   * `finyk-saved-fx-at-contribution`, `finyk-manual-expense-currency`). Пара без курсу
    * у відповіді відсутня. Контракт-тест:
    * `__tests__/contracts/finyk-nbu-rates.contract.test.ts`.
    */
