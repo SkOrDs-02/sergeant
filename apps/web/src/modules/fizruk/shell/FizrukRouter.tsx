@@ -84,6 +84,7 @@ export interface FizrukRouterProps {
   activeProgramId: string | null;
   activeProgram: TrainingProgramDef | null;
   readFailed?: boolean;
+  journalPending?: boolean;
   activateProgram: (id: string) => void;
   deactivateProgram: () => void;
   todaySession: RouterTodaySession | null;
@@ -225,6 +226,7 @@ function renderPage(props: FizrukRouterProps) {
           activeProgramId={activeProgramId}
           activeProgram={activeProgram}
           readFailed={!!props.readFailed}
+          journalPending={!!props.journalPending}
           activateProgram={activateProgram}
           deactivateProgram={deactivateProgram}
         />
