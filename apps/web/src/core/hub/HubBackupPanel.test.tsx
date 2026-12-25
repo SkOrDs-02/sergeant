@@ -127,30 +127,14 @@ describe("HubBackupPanel", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders the panel with Експорт і Імпорт buttons", () => {
-    render(<HubBackupPanel />);
-    expect(screen.getByText("Зберегти копію у файл")).toBeTruthy();
-    expect(screen.getByText("Відновити з файлу")).toBeTruthy();
-  });
-
-  it("renders privacy disclaimer text", () => {
-    render(<HubBackupPanel />);
-    expect(screen.getByText(/Резервна копія всього Hub/)).toBeTruthy();
-  });
-
-  it("export button calls buildHubBackupPayload(includeChat:false) and downloadJson", async () => {
-    const onExported = vi.fn();
-    render(<HubBackupPanel onExported={onExported} />);
-    await act(async () => {
-      fireEvent.click(screen.getByText("Зберегти копію у файл"));
-    });
-    expect(buildPayloadMock).toHaveBeenCalledWith({ includeChat: false });
-    expect(onExported).toHaveBeenCalledTimes(1);
-    expect(downloadJsonMock).toHaveBeenCalledTimes(1);
-    expect(downloadJsonMock).toHaveBeenCalledWith(
-      expect.stringMatching(/^hub-backup-\d{4}-\d{2}-\d{2}\.json$/),
-      { kind: "hub-backup", schemaVersion: 1 },
+  it("показує вміст над кнопкою відновлення", () => {
+    render(
+      <HubBackupPanel>
+        <button type="button">Зберегти все</button>
+      </HubBackupPanel>,
     );
+    expect(screen.getByText("Зберегти все")).toBeTruthy();
+    expect(screen.getByText("Відновити з файлу")).toBeTruthy();
   });
 
   it("import button triggers the hidden file input click", async () => {
@@ -752,21 +736,6 @@ describe("HubBackupPanel", () => {
     });
     expect((importButton as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
-  });
-
-  it("банер: залогінений бачить, що дані синхронізуються з акаунтом, а не «лише на цьому пристрої»", () => {
-    authState.value = { user: { id: "u1" } };
-    render(<HubBackupPanel />);
-    const text = document.body.textContent ?? "";
-    expect(text).toContain("синхронізуються з твоїм акаунтом");
-    expect(text).not.toContain("живуть лише на цьому пристрої");
-  });
-
-  it("банер: без входу дані живуть лише на цьому пристрої", () => {
-    render(<HubBackupPanel />);
-    expect(document.body.textContent).toContain(
-      "живуть лише на цьому пристрої",
-    );
   });
 
   it("показує, коли копію зберігали востаннє", () => {

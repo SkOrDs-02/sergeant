@@ -20,9 +20,6 @@ import type { MerchantRule } from "@sergeant/finyk-domain/lib/merchantRules";
 import { CollectionManager } from "@shared/components/ui/CollectionManager";
 import { FinykMerchantRulesSection } from "./FinykMerchantRulesSection";
 import { FinykTagsSection } from "./FinykTagsSection";
-import { FinykExportSection } from "./FinykExportSection";
-import type { ManualExpenseEntry } from "@sergeant/finyk-domain/domain/transactions";
-import type { MerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
 import type { TagSummary } from "@sergeant/finyk-domain/domain/tags";
 import { FinykPrivatBankSection } from "./FinykPrivatBankSection";
 import { FinykWebhookServiceSection } from "./FinykWebhookServiceSection";
@@ -83,11 +80,6 @@ interface FinykStorageShape {
   // тестах секції їх не дає.
   showBalance?: boolean | undefined;
   setShowBalance?: ((next: boolean) => void) | undefined;
-  // Дані для «Експорт» усієї історії; необовʼязкові з тієї ж причини.
-  hiddenTxIds?: readonly string[] | undefined;
-  txCategories?: Record<string, string | undefined> | undefined;
-  merchantRuleIndex?: MerchantRuleIndex | undefined;
-  manualExpenses?: readonly ManualExpenseEntry[] | undefined;
   // Теги операцій (Р6.6); необовʼязкові з тієї ж причини: мок хука в тестах.
   tagList?: readonly TagSummary[] | undefined;
   renameTag?: ((key: string, newLabel: string) => void) | undefined;
@@ -115,10 +107,6 @@ export function FinykSection() {
     tagList,
     renameTag,
     removeTag,
-    hiddenTxIds,
-    txCategories,
-    merchantRuleIndex,
-    manualExpenses,
   } = useFinykStorage({}) as FinykStorageShape;
   const toast = useToast();
   const [newCategoryLabel, setNewCategoryLabel] = useState("");
@@ -340,14 +328,6 @@ export function FinykSection() {
               removeTag={removeTag}
             />
           )}
-
-          <FinykExportSection
-            manualExpenses={manualExpenses ?? []}
-            hiddenTxIds={hiddenTxIds ?? []}
-            txCategories={txCategories ?? {}}
-            merchantRuleIndex={merchantRuleIndex}
-            customCategories={customCategories}
-          />
         </SettingsRows>
 
         <SettingsRows title={messages.collection.connectionsTitle}>

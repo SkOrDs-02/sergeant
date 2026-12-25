@@ -136,10 +136,9 @@ export default function DataPage() {
         <section className="max-w-3xl">
           <h2 className={h2}>Забрати і стерти</h2>
           <p className={p}>
-            Дані експортуються у відкритому форматі, акаунт видаляєш сам, без
-            листів у підтримку. Експорт складається з двох файлів: серверний із
-            налаштувань і локальний бекап із пристрою. Що буде, якщо продукт
-            зупиниться –{" "}
+            Записи зберігаються одним архівом у відкритих форматах, акаунт
+            видаляєш сам, без листів у підтримку. Що в архіві і що буде, якщо
+            продукт зупиниться –{" "}
             <a
               href="/vyhid"
               className="font-semibold text-foreground underline decoration-cardline-strong underline-offset-4 transition hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"

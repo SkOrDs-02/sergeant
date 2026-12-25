@@ -42,6 +42,8 @@ const SOLID_TONES = new Set(["neutral", "ink", "(none)"]);
 
 /** `file:variant` → причина. Ключ без номера рядка, щоб не протухав від правок. */
 const ALLOWED: Record<string, string> = {
+  "core/settings/DataArchiveSheets.tsx:outline":
+    "аркуш «Зберегти частину»: дві рівні дії рядків (лише Фінік, операції за місяць); головна дія «Зберегти все» на екрані під ним",
   "modules/nutrition/components/RecipesCard.Generator.tsx:outline":
     "рядок згенерованого рецепта: «Зберегти» і «У журнал» — дві рівні дії рядка",
   "modules/fizruk/components/workouts/LogPastWorkoutSheet.tsx:outline":
