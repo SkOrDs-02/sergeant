@@ -68,6 +68,49 @@ describe("HabitPauseSection", () => {
     );
   });
 
+  it("повторний тап після запису нічого не змінює", () => {
+    renderOpen(
+      <HabitPauseSection
+        habit={habit()}
+        todayKey={TODAY}
+        setRoutine={runUpdater as never}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText(/^З/), {
+      target: { value: "2026-08-10" },
+    });
+    fireEvent.change(screen.getByLabelText(/^По/), {
+      target: { value: "2026-08-17" },
+    });
+    const declare = screen.getByRole("button", { name: "Поставити паузу" });
+    fireEvent.click(declare);
+    fireEvent.click(declare);
+    expect(pauseHabitBetween).toHaveBeenCalledTimes(1);
+    expect(declare).toBeDisabled();
+  });
+
+  it("заплановану паузу можна скасувати до початку", () => {
+    renderOpen(
+      <HabitPauseSection
+        habit={habit({
+          pauseIntervals: [{ from: "2026-08-10", to: "2026-08-17" }],
+        })}
+        todayKey={TODAY}
+        setRoutine={runUpdater as never}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Скасувати паузу: 10.08.2026 – 17.08.2026",
+      }),
+    );
+    expect(resumeHabitFrom).toHaveBeenCalledWith(
+      expect.anything(),
+      "h1",
+      "2026-08-10",
+    );
+  });
+
   it("порожня друга межа їде як відкритий інтервал", () => {
     renderOpen(
       <HabitPauseSection
