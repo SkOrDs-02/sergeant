@@ -12,6 +12,12 @@
  * wired to a trigger button in the live app) moved with it.
  */
 import React from "react";
+import { coreMessages } from "@shared/i18n/uk.core";
+import {
+  __resetInitialPullStateForTests,
+  markFirstPullPending,
+  noteFirstPullFailure,
+} from "../../../../core/syncEngine/initialPullState";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import type { Workout } from "@sergeant/fizruk-domain/domain";
@@ -166,10 +172,29 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  __resetInitialPullStateForTests();
   vi.restoreAllMocks();
 });
 
 describe("WorkoutJournalSection – not found", () => {
+  it.each(["loading", "failed"])(
+    "keeps the back action without claiming deletion while first pull is %s",
+    (phase) => {
+      markFirstPullPending();
+      if (phase === "failed") noteFirstPullFailure(0);
+      const onClose = vi.fn();
+      renderWithToast(<WorkoutJournalSection {...baseProps({ onClose })} />);
+      expect(screen.queryByText(/тренування не знайдено/i)).toBeNull();
+      const copy = coreMessages.firstCloudPull;
+      expect(
+        screen.getByText(
+          phase === "loading" ? copy.loadingTitle : copy.failedTitle,
+        ),
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "До тренувань" }));
+      expect(onClose).toHaveBeenCalledOnce();
+    },
+  );
   it("shows the not-found card when the routed workout is missing, no editable panel or summary", () => {
     renderWithToast(<WorkoutJournalSection {...baseProps()} />);
     expect(screen.getByText(/тренування не знайдено/i)).toBeTruthy();
