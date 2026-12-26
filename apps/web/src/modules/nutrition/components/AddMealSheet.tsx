@@ -402,11 +402,10 @@ export function AddMealSheet({
     bindMissedBarcode(pickedFood);
     // Квитанція списання «З комори» їде разом із записом: «Скасувати» в
     // тості запису поверне списане (OD-27 Х-4 а).
-    const pantryTicket =
-      fromPantryItem && onConsumePantryItem
-        ? (onConsumePantryItem(fromPantryItem, gramsOrDefault(pickedGrams)) ??
-          null)
-        : null;
+    const grams = gramsOrDefault(pickedGrams);
+    const pantryTicket = fromPantryItem
+      ? (onConsumePantryItem?.(fromPantryItem, grams, meals[0]?.id) ?? null)
+      : null;
     if (rememberForRepeat && !initialMeal?.id && setPrefs) {
       setPrefs((prefs) => ({
         ...prefs,

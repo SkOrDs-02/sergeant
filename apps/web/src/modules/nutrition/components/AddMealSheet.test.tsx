@@ -1502,7 +1502,11 @@ describe("AddMealSheet — pantry consume on save", () => {
       screen.getByRole("button", { name: /Додати прийом|Зберегти зміни/ }),
     );
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
-    expect(onConsumePantryItem).toHaveBeenCalledWith("Молоко", 100);
+    expect(onConsumePantryItem).toHaveBeenCalledWith(
+      "Молоко",
+      100,
+      "meal-test-id",
+    );
     expect(onSave.mock.calls[0]![0].name).toBe("Молоко");
   });
 
@@ -1527,7 +1531,11 @@ describe("AddMealSheet — pantry consume on save", () => {
     );
 
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
-    expect(onConsumePantryItem).toHaveBeenCalledWith("Молоко", 150);
+    expect(onConsumePantryItem).toHaveBeenCalledWith(
+      "Молоко",
+      150,
+      "meal-test-id",
+    );
     expect(onSave.mock.calls[0]![0].amount_g).toBe(150);
   });
 
@@ -1562,7 +1570,11 @@ describe("AddMealSheet — pantry consume on save", () => {
     expect(onConsumePantryItem).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Зберегти" }));
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
-    expect(onConsumePantryItem).toHaveBeenCalledWith("Молоко", 100);
+    expect(onConsumePantryItem).toHaveBeenCalledWith(
+      "Молоко",
+      100,
+      "meal-test-id",
+    );
   });
 });
 

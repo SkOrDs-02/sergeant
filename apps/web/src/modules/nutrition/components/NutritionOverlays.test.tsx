@@ -185,7 +185,7 @@ function baseProps(overrides: Record<string, unknown> = {}) {
     wrappedSaveMeal: vi.fn(),
     prefs: { mealTemplates: [] } as never,
     setPrefs: vi.fn(),
-    // Аркуш прийому (`MealTypeSheet`) робить undo після видалення свайпом.
+    onRemoveMeal: vi.fn(),
     toast: { show: vi.fn(), dismiss: vi.fn() } as never,
     ...overrides,
   };

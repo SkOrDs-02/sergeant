@@ -35,6 +35,7 @@ function fakeToast() {
 
 const rice: PantryItem = { name: "Рис", qty: 500, unit: "г", notes: null };
 const receipt: PantryConsumeReceipt = {
+  id: "c1",
   pantryId: "home",
   itemKey: "рис",
   before: rice,
@@ -56,12 +57,14 @@ describe("offerPantryDeduction", () => {
   it("показує пропозицію і «Списати» списує вагу рядка", () => {
     const { toast, shown } = fakeToast();
     const pantry = port();
-    offerPantryDeduction(toast, () => pantry, [{ name: "Рис", amount_g: 150 }]);
+    offerPantryDeduction(toast, () => pantry, [
+      { id: "m1", name: "Рис", amount_g: 150 },
+    ]);
     expect(shown).toHaveLength(1);
     expect(shown[0]!.msg).toBe("Списати 150\u00a0г із комори?");
     expect(shown[0]!.action?.label).toBe("Списати");
     shown[0]!.action!.onClick();
-    expect(pantry.consume).toHaveBeenCalledWith("Рис", 150);
+    expect(pantry.consume).toHaveBeenCalledWith("Рис", 150, "m1");
   });
 
   // Зйомка 2026-11-18: після «Списати» тост просто зникав, і людина не

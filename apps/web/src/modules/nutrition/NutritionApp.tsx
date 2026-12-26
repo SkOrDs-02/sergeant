@@ -11,6 +11,7 @@ import {
   useMealPantryOffer,
   type MealPantryLink,
 } from "./hooks/useMealPantryOffer";
+import { useRemoveMeal } from "./hooks/useRemoveMeal";
 import type { MealSaveExtras } from "./components/meal-sheet/addMealSheetProps";
 import type { DataStateQueryLike } from "@shared/components/ui/DataState";
 import type { NutritionDayPlan } from "./hooks/useNutritionUiState";
@@ -391,6 +392,14 @@ export default function NutritionApp({
     consume: pantry.consumePantryItem,
     revert: pantry.revertConsume,
   });
+  const removeMeal = useRemoveMeal({
+    log,
+    toast,
+    pantry: {
+      canRevert: pantry.canRevertConsume,
+      revert: pantry.revertConsume,
+    },
+  });
 
   const wrappedSaveMeal = useCallback(
     async (
@@ -615,6 +624,7 @@ export default function NutritionApp({
                       toast={toast}
                       onAddMeal={handleOpenAddMealForType}
                       pantryOffer={pantryOffer}
+                      onRemoveMeal={removeMeal}
                       setEditingMeal={setEditingMeal}
                     />
                   )}
@@ -706,6 +716,7 @@ export default function NutritionApp({
             onCloseMealTypeSheet={() => setOpenMealTypeSheet(null)}
             toast={toast}
             pantryOffer={pantryOffer}
+            onRemoveMeal={removeMeal}
             onAddToShopping={
               shopping.syncing
                 ? undefined

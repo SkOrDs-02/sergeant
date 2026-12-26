@@ -464,6 +464,7 @@ export function useNutritionPantries({
     consumePantryItem,
     variantChoice,
     resolveVariantChoice,
+    canRevertConsume,
     revertConsume,
   } = usePantryConsumeWrite({
     pantryItems,
@@ -591,6 +592,7 @@ export function useNutritionPantries({
     consumePantryItem,
     variantChoice,
     resolveVariantChoice,
+    canRevertConsume,
     revertConsume,
   };
 }

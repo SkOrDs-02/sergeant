@@ -5,7 +5,7 @@
  * 2026-11-18). Окремим файлом, бо `uk.nutrition.ts` уже за межею
  * `max-lines: 600` (Hard Rule #18). Споживачі імпортують файл напряму, як
  * `uk.nutritionRecipeLog.ts`: група в `en.ts` не дзеркалиться. `{n}`,
- * `{grams}` — підстановки.
+ * `{grams}`, `{qty}`, `{name}` — підстановки.
  */
 export const nutritionMealFeedbackMessages = {
   /** Підтвердження після «Списати» в тості пропозиції комори. */
@@ -15,6 +15,10 @@ export const nutritionMealFeedbackMessages = {
    * або запис не вдався): списане лишається, повтор нічого не змінить.
    */
   pantryReturnFailed: "Не вдалося повернути в комору. Списане лишилось.",
+  /** Після видалення запису, під який щось списано. `{qty}` з одиницею. */
+  pantryReturnOffer: "Під цей запис з комори списано {qty}: {name}.",
+  pantryReturnCta: "Повернути в комору",
+  pantryReturned: "Повернув у комору {qty}: {name}.",
   /** Форми для `pluralUa`: згорнутий блок «Нещодавні прийоми». */
   recentCount: {
     one: "{n} прийом",
