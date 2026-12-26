@@ -19,12 +19,13 @@
  * входить у ряд нулем, тож середнє — це «за календарний день», а не «за день, коли ти це
  * записував». Там, де відсутність означає «не виміряно» (ккал, білок, вода,
  * вага, самопочуття), день і далі поза розрахунком, і середнє лишається «за
- * день із записом» (для ккал і білка: за повний день їжі, `comparableColumn`). Одиниці в `uk.crossModuleLink.ts` сформульовані нейтрально
- * саме тому, що на одній картці можуть зустрітись обидва зміст.
+ * день із записом». Одиниці в `uk.crossModuleLink.ts` сформульовані
+ * нейтрально саме тому, що на одній картці можуть зустрітись обидва змісти.
+ * Для ккал і білка це середнє записаного: пара показується, лише коли вона
+ * тримається й без днів, де записано мало (`PairCorrelation.checks`).
  */
 import { messages } from "@shared/i18n/uk";
 import {
-  comparableColumn,
   type DailyMetric,
   type DailySeries,
 } from "../lib/chatActions/crossActions/dailySeries";
@@ -118,8 +119,8 @@ export function pairwiseMeans(
   a: DailyMetric,
   b: DailyMetric,
 ): { meanA: number; meanB: number; n: number } | null {
-  const colA = comparableColumn(series, a);
-  const colB = comparableColumn(series, b);
+  const colA = series.raw[a];
+  const colB = series.raw[b];
   if (!colA || !colB) return null;
 
   let sumA = 0;
@@ -172,8 +173,8 @@ export function pairwiseDays(
   a: DailyMetric,
   b: DailyMetric,
 ): CrossModuleLinkDay[] {
-  const colA = comparableColumn(series, a);
-  const colB = comparableColumn(series, b);
+  const colA = series.raw[a];
+  const colB = series.raw[b];
   if (!colA || !colB) return [];
 
   const out: CrossModuleLinkDay[] = [];
@@ -224,6 +225,7 @@ export function linkFromPair(
     poleB: pole(pair.b, means.meanB),
     observations: pair.n,
     strength: pair.pearson,
+    grade: pair.weakest,
     phrase:
       pair.a === "weight" && pair.b === "kcal"
         ? `За спільні дні (${pair.n}) вища вага збігалася з ${pair.pearson > 0 ? "більшою" : "меншою"} калорійністю записаного`

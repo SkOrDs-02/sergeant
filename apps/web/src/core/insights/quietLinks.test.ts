@@ -15,23 +15,26 @@ function series(kcalUntil: number, workoutsUntil: number): DailySeries {
     from: DAYS[0]!,
     to: DAYS[DAYS.length - 1]!,
     days: DAYS,
-    metrics: ["kcal", "workouts"],
+    metrics: ["kcal", "workout_volume"],
     raw: {
       // `kcal`: відсутність = «не виміряно», тож мовчання це `undefined`.
       kcal: DAYS.map((_, i) => (i < kcalUntil ? 2000 : undefined)),
-      // `workouts`: відсутність = справжній нуль, тож мовчання це нулі.
-      workouts: DAYS.map((_, i) => (i < workoutsUntil ? 1 : 0)),
+      // `workout_volume`: відсутність = справжній нуль, тож мовчання це нулі.
+      workout_volume: DAYS.map((_, i) => (i < workoutsUntil ? 1 : 0)),
     },
   };
 }
 
 const PAIR: NotablePair = {
-  a: "kcal",
-  b: "workouts",
-  phrase: "у дні тренувань калорій записано більше",
+  a: "workout_volume",
+  b: "kcal",
+  phrase: "коли обсяг тренувань більший, калорій записано більше",
   n: 12,
   pearson: 0.6,
+  weakest: { n: 12, pearson: 0.6 },
 };
+
+const NONE = { notable: [], unsteady: [] };
 
 describe("F-5: звʼязок, чий модуль замовк", () => {
   beforeEach(() => localStorage.clear());
@@ -39,13 +42,14 @@ describe("F-5: звʼязок, чий модуль замовк", () => {
   it("останній день із записом не рахує структурні нулі записом", () => {
     const s = series(20, 5);
     expect(lastActiveDay(s, "kcal")).toBe("2026-09-20");
-    expect(lastActiveDay(s, "workouts")).toBe("2026-09-05");
+    expect(lastActiveDay(s, "workout_volume")).toBe("2026-09-05");
   });
 
   it("зниклий звʼязок пояснює, який модуль мовчить і з якого дня", () => {
     const remembered = recordNotableLinks([PAIR], "2026-09-10");
-    expect(quietLinks(series(20, 5), [], remembered)).toEqual([
+    expect(quietLinks(series(20, 5), NONE, remembered)).toEqual([
       {
+        reason: "module-silent",
         phrase: PAIR.phrase,
         module: "fizruk",
         since: "2026-09-05",
@@ -55,20 +59,51 @@ describe("F-5: звʼязок, чий модуль замовк", () => {
 
   it("звʼязок, що ослаб при живих обох модулях, не пояснюється мовчанням", () => {
     const remembered = recordNotableLinks([PAIR], "2026-09-10");
-    expect(quietLinks(series(20, 20), [], remembered)).toEqual([]);
+    expect(quietLinks(series(20, 20), NONE, remembered)).toEqual([]);
   });
 
   it("поки звʼязок помітний, пояснення немає", () => {
     const remembered = recordNotableLinks([PAIR], "2026-09-20");
-    expect(quietLinks(series(20, 5), [PAIR], remembered)).toEqual([]);
+    expect(
+      quietLinks(series(20, 5), { notable: [PAIR], unsteady: [] }, remembered),
+    ).toEqual([]);
   });
 
   it("пара з метрикою, якої нема в рядах, не пояснюється", () => {
     const remembered = recordNotableLinks(
-      [{ ...PAIR, b: "retired_metric" as never }],
+      [{ ...PAIR, a: "retired_metric" as never }],
       "2026-09-10",
     );
-    expect(quietLinks(series(20, 5), [], remembered)).toEqual([]);
+    expect(quietLinks(series(20, 5), NONE, remembered)).toEqual([]);
+  });
+
+  it("звʼязок, що не витримав перевірок на днях їжі, пояснюється, навіть зі старою фразою", () => {
+    const remembered = recordNotableLinks(
+      [{ ...PAIR, phrase: "у дні тренувань ти їси більше" }],
+      "2026-09-10",
+    );
+    expect(
+      quietLinks(
+        series(20, 20),
+        { notable: [], unsteady: [{ a: "workout_volume", b: "kcal" }] },
+        remembered,
+      ),
+    ).toEqual([{ reason: "unsteady", a: "workout_volume", b: "kcal" }]);
+    expect(
+      quietLinks(
+        series(20, 20),
+        { notable: [], unsteady: [{ a: "workout_volume", b: "kcal" }] },
+        {},
+      ),
+    ).toEqual([]);
+  });
+
+  it("стара фраза зі словом «їси» не показується", () => {
+    const remembered = recordNotableLinks(
+      [{ ...PAIR, phrase: "у дні тренувань ти їси більше" }],
+      "2026-09-10",
+    );
+    expect(quietLinks(series(20, 5), NONE, remembered)).toEqual([]);
   });
 
   it("звʼязок, бачений раніше за вікно аналізу, забувається", () => {

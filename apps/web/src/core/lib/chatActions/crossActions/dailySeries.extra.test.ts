@@ -10,7 +10,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   buildDailySeries,
-  comparableColumn,
   computePairwiseCorrelations,
   formatDailySeries,
   getDailySeries,
@@ -341,7 +340,8 @@ describe("buildDailySeries — nutrition metrics", () => {
       to: "2026-04-22",
     });
     expect(s.raw["kcal"]).toEqual([320, 2000]);
-    expect(comparableColumn(s, "kcal")).toEqual([undefined, 2000]);
+    expect([...s.foodDays!.withoutLow]).toEqual(["2026-04-22"]);
+    expect([...s.foodDays!.complete]).toEqual(["2026-04-22"]);
   });
 
   it("protein: sums protein_g from meals for each day", () => {

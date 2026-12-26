@@ -84,6 +84,54 @@ export function isCompleteMealDay(
 }
 
 /**
+ * Частка від власного звичайного дня, нижче якої день іде лише в першу з
+ * трьох перевірок порівняння. День від цього не стає «неповним»: поріг
+ * перевіряє, чи висновок не тримається на найменших записах (nutrition §5.2).
+ */
+export const LOW_RECORD_SHARE = 0.6;
+
+/**
+ * Три вибірки днів для порівнянь калорій і білка. Повноту журналу Sergeant
+ * не знає, тож висновок має збігтися в усіх, яким вистачає днів.
+ */
+export interface FoodDaySamples {
+  /** Усі дні, де записано калорії. */
+  logged: ReadonlySet<string>;
+  /** Без днів, де записано набагато менше, ніж зазвичай у цієї людини. */
+  withoutLow: ReadonlySet<string>;
+  /** Лише дні з трьома типами прийомів. */
+  complete: ReadonlySet<string>;
+}
+
+/**
+ * AI-CONTEXT: рівень «зазвичай» це верхній квартиль самих записів, а не ціль.
+ * Частка від цілі давала хибні числа тим, хто на дієті, справді мало їсть або
+ * має помилкову ціль (рішення власника 2026-12-26).
+ */
+export function foodDaySamples(
+  log: NutritionLogLike,
+  dayKeys: readonly string[],
+): FoodDaySamples {
+  const kcalByDay = new Map<string, number>();
+  for (const day of dayKeys) {
+    const { kcal } = getDayMacros(log, day);
+    if (kcal > 0) kcalByDay.set(day, kcal);
+  }
+  const sorted = [...kcalByDay.values()].sort((a, b) => a - b);
+  const usual = sorted[Math.floor(sorted.length * 0.75)] ?? 0;
+  const logged = [...kcalByDay.keys()];
+  return {
+    logged: new Set(logged),
+    withoutLow: new Set(
+      logged.filter(
+        (day) => (kcalByDay.get(day) ?? 0) >= usual * LOW_RECORD_SHARE,
+      ),
+    ),
+    complete: new Set(logged.filter((day) => isCompleteMealDay(log, day))),
+  };
+}
+
+/**
  * Канонічні середні КБЖВ за період.
  *
  * AI-CONTEXT: знаменник — **дні з ккал > 0**, а не всі дні періоду і

@@ -8,7 +8,6 @@
  */
 
 import {
-  comparableColumn,
   withNutritionLog,
   type DailyMetric,
   type DailySeries,
@@ -34,18 +33,17 @@ function isNutrition(metric: DailyMetric): boolean {
 }
 
 /**
- * Спільні дні пари: обидві метрики мають значення. Рахуємо тут, бо
- * `computePairwiseCorrelations` пари нижче порога не віддає зовсім, а
- * наближення цікавлять саме вони.
+ * Спільні дні пари, на яких стоять обидві обовʼязкові перевірки: без днів, де
+ * записано мало калорій. Рахуємо тут, бо `computePairwiseCorrelations` пари
+ * нижче порога не віддає зовсім, а наближення цікавлять саме вони.
  */
 function sharedDays(series: DailySeries, a: DailyMetric, b: DailyMetric) {
-  const ca = comparableColumn(series, a) ?? [];
-  const cb = comparableColumn(series, b) ?? [];
-  let n = 0;
-  for (let i = 0; i < ca.length; i++) {
-    if (ca[i] !== undefined && cb[i] !== undefined) n++;
-  }
-  return n;
+  return series.days.filter(
+    (day, i) =>
+      series.raw[a]?.[i] !== undefined &&
+      series.raw[b]?.[i] !== undefined &&
+      (series.foodDays?.withoutLow.has(day) ?? true),
+  ).length;
 }
 
 export interface MealMomentInput {
@@ -119,15 +117,15 @@ export function detectMealMoment({
   // Наближення до висновку про калорії: лише коли в обох групах днів уже
   // досить, бракує тільки загальної кількості і цей запис додав новий день.
   if (!kcalNow) {
-    const { kcalWorkout, kcalRest } = workoutKcalGroups(workouts, nextLog);
-    const days = kcalWorkout.length + kcalRest.length;
-    const prev = workoutKcalGroups(workouts, prevLog);
+    const { withoutLow: now } = workoutKcalGroups(workouts, nextLog);
+    const { withoutLow: prev } = workoutKcalGroups(workouts, prevLog);
+    const days = now.a.length + now.b.length;
     const remaining = approachRemaining(days, KCAL_INSIGHT_MIN_DAYS);
     if (
       remaining !== null &&
-      days > prev.kcalWorkout.length + prev.kcalRest.length &&
-      kcalWorkout.length >= KCAL_INSIGHT_MIN_PER_GROUP &&
-      kcalRest.length >= KCAL_INSIGHT_MIN_PER_GROUP
+      days > prev.a.length + prev.b.length &&
+      now.a.length >= KCAL_INSIGHT_MIN_PER_GROUP &&
+      now.b.length >= KCAL_INSIGHT_MIN_PER_GROUP
     ) {
       candidates.push({ kind: "approach", target, value: remaining });
     }

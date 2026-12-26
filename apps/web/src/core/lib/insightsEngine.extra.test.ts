@@ -259,10 +259,10 @@ describe("generateInsights — cross-module insights", () => {
     for (const dk of workoutDays) {
       log[dk] = fullDay(3000);
     }
-    // rest days: 1500 kcal
+    // rest days: 2000 kcal
     for (let i = 0; i < 10; i++) {
       const dk = dayKey(i * 2 + 2); // even days ago — not workout days
-      log[dk] = fullDay(1500);
+      log[dk] = fullDay(2000);
     }
     __setNutritionSqliteCacheForTests({ log: log as never });
 
@@ -303,14 +303,14 @@ describe("generateInsights — cross-module insights", () => {
     const log: Record<string, { meals: Array<{ macros: { kcal: number } }> }> =
       {};
 
-    // Span ~6 recent weeks of calendar days so the engine's Kyiv week buckets
-    // are fully populated. Days in the most-recent ~18 days are completed
+    // Span ~11 recent weeks of calendar days so the engine's Kyiv week buckets
+    // are fully populated. Days in the most-recent ~36 days are completed
     // (high-habit weeks); older weeks get sparse completions so they stay below
     // 70% but are not discarded by the engine's `habitDone === 0` sufficiency
     // guard. kcal is higher on high-habit days so the correlation is non-trivial.
-    for (let daysAgo = 0; daysAgo < 42; daysAgo++) {
+    for (let daysAgo = 0; daysAgo < 77; daysAgo++) {
       const dk = dayKey(daysAgo);
-      const high = daysAgo < 18;
+      const high = daysAgo < 36;
       if (high) {
         completions.h1.push(dk);
         log[dk] = fullDay(2800);

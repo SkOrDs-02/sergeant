@@ -23,7 +23,9 @@ import type { CrossModuleLinkModule } from "./CrossModuleLinkCard";
 import { metricModule } from "./crossModuleLinkData";
 import {
   WINDOW_DAYS,
+  isCurrentPhrase,
   shiftDayKey,
+  type ComparedPairs,
   type NotablePair,
 } from "./digestCorrelations";
 
@@ -107,24 +109,30 @@ export function lastActiveDay(
   return null;
 }
 
-export interface QuietLink {
-  phrase: string;
-  module: CrossModuleLinkModule;
-  /** Останній день із записом у вікні, або `null`, якщо у вікні записів нема. */
-  since: string | null;
-}
+export type QuietLink =
+  | {
+      reason: "module-silent";
+      phrase: string;
+      module: CrossModuleLinkModule;
+      /** Останній день із записом у вікні, або `null`, якщо у вікні записів нема. */
+      since: string | null;
+    }
+  /** Без днів, де записано мало калорій, пара показує інше. */
+  | { reason: "unsteady"; a: DailyMetric; b: DailyMetric };
 
 /**
  * Звʼязки, які вже бували помітними, зараз ні, і причина видна: один із
- * модулів тиждень і довше без записів. Звʼязок, що ослаб при живих обох
- * модулях, сюди не потрапляє: це вже не мовчання, а відповідь даних.
+ * модулів тиждень і довше без записів або звʼязок не витримав перевірок на
+ * днях їжі. Звʼязок, що ослаб при живих обох модулях, сюди не потрапляє: це
+ * вже не мовчання, а відповідь даних.
  */
 export function quietLinks(
   series: DailySeries,
-  current: readonly NotablePair[],
+  { notable, unsteady }: ComparedPairs,
   remembered: Remembered,
 ): QuietLink[] {
-  const now = new Set(current.map((p) => pairKey(p.a, p.b)));
+  const now = new Set(notable.map((p) => pairKey(p.a, p.b)));
+  const shaky = new Map(unsteady.map((p) => [pairKey(p.a, p.b), p]));
   const cutoff = shiftDayKey(series.to, -QUIET_AFTER_DAYS);
   const out: QuietLink[] = [];
   for (const [key, link] of Object.entries(remembered)) {
@@ -133,15 +141,21 @@ export function quietLinks(
     // нема, пояснити нічим, і «немає записів» про неї було б неправдою.
     const metrics = [link.a, link.b];
     if (!metrics.every((m) => m in series.raw)) continue;
-    for (const metric of metrics as DailyMetric[]) {
-      const last = lastActiveDay(series, metric);
-      if (last === null || last <= cutoff) {
-        out.push({
-          phrase: link.phrase,
-          module: metricModule(metric),
-          since: last,
-        });
-        break;
+    const failed = shaky.get(key);
+    if (failed) {
+      out.push({ reason: "unsteady", ...failed });
+    } else if (isCurrentPhrase(link.a, link.b, link.phrase)) {
+      for (const metric of metrics as DailyMetric[]) {
+        const last = lastActiveDay(series, metric);
+        if (last === null || last <= cutoff) {
+          out.push({
+            reason: "module-silent",
+            phrase: link.phrase,
+            module: metricModule(metric),
+            since: last,
+          });
+          break;
+        }
       }
     }
     if (out.length >= MAX_QUIET) break;

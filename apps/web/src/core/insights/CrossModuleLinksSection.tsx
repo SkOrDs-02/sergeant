@@ -26,12 +26,13 @@ import { useFizrukSqliteReadTick } from "../../modules/fizruk/lib/sqliteReadGate
 import { useNutritionSqliteReadTick } from "../../modules/nutrition/lib/sqliteReadGate";
 import {
   CrossModuleLinkCard,
+  linkTitle,
   type CrossModuleLinkCardProps,
 } from "./CrossModuleLinkCard";
 import { CrossModuleLinkRow } from "./CrossModuleLinkRow";
 import {
   buildCrossModuleSeries,
-  notablePairsFromSeries,
+  comparePairs,
   MIN_N,
   WINDOW_DAYS,
   type NotablePair,
@@ -66,6 +67,10 @@ const MAX_CARDS = 3;
  */
 function quietLinkText(q: QuietLink): string {
   const T = messages.crossModuleLink;
+  if (q.reason === "unsteady") {
+    const { poleA, poleB } = silentPoles(q.a, q.b);
+    return T.unsteady.replace("{title}", linkTitle(poleA, poleB));
+  }
   const base = q.since
     ? T.quietSince.replace(
         "{date}",
@@ -124,14 +129,15 @@ export default function CrossModuleLinksSection() {
     void nutritionTick;
     void fizrukTick;
     const series = buildCrossModuleSeries();
-    const pairs = notablePairsFromSeries(series);
+    const compared = comparePairs(series);
+    const pairs = compared.notable;
 
     // F-5: памʼять про помітні звʼязки пишеться тут із тієї ж причини, що
     // й тижнева перевірка нижче (синхронне читання під час рендера), і
     // пояснення рахуються з тих самих рядів, без другого 60-денного проходу.
     const quiet = quietLinks(
       series,
-      pairs,
+      compared,
       recordNotableLinks(pairs, series.to),
     );
 
@@ -233,7 +239,7 @@ export default function CrossModuleLinksSection() {
         <div className="space-y-1">
           {quiet.map((q) => (
             <p
-              key={`${q.phrase}|${q.module}`}
+              key={quietLinkText(q)}
               className="text-style-caption text-muted leading-relaxed"
             >
               {quietLinkText(q)}

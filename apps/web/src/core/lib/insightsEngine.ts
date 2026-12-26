@@ -13,7 +13,7 @@
 
 import { txTimeMs } from "@sergeant/finyk-domain/lib/transactions";
 import { deviceDayKey, formatNumberUk, pluralUa } from "@sergeant/shared";
-import { isCompleteMealDay } from "@sergeant/nutrition-domain/quick-stats";
+import { foodDaySamples } from "@sergeant/nutrition-domain/quick-stats";
 import {
   bestRoutineMonth,
   calcRoutinePeriodCompletion,
@@ -25,6 +25,7 @@ import { maskAmountsInText } from "@finyk/lib/balanceVisibility";
 import { loadRoutineState } from "../../modules/routine/lib/routineStorage";
 import { getCachedFizrukSqliteState } from "@fizruk/lib/sqliteReader";
 import { loadNutritionLog } from "@nutrition/lib/nutritionStorage";
+import { getDayMacros } from "@sergeant/nutrition-domain";
 import {
   getKyivDateParts,
   getKyivDayKey,
@@ -33,6 +34,7 @@ import {
   parseKyivDate,
 } from "@shared/lib/time/kyivTime";
 import type { IconName } from "@shared/components/ui/Icon";
+import { steadyKcalDiff, type KcalGroups } from "./steadyKcalDiff";
 
 /* eslint-disable @typescript-eslint/no-non-null-assertion --
    pre-existing guarded index accesses (`dowCount[i]!`, `monthDone[mk]!`,
@@ -102,7 +104,8 @@ export const HABIT_INSIGHT_MIN_MONTHS = 2;
 /** Калорії в дні тренувань проти днів відпочинку (інсайт 4). */
 export const KCAL_INSIGHT_MIN_DAYS = 20;
 export const KCAL_INSIGHT_MIN_PER_GROUP = 7;
-export const KCAL_INSIGHT_MIN_DIFF = 50;
+/** Тижнів у кожній групі інсайту «звички й калорії» (інсайт 5). */
+const HABIT_WEEKS_MIN_PER_GROUP = 4;
 
 /**
  * Insight 1: Best day-of-week for workouts.
@@ -333,32 +336,34 @@ export function bestHabitMonthInsight(
  */
 type NutritionLogShape = ReturnType<typeof loadNutritionLog>;
 
-/** Повні дні їжі (nutrition §5.2), розкладені на дні тренувань і дні відпочинку. */
+/**
+ * Дні тренувань і дні відпочинку в трьох вибірках (`FoodDaySamples`): усі
+ * записані, без днів, де записано мало, і лише з трьома типами прийомів.
+ */
 export function workoutKcalGroups(
   all: Workout[],
   log: NutritionLogShape,
-): { kcalWorkout: number[]; kcalRest: number[] } {
+): { logged: KcalGroups; withoutLow: KcalGroups; complete: KcalGroups } {
   const workoutDays = new Set<string>(
     all
       .filter((w) => w.endedAt)
       .map((w) => getKyivDayKey(new Date(w.startedAt))),
   );
-
-  const kcalWorkout: number[] = [];
-  const kcalRest: number[] = [];
-
-  for (const [dk, dayData] of Object.entries(log)) {
-    const meals = Array.isArray(dayData?.meals) ? dayData.meals : [];
-    const kcal = meals.reduce((s, m) => s + (m?.macros?.kcal ?? 0), 0);
-    // Самі перекуси в журналі не означають, що людина їла менше.
-    if (kcal === 0 || !isCompleteMealDay(log, dk)) continue;
-    if (workoutDays.has(dk)) {
-      kcalWorkout.push(kcal);
-    } else {
-      kcalRest.push(kcal);
+  const samples = foodDaySamples(log, Object.keys(log));
+  const split = (days: ReadonlySet<string>): KcalGroups => {
+    const groups: KcalGroups = { a: [], b: [] };
+    for (const day of days) {
+      groups[workoutDays.has(day) ? "a" : "b"].push(
+        getDayMacros(log, day).kcal,
+      );
     }
-  }
-  return { kcalWorkout, kcalRest };
+    return groups;
+  };
+  return {
+    logged: split(samples.logged),
+    withoutLow: split(samples.withoutLow),
+    complete: split(samples.complete),
+  };
 }
 
 /**
@@ -370,24 +375,13 @@ export function workoutKcalInsight(
   all: Workout[] = parseFizrukWorkouts(),
   log: NutritionLogShape = loadNutritionLog(),
 ): Insight | null {
-  const { kcalWorkout, kcalRest } = workoutKcalGroups(all, log);
-
-  if (kcalWorkout.length + kcalRest.length < KCAL_INSIGHT_MIN_DAYS) return null;
-  if (
-    kcalWorkout.length < KCAL_INSIGHT_MIN_PER_GROUP ||
-    kcalRest.length < KCAL_INSIGHT_MIN_PER_GROUP
-  )
-    return null;
-
-  const avgWorkout = Math.round(
-    kcalWorkout.reduce((s, k) => s + k, 0) / kcalWorkout.length,
-  );
-  const avgRest = Math.round(
-    kcalRest.reduce((s, k) => s + k, 0) / kcalRest.length,
-  );
-
-  const diff = avgWorkout - avgRest;
-  if (Math.abs(diff) < KCAL_INSIGHT_MIN_DIFF) return null;
+  const { logged, withoutLow, complete } = workoutKcalGroups(all, log);
+  const found = steadyKcalDiff([logged, withoutLow], complete, {
+    minPerGroup: KCAL_INSIGHT_MIN_PER_GROUP,
+    minTotal: KCAL_INSIGHT_MIN_DAYS,
+  });
+  if (!found) return null;
+  const { avgA: avgWorkout, avgB: avgRest, diff } = found;
 
   const sign = diff > 0 ? "+" : "";
   return {
@@ -405,7 +399,7 @@ export function workoutKcalInsight(
 /**
  * Insight 5: Weekly habit completion % vs avg weekly kcal (cross-module correlation).
  * Compares high-habit weeks (≥ 70% completion) vs low-habit weeks (< 70%).
- * Requires ≥ 4 weeks with both habit and nutrition data.
+ * Requires ≥ 4 weeks with both habit and nutrition data in each group.
  */
 function habitWeeksKcalInsight(): Insight | null {
   const state = loadRoutineState();
@@ -414,7 +408,7 @@ function habitWeeksKcalInsight(): Insight | null {
   const completions = state.completions || {};
   if (habits.length === 0) return null;
 
-  const weekStats: Array<{ habitPct: number; avgKcal: number }> = [];
+  const weeks: Array<{ habitPct: number; dates: string[] }> = [];
 
   for (const { weekStartMs } of completedKyivWeeks()) {
     const dates: string[] = [];
@@ -431,36 +425,34 @@ function habitWeeksKcalInsight(): Insight | null {
     );
     const habitPct = scheduled > 0 ? habitDone / scheduled : 0;
 
-    const kcalDays = dates
-      .filter((dk) => isCompleteMealDay(log, dk))
-      .map((dk) => {
-        const meals = Array.isArray(log[dk]?.meals) ? log[dk]!.meals! : [];
-        return meals.reduce((s, m) => s + (m?.macros?.kcal ?? 0), 0);
-      })
-      .filter((k) => k > 0);
-
-    if (habitDone === 0 || kcalDays.length === 0) continue;
-
-    const avgKcal = kcalDays.reduce((s, k) => s + k, 0) / kcalDays.length;
-    weekStats.push({ habitPct, avgKcal });
+    if (habitDone > 0) weeks.push({ habitPct, dates });
   }
 
-  if (weekStats.length < 4) return null;
-
-  const highHabitWeeks = weekStats.filter((w) => w.habitPct >= 0.7);
-  const lowHabitWeeks = weekStats.filter((w) => w.habitPct < 0.7);
-
-  if (highHabitWeeks.length < 2 || lowHabitWeeks.length < 2) return null;
-
-  const avgKcalHigh = Math.round(
-    highHabitWeeks.reduce((s, w) => s + w.avgKcal, 0) / highHabitWeeks.length,
+  const samples = foodDaySamples(
+    log,
+    weeks.flatMap((w) => w.dates),
   );
-  const avgKcalLow = Math.round(
-    lowHabitWeeks.reduce((s, w) => s + w.avgKcal, 0) / lowHabitWeeks.length,
+  const split = (days: ReadonlySet<string>): KcalGroups => {
+    const groups: KcalGroups = { a: [], b: [] };
+    for (const { habitPct, dates } of weeks) {
+      const kcal = dates
+        .filter((dk) => days.has(dk))
+        .map((dk) => getDayMacros(log, dk).kcal);
+      if (kcal.length === 0) continue;
+      groups[habitPct >= 0.7 ? "a" : "b"].push(
+        kcal.reduce((s, k) => s + k, 0) / kcal.length,
+      );
+    }
+    return groups;
+  };
+  const logged = split(samples.logged);
+  const found = steadyKcalDiff(
+    [logged, split(samples.withoutLow)],
+    split(samples.complete),
+    { minPerGroup: HABIT_WEEKS_MIN_PER_GROUP },
   );
-
-  const diff = avgKcalHigh - avgKcalLow;
-  if (Math.abs(diff) < 50) return null;
+  if (!found) return null;
+  const { avgA: avgKcalHigh, avgB: avgKcalLow, diff } = found;
 
   const sign = diff > 0 ? "+" : "";
   return {
@@ -471,7 +463,7 @@ function habitWeeksKcalInsight(): Insight | null {
         ? `У тижні з 70%+ звичок записано на ${formatNumberUk(Math.abs(diff))} ккал більше`
         : `У тижні з 70%+ звичок записано на ${formatNumberUk(Math.abs(diff))} ккал менше`,
     stat: `${sign}${formatNumberUk(diff)} ккал`,
-    detail: `${formatNumberUk(avgKcalHigh)} проти ${formatNumberUk(avgKcalLow)} ккал/день. За останні 16 завершених тижнів порівняно ${highHabitWeeks.length} із виконанням від 70% та ${lowHabitWeeks.length} нижче 70%.`,
+    detail: `${formatNumberUk(avgKcalHigh)} проти ${formatNumberUk(avgKcalLow)} ккал/день. За останні 16 завершених тижнів порівняно ${logged.a.length} із виконанням від 70% та ${logged.b.length} нижче 70%.`,
   };
 }
 
