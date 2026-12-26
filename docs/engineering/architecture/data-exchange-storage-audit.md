@@ -223,3 +223,5 @@ PostgreSQL `BIGINT` приходить з `pg` як string. Repo має hard rul
 ## 6. Практичний підсумок
 
 Поточна архітектура — **v2-only** на сервері і **SQLite-only** для модульних даних на клієнті (dual-write teardown 2026-07-10). CloudSync v1 знятий; `sync_op_outbox` — єдиний sync-transport. **Найбільший ROI зараз:** wire client pull + outbox enqueue ([`sync-client-wiring.md`](../../work/specs/planning/sync-client-wiring.md)), потім retention/partition для `sync_op_log` і durable Nutrition backup.
+
+Вебклієнт до асинхронного запису в SQLite зберігає операції в локальному журналі [dualWriteJournal](../../../apps/web/src/core/durability/dualWriteJournal.ts). Кожна операція отримує UUID незалежно від годинника вкладки. Якщо в старому журналі кілька операцій мають однаковий ідентифікатор, клієнт розділяє їх під час читання до відбору за профілем і модулем. Підтвердження однієї операції залишає інші в черзі. Час і дані операцій не змінюються.

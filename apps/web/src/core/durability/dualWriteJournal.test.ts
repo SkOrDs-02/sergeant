@@ -7,6 +7,7 @@ import {
 import { installMemoryLocalStorage } from "./__tests__/memoryLocalStorage";
 import {
   ackDualWrite,
+  DUAL_WRITE_JOURNAL_KEY,
   DUAL_WRITE_QUARANTINE_KEY,
   isDualWriteOutcomeClean,
   journalDualWrite,
@@ -24,6 +25,62 @@ describe("ackDualWrite", () => {
   });
   afterEach(() => __resetActiveSqliteVfsForTests());
 
+  it("не повторює id після перезавантаження з незмінним годинником", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1797796805000);
+    try {
+      vi.resetModules();
+      const first = await import("./dualWriteJournal");
+      const id = first.journalDualWrite("fizruk", "u1", { n: 1 });
+      vi.resetModules();
+      const second = await import("./dualWriteJournal");
+      expect(second.journalDualWrite("fizruk", "u1", { n: 2 })).not.toBe(id);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it("створює окремі записи без crypto.randomUUID", () => {
+    const getRandomValues = crypto.getRandomValues.bind(crypto);
+    vi.stubGlobal("crypto", { getRandomValues });
+    try {
+      const first = journalDualWrite("nutrition", "u1", { n: 1 });
+      const second = journalDualWrite("nutrition", "u1", { n: 2 });
+      expect(first).not.toBe(second);
+      expect(pendingDualWrites("nutrition", "u1")).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it("розрізняє старі дублікати до відбору за модулем і користувачем", () => {
+    noteActiveSqliteVfs("opfs-sahpool");
+    const entry = {
+      id: "same-0",
+      module: "fizruk",
+      userId: "u1",
+      payload: { n: 1 },
+    };
+    localStorage.setItem(
+      DUAL_WRITE_JOURNAL_KEY,
+      JSON.stringify([
+        entry,
+        { ...entry, payload: { n: 2 } },
+        { ...entry, userId: "u2" },
+        { ...entry, module: "routine" },
+      ]),
+    );
+    const pending = () => [
+      ...pendingDualWrites("fizruk", "u1"),
+      ...pendingDualWrites("fizruk", "u2"),
+      ...pendingDualWrites("routine", "u1"),
+    ];
+    const rows = pending();
+    expect(new Set(rows.map((r) => r.id)).size).toBe(4);
+    expect(pending()).toEqual(rows);
+    ackDualWrite(rows[0]!.id);
+    expect(pending()).toEqual(rows.slice(1));
+    ackDualWrite(rows[2]!.id);
+    expect(pending()).toEqual([rows[1], rows[3]]);
+  });
   it("знімає запис, коли база персистентна", () => {
     noteActiveSqliteVfs("opfs-sahpool");
     const id = journalDualWrite("nutrition", "u1", { n: 1 });
