@@ -39,6 +39,7 @@ export interface ManualExpenseOrphans {
 }
 
 export interface RemovedManualExpense {
+  readonly ownerId: string | null;
   /** Повний запис зі сховища на момент видалення. */
   expense: ManualExpense;
   /** Привʼязки до боргів/дебіторки, зняті разом із записом. */

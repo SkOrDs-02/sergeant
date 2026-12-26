@@ -57,17 +57,17 @@ const meal = { id: "m1", name: "Рис", amount_g: 150 } as Meal;
 type SeedItem = { id: string; name: string; qty: number; unit: string };
 const RICE: SeedItem = { id: "r1", name: "Рис", qty: 500, unit: "г" };
 
-function seed(items: SeedItem[]) {
+function seed(items: SeedItem[], placeId = "home") {
   __setNutritionSqliteCacheForTests({
     pantries: [
       {
-        id: "home",
+        id: placeId,
         name: "Дім",
         items: items.map((x) => ({ ...x, notes: null })),
         text: "",
       },
     ],
-    activePantryId: "home",
+    activePantryId: placeId,
   });
   notifyNutritionSqliteCacheRefresh();
 }
@@ -240,6 +240,34 @@ describe("useRemoveMeal", () => {
     expect(items(r)).toEqual([
       expect.objectContaining({ name: "Рис", qty: 100, unit: "г" }),
     ]);
+  });
+
+  it("не пропонує повернення вичерпаного продукту у видалене місце", () => {
+    seed([{ ...RICE, qty: 100 }], "custom");
+    const { result: r } = renderHarness();
+    consume(r, 100);
+    expect(mealPantryReceipts(meal.id)[0]?.after).toBeNull();
+    act(() => r.current.pantry.beginDeletePantry("custom"));
+    act(() => r.current.pantry.onConfirmDeletePantry());
+    removeAndWait(r);
+    expect(live(r, RETURN)).toBeUndefined();
+  });
+
+  it("повторно звіряє місце на тап, якщо його видалили після показу тоста", () => {
+    seed([{ ...RICE, qty: 100 }], "custom");
+    const { result: r } = renderHarness();
+    consume(r, 100);
+    removeAndWait(r);
+    expect(live(r, RETURN)).toBeDefined();
+    act(() => r.current.pantry.beginDeletePantry("custom"));
+    act(() => r.current.pantry.onConfirmDeletePantry());
+    const before = r.current.pantry.pantries;
+    expect(before.some((p) => p.id === "custom")).toBe(false);
+    appendMock.mockClear();
+    tap(r, RETURN);
+    expect(r.current.pantry.pantries).toEqual(before);
+    expect(appendMock).not.toHaveBeenCalled();
+    expect(mealPantryReceipts(meal.id)).toHaveLength(1);
   });
 
   it("продукт тепер в інших одиницях - не пропонуємо", () => {

@@ -112,8 +112,10 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
   // Знімки видалених записів і їхні сироти на вікно undo — окремий хук.
   const {
     removalStash,
+    byLinks,
     addedThisSession,
     purgeOrphans,
+    restoreAfterUnmount,
     restoreOrphans,
     stashRemoval,
   } = useManualExpenseRemovalStash(slots);
@@ -155,12 +157,19 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
     // Повернення щойно видаленого запису («Скасувати»): id збігається зі
     // знімком у стеші, тож беремо ПОВНИЙ запис зі сховища, а не те, що
     // передав викликач (знімок із рядка списку не має `account`).
+    const linked = restoredLinks && byLinks.current.get(restoredLinks);
     const stashed =
-      expense?.id != null
-        ? removalStash.current.get(String(expense.id))
-        : undefined;
+      linked && linked.expense.id === expense.id
+        ? linked
+        : expense?.id != null
+          ? removalStash.current.get(String(expense.id))
+          : undefined;
     if (stashed) {
       const entry: ManualExpense = { ...stashed.expense };
+      if (restoreAfterUnmount(stashed)) {
+        invalidateFinykPreview();
+        return entry;
+      }
       setManualExpenses((prev) =>
         prev.some((e) => e.id === entry.id) ? prev : [entry, ...prev],
       );

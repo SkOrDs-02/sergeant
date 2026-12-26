@@ -155,3 +155,157 @@ describe("нотатки до операцій переживають reload", (
     second.unmount();
   });
 });
+
+describe("повернення ручного запису з тоста після переходу в хаб", () => {
+  const expense = {
+    id: "mx-coffee",
+    description: "Кава",
+    amount: 25,
+    category: "food",
+    account: "cash",
+    date: "2026-10-10T10:00:00.000Z",
+    kind: "expense",
+  } as const;
+  it("після розмонтування зберігає той самий запис у SQLite та черзі синхронізації", async () => {
+    await warmCache();
+    const first = renderHook(() => useStorage(), { wrapper });
+    await waitFor(() => expect(first.result.current.storageReady).toBe(true));
+    act(() => {
+      first.result.current.addManualExpense(expense);
+    });
+    await waitFor(() =>
+      expect(getCachedFinykSqliteState().manualExpenses).toEqual([expense]),
+    );
+    const storage = first.result.current;
+    act(() => {
+      storage.removeManualExpense(expense.id);
+    });
+    await waitFor(() =>
+      expect(getCachedFinykSqliteState().manualExpenses).toEqual([]),
+    );
+    first.unmount();
+
+    act(() => {
+      storage.restoreManualExpense(expense);
+    });
+    await waitFor(() =>
+      expect(getCachedFinykSqliteState().manualExpenses).toEqual([expense]),
+    );
+    const ops = vi
+      .mocked(enqueueOutboxUpsert)
+      .mock.calls.filter(([, input]) => input.table === "finyk_manual_expenses")
+      .map(([, input]) => input.op);
+    expect(ops).toEqual(["insert", "delete", "insert"]);
+    clearFinykSqliteCache();
+    await warmCache();
+    expect(getCachedFinykSqliteState().manualExpenses).toEqual([expense]);
+  });
+
+  it("не переносить видалену витрату до іншого облікового запису", async () => {
+    await warmCache();
+    const first = renderHook(() => useStorage(), { wrapper });
+    await waitFor(() => expect(first.result.current.storageReady).toBe(true));
+    act(() => {
+      first.result.current.addManualExpense(expense);
+    });
+    await waitFor(() =>
+      expect(getCachedFinykSqliteState().manualExpenses).toEqual([expense]),
+    );
+    const storage = first.result.current;
+    act(() => {
+      storage.removeManualExpense(expense.id);
+    });
+    await waitFor(() =>
+      expect(getCachedFinykSqliteState().manualExpenses).toEqual([]),
+    );
+    first.unmount();
+    const nextUser = vi.fn(async () => handle.client);
+    const unregister = registerFinykDualWriteContext({
+      getUserId: () => "u-other",
+      getMigrationClient: nextUser,
+      getNow: () => "2026-10-12T00:00:00Z",
+    });
+    storage.restoreManualExpense(expense);
+    // Наступний запис у тій самій черзі є бар’єром для попередніх.
+    unregister();
+    const second = renderHook(() => useStorage(), { wrapper });
+    await waitFor(() => expect(second.result.current.storageReady).toBe(true));
+    act(() => {
+      second.result.current.setTxNote("tx-other", "бар’єр");
+    });
+    await waitFor(() =>
+      expect(getCachedFinykSqliteState().txNotes["tx-other"]).toBe("бар’єр"),
+    );
+    expect(nextUser).not.toHaveBeenCalled();
+    second.unmount();
+  });
+
+  it("повертає всю групу понад ліміт стешу та зберігає новішу суму спільного боргу", async () => {
+    await warmCache();
+    const first = renderHook(() => useStorage(), { wrapper });
+    await waitFor(() => expect(first.result.current.storageReady).toBe(true));
+    const group = Array.from({ length: 21 }, (_, index) => ({
+      ...expense,
+      id: "entry-" + index,
+    }));
+    const keys = ["manual_entry-19", "manual_entry-20"];
+    act(() => {
+      first.result.current.setManualExpenses(group);
+      first.result.current.setManualDebts([
+        {
+          id: "loan",
+          amount: 100,
+          linkedTxIds: keys,
+          txLinks: Object.fromEntries(
+            keys.map((key) => [key, { role: "payment" as const, amount: 25 }]),
+          ),
+        },
+      ]);
+    });
+    await waitFor(() =>
+      expect(getCachedFinykSqliteState().manualExpenses).toHaveLength(
+        group.length,
+      ),
+    );
+    const storage = first.result.current;
+    const remove = () =>
+      group.map((record) => ({
+        record,
+        links: storage.removeManualExpense(record.id),
+      }));
+    let removed: ReturnType<typeof remove> = [];
+    act(() => {
+      removed = remove();
+    });
+    await waitFor(() =>
+      expect(getCachedFinykSqliteState().manualExpenses).toEqual([]),
+    );
+    first.unmount();
+
+    const second = renderHook(() => useStorage(), { wrapper });
+    await waitFor(() => expect(second.result.current.storageReady).toBe(true));
+    act(() => {
+      second.result.current.setManualDebts([{ id: "loan", amount: 150 }]);
+    });
+    await waitFor(() =>
+      expect(getCachedFinykSqliteState().manualDebts[0]?.amount).toBe(150),
+    );
+    second.unmount();
+
+    for (const { record, links } of removed)
+      storage.addManualExpense(record, links);
+    await waitFor(
+      () =>
+        expect(getCachedFinykSqliteState().manualDebts[0]?.linkedTxIds).toEqual(
+          keys,
+        ),
+      { timeout: 5000 },
+    );
+    expect(getCachedFinykSqliteState().manualDebts[0]?.amount).toBe(150);
+    expect(
+      getCachedFinykSqliteState()
+        .manualExpenses.map((e) => e.id)
+        .sort(),
+    ).toEqual(group.map((e) => e.id).sort());
+  });
+});

@@ -6,7 +6,14 @@
  * привʼязки до боргів і «сироти» під його id (теги, розбивка, нотатка, лінк
  * чека). Деталі й причина — `manualExpenseLifecycle.ts`.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import {
+  getFinykDualWriteRuntime,
+  triggerFinykDualWrite,
+} from "../lib/sqliteWriter/index.js";
+import { getCachedFinykSqliteState } from "../lib/sqliteReader";
+import { extractFinykDualWriteState } from "../lib/sqliteWriter/extract.js";
+import { restoreManualExpenseLinks } from "./manualExpenseDebtLinks";
 import { UNDO_TOAST_DEFAULT_DURATION_MS } from "@sergeant/shared";
 import {
   readReceiptLinks,
@@ -32,6 +39,79 @@ import type {
 export function useManualExpenseRemovalStash(slots: FinykStorageSlots) {
   const { setTxTags, setTxSplits, setTxNotes, txTags, txSplits, txNotes } =
     slots;
+  // Тост переживає вихід із Фініка. Після розмонтування React уже не
+  // запустить useFinykDualWriteSync, тому зберігаємо останній стан екрана.
+  const detached = useRef<FinykStorageSlots | null>(null);
+  useLayoutEffect(() => {
+    detached.current = null;
+    return () => {
+      detached.current = slots;
+    };
+  }, [slots]);
+
+  const lastCache = useRef<ReturnType<typeof getCachedFinykSqliteState> | null>(
+    null,
+  );
+  // Груповий тост зберігає масив прив’язок кожного запису до завершення
+  // дії. Це дає змогу відновити й записи поза лімітом короткого стешу.
+  const byLinks = useRef(
+    new WeakMap<readonly ManualExpenseLinkSnapshot[], RemovedManualExpense>(),
+  );
+  const restoreAfterUnmount = (entry: RemovedManualExpense) => {
+    let prev = detached.current;
+    if (!prev) return false;
+    if (
+      entry.restored ||
+      !entry.ownerId ||
+      entry.ownerId !== getFinykDualWriteRuntime()?.userId
+    )
+      return true;
+    // Беремо свіжі борги з SQLite. У межах синхронного групового
+    // повернення кеш ще не оновився, тож накопичуємо прив’язки у prev.
+    const cache = getCachedFinykSqliteState();
+    if (lastCache.current !== cache) {
+      lastCache.current = cache;
+      prev = {
+        ...prev,
+        manualDebts: cache.manualDebts,
+        receivables: cache.receivables,
+      };
+    }
+    const { expense, links, orphans } = entry;
+    const next = {
+      ...prev,
+      manualExpenses: [
+        expense,
+        ...prev.manualExpenses.filter((e) => e.id !== expense.id),
+      ],
+      manualDebts: restoreManualExpenseLinks(
+        prev.manualDebts,
+        links.filter((l) => l.type === "debt"),
+        expense.id,
+      ),
+      receivables: restoreManualExpenseLinks(
+        prev.receivables,
+        links.filter((l) => l.type === "receivable"),
+        expense.id,
+      ),
+      ...(entry.purged && {
+        txTags: { ...prev.txTags, ...orphans.tags },
+        txSplits: { ...prev.txSplits, ...orphans.splits },
+        txNotes: { ...prev.txNotes, ...orphans.notes },
+      }),
+    };
+    triggerFinykDualWrite(
+      extractFinykDualWriteState(prev, prev.showBalance),
+      extractFinykDualWriteState(next, next.showBalance),
+    );
+    if (entry.purged && entry.receiptId !== null)
+      writeReceiptLink(expense.id, entry.receiptId);
+    // Групове повернення може послідовно змінити той самий борг.
+    detached.current = next;
+    entry.restored = true;
+    return true;
+  };
+
   // Ref, а не стан: нічого не рендерить.
   const removalStash = useRef(new Map<string, RemovedManualExpense>());
   // Записи, додані цією сесією, до того як рендер віддав їх у `manualExpenses`:
@@ -110,6 +190,7 @@ export function useManualExpenseRemovalStash(slots: FinykStorageSlots) {
     });
     const receiptId = readReceiptLinks()[id] ?? null;
     const entry: RemovedManualExpense = {
+      ownerId: getFinykDualWriteRuntime()?.userId ?? null,
       expense: { ...removed },
       links,
       orphans,
@@ -122,6 +203,7 @@ export function useManualExpenseRemovalStash(slots: FinykStorageSlots) {
     if (previous?.timer != null) clearTimeout(previous.timer);
     stash.delete(id);
     stash.set(id, entry);
+    byLinks.current.set(links, entry);
     while (stash.size > REMOVAL_STASH_LIMIT) {
       const oldest = stash.keys().next().value;
       if (oldest === undefined) break;
@@ -137,8 +219,10 @@ export function useManualExpenseRemovalStash(slots: FinykStorageSlots) {
 
   return {
     removalStash,
+    byLinks,
     addedThisSession,
     purgeOrphans,
+    restoreAfterUnmount,
     restoreOrphans,
     stashRemoval,
   };

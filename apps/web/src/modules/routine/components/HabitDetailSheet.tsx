@@ -29,6 +29,7 @@ import { HabitPauseSection } from "./HabitPauseSection";
 import { HabitStatsSection } from "./HabitStatsSection";
 import { HabitMarksLegend } from "./HabitMarksLegend";
 import type { Habit, RoutineState } from "../lib/types";
+import { habitActionWarning } from "../lib/habitActionWarning";
 import { fillName } from "../lib/fillName";
 
 function todayKey(): string {
@@ -82,7 +83,7 @@ export function HabitDetailSheet({
 }: HabitDetailSheetProps) {
   const toast = useToast();
   const [editOpen, setEditOpen] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<Habit | null>(null);
   const foundHabit = routine.habits.find((h) => h.id === habitId);
   // Harness/product hardening (2026-08-04, CI critical-lane audit): the
   // sync engine can refresh `routine` from a still-catching-up SQLite read
@@ -93,9 +94,8 @@ export function HabitDetailSheet({
   // included), which is exactly the "resolved, then detached from the DOM,
   // retrying" loop the routine critical-flow lane hit on the footer
   // «Редагувати» button. Bridging to the last good value for the SAME
-  // habitId rides out the blip; a real removal (delete/archive) always
-  // pairs with an explicit `onClose()` from the caller, so this never
-  // keeps a genuinely-gone habit on screen.
+  // habitId rides out the blip. A remote deletion can also leave a stale
+  // sheet open, so check the live state again before destructive actions.
   const [lastGoodHabit, setLastGoodHabit] = useState<Habit | null>(
     foundHabit ?? null,
   );
@@ -152,13 +152,21 @@ export function HabitDetailSheet({
   const isOnce = (habit.recurrence || "daily") === "once";
 
   const handleConfirmDelete = () => {
+    if (!confirmDelete || confirmDelete.id !== habitId) return;
     if (!setRoutine) return;
     // Знімок і видалення з живого сховища в обробнику (не в updater-і
     // `setRoutine`): див. `RoutineHabitsPanel` і ревʼю 2026-11-29, P7.
     const base = loadRoutineState();
+    const warning = habitActionWarning(base, confirmDelete);
+    if (warning) {
+      setConfirmDelete(null);
+      toast.warning(warning);
+      onClose();
+      return;
+    }
     const snapshot = snapshotHabit(base, habitId);
     setRoutine(deleteHabit(base, habitId));
-    setConfirmDelete(false);
+    setConfirmDelete(null);
     if (snapshot) {
       showUndoToast(toast, {
         msg: `Видалено звичку «${habitName}»`,
@@ -173,8 +181,15 @@ export function HabitDetailSheet({
   // вибір «видалити або нічого» — і видаляв разом з історією відміток.
   const handleToggleArchived = () => {
     if (!setRoutine) return;
+    const base = loadRoutineState();
+    const warning = habitActionWarning(base, habit);
+    if (warning) {
+      toast.warning(warning);
+      onClose();
+      return;
+    }
     const nextArchived = !habit.archived;
-    setRoutine(setHabitArchived(loadRoutineState(), habitId, nextArchived));
+    setRoutine(setHabitArchived(base, habitId, nextArchived));
     showUndoToast(toast, {
       msg: fillName(
         nextArchived
@@ -216,7 +231,7 @@ export function HabitDetailSheet({
           type="button"
           variant="text"
           className="flex-1 text-danger-strong hover:text-danger-strong dark:text-danger dark:hover:text-danger"
-          onClick={() => setConfirmDelete(true)}
+          onClick={() => setConfirmDelete(habit)}
         >
           {messages.actions.delete}
         </Button>
@@ -322,12 +337,12 @@ export function HabitDetailSheet({
         />
       )}
       <ConfirmDialog
-        open={confirmDelete}
-        title={`Видалити звичку «${habitName}»?`}
+        open={confirmDelete?.id === habitId}
+        title={`Видалити звичку «${confirmDelete?.name ?? habitName}»?`}
         description={messages.routine.habitsTab.deleteDetailDescription}
         confirmLabel={messages.actions.delete}
         onConfirm={handleConfirmDelete}
-        onCancel={() => setConfirmDelete(false)}
+        onCancel={() => setConfirmDelete(null)}
       />
     </>
   );

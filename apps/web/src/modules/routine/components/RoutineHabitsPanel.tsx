@@ -18,6 +18,7 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
 import { messages } from "@shared/i18n/uk";
+import { habitActionWarning } from "../lib/habitActionWarning";
 import { fillName } from "../lib/fillName";
 import { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
@@ -112,6 +113,12 @@ export function RoutineHabitsPanel({
             // порожнім — тост «Повернути» не зʼявлявся (ревʼю 2026-11-29, P7).
             // Updater також не має писати в сховище (побічний ефект у render).
             const base = loadRoutineState();
+            const warning = habitActionWarning(base, pending);
+            if (warning) {
+              setDeleteHabitPending(null);
+              toast.warning(warning);
+              return;
+            }
             const snapshot = snapshotHabit(base, pending.id);
             setRoutine(deleteHabit(base, pending.id));
             if (snapshot) {

@@ -76,10 +76,12 @@ function withoutPlacement(item: PlacedPantryItem): PantryItem {
 }
 
 export function usePantryConsumeWrite({
+  pantries,
   pantryItems,
   setPantries,
   onShortfall,
 }: {
+  pantries: readonly Pantry[];
   pantryItems: readonly PlacedPantryItem[];
   setPantries: Dispatch<SetStateAction<Pantry[]>>;
   /** Списали більше, ніж лежало: позиція вичерпалась, недобір іде сюди. */
@@ -246,6 +248,9 @@ export function usePantryConsumeWrite({
    * не чіпаємо: грами до штук не додаються. `null` — повернути нема куди.
    */
   const restoredItem = (receipt: PantryConsumeReceipt): PantryItem | null => {
+    // Порожнє місце приймає вичерпаний продукт, видалене — ні.
+    // Для відсутнього id updatePantry створив би ще одну «Комору».
+    if (!pantries.some((p) => p.id === receipt.pantryId)) return null;
     const key = receipt.itemKey;
     const current = pantryItems.find(
       (x) => x.pantryId === receipt.pantryId && matchFoodName(x.name) === key,

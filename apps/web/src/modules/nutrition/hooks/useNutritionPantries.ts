@@ -467,6 +467,7 @@ export function useNutritionPantries({
     canRevertConsume,
     revertConsume,
   } = usePantryConsumeWrite({
+    pantries,
     pantryItems,
     setPantries,
     onShortfall: onConsumeShortfall,

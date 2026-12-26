@@ -24,12 +24,15 @@ vi.mock("@shared/hooks/useToast", () => ({ useToast: () => toast }));
 const showUndoToast = vi.hoisted(() => vi.fn());
 vi.mock("@shared/lib/ui/undoToast", () => ({ showUndoToast }));
 
+const archivedState = vi.hoisted(() => ({
+  habits: [{ id: "h2", name: "Читання", archived: true }],
+}));
 const storageMocks = vi.hoisted(() => ({
   deleteHabit: vi.fn((s: unknown) => s),
   restoreHabit: vi.fn((s: unknown) => s),
   snapshotHabit: vi.fn(() => ({ id: "h1" })),
   // Видалення бере базу з живого сховища в обробнику, а не з updater-а.
-  loadRoutineState: vi.fn(() => ({ habits: [] })),
+  loadRoutineState: vi.fn(() => archivedState),
 }));
 vi.mock("../lib/routineStorage", () => storageMocks);
 
@@ -136,10 +139,10 @@ describe("RoutineHabitsPanel", () => {
     // Знімок і видалення йдуть в обробнику з `loadRoutineState()`, а в
     // `setRoutine` передається готове значення (не updater).
     expect(storageMocks.snapshotHabit).toHaveBeenCalledWith(
-      { habits: [] },
+      archivedState,
       "h2",
     );
-    expect(storageMocks.deleteHabit).toHaveBeenCalledWith({ habits: [] }, "h2");
+    expect(storageMocks.deleteHabit).toHaveBeenCalledWith(archivedState, "h2");
     expect(showUndoToast).toHaveBeenCalledTimes(1);
     expect(showUndoToast.mock.calls[0]![1].msg).toBe(
       "Видалено звичку «Читання»",

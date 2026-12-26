@@ -23,11 +23,15 @@ import { messages } from "@shared/i18n/uk";
 import type { RoutineState } from "../lib/types";
 
 const {
+  loadRoutineStateMock,
+  warningMock,
   deleteHabitMock,
   restoreHabitMock,
   snapshotHabitMock,
   showUndoToastMock,
 } = vi.hoisted(() => ({
+  loadRoutineStateMock: vi.fn(),
+  warningMock: vi.fn(),
   deleteHabitMock: vi.fn(),
   restoreHabitMock: vi.fn(),
   snapshotHabitMock: vi.fn(),
@@ -39,7 +43,7 @@ vi.mock("../lib/routineStorage", () => ({
   restoreHabit: restoreHabitMock,
   snapshotHabit: snapshotHabitMock,
   // Обробники беруть базу з живого сховища, а не з updater-а `setRoutine`.
-  loadRoutineState: () => ({ habits: [] }),
+  loadRoutineState: loadRoutineStateMock,
   setHabitArchived: (s: unknown) => s,
 }));
 
@@ -48,7 +52,7 @@ vi.mock("@shared/lib/ui/undoToast", () => ({
 }));
 
 vi.mock("@shared/hooks/useToast", () => ({
-  useToast: () => ({ error: vi.fn(), success: vi.fn() }),
+  useToast: () => ({ error: vi.fn(), success: vi.fn(), warning: warningMock }),
 }));
 
 // Heavy edit dialog → lightweight marker that exposes its open state.
@@ -95,6 +99,7 @@ describe("HabitDetailSheet", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(FIXED_NOW);
+    loadRoutineStateMock.mockReturnValue(makeRoutine());
     deleteHabitMock.mockReset().mockImplementation((s: RoutineState) => s);
     restoreHabitMock.mockReset().mockImplementation((s: RoutineState) => s);
     snapshotHabitMock.mockReset().mockReturnValue({ habit: { id: "h1" } });
@@ -104,6 +109,43 @@ describe("HabitDetailSheet", () => {
     cleanup();
     vi.useRealTimers();
     vi.clearAllMocks();
+  });
+
+  it("не підтверджує архівування після видалення на іншому пристрої", () => {
+    const onClose = vi.fn();
+    const setRoutine = vi.fn();
+    const props = { habitId: "h1", onClose, setRoutine };
+    const { rerender } = render(
+      <HabitDetailSheet {...props} routine={makeRoutine()} />,
+    );
+    const missing = makeRoutine({ habits: [] });
+    loadRoutineStateMock.mockReturnValue(missing);
+    rerender(<HabitDetailSheet {...props} routine={missing} />);
+    fireEvent.click(screen.getByRole("button", { name: "В архів" }));
+    expect(showUndoToastMock).not.toHaveBeenCalled();
+    expect(setRoutine).not.toHaveBeenCalled();
+    expect(warningMock).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("не видаляє звичку після перейменування в іншій вкладці під час підтвердження", () => {
+    const props = { habitId: "h1", onClose: vi.fn(), setRoutine: vi.fn() };
+    const { rerender } = render(
+      <HabitDetailSheet {...props} routine={makeRoutine()} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Видалити" }));
+    const changed = makeRoutine();
+    changed.habits[0]!.name = "Нова назва";
+    loadRoutineStateMock.mockReturnValue(changed);
+    rerender(<HabitDetailSheet {...props} routine={changed} />);
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Видалити",
+      }),
+    );
+    expect(deleteHabitMock).not.toHaveBeenCalled();
+    expect(showUndoToastMock).not.toHaveBeenCalled();
+    expect(warningMock).toHaveBeenCalledOnce();
   });
 
   it("returns null when the habit does not exist", () => {
