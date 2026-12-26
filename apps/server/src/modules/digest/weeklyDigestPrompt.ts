@@ -1,5 +1,9 @@
 import { ValidationError } from "../../obs/errors.js";
 import { ADVICE_BOUNDARY_RULE } from "../../lib/adviceBoundary.js";
+import {
+  RECORDED_FOOD_RULE,
+  recordedKcalFact,
+} from "../../lib/recordedFood.js";
 import { TRAINING_PRAISE_RULE } from "../../lib/trainingPraise.js";
 import {
   DATA_FENCE_RULE,
@@ -21,9 +25,6 @@ import type { WeeklyDigestRequest } from "../../http/schemas.js";
  * Кидає `ValidationError`, коли жодної секції немає — інваріант лишається на
  * місці, лише переїхав разом зі своїм єдиним користувачем.
  */
-/** Менше повних днів: тиждень замалий, щоб казати про дефіцит чи профіцит. */
-export const MIN_COMPLETE_DAYS_FOR_BALANCE = 3;
-
 export function buildWeeklyDigestPrompt(data: WeeklyDigestRequest): {
   system: string;
   user: string;
@@ -32,7 +33,7 @@ export function buildWeeklyDigestPrompt(data: WeeklyDigestRequest): {
   const sections: string[] = [];
 
   if (finyk) {
-    // Темп рахує код, а не модель (як дефіцит калорій нижче): на живому
+    // Темп рахує код, а не модель (як різниця калорій із ціллю нижче): на живому
     // прогоні 2026-09-28 модель при 4 844 грн за тиждень і бюджеті 38 000 на
     // місяць написала «витрати вищі за планові на день».
     const spent = finyk.totalSpent ?? 0;
@@ -78,45 +79,10 @@ ${exercises}`);
   }
 
   if (nutrition) {
-    const targetKcal = nutrition.targetKcal ?? 0;
-    const targetLabel =
-      targetKcal > 0 ? `ціль ${targetKcal} ккал` : "ціль невідома";
-    // Канон nutrition §5.2: «пропуск = недоїв» заборонений. Нові клієнти шлють
-    // `completeDays`; дефіцит/профіцит тоді рахується лише за повні дні й лише
-    // коли їх щонайменше MIN_COMPLETE_DAYS_FOR_BALANCE. Старий клієнт без
-    // `completeDays` лишається на `avgKcal`, як було.
-    const hasCompleteness = typeof nutrition.completeDays === "number";
-    const completeDays = nutrition.completeDays ?? 0;
-    const balanceKcal = hasCompleteness
-      ? completeDays >= MIN_COMPLETE_DAYS_FOR_BALANCE
-        ? (nutrition.avgKcalCompleteDays ?? null)
-        : null
-      : (nutrition.avgKcal ?? 0);
-    let balance: string;
-    if (targetKcal <= 0) {
-      balance = "без вердикту: історична ціль невідома";
-    } else if (balanceKcal === null) {
-      balance = "дані неповні, дефіцит не оцінюємо";
-    } else {
-      const deficit = targetKcal - balanceKcal;
-      balance =
-        deficit > 50
-          ? `дефіцит ${Math.round(deficit)} ккал`
-          : deficit < -50
-            ? `профіцит ${Math.round(Math.abs(deficit))} ккал`
-            : "баланс";
-    }
-    const incompleteLine =
-      hasCompleteness && (nutrition.incompleteDays ?? 0) > 0
-        ? `\nНеповні дні: ${nutrition.incompleteDays} (записано мало прийомів, у дефіцит/профіцит не входять)`
-        : "";
-    const completeLine = hasCompleteness
-      ? `\nПовних днів: ${completeDays} з 7`
-      : "";
     sections.push(`[ХАРЧУВАННЯ (${weekRange || "тиждень"})]
-Середньодобово: ${nutrition.avgKcal ?? 0} ккал (${targetLabel}, ${balance})
-Середній БЖВ: Б ${nutrition.avgProtein ?? 0}г / Ж ${nutrition.avgFat ?? 0}г / В ${nutrition.avgCarbs ?? 0}г
-Днів із записами: ${nutrition.daysWithMeals ?? nutrition.daysLogged ?? 0} з 7${completeLine}${incompleteLine}`);
+Калорії: ${recordedKcalFact(nutrition)}
+Записані БЖВ у середньому: Б ${nutrition.avgProtein ?? 0}г / Ж ${nutrition.avgFat ?? 0}г / В ${nutrition.avgCarbs ?? 0}г
+Днів із записами: ${nutrition.daysWithMeals ?? nutrition.daysLogged ?? 0} з 7`);
   }
 
   if (routine) {
@@ -155,7 +121,7 @@ ${habitsInfo}`);
   },
   "nutrition": {
     "summary": "1 речення: підсумок харчування",
-    "comment": "2-3 речення: аналіз калоражу, макросів",
+    "comment": "2-3 речення: що записано за калоріями й макросами",
     "recommendations": ["рекомендація 1", "рекомендація 2"]
   },
   "routine": {
@@ -174,6 +140,8 @@ ${ADVICE_BOUNDARY_RULE}
 
 ${TRAINING_PRAISE_RULE}
 
+${RECORDED_FOOD_RULE}
+
 Відповідай ВИКЛЮЧНО валідним JSON: без markdown, без коментарів, без преамбули.
 Увесь текст українською. Числа бери з блоку даних.
 
@@ -185,7 +153,7 @@ ${VOICE_RULE_JSON}
 дні дають таку саму «гарну» середню, як і сім. Якщо днів із записами менше
 чотирьох із семи, це і є головний висновок блоку «Харчування»: скажи про
 пропуски прямо і не став тижню вищу оцінку, ніж дозволяють дані. Мало даних
-не означає ні дефіциту, ні успіху, це просто мало даних.
+не означає ні що людина їла мало, ні успіху, це просто мало даних.
 
 ФІНАНСИ: вердикт щодо бюджету вже пораховано в рядку «Місячний бюджет», бери
 його, а не рахуй сам. Надходження за тиждень не показують доходу: зарплата

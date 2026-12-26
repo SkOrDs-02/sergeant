@@ -24,6 +24,7 @@ import {
   workoutTonnageKg,
 } from "@sergeant/fizruk-domain";
 import { averageKcalGoalForDays } from "@sergeant/nutrition-domain";
+import { calcNutritionPeriodAverages } from "@sergeant/nutrition-domain/quick-stats";
 import { newAdviceId } from "../observability/adviceTelemetry";
 import { failedCopy } from "@shared/i18n/failedCopy";
 import {
@@ -239,30 +240,20 @@ function aggregateCurrentSnapshot(): CoachSnapshot {
     // Канонічні лог + append-only журнал цілей із SQLite warm cache.
     const log = loadNutritionLog();
     const goalPeriods = loadNutritionGoalPeriods();
-    let totalKcal = 0,
-      totalProtein = 0,
-      daysLogged = 0;
     const weekDays: string[] = [];
     for (let i = 0; i < 7; i++) {
       const d = new Date(weekStart);
       d.setDate(weekStart.getDate() + i);
-      const dk = localDateKey(d);
-      weekDays.push(dk);
-      const meals = Array.isArray(log[dk]?.meals) ? log[dk].meals : [];
-      if (meals.length > 0) {
-        daysLogged++;
-        for (const m of meals) {
-          totalKcal += m?.macros?.kcal ?? 0;
-          totalProtein += m?.macros?.protein_g ?? 0;
-        }
-      }
+      weekDays.push(localDateKey(d));
     }
-    if (daysLogged > 0) {
+    // Той самий знаменник, що й у тижневому звіті: дні, де записано калорії.
+    const period = calcNutritionPeriodAverages(log, weekDays);
+    if (period.daysLogged > 0) {
       nutrition = {
-        avgKcal: Math.round(totalKcal / daysLogged),
-        avgProtein: Math.round(totalProtein / daysLogged),
+        avgKcal: period.avgKcal,
+        avgProtein: period.avgProtein,
         targetKcal: averageKcalGoalForDays(goalPeriods, weekDays) ?? 0,
-        daysLogged,
+        daysLogged: period.daysLogged,
       };
     }
   } catch {

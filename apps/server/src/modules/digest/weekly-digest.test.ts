@@ -414,7 +414,7 @@ describe("weekly-digest handler · prompt assembly", () => {
     expect(sys).toContain("Стан відновлення: Помірне");
   });
 
-  it("nutrition: дефіцит / профіцит / баланс — три гілки", async () => {
+  it("nutrition: менше / більше за ціль / близько до цілі", async () => {
     {
       const { handler, provider } = buildHandler();
       await handler(
@@ -426,7 +426,9 @@ describe("weekly-digest handler · prompt assembly", () => {
         }),
         makeRes(),
       );
-      expect(provider.calls[0]!.system).toContain("дефіцит 500 ккал");
+      expect(provider.calls[0]!.system).toContain(
+        "на 500 менше за ціль 2000 ккал",
+      );
     }
     {
       const { handler, provider } = buildHandler();
@@ -439,7 +441,9 @@ describe("weekly-digest handler · prompt assembly", () => {
         }),
         makeRes(),
       );
-      expect(provider.calls[0]!.system).toContain("профіцит 600 ккал");
+      expect(provider.calls[0]!.system).toContain(
+        "на 600 більше за ціль 2000 ккал",
+      );
     }
     {
       const { handler, provider } = buildHandler();
@@ -452,7 +456,7 @@ describe("weekly-digest handler · prompt assembly", () => {
         }),
         makeRes(),
       );
-      expect(provider.calls[0]!.system).toContain("баланс");
+      expect(provider.calls[0]!.system).toContain("близько до цілі 2000 ккал");
     }
   });
 
@@ -529,7 +533,7 @@ describe("weekly-digest handler · prompt assembly", () => {
     // власника 2026-09-11, розбір — `2026-09-11-founder-ux-review-round2.md`
     // § «Стан перевірок».
     expect(sys).toContain(
-      "Середньодобово: 0 ккал (ціль невідома, без вердикту: історична ціль невідома)",
+      "записано в середньому 0 ккал за 1 день, ціль невідома",
     );
     expect(sys).toContain("Днів із записами: 1 з 7");
     expect(sys).toContain("Загальний відсоток: 0%");
@@ -1232,7 +1236,7 @@ describe("buildTemplateReport (PR-25)", () => {
       nutrition: { avgKcal: 2100, daysLogged: 6 },
     });
     expect(r.nutrition!.summary).toBe(
-      "Середньодобово 2100 ккал з 6/7 днів записів.",
+      "У середньому записано 2100 ккал за день, записи є за 6 з 7 днів.",
     );
   });
 
@@ -1255,7 +1259,7 @@ describe("buildTemplateReport (PR-25)", () => {
     );
     expect(r.fizruk!.summary).toBe("0 тренувань, обсяг 0 кг.");
     expect(r.nutrition!.summary).toBe(
-      "Середньодобово 0 ккал з 0/7 днів записів.",
+      "У середньому записано 0 ккал за день, записи є за 0 з 7 днів.",
     );
     expect(r.routine!.summary).toBe("0 звичок, виконано 0%.");
   });
