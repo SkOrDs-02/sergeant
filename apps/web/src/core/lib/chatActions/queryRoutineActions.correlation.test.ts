@@ -37,6 +37,8 @@ function call(action: ChatAction): string {
 function seed(opts: {
   doneDays: string[];
   expenses: Array<{ date: string; amount: number }>;
+  habit?: Record<string, unknown>;
+  skips?: Record<string, unknown>;
 }): void {
   __setRoutineSqliteStateCacheForTests({
     habits: [
@@ -45,9 +47,11 @@ function seed(opts: {
         name: "Медитація",
         emoji: "check",
         recurrence: "daily",
+        ...opts.habit,
       },
     ],
     habitOrder: [HABIT_ID],
+    skips: opts.skips ?? {},
   } as never);
   __setRoutineSqliteCompletionsCacheForTests({
     completions: { [HABIT_ID]: opts.doneDays },
@@ -117,5 +121,45 @@ describe("habit_correlation — всесвіт витрат", () => {
 
     expect(out).toContain("Немає даних про витрати");
     expect(out).not.toContain("Різниця:");
+  });
+});
+
+describe("habit_correlation: лише дні, коли від звички чекали відмітки", () => {
+  it("вільний день, пауза й «не зміг» не є днями без звички", () => {
+    // 2026-04-22 середа. План Пн-Пт: 16 (чт) пауза, 17 (пт) «не зміг»,
+    // 18-19 вихідні, 20 (пн) виконано, 21 (вт) пропущено, 22 (ср) виконано.
+    seed({
+      doneDays: ["2026-04-20", "2026-04-22"],
+      expenses: [
+        { date: "2026-04-16", amount: 900 },
+        { date: "2026-04-17", amount: 900 },
+        { date: "2026-04-18", amount: 900 },
+        { date: "2026-04-19", amount: 900 },
+        { date: "2026-04-20", amount: 100 },
+        { date: "2026-04-21", amount: 200 },
+        { date: "2026-04-22", amount: 100 },
+      ],
+      habit: {
+        recurrence: "weekly",
+        weekdays: [0, 1, 2, 3, 4],
+        pauseIntervals: [{ from: "2026-04-16", to: "2026-04-16" }],
+      },
+      skips: {
+        [HABIT_ID]: {
+          "2026-04-17": { reason: "sick", at: "2026-04-17T08:00:00Z" },
+        },
+      },
+    });
+
+    const out = call({
+      name: "habit_correlation",
+      input: { habit: "Медитація", against: "spending", period_days: 7 },
+    } as ChatAction);
+
+    expect(out).toContain("Дні зі звичкою (2): 100 грн/день");
+    expect(out).toContain("Дні без неї (1): 200 грн/день");
+    expect(out).toContain(
+      "Не враховано днів без плану, на паузі чи з «не зміг»: 4",
+    );
   });
 });

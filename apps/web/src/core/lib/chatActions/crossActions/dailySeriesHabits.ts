@@ -6,9 +6,29 @@
  * заплановано (`zero-while-planned` у `dailySeries.ts`).
  */
 import { deviceDayKey } from "@sergeant/shared";
-import { habitScheduledOnDate } from "@sergeant/routine-domain";
+import {
+  habitScheduledOnDate,
+  type Habit,
+  type HabitSkip,
+} from "@sergeant/routine-domain";
 import { calcRoutinePeriodCompletion } from "@sergeant/routine-domain/period-completion";
 import { loadRoutineState } from "../../../../modules/routine/lib/routineStorage";
+
+/**
+ * Чи чекали від звички відмітки цього дня: день у розкладі, не на паузі й без
+ * «не зміг». Архів тут не «поза розкладом»: про архівну звичку питають
+ * навмисно.
+ */
+export function habitExpectedOn(
+  habit: Habit,
+  day: string,
+  skips: Record<string, Record<string, HabitSkip>> | undefined,
+): boolean {
+  if (skips?.[habit.id]?.[day]) return false;
+  return habitScheduledOnDate({ ...habit, archived: false }, day, {
+    pausedFrom: deviceDayKey(),
+  });
+}
 
 export function readHabitRate(
   days: readonly string[],
@@ -25,14 +45,7 @@ export function readHabitRate(
     const habit = state.habits.find((h) => h.id === habitId);
     for (const day of days) {
       if (day < first) continue;
-      // Архів тут не «поза розкладом»: про архівну звичку питають навмисно.
-      const planned =
-        !habit ||
-        (!state.skips?.[habitId]?.[day] &&
-          habitScheduledOnDate({ ...habit, archived: false }, day, {
-            pausedFrom: deviceDayKey(),
-          }));
-      if (planned) out.set(day, 0);
+      if (!habit || habitExpectedOn(habit, day, state.skips)) out.set(day, 0);
     }
     for (const day of done) out.set(day, 100);
     return out;
