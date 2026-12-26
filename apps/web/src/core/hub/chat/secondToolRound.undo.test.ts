@@ -2,8 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearUndoStack,
   peekUndoEntry,
+  pushUndoEntry,
+  runEntryUndo,
   undoStackSize,
 } from "../../lib/chatActions/undoStack";
+import { undoLastAction } from "../../lib/chatActions/crossActions/undoHandlers";
 
 const { showUndoToastMock } = vi.hoisted(() => ({
   showUndoToastMock: vi.fn(),
@@ -41,6 +44,53 @@ describe("undo_last_action: гейт підтвердження", () => {
 
   it("другий раунд (повідомлення не передається): діалог завжди", () => {
     expect(destructiveConfirmItems(undoCall)).toHaveLength(1);
+  });
+});
+
+describe("«скасуй» двічі", () => {
+  const ask = () =>
+    destructiveConfirmItems(undoCall, { userMessage: "скасуй останнє" });
+
+  it("після відмови старіша дія питає згоди й названа в діалозі", () => {
+    const undo = vi.fn();
+    pushUndoEntry({
+      tool: "create_transaction",
+      summary: "Витрату 60 ₴ записано",
+      undo,
+    });
+    pushUndoEntry({
+      tool: "add_recipe",
+      summary: "Рецепт збережено",
+      undo: null,
+    });
+    expect(ask()).toEqual([]);
+    undoLastAction();
+    expect(ask()).toEqual([
+      {
+        name: "undo_last_action",
+        summary: "скасувати: Витрату 60 ₴ записано",
+      },
+    ]);
+    expect(undo).not.toHaveBeenCalled();
+    undoLastAction();
+    expect(undo).toHaveBeenCalledTimes(1);
+  });
+
+  it("після дії, вже скасованої тостом, старіша теж питає згоди", () => {
+    pushUndoEntry({ tool: "save_note", summary: "Нотатка A", undo: vi.fn() });
+    runEntryUndo(
+      pushUndoEntry({ tool: "save_note", summary: "Нотатка B", undo: vi.fn() }),
+    );
+    undoLastAction();
+    expect(ask()).toHaveLength(1);
+  });
+
+  it("дві успішні відміни поспіль ідуть без діалогу", () => {
+    pushUndoEntry({ tool: "save_note", summary: "Нотатка A", undo: vi.fn() });
+    pushUndoEntry({ tool: "save_note", summary: "Нотатка B", undo: vi.fn() });
+    expect(ask()).toEqual([]);
+    undoLastAction();
+    expect(ask()).toEqual([]);
   });
 });
 

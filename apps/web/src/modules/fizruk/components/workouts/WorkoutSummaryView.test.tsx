@@ -358,6 +358,33 @@ describe("WorkoutSummaryView", () => {
     expect(onDelete).toHaveBeenCalledTimes(1);
   });
 
+  it("зберігає секунди короткої сесії та відкидає скасовані правки", async () => {
+    const onUpdateTimes = vi.fn();
+    const times = {
+      startedAt: "2025-03-10T10:00:05.123Z",
+      endedAt: "2025-03-10T10:00:45.456Z",
+    };
+    render(
+      <WorkoutSummaryView
+        workout={makeWorkout(times)}
+        onRepeat={vi.fn()}
+        onClose={vi.fn()}
+        onDelete={vi.fn()}
+        onUpdateTimes={onUpdateTimes}
+      />,
+    );
+    await userEvent.click(screen.getByText("Змінити час"));
+    expect(screen.getByRole("button", { name: "Зберегти час" })).toBeEnabled();
+    const end = screen.getByLabelText<HTMLInputElement>("Завершення");
+    expect(new Date(end.value).getSeconds()).toBe(45);
+    fireEvent.change(end, { target: { value: "" } });
+    expect(screen.getByRole("button", { name: "Зберегти час" })).toBeDisabled();
+    await userEvent.click(screen.getByText("Скасувати"));
+    expect(onUpdateTimes).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByText("Змінити час"));
+    await userEvent.click(screen.getByText("Зберегти час"));
+    expect(onUpdateTimes).toHaveBeenCalledWith(times);
+  });
   it("data-37: редактор часу зберігає виправлені початок і кінець", async () => {
     const onUpdateTimes = vi.fn();
     render(
