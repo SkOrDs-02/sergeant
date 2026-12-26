@@ -155,6 +155,15 @@ describe("чернетка ручної витрати переживає пер
     expect(rawDraft()).toBeNull();
   });
 
+  it("«Зберегти й додати ще» прибирає підпис про відновлену чернетку", async () => {
+    safeWriteLS(MANUAL_EXPENSE_DRAFT_KEY, envelope());
+    render(<ManualExpenseSheet open onClose={noop} onSave={noop} />);
+    await screen.findByText(RESTORED);
+    fireEvent.click(screen.getByRole("button", { name: /додати ще/ }));
+    await waitFor(() => expect(amountField().value).toBe(""));
+    expect(screen.queryByText(RESTORED)).toBeNull();
+  });
+
   it("«Очистити» стирає чернетку зі сховища", async () => {
     safeWriteLS(MANUAL_EXPENSE_DRAFT_KEY, envelope());
     render(<ManualExpenseSheet open onClose={noop} />);

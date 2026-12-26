@@ -9,6 +9,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import {
+  act,
   render as rtlRender,
   type RenderOptions,
   screen,
@@ -377,6 +378,7 @@ import { useMonobank } from "./hooks/useMonobank";
 import { useModuleFirstRun } from "../../core/onboarding/useModuleFirstRun";
 import { enableFinykManualOnly } from "./lib/demoData";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
+import { openHubModuleWithAction } from "@shared/lib/modules/hubNav";
 import { tryShowCrossModulePrompt } from "@shared/lib/modules/crossModulePrompt";
 import { consumePresetPrefill } from "../../core/onboarding/presetPrefill";
 
@@ -472,6 +474,25 @@ describe("FinykApp (extra) — ManualExpenseSheet onSave", () => {
       toastMock,
       expect.objectContaining({ id: "finyk-restaurant-to-meal" }),
     );
+  });
+
+  it("«Додати» в підказці про їжу спершу закриває форму, потім веде в Їжу", () => {
+    render(<FinykApp onOpenAuth={NOOP_AUTH} />);
+    openManualExpense();
+    fireEvent.click(screen.getByTestId("save-food"));
+    const { onAccept } = vi
+      .mocked(tryShowCrossModulePrompt)
+      .mock.calls.at(-1)![1];
+    let formOpenAtNavigation: boolean | null = null;
+    vi.mocked(openHubModuleWithAction).mockImplementationOnce(() => {
+      formOpenAtNavigation = screen.queryByTestId("save-food") !== null;
+    });
+    act(() => onAccept());
+    expect(openHubModuleWithAction).toHaveBeenCalledWith(
+      "nutrition",
+      "add_meal",
+    );
+    expect(formOpenAtNavigation).toBe(false);
   });
 
   it("onSave with category='food' triggers food cross-module prompt", () => {
