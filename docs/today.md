@@ -13,7 +13,7 @@ Sorted: `blocked` items first, далі явні `agent-ready`, потім за 
 
 - [`work/specs/initiatives/0025-posthog-ai-observability.md`](./work/specs/initiatives/0025-posthog-ai-observability.md) — 0025 — PostHog AI Observability для AI-шару (traces + evals) → **agent-ready** _(Активні спеки)_
 
-## Прострочений review (15)
+## Прострочений review (14)
 
 Документи, чия `Next review:` дата минула. Або bump date після швидкого re-read, або переведи в `Status: Closed`/`Archived`.
 
@@ -29,7 +29,6 @@ Sorted: `blocked` items first, далі явні `agent-ready`, потім за 
 - [`work/specs/tech-debt/frontend.md`](./work/specs/tech-debt/frontend.md) — Frontend Tech Debt — Sergeant Web _(due 2026-12-16, **10d overdue**)_
 - [`work/specs/ai-cost-ceiling.md`](./work/specs/ai-cost-ceiling.md) — SPEC: стеля витрат на AI — спершу чесний замір, потім гейт _(due 2026-12-20, **6d overdue**)_
 - [`work/specs/health-text-encryption.md`](./work/specs/health-text-encryption.md) — SPEC: шифрування вільного тексту про здоровʼя _(due 2026-12-20, **6d overdue**)_
-- [`work/specs/link-evidence-standard.md`](./work/specs/link-evidence-standard.md) — SPEC: один стандарт доказу звʼязку на всіх поверхнях _(due 2026-12-20, **6d overdue**)_
 - [`work/specs/audits/2026-09-23-docs-governance-audit.md`](./work/specs/audits/2026-09-23-docs-governance-audit.md) — Аудит документації та governance: правила, ієрархія, рішення, enforcement _(due 2026-12-23, **3d overdue**)_
 - [`work/specs/audits/2026-11-25-copy-visual-audit.md`](./work/specs/audits/2026-11-25-copy-visual-audit.md) — Візуальний аудит тексту після вичитки копії (PR #1724) _(due 2026-12-25, **1d overdue**)_
 

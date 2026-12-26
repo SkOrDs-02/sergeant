@@ -140,7 +140,7 @@ export default function CrossModuleLinksSection() {
     // тижня рахував би поточну перевірку відсутньою й рівно раз на тиждень
     // показував би ступінь нижчий за справжній. Виклик ідемпотентний у
     // межах тижня, тож повторний прогін мемо нічого не додає.
-    const checksByPair = recordAndCountChecks(pairs);
+    const checksByPair = recordAndCountChecks(pairs, series);
 
     const found: { key: string; link: CrossModuleLinkCardProps }[] = [];
     for (const pair of pairs) {

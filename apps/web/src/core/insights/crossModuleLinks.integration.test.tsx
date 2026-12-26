@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 /**
- * Last validated: 2026-08-05
+ * Last validated: 2026-12-26
  * Status: Active
  *
  * Наскрізна перевірка крос-модульних звʼязків на СИНТЕТИЧНОМУ КОРИСТУВАЧЕВІ.
@@ -475,5 +475,33 @@ describe("крос-модульні звʼязки — синтетичний к
     expect(
       screen.getAllByRole("button", { name: "Показати ці дні" }),
     ).toHaveLength(2);
+  });
+
+  it("новий тиждень сам не робить звʼязок стабільним, новий запис робить", async () => {
+    const stable = () => screen.queryAllByText(/Тримається стабільно/);
+
+    vi.setSystemTime(new Date("2026-08-09T23:59:00"));
+    render(<CrossModuleLinksSection />);
+    expect(screen.getAllByTestId("link-day").length).toBeGreaterThan(1);
+    expect(stable()).toHaveLength(0);
+    cleanup();
+
+    vi.setSystemTime(new Date("2026-08-10T00:01:00"));
+    render(<CrossModuleLinksSection />);
+    expect(stable()).toHaveLength(0);
+    cleanup();
+
+    vi.setSystemTime(new Date("2026-08-10T20:00:00"));
+    const { __setNutritionSqliteCacheForTests } =
+      await import("../../modules/nutrition/lib/sqliteReader");
+    // Головна картка тут про тренування й воду, тож новий запис - вода.
+    __setNutritionSqliteCacheForTests({
+      waterLog: Object.fromEntries([
+        ...plan.map((d) => [d.key, d.water]),
+        ["2026-08-10", 1600],
+      ]) as never,
+    });
+    render(<CrossModuleLinksSection />);
+    expect(stable().length).toBeGreaterThan(0);
   });
 });
