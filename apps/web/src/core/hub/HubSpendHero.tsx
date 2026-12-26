@@ -117,7 +117,7 @@ export function HubSpendHero({ storageBump }: HubSpendHeroProps) {
       data-testid="hub-spend-hero"
       className="px-4 py-3.5"
     >
-      <div className="flex items-baseline justify-between text-style-overline text-finyk-tint-label">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-style-overline text-finyk-tint-label">
         <span>{t.label}</span>
         <span className="tnum">
           {view.dayPlan === null
@@ -125,7 +125,7 @@ export function HubSpendHero({ storageBump }: HubSpendHeroProps) {
             : `${t.plan} ${formatAmount(view.dayPlan)}`}
         </span>
       </div>
-      <div className="mt-1.5 flex items-center justify-between gap-2">
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0 text-style-display tnum text-text">
           {formatAmount(view.todaySpent)}{" "}
           <span
@@ -145,7 +145,7 @@ export function HubSpendHero({ storageBump }: HubSpendHeroProps) {
             модуля, зона дотику 44 px задана самим варіантом. */}
         <Button
           variant="text"
-          className="-mr-2 shrink-0"
+          className="-mr-2 ml-auto shrink-0"
           aria-label={t.addExpenseAria}
           onClick={() =>
             openHubModuleWithAction("finyk", "add_expense", "hub_dashboard")

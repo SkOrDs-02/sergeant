@@ -67,22 +67,14 @@ export function TransactionFilters({
 
   return (
     <div className="space-y-2">
-      <div
-        data-no-swipe
-        className="-mx-3 px-3 overflow-x-auto no-scrollbar [touch-action:pan-x_pan-y]"
-      >
-        <Segmented
-          semantics="filter"
-          ariaLabel={messages.finyk.transactionsFilterLabel}
-          items={filters.map((item) => ({ value: item.id, label: item.label }))}
-          value={filter}
-          onChange={onChangeFilter}
-          layout="bar"
-          // На вузькому екрані рівні сегменти тісніші за «Надходження»,
-          // і підпис виходив за край доріжки: там ширина за підписом.
-          className="min-w-max whitespace-nowrap max-[389px]:[&>*]:basis-auto"
-        />
-      </div>
+      <Segmented
+        semantics="filter"
+        ariaLabel={messages.finyk.transactionsFilterLabel}
+        items={filters.map((item) => ({ value: item.id, label: item.label }))}
+        value={filter}
+        onChange={onChangeFilter}
+        layout="bar"
+      />
       {/* Чип категорії окремим рядком: у смузі фільтрів він стояв п'ятою
           «вкладкою» за краєм екрана, і обрізався разом із хрестиком. */}
       {activeCategoryLabel != null && (

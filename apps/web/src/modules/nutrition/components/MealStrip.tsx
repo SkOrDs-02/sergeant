@@ -86,7 +86,9 @@ export function MealStrip({
   const remaining = goalKcal != null ? goalKcal - totalKcal : null;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="@container flex flex-col gap-4">
+      {/* `rem` у межі контейнера росте разом зі шрифтом системи: при великому
+          кеглі Б / Ж / В стають рядками, а не лягають одне на одного. */}
       {goalKcal != null && remaining != null && (
         <div
           role="img"
@@ -97,14 +99,14 @@ export function MealStrip({
                «−250 … понад ціль» читалось як подвійне заперечення. */
             <p className="text-style-display text-text tabular-nums">
               {formatNumberUk(Math.round(Math.abs(remaining)))}{" "}
-              <span className="text-style-label text-text">
+              <span className="inline-block text-style-label text-text">
                 {messages.nutrition.heroStrip.overshootSuffix}
               </span>
             </p>
           ) : (
             <p className="text-style-display text-text tabular-nums">
               {formatNumberUk(Math.round(remaining))}{" "}
-              <span className="text-style-label text-text">
+              <span className="inline-block text-style-label text-text">
                 {messages.nutrition.heroStrip.kcalUnit} · {remainingLabel}
               </span>
             </p>
@@ -117,7 +119,7 @@ export function MealStrip({
           {totalKcal > 0 && (
             <p className="text-style-display text-text tabular-nums">
               {formatNumberUk(Math.round(totalKcal))}{" "}
-              <span className="text-style-label text-text">
+              <span className="inline-block text-style-label text-text">
                 {messages.nutrition.heroStrip.kcalUnit}
               </span>
             </p>
@@ -133,7 +135,7 @@ export function MealStrip({
       {!emptyDay && (
         <ul
           aria-label={messages.nutrition.macrosToday}
-          className="grid grid-cols-3 gap-3"
+          className="grid grid-cols-3 gap-3 @max-[15.5rem]:grid-cols-1"
         >
           {macros.map((m) => {
             const unit = m.unit ?? "г";
@@ -151,7 +153,7 @@ export function MealStrip({
               // порожній трек; ціль, якщо вже відома, лишається знаменником.
               return (
                 <li key={m.label} className="flex flex-col gap-1">
-                  <div className="flex flex-col text-style-label text-text tabular-nums">
+                  <div className="flex flex-col text-style-label text-text tabular-nums @max-[15.5rem]:flex-row @max-[15.5rem]:flex-wrap @max-[15.5rem]:justify-between @max-[15.5rem]:gap-x-3">
                     <span>{m.label}</span>
                     <span className="whitespace-nowrap font-semibold">
                       —{m.goal > 0 ? ` / ${m.goal} ${unit}` : ""}
@@ -172,7 +174,7 @@ export function MealStrip({
             const over = macroOverage(m.consumed, m.goal);
             return (
               <li key={m.label} className="flex flex-col gap-1">
-                <div className="flex flex-col text-style-label text-text tabular-nums">
+                <div className="flex flex-col text-style-label text-text tabular-nums @max-[15.5rem]:flex-row @max-[15.5rem]:flex-wrap @max-[15.5rem]:justify-between @max-[15.5rem]:gap-x-3">
                   <span>{m.label}</span>
                   {/* Перевищення — окремим nowrap-шматком: у колонці третини
                     картки на 360px або зі збільшеним шрифтом «350 / 200 г

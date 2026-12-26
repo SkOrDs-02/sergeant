@@ -382,9 +382,15 @@ describe("TxRow", () => {
     expect(amount?.textContent).not.toMatch(/\d₴/);
 
     // Три приглушені тири: знак 0.78em, копійки 0.64em, символ 0.72em.
-    expect(container.querySelector(".text-\\[0\\.78em\\]")).not.toBeNull();
-    expect(container.querySelector(".text-\\[0\\.64em\\]")).not.toBeNull();
-    expect(container.querySelector(".text-\\[0\\.72em\\]")).not.toBeNull();
+    expect(
+      container.querySelector(".text-\\[max\\(0\\.78em\\,12px\\)\\]"),
+    ).not.toBeNull();
+    expect(
+      container.querySelector(".text-\\[max\\(0\\.64em\\,12px\\)\\]"),
+    ).not.toBeNull();
+    expect(
+      container.querySelector(".text-\\[max\\(0\\.72em\\,12px\\)\\]"),
+    ).not.toBeNull();
   });
 
   it("keeps the operation currency symbol on the foreign-amount line", () => {

@@ -14,9 +14,9 @@ function flat(el: HTMLElement): string {
 
 /** Тири за їхнім кеглем: копійки 0.64em, символ 0.72em, знак 0.78em. */
 const kopecks = (r: HTMLElement) =>
-  r.querySelector(".text-\\[0\\.64em\\]") as HTMLElement;
+  r.querySelector(".text-\\[max\\(0\\.64em\\,12px\\)\\]") as HTMLElement;
 const symbol = (r: HTMLElement) =>
-  r.querySelector(".text-\\[0\\.72em\\]") as HTMLElement;
+  r.querySelector(".text-\\[max\\(0\\.72em\\,12px\\)\\]") as HTMLElement;
 
 describe("Money — тири суми", () => {
   it("гривні лишаються повним кеглем, копійки й символ — окремим", () => {
@@ -37,13 +37,15 @@ describe("Money — тири суми", () => {
     const { container } = render(<Money amount={1250.5} />);
     const root = container.firstElementChild as HTMLElement;
     expect(flat(root)).toBe("1 251 ₴");
-    expect(root.querySelector(".text-\\[0\\.64em\\]")).toBeNull();
+    expect(
+      root.querySelector(".text-\\[max\\(0\\.64em\\,12px\\)\\]"),
+    ).toBeNull();
   });
 
   it("мінус — окремий тир і справжній U+2212, а не дефіс", () => {
     const { container } = render(<Money amount={-340} />);
     const root = container.firstElementChild as HTMLElement;
-    const sign = root.querySelector(".text-\\[0\\.78em\\]");
+    const sign = root.querySelector(".text-\\[max\\(0\\.78em\\,12px\\)\\]");
     expect(sign).not.toBeNull();
     expect(sign!.textContent).toBe("−");
     expect(sign!.textContent).not.toBe("-");
@@ -64,7 +66,9 @@ describe("Money — тири суми", () => {
 
   it("inherit-тон бере колір самого числа, а не власний приглушений", () => {
     const { container } = render(<Money amount={-7} tone="inherit" />);
-    const sign = container.querySelector(".text-\\[0\\.78em\\]");
+    const sign = container.querySelector(
+      ".text-\\[max\\(0\\.78em\\,12px\\)\\]",
+    );
     // Жодного власного кольору і жодної прозорості: `opacity-65` давала
     // 3.14-4.18:1 на забарвлених сумах (аудит 2026-10-01, A5) — тир лишається
     // того самого кольору, тиша тримається розміром і вагою.
@@ -132,8 +136,10 @@ describe("Delta — зміна як типографіка, а не бейдж",
    */
   it("на забарвленій дельті тири беруть її колір, а не сірий", () => {
     const { container } = render(<Delta value={-340} polarity="positive" />);
-    const sign = container.querySelector(".text-\\[0\\.78em\\]");
-    const sym = container.querySelector(".text-\\[0\\.72em\\]");
+    const sign = container.querySelector(
+      ".text-\\[max\\(0\\.78em\\,12px\\)\\]",
+    );
+    const sym = container.querySelector(".text-\\[max\\(0\\.72em\\,12px\\)\\]");
     expect(container.firstElementChild).toHaveClass("text-danger-strong");
     for (const tier of [sign, sym]) {
       expect(tier!.className).not.toMatch(/opacity-/);
@@ -143,7 +149,9 @@ describe("Delta — зміна як типографіка, а не бейдж",
 
   it("на нейтральній дельті тири лишаються приглушеними власним кольором", () => {
     const { container } = render(<Delta value={340} polarity="neutral" />);
-    const sign = container.querySelector(".text-\\[0\\.78em\\]");
+    const sign = container.querySelector(
+      ".text-\\[max\\(0\\.78em\\,12px\\)\\]",
+    );
     expect(sign).toHaveClass("text-muted");
     expect(sign!.className).not.toMatch(/opacity-65/);
   });
@@ -181,12 +189,16 @@ describe("Money — сума під час появи", () => {
     const root = container.firstElementChild as HTMLElement;
     expect(root.textContent).toBe("1\u00a0000");
     expect(root.textContent).not.toContain("\u202f");
-    expect(container.querySelector(".text-\\[0\\.72em\\]")).toBeNull();
+    expect(
+      container.querySelector(".text-\\[max\\(0\\.72em\\,12px\\)\\]"),
+    ).toBeNull();
   });
 
   it("знак лишається окремим тиром і не потрапляє в анімацію", async () => {
     const { container } = render(<Money amount={-1250} animate />);
-    const sign = container.querySelector(".text-\\[0\\.78em\\]");
+    const sign = container.querySelector(
+      ".text-\\[max\\(0\\.78em\\,12px\\)\\]",
+    );
     // Мінус стоїть уже на першому кадрі, коли ціле ще нуль: він властивість
     // суми, а не проміжного значення відліку.
     expect(sign!.textContent).toBe("−");
@@ -232,7 +244,9 @@ describe("Money — каскад тирів (анти-слоп П5, варіан
    */
   it("знак вступає разом із гривнями, не окремо", () => {
     const { container } = render(<Money amount={-340} signed animate />);
-    const sign = container.querySelector(".text-\\[0\\.78em\\]");
+    const sign = container.querySelector(
+      ".text-\\[max\\(0\\.78em\\,12px\\)\\]",
+    );
     expect(sign?.className).toContain("money-tier");
     expect(sign?.className).not.toContain("money-tier-2");
     expect(sign?.className).not.toContain("money-tier-3");

@@ -46,9 +46,9 @@ export function TransactionDayHeader({
       type="button"
       onClick={() => onToggle(dayKey)}
       aria-expanded={!collapsed}
-      className="flex min-h-[50px] w-full items-center justify-between gap-2 text-left text-style-body font-semibold text-text focus-ring"
+      className="flex min-h-[50px] w-full flex-wrap items-center justify-between gap-x-2 text-left text-style-body font-semibold text-text focus-ring"
     >
-      <span className="flex items-center gap-3 min-w-0">
+      <span className="flex min-w-0 flex-1 items-center gap-3">
         <svg
           width="16"
           height="16"
@@ -66,7 +66,9 @@ export function TransactionDayHeader({
         >
           <polyline points="6 9 12 15 18 9" />
         </svg>
-        <span className="truncate first-letter:uppercase">{label}</span>
+        <span className="min-w-0 hyphens-auto wrap-anywhere first-letter:uppercase">
+          {label}
+        </span>
         <span className="shrink-0 text-style-label font-medium text-muted tabular-nums">
           {summary.count}
         </span>

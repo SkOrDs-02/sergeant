@@ -166,7 +166,7 @@ export function HabitRangeGrid({
 
   return (
     <section aria-label={M.heading}>
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
         <SectionHeading as="h2" size="lg">
           {COPY.byHabit}
         </SectionHeading>
