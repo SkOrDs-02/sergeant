@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyClearHabitSkip,
   applyPauseHabitBetween,
+  applyCancelPlannedPause,
   applyResumeHabitFrom,
   applySetHabitSkip,
   applyToggleHabitCompletion,
@@ -207,6 +208,15 @@ describe("applyPauseHabitBetween / applyResumeHabitFrom", () => {
     s = applyPauseHabitBetween(s, "h1", "2026-07-20", "2026-07-25");
     s = applyResumeHabitFrom(s, "h1", "2026-07-20");
     expect(s.habits[0]?.pauseIntervals).toEqual([]);
+  });
+
+  it("скасування запланованої паузи не знімає чинний `paused`", () => {
+    let s = stateWith({ paused: true });
+    s = applyPauseHabitBetween(s, "h1", "2026-07-20", "2026-07-25");
+    s = applyCancelPlannedPause(s, "h1", "2026-07-20");
+    expect(s.habits[0]?.pauseIntervals).toEqual([]);
+    expect(s.habits[0]?.paused).toBe(true);
+    expect(applyCancelPlannedPause(s, "h1", "2026-07-20")).toBe(s);
   });
 
   it("перевернутий діапазон — no-op", () => {

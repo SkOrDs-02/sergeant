@@ -17,6 +17,7 @@ import { DisclosureRow } from "@shared/components/ui/DisclosureRow";
 import { messages } from "@shared/i18n/uk";
 import type { Dispatch, SetStateAction } from "react";
 import {
+  cancelPlannedPause,
   loadRoutineState,
   pauseHabitBetween,
   resumeHabitFrom,
@@ -114,9 +115,8 @@ export function HabitPauseSection({
     setTo("");
   };
 
-  // Пауза, що ще не почалась, прибирається цілком (`applyResumeHabitFrom`).
   const cancelPlanned = (fromKey: string) =>
-    setRoutine(resumeHabitFrom(loadRoutineState(), habit.id, fromKey));
+    setRoutine(cancelPlannedPause(loadRoutineState(), habit.id, fromKey));
 
   const t = messages.routinePause;
   const activeLabel = active

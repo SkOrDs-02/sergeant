@@ -31,6 +31,7 @@ import { isFlexibleHabit, weekDoneCountExcludingDate } from "./weeklyTarget.js";
 
 export {
   applyPauseHabitBetween,
+  applyCancelPlannedPause,
   applyResumeHabitFrom,
 } from "./pauseReducers.js";
 
