@@ -10,6 +10,7 @@ import {
 } from "@sergeant/fizruk-domain";
 import { useDailyLog } from "../hooks/useDailyLog";
 import { useMeasurements } from "../hooks/useMeasurements";
+import { FirstCloudPullGate } from "@shared/components/ui/EmptyState";
 import { DisclosureRow } from "@shared/components/ui/DisclosureRow";
 import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
 import { fmtLoose } from "../lib/numberFmt";
@@ -197,7 +198,9 @@ export function Body({ onOpenAtlas, evidenceDate }: BodyProps) {
             </p>
           ))}
           {!rows.length && !weights.length && (
-            <p>{messages.fizruk.historyDay.empty}</p>
+            <FirstCloudPullGate compact>
+              <p>{messages.fizruk.historyDay.empty}</p>
+            </FirstCloudPullGate>
           )}
         </div>
       </div>

@@ -12,6 +12,12 @@
  * so the validation path is exercised end-to-end. `RecoveryFocusCard` is not
  * rendered because `onOpenAtlas` is omitted, so its hook stack is untouched.
  */
+import { coreMessages } from "@shared/i18n/uk.core";
+import {
+  markFirstPullPending,
+  noteFirstPullFailure,
+  __resetInitialPullStateForTests,
+} from "../../../core/syncEngine/initialPullState";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   render,
@@ -67,6 +73,7 @@ import { Body } from "./Body";
 
 afterEach(() => {
   cleanup();
+  __resetInitialPullStateForTests();
   vi.clearAllMocks();
   recentWith.mockReturnValue([]);
   mockDailyLogEntries = [];
@@ -74,6 +81,25 @@ afterEach(() => {
 });
 
 describe("Body page", () => {
+  it.each(["loading", "failed", "idle"])(
+    "shows the dated empty state only after first pull (%s)",
+    (phase) => {
+      if (phase !== "idle") markFirstPullPending();
+      if (phase === "failed") noteFirstPullFailure(0);
+      render(<Body evidenceDate="2026-12-25" />);
+      const copy = coreMessages.firstCloudPull;
+      if (phase === "idle") {
+        expect(screen.getByText("За цей день немає записів.")).toBeVisible();
+      } else {
+        expect(screen.queryByText("За цей день немає записів.")).toBeNull();
+        expect(
+          screen.getByText(
+            phase === "loading" ? copy.loadingTitle : copy.failedTitle,
+          ),
+        ).toBeVisible();
+      }
+    },
+  );
   it("mounts without crashing", () => {
     expect(() => render(<Body />)).not.toThrow();
   });

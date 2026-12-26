@@ -16,7 +16,10 @@
  */
 import { useCallback, useMemo } from "react";
 import { VirtualList } from "@shared/components/ui/VirtualList";
-import { ModuleEmptyState } from "@shared/components/ui/EmptyState";
+import {
+  FirstCloudPullGate,
+  ModuleEmptyState,
+} from "@shared/components/ui/EmptyState";
 import { SwipeToAction } from "@shared/components/ui/SwipeToAction";
 import { useToast } from "@shared/hooks/useToast";
 import { messages } from "@shared/i18n/uk";
@@ -95,9 +98,11 @@ export function WorkoutHistoryList({
   return (
     <div>
       {workoutList.length === 0 && singleDay && (
-        <p className="py-4 text-style-body">
-          {messages.fizruk.historyDay.noWorkouts}
-        </p>
+        <FirstCloudPullGate compact>
+          <p className="py-4 text-style-body">
+            {messages.fizruk.historyDay.noWorkouts}
+          </p>
+        </FirstCloudPullGate>
       )}
       {!singleDay && workoutList.length === 0 && (
         <ModuleEmptyState
