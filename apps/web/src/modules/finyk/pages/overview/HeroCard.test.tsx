@@ -3,6 +3,11 @@ import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { HeroCard } from "./HeroCard";
 
+let firstPullPhase = "idle";
+vi.mock("@shared/hooks/useFirstCloudPullPhase", () => ({
+  useFirstCloudPullPhase: () => firstPullPhase,
+}));
+
 // Motion-aware children read window.matchMedia; stub it to keep the hero
 // render deterministic in jsdom.
 beforeEach(() => {
@@ -21,7 +26,10 @@ beforeEach(() => {
     }),
   });
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  firstPullPhase = "idle";
+});
 
 describe("HeroCard", () => {
   it("does not promise money available when no daily plan exists", () => {
@@ -158,14 +166,35 @@ describe("HeroCard", () => {
       hasExpensePlan: false,
     };
 
-    it("renders the set-a-plan CTA instead of a fabricated number", () => {
+    it("показує витрачене сьогодні, а не вигаданий бюджет", () => {
       render(<HeroCard {...noPlanProps} onSetPlan={() => {}} />);
-      expect(screen.getByText("Денний бюджет не задано")).toBeInTheDocument();
+      expect(screen.getByText("Витрати сьогодні")).toBeInTheDocument();
+      expect(money("500 ₴")).toBeInTheDocument();
+      expect(screen.queryByText(/ще можна/)).not.toBeInTheDocument();
       expect(screen.queryByText("₴/день")).not.toBeInTheDocument();
       expect(
         screen.queryByText(/Лишилось на сьогодні/),
       ).not.toBeInTheDocument();
       expect(screen.queryByText("В нормі")).not.toBeInTheDocument();
+    });
+
+    it("ховає суму дня разом із балансом", () => {
+      render(<HeroCard {...noPlanProps} showBalance={false} />);
+      expect(screen.getByTestId("hero-today-spent")).toHaveTextContent("••••");
+    });
+
+    it("завантажений день без витрат це «0 ₴»", () => {
+      render(<HeroCard {...noPlanProps} todaySpent={0} />);
+      expect(screen.getByTestId("hero-today-spent")).toHaveTextContent(
+        /^0\s?₴$/,
+      );
+    });
+
+    it("до кінця першого завантаження не показує нуль", () => {
+      firstPullPhase = "loading";
+      render(<HeroCard {...noPlanProps} todaySpent={0} />);
+      expect(screen.queryByTestId("hero-today-spent")).toBeNull();
+      expect(screen.getByText(/Завантажую з хмари/)).toBeInTheDocument();
     });
 
     it("calls onSetPlan when the CTA is pressed", () => {
@@ -181,7 +210,7 @@ describe("HeroCard", () => {
         screen.queryByRole("button", { name: "Задати план" }),
       ).not.toBeInTheDocument();
       // The explanatory copy still stands in for the missing number.
-      expect(screen.getByText("Денний бюджет не задано")).toBeInTheDocument();
+      expect(screen.getByText("Витрати сьогодні")).toBeInTheDocument();
     });
   });
 

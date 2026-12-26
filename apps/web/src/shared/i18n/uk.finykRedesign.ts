@@ -26,11 +26,11 @@ export const finykRedesign = {
   operation: "Операція",
   manualIncome: "Ручне надходження",
   manualExpense: "Ручна витрата",
-  noDayPlan: "Денний бюджет не задано",
+  /** Hero без місячного плану: факт дня, та сама назва, що на Головній. */
+  todaySpentLabel: "Витрати сьогодні",
   setPlan: "Задати план",
   spentToday: "Витрачено",
   spentOf: "із",
-  dayPlan: "План дня",
   /** Валютна підписка без курсу не входить у денну норму. */
   dayPlanNoRate: "Підписки у валюті не враховано: курсу немає.",
   overPlanInline: "понад план",
