@@ -45,10 +45,15 @@ export const REQUIRED_CONSECUTIVE_CHECKS = 2;
  */
 const MAX_WEEKS_KEPT = 8;
 
+/** Не-дата кинула б `RangeError` у `shiftDayKey` просто під час рендеру. */
+const DayKeySchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((key) => !Number.isNaN(Date.parse(key)));
 /** До 2026-12-26 перевірка зберігалась самим ключем тижня, без дня. */
 const CheckSchema = z.union([
-  z.string(),
-  z.object({ week: z.string(), lastDay: z.string() }),
+  DayKeySchema,
+  z.object({ week: DayKeySchema, lastDay: DayKeySchema }),
 ]);
 const HistorySchema = z.record(z.string(), z.array(CheckSchema));
 

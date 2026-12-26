@@ -180,4 +180,16 @@ describe("crossModuleLinkHistory", () => {
     const week2 = recordAndCountChecks([PAIR], seriesTo(WEEK_2), WEEK_2);
     expect(gradeCrossModuleLink(STABLE_N, STRONG_R, week2.get(key))).toBe(3);
   });
+
+  it.each([
+    ["не дата", "not-a-date"],
+    ["неіснуючий місяць", "2026-13-40"],
+    ["битий день в обʼєкті", { week: "2026-09-07", lastDay: "учора" }],
+  ])("пошкоджений запис (%s) дає порожню історію, а не падіння", (_, bad) => {
+    const key = pairHistoryKey(PAIR.a, PAIR.b);
+    localStorage.setItem(KEY, JSON.stringify({ [key]: [bad] }));
+    expect(readLinkCheckHistory()).toEqual({});
+    const counts = recordAndCountChecks([PAIR], seriesTo(WEEK_2), WEEK_2);
+    expect(counts.get(key)).toBe(1);
+  });
 });
