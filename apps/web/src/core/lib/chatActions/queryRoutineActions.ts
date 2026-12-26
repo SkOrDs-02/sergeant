@@ -18,6 +18,7 @@ import {
   formatNumberUk,
   habitCorrelationMetric,
 } from "@sergeant/shared";
+import { habitExpectedOn } from "./crossActions/dailySeriesHabits";
 import {
   calcRoutinePeriodCompletion,
   dateKeyMinusDays,
@@ -333,7 +334,7 @@ export function habitCorrelation(
     action.input.against,
   );
   const days = clampDays(action.input.period_days, 60);
-  const { habits, completions } = readRoutine();
+  const { habits, completions, skips } = readRoutine();
 
   if (habits.length === 0) return "Немає звичок у журналі Рутини.";
   const targets = selectHabits(habits, filter);
@@ -350,6 +351,7 @@ export function habitCorrelation(
   let withCount = 0;
   let withoutSum = 0;
   let withoutCount = 0;
+  let excludedCount = 0;
 
   for (const dk of dayKeys) {
     const habitDone = [...targetIds].some((id) => {
@@ -360,6 +362,10 @@ export function habitCorrelation(
     if (habitDone) {
       withSum += value;
       withCount += 1;
+    } else if (!targets.some((h) => habitExpectedOn(h, dk, skips))) {
+      // День без плану, на паузі чи з «не зміг» не є днем «без звички»
+      // (рішення власника 2026-12-26, той самий відсів, що у «Звʼязках»).
+      excludedCount += 1;
     } else {
       withoutSum += value;
       withoutCount += 1;
@@ -370,7 +376,7 @@ export function habitCorrelation(
     return `Немає днів із виконанням звички за останні ${days} днів, нема що корелювати.`;
   }
   if (withoutCount === 0) {
-    return `Звичка виконувалась усі ${days} днів, нема днів без неї для порівняння.`;
+    return `Звичка виконувалась в усі заплановані дні за останні ${days} днів, нема днів без неї для порівняння.`;
   }
 
   // Порожній всесвіт метрики — це «нема даних», а не «різниці нема». Без
@@ -395,6 +401,11 @@ export function habitCorrelation(
     `Дні зі звичкою (${withCount}): ${formatNumberUk(round(withAvg))} ${unit}`,
     `Дні без неї (${withoutCount}): ${formatNumberUk(round(withoutAvg))} ${unit}`,
     `Різниця: ${sign(delta)}${formatNumberUk(round(delta))} ${unit} (${sign(pct)}${formatNumberUk(pct, { maximumFractionDigits: 1 })}%)`,
+    ...(excludedCount > 0
+      ? [
+          `Не враховано днів без плану, на паузі чи з «не зміг»: ${excludedCount}`,
+        ]
+      : []),
   ].join("\n");
 }
 
