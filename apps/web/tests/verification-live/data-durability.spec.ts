@@ -54,7 +54,6 @@ const addPantryItem = settled(
     await expect(input).toHaveValue(title);
     const add = page
       .getByRole("button", { name: "Додати", exact: true })
-      .filter({ hasText: "Додати" })
       .last();
     await expect(add).toBeEnabled();
     await add.click();

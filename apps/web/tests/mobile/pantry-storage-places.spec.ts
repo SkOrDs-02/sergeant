@@ -40,11 +40,7 @@ async function fillPantry(page: Page) {
       await page.getByRole("button", { name: "Додати продукти" }).click();
     }
     await nameInput.fill(item.name);
-    // «+» нижнього меню має ту саму назву, але без тексту: беремо кнопку форми.
-    await page
-      .getByRole("button", { name: "Додати", exact: true })
-      .filter({ hasText: "Додати" })
-      .click();
+    await page.getByRole("button", { name: "Додати", exact: true }).click();
   }
   await page
     .getByRole("dialog", { name: "Додати продукти" })
