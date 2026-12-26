@@ -8,6 +8,7 @@
 import { deviceDayKey } from "@sergeant/shared";
 import {
   habitScheduledOnDate,
+  weekDoneCountExcludingDate,
   type Habit,
   type HabitSkip,
 } from "@sergeant/routine-domain";
@@ -23,10 +24,13 @@ export function habitExpectedOn(
   habit: Habit,
   day: string,
   skips: Record<string, Record<string, HabitSkip>> | undefined,
+  completions: Readonly<Record<string, string[]>>,
 ): boolean {
   if (skips?.[habit.id]?.[day]) return false;
   return habitScheduledOnDate({ ...habit, archived: false }, day, {
     pausedFrom: deviceDayKey(),
+    // Гнучка звичка: добрана ціль тижня знімає очікування з решти його днів.
+    weekDoneCount: weekDoneCountExcludingDate(completions[habit.id], day),
   });
 }
 
@@ -45,7 +49,8 @@ export function readHabitRate(
     const habit = state.habits.find((h) => h.id === habitId);
     for (const day of days) {
       if (day < first) continue;
-      if (!habit || habitExpectedOn(habit, day, state.skips)) out.set(day, 0);
+      if (!habit || habitExpectedOn(habit, day, state.skips, completions))
+        out.set(day, 0);
     }
     for (const day of done) out.set(day, 100);
     return out;

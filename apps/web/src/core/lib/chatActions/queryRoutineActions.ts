@@ -362,7 +362,9 @@ export function habitCorrelation(
     if (habitDone) {
       withSum += value;
       withCount += 1;
-    } else if (!targets.some((h) => habitExpectedOn(h, dk, skips))) {
+    } else if (
+      !targets.some((h) => habitExpectedOn(h, dk, skips, completions))
+    ) {
       // День без плану, на паузі чи з «не зміг» не є днем «без звички»
       // (рішення власника 2026-12-26, той самий відсів, що у «Звʼязках»).
       excludedCount += 1;
@@ -372,11 +374,16 @@ export function habitCorrelation(
     }
   }
 
+  const excluded =
+    excludedCount > 0
+      ? `\nНе враховано днів без плану, на паузі чи з «не зміг»: ${excludedCount}`
+      : "";
+
   if (withCount === 0) {
-    return `Немає днів із виконанням звички за останні ${days} днів, нема що корелювати.`;
+    return `Немає днів із виконанням звички за останні ${days} днів, нема що корелювати.${excluded}`;
   }
   if (withoutCount === 0) {
-    return `Звичка виконувалась в усі заплановані дні за останні ${days} днів, нема днів без неї для порівняння.`;
+    return `Звичка виконувалась в усі заплановані дні за останні ${days} днів, нема днів без неї для порівняння.${excluded}`;
   }
 
   // Порожній всесвіт метрики — це «нема даних», а не «різниці нема». Без
@@ -384,7 +391,7 @@ export function habitCorrelation(
   // модель переказувала це як упевнене «звʼязку немає» (QA F-10).
   if (withSum === 0 && withoutSum === 0) {
     const what = metric === "workouts" ? "тренування" : "витрати";
-    return `Немає даних про ${what} за останні ${days} днів, порівнювати нема що.`;
+    return `Немає даних про ${what} за останні ${days} днів, порівнювати нема що.${excluded}`;
   }
 
   const withAvg = withSum / withCount;
@@ -396,17 +403,14 @@ export function habitCorrelation(
   const sign = (n: number): string => (n >= 0 ? "+" : "");
   const scope = scopeLabel(targets);
 
-  return [
-    `${metricTitle} ↔ ${scope} за ${days} днів:`,
-    `Дні зі звичкою (${withCount}): ${formatNumberUk(round(withAvg))} ${unit}`,
-    `Дні без неї (${withoutCount}): ${formatNumberUk(round(withoutAvg))} ${unit}`,
-    `Різниця: ${sign(delta)}${formatNumberUk(round(delta))} ${unit} (${sign(pct)}${formatNumberUk(pct, { maximumFractionDigits: 1 })}%)`,
-    ...(excludedCount > 0
-      ? [
-          `Не враховано днів без плану, на паузі чи з «не зміг»: ${excludedCount}`,
-        ]
-      : []),
-  ].join("\n");
+  return (
+    [
+      `${metricTitle} ↔ ${scope} за ${days} днів:`,
+      `Дні зі звичкою (${withCount}): ${formatNumberUk(round(withAvg))} ${unit}`,
+      `Дні без неї (${withoutCount}): ${formatNumberUk(round(withoutAvg))} ${unit}`,
+      `Різниця: ${sign(delta)}${formatNumberUk(round(delta))} ${unit} (${sign(pct)}${formatNumberUk(pct, { maximumFractionDigits: 1 })}%)`,
+    ].join("\n") + excluded
+  );
 }
 
 /**
