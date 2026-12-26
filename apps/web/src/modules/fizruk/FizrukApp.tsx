@@ -30,6 +30,7 @@ import { PAIN_START_COPY } from "./lib/painStartCopy";
 import { useFizrukDualWriteBoot } from "./hooks/useFizrukDualWriteBoot";
 import { useFizrukSqliteReadBoot } from "./hooks/useFizrukSqliteReadBoot";
 import { useFizrukWorkoutReminder } from "./hooks/useFizrukWorkoutReminder";
+import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
 import { useMonthlyPlan } from "./hooks/useMonthlyPlan";
 import { useTrainingProgram } from "./hooks/useTrainingProgram";
 import {
@@ -121,6 +122,8 @@ function FizrukAppBody({
     endWorkout,
     deleteWorkout,
   } = useWorkouts();
+  const firstPull = useFirstCloudPullPhase();
+  const programPending = journalLoaded === false || firstPull === "loading";
   // Журнал веде курсор програми (П-10): сьогоднішня сесія — слот після
   // останнього повноцінного тренування програми, а не день тижня.
   const {
@@ -322,11 +325,11 @@ function FizrukAppBody({
                 activeProgramId={activeProgramId}
                 activeProgram={activeProgram}
                 readFailed={readFailed}
-                journalPending={journalLoaded === false && !readFailed}
+                journalPending={programPending && !readFailed}
                 activateProgram={activateProgram}
                 deactivateProgram={deactivateProgram}
-                todaySession={journalLoaded === false ? null : todaySession}
-                restSession={journalLoaded === false ? null : restSession}
+                todaySession={programPending ? null : todaySession}
+                restSession={programPending ? null : restSession}
                 pastRequest={pastRequest}
                 quickStartRequest={quickStartRequest}
                 onQuickStartHandled={handleQuickStartHandled}
