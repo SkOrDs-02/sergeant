@@ -113,10 +113,15 @@ describe("applyReceiptToPantry", () => {
     const draft = {
       checked: { 1: true, 2: false, 3: true },
       full: { 1: false },
+      keepOpen: ["s2"],
     };
     saveReceiptDraft(5, at, draft);
     expect(getReceiptDraft(5, at)).toEqual(draft);
-    expect(getReceiptDraft(5, "інша дата")).toEqual({ checked: {}, full: {} });
+    expect(getReceiptDraft(5, "інша дата")).toEqual({
+      checked: {},
+      full: {},
+      keepOpen: [],
+    });
     const out = applyReceiptToPantry({
       receiptId: 5,
       purchasedAt: "2026-12-03T10:00:00Z",
@@ -137,7 +142,11 @@ describe("applyReceiptToPantry", () => {
     expect(flat.find((i) => i.id === "s1")?.checked).toBe(true);
     expect(flat.find((i) => i.id === "s2")?.checked).toBe(false);
     expect(isReceiptPantryApplied(5)).toBe(true);
-    expect(getReceiptDraft(5, at)).toEqual({ checked: {}, full: {} });
+    expect(getReceiptDraft(5, at)).toEqual({
+      checked: {},
+      full: {},
+      keepOpen: [],
+    });
     expect(getReceiptResult(5, at)).toMatchObject({
       added: out.added,
       crossedOut: ["Молоко"],
@@ -202,5 +211,63 @@ describe("findShoppingMatches", () => {
       pantries: state.pantries as Pantry[],
     }).filter((r) => r.checked);
     expect(findShoppingMatches(rows)).toEqual([]);
+  });
+
+  const listWith = (quantity: string, name = "Молоко") => ({
+    categories: [
+      {
+        name: "Молочне",
+        items: [{ id: "s1", name, quantity, note: "", checked: false }],
+      },
+    ],
+  });
+  const matchesFor = (
+    receiptItems: readonly FinykReceiptItemLike[],
+    quantity: string,
+  ) => {
+    state.shopping = listWith(quantity);
+    return findShoppingMatches(
+      buildReceiptPantryRows({
+        items: receiptItems,
+        pantries: state.pantries as Pantry[],
+      }).filter((r) => r.checked),
+    );
+  };
+  const milk = (id: number, qty: number): FinykReceiptItemLike => ({
+    id,
+    name: "Молоко Яготинське 2,6% 900г",
+    qty,
+    priceKopiykas: 5000,
+  });
+  // `formatReceiptQty` ставить нерозривний пробіл.
+  const plain = (s: string | undefined) => s?.replace(/\u00a0/g, " ");
+
+  it.each([
+    ["менше, ніж треба", "3 шт", 1, "1 шт"],
+    ["рівно стільки", "2 шт", 2, "2 шт"],
+    ["різні одиниці лишаються як є", "1 л", 1, "1 шт"],
+    ["без кількості у списку", "", 1, "1 шт"],
+  ])("%s", (_case, needed, qty, bought) => {
+    const [match] = matchesFor([milk(1, qty)], needed);
+    expect(match?.needed).toBe(needed);
+    expect(plain(match?.bought)).toBe(bought);
+  });
+
+  it("два рядки чека з одним продуктом дають один збіг із сумою", () => {
+    const matches = matchesFor([milk(1, 1), milk(2, 2)], "3 шт");
+    expect(matches).toHaveLength(1);
+    expect(plain(matches[0]?.bought)).toBe("3 шт");
+  });
+
+  it("«треба» - це показана у списку кількість, уже без наявного в коморі", () => {
+    state.pantries = [
+      {
+        id: "home",
+        name: "Комора",
+        items: [{ id: "p1", name: "Молоко", qty: 1, unit: "шт" }],
+        text: "",
+      },
+    ];
+    expect(matchesFor([milk(1, 1)], "3 шт")[0]?.needed).toBe("2 шт");
   });
 });

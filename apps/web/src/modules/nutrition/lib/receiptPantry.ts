@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-12-04
+ * Last validated: 2026-12-26
  * Status: Active
  *
  * «Куплене з чека Фініка → комора» (рішення 2026-12-04, спека
@@ -36,6 +36,7 @@ import {
 import { saveReceiptResult, getReceiptResult } from "./receiptPantryHistory";
 import { mapReceiptItemToCategory } from "@sergeant/finyk-domain/domain";
 import type { SilpoReceiptItemDto } from "@shared/api";
+import { formatReceiptQty } from "@shared/lib/format/receiptQty";
 import { safeReadLS, safeWriteLS } from "@shared/lib/storage/storage";
 import { normalizeIncomingItems } from "../hooks/usePantryReplenishWrite";
 import {
@@ -45,6 +46,8 @@ import {
   persistPantries,
 } from "./nutritionStorage";
 import { loadShoppingList, persistShoppingList } from "./shoppingListStorage";
+import { getShoppingPantryMathEnabled } from "./shoppingPantryMathToggle";
+import { calculateShoppingList } from "./shoppingToBuy";
 import {
   buildSilpoReplenishRows,
   rowsToPantryItems,
@@ -152,40 +155,84 @@ export interface ShoppingMatch {
   name: string;
   /** Id позиції чека, що збіглась. */
   rowItemId: number;
+  /** Скільки треба, як це показує список. Порожньо, коли кількості немає. */
+  needed: string;
+  /** Скільки куплено: сума рядків чека з цим продуктом, окремо за одиницями. */
+  bought: string;
 }
 
 /**
  * Пункти списку покупок (ще не викреслені), які збіглись із позначеними
- * рядками. Один пункт списку закривається одним рядком чека.
+ * рядками. Кілька рядків чека на один пункт дають один збіг.
+ *
+ * AI-CONTEXT: «треба» і «куплено» лише стоять поруч, різницю тут не рахуємо
+ * (рішення власника 2026-12-26): літри від штук не віднімаються, а чи
+ * лишити пункт відкритим, вирішує людина.
  */
 export function findShoppingMatches(
   checkedRows: readonly SilpoReplenishRow[],
 ): ShoppingMatch[] {
-  type Candidate = { name: string; categoryName: string; id: string };
+  type Candidate = {
+    name: string;
+    categoryName: string;
+    id: string;
+    quantity: string;
+  };
   const candidates: Candidate[] = [];
-  for (const cat of loadShoppingList().categories) {
+  const list = loadShoppingList();
+  for (const cat of list.categories) {
     for (const it of cat.items) {
       if (!it.checked) {
-        candidates.push({ name: it.name, categoryName: cat.name, id: it.id });
+        candidates.push({
+          name: it.name,
+          categoryName: cat.name,
+          id: it.id,
+          quantity: it.quantity,
+        });
       }
     }
   }
   if (candidates.length === 0) return [];
   const index = buildPantryIndex(candidates);
-  const used = new Set<string>();
-  const out: ShoppingMatch[] = [];
+  const hits = new Map<string, { hit: Candidate; rows: SilpoReplenishRow[] }>();
   for (const row of checkedRows) {
     const hit = findPantryMatch<Candidate>(row.item.name, index);
-    if (!hit || used.has(hit.id)) continue;
-    used.add(hit.id);
-    out.push({
-      categoryName: hit.categoryName,
-      itemId: hit.id,
-      name: hit.name,
-      rowItemId: row.item.id,
-    });
+    if (!hit) continue;
+    const entry = hits.get(hit.id);
+    if (entry) entry.rows.push(row);
+    else hits.set(hit.id, { hit, rows: [row] });
   }
-  return out;
+  if (hits.size === 0) return [];
+  // Та сама кількість «купити», що й на екрані списку, а не сира.
+  const shown = new Map<string, string>();
+  const calculated = calculateShoppingList(
+    list,
+    buildPlacedItems(loadPantries()),
+    getShoppingPantryMathEnabled(),
+  );
+  for (const cat of calculated.categories) {
+    for (const it of cat.items) shown.set(it.id, it.quantity);
+  }
+  return [...hits.values()].map(({ hit, rows }) => ({
+    categoryName: hit.categoryName,
+    itemId: hit.id,
+    name: hit.name,
+    rowItemId: rows[0]?.item.id ?? 0,
+    needed: (shown.get(hit.id) ?? hit.quantity ?? "").trim(),
+    bought: boughtLabel(rows),
+  }));
+}
+
+function boughtLabel(rows: readonly SilpoReplenishRow[]): string {
+  const byUnit = new Map<string, number>();
+  for (const { item } of rows) {
+    const unit = item.unit ?? "";
+    byUnit.set(unit, (byUnit.get(unit) ?? 0) + (item.qty ?? 0));
+  }
+  return [...byUnit]
+    .map(([unit, qty]) => formatReceiptQty(qty, unit))
+    .filter(Boolean)
+    .join(" + ");
 }
 
 export interface ApplyReceiptResult {

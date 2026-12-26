@@ -422,7 +422,9 @@ export const nutritionPageMessages = {
     itemsHeading: "Продукти з чека",
     itemsEmpty: "У цьому чеку немає продуктів.",
     shoppingHeading: "Закреслю в списку покупок",
-    shoppingHint: "Ці пункти списку збіглися з позначеними продуктами.",
+    shoppingHint: "Пункт без галочки лишиться у списку.",
+    // `{needed}` і `{bought}` - кількості з одиницями: «3 шт», «1 шт».
+    shoppingQty: "У списку {needed}, у чеку {bought}",
     // `{n}` - кількість позначених продуктів.
     confirmCta: "Додати продуктів у комору: {n}",
     cancelCta: "Закрити",
