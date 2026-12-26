@@ -599,7 +599,7 @@ export async function refreshFizrukSqliteState(
   const setsByItem = new Map<string, WorkoutItem["sets"]>();
   for (const row of setRows) {
     const arr = setsByItem.get(row.workout_item_id) ?? [];
-    rememberLatest(itemVersions, row.workout_item_id, row.updated_at);
+    rememberLatest(itemVersions, row.workout_item_id, row["updated_at"]);
     arr.push(rowToWorkoutSet(row));
     setsByItem.set(row.workout_item_id, arr);
   }
@@ -608,14 +608,14 @@ export async function refreshFizrukSqliteState(
   const itemsByWorkout = new Map<string, WorkoutItem[]>();
   for (const row of itemRows) {
     const arr = itemsByWorkout.get(row.workout_id) ?? [];
-    rememberLatest(workoutVersions, row.workout_id, row.updated_at);
+    rememberLatest(workoutVersions, row.workout_id, row["updated_at"]);
     rememberLatest(workoutVersions, row.workout_id, itemVersions.get(row.id));
     arr.push(rowToWorkoutItem(row, setsByItem));
     itemsByWorkout.set(row.workout_id, arr);
   }
 
   const workouts = workoutRows.map((row) => {
-    rememberLatest(workoutVersions, row.id, row.updated_at);
+    rememberLatest(workoutVersions, row.id, row["updated_at"]);
     return rowToWorkout(row, itemsByWorkout);
   });
   const customExercises = customRows
