@@ -37,12 +37,12 @@ describe("ChatUsageCounter (тижневий лічильник зі знімк�
     expect(screen.queryByTestId("chat-usage-counter")).not.toBeInTheDocument();
   });
 
-  it("shows x/20 and the Monday reset for a Free plan", () => {
+  it("shows «3 із 20 дій», the Monday reset stays in the label", () => {
     usePlanMock.mockReturnValue({ access: withMeter(3, 20) });
     render(<ChatUsageCounter />);
     const pill = screen.getByTestId("chat-usage-counter");
-    expect(pill).toHaveTextContent("3/20");
-    expect(pill).toHaveTextContent("понеділок");
+    expect(pill).toHaveTextContent(/^3 із 20 дій$/);
+    expect(pill).toHaveAccessibleName(/понеділок/);
   });
 
   it("shows the exhausted CTA with a pricing link when the week is used up", () => {

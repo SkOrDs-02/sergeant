@@ -57,7 +57,6 @@ vi.mock("./chat/useChatSend", () => ({
     online: true,
     hasData: true,
     contextState: "ready",
-    activeModule: "finyk",
     send: sendMock,
     cancelInFlight: cancelInFlightMock,
     paywallOpen: true,
@@ -139,13 +138,13 @@ vi.mock("./chat/HubChatComposer", () => ({
     setInput,
     setSpeaking,
   }: {
-    onSend: (prompt: string) => void;
+    onSend: () => void;
     onHelp: () => void;
     setInput: (value: string) => void;
     setSpeaking: (value: boolean) => void;
   }) => (
     <footer data-testid="chat-composer">
-      <button type="button" onClick={() => onSend("manual prompt")}>
+      <button type="button" onClick={() => onSend()}>
         send
       </button>
       <button type="button" onClick={onHelp}>
@@ -276,7 +275,7 @@ describe("HubChat", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(setSpeakingMock).toHaveBeenCalledWith(true);
     expect(cancelInFlightMock).toHaveBeenCalledTimes(1);
-    expect(sendMock).toHaveBeenCalledWith("manual prompt");
+    expect(sendMock).toHaveBeenCalledWith();
     expect(sendMock).toHaveBeenCalledWith("/help");
     expect(setInputMock).toHaveBeenCalledWith("typed");
     expect(setSpeakingMock).toHaveBeenCalledWith(false);
