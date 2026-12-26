@@ -40,6 +40,9 @@ vi.mock("../AssetsSubscriptionsSection", () => ({
     state: { subscriptions: unknown[]; showSubForm: boolean };
   }) => (
     <div data-testid="subs-section">
+      {state.showSubForm && (
+        <input id="finyk-subscription-name" aria-label="Назва підписки" />
+      )}
       subs:{state.subscriptions.length} form:{String(state.showSubForm)}
     </div>
   ),
@@ -209,6 +212,24 @@ describe("PlanningSubscriptions", () => {
       ),
     );
     expect(screen.getByTestId("subs-section")).toHaveTextContent("form:true");
+    const input = screen.getByLabelText("Назва підписки");
+    expect(input).toHaveFocus();
+    fireEvent.change(input, { target: { value: "Тест підписки" } });
+    input.blur();
+    const scroll = vi.fn();
+    input.scrollIntoView = scroll;
+    rerender(
+      wrap(
+        <PlanningSubscriptions
+          mono={mono}
+          storage={makeStorage()}
+          openSubscriptionSignal={2}
+        />,
+      ),
+    );
+    expect(input).toHaveFocus();
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(input).toHaveValue("Тест підписки");
   });
 
   it("does not reopen the form on mount just because a signal prop is present", () => {
