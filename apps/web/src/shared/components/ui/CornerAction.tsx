@@ -140,7 +140,7 @@ export function CornerAction({ label, onClick, className }: CornerActionProps) {
       onFocus={(e) => setFocused(e.currentTarget.matches(":focus-visible"))}
       onBlur={() => setFocused(false)}
       className={cn(
-        "inline-flex h-11 items-center rounded-lg bg-text px-4 text-style-body font-semibold text-bg shadow-[0_2px_8px_rgba(0,0,0,0.18)] hover:bg-text/90 active:bg-text/80 focus-ring",
+        "inline-flex min-h-11 items-center rounded-lg bg-text px-4 py-1 text-style-body font-semibold text-bg shadow-[0_2px_8px_rgba(0,0,0,0.18)] hover:bg-text/90 active:bg-text/80 focus-ring",
         // Ховаємо саму кнопку, а не обгортку: обгортку міряє
         // `useBottomInsetVar`, і трансформ зсунув би запас для тостів.
         "motion-safe:transition-[transform,opacity,background-color] duration-base",

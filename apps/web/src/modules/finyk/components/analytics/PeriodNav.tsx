@@ -59,7 +59,7 @@ export const PeriodNav = memo(function PeriodNav({
       <button
         type="button"
         onClick={onPick}
-        className="focus-ring min-h-[44px] min-w-0 truncate rounded-lg px-1 text-style-body font-semibold text-text"
+        className="focus-ring min-h-[44px] min-w-0 rounded-lg px-1 leading-tight text-style-body font-semibold text-text"
         aria-haspopup="dialog"
         aria-label={`${pickAria}: ${label}`}
       >

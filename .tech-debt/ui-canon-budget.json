@@ -1,10 +1,10 @@
 {
   "budgets": {
     "legacyButton": 0,
-    "handRolledFocusRing": 128,
+    "handRolledFocusRing": 115,
     "offCanonRingOpacity": 0,
     "numericIconSize": 0,
-    "cyrillicJsxAllowlist": 295,
+    "cyrillicJsxAllowlist": 289,
     "heroInkAlpha": 0,
     "hoverMotion": 0,
     "enterMotion": 0,

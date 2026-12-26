@@ -188,6 +188,26 @@ const iconSizes: Record<ButtonSize, string> = {
   xl: "h-14 w-14 rounded-lg",
 };
 
+// Висота текстової кнопки є мінімальною: на 200% шрифту підпис стає у два
+// рядки, і стала висота його обрізала б. `!` перебиває 44 px для тачу з
+// `mobile.css`, яке інакше стиснуло б кнопку 48 px. Нижчі за 44 px лишаються
+// без `!`, щоб той мінімум діяв. Класи виписані повністю для Tailwind.
+const MIN_HEIGHTS: Record<string, string> = {
+  "h-8": "min-h-8 py-1",
+  "h-9": "min-h-9 py-1",
+  "h-10": "min-h-10 py-1",
+  "h-11": "min-h-11! py-1",
+  "h-12": "min-h-12! py-1",
+  "h-14": "min-h-14! py-1",
+};
+
+function growWithLabel(classes: string): string {
+  return classes
+    .split(" ")
+    .map((c) => MIN_HEIGHTS[c.replace(/!$/, "")] ?? c)
+    .join(" ");
+}
+
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant | undefined;
   size?: ButtonSize | undefined;
@@ -289,6 +309,27 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     const hasProgress = typeof progress === "number" && progress >= 0;
     const needsCoarseMinTarget = iconOnly || size === "xs" || size === "sm";
     const resolvedVariant = resolveStyleKey(variant, tone);
+    const classes = cn(
+      // Base styles
+      "inline-flex items-center justify-center touch-manipulation",
+      "motion-safe:transition-colors motion-safe:duration-base motion-safe:ease-smooth",
+      "motion-reduce:transition-none",
+      "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
+      "disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none",
+      // Touch / coarse pointer: WCAG 2.5.5 / HIG ≥44×44px for compact controls.
+      needsCoarseMinTarget &&
+        "pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]",
+      // Resolved style key — canonical variant×tone, collapsed by
+      // resolveStyleKey (see EMPHASIS_TONE_MAP).
+      variants[resolvedVariant],
+      // Size
+      iconOnly
+        ? iconSizes[size]
+        : resolvedVariant === "text"
+          ? TEXT_SIZE
+          : sizes[size],
+      className,
+    );
 
     return (
       <button
@@ -297,27 +338,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         disabled={isDisabled}
         aria-busy={loading || undefined}
         aria-live={loading ? "polite" : undefined}
-        className={cn(
-          // Base styles
-          "inline-flex items-center justify-center touch-manipulation",
-          "motion-safe:transition-colors motion-safe:duration-base motion-safe:ease-smooth",
-          "motion-reduce:transition-none",
-          "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
-          "disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none",
-          // Touch / coarse pointer: WCAG 2.5.5 / HIG ≥44×44px for compact controls.
-          needsCoarseMinTarget &&
-            "pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]",
-          // Resolved style key — canonical variant×tone, collapsed by
-          // resolveStyleKey (see EMPHASIS_TONE_MAP).
-          variants[resolvedVariant],
-          // Size
-          iconOnly
-            ? iconSizes[size]
-            : resolvedVariant === "text"
-              ? TEXT_SIZE
-              : sizes[size],
-          className,
-        )}
+        className={iconOnly ? classes : growWithLabel(classes)}
         {...props}
       >
         {loading ? (

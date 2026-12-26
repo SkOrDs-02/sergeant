@@ -116,18 +116,16 @@ export function TxRowMetaChips({
   const hasMeta = showAiMark || Boolean(showAccountName) || statuses.length > 0;
 
   return (
-    <div className="flex items-center gap-1.5 mt-0.5 overflow-hidden">
+    <div className="flex flex-wrap items-center gap-x-1.5 mt-0.5">
       {uncategorized ? (
         <span className="shrink-0 text-style-label text-danger-strong">
           {messages.finykRedesign.uncategorized}
         </span>
       ) : (
-        <span className="inline-flex shrink-0 items-center gap-1.5 text-style-label text-muted">
-          {catName}
-        </span>
+        <span className="min-w-0 text-style-label text-muted">{catName}</span>
       )}
       {hasMeta && (
-        <span className="shrink-0 inline-flex items-center gap-1 text-style-caption text-muted">
+        <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1 text-style-caption text-muted">
           {/* 6.4: AI-source mark — surfaces auto-categorized expense rows
               so users can tell which categorizations are inferred (MCC +
               description match) vs explicit. Голий гліф у тому ж

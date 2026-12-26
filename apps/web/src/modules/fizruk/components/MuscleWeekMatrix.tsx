@@ -55,7 +55,7 @@ export function MuscleVolumeBlock({ matrix }: { matrix: MuscleWeekMatrix }) {
               <th
                 key={ms}
                 scope="col"
-                className="w-12 py-2 text-right font-normal"
+                className="w-[min(3rem,22vw)] py-2 text-right font-normal"
               >
                 {weekLabel(ms)}
               </th>

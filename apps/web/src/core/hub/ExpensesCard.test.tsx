@@ -192,7 +192,7 @@ describe("ExpensesCard", () => {
         (el.textContent ?? "").replace(/[\s\u00a0\u202f]/g, " ") === "500 ₴",
     )[0];
     expect(money).toBeDefined();
-    expect(container.querySelector(".text-\\[0\\.72em\\]")).not.toBeNull();
+    expect(container.querySelector('[class*="0.72em"]')).not.toBeNull();
 
     // Розгорнутий стан — ще два `Money`: головне число і підпис із
     // попереднім періодом. PR міняв усі три сайти, тож перевіряємо всі три.

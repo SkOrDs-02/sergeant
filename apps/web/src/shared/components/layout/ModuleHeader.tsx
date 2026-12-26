@@ -96,9 +96,7 @@ export function ModuleHeader({
                   }}
                   className="-ml-1 flex min-h-[44px] max-w-full items-center gap-1 rounded-lg px-1 text-left text-style-headline text-text focus-ring"
                 >
-                  <span className="min-w-0 hyphens-auto [overflow-wrap:anywhere]">
-                    {title}
-                  </span>
+                  <span className="whitespace-nowrap">{title}</span>
                   <svg
                     width="16"
                     height="16"

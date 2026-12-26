@@ -37,7 +37,7 @@ export function SelectRow<V extends string>({
         <Select
           id={id}
           variant="ghost"
-          className="h-[52px] pl-24 text-muted hover:bg-transparent [text-align-last:right]"
+          className="h-[52px] pl-[6rem] text-muted hover:bg-transparent [text-align-last:right]"
           value={value}
           onChange={(e) => onChange(e.target.value as V)}
           disabled={disabled}

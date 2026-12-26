@@ -110,13 +110,6 @@
   @apply bg-panel/80 backdrop-blur-sm border border-line/50 rounded-3xl shadow-soft;
 }
 
-:root {
-  --sgt-add-clearance: max(
-    0px,
-    var(--sgt-add-inset, 0px) - var(--sgt-bottom-nav-inset, 0px)
-  );
-}
-
 @utility page-tabbar-pad {
   /* ═══════════════════════════════════════════════════════════════════════
      BOTTOM CLEARANCE — лише смуга home indicator, БЕЗ запасу під навігацію.
@@ -157,7 +150,7 @@
       max(
         0px,
         max(var(--sgt-fab-inset, 0px), var(--sgt-toast-inset, 0px)) -
-          var(--sgt-bottom-nav-inset, 0px) - var(--sgt-add-clearance, 0px)
+          var(--sgt-bottom-nav-inset, 0px)
       )
   );
 }

@@ -116,7 +116,7 @@ export function WorkoutsHome({
         <p role="alert">{messages.fizruk.session.journalLoadFailed}</p>
       ) : hasActive ? (
         <div className="rounded-panel bg-fizruk-tint p-4">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="text-style-overline text-fizruk-tint-label">
                 Активне тренування

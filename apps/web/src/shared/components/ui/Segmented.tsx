@@ -56,12 +56,15 @@ export interface SegmentedProps<V extends string = string> {
 // keeps the module accent for visual continuity with siblings.
 const LAYOUT_ROW: Record<SegmentedLayout, string> = {
   pill: "inline-flex max-w-full flex-wrap items-stretch",
-  bar: "flex w-full items-stretch",
+  bar: "flex w-full flex-wrap items-stretch",
 };
 
 const LAYOUT_ITEM: Record<SegmentedLayout, string> = {
   pill: "",
-  bar: "flex-1 min-w-0",
+  // Рівні частки, поки всі підписи влазять; при великому шрифті зайві вкладки
+  // переходять у другий рядок (`flex-wrap` вище), а не лягають одна на одну. `!`, бо тач-мінімум
+  // 44 px у `mobile.css` стоїть поза шарами й перебив би ширину.
+  bar: "flex-1 min-w-max!",
 };
 
 const SIZE: Record<SegmentedSize, string> = {

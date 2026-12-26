@@ -65,7 +65,9 @@ describe("Measure", () => {
     const { container } = render(
       <Measure value={2.5} unit="кг" fractionDigits={1} />,
     );
-    const demoted = container.querySelectorAll(".text-\\[0\\.64em\\]");
+    const demoted = container.querySelectorAll(
+      ".text-\\[max\\(0\\.64em\\,12px\\)\\]",
+    );
     expect(demoted).toHaveLength(0);
     // Число цілком — один текстовий вузол, а не два.
     expect(container.textContent).toBe(`2,5${NARROW_NBSP}кг`);
@@ -73,12 +75,14 @@ describe("Measure", () => {
 
   it("демотує знак і одиницю окремими вузлами", () => {
     const { container } = render(<Measure value={-7} unit="%" />);
-    expect(container.querySelector(".text-\\[0\\.78em\\]")?.textContent).toBe(
-      "−",
-    );
-    expect(container.querySelector(".text-\\[0\\.72em\\]")?.textContent).toBe(
-      `${NARROW_NBSP}%`,
-    );
+    expect(
+      container.querySelector(".text-\\[max\\(0\\.78em\\,12px\\)\\]")
+        ?.textContent,
+    ).toBe("−");
+    expect(
+      container.querySelector(".text-\\[max\\(0\\.72em\\,12px\\)\\]")
+        ?.textContent,
+    ).toBe(`${NARROW_NBSP}%`);
   });
 
   it("порожня одиниця не лишає привида пробілу", () => {
@@ -109,7 +113,9 @@ describe("Measure", () => {
     const { container } = render(
       <Measure value={-9} unit="кг" tone="inherit" />,
     );
-    const sign = container.querySelector(".text-\\[0\\.78em\\]");
+    const sign = container.querySelector(
+      ".text-\\[max\\(0\\.78em\\,12px\\)\\]",
+    );
     expect(sign?.className).not.toMatch(/opacity-/);
     expect(sign?.className).not.toContain("text-muted");
   });

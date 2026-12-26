@@ -119,7 +119,10 @@ export function SectionHeading({
   if (aside) {
     return (
       <div
-        className={cn("flex items-baseline justify-between gap-3", className)}
+        className={cn(
+          "flex flex-wrap items-baseline justify-between gap-x-3",
+          className,
+        )}
       >
         <Component className={base} {...props}>
           {children}

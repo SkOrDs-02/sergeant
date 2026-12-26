@@ -43,7 +43,7 @@ function workoutsLabel(n: number): string {
 function FactText({ title, detail }: { title: string; detail?: ReactNode }) {
   return (
     <span className="min-w-0 flex-1">
-      <span className="block text-style-body font-semibold text-text">
+      <span className="block hyphens-auto text-style-body font-semibold text-text [overflow-wrap:anywhere]">
         {title}
       </span>
       {detail && (

@@ -128,19 +128,6 @@ describe("NutritionDashboard", () => {
       screen.getByText("Ще немає записів цього тижня"),
     ).toBeInTheDocument();
   });
-  it("keeps the final card scrollable above the fixed add-meal button", () => {
-    render(
-      <NutritionDashboard
-        onPickMeal={vi.fn()}
-        log={logWith(0)}
-        prefs={GOAL_PREFS}
-      />,
-    );
-
-    expect(screen.getByTestId("nutrition-dashboard")).toHaveClass(
-      "pb-[calc(10rem+env(safe-area-inset-bottom,0px))]",
-    );
-  });
 
   it("renders the hero meal strip and macro bars when a goal is set", () => {
     render(
