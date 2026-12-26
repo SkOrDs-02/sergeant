@@ -24,6 +24,45 @@ function popTo(state: unknown): void {
 
 describe("useHistoryDismiss", () => {
   it.each([false, true])(
+    "повторний діалог чекає на попередній Back, закритий раніше: %s",
+    (closed) => {
+      vi.useFakeTimers();
+      const back = vi
+        .spyOn(window.history, "back")
+        .mockImplementation(() => {});
+      const push = vi.spyOn(window.history, "pushState");
+      try {
+        const first = renderHook(() => useHistoryDismiss(true, vi.fn()));
+        first.unmount();
+        vi.advanceTimersByTime(151);
+        expect(back).toHaveBeenCalledTimes(1);
+        const close = vi.fn();
+        const navigate = vi.fn();
+        expect(navigateAfterDialogBack(navigate)).toBe(true);
+        const second = renderHook(() => useHistoryDismiss(true, close));
+        if (closed) second.unmount();
+        window.history.replaceState(null, "");
+        popTo(null);
+        expect(close).not.toHaveBeenCalled();
+        expect(navigate).toHaveBeenCalledTimes(1);
+        expect(push).toHaveBeenCalledTimes(closed ? 1 : 2);
+        if (!closed) {
+          expect(window.history.state.sergeantDialog).toBeDefined();
+          popTo(null);
+          expect(close).toHaveBeenCalledTimes(1);
+          second.unmount();
+        }
+        vi.runAllTimers();
+        expect(back).toHaveBeenCalledTimes(1);
+      } finally {
+        push.mockRestore();
+        back.mockRestore();
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it.each([false, true])(
     "тап після Back чекає на POP, зміна шляху: %s",
     (moved) => {
       vi.useFakeTimers();

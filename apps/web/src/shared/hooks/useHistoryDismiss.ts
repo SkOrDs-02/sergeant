@@ -45,6 +45,7 @@ const pendingRollbacks = new Map<number, ReturnType<typeof setTimeout>>();
 let returning:
   | {
       id: number;
+      afterBack: (attach: () => void) => void;
       schedule: (navigate: () => void) => void;
       cancel: () => void;
     }
@@ -59,6 +60,7 @@ export function navigateAfterDialogBack(navigate: () => void): boolean {
 
 function returnFromDialog(id: number, href: string) {
   returning?.cancel();
+  const dialogs: Array<() => void> = [];
   let navigate: (() => void) | undefined;
   let expiry: ReturnType<typeof setTimeout> | undefined;
   function cancel() {
@@ -69,11 +71,17 @@ function returnFromDialog(id: number, href: string) {
   function finish() {
     if (returning !== request) return;
     cancel();
-    if (window.location.href === href) navigate?.();
+    if (window.location.href !== href) return;
+    navigate?.();
+    if (window.location.href === href) dialogs.forEach((attach) => attach());
   }
   const request = {
     id,
     cancel,
+    afterBack(attach: () => void) {
+      dialogs.push(attach);
+      expiry ??= setTimeout(finish, 1000);
+    },
     schedule(next: () => void) {
       navigate = next;
       // Запис у SQLite може тривати довше за секунду. Відлік очікування
@@ -127,84 +135,100 @@ export function useHistoryDismiss(open: boolean, onClose: () => void): void {
     if (!open) return;
     if (typeof window === "undefined" || !window.history) return;
 
-    // Новий діалог перебирає верхній запис на себе — усе, що хтось запланував
-    // відкотити, більше не актуальне.
-    // Повторне відкриття до спливу таймера має замінити запис закритого
-    // аркуша. Інакше Back повертає до нього замість батьківського діалогу.
-    const replaceDismissed = takeDismissedEntryForNavigation();
-    cancelPendingRollbacks();
-
-    let ownsEntry = true;
-    instanceCounter += 1;
-    const entryId = instanceCounter;
-    // Адреса на момент push-у: якщо до відкату вона змінилась, застосунок
-    // кудись перейшов, і чіпати історію вже не можна.
-    const hrefAtPush = window.location.href;
-    // Router рахує наступний idx з поточного запису. Втрата idx
-    // у діалозі дає NaN під час переходу прямо з пошуку.
-    const idx: unknown = window.history.state?.idx;
-    const state = {
-      [MARKER]: entryId,
-      ...(typeof idx === "number" && Number.isFinite(idx)
-        ? { idx: replaceDismissed ? idx : idx + 1 }
-        : {}),
+    // Запізнілий popstate від попереднього діалогу не має закрити новий.
+    let disposed = false;
+    let release: (() => void) | undefined;
+    const attach = () => {
+      if (!disposed) release = attachDialogEntry(() => onCloseRef.current());
     };
-    if (replaceDismissed) window.history.replaceState(state, "");
-    else window.history.pushState(state, "");
-
-    const handlePopState = (event: PopStateEvent) => {
-      // Стос діалогів: `popstate` летить УСІМ відкритим. Коли вкладений аркуш
-      // (пікер заняття над формою запису) закривається і відкочує свій
-      // запис, верхнім стає запис зовнішнього — і той не повинен закритись
-      // разом із вкладеним. Свій запис ще зверху = це не наш Back. Читаємо
-      // `event.state`, а не `history.state`: тести диспатчать подію вручну.
-      const state = event.state as Record<string, unknown> | null;
-      if (state && state[MARKER] === entryId) return;
-      // The entry is already gone — don't try to pop it on cleanup.
-      ownsEntry = false;
-      onCloseRef.current();
-    };
-    window.addEventListener("popstate", handlePopState);
-
+    if (returning && window.history.state?.[MARKER] === returning.id)
+      returning.afterBack(attach);
+    else attach();
     return () => {
-      window.removeEventListener("popstate", handlePopState);
-      // Closed via the close button / overlay / Escape — our entry is
-      // still on the stack and would make Back a no-op for the user.
-      //
-      // AI-DANGER: відкат МАЄ бути і відкладеним, і перевіреним на власність.
-      // Раніше він робився синхронно й наосліп, і це ламало реальну
-      // поверхню: діалог, що відкриває інший діалог у тому ж такті
-      // (детальний аркуш звички → «Редагувати»). Аркуш закривався, його
-      // `back()` зʼїдав щойно запушений запис НОВОГО діалога, і той
-      // закривався сам собою — користувач бачив порожню сторінку замість
-      // форми редагування. Ловилось `deep-module-crud.spec.ts`, полагоджено
-      // й перевірено локальним прогоном smoke-стека 2026-08-02.
-      //
-      // Відкладання окремо важливе через React Router 7: він навігує через
-      // `startTransition`, тож синхронне втручання в історію може перервати
-      // транзицію ще до коміту маршруту (те саме явище описане в
-      // `useBrowserLocation`).
-      if (!ownsEntry) return;
-      // Межа кадру, а не `setTimeout(0)`: React Router 7 комітить навігацію
-      // через `startTransition`, і на наступному ж такті вона ЩЕ не
-      // застосована — `setTimeout(0)` встигав відкотити її до коміту, і
-      // «Перейти на Premium» лишав користувача на тій самій сторінці
-      // (`paywall-locale-journeys.spec.ts`). Кадр дає транзиції завершитись.
-      const timer = setTimeout(() => {
-        pendingRollbacks.delete(entryId);
-        // Vitest/jsdom: таймер останнього закриття у тест-файлі може
-        // спрацювати вже після teardown середовища, коли глобального
-        // `window` не існує — тоді відкат безглуздий (у браузері window
-        // є завжди, прод-поведінка не змінюється).
-        if (typeof window === "undefined") return;
-        // Адреса змінилась — діалог закрився ЧЕРЕЗ навігацію, і його запис
-        // уже не верхній у жодному корисному сенсі.
-        if (window.location.href !== hrefAtPush) return;
-        const state = window.history.state as Record<string, unknown> | null;
-        if (state && state[MARKER] === entryId)
-          returnFromDialog(entryId, hrefAtPush);
-      }, ROLLBACK_DEFER_MS);
-      pendingRollbacks.set(entryId, timer);
+      disposed = true;
+      release?.();
     };
   }, [open]);
+}
+
+function attachDialogEntry(close: () => void) {
+  // Новий діалог перебирає верхній запис на себе — усе, що хтось запланував
+  // відкотити, більше не актуальне.
+  // Повторне відкриття до спливу таймера має замінити запис закритого
+  // аркуша. Інакше Back повертає до нього замість батьківського діалогу.
+  const replaceDismissed = takeDismissedEntryForNavigation();
+  cancelPendingRollbacks();
+
+  let ownsEntry = true;
+  instanceCounter += 1;
+  const entryId = instanceCounter;
+  // Адреса на момент push-у: якщо до відкату вона змінилась, застосунок
+  // кудись перейшов, і чіпати історію вже не можна.
+  const hrefAtPush = window.location.href;
+  // Router рахує наступний idx з поточного запису. Втрата idx
+  // у діалозі дає NaN під час переходу прямо з пошуку.
+  const idx: unknown = window.history.state?.idx;
+  const state = {
+    [MARKER]: entryId,
+    ...(typeof idx === "number" && Number.isFinite(idx)
+      ? { idx: replaceDismissed ? idx : idx + 1 }
+      : {}),
+  };
+  if (replaceDismissed) window.history.replaceState(state, "");
+  else window.history.pushState(state, "");
+
+  const handlePopState = (event: PopStateEvent) => {
+    // Стос діалогів: `popstate` летить УСІМ відкритим. Коли вкладений аркуш
+    // (пікер заняття над формою запису) закривається і відкочує свій
+    // запис, верхнім стає запис зовнішнього — і той не повинен закритись
+    // разом із вкладеним. Свій запис ще зверху = це не наш Back. Читаємо
+    // `event.state`, а не `history.state`: тести диспатчать подію вручну.
+    const state = event.state as Record<string, unknown> | null;
+    if (state && state[MARKER] === entryId) return;
+    // The entry is already gone — don't try to pop it on cleanup.
+    ownsEntry = false;
+    close();
+  };
+  window.addEventListener("popstate", handlePopState);
+
+  return () => {
+    window.removeEventListener("popstate", handlePopState);
+    // Closed via the close button / overlay / Escape — our entry is
+    // still on the stack and would make Back a no-op for the user.
+    //
+    // AI-DANGER: відкат МАЄ бути і відкладеним, і перевіреним на власність.
+    // Раніше він робився синхронно й наосліп, і це ламало реальну
+    // поверхню: діалог, що відкриває інший діалог у тому ж такті
+    // (детальний аркуш звички → «Редагувати»). Аркуш закривався, його
+    // `back()` зʼїдав щойно запушений запис НОВОГО діалога, і той
+    // закривався сам собою — користувач бачив порожню сторінку замість
+    // форми редагування. Ловилось `deep-module-crud.spec.ts`, полагоджено
+    // й перевірено локальним прогоном smoke-стека 2026-08-02.
+    //
+    // Відкладання окремо важливе через React Router 7: він навігує через
+    // `startTransition`, тож синхронне втручання в історію може перервати
+    // транзицію ще до коміту маршруту (те саме явище описане в
+    // `useBrowserLocation`).
+    if (!ownsEntry) return;
+    // Межа кадру, а не `setTimeout(0)`: React Router 7 комітить навігацію
+    // через `startTransition`, і на наступному ж такті вона ЩЕ не
+    // застосована — `setTimeout(0)` встигав відкотити її до коміту, і
+    // «Перейти на Premium» лишав користувача на тій самій сторінці
+    // (`paywall-locale-journeys.spec.ts`). Кадр дає транзиції завершитись.
+    const timer = setTimeout(() => {
+      pendingRollbacks.delete(entryId);
+      // Vitest/jsdom: таймер останнього закриття у тест-файлі може
+      // спрацювати вже після teardown середовища, коли глобального
+      // `window` не існує — тоді відкат безглуздий (у браузері window
+      // є завжди, прод-поведінка не змінюється).
+      if (typeof window === "undefined") return;
+      // Адреса змінилась — діалог закрився ЧЕРЕЗ навігацію, і його запис
+      // уже не верхній у жодному корисному сенсі.
+      if (window.location.href !== hrefAtPush) return;
+      const state = window.history.state as Record<string, unknown> | null;
+      if (state && state[MARKER] === entryId)
+        returnFromDialog(entryId, hrefAtPush);
+    }, ROLLBACK_DEFER_MS);
+    pendingRollbacks.set(entryId, timer);
+  };
 }
