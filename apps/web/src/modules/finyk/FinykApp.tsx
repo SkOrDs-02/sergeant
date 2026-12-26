@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, Suspense } from "react";
+import { flushSync } from "react-dom";
 import { useDialogFocusTrap } from "@shared/hooks/useDialogFocusTrap";
 import { useHistoryDismiss } from "@shared/hooks/useHistoryDismiss";
 import { useMonobank } from "./hooks/useMonobank";
@@ -468,7 +469,13 @@ export default function App({
       id: promptId,
       msg,
       acceptLabel: "Додати",
-      onAccept: () => openHubModuleWithAction("nutrition", "add_meal"),
+      onAccept: () => {
+        // «Зберегти й додати ще» лишає форму відкритою, і перехід в Їжу
+        // розмонтував би її разом із набраним: чернетку пише лише ЗАКРИТТЯ
+        // аркуша, тож закриваємо його окремим комітом до переходу.
+        flushSync(() => setShowExpenseSheet(false));
+        openHubModuleWithAction("nutrition", "add_meal");
+      },
     });
   };
 
