@@ -16,6 +16,10 @@ import { resolveHealthConsent } from "../../lib/healthConsent.js";
 import { stripHealthFromCoachInput } from "./healthGate.js";
 
 import { ADVICE_BOUNDARY_RULE } from "../../lib/adviceBoundary.js";
+import {
+  RECORDED_FOOD_RULE,
+  recordedKcalFact,
+} from "../../lib/recordedFood.js";
 import { TRAINING_PRAISE_RULE } from "../../lib/trainingPraise.js";
 import {
   DATA_FENCE_RULE,
@@ -217,32 +221,35 @@ function clip(text: string, max: number): string {
 }
 
 /**
- * Найсвіжіші дедупльовані кореляції з тижневих дайджестів (найновіші тижні
- * першими). Спільна вибірка для weekly-insight prompt-у (`buildMemorySummary`)
- * і `/api/chat` surfacing-у (`getCoachCorrelationsBlock`) — обидва хочуть той
- * самий порядок і дедуп, різниться лише формат навколо.
+ * Звіти, створені раніше, несуть кореляції за старим правилом порівняння
+ * калорій (до `METRICS_VERSION` 32) зі словом «їси». Опівночі понеділка за
+ * Києвом, щоб перший тижневий звіт за новим правилом уже рахувався.
+ */
+const CORRELATIONS_VALID_FROM = Date.parse("2026-12-27T22:00:00.000Z");
+
+/**
+ * Кореляції з НАЙНОВІШОГО тижневого звіту. Спільна вибірка для weekly-insight
+ * prompt-у (`buildMemorySummary`) і `/api/chat` surfacing-у
+ * (`getCoachCorrelationsBlock`).
+ *
+ * AI-CONTEXT: старіші звіти не дочитуються навмисно. Якщо звʼязок зник із
+ * нового звіту, він уже не тримається, а добір зі старого повертав би його
+ * моделі як чинний (рішення власника 2026-12-26 «Уся рекомендація»).
  */
 function pickRecentCorrelations(
-  digests: readonly WeeklyDigestEntry[],
+  latest: WeeklyDigestEntry | undefined,
   max: number,
 ): string[] {
-  const seen = new Set<string>();
-  const picked: string[] = [];
-  for (const d of digests) {
-    // Елемент `correlations` у збереженій чи підробленій памʼяті може бути не
-    // масивом (rel-46: `correlations: 5` давав «is not iterable» і 500).
-    if (!Array.isArray(d.correlations)) continue;
-    for (const raw of d.correlations) {
-      if (typeof raw !== "string") continue;
-      const c = clip(raw, CORRELATION_MAX_CHARS);
-      if (seen.has(c)) continue;
-      seen.add(c);
-      picked.push(c);
-      if (picked.length >= max) break;
-    }
-    if (picked.length >= max) break;
+  // Елемент `correlations` у збереженій чи підробленій памʼяті може бути не
+  // масивом (rel-46: `correlations: 5` давав «is not iterable» і 500).
+  if (!latest || !Array.isArray(latest.correlations)) return [];
+  if (!(Date.parse(String(latest.generatedAt)) >= CORRELATIONS_VALID_FROM)) {
+    return [];
   }
-  return picked;
+  const texts = latest.correlations
+    .filter((raw): raw is string => typeof raw === "string")
+    .map((raw) => clip(raw, CORRELATION_MAX_CHARS));
+  return [...new Set(texts)].slice(0, max);
 }
 
 function buildMemorySummary(memory: CoachMemory | null): string {
@@ -285,8 +292,14 @@ function buildMemorySummary(memory: CoachMemory | null): string {
     lines.push(...fizrukSummaries.slice(0, 4));
   }
 
+  // Старі звіти могли назвати неповний журнал «дефіцитом»: такого підсумку
+  // коуч більше не бачить, щоб не повторити його як факт.
   const nutritionSummaries = digests
-    .filter((d) => d.nutrition?.summary)
+    .filter(
+      (d) =>
+        d.nutrition?.summary &&
+        !/дефіцит|профіцит/i.test(String(d.nutrition.summary)),
+    )
     .map((d) => `  • ${d.weekRange || d.weekKey}: ${d.nutrition!.summary}`);
   if (nutritionSummaries.length) {
     lines.push("Харчування (по тижнях):");
@@ -303,8 +316,8 @@ function buildMemorySummary(memory: CoachMemory | null): string {
 
   // Помічені звʼязки — крос-модульні кореляції, пораховані КОДОМ на клієнті
   // (не LLM) під час weekly-digest. Даємо коучу «у дні тренувань ти витрачаєш
-  // менше» без окремого виклику моделі. Найсвіжіші тижні першими, дедуп.
-  const correlations = pickRecentCorrelations(digests, 4);
+  // менше» без окремого виклику моделі.
+  const correlations = pickRecentCorrelations(digests[0], 4);
   if (correlations.length) {
     lines.push("Помічені звʼязки:");
     correlations.forEach((c) => lines.push(`  • ${c}`));
@@ -343,7 +356,7 @@ export async function getCoachCorrelationsBlock(
     if (!Array.isArray(digests) || digests.length === 0) return "";
     const latest = digests[0];
     if (!latest) return "";
-    const picked = pickRecentCorrelations(digests, CHAT_CORRELATIONS_MAX);
+    const picked = pickRecentCorrelations(latest, CHAT_CORRELATIONS_MAX);
     if (picked.length === 0) return "";
     const asOf = clip(
       String(latest.weekRange || latest.weekKey),
@@ -507,10 +520,8 @@ export function buildCoachInsightPrompt(input: {
     );
   }
   if (snapshot?.nutrition) {
-    const target = snapshot.nutrition.targetKcal ?? 0;
-    const targetLabel = target > 0 ? String(target) : "невідома";
     snapshotLines.push(
-      `[ХАРЧУВАННЯ ЦЬОГО ТИЖНЯ] Середньо: ${snapshot.nutrition.avgKcal ?? 0} ккал/день (історична ціль ${targetLabel}; не роби висновок про дефіцит або профіцит, якщо вона невідома), Білок: ${snapshot.nutrition.avgProtein ?? 0}г/день, Днів: ${snapshot.nutrition.daysLogged ?? 0}/7`,
+      `[ХАРЧУВАННЯ ЦЬОГО ТИЖНЯ] Калорії: ${recordedKcalFact(snapshot.nutrition)}. Записаний білок: ${snapshot.nutrition.avgProtein ?? 0}г/день`,
     );
   }
   if (snapshot?.routine) {
@@ -529,6 +540,8 @@ export function buildCoachInsightPrompt(input: {
 ${ADVICE_BOUNDARY_RULE}
 
 ${TRAINING_PRAISE_RULE}
+
+${RECORDED_FOOD_RULE}
 
 КОНТЕКСТ ДАТИ (Київ):
 ${dateContextText}

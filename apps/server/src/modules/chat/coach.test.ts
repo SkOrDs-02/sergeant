@@ -49,6 +49,7 @@ import {
   getCoachCorrelationsBlock,
 } from "./coach.js";
 import { MAX_BLOB_SIZE } from "./coach.js";
+import { RECORDED_FOOD_RULE } from "../../lib/recordedFood.js";
 import { TRAINING_PRAISE_RULE } from "../../lib/trainingPraise.js";
 import { ExternalServiceError } from "../../obs/errors.js";
 import { logger as _logger } from "../../obs/logger.js";
@@ -750,7 +751,6 @@ describe("coachInsight", () => {
           {
             weekKey: "2026-W10",
             finyk: { summary: "finyk summary" },
-            correlations: ["corr-ok"],
           },
         ],
       },
@@ -767,7 +767,35 @@ describe("coachInsight", () => {
     ];
     const prompt = payload!.messages[0]!.content;
     expect(prompt).toContain("finyk summary");
-    expect(prompt).toContain("corr-ok");
+  });
+
+  it("калорії тижня йдуть фактом про записане, старий «дефіцит» із памʼяті не йде", () => {
+    const { user } = buildCoachInsightPrompt({
+      snapshot: {
+        nutrition: {
+          avgKcal: 1300,
+          targetKcal: 2000,
+          avgProtein: 65,
+          daysLogged: 5,
+        },
+      },
+      memory: {
+        weeklyDigests: [
+          {
+            weekKey: "2026-W51",
+            generatedAt: "2026-12-21T06:00:00.000Z",
+            nutrition: { summary: "Дефіцит 700 ккал на день." },
+          },
+        ],
+        lastInsightDate: null,
+        lastInsightText: null,
+      },
+    });
+    expect(user).toContain(
+      "записано в середньому 1300 ккал за 5 днів, на 700 менше за ціль 2000 ккал",
+    );
+    expect(user).not.toContain("Дефіцит 700");
+    expect(user).toContain(RECORDED_FOOD_RULE);
   });
 
   it("weeklyDigests лише з не-обʼєктів → памʼять вважається порожньою", () => {
@@ -938,12 +966,21 @@ describe("buildCoachInsightPrompt — хвалить відновлення, а 
 // першого туру чату, повз `context.max(40000)`. Блоби, збережені до появи
 // ліміту в схемі (кореляція на 2 МБ), мають бути обрізані на читанні.
 describe("getCoachCorrelationsBlock — обрізання роздутих кореляцій (rel-18)", () => {
-  function memoryWith(correlations: string[], weekRange = "29 вер – 5 жов") {
+  const FRESH = "2026-12-28T06:00:00.000Z";
+  function memoryWith(
+    correlations: string[],
+    weekRange = "29 вер – 5 жов",
+    generatedAt = FRESH,
+    older: unknown[] = [],
+  ) {
     pool.query.mockResolvedValueOnce({
       rows: [
         {
           data: JSON.stringify({
-            weeklyDigests: [{ weekKey: "2026-W40", weekRange, correlations }],
+            weeklyDigests: [
+              { weekKey: "2026-W40", weekRange, generatedAt, correlations },
+              ...older,
+            ],
           }),
         },
       ],
@@ -981,5 +1018,21 @@ describe("getCoachCorrelationsBlock — обрізання роздутих ко
       "- у дні тренувань ти витрачаєш менше (r=-0.52, 14 дн)",
     );
     expect(block).not.toContain("…");
+  });
+
+  it("звʼязки зі звіту до зміни правила порівняння в чат не йдуть", async () => {
+    memoryWith(
+      ["у дні тренувань ти їси більше (r=0.81, 40 дн)"],
+      undefined,
+      "2026-12-21T06:00:00.000Z",
+    );
+    expect(await getCoachCorrelationsBlock("user_1")).toBe("");
+  });
+
+  it("зі старішого звіту нічого не добирається", async () => {
+    memoryWith([], undefined, FRESH, [
+      { weekKey: "2026-W39", generatedAt: FRESH, correlations: ["старий"] },
+    ]);
+    expect(await getCoachCorrelationsBlock("user_1")).toBe("");
   });
 });
