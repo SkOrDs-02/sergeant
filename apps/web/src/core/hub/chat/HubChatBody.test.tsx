@@ -304,4 +304,17 @@ describe("HubChatBody", () => {
     rerender(<HubChatBody {...props} loading />);
     expect(screen.getByTestId("msg-a1").dataset["retry"]).toBe("0");
   });
+
+  it("порожня бесіда пропонує питання, перше повідомлення їх ховає", () => {
+    const onAsk = vi.fn();
+    const { rerender, props } = renderBody({ messages: [], onAsk });
+    const heading = "Запитай про свої записи";
+    expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Що важливого на сьогодні?"));
+    expect(onAsk).toHaveBeenCalledWith("Що важливого на сьогодні?");
+    rerender(
+      <HubChatBody {...props} messages={[msg("u1", "user", "Привіт")]} />,
+    );
+    expect(screen.queryByRole("heading", { name: heading })).toBeNull();
+  });
 });

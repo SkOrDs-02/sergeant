@@ -8,12 +8,10 @@ vi.mock("../../components/ChatQuickActions", () => ({
   ChatQuickActions: ({
     loading,
     online,
-    onSend,
     onPrefill,
   }: {
     loading: boolean;
     online: boolean;
-    onSend: (prompt: string) => void;
     onPrefill: (prompt: string) => void;
   }) => (
     <div
@@ -21,9 +19,6 @@ vi.mock("../../components/ChatQuickActions", () => ({
       data-loading={String(loading)}
       data-online={String(online)}
     >
-      <button type="button" onClick={() => onSend("Підсумуй тиждень")}>
-        quick-send
-      </button>
       <button type="button" onClick={() => onPrefill("Підготуй звіт")}>
         quick-prefill
       </button>
@@ -79,7 +74,6 @@ function makeProps(
   overrides: Partial<HubChatComposerProps> = {},
 ): HubChatComposerProps {
   return {
-    activeModule: null,
     loading: false,
     online: true,
     speaking: false,
@@ -100,17 +94,16 @@ describe("HubChatComposer", () => {
     vi.useRealTimers();
   });
 
-  it("forwards quick-action sends and prefill focus requests", () => {
+  it("forwards quick-action prefill focus requests", () => {
     vi.useFakeTimers();
     const focusInput = vi.fn();
     const props = makeProps({ focusInputRef: { current: focusInput } });
     render(<HubChatComposer {...props} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "quick-send" }));
     fireEvent.click(screen.getByRole("button", { name: "quick-prefill" }));
     vi.runOnlyPendingTimers();
 
-    expect(props.onSend).toHaveBeenCalledWith("Підсумуй тиждень");
+    expect(props.onSend).not.toHaveBeenCalled();
     expect(props.setInput).toHaveBeenCalledWith("Підготуй звіт");
     expect(focusInput).toHaveBeenCalledTimes(1);
   });

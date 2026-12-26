@@ -138,7 +138,6 @@ function HubChat({
     setSpeaking,
     online,
     contextState,
-    activeModule,
     send,
     cancelInFlight,
     paywallOpen,
@@ -191,6 +190,10 @@ function HubChat({
           onRetry={(text) => {
             void send(text);
           }}
+          online={online}
+          onAsk={(question) => {
+            void send(question);
+          }}
           onAttachmentCardChange={onAttachmentCardChange}
         />
       )}
@@ -199,15 +202,14 @@ function HubChat({
         <ChatAuthGate />
       ) : (
         <HubChatComposer
-          activeModule={activeModule}
           loading={loading}
           online={online}
           speaking={speaking}
           setSpeaking={setSpeaking}
           input={input}
           setInput={setInput}
-          onSend={(prompt) => {
-            void send(prompt);
+          onSend={() => {
+            void send();
           }}
           onHelp={() => {
             void send("/help");

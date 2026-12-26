@@ -274,7 +274,7 @@ export const coreMessages = {
     moduleRail: "Модулі",
     overlayTitle: "Сержант",
     closeChat: "Закрити чат",
-    chatQuickActions: "Швидкі сценарії",
+    chatQuickActions: "Записати",
     // Власна кнопка очищення поля пошуку хаба (нативний хрестик сховано).
     searchClear: "Очистити пошук",
     // Підпис звички «N разів на тиждень» у пошуку хаба (зйомка 2026-11-18:
@@ -366,14 +366,14 @@ export const coreMessages = {
 
     // PR-42 — Free-tier chat-usage counter pill (`ChatUsageCounter.tsx`,
     // rendered in `HubChatHeader`). Hidden for Pro (unlimited). Numbers are
-    // interpolated at the call-site as `${used}/${limit} ${chatUsageUnit}`
-    // (no Cyrillic-string placeholders needed for plain digits).
+    // interpolated at the call-site. Видимий текст короткий, щоб уміщався в
+    // шапці на 390 px; про понеділок каже aria-label і title.
     // Одиниця: ДІЯ Сержанта, не повідомлення: AI-5 рішення 1 (`docs/work/
     // audits/2026-09-01-product-audit/findings.md`) зробило хід з дією
     // (tool-round-trip) рівно одним списанням, тож «дія» = один хід.
     // Відро тижневе (спека access-tiers): 20 дій на ISO-тиждень, скидання в
     // понеділок 00:00 за Києвом.
-    chatUsageUnit: "дій, оновиться в понеділок",
+    chatUsageShort: "{used} із {limit} дій",
     chatUsageAriaPrefix: "Використано",
     chatUsageAriaSuffix:
       "дій Сержанта цього тижня, ліміт оновиться в понеділок",

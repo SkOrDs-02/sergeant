@@ -141,12 +141,11 @@ export function HubChatHeader({
           Усі бесіди ({sessionsCount})
         </PopoverItem>
       </Popover>
-      {/* `min-w-0` (а не `shrink-0`): переповнення поглинає пігулка
-          лічильника, а кнопки лишаються цілими — вони інтерактивні й мають
-          тримати 44px floor. `grow justify-end`: місце, що лишилось після
-          назви, дістається пігулці, а кнопки тримаються правого краю, і
-          в одному рядку, і перенесеними. */}
-      <div className="flex grow items-center justify-end gap-1 min-w-0">
+      {/* Де назва, лічильник і кнопки не вміщаються, кластер переноситься:
+          кнопки інтерактивні й тримають 44 px, обрізається лише текст
+          вичерпаного ліміту. `grow justify-end` тримає їх праворуч і в
+          одному рядку, і перенесеними. */}
+      <div className="flex grow flex-wrap items-center justify-end gap-1 min-w-0">
         {onClearChat && (
           <>
             <ChatUsageCounter />

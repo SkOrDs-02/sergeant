@@ -1,7 +1,6 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { ChatInput } from "../../components/ChatInput";
 import { ChatQuickActions } from "../../components/ChatQuickActions";
-import type { ActiveModule } from "../../lib/hubChatUtils";
 import { messages } from "@shared/i18n/uk";
 import {
   AttachmentFileInput,
@@ -11,14 +10,13 @@ import {
 import type { ChatAttachmentsState } from "./attachments/useChatAttachments";
 
 export interface HubChatComposerProps {
-  activeModule: ActiveModule | null;
   loading: boolean;
   online: boolean;
   speaking: boolean;
   setSpeaking: Dispatch<SetStateAction<boolean>>;
   input: string;
   setInput: Dispatch<SetStateAction<string>>;
-  onSend: (prompt?: string) => void;
+  onSend: () => void;
   onHelp: () => void;
   sendRef: React.MutableRefObject<
     ((text?: string, fromVoice?: boolean) => Promise<void>) | null
@@ -29,7 +27,7 @@ export interface HubChatComposerProps {
 }
 
 /**
- * Composer block at the bottom of the chat panel: quick-action chips,
+ * Composer block at the bottom of the chat panel: «Записати» buttons,
  * an offline banner (rendered only when `online` flips false), and
  * the text input itself. Wrapped in a subtle panel surface with a
  * top divider so it visually reads as a separate "send tray" instead
@@ -37,7 +35,6 @@ export interface HubChatComposerProps {
  * pattern as iMessage / ChatGPT / Claude composers.
  */
 export function HubChatComposer({
-  activeModule,
   loading,
   online,
   speaking,
@@ -63,12 +60,9 @@ export function HubChatComposer({
   };
   return (
     <div className="shrink-0 border-t border-line/60 bg-panel/40 ">
-      {/* Quick action chips (spec: assistant-quick-actions-v1) */}
       <ChatQuickActions
-        activeModule={activeModule}
         loading={loading}
         online={online}
-        onSend={(prompt) => onSend(prompt)}
         onPrefill={(prompt) => {
           setInput(prompt);
           // Невелика затримка, щоб React встиг змонтувати оновлений

@@ -25,19 +25,18 @@ export function ChatUsageCounter() {
     <span
       role="status"
       aria-label={ariaLabel}
-      // VIS-2: на 390px пігулка обрізається («0/5 запи…»); title показує
-      // повне значення зрячим мишею, aria-label лишається для скрінрідерів.
+      // Про оновлення в понеділок пігулка не каже (не вміщалось): це є в
+      // title і в aria-label.
       title={ariaLabel}
       data-testid="chat-usage-counter"
       className={cn(
-        // `min-w-0 truncate` замість `shrink-0 whitespace-nowrap`: на 393px
-        // саме ця пігулка зʼїдала ширину заголовка шапки. Вона — підказка,
-        // тож віддає простір першою (aria-label несе повне значення).
-        // `w-0 grow max-w-max`: власної ширини в розкладку пігулка не
-        // заявляє, а займає те, що лишилось, і не ширше за свій текст. Без
-        // цього шапка (`flex-wrap`) рахувала б рядок за повним текстом
-        // лічильника і переносила кнопки вже на звичайному розмірі тексту.
-        "w-0 grow max-w-max min-w-0 truncate px-2 py-1 rounded-lg text-style-caption font-semibold",
+        "px-2 py-1 rounded-lg text-style-caption font-semibold",
+        // Лічильник короткий і показується цілим: де не вміщається поруч із
+        // кнопками (320 px, 200% шрифту), переноситься кластер шапки. Довгий
+        // текст вичерпаного ліміту бере лише те місце, що лишилось.
+        exhausted
+          ? "w-0 grow max-w-max min-w-0 truncate"
+          : "shrink-0 whitespace-nowrap",
         exhausted
           ? "bg-warning-soft text-warning-soft-fg"
           : "bg-panelHi text-muted",
@@ -51,7 +50,9 @@ export function ChatUsageCounter() {
           {messages.hub.chatUsageExhausted}
         </a>
       ) : (
-        `${used}/${meter.limit} ${messages.hub.chatUsageUnit}`
+        messages.hub.chatUsageShort
+          .replace("{used}", String(used))
+          .replace("{limit}", String(meter.limit))
       )}
     </span>
   );

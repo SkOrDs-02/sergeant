@@ -1,94 +1,68 @@
 /** @vitest-environment jsdom */
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+
+const { active } = vi.hoisted(() => ({ active: { value: [] as string[] } }));
+vi.mock("@shared/lib/modules/moduleFacts", () => ({
+  readActiveModules: () => active.value,
+}));
+
 import { ChatQuickActions } from "./ChatQuickActions";
-import { getQuickActionCapabilities } from "@sergeant/shared";
-
-const QUICK_ACTIONS = getQuickActionCapabilities();
-
-afterEach(() => cleanup());
 
 function setup(
   overrides: Partial<React.ComponentProps<typeof ChatQuickActions>> = {},
 ) {
-  const onSend = vi.fn();
   const onPrefill = vi.fn();
-  const utils = render(
+  render(
     <ChatQuickActions
-      activeModule={null}
       loading={false}
-      online={true}
-      onSend={onSend}
+      online
       onPrefill={onPrefill}
       {...overrides}
     />,
   );
-  return { onSend, onPrefill, ...utils };
+  return onPrefill;
 }
 
-describe("ChatQuickActions", () => {
-  it("рендерить chip-и для top-сценаріїв", () => {
+beforeEach(() => {
+  active.value = ["finyk", "nutrition", "routine", "fizruk"];
+});
+afterEach(cleanup);
+
+describe("ChatQuickActions («Записати»)", () => {
+  it("лише три дії запису під підписом «Записати»", () => {
     setup();
-    // Hub-сценарій має бути серед видимих
-    expect(
-      screen.getByTestId("chat-quick-action-morning_briefing"),
-    ).toBeTruthy();
-    expect(screen.getByTestId("chat-quick-action-daily_summary")).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Записати" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Витрату",
+      "Їжу",
+      "Звичку",
+    ]);
   });
 
-  it("повний prompt → onSend, не onPrefill", () => {
-    const { onSend, onPrefill } = setup();
-    fireEvent.click(screen.getByTestId("chat-quick-action-morning_briefing"));
-    expect(onSend).toHaveBeenCalledTimes(1);
-    expect(onSend.mock.calls[0]?.[0]).toMatch(/брифінг/i);
-    expect(onPrefill).not.toHaveBeenCalled();
+  it("тап вставляє початок фрази в поле", () => {
+    const onPrefill = setup();
+    fireEvent.click(screen.getByText("Витрату"));
+    expect(onPrefill).toHaveBeenCalledWith("Додай витрату: ");
   });
 
-  it("неповний prompt (закінчується на ': ') → onPrefill, не onSend", () => {
-    const { onSend, onPrefill } = setup({ activeModule: "finyk" });
-    fireEvent.click(screen.getByTestId("chat-quick-action-create_transaction"));
-    expect(onPrefill).toHaveBeenCalledTimes(1);
-    expect(onPrefill.mock.calls[0]?.[0]).toMatch(/^Додай витрату:\s$/);
-    expect(onSend).not.toHaveBeenCalled();
-  });
-
-  it("loading=true → всі chip-и disabled", () => {
-    setup({ loading: true });
-    const briefing = screen.getByTestId("chat-quick-action-morning_briefing");
-    expect((briefing as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  it("offline + requiresOnline → chip disabled з пояснювальним title", () => {
-    setup({ online: false });
-    const briefing = screen.getByTestId(
-      "chat-quick-action-morning_briefing",
-    ) as HTMLButtonElement;
-    expect(briefing.disabled).toBe(true);
-    expect(briefing.getAttribute("title")).toMatch(/зʼєднання/i);
-  });
-
-  it("кнопка «Ще» розгортає прихований список", () => {
+  it("вимкнений модуль не пропонує запис", () => {
+    active.value = ["finyk"];
     setup();
-    const more = screen.queryByTestId("chat-quick-actions-more");
-    if (!more) {
-      // Якщо всі сценарії помістилися — скіп
-      expect(QUICK_ACTIONS.length).toBeLessThanOrEqual(6);
-      return;
-    }
-    expect(more.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(more);
-    expect(more.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getAllByRole("button")).toHaveLength(1);
   });
 
-  it("activeModule=fizruk підіймає сценарії Фізрука першими", () => {
-    setup({ activeModule: "fizruk" });
-    // Перші два testid у DOM-порядку мають належати fizruk
-    const buttons = screen
-      .getAllByRole("button")
-      .filter((b) =>
-        b.getAttribute("data-testid")?.startsWith("chat-quick-action-"),
-      );
-    const firstId = buttons[0]?.getAttribute("data-testid");
-    expect(firstId).toMatch(/start_workout|log_set/);
+  it("без дій запису немає й підпису", () => {
+    active.value = ["fizruk"];
+    setup();
+    expect(screen.queryByRole("group")).not.toBeInTheDocument();
   });
+
+  it.each([{ loading: true }, { online: false }])(
+    "%o вимикає кнопки",
+    (props) => {
+      setup(props);
+      for (const b of screen.getAllByRole("button")) expect(b).toBeDisabled();
+    },
+  );
 });

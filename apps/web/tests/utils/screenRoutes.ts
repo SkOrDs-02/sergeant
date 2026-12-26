@@ -27,6 +27,7 @@ export const ROUTES: ReadonlyArray<readonly [World, string]> = [
   ["fizruk-active-session", "/fizruk"],
   ["fizruk-active-session", "/fizruk/workouts"],
   ["fizruk-active-session", "/fizruk/progress"],
+  ["finyk-month", "/chat"],
   ["empty", "/?tab=reports"],
   ["empty", "/finyk"],
   ["empty", "/finyk/assets"],

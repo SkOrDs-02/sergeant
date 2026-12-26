@@ -2,6 +2,7 @@
  * Last validated: 2026-05-14
  * Status: Active
  */
+import { ChatStarters } from "./ChatStarters";
 import { ReplyMemory } from "./ReplyMemory";
 import { Fragment, useEffect, useRef } from "react";
 import { Tooltip } from "@shared/components/ui/Tooltip";
@@ -29,6 +30,9 @@ export interface HubChatBodyProps {
   onCancel: () => void;
   /** «Ще раз» на обірваній відповіді (С-1 (а)); діє лише поза ходом. */
   onRetry?: (text: string) => void;
+  /** Готове питання порожньої бесіди: надсилається одразу. */
+  onAsk?: ((question: string) => void) | undefined;
+  online?: boolean | undefined;
   /** Зміна стану картки вкладення в історії бесіди. */
   onAttachmentCardChange?: AttachmentCardChangeHandler | undefined;
 }
@@ -52,6 +56,8 @@ export function HubChatBody({
   onSpeak,
   onCancel,
   onRetry,
+  onAsk,
+  online = true,
   onAttachmentCardChange,
 }: HubChatBodyProps) {
   const chatRef = useRef<HTMLDivElement | null>(null);
@@ -64,6 +70,9 @@ export function HubChatBody({
   }, [messages]);
 
   useEffect(() => {
+    // Порожня бесіда починається згори: інакше на великому шрифті розкриття
+    // «це AI» і заголовок питань опинялись над краєм.
+    if (messages.length === 0) return;
     if (chatRef.current && stickToBottomRef.current)
       chatRef.current.scrollTop = chatRef.current.scrollHeight;
   }, [messages, loading]);
@@ -139,6 +148,9 @@ export function HubChatBody({
       <p className="text-style-caption text-subtle leading-snug text-pretty text-center px-2">
         {uiCopy.hub.chatEmptyAiDisclosure}
       </p>
+      {messages.length === 0 && !loading && onAsk && (
+        <ChatStarters online={online} onAsk={onAsk} />
+      )}
       {messages.map((m, i) => (
         <Fragment key={m.id}>
           <ChatMessage

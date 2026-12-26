@@ -79,9 +79,9 @@ export interface AssistantCapability {
    * його не спіймав тест легенди.
    */
   since?: string;
-  /** Surfaced as a chip below the chat input. */
+  /** Кнопка «Записати» над полем чату (рішення власника 2026-12-26). */
   isQuickAction?: boolean;
-  /** Lower number sorts higher among quick-action chips. */
+  /** Порядок кнопок «Записати»: менше число стоїть раніше. */
   quickActionPriority?: number;
   /** Disabled when offline (Anthropic-bound). */
   requiresOnline?: boolean;
@@ -143,7 +143,7 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     module: "finyk",
     label: "Записати витрату або дохід",
     progressLabel: "Записую операцію",
-    shortLabel: "Витрата",
+    shortLabel: "Витрату",
     icon: "credit-card",
     description: "Швидко записати витрату або дохід, готівкою чи карткою.",
     examples: [
@@ -344,8 +344,6 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     examples: ["покажи ризики по бюджету", "де виходжу за ліміт"],
     prompt: "Покажи ризики по бюджетах і що варто змінити.",
     requiresInput: false,
-    isQuickAction: true,
-    quickActionPriority: 20,
     requiresOnline: true,
     keywords: ["budget", "ліміт", "risk"],
     serverTool: null,
@@ -609,8 +607,6 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     examples: ["почни тренування", "стартуй ноги"],
     prompt: "Почни тренування на сьогодні.",
     requiresInput: false,
-    isQuickAction: true,
-    quickActionPriority: 10,
     requiresOnline: true,
     keywords: ["workout", "gym"],
   },
@@ -625,8 +621,6 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     examples: ["жим 80кг 8 повторень", "присід 100 на 5"],
     prompt: "Додай підхід: ",
     requiresInput: true,
-    isQuickAction: true,
-    quickActionPriority: 20,
     requiresOnline: true,
   },
   {
@@ -897,14 +891,14 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     module: "routine",
     label: "Позначити звичку",
     progressLabel: "Відмічаю звичку",
-    shortLabel: "Звичка",
+    shortLabel: "Звичку",
     icon: "check",
     description: "Відмітити звичку виконаною на сьогодні.",
     examples: ["познач воду", "зробив медитацію"],
     prompt: "Познач звичку виконаною: ",
     requiresInput: true,
     isQuickAction: true,
-    quickActionPriority: 10,
+    quickActionPriority: 30,
     requiresOnline: true,
   },
   {
@@ -1153,8 +1147,6 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     examples: ["що пропущено цього тижня", "де обірвалась серія"],
     prompt: "Що я пропустив у рутині цього тижня?",
     requiresInput: false,
-    isQuickAction: true,
-    quickActionPriority: 20,
     requiresOnline: true,
     keywords: ["missed", "тиждень", "streak"],
     serverTool: null,
@@ -1182,14 +1174,14 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     module: "nutrition",
     label: "Записати їжу",
     progressLabel: "Записую їжу",
-    shortLabel: "Їжа",
+    shortLabel: "Їжу",
     icon: "utensils",
     description: "Записати страву з калоріями і макросами.",
     examples: ["зʼїв вівсянку 350 ккал", "обід: курка з рисом 600 ккал"],
     prompt: "Залогай їжу: ",
     requiresInput: true,
     isQuickAction: true,
-    quickActionPriority: 10,
+    quickActionPriority: 20,
     requiresOnline: true,
   },
   {
@@ -1227,8 +1219,6 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     examples: ["що зʼїсти щоб добити білок", "поради на вечерю"],
     prompt: "Що зʼїсти сьогодні, щоб добити білок без перебору калорій?",
     requiresInput: false,
-    isQuickAction: true,
-    quickActionPriority: 20,
     requiresOnline: true,
     keywords: ["protein", "білок", "macro"],
   },
@@ -1551,8 +1541,6 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     examples: ["що на сьогодні", "ранковий брифінг"],
     prompt: "Що важливого на сьогодні? Дай короткий ранковий брифінг.",
     requiresInput: false,
-    isQuickAction: true,
-    quickActionPriority: 10,
     requiresOnline: true,
     keywords: ["день", "сьогодні", "огляд"],
   },
@@ -1566,8 +1554,6 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     examples: ["підсумуй день", "щоденний звіт"],
     prompt: "Підсумуй мій день по фінансах, тренуваннях, звичках і харчуванню.",
     requiresInput: false,
-    isQuickAction: true,
-    quickActionPriority: 20,
     requiresOnline: true,
     keywords: ["підсумок", "звіт", "вечір"],
     serverTool: null,
@@ -1602,8 +1588,6 @@ export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
     ],
     prompt: "Порівняй цей тиждень з минулим по всіх модулях.",
     requiresInput: false,
-    isQuickAction: true,
-    quickActionPriority: 40,
     requiresOnline: true,
     keywords: ["тиждень", "порівняння", "аналіз"],
     aiHint: "YYYY-Www; default цей+минулий",
@@ -1999,11 +1983,7 @@ export function getToolProgressLabel(toolName: string): string | null {
   return hit?.progressLabel ?? null;
 }
 
-/**
- * Capabilities surfaced as quick-action chips below the chat input.
- * Sorted by `quickActionPriority` ascending. Module-aware sorting (e.g. by
- * active module) is applied by the consumer.
- */
+/** Дії запису над полем чату, за `quickActionPriority`. */
 export function getQuickActionCapabilities(): readonly AssistantCapability[] {
   return [...ASSISTANT_CAPABILITIES]
     .filter((c) => c.isQuickAction === true)
@@ -2013,77 +1993,12 @@ export function getQuickActionCapabilities(): readonly AssistantCapability[] {
 }
 
 /**
- * Modules that have a dedicated UI surface (URL hash, navigation tab).
- * Cross-module / analytics / utility / memory chips collapse onto the
- * generic "hub" bucket for the chip UI.
- */
-const HUB_LIKE_MODULES: ReadonlySet<CapabilityModule> = new Set([
-  "cross",
-  "analytics",
-  "utility",
-  "memory",
-]);
-
-/** Whether a module is module-specific (i.e. not hub-like). */
-function isDomainModule(m: CapabilityModule): boolean {
-  return !HUB_LIKE_MODULES.has(m);
-}
-
-/**
  * `prompt` ending in `": "` ⇒ incomplete: caller should prefill the input
  * instead of auto-sending. Mirrors the `requiresInput` flag but works on
  * arbitrary strings (e.g. legacy presets).
  */
 export function isIncompletePrompt(prompt: string): boolean {
   return /:\s$/.test(prompt);
-}
-
-/**
- * Sort: active module first, then hub-like (cross/analytics/utility/memory),
- * then remaining domain modules. Within a group by `quickActionPriority`
- * ascending; stable.
- */
-export function sortQuickActionsForModule(
-  actions: readonly AssistantCapability[],
-  activeModule: CapabilityModule | null,
-): AssistantCapability[] {
-  const groupRank = (m: CapabilityModule): number => {
-    if (activeModule && m === activeModule) return 0;
-    if (HUB_LIKE_MODULES.has(m)) return 1;
-    return 2;
-  };
-  return actions
-    .map((a, idx) => ({ a, idx }))
-    .sort((x, y) => {
-      const dg = groupRank(x.a.module) - groupRank(y.a.module);
-      if (dg !== 0) return dg;
-      const dp =
-        (x.a.quickActionPriority ?? 999) - (y.a.quickActionPriority ?? 999);
-      if (dp !== 0) return dp;
-      return x.idx - y.idx;
-    })
-    .map(({ a }) => a);
-}
-
-/** Top N quick-action chips after sorting; the rest go under the "Ще" toggle. */
-export function pickTopQuickActions(
-  actions: readonly AssistantCapability[],
-  activeModule: CapabilityModule | null,
-  limit = 6,
-): AssistantCapability[] {
-  return sortQuickActionsForModule(actions, activeModule).slice(0, limit);
-}
-
-/** Whether a capability's chip should be styled as "active". */
-export function isActiveQuickActionModule(
-  capability: AssistantCapability,
-  activeModule: CapabilityModule | null,
-): boolean {
-  return (
-    activeModule !== null &&
-    capability.module === activeModule &&
-    isDomainModule(activeModule)
-  );
 }
 
 /** Group capabilities by module preserving CAPABILITY_MODULE_ORDER. */

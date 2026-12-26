@@ -357,7 +357,7 @@ export const messagesEn: Partial<{
       addExpenseAria: "Add expense",
     },
     moduleRail: "Modules",
-    chatQuickActions: "Quick scenarios",
+    chatQuickActions: "Log",
     ...hubNewcomerEn,
     weeklyDigestTitle: "Weekly digest: stories",
     chatOfflineNotice:
@@ -385,7 +385,7 @@ export const messagesEn: Partial<{
 
     overlayTitle: "AI assistant",
     closeChat: "Close chat",
-    chatUsageUnit: "actions, resets Monday",
+    chatUsageShort: "{used} of {limit} actions",
     chatUsageAriaPrefix: "Used",
     chatUsageAriaSuffix: "AI actions this week, the limit resets on Monday",
     chatUsageExhausted: "Weekly AI limit reached. See plans",

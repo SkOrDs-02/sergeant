@@ -29,7 +29,6 @@ import {
   makeUserMsg,
   newMsgId,
   requestIdle,
-  type ActiveModule,
 } from "../../lib/hubChatUtils";
 import { buildContextMeasured } from "../../lib/hubChatContext";
 import { executeActions } from "../../lib/hubChatActions";
@@ -128,7 +127,6 @@ export interface UseChatSendResult {
   setSpeaking: React.Dispatch<React.SetStateAction<boolean>>;
   online: boolean;
   contextState: { status: string; ts: number };
-  activeModule: ActiveModule | null;
   /** Send `text` (or the current `input`). `fromVoice` flag triggers TTS reply. */
   send: (text?: string, fromVoice?: boolean) => Promise<void>;
   /** Abort the in-flight request (cancel button or close while streaming). */
@@ -840,7 +838,6 @@ export function useChatSend({
     setSpeaking,
     online,
     contextState,
-    activeModule,
     send,
     cancelInFlight,
     paywallOpen,
