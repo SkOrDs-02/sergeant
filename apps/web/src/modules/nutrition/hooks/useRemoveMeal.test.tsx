@@ -161,7 +161,11 @@ describe("useRemoveMeal", () => {
     wait(60_000);
 
     removeAndWait(r);
-    expect(log.handleRemoveMeal).toHaveBeenCalledWith(DAY, meal);
+    expect(log.handleRemoveMeal).toHaveBeenCalledWith(
+      DAY,
+      meal,
+      expect.any(Number),
+    );
     expect(live(r, RETURN)?.msg).toMatch(
       /^Під цей запис з комори списано 150\sг: Рис\.$/,
     );

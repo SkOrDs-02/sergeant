@@ -37,7 +37,7 @@ export function useRemoveMeal({
   pantry,
 }: {
   log: {
-    handleRemoveMeal: (date: string, meal: Meal) => void;
+    handleRemoveMeal: (date: string, meal: Meal, undoToastId: number) => void;
     handleRestoreMeal: (date: string, meal: Meal) => void;
   };
   toast: ToastContextValue;
@@ -84,7 +84,6 @@ export function useRemoveMeal({
       latest.current.toast.afterGone(offerId, () => offerNext(rest));
     };
 
-    latest.current.log.handleRemoveMeal(date, meal);
     const removedToastId = showUndoToast(latest.current.toast, {
       msg: "Запис видалено",
       onUndo: () => {
@@ -92,6 +91,7 @@ export function useRemoveMeal({
         restored = true;
       },
     });
+    latest.current.log.handleRemoveMeal(date, meal, removedToastId);
     const receipts = mealPantryReceipts(meal.id);
     if (receipts.length === 0) return;
     latest.current.toast.afterGone(removedToastId, () => {
