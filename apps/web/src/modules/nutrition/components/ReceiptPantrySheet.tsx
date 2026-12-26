@@ -1,20 +1,23 @@
 /**
- * Last validated: 2026-12-04
+ * Last validated: 2026-12-26
  * Status: Active
  *
  * «Додати з чека в комору»: аркуш підтвердження для чека Фініка (фото або
  * QR). Позиції з чекбоксами тим самим рядком, що й чеки Сільпо
  * (`ReceiptReplenishRows`), їстівне ввімкнено; у тому ж аркуші видно, які
  * пункти списку покупок збіглися. Нічого не пишеться, доки людина не
- * підтвердить: «Додати» кладе позначене в комору й закреслює збіги.
+ * підтвердить: «Додати» кладе позначене в комору й закреслює збіги, з яких
+ * людина не зняла галочку. Поруч стоять кількість зі списку й куплена.
  * Логіка запису спільна з інструментом чату (`lib/receiptPantry.ts`).
  */
 import { useId, useMemo, useState } from "react";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { Button } from "@shared/components/ui/Button";
+import { ChoiceCheckbox } from "@shared/components/ui/Choice";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { messages } from "@shared/i18n/uk";
 import { useToast } from "@shared/hooks/useToast";
+import { cn } from "@shared/lib/ui/cn";
 import { ReceiptRows } from "./ReceiptReplenishRows";
 import {
   getReceiptDraft,
@@ -46,10 +49,11 @@ export function ReceiptPantrySheet({
 }: ReceiptPantrySheetProps) {
   const toast = useToast();
   const headingId = useId();
+  const shoppingHeadingId = useId();
   const [draft, setDraft] = useState(() =>
     receipt
       ? getReceiptDraft(receipt.id, receipt.purchasedAt)
-      : { checked: {}, full: {} },
+      : { checked: {}, full: {}, keepOpen: [] },
   );
   const { checked: checkedState, full: keepFullState } = draft;
   function update(next: typeof draft) {
@@ -90,6 +94,16 @@ export function ReceiptPantrySheet({
     update({ ...draft, checked: { ...checkedState, [itemId]: !row.checked } });
   }
 
+  function toggleCrossOut(shoppingItemId: string) {
+    const { keepOpen } = draft;
+    update({
+      ...draft,
+      keepOpen: keepOpen.includes(shoppingItemId)
+        ? keepOpen.filter((id) => id !== shoppingItemId)
+        : [...keepOpen, shoppingItemId],
+    });
+  }
+
   function toggleKeepFull(itemId: number) {
     update({
       ...draft,
@@ -105,7 +119,7 @@ export function ReceiptPantrySheet({
         receiptId: receipt.id,
         purchasedAt: receipt.purchasedAt,
         rows: checkedRows,
-        crossOut: matches,
+        crossOut: matches.filter((m) => !draft.keepOpen.includes(m.itemId)),
         source: "manual",
       });
       if (!out.ok) {
@@ -219,21 +233,50 @@ export function ReceiptPantrySheet({
         </section>
         {matches.length > 0 && (
           <section className="min-w-0">
-            <SectionHeading as="h3" size="md" className="mb-1">
+            <SectionHeading
+              as="h3"
+              size="md"
+              id={shoppingHeadingId}
+              className="mb-1"
+            >
               {COPY.shoppingHeading}
             </SectionHeading>
             <p className="mb-2 text-style-caption text-subtle">
               {COPY.shoppingHint}
             </p>
-            <ul className="grid gap-1">
-              {matches.map((m) => (
-                <li
-                  key={m.itemId}
-                  className="min-w-0 truncate text-style-body text-text line-through decoration-subtle"
-                >
-                  {m.name}
-                </li>
-              ))}
+            <ul
+              role="group"
+              aria-labelledby={shoppingHeadingId}
+              className="divide-y divide-line"
+            >
+              {matches.map((m) => {
+                const crossed = !draft.keepOpen.includes(m.itemId);
+                return (
+                  <li key={m.itemId}>
+                    <ChoiceCheckbox
+                      checked={crossed}
+                      onChange={() => toggleCrossOut(m.itemId)}
+                      label={
+                        <span
+                          className={cn(
+                            "block min-w-0 truncate text-style-body text-text",
+                            crossed && "line-through decoration-subtle",
+                          )}
+                        >
+                          {m.name}
+                        </span>
+                      }
+                      description={
+                        m.needed
+                          ? COPY.shoppingQty
+                              .replace("{needed}", m.needed)
+                              .replace("{bought}", m.bought)
+                          : undefined
+                      }
+                    />
+                  </li>
+                );
+              })}
             </ul>
           </section>
         )}

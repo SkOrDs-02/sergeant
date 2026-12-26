@@ -5,7 +5,12 @@ import {
 } from "@shared/lib/storage/storage";
 
 type Selection = Record<number, boolean>;
-export type Draft = { checked: Selection; full: Selection };
+export type Draft = {
+  checked: Selection;
+  full: Selection;
+  /** Id пунктів списку покупок, які людина лишила відкритими. */
+  keepOpen: string[];
+};
 export type Result = {
   added: string[];
   crossedOut: string[];
@@ -40,7 +45,13 @@ function selection(data: unknown): Selection {
 }
 export function getReceiptDraft(id: number, at: string): Draft {
   const saved = read(id, at)?.draft;
-  return { checked: selection(saved?.checked), full: selection(saved?.full) };
+  return {
+    checked: selection(saved?.checked),
+    full: selection(saved?.full),
+    keepOpen: Array.isArray(saved?.keepOpen)
+      ? saved.keepOpen.filter((x) => typeof x === "string")
+      : [],
+  };
 }
 export function saveReceiptDraft(
   id: number,

@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-12-04
+ * Last validated: 2026-12-26
  * Status: Active
  *
  * Виконавець `apply_receipt_to_pantry` (рішення 2026-12-04): та сама логіка,
@@ -20,6 +20,7 @@ import { loadPantries } from "../../../modules/nutrition/lib/nutritionStorage";
 import {
   applyReceiptToPantry,
   buildReceiptPantryRows,
+  findShoppingMatches,
   isReceiptPantryApplied,
 } from "../../../modules/nutrition/lib/receiptPantry";
 import {
@@ -64,10 +65,12 @@ export async function applyReceiptToPantryChat(
   if (chosen.length === 0) {
     return `У чеку id:${id} нема продуктів, які варто класти в комору.`;
   }
+  const matches = findShoppingMatches(chosen);
   const out = applyReceiptToPantry({
     receiptId: receipt.id,
     purchasedAt: receipt.purchasedAt,
     rows: chosen,
+    crossOut: matches,
     source: "chat_tool",
   });
   if (!out.ok) {
@@ -76,9 +79,17 @@ export async function applyReceiptToPantryChat(
       : `У чеку id:${id} нема що додавати.`;
   }
   reportReceiptPantryApplied(receipt.id);
+  // Поруч обидві кількості: з «3 шт» могли купити одну, і людина має це
+  // побачити, бо пункт уже закреслено.
   const crossed =
     out.crossedOut.length > 0
-      ? ` Закреслено в списку покупок: ${capped(out.crossedOut)}.`
+      ? ` Закреслено в списку покупок: ${capped(
+          matches.map((m) =>
+            m.needed
+              ? `${m.name} (у списку ${m.needed}, у чеку ${m.bought})`
+              : m.name,
+          ),
+        )}.`
       : "";
   return `Додано в комору з чека «${receipt.store}» (${formatNumberUk(out.added.length)}): ${capped(out.added)}.${crossed}`;
 }
