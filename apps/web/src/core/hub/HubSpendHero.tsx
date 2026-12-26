@@ -1,3 +1,4 @@
+import { useRootFontScale } from "@shared/hooks/useRootFontScale";
 import { useMinuteNow } from "@shared/hooks/useMinuteNow";
 import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
 /**
@@ -79,9 +80,10 @@ export function HubSpendHero({ storageBump }: HubSpendHeroProps) {
     };
   }, [storageBump, nowMs]);
   const firstPullPhase = useFirstCloudPullPhase();
+  const fontScale = useRootFontScale();
 
   if (!view) return null;
-  const nowPlacement = placeNowLabel(view.line.now.x);
+  const nowPlacement = placeNowLabel(view.line.now.x, fontScale);
   // bv-first-pull-gaps: «0 ₴» на новому пристрої до кінця першого pull
   // виглядав як правдивий нуль дня. Поки операції ще їдуть з хмари, hero
   // показує той самий стан, що й порожні стани модулів.
