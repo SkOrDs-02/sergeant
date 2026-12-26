@@ -23,11 +23,12 @@ import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundCredits";
 import { netSpendWithRefunds } from "@sergeant/finyk-domain/lib/refundNetSpend";
 import { isWorkingSet } from "@sergeant/fizruk-domain";
 import {
-  isCompleteMealDay,
-  MIN_MEAL_TYPES_FOR_COMPLETE_DAY,
+  foodDaySamples,
+  type FoodDaySamples,
 } from "@sergeant/nutrition-domain/quick-stats";
 import {
   CORRELATION_MIN_N,
+  CORRELATION_NOTABLE_R,
   deviceDayKey,
   formatNumberUk,
 } from "@sergeant/shared";
@@ -365,11 +366,9 @@ function readNutritionMacro(macro: "kcal" | "protein"): Map<string, number> {
 export function nutritionMacroReadings(
   log: ReturnType<typeof loadNutritionLog>,
   macro: "kcal" | "protein",
-  opts: { completeDaysOnly?: boolean } = {},
 ): Map<string, number> {
   const out = new Map<string, number>();
   for (const [day, data] of Object.entries(log)) {
-    if (opts.completeDaysOnly && !isCompleteMealDay(log, day)) continue;
     const meals = data?.meals ?? [];
     let sum = 0;
     for (const m of meals) {
@@ -476,21 +475,11 @@ export interface DailySeries {
   /** Значення по днях (`undefined` = день не виміряно; `0` може бути як записом, так і структурним нулем — див. `ABSENCE_MEANS`). */
   raw: Record<string, (number | undefined)[]>;
   /**
-   * Стовпці, за якими метрику можна ПОРІВНЮВАТИ з іншою, коли вони вужчі за
-   * `raw`: калорії й білок лише повних днів їжі (nutrition §5.2). Записаний
-   * перекус лишається фактом у `raw` (таблиця, «N днів із записом»), але
-   * висновку «записано менше» не дає. Читати через `comparableColumn`.
+   * Вибірки днів, якими перевіряється кожна пара з калоріями чи білком
+   * (`PairCorrelation.checks`). Числа на екрані беруться з `raw`.
    */
-  comparable?: Partial<Record<DailyMetric, (number | undefined)[]>>;
+  foodDays?: FoodDaySamples;
   metrics: DailyMetric[];
-}
-
-/** Стовпець метрики для пар: `r`, середні на картці, спільні дні. */
-export function comparableColumn(
-  series: DailySeries,
-  metric: DailyMetric,
-): (number | undefined)[] | undefined {
-  return series.comparable?.[metric] ?? series.raw[metric];
 }
 
 /**
@@ -545,7 +534,6 @@ export function buildDailySeries(
   const days = dayRange(opts.from, opts.to);
   const dayIndex = new Map(days.map((d, i) => [d, i]));
   const raw: Record<string, (number | undefined)[]> = {};
-  const comparable: NonNullable<DailySeries["comparable"]> = {};
   for (const metric of metrics) {
     const col: (number | undefined)[] = new Array(days.length).fill(undefined);
     const readings = readMetric(metric, days, opts.habitId);
@@ -555,16 +543,22 @@ export function buildDailySeries(
     }
     applyStructuralZeros(col, days, readings, ABSENCE_MEANS[metric]);
     raw[metric] = col;
-    if (metric === "kcal" || metric === "protein") {
-      comparable[metric] = columnFrom(
-        days,
-        nutritionMacroReadings(loadNutritionLog(), metric, {
-          completeDaysOnly: true,
-        }),
-      );
-    }
   }
-  return { from: opts.from, to: opts.to, days, raw, comparable, metrics };
+  return {
+    from: opts.from,
+    to: opts.to,
+    days,
+    raw,
+    metrics,
+    ...(metrics.some(isFoodMetric)
+      ? { foodDays: foodDaySamples(loadNutritionLog(), days) }
+      : {}),
+  };
+}
+
+/** Калорії й білок: повнота їхніх записів невідома. */
+function isFoodMetric(metric: DailyMetric): boolean {
+  return metric === "kcal" || metric === "protein";
 }
 
 function columnFrom(
@@ -583,16 +577,11 @@ export function withNutritionLog(
   log: ReturnType<typeof loadNutritionLog>,
 ): DailySeries {
   const raw = { ...series.raw };
-  const comparable = { ...series.comparable };
   for (const metric of ["kcal", "protein"] as const) {
     if (!(metric in raw)) continue;
     raw[metric] = columnFrom(series.days, nutritionMacroReadings(log, metric));
-    comparable[metric] = columnFrom(
-      series.days,
-      nutritionMacroReadings(log, metric, { completeDaysOnly: true }),
-    );
   }
-  return { ...series, raw, comparable };
+  return { ...series, raw, foodDays: foodDaySamples(log, series.days) };
 }
 
 // ─── Кореляції ───────────────────────────────────────────────────────────────
@@ -606,6 +595,67 @@ export interface PairCorrelation {
   spearman: number;
   /** Метрики, що на всіх спільних днях мали одне й те саме значення. */
   constant: DailyMetric[];
+  /**
+   * Та сама пара на вужчих вибірках днів (`FoodDaySamples`). Порожньо, коли
+   * в парі немає калорій чи білка: повноту решти записів перевіряти нічим.
+   */
+  checks: { n: number; pearson: number }[];
+}
+
+/**
+ * Скільки спільних днів із трьома типами прийомів потрібно, щоб третя
+ * перевірка мала голос. Менша вибірка випадково розходиться з рештою.
+ */
+const MIN_COMPLETE_SHARED_DAYS = 20;
+
+/**
+ * Чи всі перевірки кажуть те саме: або звʼязок помітний усюди з одним
+ * знаком, або ніде. Інакше результат залежить від того, які дні взяти.
+ */
+export function pairHolds(c: PairCorrelation): boolean {
+  const verdict = ({ n, pearson: r }: { n: number; pearson: number }) => {
+    if (n < MIN_N || !Number.isFinite(r)) return NaN;
+    return Math.abs(r) < CORRELATION_NOTABLE_R ? 0 : Math.sign(r);
+  };
+  return c.checks.every((check) => verdict(check) === verdict(c));
+}
+
+function sharedValues(
+  series: DailySeries,
+  a: DailyMetric,
+  b: DailyMetric,
+  only?: ReadonlySet<string>,
+): { xs: number[]; ys: number[] } {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  series.days.forEach((day, k) => {
+    const va = series.raw[a]?.[k];
+    const vb = series.raw[b]?.[k];
+    if (va === undefined || vb === undefined) return;
+    if (only && !only.has(day)) return;
+    xs.push(va);
+    ys.push(vb);
+  });
+  return { xs, ys };
+}
+
+function foodChecks(
+  series: DailySeries,
+  a: DailyMetric,
+  b: DailyMetric,
+): PairCorrelation["checks"] {
+  const { foodDays } = series;
+  if (!foodDays || !(isFoodMetric(a) || isFoodMetric(b))) return [];
+  const check = (only: ReadonlySet<string>) => {
+    const { xs, ys } = sharedValues(series, a, b, only);
+    const flat = isConstant(xs) || isConstant(ys);
+    return { n: xs.length, pearson: flat ? NaN : pearson(xs, ys) };
+  };
+  const complete = check(foodDays.complete);
+  return [
+    check(foodDays.withoutLow),
+    ...(complete.n >= MIN_COMPLETE_SHARED_DAYS ? [complete] : []),
+  ];
 }
 
 /**
@@ -622,18 +672,7 @@ export function computePairwiseCorrelations(
     for (let j = i + 1; j < metrics.length; j++) {
       const a = metrics[i] as DailyMetric;
       const b = metrics[j] as DailyMetric;
-      const ca = comparableColumn(series, a) ?? [];
-      const cb = comparableColumn(series, b) ?? [];
-      const xs: number[] = [];
-      const ys: number[] = [];
-      for (let k = 0; k < ca.length; k++) {
-        const va = ca[k];
-        const vb = cb[k];
-        if (va !== undefined && vb !== undefined) {
-          xs.push(va);
-          ys.push(vb);
-        }
-      }
+      const { xs, ys } = sharedValues(series, a, b);
       if (xs.length < MIN_N) continue;
       const constant: DailyMetric[] = [];
       if (isConstant(xs)) constant.push(a);
@@ -648,6 +687,7 @@ export function computePairwiseCorrelations(
         pearson: defined ? pearson(xs, ys) : NaN,
         spearman: defined ? spearman(xs, ys) : NaN,
         constant,
+        checks: foodChecks(series, a, b),
       });
     }
   }
@@ -678,7 +718,8 @@ function summariseMetric(
   const mean = present.reduce((a, b) => a + b, 0) / present.length;
   const mid = Math.floor(present.length / 2);
   let trend = "";
-  if (present.length >= 4) {
+  // Для їжі стрілки немає: вона може показувати зміну повноти журналу.
+  if (present.length >= 4 && !isFoodMetric(metric)) {
     const firstHalf = present.slice(0, mid);
     const secondHalf = present.slice(mid);
     const a = firstHalf.reduce((s, v) => s + v, 0) / firstHalf.length;
@@ -722,6 +763,12 @@ export function formatDailySeries(
           );
           continue;
         }
+        if (!pairHolds(c)) {
+          lines.push(
+            `  ${c.a} ↔ ${c.b}: звʼязок оцінити не можна, n=${c.n}: без днів, де записано мало калорій чи менше трьох типів прийомів, виходить інакше`,
+          );
+          continue;
+        }
         lines.push(
           `  ${c.a} ↔ ${c.b}: r=${c.pearson.toFixed(2)} (Spearman ${c.spearman.toFixed(2)}, n=${c.n}): ${strength(c.pearson)}`,
         );
@@ -729,9 +776,9 @@ export function formatDailySeries(
     }
   }
 
-  if (metrics.includes("kcal") || metrics.includes("protein")) {
+  if (metrics.some(isFoodMetric)) {
     lines.push(
-      `Кореляції з kcal і protein беруть лише повні дні їжі (щонайменше ${MIN_MEAL_TYPES_FOR_COMPLETE_DAY} типи прийомів); підсумки й таблиця показують усе записане, порожня клітинка означає день без запису.`,
+      "kcal і protein показують записане, про зʼїдене з них не суди: журнал може бути неповним. Кореляції з ними перевірено ще й без днів, де записано мало; порожня клітинка означає, що калорій чи білка того дня не записано.",
     );
   }
 
@@ -754,7 +801,7 @@ export function formatDailySeries(
       if (v === undefined) {
         // Дня без запису їжі нулем не показуємо: людина не голодувала,
         // просто не записала (nutrition §5.2).
-        return fill === "zero" && m !== "kcal" && m !== "protein" ? "0" : "";
+        return fill === "zero" && !isFoodMetric(m) ? "0" : "";
       }
       return fmt(v);
     });

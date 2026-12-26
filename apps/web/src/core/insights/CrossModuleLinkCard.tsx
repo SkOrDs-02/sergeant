@@ -85,6 +85,12 @@ export interface CrossModuleLinkCardProps {
   /** `PairCorrelation.pearson` — -1..1, знак не впливає на ступінь. */
   strength: number;
   /**
+   * Числа для ступеня певності, коли він нижчий за показані `observations` і
+   * `strength`: пари з калоріями перевіряються на кількох вибірках днів, і
+   * ступінь дає найслабша (`NotablePair.weakest`).
+   */
+  grade?: { n: number; pearson: number };
+  /**
    * Людське формулювання звʼязку — ЄДИНЕ місце, де видно НАПРЯМОК
    * («…витрачаєш більше» проти «…менше»).
    *
@@ -343,13 +349,18 @@ export function CrossModuleLinkCard({
   poleB,
   observations,
   strength,
+  grade,
   weeks,
   checks,
   phrase,
   days,
   headingAs = "h2",
 }: CrossModuleLinkCardProps) {
-  const tier = gradeCrossModuleLink(observations, strength, checks);
+  const tier = gradeCrossModuleLink(
+    grade?.n ?? observations,
+    grade?.pearson ?? strength,
+    checks,
+  );
   const consent = useSyncExternalStore(
     subscribeAnalyticsConsent,
     getAnalyticsConsent,

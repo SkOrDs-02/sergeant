@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   calcNutritionPeriodAverages,
   computeNutritionQuickStats,
+  foodDaySamples,
 } from "./quickStats.js";
 import type { NutritionLogLike } from "./nutritionTypes.js";
 
@@ -165,5 +166,37 @@ describe("calcNutritionPeriodAverages: єдине правило дня і по�
       "2026-07-21": { meals: [meal("snack", 300)] },
     } as NutritionLogLike;
     expect(calcNutritionPeriodAverages(l, keys).avgKcalCompleteDays).toBeNull();
+  });
+});
+
+describe("foodDaySamples", () => {
+  const day = (...meals: [string, number][]) => ({
+    meals: meals.map(([mealType, kcal]) => ({ mealType, macros: { kcal } })),
+  });
+
+  it("ділить дні за власним звичайним рівнем, без цілі", () => {
+    const log = {
+      "2026-12-01": day(["lunch", 900], ["dinner", 1100]),
+      "2026-12-02": day(["breakfast", 600], ["lunch", 800], ["dinner", 600]),
+      "2026-12-03": day(["breakfast", 50], ["lunch", 500], ["dinner", 50]),
+      "2026-12-04": day(["lunch", 1200]),
+      "2026-12-05": day(["snack", 0]),
+    } as never;
+    const s = foodDaySamples(log, Object.keys(log));
+    expect([...s.logged]).toHaveLength(4);
+    // 60% від 2000 це 1200: рівно на межі день лишається.
+    expect([...s.withoutLow]).toEqual([
+      "2026-12-01",
+      "2026-12-02",
+      "2026-12-04",
+    ]);
+    expect([...s.complete]).toEqual(["2026-12-02", "2026-12-03"]);
+  });
+
+  it("порожній журнал дає порожні вибірки", () => {
+    const s = foodDaySamples({}, ["2026-12-01"]);
+    expect([s.logged.size, s.withoutLow.size, s.complete.size]).toEqual([
+      0, 0, 0,
+    ]);
   });
 });

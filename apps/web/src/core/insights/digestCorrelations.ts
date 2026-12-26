@@ -2,6 +2,7 @@ import { CORRELATION_NOTABLE_R, deviceDayKey } from "@sergeant/shared";
 import {
   buildDailySeries,
   computePairwiseCorrelations,
+  pairHolds,
   MIN_N,
   type DailyMetric,
   type DailySeries,
@@ -264,33 +265,72 @@ export interface NotablePair {
   /** Спільні дні з обома метриками (pairwise-complete). */
   n: number;
   pearson: number;
+  /**
+   * Найслабша з перевірок пари: з неї, а не з `n` і `pearson`, береться
+   * ступінь певності. Для пар без калорій і білка збігається з ними.
+   */
+  weakest: { n: number; pearson: number };
+}
+
+export interface ComparedPairs {
+  notable: NotablePair[];
+  /**
+   * Помітні за всіма записами, але не без днів, де записано мало калорій.
+   * Напряму про них не стверджуємо, картку не будуємо.
+   */
+  unsteady: { a: DailyMetric; b: DailyMetric }[];
 }
 
 /**
  * Чиста частина: з уже побудованих рядів дістає ВСІ помітні пари,
- * відсортовані за |r|. Виокремлено для юніт-тестів (не залежить від
- * storage/годинника). Обрізання під конкретну поверхню — на боці викликача.
+ * відсортовані за |r|, і окремо ті, що не витримали перевірок. Виокремлено
+ * для юніт-тестів (не залежить від storage/годинника). Обрізання під
+ * конкретну поверхню — на боці викликача.
  */
-export function notablePairsFromSeries(series: DailySeries): NotablePair[] {
+export function comparePairs(series: DailySeries): ComparedPairs {
   const byPair = new Map(
     computePairwiseCorrelations(series).map((c) => [`${c.a}|${c.b}`, c]),
   );
 
-  const found: NotablePair[] = [];
+  const notable: NotablePair[] = [];
+  const unsteady: ComparedPairs["unsteady"] = [];
   for (const p of PAIRS) {
     const c = byPair.get(`${p.a}|${p.b}`) ?? byPair.get(`${p.b}|${p.a}`);
     if (!c || c.n < MIN_N || !Number.isFinite(c.pearson)) continue;
     if (Math.abs(c.pearson) < NOTABLE_R) continue;
-    found.push({
+    if (!pairHolds(c)) {
+      unsteady.push({ a: p.a, b: p.b });
+      continue;
+    }
+    const all = [c, ...c.checks];
+    notable.push({
       a: p.a,
       b: p.b,
       phrase: c.pearson > 0 ? p.pos : p.neg,
       n: c.n,
       pearson: c.pearson,
+      weakest: {
+        n: Math.min(...all.map((x) => x.n)),
+        pearson:
+          Math.sign(c.pearson) *
+          Math.min(...all.map((x) => Math.abs(x.pearson))),
+      },
     });
   }
 
-  return found.sort((x, y) => Math.abs(y.pearson) - Math.abs(x.pearson));
+  notable.sort((x, y) => Math.abs(y.pearson) - Math.abs(x.pearson));
+  return { notable, unsteady };
+}
+
+export function notablePairsFromSeries(series: DailySeries): NotablePair[] {
+  return comparePairs(series).notable;
+}
+
+/** Чи це теперішня фраза пари: збережена раніше могла мати старе формулювання. */
+export function isCurrentPhrase(a: string, b: string, phrase: string): boolean {
+  return PAIRS.some(
+    (p) => p.a === a && p.b === b && (p.pos === phrase || p.neg === phrase),
+  );
 }
 
 /**

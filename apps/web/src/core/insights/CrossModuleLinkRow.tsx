@@ -40,11 +40,15 @@ export function CrossModuleLinkRow(props: CrossModuleLinkCardProps) {
   const [open, setOpen] = useState(() =>
     Boolean(evidenceReturn(props.poleA, props.poleB)),
   );
-  const { poleA, poleB, observations, strength, checks } = props;
+  const { poleA, poleB, observations, strength, grade, checks } = props;
 
   // Той самий градієнт, що і в картці. Якщо звʼязку не видно, ступеня немає
   // — рядок тоді не стверджує нічого, крім самої пари.
-  const tier = gradeCrossModuleLink(observations, strength, checks);
+  const tier = gradeCrossModuleLink(
+    grade?.n ?? observations,
+    grade?.pearson ?? strength,
+    checks,
+  );
 
   if (open) return <CrossModuleLinkCard {...props} headingAs="h3" />;
 
