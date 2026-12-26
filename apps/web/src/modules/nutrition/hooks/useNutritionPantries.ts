@@ -180,9 +180,13 @@ export function useNutritionPantries({
   const pantriesHydratedRef = useRef(false);
   // Оголошений ДО ефекту збереження: ефекти одного коміту йдуть у порядку
   // оголошення, тож ref уже вказує на свіжий масив із кешу.
+  // Швидке повернення може випередити SQLite. До гідрації порівнюємо
+  // з останнім поставленим у чергу станом, інакше відкат виглядає як no-op.
+  const queuedPantries = useRef<typeof pantries | null>(null);
   const pantriesFromCacheRef = useRef<typeof pantries | null>(null);
   useEffect(() => {
     pantriesFromCacheRef.current = pantriesFromCache;
+    queuedPantries.current = null;
   }, [pantriesFromCache]);
   useEffect(() => {
     if (!pantriesHydratedRef.current) {
@@ -199,7 +203,9 @@ export function useNutritionPantries({
       NUTRITION_ACTIVE_PANTRY_KEY,
       pantries,
       null,
+      queuedPantries.current,
     );
+    if (ok) queuedPantries.current = pantries;
     setPantryStorageErr(ok ? "" : "Не вдалося зберегти дані комор.");
   }, [pantries]);
 

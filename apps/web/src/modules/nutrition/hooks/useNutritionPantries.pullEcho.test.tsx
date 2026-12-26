@@ -29,6 +29,7 @@ vi.mock("../../../core/access/useCanUse", async () => {
 });
 
 import { useNutritionPantries } from "./useNutritionPantries";
+import * as writer from "../lib/sqliteWriter/index";
 import * as nutritionStorage from "../lib/nutritionStorage";
 import {
   __setNutritionSqliteCacheForTests,
@@ -69,6 +70,43 @@ beforeEach(() => {
 });
 
 describe("useNutritionPantries — pull echo", () => {
+  it("ставить повернення продукту в чергу навіть до оновлення кешу після видалення", () => {
+    pullCache({ rice: "Рис", nut: "Нут" });
+    const write = vi
+      .spyOn(writer, "triggerNutritionDualWrite")
+      .mockImplementation(() => {});
+    const { result } = renderHook(
+      () =>
+        useNutritionPantries({
+          setBusy: vi.fn(),
+          setErr: vi.fn(),
+          setStatusText: vi.fn(),
+          setDenial: vi.fn(),
+        }),
+      { wrapper: makeWrapper() },
+    );
+    const old = result.current.pantryItems[0]!;
+    act(() => result.current.removeItemAt(0));
+    act(() => result.current.restoreRow(old, { revive: true }));
+    const ops = write.mock.calls
+      .flatMap(([prev, next]) => writer.diffNutritionDualWriteOps(prev, next))
+      .filter((op) => op.kind === "pantry-upsert" && op.pantry.id === "home");
+    expect(ops).toMatchObject([
+      { removedItemIds: ["rice"] },
+      { changedItemIds: ["rice"] },
+    ]);
+    write.mockClear();
+    act(() => {
+      pullCache({ rice: "Рис", nut: "Нут", milk: "Молоко" });
+      notifyNutritionSqliteCacheRefresh();
+    });
+    expect(write).not.toHaveBeenCalled();
+    act(() => result.current.setPantryText("хліб"));
+    const [base] = write.mock.calls.at(-1)!;
+    expect(
+      base.pantries.find((p) => p.id === "home")?.items.map((i) => i.id),
+    ).toEqual(["rice", "nut", "milk"]);
+  });
   it("does not persist pantries that arrived from a cache refresh", () => {
     pullCache({});
     const persist = vi.spyOn(nutritionStorage, "persistPantries");

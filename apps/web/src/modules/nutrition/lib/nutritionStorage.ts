@@ -342,6 +342,7 @@ export function persistPantries(
   _activeKey: string = NUTRITION_ACTIVE_PANTRY_KEY,
   pantries?: Pantry[] | null,
   activeId?: string | null,
+  queuedPantries?: readonly Pantry[] | null,
 ): boolean {
   if (!isPantrySnapshotWritable()) return false;
   const prev = peekNutritionDualWriteState();
@@ -357,7 +358,12 @@ export function persistPantries(
       activePantryId: nextActive ?? prev.prefs?.activePantryId ?? null,
     },
   };
-  triggerNutritionDualWrite(prev, next);
+  triggerNutritionDualWrite(
+    queuedPantries
+      ? { ...prev, pantries: extractPantrySnapshots(queuedPantries) }
+      : prev,
+    next,
+  );
   return true;
 }
 
