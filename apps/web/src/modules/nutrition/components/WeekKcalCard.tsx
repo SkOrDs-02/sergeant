@@ -92,6 +92,14 @@ export function WeekKcalCard({
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   const copy = messages.nutrition.completeness;
+  function describeUncounted(dates: string[], empty: string) {
+    const meals = dates.flatMap((date) => log?.[date]?.meals ?? []);
+    if (!meals.length) return empty;
+    return meals.some((meal) => meal.macros?.kcal == null)
+      ? copy.missing
+      : copy.zero;
+  }
+
   const selected = model.bars.find((b) => b.date === selectedDate) ?? null;
 
   // Підрядок несе рівно одне повідомлення за раз: обраний день, якщо він є,
@@ -99,7 +107,7 @@ export function WeekKcalCard({
   let summaryText: string;
   if (selected) {
     summaryText = selected.isEmpty
-      ? `${dayLabel(selected.date)} · ${t.emptyDay}`
+      ? `${dayLabel(selected.date)} · ${describeUncounted([selected.date], t.emptyDay)}`
       : `${dayLabel(selected.date)} · ${fmtKcal(selected.kcal)} ${t.kcalUnit}`;
   } else if (model.daysLogged > 0) {
     summaryText = `${fmtKcal(model.totalKcal)} ${t.kcalUnit} · ${
@@ -108,7 +116,10 @@ export function WeekKcalCard({
   } else if (loadingFromCloud) {
     summaryText = coreMessages.firstCloudPull.loadingTitle;
   } else {
-    summaryText = t.emptyWeek;
+    summaryText = describeUncounted(
+      rows.filter((r) => r.date <= todayIso).map((r) => r.date),
+      t.emptyWeek,
+    );
   }
 
   // Опора шкали. З ціллю її несе пунктирна лінія, тож підпис називає ціль;
@@ -222,7 +233,7 @@ export function WeekKcalCard({
               aria-pressed={isSelected}
               aria-label={
                 bar.isEmpty
-                  ? `${label}, ${t.emptyDay}`
+                  ? `${label}, ${describeUncounted([bar.date], t.emptyDay)}`
                   : `${label}, ${fmtKcal(bar.kcal)} ${t.kcalUnit}`
               }
               onClick={() => setSelectedDate(isSelected ? null : bar.date)}
