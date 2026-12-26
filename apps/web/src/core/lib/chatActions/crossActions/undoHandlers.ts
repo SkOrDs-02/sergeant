@@ -4,6 +4,7 @@ import {
   isUndoEntryStale,
   peekUndoEntry,
   popUndoEntry,
+  requireConfirmForTop,
   runEntryUndo,
 } from "../undoStack";
 import type { ChatActionResult } from "../types";
@@ -28,14 +29,17 @@ export function undoLastAction(): ChatActionResult {
   }
   popUndoEntry();
   if (top.consumed) {
+    requireConfirmForTop();
     return `Остання дія вже скасована: ${top.summary}. Попередню не чіпав.`;
   }
   if (!top.undo) {
+    requireConfirmForTop();
     return `Остання дія не має автоматичного відкату: ${top.summary}. Попередні дії не чіпав. Скажи людині, що виправити це можна вручну в модулі.`;
   }
   try {
     runEntryUndo(top);
   } catch {
+    requireConfirmForTop();
     return `Не вдалося скасувати: ${top.summary}. Скажи людині виправити це вручну в модулі.`;
   }
   return `Скасовано: ${top.summary}.`;
