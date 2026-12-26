@@ -143,6 +143,23 @@ describe("перший pull: бекоф і фаза порожнього ста�
     expect(getFirstPullPhase()).toBe("idle");
   });
 
+  it("черга записів відкладає bootstrap, але перший pull ще завантажує дані", async () => {
+    const phases: string[] = [];
+    const pull = vi.fn<ReaderDeps["pull"]>().mockImplementation(async () => {
+      phases.push(getFirstPullPhase());
+      return { ops: [], next_cursor: null };
+    });
+    const { runtime, client } = makeRuntime({ seeded: false, pull });
+    client.all.mockImplementation(
+      async (sql) =>
+        (sql.includes("sync_op_outbox") ? [{ one: 1 }] : []) as never[],
+    );
+    await runtime.pullOnce();
+    expect(getFirstPullPhase()).toBe("idle");
+    await runtime.pullOnce();
+    expect(phases).toEqual(["loading", "idle"]);
+    expect(getFirstPullPhase()).toBe("idle");
+  });
   it("успішний перший pull лишає фазу idle і не ставить повторів", async () => {
     const pull = vi
       .fn<ReaderDeps["pull"]>()

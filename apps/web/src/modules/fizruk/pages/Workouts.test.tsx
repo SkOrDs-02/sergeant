@@ -4,12 +4,17 @@
  * Heavy sub-components and the orchestrator hook are stubbed so the tests
  * stay focused on view-switching logic and prop wiring, not internals.
  */
+import {
+  markFirstPullPending,
+  markFirstPullSettled,
+} from "../../../core/syncEngine/initialPullState";
 import type { ComponentProps } from "react";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import {
   render,
   screen,
   cleanup,
+  act,
   fireEvent,
   waitFor,
 } from "@testing-library/react";
@@ -206,8 +211,14 @@ vi.mock("../components/workouts/WorkoutCatalogSection", () => ({
 }));
 
 vi.mock("../components/WorkoutTemplatesSection", () => ({
-  WorkoutTemplatesSection: () => (
-    <div data-testid="workout-templates-section" />
+  WorkoutTemplatesSection: ({
+    onStartTemplate,
+  }: {
+    onStartTemplate?: unknown;
+  }) => (
+    <div data-testid="workout-templates-section">
+      {onStartTemplate ? <button>Start template</button> : null}
+    </div>
   ),
 }));
 
@@ -717,6 +728,32 @@ describe("Workouts page — templates view", () => {
     );
   });
 
+  it.each([true, false])(
+    "gates template starts while journal loading is %s",
+    (isLoading) => {
+      const initial = makeOrchestrator("templates") as unknown as ReturnType<
+        typeof useWorkoutsOrchestrator
+      >;
+      mockedOrchestrator.mockReturnValueOnce({
+        ...initial,
+        journalQuery: { ...initial.journalQuery, isLoading },
+      });
+      renderWorkouts();
+      expect(
+        screen.getByTestId("workout-templates-section"),
+      ).toBeInTheDocument();
+      expect(Boolean(screen.queryByText("Start template"))).toBe(!isLoading);
+    },
+  );
+  it("waits for cloud injury marks even after local journal load", () => {
+    markFirstPullPending();
+    try {
+      renderWorkouts();
+      expect(screen.queryByText("Start template")).toBeNull();
+    } finally {
+      act(() => markFirstPullSettled());
+    }
+  });
   it("renders templates section in templates view", () => {
     renderWorkouts();
     expect(screen.getByTestId("workout-templates-section")).toBeInTheDocument();

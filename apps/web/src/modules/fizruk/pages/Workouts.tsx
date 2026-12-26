@@ -2,6 +2,7 @@
  * Last validated: 2026-06-05
  * Status: Active
  */
+import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
 import { WorkoutReadError } from "../components/workouts/WorkoutReadError";
 import { PullToRefresh } from "@shared/components/ui/PullToRefresh";
 import { useEffect, useMemo, useState } from "react";
@@ -122,6 +123,7 @@ export function Workouts({
   // `view === "home"`, тож перехід на іншу вкладку з відкритою формою — це
   // теж кинута композиція, і без цієї кон'юнкції вона зникла б зі
   // знаменника мовчки.
+  const firstPull = useFirstCloudPullPhase();
   const homeLoading = o.view === "home" && o.journalQuery?.isLoading;
   const homeReady = o.view === "home" && !o.journalQuery?.isLoading;
   const logPastVisible = homeReady && !o.journalQuery?.isError && o.logPastOpen;
@@ -459,7 +461,9 @@ export function Workouts({
             updateTemplate={o.templateApi.updateTemplate}
             removeTemplate={o.templateApi.removeTemplate}
             restoreTemplate={o.templateApi.restoreTemplate}
-            onStartTemplate={o.startWorkoutFromTemplate}
+            {...(o.journalQuery?.isLoading || firstPull === "loading"
+              ? {}
+              : { onStartTemplate: o.startWorkoutFromTemplate })}
           />
         )}
 

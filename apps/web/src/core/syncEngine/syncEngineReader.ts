@@ -28,6 +28,7 @@ import {
 } from "./tickErrorReport.js";
 import {
   getFirstPullPhase,
+  hasCompletedInitialPull,
   markFirstPullPending,
   markFirstPullSettled,
   markInitialPullComplete,
@@ -362,7 +363,10 @@ export function createSyncEngineReaderRuntime(
       // data-59/60: копія без жодного повного pull (новий пристрій, евікція
       // сховища) показує «Завантажую з хмари» замість порожнього стану.
       // Примусовий повтор наповненої копії (`sync-lost-ops-repull`) — ні.
-      if (bootstrap && resolved.firstReplica) markFirstPullPending();
+      // За наявності локальної черги bootstrap відкладається, але перший
+      // звичайний pull ще наповнює копію (зокрема позначки болю Фізрука).
+      if (resolved.firstReplica && !hasCompletedInitialPull(userId))
+        markFirstPullPending();
       else markFirstPullSettled();
       const pullOriginId = bootstrap
         ? REPLICA_BOOTSTRAP_ORIGIN
