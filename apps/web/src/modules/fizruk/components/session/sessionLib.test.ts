@@ -14,6 +14,7 @@ import {
   neighbourItems,
   sessionProgress,
   setsProgressLabel,
+  unambiguousItemName,
 } from "./sessionLib";
 
 function strength(id: string, sets: Array<[number, number]>): WorkoutItem {
@@ -28,6 +29,35 @@ function strength(id: string, sets: Array<[number, number]>): WorkoutItem {
     sets: sets.map(([weightKg, reps]) => ({ weightKg, reps })),
   } as WorkoutItem;
 }
+
+describe("unambiguousItemName", () => {
+  const done = (id: string) => strength(id, [[50, 10]]);
+  const half = (id: string) =>
+    strength(id, [
+      [50, 10],
+      [0, 0],
+    ]);
+  const fresh = (id: string) => strength(id, [[0, 0]]);
+
+  it("єдина вправа сесії має назву в будь-якому стані", () => {
+    expect(unambiguousItemName([fresh("a")])).toBe("a");
+    expect(unambiguousItemName([done("a")])).toBe("a");
+  });
+
+  it("єдина розпочата й не завершена", () => {
+    expect(unambiguousItemName([done("a"), half("b"), fresh("c")])).toBe("b");
+  });
+
+  it.each([
+    ["порожня сесія", []],
+    ["шаблон без жодного підходу", [fresh("a"), fresh("b")]],
+    ["усе завершено", [done("a"), done("b")]],
+    ["дві розпочаті (суперсет)", [half("a"), half("b")]],
+    ["після розпочатої вже зроблено іншу", [half("a"), done("b")]],
+  ])("%s: назви немає", (_, items) => {
+    expect(unambiguousItemName(items)).toBeNull();
+  });
+});
 
 describe("sessionLib", () => {
   it("шапка сесії: розминка не входить у «Підходи» (канон П-Фз3-1)", () => {

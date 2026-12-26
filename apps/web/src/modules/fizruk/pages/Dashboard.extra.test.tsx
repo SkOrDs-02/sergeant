@@ -404,9 +404,20 @@ describe("Dashboard extended coverage", () => {
     ).toBeInTheDocument();
   });
 
-  it("calls onNavigate('workouts') when the last workout is tapped", () => {
+  it("«Останнє тренування» відкриває саме це тренування", () => {
     vi.mocked(useWorkouts).mockReturnValueOnce({
       workouts: [
+        // Активна сесія з тим самим початком: рядок веде не до неї.
+        {
+          id: "active",
+          startedAt: "2026-06-01T10:00:00Z",
+          endedAt: null,
+          items: [],
+          groups: [],
+          warmup: null,
+          cooldown: null,
+          note: "",
+        },
         {
           id: "w1",
           startedAt: "2026-06-01T10:00:00Z",
@@ -426,7 +437,7 @@ describe("Dashboard extended coverage", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /^Останнє тренування/ }),
     );
-    expect(mockNavigate).toHaveBeenCalledWith("workouts");
+    expect(mockNavigate).toHaveBeenCalledWith("workout/w1");
   });
 
   it("renders an InsightCard when a PR-pending insight is active", () => {

@@ -7,7 +7,7 @@ afterEach(cleanup);
 
 const EMPTY = {
   last: null,
-  onOpenJournal: vi.fn(),
+  onOpenLast: vi.fn(),
   streakWeeks: 0,
   weeklyWorkoutsCount: 0,
   pr: null,
@@ -20,17 +20,17 @@ describe("DashboardFacts", () => {
   });
 
   it("останнє тренування веде в журнал", () => {
-    const onOpenJournal = vi.fn();
+    const onOpenLast = vi.fn();
     render(
       <DashboardFacts
         {...EMPTY}
         last={{ label: "Жим · Присід", daysAgo: 3 }}
-        onOpenJournal={onOpenJournal}
+        onOpenLast={onOpenLast}
       />,
     );
     expect(screen.getByText("3 дні тому")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Останнє тренування/ }));
-    expect(onOpenJournal).toHaveBeenCalledTimes(1);
+    expect(onOpenLast).toHaveBeenCalledTimes(1);
   });
 
   it.each([
