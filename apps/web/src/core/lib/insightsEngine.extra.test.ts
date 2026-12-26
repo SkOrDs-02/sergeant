@@ -273,7 +273,7 @@ describe("generateInsights — cross-module insights", () => {
     expect(ins!.stat).toContain("ккал");
   });
 
-  it("workoutKcalInsight: самі обіди в дні без тренувань не дають «їси більше»", () => {
+  it("workoutKcalInsight: самі обіди в дні без тренувань не дають «записано більше»", () => {
     const log: Record<string, unknown> = {};
     for (let i = 0; i < 10; i++) {
       log[dayKey(i * 2 + 1)] = fullDay(2000);

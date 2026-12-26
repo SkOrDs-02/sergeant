@@ -39,7 +39,7 @@ describe("CrossModuleLinkRow — згорнутий звʼязок", () => {
         observations={10}
         strength={REPEATING_R}
         checks={REPEATED}
-        phrase="Коли витрачаєш більше — їси більше"
+        phrase="Коли витрачаєш більше, калорій записано більше"
       />,
     );
 
@@ -61,7 +61,7 @@ describe("CrossModuleLinkRow — згорнутий звʼязок", () => {
         observations={10}
         strength={REPEATING_R}
         checks={REPEATED}
-        phrase="Коли витрачаєш більше — їси більше"
+        phrase="Коли витрачаєш більше, калорій записано більше"
       />,
     );
 
@@ -74,7 +74,7 @@ describe("CrossModuleLinkRow — згорнутий звʼязок", () => {
     ).toBeInTheDocument();
     // Напрямок каже речення.
     expect(
-      screen.getByText("Коли витрачаєш більше — їси більше"),
+      screen.getByText("Коли витрачаєш більше, калорій записано більше"),
     ).toBeInTheDocument();
   });
 
@@ -86,7 +86,7 @@ describe("CrossModuleLinkRow — згорнутий звʼязок", () => {
         observations={MIN_N - 3}
         strength={0.9}
         checks={REPEATED}
-        phrase="Коли витрачаєш більше — їси більше"
+        phrase="Коли витрачаєш більше, калорій записано більше"
       />,
     );
 

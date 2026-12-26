@@ -28,7 +28,7 @@ function series(kcalUntil: number, workoutsUntil: number): DailySeries {
 const PAIR: NotablePair = {
   a: "kcal",
   b: "workouts",
-  phrase: "у дні тренувань ти їси більше",
+  phrase: "у дні тренувань калорій записано більше",
   n: 12,
   pearson: 0.6,
 };

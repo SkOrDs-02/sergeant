@@ -156,6 +156,20 @@ describe("formatDailySeries — fill semantics", () => {
     expect(out).toContain("2026-01-03,300,0");
   });
 
+  it("день без запису їжі порожній навіть за fill=zero, решта метрик 0", () => {
+    const food = series(
+      ["kcal", "protein", "weight"],
+      {
+        kcal: [1800, undefined],
+        protein: [90, undefined],
+        weight: [80, undefined],
+      },
+      2,
+    );
+    const out = formatDailySeries(food, [], "zero");
+    expect(out).toContain("2026-01-02,,,0");
+  });
+
   it("fill=null renders missing cells as empty", () => {
     const out = formatDailySeries(s, corr, "null");
     expect(out).toContain("2026-01-02,,81");

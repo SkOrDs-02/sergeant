@@ -787,7 +787,7 @@ describe("getDailySeries — fill=null via executor", () => {
     expect(emptyLine).toBeDefined();
   });
 
-  it("fill=zero (default) produces 0 cells for missing days", () => {
+  it("fill=zero (default) лишає день без запису їжі порожнім, не 0 ккал", () => {
     mockLoadNutritionLog.mockReturnValue({
       "2026-04-22": { meals: [{ macros: { kcal: 600, protein_g: 40 } }] },
     });
@@ -802,10 +802,8 @@ describe("getDailySeries — fill=null via executor", () => {
       },
     });
     const lines = out.split("\n");
-    const zeroLine = lines.find(
-      (l) => l === "2026-04-20,0" || l === "2026-04-21,0",
-    );
-    expect(zeroLine).toBeDefined();
+    expect(lines).toContain("2026-04-20,");
+    expect(lines).not.toContain("2026-04-20,0");
   });
 });
 
