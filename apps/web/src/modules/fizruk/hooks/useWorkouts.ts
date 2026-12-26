@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef, useLayoutEffect } from "react";
 import { withMeasureMirror } from "@sergeant/fizruk-domain/domain";
 import type { ItemPatch } from "../lib/restoreDeletedSet";
 import type { WorkoutPatch } from "../lib/sessionItemOps";
@@ -10,8 +10,15 @@ import type {
   WorkoutItem,
   WorkoutProgramRef,
 } from "@sergeant/fizruk-domain/domain";
-import { triggerFizrukDualWrite } from "../lib/sqliteWriter/index";
-import { extractWorkoutSnapshots } from "../lib/fizrukDualWriteState";
+import {
+  triggerFizrukDualWrite,
+  afterFizrukWrites,
+  getFizrukWriteOwner,
+} from "../lib/sqliteWriter/index";
+import {
+  extractWorkoutSnapshots,
+  peekFizrukDualWriteState,
+} from "../lib/fizrukDualWriteState";
 import {
   fizrukDualWriteTransition,
   useFizrukIntendedSlice,
@@ -290,9 +297,18 @@ export function useWorkouts() {
     [persist],
   );
 
+  const detached = useRef(false);
+  useLayoutEffect(() => {
+    detached.current = false;
+    return () => {
+      detached.current = true;
+    };
+  }, []);
+
   const updateItem = useCallback(
     (workoutId: string, itemId: string, patch: ItemPatch) => {
-      persist((prev: Workout[]) =>
+      let changed = false;
+      const apply = (prev: Workout[]) =>
         prev.map((w: Workout): Workout => {
           if (w.id !== workoutId) return w;
           return {
@@ -303,15 +319,32 @@ export function useWorkouts() {
               // Дзеркало типу виміру (`withMeasureMirror`): похідний `type`
               // і суми секунд / метрів зарахованих підходів на вправі, щоб
               // старий клієнт і калорії бачили правдиву суму.
-              return edit ? withMeasureMirror({ ...i, ...edit }) : i;
+              if (!edit) return i;
+              changed = true;
+              return withMeasureMirror({ ...i, ...edit });
             }),
           };
-        }),
-      );
+        });
+      if (!detached.current) {
+        persist(apply);
+        return;
+      }
+      // Після виходу на хаб setSnapshot уже не запускає запис.
+      if (typeof patch !== "function" || !patch.owner) return;
+      void afterFizrukWrites(() => {
+        if (patch.owner !== getFizrukWriteOwner()) return;
+        const state = peekFizrukDualWriteState();
+        if (!state) return;
+        const workouts = apply(getCachedFizrukSqliteState().workouts);
+        if (!changed) return;
+        triggerFizrukDualWrite(state, {
+          ...state,
+          workouts: extractWorkoutSnapshots(workouts),
+        });
+      });
     },
     [persist],
   );
-
   const removeItem = useCallback(
     (workoutId: string, itemId: string) => {
       persist((prev: Workout[]) =>
