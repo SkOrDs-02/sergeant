@@ -2,6 +2,7 @@
  * Last validated: 2026-06-15
  * Status: Active
  */
+import { Icon } from "@shared/components/ui/Icon";
 import { ModuleBottomNav } from "@shared/components/ui/ModuleBottomNav";
 import { messages } from "@shared/i18n/uk";
 
@@ -9,45 +10,12 @@ const NAV = [
   {
     id: "start",
     label: "Огляд",
-    icon: (
-      <svg
-        width="22"
-        height="22"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <rect x="3" y="3" width="7" height="7" rx="1.5" />
-        <rect x="14" y="3" width="7" height="7" rx="1.5" />
-        <rect x="3" y="14" width="7" height="7" rx="1.5" />
-        <rect x="14" y="14" width="7" height="7" rx="1.5" />
-      </svg>
-    ),
+    icon: <Icon name="grid" size={22} strokeWidth={1.6} />,
   },
   {
     id: "pantry",
     label: "Комора",
-    icon: (
-      <svg
-        width="22"
-        height="22"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M4 11c0 6 4 10 8 10s8-4 8-10" />
-        <path d="M12 21V11" />
-        <path d="M7 5c0 2 1 3 2 4M17 5c0 2-1 3-2 4" />
-        <path d="M7 5c0-1 1-2 2-2s2 1 2 2c0 2-2 4-2 6" />
-        <path d="M17 5c0-1-1-2-2-2s-2 1-2 2c0 2 2 4 2 6" />
-      </svg>
-    ),
+    icon: <Icon name="jar" size={22} strokeWidth={1.6} />,
   },
   {
     id: "log",

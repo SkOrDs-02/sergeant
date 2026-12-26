@@ -2,6 +2,7 @@
  * Last validated: 2026-06-05
  * Status: Active
  */
+import { Icon } from "@shared/components/ui/Icon";
 import type { ModuleBottomNavItem } from "@shared/components/ui/ModuleBottomNav";
 import type { FizrukPage } from "./fizrukRoute";
 
@@ -59,21 +60,12 @@ export const FIZRUK_NAV: readonly FizrukNavItem[] = [
   {
     id: "dashboard",
     label: "Огляд",
-    icon: (
-      <svg {...NAV_SVG_PROPS}>
-        <circle cx="12" cy="12" r="10" />
-        <polyline points="12 6 12 12 16 14" />
-      </svg>
-    ),
+    icon: <Icon name="grid" size={22} strokeWidth={1.6} />,
   },
   {
     id: "workouts",
     label: "Тренування",
-    icon: (
-      <svg {...NAV_SVG_PROPS}>
-        <path d="M6.5 6.5h11M6.5 17.5h11M3 12h18M6 9l-3 3 3 3M18 9l3 3-3 3" />
-      </svg>
-    ),
+    icon: <Icon name="dumbbell" size={22} strokeWidth={1.6} />,
   },
   {
     id: "progress",

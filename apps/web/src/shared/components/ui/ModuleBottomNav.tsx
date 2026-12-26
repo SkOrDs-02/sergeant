@@ -8,6 +8,7 @@ import {
 } from "react";
 import { useVisualKeyboardInset } from "@sergeant/shared";
 import { cn } from "../../lib/ui/cn";
+import { NavActionSlot } from "./NavAction";
 import {
   BOTTOM_NAV_INSET_VAR,
   useBottomInsetVar,
@@ -29,14 +30,11 @@ import {
  *   (padding-bottom) so there's no page-coloured dead space below the
  *   labels (user report 2026-06-05 / bottom-nav-gap; mobile-audit A1).
  * - Active tab uses ink and font weight; every label stays visible.
- * - Labels `text-style-caption` (12px) per Hard Rule #16.
+ * - Labels `nav-label`: 12px, up to 14px when the system text is larger.
  *
- * Routine special-case (FAB):
- * - Consumers may render an additional center FAB as a sibling of
- *   the nav (NOT nested inside it) at `z-40`, positioned over the
- *   nav's top edge. See `RoutineBottomNav`. The FAB sits in front
- *   of the nav's stacking context and keeps its own rose gradient
- *   per Routine identity.
+ * «+» (`NavActionSlot`): усередині `NavActionLayout` праворуч від вкладок
+ * стоїть кнопка дії, відділена рискою. Вона поза `role="tablist"`, бо не
+ * вкладка.
  *
  * On-screen keyboard (spec `docs/work/specs/keyboard-and-scroll.md`
  * § design decision 2): while the visual-keyboard inset is active the
@@ -219,65 +217,72 @@ export const ModuleBottomNav = memo(function ModuleBottomNav({
           На lg трек має ширину колонки сторінок модуля (`max-w-4xl`), а не
           всього вікна: на моніторі чотири-пʼять табів розбігались по краях
           екрана далеко від контенту (слоп-аудит 2026-12, F04). */}
-      <div
-        ref={tablistRef}
-        className="relative grid min-h-[60px] pointer-coarse:min-h-[64px] gap-1 px-0.5 lg:mx-auto lg:w-full lg:max-w-4xl"
-        style={{
-          gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))`,
-        }}
-        role={isTablist ? "tablist" : undefined}
-        onKeyDown={isTablist ? handleTablistKeyDown : undefined}
-      >
-        {items.map((item) => {
-          const active = shownActiveId === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role={isTablist ? "tab" : undefined}
-              id={isTablist ? `${module}-tab-${item.id}` : undefined}
-              aria-selected={isTablist ? active : undefined}
-              aria-current={
-                !isTablist ? (active ? "page" : undefined) : undefined
-              }
-              aria-controls={isTablist ? item.panelId : undefined}
-              data-pending={pendingId === item.id ? "true" : undefined}
-              tabIndex={hidden ? -1 : isTablist ? (active ? 0 : -1) : undefined}
-              // Pointer-down fires ~100 ms before `click` — enough of a head
-              // start for the target page's chunk to be in flight (or done)
-              // by the time the navigation commits.
-              onPointerDown={onPrefetch ? () => onPrefetch(item.id) : undefined}
-              onClick={() => handleSelect(item.id)}
-              className={cn(
-                "relative flex items-center justify-center min-h-touch-target min-w-0",
-                "my-1.5 rounded-lg border border-transparent",
-                "transition-[color,border-color] duration-base",
-                "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel",
-                active
-                  ? "text-text font-semibold"
-                  : "text-muted hover:text-text",
-              )}
-            >
-              <span
+      <div className="flex lg:mx-auto lg:w-full lg:max-w-4xl">
+        <div
+          ref={tablistRef}
+          className="relative grid min-h-[60px] pointer-coarse:min-h-[64px] min-w-0 flex-1 gap-[4px] px-[2px]"
+          style={{
+            // Колонки рівні, поки кожен підпис влазить у свою частку; довгий
+            // («Операції» на 320 px поруч із «+») бере місце в коротших.
+            gridTemplateColumns: `repeat(${items.length}, minmax(max-content, 1fr))`,
+          }}
+          role={isTablist ? "tablist" : undefined}
+          onKeyDown={isTablist ? handleTablistKeyDown : undefined}
+        >
+          {items.map((item) => {
+            const active = shownActiveId === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role={isTablist ? "tab" : undefined}
+                id={isTablist ? `${module}-tab-${item.id}` : undefined}
+                aria-selected={isTablist ? active : undefined}
+                aria-current={
+                  !isTablist ? (active ? "page" : undefined) : undefined
+                }
+                aria-controls={isTablist ? item.panelId : undefined}
+                data-pending={pendingId === item.id ? "true" : undefined}
+                tabIndex={
+                  hidden ? -1 : isTablist ? (active ? 0 : -1) : undefined
+                }
+                // Pointer-down fires ~100 ms before `click` — enough of a head
+                // start for the target page's chunk to be in flight (or done)
+                // by the time the navigation commits.
+                onPointerDown={
+                  onPrefetch ? () => onPrefetch(item.id) : undefined
+                }
+                onClick={() => handleSelect(item.id)}
                 className={cn(
-                  "relative flex h-full w-full min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-0.5",
-                  active ? "text-text" : "text-muted",
+                  "relative flex items-center justify-center min-h-touch-target min-w-0",
+                  "my-1.5 rounded-lg border border-transparent",
+                  "transition-[color,border-color] duration-base",
+                  "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel",
+                  active
+                    ? "text-text font-semibold"
+                    : "text-muted hover:text-text",
                 )}
-                aria-hidden
               >
-                <span className="relative shrink-0">
-                  {item.icon}
-                  {item.badge && !active && (
-                    <span
-                      className={cn(
-                        "absolute -top-0.5 -right-0.5 w-2 h-2 rounded-mark border border-panel",
-                        badgeClass,
-                      )}
-                      aria-hidden
-                    />
+                <span
+                  className={cn(
+                    "relative flex h-full w-full min-w-0 flex-col items-center justify-center gap-0.5 px-[2px] py-0.5",
+                    active ? "text-text" : "text-muted",
                   )}
-                </span>
-                {/*
+                  aria-hidden
+                >
+                  <span className="relative shrink-0">
+                    {item.icon}
+                    {item.badge && !active && (
+                      <span
+                        className={cn(
+                          "absolute -top-0.5 -right-0.5 w-2 h-2 rounded-mark border border-panel",
+                          badgeClass,
+                        )}
+                        aria-hidden
+                      />
+                    )}
+                  </span>
+                  {/*
                   `aria-hidden`: цей span — ВІЗУАЛЬНА половина лейбла, яка
                   згортається анімацією (`max-w-0 opacity-0`) для неактивних
                   вкладок. Нульова ширина й `opacity: 0` НЕ прибирають текст із
@@ -287,40 +292,33 @@ export const ModuleBottomNav = memo(function ModuleBottomNav({
                   `sr-only`-span: він не залежить від того, як саме візуальна
                   половина ховається зараз чи ховатиметься після редизайну.
                 */}
-                {/*
-                  Межа підпису — ширина grid-колонки мінус `px-0.5` пілюлі (12px-підлога на корені 15px робить «Тренування» на 320px ширшим за колонку: відступи зменшено з px-1 до px-0.5, а не вкорочено підпис)
-                  (`max-w-full`, стелі в px немає). На 100% тексту підпис
-                  мусить влазити в один рядок: багатослівний підпис у нижній
-                  навігації — сам собою помилка, його вкорочують через
+                  {/*
+                  Підпис завжди в один рядок: колонка не вужча за нього
+                  (`max-content`), а кегль при великому шрифті системи
+                  обмежує утиліта `nav-label`. Довший підпис вкорочують через
                   `visibleLabel` у відповідному `*Nav`-файлі, а стереже
                   `tests/mobile/nav-label-fit.spec.ts`.
-
-                  Перенос замість трьох крапок (`[overflow-wrap:anywhere]`):
-                  при 200% кореневого тексту жодне слово вже не влазить у
-                  колонку 52-72 px, і `text-ellipsis` лишав «Ог…», «Фі…»
-                  без способу прочитати повний підпис (bv-a11y-forced-colors-200,
-                  2026-11-25). Тепер підпис переноситься, а трек росте, бо
-                  його висота — мінімум (`min-h-[60px]`). На 100% нічого не
-                  переноситься, тож висота нава лишається 60/64 px.
                 */}
-                <span
-                  aria-hidden
-                  data-nav-label
-                  className={cn(
-                    "text-style-caption font-semibold leading-tight text-center hyphens-auto [overflow-wrap:anywhere]",
-                    "transition-[max-width,opacity] duration-base motion-reduce:transition-none",
-                    active
-                      ? "max-w-full font-semibold"
-                      : "max-w-full font-medium",
-                  )}
-                >
-                  {item.visibleLabel ?? item.label}
+                  <span
+                    aria-hidden
+                    data-nav-label
+                    className={cn(
+                      "nav-label whitespace-nowrap leading-tight text-center",
+                      "transition-[max-width,opacity] duration-base motion-reduce:transition-none",
+                      active
+                        ? "max-w-full font-semibold"
+                        : "max-w-full font-medium",
+                    )}
+                  >
+                    {item.visibleLabel ?? item.label}
+                  </span>
                 </span>
-              </span>
-              <span className="sr-only">{item.label}</span>
-            </button>
-          );
-        })}
+                <span className="sr-only">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        <NavActionSlot />
       </div>
     </nav>
   );

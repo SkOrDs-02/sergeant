@@ -22,6 +22,11 @@ import { mockApi } from "./audit";
  * переноситься (так при 200% тексту його видно повністю), тож на 100% такий
  * підпис дає другий рядок і нав вищий за 60px.
  *
+ * Друга перевірка: меню разом із «+» не виходить за екран. Колонка
+ * `ModuleBottomNav` не вужча за свій підпис (`max-content`), тож задовгий
+ * підпис виштовхує сусідів, а не ріжеться. Обидві перевірки йдуть і на 200%
+ * тексту: там підпис обмежує утиліта `nav-label`.
+ *
  * Поріг 1px, не 0: subpixel-округлення `getBoundingClientRect` дає ±0.5px на
  * дробових ширинах колонки, і нульовий поріг червонив би від зміни шрифтового
  * рендера, а не від реального дефекту.
@@ -50,8 +55,10 @@ type Overflow = { text: string; scrollWidth: number; clientWidth: number };
 
 test.describe("nav labels fit their column", () => {
   for (const nav of NAVS) {
-    for (const width of WIDTHS) {
-      test(`${nav.id} @ ${width}px`, async ({ page }) => {
+    for (const [width, text] of WIDTHS.flatMap((w) =>
+      [100, 200].map((t) => [w, t] as const),
+    )) {
+      test(`${nav.id} @ ${width}px, текст ${text}%`, async ({ page }) => {
         await page.setViewportSize({ width, height: 780 });
         await mockApi(page);
         await seedFTUX(page, "post-ftux");
@@ -59,6 +66,20 @@ test.describe("nav labels fit their column", () => {
 
         const labels = page.locator("[data-nav-label]");
         await expect(labels.first()).toBeAttached();
+        if (text !== 100)
+          await page.addStyleTag({
+            content: `:root { font-size: ${text}% !important; }`,
+          });
+        const outside = await page.evaluate(() =>
+          Array.from(document.querySelectorAll("nav button")).flatMap((b) => {
+            const r = b.getBoundingClientRect();
+            return b.closest("nav")?.querySelector("[data-nav-label]") &&
+              (r.left < 0 || r.right > window.innerWidth)
+              ? [`${b.textContent}: ${r.left}..${r.right}`]
+              : [];
+          }),
+        );
+        expect(outside, "кнопка меню виходить за екран").toEqual([]);
 
         const overflowing = await page.evaluate((tolerance) => {
           const found: Overflow[] = [];
@@ -117,7 +138,7 @@ test.describe("nav labels fit their column", () => {
         expect(
           overflowing,
           overflowing.length
-            ? `Підпис не влазить у колонку — на екрані буде три крапки. ` +
+            ? `Підпис не влазить у колонку — на екрані буде другий рядок. ` +
                 `Скороти ВИДИМУ копію через \`visibleLabel\` у *Nav-файлі ` +
                 `(доступна назва лишається повною): ` +
                 overflowing

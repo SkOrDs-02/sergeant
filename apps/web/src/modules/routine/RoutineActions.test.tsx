@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { ComponentProps } from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { defaultRoutineState } from "@sergeant/routine-domain";
 import { ToastProvider } from "@shared/hooks/useToast";
 import { ToastContainer } from "@shared/components/ui/Toast";
@@ -36,6 +36,7 @@ function renderActions(
         setRoutine={vi.fn()}
         quickAddHabitOpen={false}
         quickAddFocusTick={0}
+        onOpenQuickAddHabit={vi.fn()}
         onCloseQuickAddHabit={vi.fn()}
         {...props}
       />
@@ -47,13 +48,15 @@ function renderActions(
 describe("RoutineActions", () => {
   afterEach(cleanup);
 
-  it("renders the bottom nav without a pinned add bar", () => {
-    renderActions();
+  it("«+» стоїть у нижньому меню поза списком вкладок і відкриває діалог", () => {
+    const onOpenQuickAddHabit = vi.fn();
+    renderActions({ onOpenQuickAddHabit });
 
-    expect(screen.getByRole("navigation")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Нова звичка" }),
-    ).not.toBeInTheDocument();
+    const add = screen.getByRole("button", { name: "Додати" });
+    expect(screen.getByRole("navigation")).toContainElement(add);
+    expect(screen.getByRole("tablist")).not.toContainElement(add);
+    fireEvent.click(add);
+    expect(onOpenQuickAddHabit).toHaveBeenCalledTimes(1);
   });
 
   it("shows quick-add dialog when open", () => {
