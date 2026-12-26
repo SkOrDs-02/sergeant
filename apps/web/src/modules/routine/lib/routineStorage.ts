@@ -35,6 +35,7 @@ import {
   applySetHabitSkip,
   applyClearHabitSkip,
   applyPauseHabitBetween,
+  applyCancelPlannedPause,
   applyResumeHabitFrom,
   applyUpdateTag,
   applyUpdateCategory,
@@ -507,6 +508,17 @@ export function resumeHabitFrom(
   dateKey: string,
 ): RoutineState {
   const next = applyResumeHabitFrom(state, habitId, dateKey);
+  if (next === state) return state;
+  return persist(next);
+}
+
+/** Скасувати паузу, що ще не почалась. */
+export function cancelPlannedPause(
+  state: RoutineState,
+  habitId: string,
+  fromKey: string,
+): RoutineState {
+  const next = applyCancelPlannedPause(state, habitId, fromKey);
   if (next === state) return state;
   return persist(next);
 }
