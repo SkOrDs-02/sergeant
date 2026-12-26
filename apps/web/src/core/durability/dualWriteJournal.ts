@@ -19,6 +19,7 @@
  * Ключ починається з `sergeant.`, тож вихід із акаунта
  * (`purgeAppOwnedLocalStorage`) чистить журнал разом з іншим.
  */
+import { fallbackRandomId } from "@sergeant/shared";
 import { resolveLsStore } from "@shared/lib/storage/storage";
 
 import { readActiveSqliteVfs } from "../db/storageBackendState";
@@ -63,14 +64,34 @@ const MAX_QUARANTINED = 20;
 // найстаріші записи відкидаються. Нормальний стан журналу 0-2 записи.
 const MAX_ENTRIES = 200;
 
-let seq = 0;
+// Старий id складався з часу і лічильника сторінки. Дві вкладки або
+// перезавантаження могли дати той самий id. Розрізняємо їх до фільтрації
+// за профілем і модулем, бо підтвердження шукає запис у всьому журналі.
+// До першого writeAll повторне читання має повертати ті самі id.
+function separateDuplicateIds(entries: DualWriteJournalEntry[]) {
+  const reserved = new Set(entries.map((entry) => entry?.id));
+  if (reserved.size === entries.length) return entries;
+  const seen = new Set<string>();
+  return entries.map((entry, index) => {
+    if (!entry || !seen.has(entry.id)) {
+      if (entry) seen.add(entry.id);
+      return entry;
+    }
+    let id = entry.id + "~" + index;
+    while (reserved.has(id)) id += "~";
+    reserved.add(id);
+    return { ...entry, id };
+  });
+}
 
 function readAll(): DualWriteJournalEntry[] {
   const raw = resolveLsStore()?.getString(DUAL_WRITE_JOURNAL_KEY) ?? null;
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as DualWriteJournalEntry[]) : [];
+    return Array.isArray(parsed)
+      ? separateDuplicateIds(parsed as DualWriteJournalEntry[])
+      : [];
   } catch {
     return [];
   }
@@ -89,7 +110,7 @@ export function journalDualWrite<P>(
   userId: string,
   payload: P,
 ): string {
-  const id = `${Date.now().toString(36)}-${(seq++).toString(36)}`;
+  const id = globalThis.crypto?.randomUUID?.() ?? fallbackRandomId();
   try {
     const entries = readAll();
     entries.push({ id, module, userId, payload });
