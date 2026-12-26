@@ -21,7 +21,11 @@ import {
 } from "@testing-library/react";
 import { defaultRoutineState } from "@sergeant/routine-domain";
 
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const toast = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+  warning: vi.fn(),
+}));
 vi.mock("@shared/hooks/useToast", () => ({ useToast: () => toast }));
 const showUndoToast = vi.hoisted(() => vi.fn());
 vi.mock("@shared/lib/ui/undoToast", () => ({ showUndoToast }));
@@ -45,6 +49,8 @@ import { RoutineHabitsPanel } from "./RoutineHabitsPanel";
 import {
   ROUTINE_EVENT,
   createHabit,
+  setHabitArchived,
+  updateHabit,
   loadRoutineState,
 } from "../lib/routineStorage";
 import {
@@ -69,9 +75,39 @@ describe("undo-тост видалення звички на справжньо�
     localStorage.clear();
     clearSqliteCompletionsCache();
     clearSqliteRoutineStateCache();
-    createHabit(defaultRoutineState(), { name: "Читання", id: "h2" });
+    const initial = createHabit(defaultRoutineState(), {
+      name: "Читання",
+      id: "h2",
+    });
+    setHabitArchived(initial, "h2", true);
   });
   afterEach(() => cleanup());
+
+  it.each([
+    { archived: false, name: "Читання" },
+    { archived: true, name: "Нова назва" },
+    { archived: false, name: "Нова назва" },
+  ])(
+    "береже змінену в іншій вкладці звичку $name, archived=$archived",
+    (patch) => {
+      render(<Owner />);
+      act(() =>
+        childCbs.archivedDelete?.({
+          id: "h2",
+          name: "Читання",
+          archived: true,
+        }),
+      );
+      act(() => {
+        updateHabit(loadRoutineState(), "h2", patch);
+      });
+      confirm();
+      expect(loadRoutineState().habits).toMatchObject([{ id: "h2", ...patch }]);
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+      expect(showUndoToast).not.toHaveBeenCalled();
+      expect(toast.warning).toHaveBeenCalledOnce();
+    },
+  );
 
   function confirm() {
     const dialog = screen.getByRole("alertdialog");

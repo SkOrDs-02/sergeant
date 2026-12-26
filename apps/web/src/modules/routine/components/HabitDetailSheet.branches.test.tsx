@@ -31,7 +31,7 @@ vi.mock("../lib/routineStorage", () => ({
   restoreHabit: restoreHabitMock,
   snapshotHabit: snapshotHabitMock,
   // Обробники беруть базу з живого сховища, а не з updater-а `setRoutine`.
-  loadRoutineState: () => ({ habits: [] }),
+  loadRoutineState: () => makeRoutine(),
   setHabitArchived: (s: unknown) => s,
 }));
 
