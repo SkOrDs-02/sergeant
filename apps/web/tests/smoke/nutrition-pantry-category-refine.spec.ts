@@ -103,7 +103,11 @@ async function addPantryItem(page: Page, name: string) {
   }
   const scope = empty ? page : sheet;
   await scope.getByPlaceholder("Продукт", { exact: true }).fill(name);
-  await scope.getByRole("button", { name: "Додати", exact: true }).click();
+  // «+» нижнього меню має ту саму назву, але без тексту: беремо кнопку форми.
+  await scope
+    .getByRole("button", { name: "Додати", exact: true })
+    .filter({ hasText: "Додати" })
+    .click();
   if (!empty) {
     await sheet.getByRole("button", { name: "Закрити" }).click();
     await expect(sheet).toBeHidden();

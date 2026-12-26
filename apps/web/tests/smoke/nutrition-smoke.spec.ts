@@ -42,9 +42,9 @@ test("@critical nutrition: today dashboard → add-meal CTA opens sheet", async 
     timeout: 10_000,
   });
 
-  // Головна дія модуля: «+ Додати» в куті, далі джерело в аркуші.
+  // Головна дія модуля: «+» у нижньому меню, далі джерело в аркуші.
   await page
-    .getByTestId("corner-action")
+    .getByTestId("nav-action")
     .getByRole("button", { name: "Додати" })
     .click();
   await page
@@ -72,11 +72,11 @@ test("@critical nutrition: photo preview stays inside a 390px viewport", async (
   await page.goto("/nutrition", { waitUntil: "domcontentloaded" });
   await waitForInitialSqliteRefresh(page, "nutrition");
 
-  // PR4b: кнопка в куті → джерело «Фото» відкриває крок аналізу
+  // PR4b: «+» нижнього меню → джерело «Фото» відкриває крок аналізу
   // без проміжної вкладки. Аркуш «Додати» ще може закриватися,
   // тому вибираємо діалог аналізу за його власним заголовком.
   await page
-    .getByTestId("corner-action")
+    .getByTestId("nav-action")
     .getByRole("button", { name: "Додати" })
     .click();
   await page

@@ -77,9 +77,9 @@ test("@critical routine: stats tab deep-link round-trips to calendar", async ({
   await overview.click();
   await expect(page).toHaveURL(/\/routine$/);
   await expect(overview).toHaveAttribute("aria-selected", "true");
-  // Вхід «Нова звичка» — рядок у кінці списку дня (`RoutineCalendarPanel`).
+  // Нова звичка: «+» нижнього меню.
   await expect(
-    page.getByRole("button", { name: "Нова звичка", exact: true }),
+    page.getByTestId("nav-action").getByRole("button"),
   ).toBeVisible();
 
   expect(

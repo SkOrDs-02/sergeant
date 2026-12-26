@@ -2,7 +2,7 @@
  * Last validated: 2026-11-18
  * Status: Active
  *
- * Кнопка «+ Додати» в куті Огляду й Журналу та аркуш «Додати». Над
+ * «+» нижнього меню на всіх вкладках Їжі та аркуш «Додати». Над
  * джерелами — повтор звичної їжі (OD-27 Х-3 а): «Як учора» для прийому, який
  * зараз за годинником, і чипи «Нещодавні». Винесено з `NutritionApp` під
  * стелю Hard Rule #18; джерела не змінились.
@@ -55,7 +55,6 @@ export function NutritionAddAction({
     quickMealType(),
   );
   const copyYesterday = useCopyYesterdayMeals({ log, toast, pantryOffer });
-  if (activePage !== "start" && activePage !== "log") return null;
   const src = messages.nutrition.addSources;
   return (
     <AddAction

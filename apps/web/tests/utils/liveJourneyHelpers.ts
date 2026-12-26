@@ -401,15 +401,7 @@ export async function addExpense(
 
 export async function addHabit(page: Page, title: string): Promise<void> {
   await goto(page, "/routine");
-  // `/routine` відновлює останню вкладку (KV `hub_routine_main_tab_v1`), а
-  // вхід «Нова звичка» живе лише на «Огляді»: після «Статистики» його нема.
-  const create = page.getByRole("button", { name: "Нова звичка", exact: true });
-  if (!(await create.isVisible().catch(() => false))) {
-    await page
-      .getByRole("navigation", { name: "Розділи Рутини" })
-      .getByRole("tab", { name: "Огляд" })
-      .click();
-  }
+  const create = page.getByTestId("nav-action").getByRole("button");
   // Діалог «Нова звичка» з полем «Назва звички» — той самий шлях, що в
   // smoke `deep-module-crud`; старий селектор кнопки й плейсхолдера
   // «Напр. Пити воду» вже не існує (прогін `full-2026-11-19`).

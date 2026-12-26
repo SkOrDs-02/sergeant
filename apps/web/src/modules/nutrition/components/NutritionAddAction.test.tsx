@@ -27,7 +27,7 @@ function meal(id: string, mealType: Meal["mealType"], kcal: number): Meal {
 
 function setup(
   nutritionLog: NutritionLog,
-  activePage: "start" | "log" = "start",
+  activePage: "start" | "pantry" | "log" | "menu" = "start",
 ) {
   const log = {
     nutritionLog,
@@ -50,7 +50,6 @@ function setup(
     />,
   );
   const add = screen.getByRole("button", { name: "Додати" });
-  expect(add).toHaveTextContent("Додати");
   fireEvent.click(add);
   return { log, toast, onQuickAdd, onOpenAt };
 }
@@ -62,7 +61,7 @@ describe("NutritionAddAction", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it.each(["start", "log"] as const)(
+  it.each(["start", "pantry", "log", "menu"] as const)(
     "%s: «Додати» → «Як учора» копіює вчорашню вечерю за два натискання",
     (page) => {
       const { log, toast } = setup(

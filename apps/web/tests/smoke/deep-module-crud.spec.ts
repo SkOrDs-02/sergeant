@@ -293,7 +293,11 @@ test.describe("@critical deep module CRUD browser loop", () => {
     const pantryInput = page.getByPlaceholder("Продукт", { exact: true });
     await pantryInput.fill("DCRUD йогурт");
     await waitForSqliteRefreshAfter(page, "nutrition", async () => {
-      await page.getByRole("button", { name: "Додати", exact: true }).click();
+      // «+» нижнього меню має ту саму назву, але без тексту: беремо кнопку форми.
+      await page
+        .getByRole("button", { name: "Додати", exact: true })
+        .filter({ hasText: "Додати" })
+        .click();
     });
     // Роль-локатор, не голий getByText: після додавання зʼявляється тост
     // «Додано «dcrud йогурт» у Холодильник» (рішення власника 2026-09-11,
@@ -393,9 +397,7 @@ test.describe("@critical deep module CRUD browser loop", () => {
 
     await page.goto("/routine", { waitUntil: "domcontentloaded" });
 
-    await page
-      .getByRole("button", { name: "Нова звичка", exact: true })
-      .click();
+    await page.getByTestId("nav-action").getByRole("button").click();
     const createDialog = page.getByRole("dialog", { name: "Нова звичка" });
     await expect(createDialog).toBeVisible();
     await createDialog.getByLabel("Назва звички").fill(name);

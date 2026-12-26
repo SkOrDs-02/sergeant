@@ -693,7 +693,7 @@ describe("RoutineCalendarPanel", () => {
         .getAllByRole("button", { name: /^Деталі: / })
         .map((el) => el.getAttribute("aria-label")),
     ).toEqual(["Деталі: Зарядка", "Деталі: Вода"]);
-    // Тижнева стрічка й «Нова звичка» лишаються іншим режимам.
+    // Тижнева стрічка лишається іншим режимам; додає «+» нижнього меню.
     expect(
       screen.queryByRole("button", { name: "Попередній тиждень" }),
     ).toBeNull();

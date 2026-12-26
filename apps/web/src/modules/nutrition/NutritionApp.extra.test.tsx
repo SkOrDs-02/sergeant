@@ -274,9 +274,18 @@ vi.mock("./components/NutritionHeader", () => ({
   NutritionHeader: () => <div data-testid="nutrition-header" />,
 }));
 
-vi.mock("./components/NutritionBottomNav", () => ({
-  NutritionBottomNav: () => <nav data-testid="nutrition-bottom-nav" />,
-}));
+vi.mock("./components/NutritionBottomNav", async () => {
+  const { NavActionSlot } = await vi.importActual<
+    typeof import("@shared/components/ui/NavAction")
+  >("@shared/components/ui/NavAction");
+  return {
+    NutritionBottomNav: () => (
+      <nav data-testid="nutrition-bottom-nav">
+        <NavActionSlot />
+      </nav>
+    ),
+  };
+});
 
 vi.mock("./components/NutritionPantrySelector", () => ({
   NutritionPantrySelector: () => (

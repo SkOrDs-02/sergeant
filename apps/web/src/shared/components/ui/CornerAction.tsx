@@ -17,6 +17,7 @@ import {
 } from "@shared/hooks/useBottomInsetVar";
 import { messages } from "@shared/i18n/uk";
 import { Icon } from "./Icon";
+import { NavAddButton, useHasNavAction } from "./NavAction";
 import { Sheet } from "./Sheet";
 
 /**
@@ -259,10 +260,13 @@ export function AddAction({
   const hintId = useId();
   const gatedStart = sources.findIndex((s) => s.gated);
   const title = messages.actions.add;
+  // Їжа вже має «+» у нижньому меню; Фінік переходить окремим PR.
+  const inNav = useHasNavAction();
 
   return (
     <>
-      {!hidden && (
+      {inNav && <NavAddButton onClick={() => setOpen(true)} />}
+      {!inNav && !hidden && (
         <CornerAction
           docked={docked}
           compactSlot={compactSlot}
