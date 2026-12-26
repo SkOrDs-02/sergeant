@@ -14,6 +14,11 @@ export interface DeltaChipProps {
   /** Чи більше = краще (витрати — `false`). Керує лише кольором. */
   higherIsBetter?: boolean;
   /**
+   * Зміна без оцінки: колір нейтральний, стрілка лишається. Для величин, де
+   * «більше» не краще й не гірше саме по собі (калорії: мета у кожного своя).
+   */
+  neutral?: boolean;
+  /**
    * Одиниця абсолютної дельти. Коли задана, замість відсотка чип показує
    * різницю в цих одиницях («+480 ₴»). Викликач вирішує, коли відсоток не
    * має бази: для грошей Фініка це `compareAmounts` (Р4 — відсоток лише коли
@@ -54,6 +59,7 @@ export function DeltaChip({
   cur,
   prev,
   higherIsBetter = true,
+  neutral = false,
   absoluteUnit,
   percentPoints,
   className,
@@ -87,9 +93,11 @@ export function DeltaChip({
     <span
       className={cn(
         "text-style-caption inline-flex items-center gap-0.5",
-        positive
-          ? "text-success-strong dark:text-success"
-          : "text-danger-strong dark:text-danger",
+        neutral
+          ? "text-muted"
+          : positive
+            ? "text-success-strong dark:text-success"
+            : "text-danger-strong dark:text-danger",
         className,
       )}
       data-testid="delta-chip"

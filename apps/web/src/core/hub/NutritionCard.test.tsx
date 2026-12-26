@@ -102,4 +102,74 @@ describe("NutritionCard", () => {
     expect(screen.queryByText(messages.hub.reportEmptyMeals)).toBeNull();
     expect(screen.getAllByText(/ккал/i).length).toBeGreaterThan(0);
   });
+
+  /** Лог поточного тижня: ключ `i` днів тому від неділі фіксованого «зараз». */
+  function weekLog(kcals: (number | null)[]): Record<string, unknown> {
+    const now = new Date();
+    return Object.fromEntries(
+      kcals.map((kcal, i) => [
+        localDateKey(
+          new Date(now.getFullYear(), now.getMonth(), now.getDate() - i),
+        ),
+        { meals: [{ macros: { kcal } }] },
+      ]),
+    );
+  }
+
+  describe("підпис під середнім і відсутня калорійність", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(2026, 11, 26, 12, 0));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it("називає рівно той дільник, на який поділено суму", () => {
+      loadNutritionLog.mockReturnValue(weekLog([1700, 320, 320, 320]));
+      render(<NutritionCard period="week" offset={0} />);
+      expect(screen.getByRole("button")).toHaveTextContent(
+        /Середнє за 4 дні із записами665 ккал/,
+      );
+    });
+
+    it("не рахує день без калорійності й каже про це", () => {
+      loadNutritionLog.mockReturnValue(weekLog([600, null, 400]));
+      render(<NutritionCard period="week" offset={0} />);
+      expect(screen.getByRole("button")).toHaveTextContent(
+        /Середнє за 2 дні із калорійністю500 ккал/,
+      );
+    });
+
+    it("один день не називає середнім", () => {
+      loadNutritionLog.mockReturnValue(weekLog([600]));
+      render(<NutritionCard period="week" offset={0} />);
+      expect(screen.getByText("Записи за 1 день")).toBeInTheDocument();
+    });
+
+    it("страви без калорійності не стають «0 ккал −100%»", () => {
+      const log = weekLog([null, null, null, null, null, null, null, 900, 900]);
+      loadNutritionLog.mockReturnValue(log);
+      render(<NutritionCard period="week" offset={0} />);
+      const row = screen.getByRole("button");
+      expect(row).toHaveTextContent("калорійність невідома");
+      expect(row).not.toHaveTextContent(/%|0 ккал/);
+    });
+
+    it("тиждень без записів не показує −100% проти минулого", () => {
+      const days = weekLog([0, 0, 0, 0, 0, 0, 900, 900]);
+      for (const day of Object.keys(days).slice(0, 6)) delete days[day];
+      loadNutritionLog.mockReturnValue(days);
+      render(<NutritionCard period="week" offset={0} />);
+      expect(screen.getByRole("button")).toHaveTextContent(/немає записів$/);
+    });
+
+    it("ріст калорій не пофарбовано як успіх чи провал", () => {
+      loadNutritionLog.mockReturnValue(
+        weekLog([1700, 1700, 1700, 1700, 1700, 1700, 900, 900]),
+      );
+      render(<NutritionCard period="week" offset={0} />);
+      expect(screen.getByTestId("delta-chip").className).toContain(
+        "text-muted",
+      );
+    });
+  });
 });
