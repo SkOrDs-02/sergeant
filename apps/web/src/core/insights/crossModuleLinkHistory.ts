@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-09-22
+ * Last validated: 2026-12-26
  * Status: Active
  *
  * Історія тижневих перевірок крос-модульних пар - доказова база для другого
@@ -13,7 +13,9 @@
  * кореляція просто зараз», і пара, що трималась на кількох днях-викидах,
  * отримувала найвище слово з першого ж погляду. Тепер сила лишається умовою
  * ступеня, а повторюваність стає другою: пара мусить пройти перевірку двічі
- * поспіль, у два сусідні тижні.
+ * поспіль, у два сусідні тижні. З 2026-12-26 сам календар нічого не додає:
+ * перевірка нового тижня рахується, лише коли з минулої перевірки зʼявився
+ * новий спільний день (рішення власника).
  *
  * AI-DANGER: сусідні перевірки НЕ незалежні. Вікно ковзне, тож два сусідні
  * тижні ділять 53 дні з 60 - множити ймовірності не можна, і жодне
@@ -24,7 +26,10 @@
 import { z } from "zod";
 import { getWeekKey, STORAGE_KEYS } from "@sergeant/shared";
 import { safeReadLSValidated, safeWriteLS } from "@shared/lib/storage/storage";
-import type { DailyMetric } from "../lib/chatActions/crossActions/dailySeries";
+import type {
+  DailyMetric,
+  DailySeries,
+} from "../lib/chatActions/crossActions/dailySeries";
 import { shiftDayKey } from "./digestCorrelations";
 
 /**
@@ -40,9 +45,55 @@ export const REQUIRED_CONSECUTIVE_CHECKS = 2;
  */
 const MAX_WEEKS_KEPT = 8;
 
-const HistorySchema = z.record(z.string(), z.array(z.string()));
+/** До 2026-12-26 перевірка зберігалась самим ключем тижня, без дня. */
+const CheckSchema = z.union([
+  z.string(),
+  z.object({ week: z.string(), lastDay: z.string() }),
+]);
+const HistorySchema = z.record(z.string(), z.array(CheckSchema));
 
-export type LinkCheckHistory = Record<string, string[]>;
+type LinkCheck = z.infer<typeof CheckSchema>;
+export type LinkCheckHistory = Record<string, LinkCheck[]>;
+
+interface MetricPair {
+  a: DailyMetric;
+  b: DailyMetric;
+}
+
+function checkWeek(check: LinkCheck): string {
+  return typeof check === "string" ? check : check.week;
+}
+
+/**
+ * Останній спільний день, на якому стояла перевірка. Старий запис його не
+ * знає, тож беремо неділю того тижня: новим вважатиметься лише день із
+ * наступного.
+ */
+function checkLastDay(check: LinkCheck): string {
+  return typeof check === "string" ? shiftDayKey(check, 6) : check.lastDay;
+}
+
+/**
+ * Найновіший спільний день пари, у якому людина справді щось записала.
+ *
+ * AI-DANGER: день, де обидва значення нулі, не рахується. Після півночі
+ * структурні нулі (`ABSENCE_MEANS`) одразу заповнюють порожній новий день, і
+ * без цієї умови зміна дати знову виглядала б як новий доказ.
+ */
+export function newestSharedDay(
+  series: DailySeries,
+  { a, b }: MetricPair,
+): string | null {
+  const colA = series.raw[a] ?? [];
+  const colB = series.raw[b] ?? [];
+  for (let i = series.days.length - 1; i >= 0; i -= 1) {
+    const va = colA[i];
+    const vb = colB[i];
+    if (va === undefined || vb === undefined) continue;
+    if (va !== 0 || vb !== 0) return series.days[i] ?? null;
+  }
+  return null;
+}
 
 /**
  * Ключ пари, незалежний від порядку метрик: `notablePairsFromSeries` віддає
@@ -72,9 +123,13 @@ function writeLinkCheckHistory(history: LinkCheckHistory): void {
  * Ідемпотентно в межах тижня: повторний виклик того самого тижня нічого не
  * додає, тож десять відкриттів сторінки за тиждень це одна перевірка, а не
  * десять. Саме тому лічильник міряє тижні, а не візити.
+ *
+ * Новий тиждень без нового спільного дня не записується: ті самі дані не є
+ * другою перевіркою. Щойно день зʼявиться, наступний виклик її додасть.
  */
 export function recordWeeklyChecks(
-  pairs: ReadonlyArray<{ a: DailyMetric; b: DailyMetric }>,
+  pairs: ReadonlyArray<MetricPair>,
+  series: DailySeries,
   now: number = Date.now(),
 ): LinkCheckHistory {
   const weekKey = getWeekKey(new Date(now));
@@ -83,9 +138,13 @@ export function recordWeeklyChecks(
 
   for (const pair of pairs) {
     const key = pairHistoryKey(pair.a, pair.b);
-    const weeks = history[key] ?? [];
-    if (weeks[0] === weekKey) continue;
-    history[key] = [weekKey, ...weeks.filter((w) => w !== weekKey)].slice(
+    const checks = history[key] ?? [];
+    const last = checks[0];
+    if (last && checkWeek(last) === weekKey) continue;
+    const lastDay = newestSharedDay(series, pair);
+    if (lastDay === null) continue;
+    if (last && lastDay <= checkLastDay(last)) continue;
+    history[key] = [{ week: weekKey, lastDay }, ...checks].slice(
       0,
       MAX_WEEKS_KEPT,
     );
@@ -97,12 +156,12 @@ export function recordWeeklyChecks(
 }
 
 /**
- * Скільки тижнів поспіль пара проходила перевірку, рахуючи від тижня `now`
- * назад. Нуль означає, що цього тижня перевірки не було - серія обірвана.
+ * Скільки тижнів поспіль пара проходила перевірку.
  *
- * Пропущений тиждень скидає лічильник навмисно: «тримається» про
- * безперервність, і терпимість до пропуску тут не потрібна, бо перевірка
- * рахується з даних, а не з дій людини.
+ * Поточний тиждень ще може чекати нового спільного дня. Тоді серія лишається
+ * такою, як була минулого тижня: понеділок без записів не піднімає ступінь і
+ * не скидає вже зароблений. Повний тиждень без перевірки серію обриває:
+ * «тримається» про безперервність.
  */
 export function consecutiveChecks(
   history: LinkCheckHistory,
@@ -110,12 +169,10 @@ export function consecutiveChecks(
   b: DailyMetric,
   now: number = Date.now(),
 ): number {
-  const weeks = history[pairHistoryKey(a, b)];
-  if (!Array.isArray(weeks) || weeks.length === 0) return 0;
-
-  const seen = new Set(weeks);
-  let streak = 0;
+  const seen = new Set((history[pairHistoryKey(a, b)] ?? []).map(checkWeek));
   let cursor = getWeekKey(new Date(now));
+  if (!seen.has(cursor)) cursor = shiftDayKey(cursor, -7);
+  let streak = 0;
   while (seen.has(cursor)) {
     streak += 1;
     cursor = shiftDayKey(cursor, -7);
@@ -131,10 +188,11 @@ export function consecutiveChecks(
  * рівно раз на тиждень показував би ступінь нижчий за справжній.
  */
 export function recordAndCountChecks(
-  pairs: ReadonlyArray<{ a: DailyMetric; b: DailyMetric }>,
+  pairs: ReadonlyArray<MetricPair>,
+  series: DailySeries,
   now: number = Date.now(),
 ): Map<string, number> {
-  const history = recordWeeklyChecks(pairs, now);
+  const history = recordWeeklyChecks(pairs, series, now);
   const counts = new Map<string, number>();
   for (const pair of pairs) {
     counts.set(

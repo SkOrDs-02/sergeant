@@ -16,7 +16,7 @@ Main documentation index for Sergeant.
 
 > 🔴 **Docs trust: CRITICAL** — _оновлено 2026-12-26 via `pnpm docs:gen-trust-badge`_
 >
-> 15 stale, 0 WIP violations — **STOP**, дренуй backlog перш ніж заводити нове. Деталі → [`today.md`](./today.md).
+> 14 stale, 0 WIP violations — **STOP**, дренуй backlog перш ніж заводити нове. Деталі → [`today.md`](./today.md).
 
 <!-- TRUST-BADGE:END -->
 

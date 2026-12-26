@@ -611,7 +611,7 @@ export function useWeeklyDigest(selectedWeekKey?: string) {
         // серію накопичував би лише візит на `/insights`, і той, кому звіт
         // приходить автоматом по понеділках, ніколи не дійшов би до
         // другого ступеня (`crossModuleLinkHistory.ts`).
-        recordWeeklyChecks(pairs);
+        recordWeeklyChecks(pairs, series);
         const correlations = correlationsFromPairs(pairs);
         coachApi
           .postMemory({
