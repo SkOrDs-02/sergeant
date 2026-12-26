@@ -11,6 +11,12 @@
  * virtualized row-height estimate (migrated from
  * `WorkoutJournalSection.rowHeight.test.tsx`).
  */
+import { coreMessages } from "@shared/i18n/uk.core";
+import {
+  markFirstPullPending,
+  noteFirstPullFailure,
+  __resetInitialPullStateForTests,
+} from "../../../../core/syncEngine/initialPullState";
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
@@ -108,10 +114,30 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  __resetInitialPullStateForTests();
   vi.restoreAllMocks();
 });
 
 describe("WorkoutHistoryList – empty state", () => {
+  it.each(["loading", "failed", "idle"])(
+    "shows the dated empty state only after first pull (%s)",
+    (phase) => {
+      if (phase !== "idle") markFirstPullPending();
+      if (phase === "failed") noteFirstPullFailure(0);
+      renderWithToast(<WorkoutHistoryList {...baseProps()} singleDay />);
+      const copy = coreMessages.firstCloudPull;
+      if (phase === "idle") {
+        expect(screen.getByText("За цей день тренувань немає.")).toBeVisible();
+      } else {
+        expect(screen.queryByText("За цей день тренувань немає.")).toBeNull();
+        expect(
+          screen.getByText(
+            phase === "loading" ? copy.loadingTitle : copy.failedTitle,
+          ),
+        ).toBeVisible();
+      }
+    },
+  );
   it("shows the empty state and routes its action to the workout start surface", () => {
     const onStartWorkout = vi.fn();
     renderWithToast(<WorkoutHistoryList {...baseProps({ onStartWorkout })} />);
