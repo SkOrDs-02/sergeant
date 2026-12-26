@@ -132,7 +132,9 @@ export function selectModulePreview(
           ? todayDoneRaw
           : null;
       const main =
-        todayDone !== null && todayTotal !== null
+        // Нуль запланованих звичок не є прогресом: «0/0» суперечило рядку «На
+        // сьогодні справ немає» поруч.
+        todayDone !== null && todayTotal !== null && todayTotal > 0
           ? `${todayDone}/${todayTotal}`
           : null;
       const progress =

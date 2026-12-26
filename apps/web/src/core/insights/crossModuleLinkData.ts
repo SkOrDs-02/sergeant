@@ -15,17 +15,18 @@
  * AI-CONTEXT (2026-08-05, друга ітерація): з появою СТРУКТУРНИХ нулів
  * (`ABSENCE_MEANS` у `dailySeries.ts`) зміст цього середнього змінився для
  * частини метрик. Там, де відсутність запису означає справжній нуль (витрати,
- * доходи, тренування, відсоток звичок), день без запису тепер входить у ряд
- * нулем, тож середнє — це «за календарний день», а не «за день, коли ти це
+ * доходи, тренування, звички в запланований день), день без запису тепер
+ * входить у ряд нулем, тож середнє — це «за календарний день», а не «за день, коли ти це
  * записував». Там, де відсутність означає «не виміряно» (ккал, білок, вода,
  * вага, самопочуття), день і далі поза розрахунком, і середнє лишається «за
- * день із записом». Одиниці в `uk.crossModuleLink.ts` сформульовані нейтрально
+ * день із записом» (для ккал і білка: за повний день їжі, `comparableColumn`). Одиниці в `uk.crossModuleLink.ts` сформульовані нейтрально
  * саме тому, що на одній картці можуть зустрітись обидва зміст.
  */
 import { messages } from "@shared/i18n/uk";
-import type {
-  DailyMetric,
-  DailySeries,
+import {
+  comparableColumn,
+  type DailyMetric,
+  type DailySeries,
 } from "../lib/chatActions/crossActions/dailySeries";
 import { CURATED_PAIRS, type NotablePair } from "./digestCorrelations";
 import type {
@@ -117,8 +118,8 @@ export function pairwiseMeans(
   a: DailyMetric,
   b: DailyMetric,
 ): { meanA: number; meanB: number; n: number } | null {
-  const colA = series.raw[a];
-  const colB = series.raw[b];
+  const colA = comparableColumn(series, a);
+  const colB = comparableColumn(series, b);
   if (!colA || !colB) return null;
 
   let sumA = 0;
@@ -171,8 +172,8 @@ export function pairwiseDays(
   a: DailyMetric,
   b: DailyMetric,
 ): CrossModuleLinkDay[] {
-  const colA = series.raw[a];
-  const colB = series.raw[b];
+  const colA = comparableColumn(series, a);
+  const colB = comparableColumn(series, b);
   if (!colA || !colB) return [];
 
   const out: CrossModuleLinkDay[] = [];

@@ -24,12 +24,16 @@ function series(): DailySeries {
   };
 }
 
-/** Лог з калоріями на перших `n` днях: 1500 + 100 на кожен наступний. */
+/** Повні дні їжі на перших `n` днях: 1500 + 90 на кожен наступний. */
 function log(n: number): NutritionLog {
   const out: Record<string, unknown> = {};
   for (let i = 0; i < n; i++) {
     out[DAYS[i]!] = {
-      meals: [{ id: `m${i}`, macros: { kcal: 1500 + i * 100, protein_g: 0 } }],
+      meals: ["breakfast", "lunch", "dinner"].map((mealType) => ({
+        id: `m${i}-${mealType}`,
+        mealType,
+        macros: { kcal: 500 + i * 30, protein_g: 0 },
+      })),
     };
   }
   return out as NutritionLog;
@@ -73,6 +77,20 @@ describe("моменти запису їжі", () => {
     expect(
       detectMealMoment({
         prevLog: prev,
+        nextLog: next,
+        workouts: [],
+        series: series(),
+        target: "nutrition:day",
+      }),
+    ).toBeNull();
+  });
+
+  it("день із самим перекусом не стає спільним днем", () => {
+    const next = log(8);
+    next[DAYS[7]!]!.meals.splice(1);
+    expect(
+      detectMealMoment({
+        prevLog: log(7),
         nextLog: next,
         workouts: [],
         series: series(),

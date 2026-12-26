@@ -26,9 +26,10 @@
 import { z } from "zod";
 import { getWeekKey, STORAGE_KEYS } from "@sergeant/shared";
 import { safeReadLSValidated, safeWriteLS } from "@shared/lib/storage/storage";
-import type {
-  DailyMetric,
-  DailySeries,
+import {
+  comparableColumn,
+  type DailyMetric,
+  type DailySeries,
 } from "../lib/chatActions/crossActions/dailySeries";
 import { shiftDayKey } from "./digestCorrelations";
 
@@ -89,8 +90,8 @@ export function newestSharedDay(
   series: DailySeries,
   { a, b }: MetricPair,
 ): string | null {
-  const colA = series.raw[a] ?? [];
-  const colB = series.raw[b] ?? [];
+  const colA = comparableColumn(series, a) ?? [];
+  const colB = comparableColumn(series, b) ?? [];
   for (let i = series.days.length - 1; i >= 0; i -= 1) {
     const va = colA[i];
     const vb = colB[i];

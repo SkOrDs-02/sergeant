@@ -10,6 +10,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   buildDailySeries,
+  comparableColumn,
   computePairwiseCorrelations,
   formatDailySeries,
   getDailySeries,
@@ -317,6 +318,30 @@ describe("buildDailySeries — nutrition metrics", () => {
       to: "2026-04-22",
     });
     expect(s.raw["kcal"]![0]).toBe(500);
+  });
+
+  it("неповний день їжі лишається в таблиці, але не в порівнянні", () => {
+    const meal = (mealType: string, kcal: number) => ({
+      mealType,
+      macros: { kcal, protein_g: 10 },
+    });
+    mockLoadNutritionLog.mockReturnValue({
+      "2026-04-21": { meals: [meal("snack", 320)] },
+      "2026-04-22": {
+        meals: [
+          meal("breakfast", 500),
+          meal("lunch", 800),
+          meal("dinner", 700),
+        ],
+      },
+    });
+
+    const s = buildDailySeries(["kcal"], {
+      from: "2026-04-21",
+      to: "2026-04-22",
+    });
+    expect(s.raw["kcal"]).toEqual([320, 2000]);
+    expect(comparableColumn(s, "kcal")).toEqual([undefined, 2000]);
   });
 
   it("protein: sums protein_g from meals for each day", () => {

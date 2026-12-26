@@ -3,13 +3,13 @@
  *
  * Запис у сховище доїжджає асинхронно, тож «після» рахується з нового логу:
  * інсайт калорій отримує лог параметром, а ряди звʼязків замінюють стовпці
- * їжі на суми з нового логу (`withMetricReadings`). Решта модулів у рядах
+ * їжі на суми з нового логу (`withNutritionLog`). Решта модулів у рядах
  * лишається такою, як у сховищі: запис їжі їх не змінює.
  */
 
 import {
-  nutritionMacroReadings,
-  withMetricReadings,
+  comparableColumn,
+  withNutritionLog,
   type DailyMetric,
   type DailySeries,
 } from "../../lib/chatActions/crossActions/dailySeries";
@@ -29,8 +29,6 @@ import {
 } from "../digestCorrelations";
 import { approachRemaining, pickRarest, type Moment } from "./moments";
 
-const NUTRITION_METRICS = ["kcal", "protein"] as const;
-
 function isNutrition(metric: DailyMetric): boolean {
   return metricModule(metric) === "nutrition";
 }
@@ -41,27 +39,13 @@ function isNutrition(metric: DailyMetric): boolean {
  * наближення цікавлять саме вони.
  */
 function sharedDays(series: DailySeries, a: DailyMetric, b: DailyMetric) {
-  const ca = series.raw[a] ?? [];
-  const cb = series.raw[b] ?? [];
+  const ca = comparableColumn(series, a) ?? [];
+  const cb = comparableColumn(series, b) ?? [];
   let n = 0;
   for (let i = 0; i < ca.length; i++) {
     if (ca[i] !== undefined && cb[i] !== undefined) n++;
   }
   return n;
-}
-
-/** Ряд із нутрієнтними стовпцями, перерахованими з даного логу. */
-export function seriesWithLog(
-  series: DailySeries,
-  log: NutritionLog,
-): DailySeries {
-  return NUTRITION_METRICS.reduce(
-    (s, metric) =>
-      metric in s.raw
-        ? withMetricReadings(s, metric, nutritionMacroReadings(log, metric))
-        : s,
-    series,
-  );
 }
 
 export interface MealMomentInput {
@@ -87,8 +71,8 @@ export function detectMealMoment({
     candidates.push({ kind: "threshold", target, detail: kcalNow.title });
   }
 
-  const before = seriesWithLog(series, prevLog);
-  const after = seriesWithLog(series, nextLog);
+  const before = withNutritionLog(series, prevLog);
+  const after = withNutritionLog(series, nextLog);
   const pairKey = (a: DailyMetric, b: DailyMetric) => `${a}|${b}`;
   const known = new Set(
     notablePairsFromSeries(before).map((p) => pairKey(p.a, p.b)),

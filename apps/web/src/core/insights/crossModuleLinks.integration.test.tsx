@@ -188,7 +188,11 @@ async function seedTestUser(): Promise<SeededDay[]> {
   const waterLog: Record<string, number> = {};
   for (const d of plan) {
     log[d.key] = {
-      meals: [{ macros: { kcal: d.kcal, protein_g: d.protein } }],
+      // Повний день (nutrition §5.2): із неповних пара з калоріями мовчить.
+      meals: ["breakfast", "lunch", "dinner"].map((mealType) => ({
+        mealType,
+        macros: { kcal: d.kcal / 3, protein_g: d.protein / 3 },
+      })),
     };
     waterLog[d.key] = d.water;
   }

@@ -61,6 +61,16 @@ function recentWorkouts(specs: Array<{ daysAgo: number }>): unknown[] {
   });
 }
 
+/** Повний день їжі (nutrition §5.2): ті самі калорії, розкладені на три типи прийомів. */
+function fullDay(kcal: number) {
+  return {
+    meals: ["breakfast", "lunch", "dinner"].map((mealType) => ({
+      mealType,
+      macros: { kcal: kcal / 3 },
+    })),
+  };
+}
+
 describe("generateInsights — cross-module insights", () => {
   beforeEach(() => {
     // Фіксований годинник. Фікстури рахують дні від «зараз» кроком 24 год, а
@@ -247,12 +257,12 @@ describe("generateInsights — cross-module insights", () => {
       {};
     // workout days: 3000 kcal
     for (const dk of workoutDays) {
-      log[dk] = { meals: [{ macros: { kcal: 3000 } }] };
+      log[dk] = fullDay(3000);
     }
     // rest days: 1500 kcal
     for (let i = 0; i < 10; i++) {
       const dk = dayKey(i * 2 + 2); // even days ago — not workout days
-      log[dk] = { meals: [{ macros: { kcal: 1500 } }] };
+      log[dk] = fullDay(1500);
     }
     __setNutritionSqliteCacheForTests({ log: log as never });
 
@@ -261,6 +271,28 @@ describe("generateInsights — cross-module insights", () => {
     expect(ins).toBeDefined();
     expect(ins!.iconName).toBe("leaf");
     expect(ins!.stat).toContain("ккал");
+  });
+
+  it("workoutKcalInsight: самі обіди в дні без тренувань не дають «їси більше»", () => {
+    const log: Record<string, unknown> = {};
+    for (let i = 0; i < 10; i++) {
+      log[dayKey(i * 2 + 1)] = fullDay(2000);
+      log[dayKey(i * 2 + 2)] = {
+        meals: [{ mealType: "lunch", macros: { kcal: 600 } }],
+      };
+    }
+    seedFizruk(
+      Array.from({ length: 10 }, (_, i) => ({
+        id: `wk${i}`,
+        startedAt: `${dayKey(i * 2 + 1)}T10:00:00.000Z`,
+        endedAt: `${dayKey(i * 2 + 1)}T11:00:00.000Z`,
+        items: [],
+      })),
+    );
+    __setNutritionSqliteCacheForTests({ log: log as never });
+    expect(
+      generateInsights().find((r) => r.id === "workout_kcal"),
+    ).toBeUndefined();
   });
 
   it("habitWeeksKcalInsight: correlates habit completion with weekly kcal", () => {
@@ -281,12 +313,12 @@ describe("generateInsights — cross-module insights", () => {
       const high = daysAgo < 18;
       if (high) {
         completions.h1.push(dk);
-        log[dk] = { meals: [{ macros: { kcal: 2800 } }] };
+        log[dk] = fullDay(2800);
       } else {
         if (daysAgo % 7 === 0) {
           completions.h1.push(dk);
         }
-        log[dk] = { meals: [{ macros: { kcal: 2000 } }] };
+        log[dk] = fullDay(2000);
       }
     }
     __setRoutineSqliteCompletionsCacheForTests({ completions });

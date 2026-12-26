@@ -22,19 +22,23 @@ import { calcCategorySpent } from "@sergeant/finyk-domain";
 import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundCredits";
 import { netSpendWithRefunds } from "@sergeant/finyk-domain/lib/refundNetSpend";
 import { isWorkingSet } from "@sergeant/fizruk-domain";
-import { calcRoutinePeriodCompletion } from "@sergeant/routine-domain/period-completion";
+import {
+  isCompleteMealDay,
+  MIN_MEAL_TYPES_FOR_COMPLETE_DAY,
+} from "@sergeant/nutrition-domain/quick-stats";
 import {
   CORRELATION_MIN_N,
   deviceDayKey,
   formatNumberUk,
 } from "@sergeant/shared";
 import { getKyivDayKey } from "@shared/lib/time/kyivTime";
+import { readHabitRate } from "./dailySeriesHabits";
 import { dayMonth, netMonthlyRefunds } from "./dailySeriesRefunds";
+import { isConstant, pearson, spearman } from "./dailySeriesStats";
 import { getTxStatAmount } from "../../../../modules/finyk/utils";
 import { readFinykStatsContext } from "../../../../modules/finyk/lib/lsStats";
 import { loadNutritionLog } from "../../../../modules/nutrition/lib/nutritionStorage";
 import { getCachedNutritionSqliteState } from "../../../../modules/nutrition/lib/sqliteReader";
-import { loadRoutineState } from "../../../../modules/routine/lib/routineStorage";
 import {
   readFizrukWorkouts,
   readFizrukDailyLog,
@@ -90,6 +94,11 @@ const METRIC_UNIT: Record<DailyMetric, string> = {
  * - `zero` — справжній нуль від першого запису метрики й далі. Запис створює
  *   САМА людина всередині застосунку (тренування, відмітка звички), тож день
  *   без запису після першого — це день, коли вона цього не робила.
+ * - `zero-while-planned` — справжній нуль лише в день, на який щось було
+ *   заплановано. Розклад знає тільки сам читач метрики, тож ці нулі ставить
+ *   він (`readHabitRate`), а `applyStructuralZeros` їх не чіпає. День без
+ *   плану, на паузі чи з «не зміг» лишається поза рядом (рішення власника
+ *   2026-12-26: до того вільний день рахувався як 0% звичок).
  * - `zero-while-covered` — справжній нуль, але лише в межах підтвердженого
  *   покриття. Транзакції приходять із ЗОВНІШНЬОГО дзеркала Monobank, і день без
  *   транзакції може означати як «не витрачав», так і «синк відстав». Тому нулі
@@ -101,7 +110,8 @@ const METRIC_UNIT: Record<DailyMetric, string> = {
  * (середнє стає «за календарний день», а не «за день із записом»). Не роби це
  * без перечитування `crossModuleLinkData.ts` і копії в `uk.crossModuleLink.ts`.
  */
-export type AbsenceMeaning = "unknown" | "zero" | "zero-while-covered";
+export type AbsenceMeaning =
+  "unknown" | "zero" | "zero-while-planned" | "zero-while-covered";
 
 export const ABSENCE_MEANS: Record<DailyMetric, AbsenceMeaning> = {
   spending: "zero-while-covered",
@@ -113,7 +123,7 @@ export const ABSENCE_MEANS: Record<DailyMetric, AbsenceMeaning> = {
   workouts: "zero",
   weight: "unknown",
   wellbeing: "unknown",
-  habit_rate: "zero",
+  habit_rate: "zero-while-planned",
   // Той самий зміст, що й `spending`: у покритому періоді день без покупки
   // алкоголю — справжній нуль, а не «невідомо».
   //
@@ -355,9 +365,11 @@ function readNutritionMacro(macro: "kcal" | "protein"): Map<string, number> {
 export function nutritionMacroReadings(
   log: ReturnType<typeof loadNutritionLog>,
   macro: "kcal" | "protein",
+  opts: { completeDaysOnly?: boolean } = {},
 ): Map<string, number> {
   const out = new Map<string, number>();
   for (const [day, data] of Object.entries(log)) {
+    if (opts.completeDaysOnly && !isCompleteMealDay(log, day)) continue;
     const meals = data?.meals ?? [];
     let sum = 0;
     for (const m of meals) {
@@ -422,38 +434,9 @@ function readFizrukDaily(kind: "weight" | "wellbeing"): Map<string, number> {
   return out;
 }
 
-function readHabitRate(habitId?: string): Map<string, number> {
-  const out = new Map<string, number>();
-  const state = loadRoutineState();
-  const active = state.habits.filter((h) => !h.archived);
-  const completions = state.completions ?? {};
-  if (habitId) {
-    const done = completions[habitId] ?? [];
-    for (const day of done) out.set(day, 100);
-    return out;
-  }
-  if (active.length === 0) return out;
-  // П-18 (А), 2026-11-18 (`METRICS_VERSION` 23): відсоток дня на тому самому
-  // знаменнику, що модуль: звички, заплановані на цей день, без днів «не
-  // зміг» (`calcRoutinePeriodCompletion.daily`). Раніше тут ділилось на всі
-  // активні звички. Дні без жодної відмітки як і раніше лишаються поза
-  // читаннями: їх добудовують структурні нулі (`ABSENCE_MEANS`).
-  const doneDays = new Set<string>();
-  for (const h of active) {
-    for (const day of completions[h.id] ?? []) doneDays.add(day);
-  }
-  const { daily } = calcRoutinePeriodCompletion(
-    active,
-    completions,
-    [...doneDays].sort(),
-    { pausedFrom: deviceDayKey(), skips: state.skips },
-  );
-  for (const [day, pct] of Object.entries(daily)) out.set(day, pct);
-  return out;
-}
-
 function readMetric(
   metric: DailyMetric,
+  days: readonly string[],
   habitId?: string,
 ): Map<string, number> {
   switch (metric) {
@@ -476,7 +459,7 @@ function readMetric(
     case "wellbeing":
       return readFizrukDaily("wellbeing");
     case "habit_rate":
-      return readHabitRate(habitId);
+      return readHabitRate(days, habitId);
     case "alcohol_spending":
       return readFinykCategory("alcohol");
     case "smoking_spending":
@@ -492,7 +475,22 @@ export interface DailySeries {
   days: string[];
   /** Значення по днях (`undefined` = день не виміряно; `0` може бути як записом, так і структурним нулем — див. `ABSENCE_MEANS`). */
   raw: Record<string, (number | undefined)[]>;
+  /**
+   * Стовпці, за якими метрику можна ПОРІВНЮВАТИ з іншою, коли вони вужчі за
+   * `raw`: калорії й білок лише повних днів їжі (nutrition §5.2). Записаний
+   * перекус лишається фактом у `raw` (таблиця, «N днів із записом»), але
+   * висновку «їси менше» не дає. Читати через `comparableColumn`.
+   */
+  comparable?: Partial<Record<DailyMetric, (number | undefined)[]>>;
   metrics: DailyMetric[];
+}
+
+/** Стовпець метрики для пар: `r`, середні на картці, спільні дні. */
+export function comparableColumn(
+  series: DailySeries,
+  metric: DailyMetric,
+): (number | undefined)[] | undefined {
+  return series.comparable?.[metric] ?? series.raw[metric];
 }
 
 /**
@@ -511,7 +509,8 @@ function applyStructuralZeros(
   readings: Map<string, number>,
   meaning: AbsenceMeaning,
 ): void {
-  if (meaning === "unknown" || readings.size === 0) return;
+  if (meaning !== "zero" && meaning !== "zero-while-covered") return;
+  if (readings.size === 0) return;
   // Ключі дня — `YYYY-MM-DD`, тож лексикографічне порівняння = хронологічне.
   let first: string | undefined;
   let last: string | undefined;
@@ -546,97 +545,67 @@ export function buildDailySeries(
   const days = dayRange(opts.from, opts.to);
   const dayIndex = new Map(days.map((d, i) => [d, i]));
   const raw: Record<string, (number | undefined)[]> = {};
+  const comparable: NonNullable<DailySeries["comparable"]> = {};
   for (const metric of metrics) {
     const col: (number | undefined)[] = new Array(days.length).fill(undefined);
-    const readings = readMetric(metric, opts.habitId);
+    const readings = readMetric(metric, days, opts.habitId);
     for (const [day, value] of readings) {
       const i = dayIndex.get(day);
       if (i !== undefined) col[i] = value;
     }
     applyStructuralZeros(col, days, readings, ABSENCE_MEANS[metric]);
     raw[metric] = col;
+    if (metric === "kcal" || metric === "protein") {
+      comparable[metric] = columnFrom(
+        days,
+        nutritionMacroReadings(loadNutritionLog(), metric, {
+          completeDaysOnly: true,
+        }),
+      );
+    }
   }
-  return { from: opts.from, to: opts.to, days, raw, metrics };
+  return { from: opts.from, to: opts.to, days, raw, comparable, metrics };
+}
+
+function columnFrom(
+  days: readonly string[],
+  readings: Map<string, number>,
+): (number | undefined)[] {
+  return days.map((day) => readings.get(day));
 }
 
 /**
- * Той самий ряд із заміненим стовпцем однієї метрики. Структурні нулі
- * рахуються так само, як у `buildDailySeries`, тож результат не відрізнити
- * від ряду, побудованого з нових даних із нуля.
+ * Той самий ряд зі стовпцями їжі, перерахованими з даного логу. Результат не
+ * відрізнити від ряду, побудованого з нових даних із нуля.
  */
-export function withMetricReadings(
+export function withNutritionLog(
   series: DailySeries,
-  metric: DailyMetric,
-  readings: Map<string, number>,
+  log: ReturnType<typeof loadNutritionLog>,
 ): DailySeries {
-  const dayIndex = new Map(series.days.map((d, i) => [d, i]));
-  const col: (number | undefined)[] = new Array(series.days.length).fill(
-    undefined,
-  );
-  for (const [day, value] of readings) {
-    const i = dayIndex.get(day);
-    if (i !== undefined) col[i] = value;
+  const raw = { ...series.raw };
+  const comparable = { ...series.comparable };
+  for (const metric of ["kcal", "protein"] as const) {
+    if (!(metric in raw)) continue;
+    raw[metric] = columnFrom(series.days, nutritionMacroReadings(log, metric));
+    comparable[metric] = columnFrom(
+      series.days,
+      nutritionMacroReadings(log, metric, { completeDaysOnly: true }),
+    );
   }
-  applyStructuralZeros(col, series.days, readings, ABSENCE_MEANS[metric]);
-  return { ...series, raw: { ...series.raw, [metric]: col } };
+  return { ...series, raw, comparable };
 }
 
 // ─── Кореляції ───────────────────────────────────────────────────────────────
-
-function pearson(xs: number[], ys: number[]): number {
-  const n = xs.length;
-  if (n < 2) return NaN;
-  const mx = xs.reduce((a, b) => a + b, 0) / n;
-  const my = ys.reduce((a, b) => a + b, 0) / n;
-  let num = 0;
-  let dx = 0;
-  let dy = 0;
-  for (let i = 0; i < n; i++) {
-    const a = (xs[i] as number) - mx;
-    const b = (ys[i] as number) - my;
-    num += a * b;
-    dx += a * a;
-    dy += b * b;
-  }
-  const den = Math.sqrt(dx * dy);
-  return den === 0 ? NaN : num / den;
-}
-
-/** Average-rank transform (ties share the mean rank). */
-function rank(values: number[]): number[] {
-  const order = values.map((v, i) => ({ v, i })).sort((a, b) => a.v - b.v);
-  const ranks = new Array<number>(values.length).fill(0);
-  let i = 0;
-  while (i < order.length) {
-    const cur = order[i];
-    if (!cur) break;
-    let j = i;
-    while (j + 1 < order.length) {
-      const next = order[j + 1];
-      if (!next || next.v !== cur.v) break;
-      j++;
-    }
-    const avg = (i + j) / 2 + 1;
-    for (let k = i; k <= j; k++) {
-      const el = order[k];
-      if (el) ranks[el.i] = avg;
-    }
-    i = j + 1;
-  }
-  return ranks;
-}
-
-function spearman(xs: number[], ys: number[]): number {
-  if (xs.length < 2) return NaN;
-  return pearson(rank(xs), rank(ys));
-}
 
 export interface PairCorrelation {
   a: DailyMetric;
   b: DailyMetric;
   n: number;
+  /** `NaN`, коли хоч одна величина стала: тоді звʼязок не визначений. */
   pearson: number;
   spearman: number;
+  /** Метрики, що на всіх спільних днях мали одне й те саме значення. */
+  constant: DailyMetric[];
 }
 
 /**
@@ -648,13 +617,13 @@ export function computePairwiseCorrelations(
   series: DailySeries,
 ): PairCorrelation[] {
   const out: PairCorrelation[] = [];
-  const { metrics, raw } = series;
+  const { metrics } = series;
   for (let i = 0; i < metrics.length; i++) {
     for (let j = i + 1; j < metrics.length; j++) {
       const a = metrics[i] as DailyMetric;
       const b = metrics[j] as DailyMetric;
-      const ca = raw[a] ?? [];
-      const cb = raw[b] ?? [];
+      const ca = comparableColumn(series, a) ?? [];
+      const cb = comparableColumn(series, b) ?? [];
       const xs: number[] = [];
       const ys: number[] = [];
       for (let k = 0; k < ca.length; k++) {
@@ -666,12 +635,19 @@ export function computePairwiseCorrelations(
         }
       }
       if (xs.length < MIN_N) continue;
+      const constant: DailyMetric[] = [];
+      if (isConstant(xs)) constant.push(a);
+      if (isConstant(ys)) constant.push(b);
+      // Не покладаємось на нульовий знаменник: сума дробів дає середнє з
+      // похибкою, і стала величина отримала б випадковий `r`.
+      const defined = constant.length === 0;
       out.push({
         a,
         b,
         n: xs.length,
-        pearson: pearson(xs, ys),
-        spearman: spearman(xs, ys),
+        pearson: defined ? pearson(xs, ys) : NaN,
+        spearman: defined ? spearman(xs, ys) : NaN,
+        constant,
       });
     }
   }
@@ -740,11 +716,23 @@ export function formatDailySeries(
         `Кореляції (джерело: розрахунок цього тула просто зараз; поріг: n ≥ ${MIN_N} спільних днів, Pearson r):`,
       );
       for (const c of correlations) {
+        if (c.constant.length > 0) {
+          lines.push(
+            `  ${c.a} ↔ ${c.b}: звʼязок оцінити не можна, n=${c.n}: ${c.constant.join(" і ")} без змін на всіх спільних днях`,
+          );
+          continue;
+        }
         lines.push(
           `  ${c.a} ↔ ${c.b}: r=${c.pearson.toFixed(2)} (Spearman ${c.spearman.toFixed(2)}, n=${c.n}): ${strength(c.pearson)}`,
         );
       }
     }
+  }
+
+  if (metrics.includes("kcal") || metrics.includes("protein")) {
+    lines.push(
+      `Кореляції з kcal і protein беруть лише повні дні їжі (щонайменше ${MIN_MEAL_TYPES_FOR_COMPLETE_DAY} типи прийомів); підсумки й таблиця показують усе записане.`,
+    );
   }
 
   // Підсумки по метриці.
