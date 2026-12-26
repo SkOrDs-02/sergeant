@@ -30,7 +30,7 @@ export interface WorkoutSetRow {
 }
 
 export const WORKOUT_SETS_SELECT_SQL = `SELECT id, workout_item_id, weight_kg, reps, rpe,
-              duration_sec, distance_m, done, set_type, sort_order
+              duration_sec, distance_m, done, set_type, sort_order, updated_at
          FROM fizruk_workout_sets
         WHERE user_id = ? AND deleted_at IS NULL
         ORDER BY workout_item_id ASC, sort_order ASC, id ASC`;

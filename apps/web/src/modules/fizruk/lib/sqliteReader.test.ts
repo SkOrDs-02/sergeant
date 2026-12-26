@@ -82,6 +82,14 @@ describe("refreshFizrukSqliteState", () => {
 
     const cache = await refreshFizrukSqliteState(handle.client, UID);
     expect(cache.workouts).toHaveLength(1);
+    expect(cache.workoutVersions?.get("w1")).toBe(TS);
+    const later = "2026-05-01T10:02:00.000Z";
+    await handle.client.run(
+      "UPDATE fizruk_workout_sets SET updated_at = ? WHERE workout_item_id = ?",
+      [later, "i1"],
+    );
+    const edited = await refreshFizrukSqliteState(handle.client, UID);
+    expect(edited.workoutVersions?.get("w1")).toBe(later);
     const w = cache.workouts[0];
     expect(w!.id!).toBe("w1");
     expect(w!.note!).toBe("morning session");
