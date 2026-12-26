@@ -49,6 +49,8 @@ export interface HabitsForNow {
   moreCount: number;
   /** Усього відкритих звичок сьогодні. */
   totalOpen: number;
+  /** Скільки звичок сьогодні вже закрито: виконано або заявлено «не зміг». */
+  closedCount: number;
 }
 
 export function selectHabitsForNow(
@@ -67,10 +69,13 @@ export function selectHabitsForNow(
   const groupOrder = HABIT_TIME_GROUPS as readonly string[];
 
   const open: Array<HabitNowItem & { group: number; idx: number }> = [];
+  let closedCount = 0;
   for (const [idx, h] of active.entries()) {
     const done = state.completions?.[h.id] ?? [];
-    if (done.includes(todayKey)) continue;
-    if (state.skips?.[h.id]?.[todayKey]) continue;
+    if (done.includes(todayKey) || state.skips?.[h.id]?.[todayKey]) {
+      closedCount += 1;
+      continue;
+    }
     const weekDoneCount = isFlexibleHabit(h)
       ? weekDoneCountExcludingDate(done, todayKey)
       : undefined;
@@ -109,5 +114,6 @@ export function selectHabitsForNow(
     items,
     moreCount: Math.max(0, open.length - items.length),
     totalOpen: open.length,
+    closedCount,
   };
 }

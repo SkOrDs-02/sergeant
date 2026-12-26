@@ -66,6 +66,8 @@ export interface UseNowItemsResult {
   checked: NowItem[];
   /** Повертає закритий сьогодні рядок у «Зараз». */
   uncheck: (item: NowItem) => void;
+  /** Звички на сьогодні були, і жодної відкритої не лишилось. */
+  habitsClosed: boolean;
 }
 
 export function useNowItems(): UseNowItemsResult {
@@ -149,5 +151,10 @@ export function useNowItems(): UseNowItemsResult {
     if (item.insightId) insightDismissal.restore([item.insightId]);
   };
 
-  return { items, check, checked, uncheck };
+  const habitsClosed =
+    active.includes("routine") &&
+    habits.totalOpen === 0 &&
+    habits.closedCount > 0;
+
+  return { items, check, checked, uncheck, habitsClosed };
 }

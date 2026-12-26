@@ -264,7 +264,7 @@ export function NowPile({
   onCheckHabit,
 }: NowPileProps) {
   const copy = coreMessages.hub.nowPile;
-  const { items, check } = now;
+  const { items, check, habitsClosed } = now;
   const runAction = useRunAction(onOpenTarget);
   const { announce } = useAnnounce();
   const [tailOpen, setTailOpen] = useState(false);
@@ -357,7 +357,7 @@ export function NowPile({
             data-testid="now-empty"
             className="mt-2 text-style-body text-muted"
           >
-            {copy.empty}
+            {habitsClosed ? copy.habitsClosed : copy.empty}
           </p>
         )}
       </section>
