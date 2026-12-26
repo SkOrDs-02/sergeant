@@ -149,7 +149,7 @@ export function useResolveActiveWorkout({
       lastResolved.current = { id: workout.id, at: now };
       if (resolution === "discard") {
         const discardedAt = new Date(now).toISOString();
-        deleteWorkoutWithUndo({
+        const deleted = deleteWorkoutWithUndo({
           toast,
           workout,
           deleteWorkout,
@@ -171,6 +171,10 @@ export function useResolveActiveWorkout({
             toast.info(messages.fizruk.activeWorkoutConflict.restoredFinished);
           },
         });
+        if (!deleted) {
+          lastResolved.current = null;
+          return;
+        }
         trackFizrukWorkoutDiscarded();
         onResolved();
         return;

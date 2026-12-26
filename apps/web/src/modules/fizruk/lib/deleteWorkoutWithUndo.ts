@@ -14,6 +14,7 @@
  */
 import type { ToastApi } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
+import { getCachedFizrukSqliteState } from "./sqliteReader";
 import { messages } from "@shared/i18n/uk";
 import type { Workout } from "@sergeant/fizruk-domain";
 
@@ -25,15 +26,26 @@ export interface DeleteWorkoutWithUndoArgs {
   restoreWorkout: (workout: Workout) => void;
 }
 
+export function canDeleteWorkout(id: string, toast: ToastApi): boolean {
+  const version = getCachedFizrukSqliteState().workoutVersions?.get(id);
+  if (version && Date.parse(version) > Date.now()) {
+    toast.warning(messages.fizruk.workoutHistory.deleteClockWarning);
+    return false;
+  }
+  return true;
+}
+
 export function deleteWorkoutWithUndo({
   toast,
   workout,
   deleteWorkout,
   restoreWorkout,
-}: DeleteWorkoutWithUndoArgs): void {
+}: DeleteWorkoutWithUndoArgs): boolean {
+  if (!canDeleteWorkout(workout.id, toast)) return false;
   deleteWorkout(workout.id);
   showUndoToast(toast, {
     msg: messages.fizruk.workoutHistory.deletedToast,
     onUndo: () => restoreWorkout(workout),
   });
+  return true;
 }

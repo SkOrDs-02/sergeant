@@ -50,7 +50,10 @@ import {
   recordWorkoutMoment,
 } from "../../lib/workoutMoments";
 import { reopenWorkoutDetached } from "../../lib/reopenWorkoutDetached";
-import { deleteWorkoutWithUndo } from "../../lib/deleteWorkoutWithUndo";
+import {
+  canDeleteWorkout,
+  deleteWorkoutWithUndo,
+} from "../../lib/deleteWorkoutWithUndo";
 import type { WorkoutPatch } from "../../lib/sessionItemOps";
 import { restoreDeletedSet, type ItemPatch } from "../../lib/restoreDeletedSet";
 import { restoreWorkoutDetached } from "../../lib/restoreWorkoutDetached";
@@ -247,14 +250,17 @@ export function WorkoutJournalSection({
           // ux-11: той самий шлях, що й свайп в історії, — видалення з
           // undo-тостом; потім назад до списку (сторінки вже нема). Undo НЕ
           // через хук сесії: `onClose()` розмонтує його, а тост лишиться.
+          if (
+            !deleteWorkoutWithUndo({
+              toast,
+              workout: activeWorkout,
+              deleteWorkout,
+              restoreWorkout: restoreWorkoutDetached,
+            })
+          )
+            return;
           dismissFinishUndo(activeWorkout.id);
           setRestTimer?.(null);
-          deleteWorkoutWithUndo({
-            toast,
-            workout: activeWorkout,
-            deleteWorkout,
-            restoreWorkout: restoreWorkoutDetached,
-          });
           onClose();
         }}
       />
@@ -436,6 +442,7 @@ export function WorkoutJournalSection({
    */
   const handleDeleteWorkout = () => {
     const snapshot = activeWorkout;
+    if (!canDeleteWorkout(snapshot.id, toast)) return;
     setConfirmOpen(false);
     setRestTimer?.(null);
     deleteWorkout(snapshot.id);

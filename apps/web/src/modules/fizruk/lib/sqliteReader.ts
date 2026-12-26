@@ -102,6 +102,8 @@ export interface CachedInjury {
 export interface SqliteFizrukCache {
   /** Workouts ordered newest-first by `startedAt`. */
   workouts: Workout[];
+  /** Найновіша мітка рядків, які видаляються разом із тренуванням. */
+  workoutVersions?: ReadonlyMap<string, string>;
   /** Custom exercises (additions on top of the static catalogue). */
   customExercises: RawExerciseDef[];
   /** Свої заняття для короткого запису (доповнення до вбудованого каталогу). */
@@ -509,7 +511,7 @@ export async function refreshFizrukSqliteState(
     client.all<WorkoutRow>(
       `SELECT id, started_at, ended_at, note, groups_json,
               warmup_json, cooldown_json, wellbeing_json, kcal_burned,
-              program_id, program_slot
+              program_id, program_slot, updated_at
          FROM fizruk_workouts
         WHERE user_id = ? AND deleted_at IS NULL
         ORDER BY started_at DESC`,
@@ -518,7 +520,7 @@ export async function refreshFizrukSqliteState(
     client.all<WorkoutItemRow>(
       `SELECT id, workout_id, exercise_id, name_uk, primary_group,
               muscles_primary, muscles_secondary, type,
-              duration_sec, distance_m, chosen_variant, measure, sort_order
+              duration_sec, distance_m, chosen_variant, measure, sort_order, updated_at
          FROM fizruk_workout_items
         WHERE user_id = ? AND deleted_at IS NULL
         ORDER BY workout_id ASC, sort_order ASC, id ASC`,
@@ -581,10 +583,23 @@ export async function refreshFizrukSqliteState(
     client.all<ExerciseAliasRow>(EXERCISE_ALIASES_SELECT_SQL, [userId]),
   ]);
 
+  // Операція видаляє все дерево. Враховуємо також незалежні зміни
+  // підходів та вправ з іншого пристрою, без додаткових читань SQLite.
+  const itemVersions = new Map<string, string>();
+  const workoutVersions = new Map<string, string>();
+  function rememberLatest(
+    versions: Map<string, string>,
+    id: string,
+    ts: unknown,
+  ) {
+    if (typeof ts === "string" && ts > (versions.get(id) ?? ""))
+      versions.set(id, ts);
+  }
   // Build sets-by-item map first.
   const setsByItem = new Map<string, WorkoutItem["sets"]>();
   for (const row of setRows) {
     const arr = setsByItem.get(row.workout_item_id) ?? [];
+    rememberLatest(itemVersions, row.workout_item_id, row.updated_at);
     arr.push(rowToWorkoutSet(row));
     setsByItem.set(row.workout_item_id, arr);
   }
@@ -593,11 +608,16 @@ export async function refreshFizrukSqliteState(
   const itemsByWorkout = new Map<string, WorkoutItem[]>();
   for (const row of itemRows) {
     const arr = itemsByWorkout.get(row.workout_id) ?? [];
+    rememberLatest(workoutVersions, row.workout_id, row.updated_at);
+    rememberLatest(workoutVersions, row.workout_id, itemVersions.get(row.id));
     arr.push(rowToWorkoutItem(row, setsByItem));
     itemsByWorkout.set(row.workout_id, arr);
   }
 
-  const workouts = workoutRows.map((row) => rowToWorkout(row, itemsByWorkout));
+  const workouts = workoutRows.map((row) => {
+    rememberLatest(workoutVersions, row.id, row.updated_at);
+    return rowToWorkout(row, itemsByWorkout);
+  });
   const customExercises = customRows
     .map(rowToCustomExercise)
     .filter((x): x is RawExerciseDef => x !== null);
@@ -615,6 +635,7 @@ export async function refreshFizrukSqliteState(
   publishedSeq = seq;
   cache = {
     workouts,
+    workoutVersions,
     customExercises,
     customActivities,
     measurements,

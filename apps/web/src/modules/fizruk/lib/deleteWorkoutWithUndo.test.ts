@@ -6,6 +6,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ToastApi } from "@shared/hooks/useToast";
 import type { Workout } from "@sergeant/fizruk-domain";
+import {
+  clearFizrukSqliteCache,
+  getCachedFizrukSqliteState,
+} from "./sqliteReader";
 import { deleteWorkoutWithUndo } from "./deleteWorkoutWithUndo";
 
 const workout: Workout = {
@@ -42,6 +46,27 @@ describe("deleteWorkoutWithUndo", () => {
     navigator.vibrate = vi.fn();
   });
 
+  it("не повідомляє про видалення, коли годинник відстає від версії запису", () => {
+    const { api, captured } = makeToast();
+    const deleteWorkout = vi.fn();
+    const cache = getCachedFizrukSqliteState();
+    Object.assign(cache, {
+      workoutVersions: new Map([[workout.id, "2099-01-01T00:00:00.000Z"]]),
+    });
+    try {
+      deleteWorkoutWithUndo({
+        toast: api,
+        workout,
+        deleteWorkout,
+        restoreWorkout: vi.fn(),
+      });
+      expect(deleteWorkout).not.toHaveBeenCalled();
+      expect(api.warning).toHaveBeenCalledOnce();
+      expect(captured.action).toBeUndefined();
+    } finally {
+      clearFizrukSqliteCache();
+    }
+  });
   it("видаляє тренування і показує undo-тост із текстом видалення", () => {
     const { api, captured } = makeToast();
     const deleteWorkout = vi.fn();
