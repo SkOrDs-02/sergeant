@@ -68,7 +68,7 @@ describe("useWorkoutsOrchestrator — позначка травми (ADR-0083)",
       } as never),
     );
 
-    expect(result.current.riskyTemplateConfirm).toMatchObject({
+    expect(result.current.riskyStartConfirm).toMatchObject({
       id: "tpl-bench",
     });
     expect(result.current.activeWorkoutId).toBeNull();
@@ -86,7 +86,7 @@ describe("useWorkoutsOrchestrator — позначка травми (ADR-0083)",
         groups: [],
       } as never),
     );
-    expect(result.current.riskyTemplateConfirm).toBeNull();
+    expect(result.current.riskyStartConfirm).toBeNull();
     expect(result.current.activeWorkoutId).not.toBeNull();
   });
 });

@@ -3,7 +3,6 @@ import { Modal } from "@shared/components/ui/Modal";
 import { Button } from "@shared/components/ui/Button";
 import { messages } from "@shared/i18n/uk";
 import { PAIN_START_COPY } from "../../lib/painStartCopy";
-import type { WorkoutTemplate } from "../../hooks/useWorkoutTemplates";
 
 export interface WorkoutsConfirmDialogsProps {
   /** Open flag for the "delete catalog exercise" confirm. */
@@ -11,14 +10,9 @@ export interface WorkoutsConfirmDialogsProps {
   onDeleteExerciseConfirm: () => void;
   onDeleteExerciseCancel: () => void;
 
-  /**
-   * Holds the template to start when the user confirms the
-   * "pain mark" warning (ADR-0083). `null` keeps the dialog
-   * closed.
-   */
-  riskyTemplate: WorkoutTemplate | null;
-  onRiskyTemplateConfirm: () => void;
-  onRiskyTemplateCancel: () => void;
+  riskyStartOpen: boolean;
+  onRiskyStartConfirm: () => void;
+  onRiskyStartCancel: () => void;
   activeWorkoutConflictOpen: boolean;
   onFinishActiveAndContinue: () => void;
   onDiscardActiveAndContinue: () => void;
@@ -39,9 +33,9 @@ export function WorkoutsConfirmDialogs({
   deleteExerciseConfirm,
   onDeleteExerciseConfirm,
   onDeleteExerciseCancel,
-  riskyTemplate,
-  onRiskyTemplateConfirm,
-  onRiskyTemplateCancel,
+  riskyStartOpen,
+  onRiskyStartConfirm,
+  onRiskyStartCancel,
   activeWorkoutConflictOpen,
   onFinishActiveAndContinue,
   onDiscardActiveAndContinue,
@@ -60,14 +54,14 @@ export function WorkoutsConfirmDialogs({
       />
 
       <ConfirmDialog
-        open={!!riskyTemplate}
+        open={riskyStartOpen}
         title={PAIN_START_COPY.title}
         description={PAIN_START_COPY.description}
         confirmLabel={PAIN_START_COPY.confirmLabel}
         cancelLabel={PAIN_START_COPY.cancelLabel}
         danger={false}
-        onConfirm={onRiskyTemplateConfirm}
-        onCancel={onRiskyTemplateCancel}
+        onConfirm={onRiskyStartConfirm}
+        onCancel={onRiskyStartCancel}
       />
 
       <Modal

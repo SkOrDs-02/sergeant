@@ -2,7 +2,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { WorkoutsConfirmDialogs } from "./WorkoutsConfirmDialogs";
-import type { WorkoutTemplate } from "../../hooks/useWorkoutTemplates";
 
 function baseProps(
   overrides: Partial<Parameters<typeof WorkoutsConfirmDialogs>[0]> = {},
@@ -11,9 +10,9 @@ function baseProps(
     deleteExerciseConfirm: false,
     onDeleteExerciseConfirm: vi.fn(),
     onDeleteExerciseCancel: vi.fn(),
-    riskyTemplate: null,
-    onRiskyTemplateConfirm: vi.fn(),
-    onRiskyTemplateCancel: vi.fn(),
+    riskyStartOpen: false,
+    onRiskyStartConfirm: vi.fn(),
+    onRiskyStartCancel: vi.fn(),
     activeWorkoutConflictOpen: false,
     onFinishActiveAndContinue: vi.fn(),
     onDiscardActiveAndContinue: vi.fn(),
@@ -52,31 +51,26 @@ describe("WorkoutsConfirmDialogs", () => {
     expect(onDeleteExerciseCancel).toHaveBeenCalledTimes(1);
   });
 
-  it("opens the risky-template warning when riskyTemplate is set and wires confirm/cancel", () => {
-    const onRiskyTemplateConfirm = vi.fn();
-    const onRiskyTemplateCancel = vi.fn();
-    const riskyTemplate = {
-      id: "tpl1",
-      name: "Push",
-      exerciseIds: [],
-      groups: [],
-    } as unknown as WorkoutTemplate;
+  it("opens the pain warning when riskyStartOpen is set and wires confirm/cancel", () => {
+    const onRiskyStartConfirm = vi.fn();
+    const onRiskyStartCancel = vi.fn();
+
     render(
       <WorkoutsConfirmDialogs
         {...baseProps({
-          riskyTemplate,
-          onRiskyTemplateConfirm,
-          onRiskyTemplateCancel,
+          riskyStartOpen: true,
+          onRiskyStartConfirm,
+          onRiskyStartCancel,
         })}
       />,
     );
     expect(screen.getByText("Є позначка болю")).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Почати все одно"));
-    expect(onRiskyTemplateConfirm).toHaveBeenCalledTimes(1);
+    expect(onRiskyStartConfirm).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByText("Скасувати"));
-    expect(onRiskyTemplateCancel).toHaveBeenCalledTimes(1);
+    expect(onRiskyStartCancel).toHaveBeenCalledTimes(1);
   });
 
   it("offers all three resolutions when another workout is active", () => {
