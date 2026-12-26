@@ -122,6 +122,38 @@ describe("WorkoutSummaryView — правка підходів завершен�
     expect(latest?.startedAt).toBe(STARTED);
   });
 
+  it("правка ваги незарахованого підходу каже «Не зараховано» і дає зарахувати", () => {
+    render(
+      <Harness
+        initial={makeWorkout([
+          bench([
+            { weightKg: 60, reps: 8, done: true },
+            { weightKg: 65, reps: 6, done: true },
+            { weightKg: 65, reps: 6, done: false },
+          ]),
+        ])}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Виправити підходи/ }));
+    fireEvent.change(screen.getAllByLabelText(/вага/i)[2]!, {
+      target: { value: "70" },
+    });
+    expect(tileValue("Підходів")).toBe("2");
+    expect(screen.getAllByText("Не зараховано")).toHaveLength(1);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Зарахувати підхід 3: Жим лежачи" }),
+    );
+    expect(tileValue("Підходів")).toBe("3");
+    expect(latest?.items[0]?.sets?.[2]).toMatchObject({
+      weightKg: 70,
+      reps: 6,
+      done: true,
+    });
+    expect(screen.queryByText("Не зараховано")).toBeNull();
+    expect(latest?.endedAt).toBe(ENDED);
+  });
+
   it("«+ Підхід» додає копію останнього зарахованого підходу", () => {
     render(
       <Harness initial={makeWorkout([bench([{ weightKg: 80, reps: 8 }])])} />,

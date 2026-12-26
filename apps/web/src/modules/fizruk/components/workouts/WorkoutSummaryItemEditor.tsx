@@ -22,11 +22,11 @@
  * `onUpdateSets` усі числа перераховуються з одного джерела. `endedAt` не
  * чіпається: патч стосується лише `sets` вправи.
  */
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Button } from "@shared/components/ui/Button";
 import { Icon } from "@shared/components/ui/Icon";
 import type { WorkoutItem, WorkoutSet } from "@sergeant/fizruk-domain";
-import { itemMeasure } from "@sergeant/fizruk-domain/domain";
+import { isSetCompleted, itemMeasure } from "@sergeant/fizruk-domain/domain";
 import { messages } from "@shared/i18n/uk";
 import { WorkoutSetColumnHeader, WorkoutSetRow } from "./WorkoutSetRow";
 import { seedSetForAdd } from "./WorkoutItemCard";
@@ -75,26 +75,46 @@ export function WorkoutSummaryItemEditor({
         <WorkoutSetColumnHeader measure={measure} showCheck={false} />
       )}
       {sets.map((s, idx) => (
-        <WorkoutSetRow
-          key={keys[idx]}
-          index={idx}
-          set={s}
-          ghost={null}
-          measure={measure}
-          item={item}
-          isReadOnly={false}
-          isCurrent={false}
-          showCheck={false}
-          onChangeWeight={(weightKg) => updateSet(idx, { weightKg })}
-          onChangeReps={(reps) => updateSet(idx, { reps })}
-          onChangeDuration={(durationSec) => updateSet(idx, { durationSec })}
-          onChangeDistance={(distanceM) => updateSet(idx, { distanceM })}
-          rpe={typeof s["rpe"] === "number" ? (s["rpe"] as number) : null}
-          onChangeRpe={(rpe) => updateSet(idx, { rpe })}
-          onApplyGhost={noop}
-          onCheckTap={noop}
-          onChangeSetType={(setType) => updateSet(idx, { setType })}
-        />
+        <Fragment key={keys[idx]}>
+          <WorkoutSetRow
+            index={idx}
+            set={s}
+            ghost={null}
+            measure={measure}
+            item={item}
+            isReadOnly={false}
+            isCurrent={false}
+            showCheck={false}
+            onChangeWeight={(weightKg) => updateSet(idx, { weightKg })}
+            onChangeReps={(reps) => updateSet(idx, { reps })}
+            onChangeDuration={(durationSec) => updateSet(idx, { durationSec })}
+            onChangeDistance={(distanceM) => updateSet(idx, { distanceM })}
+            rpe={typeof s["rpe"] === "number" ? (s["rpe"] as number) : null}
+            onChangeRpe={(rpe) => updateSet(idx, { rpe })}
+            onApplyGhost={noop}
+            onCheckTap={noop}
+            onChangeSetType={(setType) => updateSet(idx, { setType })}
+          />
+          {/* Правка самої ваги підхід не зараховує: людина могла його й не
+            зробити. Рядок каже це прямо і дає зарахувати одним тапом. */}
+          {s.done === false && isSetCompleted({ ...s, done: null }, item) && (
+            <div className="flex min-h-11 items-center justify-between gap-3">
+              <span className="text-style-label text-muted">
+                {copy.notCounted}
+              </span>
+              <Button
+                variant="text"
+                className="-mr-2 shrink-0"
+                aria-label={copy.countAria
+                  .replace("{n}", String(idx + 1))
+                  .replace("{name}", item.nameUk)}
+                onClick={() => updateSet(idx, { done: true })}
+              >
+                {copy.count}
+              </Button>
+            </div>
+          )}
+        </Fragment>
       ))}
       {sets.length > 0 && (
         <Button
