@@ -49,7 +49,7 @@ async function register(page: Page): Promise<string> {
 
 async function addExpense(page: Page, title: string) {
   await page
-    .getByTestId("corner-action")
+    .getByTestId("nav-action")
     .getByRole("button", { name: "Додати" })
     .click();
   await page

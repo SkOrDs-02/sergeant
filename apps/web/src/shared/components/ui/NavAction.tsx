@@ -36,11 +36,6 @@ export function NavActionLayout({ children }: { children: ReactNode }) {
   );
 }
 
-/** Чи несе нижнє меню цього екрана «+». */
-export function useHasNavAction(): boolean {
-  return useContext(NavActionContext) !== null;
-}
-
 /** Місце під «+»; поза `NavActionLayout` (Фізрук) меню лишається без нього. */
 export function NavActionSlot() {
   const setSlot = useContext(NavActionContext)?.setSlot;
@@ -58,14 +53,15 @@ export function NavActionSlot() {
 
 export function NavAddButton({ onClick }: { onClick: () => void }) {
   const layout = useContext(NavActionContext);
-  // Під клавіатурою нав зʼїжджає за екран, тож фокусна кнопка в ньому зайва.
+  // Під клавіатурою нав зʼїжджає за екран: Tab кнопку минає, але вона
+  // лишається в DOM, бо форма, яку вона відкрила, поверне сюди фокус.
   const kbOpen = useVisualKeyboardInset(true) > 0;
-  if (kbOpen) return null;
 
   const button = (
     <button
       type="button"
       aria-label={messages.actions.add}
+      tabIndex={kbOpen ? -1 : undefined}
       className="inline-flex size-[46px] items-center justify-center rounded-lg bg-text text-bg hover:bg-text/90 active:bg-text/80 focus-ring"
       onClick={() => {
         hapticTap();

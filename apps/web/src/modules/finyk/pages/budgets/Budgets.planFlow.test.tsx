@@ -69,7 +69,7 @@ function buildStorage(
 function openAdd(row: RegExp) {
   act(() => {
     fireEvent.click(
-      within(screen.getByTestId("corner-action")).getByRole("button", {
+      screen.getByRole("button", {
         name: "Додати",
       }),
     );

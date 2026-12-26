@@ -184,9 +184,9 @@ test.describe("@critical deep module CRUD browser loop", () => {
     await page.goto("/finyk/transactions", { waitUntil: "domcontentloaded" });
     await waitForInitialSqliteRefresh(page, "finyk");
 
-    // «+ Додати» в куті, далі рядок «Вручну» в аркуші джерел.
+    // «+» у нижньому меню, далі рядок «Вручну» в аркуші джерел.
     await page
-      .getByTestId("corner-action")
+      .getByTestId("nav-action")
       .getByRole("button", { name: "Додати" })
       .click();
     await page

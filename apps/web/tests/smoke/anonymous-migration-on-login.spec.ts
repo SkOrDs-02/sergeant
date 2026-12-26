@@ -99,10 +99,10 @@ test("@critical anonymous: запис, створений без входу, з�
   ).toBe(401);
   await waitForInitialSqliteRefresh(page, "finyk");
 
-  // Створюємо витрату анонімно — той самий флоу кнопки в куті, що в
+  // Створюємо витрату анонімно — той самий флоу «+» нижнього меню, що в
   // `anonymous-persistence.spec.ts`.
   await page
-    .getByTestId("corner-action")
+    .getByTestId("nav-action")
     .getByRole("button", { name: "Додати" })
     .click();
   await page

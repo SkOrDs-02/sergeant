@@ -87,7 +87,7 @@ function renderBudgets(props: Partial<Parameters<typeof Budgets>[0]> = {}) {
 function openAdd(row: RegExp) {
   act(() => {
     fireEvent.click(
-      within(screen.getByTestId("corner-action")).getByRole("button", {
+      screen.getByRole("button", {
         name: "Додати",
       }),
     );
@@ -125,12 +125,12 @@ describe("Budgets page", () => {
     expect(container.querySelector('[aria-busy="true"]')).toBeInTheDocument();
   });
 
-  it("renders the loaded page with «Запланувати» on the corner, no second trigger", () => {
+  it("renders the loaded page with «Запланувати» in the add button, no second trigger", () => {
     renderBudgets();
-    // redesign v3.2, позиція 03: кут відкриває «Підписка / Ліміт / Ціль»,
+    // redesign v3.2, позиція 03: «+» відкриває «Підписка / Ліміт / Ціль»,
     // «+ Запланувати» внизу знято.
     expect(screen.queryByRole("button", { name: /Запланувати/ })).toBeNull();
-    expect(screen.getByTestId("corner-action")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Додати" })).toBeInTheDocument();
   });
 
   it("opens the add-budget form on «Ліміт» pick", () => {

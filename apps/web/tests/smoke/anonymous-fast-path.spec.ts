@@ -100,7 +100,7 @@ async function addAnonymousExpense(page: Page, title: string) {
   await page.goto("/finyk/transactions", { waitUntil: "domcontentloaded" });
   await waitForInitialSqliteRefresh(page, "finyk");
   await page
-    .getByTestId("corner-action")
+    .getByTestId("nav-action")
     .getByRole("button", { name: "Додати" })
     .click();
   await page

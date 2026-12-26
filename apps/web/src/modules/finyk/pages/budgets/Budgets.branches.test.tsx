@@ -142,6 +142,6 @@ describe("Budgets page (branches)", () => {
     expect(
       container.querySelector('[aria-busy="true"]'),
     ).not.toBeInTheDocument();
-    expect(screen.getByTestId("corner-action")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Додати" })).toBeInTheDocument();
   });
 });

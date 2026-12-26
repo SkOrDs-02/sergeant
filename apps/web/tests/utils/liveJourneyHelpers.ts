@@ -377,12 +377,12 @@ export async function addExpense(
   amount: string,
 ): Promise<void> {
   await goto(page, "/finyk/transactions");
-  // «Додати» в куті відкриває аркуш джерел («Вручну» / «Чек» /
+  // «+» у нижньому меню відкриває аркуш джерел («Вручну» / «Чек» /
   // «Документи»), а не фан-меню з menuitem-ами (PR #818): той селектор
   // чекав 90 с і валив лейн профілів (прогін `full-2026-11-19`). Той самий
   // шлях, що в smoke `deep-module-crud`.
   await page
-    .getByTestId("corner-action")
+    .getByTestId("nav-action")
     .getByRole("button", { name: "Додати" })
     .click();
   await page

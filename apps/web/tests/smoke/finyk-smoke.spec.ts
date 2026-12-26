@@ -57,9 +57,9 @@ test.describe("finyk: порожній список без акаунта", () =
       timeout: 10_000,
     });
 
-    // «+ Додати» в куті, далі рядок «Вручну» в аркуші джерел.
+    // «+» у нижньому меню, далі рядок «Вручну» в аркуші джерел.
     await page
-      .getByTestId("corner-action")
+      .getByTestId("nav-action")
       .getByRole("button", { name: "Додати" })
       .click();
     await page

@@ -42,7 +42,7 @@ async function readJournal(page: Page): Promise<JournalEntry[]> {
 async function openAddExpense(page: Page, title: string) {
   await settleToasts(page);
   await page
-    .getByTestId("corner-action")
+    .getByTestId("nav-action")
     .getByRole("button", { name: "Додати" })
     .click();
   await page

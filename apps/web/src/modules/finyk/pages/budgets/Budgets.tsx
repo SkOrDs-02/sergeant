@@ -1,4 +1,3 @@
-import { FinykContentEnd } from "../../components/FinykAddAction";
 import { getFinykDayPlan } from "../../lib/dayPlan";
 import { useRefundContext } from "../../hooks/useRefundContext";
 import { useMonthlySummaryWithRefunds } from "../../hooks/useMonthlySummaryWithRefunds";
@@ -67,7 +66,7 @@ import type {
 } from "@sergeant/finyk-domain/domain/types";
 import type { MonoJarDto } from "@shared/api";
 import { messages } from "@shared/i18n/uk";
-import { FinykAddAction } from "../../components/FinykAddAction";
+import { AddAction } from "@shared/components/ui/CornerAction";
 
 // Mirrors `useStorage`'s MonthlyPlan shape (required income/expense/
 // savings, each a raw input value). Replicated inline here to avoid
@@ -516,10 +515,12 @@ export function Budgets({
   // відкривають ЦЮ форму на потрібній вкладці, «Підписка» делегує в
   // `onAddSubscription` (форма підписки живе в іншому React-піддереві —
   // `PlanningSubscriptions`, див. коментар на `BudgetsProps.onAddSubscription`).
+  const [formOpenTick, setFormOpenTick] = useState(0);
   const openBudgetForm = useCallback(
     (type: BudgetFormType) => {
       setFormType(type);
       setShowForm(true);
+      setFormOpenTick((t) => t + 1);
     },
     [setFormType, setShowForm],
   );
@@ -539,7 +540,7 @@ export function Budgets({
     el.querySelector<HTMLElement>(
       "input:not([disabled]), select:not([disabled]), textarea:not([disabled])",
     )?.focus({ preventScroll: true });
-  }, [showForm, formType]);
+  }, [showForm, formType, formOpenTick]);
 
   // DataState contract: `data === undefined` triggers the skeleton slot.
   // First-paint of the Budgets page treats "loading and no realTx yet" as
@@ -631,7 +632,6 @@ export function Budgets({
       {() => (
         <div className="flex-1 overflow-y-auto">
           <div className="relative max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7">
-            <FinykContentEnd />
             <h1 className="sr-only">{messages.finykRedesign.planningTitle}</h1>
             <MonthlyPlanCard
               monthlyPlan={monthlyPlan}
@@ -710,40 +710,40 @@ export function Budgets({
                   existingBudgets={budgets}
                   expenseCategoryList={expenseCategoryList}
                   jars={jars}
+                  // «+» доступна й при відкритій формі: інший тип = нова форма.
+                  key={formType}
                   initialType={formType}
                   onSubmit={handleAddBudget}
                   onCancel={handleCancelForm}
                 />
               </div>
             )}
-            {/* «+ Додати» (`AddAction`, підпис `messages.actions.add`) -
-                кутова кнопка з аркушем «Підписка / Ліміт / Ціль»
+            {/* «+» нижнього меню з аркушем «Підписка / Ліміт / Ціль»
                 (redesign v3.2, позиція 03): одна дія на екран, без другого
-                тригера внизу списку. */}
-            {!showForm && (
-              <FinykAddAction
-                sources={[
-                  {
-                    id: "subscription",
-                    label: messages.finyk.planning.addSubscription,
-                    hint: messages.finyk.planning.addSubscriptionDescription,
-                    onSelect: () => onAddSubscription?.(),
-                  },
-                  {
-                    id: "limit",
-                    label: messages.finyk.planning.addLimitLabel,
-                    hint: messages.finyk.planning.addLimitDescription,
-                    onSelect: () => openBudgetForm("limit"),
-                  },
-                  {
-                    id: "goal",
-                    label: messages.finyk.planning.addGoalLabel,
-                    hint: messages.finyk.planning.addGoalDescription,
-                    onSelect: () => openBudgetForm("goal"),
-                  },
-                ]}
-              />
-            )}
+                тригера внизу списку. Стоїть і при відкритій формі: у меню
+                вона нічого не перекриває. */}
+            <AddAction
+              sources={[
+                {
+                  id: "subscription",
+                  label: messages.finyk.planning.addSubscription,
+                  hint: messages.finyk.planning.addSubscriptionDescription,
+                  onSelect: () => onAddSubscription?.(),
+                },
+                {
+                  id: "limit",
+                  label: messages.finyk.planning.addLimitLabel,
+                  hint: messages.finyk.planning.addLimitDescription,
+                  onSelect: () => openBudgetForm("limit"),
+                },
+                {
+                  id: "goal",
+                  label: messages.finyk.planning.addGoalLabel,
+                  hint: messages.finyk.planning.addGoalDescription,
+                  onSelect: () => openBudgetForm("goal"),
+                },
+              ]}
+            />
           </div>
         </div>
       )}
