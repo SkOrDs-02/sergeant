@@ -302,13 +302,13 @@ vi.mock("../components/workouts/WorkoutsConfirmDialogs", () => ({
   WorkoutsConfirmDialogs: ({
     onDeleteExerciseConfirm,
     onDeleteExerciseCancel,
-    onRiskyTemplateConfirm,
-    onRiskyTemplateCancel,
+    onRiskyStartConfirm,
+    onRiskyStartCancel,
   }: {
     onDeleteExerciseConfirm: () => void;
     onDeleteExerciseCancel: () => void;
-    onRiskyTemplateConfirm: () => void;
-    onRiskyTemplateCancel: () => void;
+    onRiskyStartConfirm: () => void;
+    onRiskyStartCancel: () => void;
   }) => (
     <div data-testid="confirm-dialogs">
       <button
@@ -328,14 +328,14 @@ vi.mock("../components/workouts/WorkoutsConfirmDialogs", () => ({
       <button
         type="button"
         data-testid="confirm-risky-template"
-        onClick={onRiskyTemplateConfirm}
+        onClick={onRiskyStartConfirm}
       >
         Стартувати ризиковий
       </button>
       <button
         type="button"
         data-testid="cancel-risky-template"
-        onClick={onRiskyTemplateCancel}
+        onClick={onRiskyStartCancel}
       >
         Скасувати шаблон
       </button>
@@ -419,12 +419,12 @@ function makeOrchestrator(view: string = "home", overrides: object = {}) {
     rec: { by: {}, injurySites: new Set<never>() },
     lastByExerciseId: {},
     deleteExerciseConfirm: false,
-    riskyTemplateConfirm: null,
+    riskyStartConfirm: null,
     setView: vi.fn(),
     setAddOpen: vi.fn(),
     setQuickStartOpen: vi.fn(),
     setDeleteExerciseConfirm: vi.fn(),
-    setRiskyTemplateConfirm: vi.fn(),
+    setRiskyStartConfirm: vi.fn(),
     setActiveWorkoutId: vi.fn(),
     setSelected: vi.fn(),
     createWorkout: vi.fn(),
@@ -438,7 +438,7 @@ function makeOrchestrator(view: string = "home", overrides: object = {}) {
     handleExerciseInListClick: vi.fn(),
     handlePullRefresh: vi.fn(),
     handleDeleteExerciseConfirm: vi.fn(),
-    handleRiskyTemplateConfirm: vi.fn(),
+    handleRiskyStartConfirm: vi.fn(),
     startWorkoutFromTemplate: vi.fn(),
     repeatWorkout: vi.fn(),
     summarizeWorkoutForFinish: vi.fn(),
@@ -981,16 +981,16 @@ describe("Workouts page — sheet and confirm callback wiring", () => {
   it("wires finish flash and confirmation dialog callbacks", () => {
     const setFinishFlash = vi.fn();
     const setDeleteExerciseConfirm = vi.fn();
-    const setRiskyTemplateConfirm = vi.fn();
+    const setRiskyStartConfirm = vi.fn();
     const handleDeleteExerciseConfirm = vi.fn();
-    const handleRiskyTemplateConfirm = vi.fn();
+    const handleRiskyStartConfirm = vi.fn();
     mockedOrchestrator.mockReturnValue(
       makeOrchestrator("home", {
         setFinishFlash,
         setDeleteExerciseConfirm,
-        setRiskyTemplateConfirm,
+        setRiskyStartConfirm,
         handleDeleteExerciseConfirm,
-        handleRiskyTemplateConfirm,
+        handleRiskyStartConfirm,
       }) as unknown as ReturnType<typeof useWorkoutsOrchestrator>,
     );
 
@@ -1004,7 +1004,7 @@ describe("Workouts page — sheet and confirm callback wiring", () => {
     expect(setFinishFlash).toHaveBeenCalledWith(null);
     expect(handleDeleteExerciseConfirm).toHaveBeenCalledTimes(1);
     expect(setDeleteExerciseConfirm).toHaveBeenCalledWith(false);
-    expect(handleRiskyTemplateConfirm).toHaveBeenCalledTimes(1);
-    expect(setRiskyTemplateConfirm).toHaveBeenCalledWith(null);
+    expect(handleRiskyStartConfirm).toHaveBeenCalledTimes(1);
+    expect(setRiskyStartConfirm).toHaveBeenCalledWith(null);
   });
 });

@@ -6,7 +6,7 @@
  * Covers: removeItemWithUndo, handleExerciseInListClick (modes),
  * startWorkoutFromTemplate (empty/risky/safe),
  * handleQuickStartConfirm (strength/cardio), handleDeleteExerciseConfirm,
- * handleRiskyTemplateConfirm, addExerciseToActive, executeTemplateStart
+ * handleRiskyStartConfirm, addExerciseToActive, executeTemplateStart
  * with groups, finishedCount/recentWorkouts, mode derivation.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -470,7 +470,7 @@ describe("useWorkoutsOrchestrator – startWorkoutFromTemplate", () => {
     expect(mockMarkTemplateUsed).toHaveBeenCalledWith("tpl-1");
   });
 
-  it("sets riskyTemplateConfirm when exercise has a recovery conflict", () => {
+  it("sets riskyStartConfirm when exercise has a recovery conflict", () => {
     mockRecoveryConflicts.mockReturnValueOnce({
       hasWarning: true,
       hasHardBlock: true,
@@ -481,17 +481,17 @@ describe("useWorkoutsOrchestrator – startWorkoutFromTemplate", () => {
     const { result } = renderHook(() => useWorkoutsOrchestrator());
     const riskyTpl = makeTpl({ id: "tpl-risky" });
     act(() => result.current.startWorkoutFromTemplate(riskyTpl as never));
-    expect(result.current.riskyTemplateConfirm).toMatchObject({
+    expect(result.current.riskyStartConfirm).toMatchObject({
       id: "tpl-risky",
     });
     expect(mockCreateWorkout).not.toHaveBeenCalled();
   });
 });
 
-describe("useWorkoutsOrchestrator – handleRiskyTemplateConfirm", () => {
-  it("is a no-op when riskyTemplateConfirm is null", () => {
+describe("useWorkoutsOrchestrator – handleRiskyStartConfirm", () => {
+  it("is a no-op when riskyStartConfirm is null", () => {
     const { result } = renderHook(() => useWorkoutsOrchestrator());
-    act(() => result.current.handleRiskyTemplateConfirm());
+    act(() => result.current.handleRiskyStartConfirm());
     expect(mockCreateWorkout).not.toHaveBeenCalled();
   });
 
@@ -507,7 +507,7 @@ describe("useWorkoutsOrchestrator – handleRiskyTemplateConfirm", () => {
     const riskyTpl = makeTpl({ id: "tpl-risky-confirm" });
     act(() => result.current.startWorkoutFromTemplate(riskyTpl as never));
     // confirm clears dialog and executes
-    act(() => result.current.handleRiskyTemplateConfirm());
+    act(() => result.current.handleRiskyStartConfirm());
     expect(mockRestoreWorkout).toHaveBeenCalledTimes(1);
   });
 });
@@ -537,6 +537,29 @@ describe("useWorkoutsOrchestrator – repeatWorkout", () => {
       ...overrides,
     };
   }
+
+  it("checks pain before repeat and creates nothing on cancel", () => {
+    const { result } = renderHook(() => useWorkoutsOrchestrator());
+    const source = makeSourceWorkout();
+    const attempt = () => {
+      mockRecoveryConflicts.mockReturnValueOnce({
+        hasWarning: true,
+        hasHardBlock: true,
+        red: [],
+        yellow: [],
+        injury: { blocked: true },
+      });
+      act(() => result.current.repeatWorkout(source as never));
+      expect(mockCreateWorkout).not.toHaveBeenCalled();
+      expect(result.current.riskyStartConfirm).toEqual({ repeat: source });
+    };
+    attempt();
+    act(() => result.current.setRiskyStartConfirm(null));
+    attempt();
+    act(() => result.current.handleRiskyStartConfirm());
+    expect(mockCreateWorkout).toHaveBeenCalledTimes(1);
+    expect(result.current.riskyStartConfirm).toBeNull();
+  });
 
   it("creates a new workout with the same exercises but reset sets", () => {
     const { result } = renderHook(() => useWorkoutsOrchestrator());

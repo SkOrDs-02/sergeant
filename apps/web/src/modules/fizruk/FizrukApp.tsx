@@ -114,6 +114,7 @@ function FizrukAppBody({
   const monthlyPlan = useMonthlyPlan();
   const {
     workouts,
+    loaded: journalLoaded,
     readFailed,
     createWorkout,
     addItem,
@@ -321,10 +322,11 @@ function FizrukAppBody({
                 activeProgramId={activeProgramId}
                 activeProgram={activeProgram}
                 readFailed={readFailed}
+                journalPending={journalLoaded === false && !readFailed}
                 activateProgram={activateProgram}
                 deactivateProgram={deactivateProgram}
-                todaySession={todaySession}
-                restSession={restSession}
+                todaySession={journalLoaded === false ? null : todaySession}
+                restSession={journalLoaded === false ? null : restSession}
                 pastRequest={pastRequest}
                 quickStartRequest={quickStartRequest}
                 onQuickStartHandled={handleQuickStartHandled}

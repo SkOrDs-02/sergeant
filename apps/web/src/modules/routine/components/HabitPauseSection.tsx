@@ -98,7 +98,9 @@ export function HabitPauseSection({
   // не бувають, тож фактично це «від З до сьогодні»).
   const pauseEnd = to || (from > todayKey ? from : todayKey);
   const doneInPause =
-    !rangeInvalid && done.some((d) => d >= from && d <= pauseEnd);
+    from !== "" &&
+    !rangeInvalid &&
+    done.some((d) => d >= from && d <= pauseEnd);
   const planned = intervals.filter((iv) => iv.from > todayKey);
 
   const declare = () => {
@@ -106,8 +108,15 @@ export function HabitPauseSection({
     setRoutine(
       pauseHabitBetween(loadRoutineState(), habit.id, from, to || null),
     );
+    // Порожня форма після запису: повторний тап по видимих датах без «По»
+    // розтягнув би щойно заявлену паузу до безстрокової.
+    setFrom("");
     setTo("");
   };
+
+  // Пауза, що ще не почалась, прибирається цілком (`applyResumeHabitFrom`).
+  const cancelPlanned = (fromKey: string) =>
+    setRoutine(resumeHabitFrom(loadRoutineState(), habit.id, fromKey));
 
   const t = messages.routinePause;
   const activeLabel = active
@@ -185,6 +194,7 @@ export function HabitPauseSection({
             variant="outline"
             tone="neutral"
             className="mt-2 w-full sm:w-auto"
+            disabled={!from || rangeInvalid}
             onClick={declare}
           >
             {t.declare}
@@ -192,12 +202,28 @@ export function HabitPauseSection({
         </div>
       )}
 
-      {/* Підпис рядка називає лише активну або першу заплановану паузу. */}
-      {planned.length > (active ? 0 : 1) && (
-        <ul className="mt-2 space-y-1">
+      {planned.length > 0 && (
+        <ul className="mt-2 divide-y divide-line">
           {planned.map((iv) => (
-            <li key={iv.from} className="text-style-label text-subtle">
-              {`${t.plannedPrefix} ${rangeLabel(iv)}`}
+            <li
+              key={iv.from}
+              className="flex min-h-11 items-center justify-between gap-3"
+            >
+              <span className="min-w-0 text-style-label text-text">
+                {/* Без активної паузи «Заплановано» вже каже підпис рядка. */}
+                {active
+                  ? `${t.plannedPrefix} ${rangeLabel(iv)}`
+                  : rangeLabel(iv)}
+              </span>
+              <Button
+                type="button"
+                variant="text"
+                className="-mr-2 shrink-0"
+                aria-label={`${t.cancelPlanned}: ${rangeLabel(iv)}`}
+                onClick={() => cancelPlanned(iv.from)}
+              >
+                {t.cancelPlanned}
+              </Button>
             </li>
           ))}
         </ul>
