@@ -162,4 +162,47 @@ describe("habit_correlation: лише дні, коли від звички че�
       "Не враховано днів без плану, на паузі чи з «не зміг»: 4",
     );
   });
+
+  it("гнучка звичка: дні після добраної тижневої цілі не є днями без звички", () => {
+    // Тиждень 13-19 квітня: ціль 2 рази добрано. Тиждень від 20-го: 1 з 2.
+    seed({
+      doneDays: ["2026-04-16", "2026-04-17", "2026-04-20"],
+      expenses: [{ date: "2026-04-21", amount: 200 }],
+      habit: {
+        recurrence: "flexible",
+        weeklyTargetHistory: [{ from: "2026-04-06", target: 2 }],
+      },
+    });
+
+    const out = call({
+      name: "habit_correlation",
+      input: { habit: "Медитація", against: "spending", period_days: 7 },
+    } as ChatAction);
+
+    expect(out).toContain("Дні зі звичкою (3)");
+    expect(out).toContain("Дні без неї (2)");
+    expect(out).toContain("«не зміг»: 2");
+  });
+
+  it("називає невраховані дні й тоді, коли порівнювати нема з чим", () => {
+    seed({
+      doneDays: [
+        "2026-04-16",
+        "2026-04-17",
+        "2026-04-20",
+        "2026-04-21",
+        "2026-04-22",
+      ],
+      expenses: [{ date: "2026-04-21", amount: 200 }],
+      habit: { recurrence: "weekly", weekdays: [0, 1, 2, 3, 4] },
+    });
+
+    const out = call({
+      name: "habit_correlation",
+      input: { habit: "Медитація", against: "spending", period_days: 7 },
+    } as ChatAction);
+
+    expect(out).toContain("в усі заплановані дні");
+    expect(out).toContain("«не зміг»: 2");
+  });
 });
