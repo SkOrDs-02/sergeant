@@ -98,7 +98,9 @@ vi.mock("./hooks/useFizrukRoute", () => ({
 
 // Stub FizrukRouter — the router itself is covered by its own tests
 vi.mock("./shell/FizrukRouter", () => ({
-  FizrukRouter: () => <div data-testid="fizruk-router" />,
+  FizrukRouter: ({ journalPending }: { journalPending: boolean }) => (
+    <div data-testid="fizruk-router" data-pending={journalPending} />
+  ),
 }));
 
 // Stub RestTimerOverlayConnected to avoid timer/AudioContext complexity
@@ -117,6 +119,10 @@ vi.mock("@shared/components/layout", async () => {
   };
 });
 
+import {
+  markFirstPullPending,
+  markFirstPullSettled,
+} from "../../core/syncEngine/initialPullState";
 import FizrukApp from "./FizrukApp";
 import { useFizrukProgramStart } from "./hooks/useFizrukProgramStart";
 
@@ -126,6 +132,22 @@ afterEach(() => {
 });
 
 describe("FizrukApp smoke tests", () => {
+  it("waits for cloud injury marks before enabling program starts", () => {
+    markFirstPullPending();
+    try {
+      render(<FizrukApp />);
+      expect(screen.getByTestId("fizruk-router")).toHaveAttribute(
+        "data-pending",
+        "true",
+      );
+    } finally {
+      act(() => markFirstPullSettled());
+    }
+    expect(screen.getByTestId("fizruk-router")).toHaveAttribute(
+      "data-pending",
+      "false",
+    );
+  });
   it("mounts without crashing", () => {
     expect(() => render(<FizrukApp />)).not.toThrow();
   });
