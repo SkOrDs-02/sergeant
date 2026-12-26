@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-11-18
+ * Last validated: 2026-12-26
  * Status: Active
  *
  * Два тости поспіль після запису страви (OD-27 Х-4 а, П-6 (А)): перший
@@ -42,7 +42,11 @@ import type {
 /** Те, що пропозиції треба від комори (`useNutritionPantries`). */
 export interface PantryOfferPort {
   items: readonly PantryItem[];
-  consume: (name: string, grams: number) => PantryConsumeTicket | void;
+  consume: (
+    name: string,
+    grams: number,
+    mealId?: string | null,
+  ) => PantryConsumeTicket | void;
   revert: (receipt: PantryConsumeReceipt) => boolean;
 }
 
@@ -64,19 +68,24 @@ export interface MealPantryLink {
   undo: () => void;
 }
 
+/** `id` привʼязує списання до запису: за ним після видалення страви пропонуємо
+ * повернути продукт (`useRemoveMeal`). */
+export type OfferedMeal = Pick<Meal, "name" | "amount_g"> &
+  Partial<Pick<Meal, "id">>;
+
 /**
  * `meals` — записані рядки; пропозиція лише на один (фото з кількома
  * позиціями не пропонує, П-7 Б).
  */
 export type MealPantryOffer = (
-  meals: readonly Pick<Meal, "name" | "amount_g">[],
+  meals: readonly OfferedMeal[],
   options?: MealPantryOfferOptions,
 ) => MealPantryLink;
 
 export function offerPantryDeduction(
   toast: PantryOfferToast,
   getPantry: () => PantryOfferPort,
-  meals: readonly Pick<Meal, "name" | "amount_g">[],
+  meals: readonly OfferedMeal[],
   { ticket = null, after }: MealPantryOfferOptions = {},
 ): MealPantryLink {
   const session = {
@@ -95,7 +104,11 @@ export function offerPantryDeduction(
       onClick: () => {
         if (session.cancelled) return;
         session.ticket =
-          getPantry().consume(offer.itemName, offer.grams) ?? null;
+          getPantry().consume(
+            offer.itemName,
+            offer.grams,
+            meals[0]?.id ?? null,
+          ) ?? null;
         // Тост пропозиції закривається на тап, і без відгуку людина не
         // бачила, що списання відбулось (зйомка 2026-11-18). Лише коли
         // квитанція вже є: вибір варіанта показує свій діалог, і він сам

@@ -17,6 +17,7 @@ import {
 import { usePhotoQuickSave } from "../hooks/usePhotoQuickSave";
 import { useSavedRecipes } from "../hooks/useSavedRecipes";
 import type { MealPantryOffer } from "../hooks/useMealPantryOffer";
+import type { RemoveMeal } from "../hooks/useRemoveMeal";
 import type { MealSaveExtras } from "./meal-sheet/addMealSheetProps";
 import { lastFoodPortion } from "../lib/lastFoodPortion";
 import type { useToast } from "@shared/hooks/useToast";
@@ -90,6 +91,7 @@ interface NutritionOverlaysProps {
   toast: Toast;
   /** «Списати … із комори?» після швидких записів (OD-27 Х-4 а). */
   pantryOffer?: MealPantryOffer | undefined;
+  onRemoveMeal: RemoveMeal;
   /** Продукт закінчився: назва йде в список покупок. */
   onAddToShopping?: ((name: string) => void) | undefined;
 }
@@ -115,6 +117,7 @@ export function NutritionOverlays({
   onCloseMealTypeSheet,
   toast,
   pantryOffer,
+  onRemoveMeal,
   onAddToShopping,
 }: NutritionOverlaysProps) {
   // Тертя запису їжі (`entry_compose_finished`, §6 контракту). Вимір
@@ -347,13 +350,9 @@ export function NutritionOverlays({
           // порожній аркуш без кнопки додавання є глухим кутом, а сегмент
           // hero, з якого його відкрили, стає порожнім у ту саму мить.
           if (mealTypeSheetMeals.length <= 1) onCloseMealTypeSheet?.();
-          log.handleRemoveMeal(date, meal);
           // Той самий undo, що й у журналі: свайп — незворотний жест, і
           // аркуш не є приводом позбавляти його страхувальної сітки.
-          showUndoToast(toast, {
-            msg: "Запис видалено",
-            onUndo: () => log.handleRestoreMeal(date, meal),
-          });
+          onRemoveMeal(date, meal);
         }}
       />
 

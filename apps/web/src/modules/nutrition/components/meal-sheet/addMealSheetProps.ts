@@ -59,7 +59,11 @@ export interface AddMealSheetProps {
   setPrefs?: Dispatch<SetStateAction<NutritionPrefs>> | undefined;
   pantryItems?: PantryItem[] | undefined;
   onConsumePantryItem?:
-    | ((itemName: string, grams: number) => PantryConsumeTicket | void)
+    | ((
+        itemName: string,
+        grams: number,
+        mealId?: string | null,
+      ) => PantryConsumeTicket | void)
     | undefined;
   /** Збережені рецепти — джерело у формі (OD-27 Х-3 в); лише «Мої рецепти». */
   savedRecipes?: readonly SavedRecipe[] | undefined;

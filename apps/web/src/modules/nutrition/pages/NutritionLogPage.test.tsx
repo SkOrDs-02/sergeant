@@ -117,59 +117,35 @@ describe("NutritionLogPage", () => {
     const log = makeLog();
     const toast = makeToast();
     render(
-      <NutritionLogPage log={log} toast={toast} setEditingMeal={vi.fn()} />,
+      <NutritionLogPage
+        log={log}
+        toast={toast}
+        setEditingMeal={vi.fn()}
+        onRemoveMeal={vi.fn()}
+      />,
     );
     expect(screen.getByTestId("meal-count")).toBeTruthy();
   });
 
-  it("clicking 'Видалити meal' calls handleRemoveMeal and fires a success toast (undo pattern)", async () => {
-    const handleRemoveMeal = vi.fn();
-    const handleRestoreMeal = vi.fn();
-    const log = makeLog({ handleRemoveMeal, handleRestoreMeal });
-    const toast = makeToast();
-
+  // Саме видалення, «Повернути» і повернення в комору: `useRemoveMeal.test.tsx`.
+  it("кожен тап «Видалити» передає день і запис в onRemoveMeal", async () => {
+    const onRemoveMeal = vi.fn();
     render(
-      <NutritionLogPage log={log} toast={toast} setEditingMeal={vi.fn()} />,
+      <NutritionLogPage
+        log={makeLog()}
+        toast={makeToast()}
+        setEditingMeal={vi.fn()}
+        onRemoveMeal={onRemoveMeal}
+      />,
     );
-
-    await userEvent.click(
-      screen.getByRole("button", { name: /Видалити meal/ }),
+    const removeBtn = screen.getByRole("button", { name: /Видалити meal/ });
+    await userEvent.click(removeBtn);
+    await userEvent.click(removeBtn);
+    expect(onRemoveMeal).toHaveBeenCalledTimes(2);
+    expect(onRemoveMeal).toHaveBeenCalledWith(
+      "2025-01-01",
+      expect.objectContaining({ id: "m1" }),
     );
-
-    expect(handleRemoveMeal).toHaveBeenCalledTimes(1);
-    // showUndoToast always calls toast.show with type "success" — це
-    // підтвердження результату дії користувача, а не системна нотифікація.
-    expect(toast.show).toHaveBeenCalledTimes(1);
-    const [, toastType] = (toast.show as ReturnType<typeof vi.fn>).mock
-      .calls[0] as [unknown, string];
-    expect(toastType).toBe("success");
-  });
-
-  it("the undo callback inside the toast calls handleRestoreMeal", async () => {
-    const handleRemoveMeal = vi.fn();
-    const handleRestoreMeal = vi.fn();
-    const log = makeLog({ handleRemoveMeal, handleRestoreMeal });
-
-    let capturedOnUndo: (() => void) | undefined;
-    const toast = makeToast();
-    (toast.show as ReturnType<typeof vi.fn>).mockImplementation(
-      (_msg, _type, _dur, action?: { label: string; onClick: () => void }) => {
-        capturedOnUndo = action?.onClick;
-        return 1;
-      },
-    );
-
-    render(
-      <NutritionLogPage log={log} toast={toast} setEditingMeal={vi.fn()} />,
-    );
-
-    await userEvent.click(
-      screen.getByRole("button", { name: /Видалити meal/ }),
-    );
-
-    expect(capturedOnUndo).toBeDefined();
-    capturedOnUndo!();
-    expect(handleRestoreMeal).toHaveBeenCalledTimes(1);
   });
 
   // Regression PR-N1 (аудит 2026-09-13): додавання з пошуку кликало
@@ -193,7 +169,12 @@ describe("NutritionLogPage", () => {
     );
 
     render(
-      <NutritionLogPage log={log} toast={toast} setEditingMeal={vi.fn()} />,
+      <NutritionLogPage
+        log={log}
+        toast={toast}
+        setEditingMeal={vi.fn()}
+        onRemoveMeal={vi.fn()}
+      />,
     );
 
     await userEvent.click(
@@ -222,6 +203,7 @@ describe("NutritionLogPage", () => {
         log={log}
         toast={toast}
         setEditingMeal={setEditingMeal}
+        onRemoveMeal={vi.fn()}
       />,
     );
 
@@ -236,25 +218,5 @@ describe("NutritionLogPage", () => {
     expect(arg).toMatchObject({ date: "2025-01-01", id: "m1" });
     // editing-meal reopens the sheet (initialMeal.id → крок "fill")
     expect(setAddMealSheetOpen).toHaveBeenCalledWith(true);
-  });
-
-  it("multiple remove-meal calls each fire handleRemoveMeal and a toast", async () => {
-    // Verifies the wiring is consistent across repeated clicks (no dedup/guard
-    // that would silently drop the second call for the same meal id).
-    const handleRemoveMeal = vi.fn();
-    const handleRestoreMeal = vi.fn();
-    const log = makeLog({ handleRemoveMeal, handleRestoreMeal });
-    const toast = makeToast();
-
-    render(
-      <NutritionLogPage log={log} toast={toast} setEditingMeal={vi.fn()} />,
-    );
-
-    const removeBtn = screen.getByRole("button", { name: /Видалити meal/ });
-    await userEvent.click(removeBtn);
-    await userEvent.click(removeBtn);
-
-    expect(handleRemoveMeal).toHaveBeenCalledTimes(2);
-    expect(toast.show).toHaveBeenCalledTimes(2);
   });
 });

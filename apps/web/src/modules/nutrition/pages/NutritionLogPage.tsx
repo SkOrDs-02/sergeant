@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-06-15
+ * Last validated: 2026-12-26
  * Status: Active
  */
 import type { Dispatch, SetStateAction } from "react";
@@ -20,6 +20,7 @@ import type {
   MealPantryLink,
   MealPantryOffer,
 } from "../hooks/useMealPantryOffer";
+import type { RemoveMeal } from "../hooks/useRemoveMeal";
 
 type LogController = ReturnType<typeof useNutritionLog>;
 type Toast = ReturnType<typeof useToast>;
@@ -31,6 +32,7 @@ interface NutritionLogPageProps {
   setEditingMeal: Dispatch<SetStateAction<EditingMealState | null>>;
   /** «Списати … із комори?» після запису з пошуку (OD-27 Х-4 а). */
   pantryOffer?: MealPantryOffer | undefined;
+  onRemoveMeal: RemoveMeal;
 }
 
 export function NutritionLogPage({
@@ -39,6 +41,7 @@ export function NutritionLogPage({
   onAddMeal,
   setEditingMeal,
   pantryOffer,
+  onRemoveMeal,
 }: NutritionLogPageProps) {
   return (
     <SectionErrorBoundary key="page-log" title="Не вдалось показати «Щоденник»">
@@ -66,16 +69,11 @@ export function NutritionLogPage({
               pending.link?.undo();
             },
           });
-          pending.link = pantryOffer?.([meal], { after: recordToastId });
-        }}
-        onRemoveMeal={(date: string, meal: Meal) => {
-          if (!meal?.id) return;
-          log.handleRemoveMeal(date, meal);
-          showUndoToast(toast, {
-            msg: "Запис видалено",
-            onUndo: () => log.handleRestoreMeal(date, meal),
+          pending.link = pantryOffer?.([{ ...meal, id }], {
+            after: recordToastId,
           });
         }}
+        onRemoveMeal={onRemoveMeal}
         onEditMeal={(date: string, meal: Meal) => {
           setEditingMeal({ date, ...meal });
           log.setAddMealSheetOpen(true);

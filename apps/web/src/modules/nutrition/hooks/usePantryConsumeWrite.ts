@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-11-18
+ * Last validated: 2026-12-26
  * Status: Active
  *
  * Списання з комори і його відкат. Винесено з `useNutritionPantries.ts`
@@ -22,6 +22,10 @@ import {
   type PantryItemSource,
   type PlacedPantryItem,
 } from "@sergeant/nutrition-domain";
+import {
+  forgetPantryReceipt,
+  rememberMealPantryReceipt,
+} from "../lib/mealPantryReceipts";
 import { appendNutritionPantryEvent } from "../lib/nutritionStorage";
 import type { PantryShortfall } from "../lib/pantryShortfall";
 import {
@@ -33,6 +37,7 @@ import {
 
 /** Що списання змінило: знімок позиції до і після. */
 export interface PantryConsumeReceipt {
+  id: string;
   pantryId: string;
   /** Match-ключ назви позиції (`matchFoodName`). */
   itemKey: string;
@@ -52,6 +57,8 @@ export interface PantryConsumeReceipt {
 export interface PantryConsumeTicket {
   receipt: PantryConsumeReceipt | null;
   cancelled: boolean;
+  /** Запис журналу, під який списано; `null` - списання без запису. */
+  mealId?: string | null;
 }
 
 export interface PantryVariantChoice {
@@ -157,10 +164,11 @@ export function usePantryConsumeWrite({
         absQty: null,
         unit: preview.unit,
         source: "meal_log",
-        mealId: null,
+        mealId: ticket.mealId ?? null,
       });
     }
-    ticket.receipt = {
+    const receipt: PantryConsumeReceipt = {
+      id: crypto.randomUUID(),
       pantryId: holderId,
       itemKey: norm,
       before: withoutPlacement(holder),
@@ -170,6 +178,10 @@ export function usePantryConsumeWrite({
       deducted: actualDeducted,
       unit: preview.unit,
     };
+    ticket.receipt = receipt;
+    if (ticket.mealId && actualDeducted > 0) {
+      rememberMealPantryReceipt(ticket.mealId, receipt);
+    }
     if (preview.shortfall && preview.shortfall > 0) {
       onShortfall?.({
         itemName: displayFoodName(holder.name),
@@ -183,8 +195,13 @@ export function usePantryConsumeWrite({
   const consumePantryItem = (
     name: string,
     gramsConsumed: number,
+    mealId: string | null = null,
   ): PantryConsumeTicket => {
-    const ticket: PantryConsumeTicket = { receipt: null, cancelled: false };
+    const ticket: PantryConsumeTicket = {
+      receipt: null,
+      cancelled: false,
+      mealId,
+    };
     const norm = matchFoodName(name);
     if (!norm) return ticket;
     const target = pantryItems.find((x) => matchFoodName(x?.name) === norm);
@@ -225,32 +242,40 @@ export function usePantryConsumeWrite({
    * повертається цілком; змінилась іншим шляхом — до її залишку додається
    * списане, а варіанти скидаються (той самий контракт, що й ручна зміна
    * кількості: сума варіантів інакше розійшлась би з кількістю). Позицію,
-   * яку людина видалила сама, не воскрешаємо. `true` — повернуто.
+   * яку людина видалила сама, не воскрешаємо. Позиція тепер в іншій одиниці —
+   * не чіпаємо: грами до штук не додаються. `null` — повернути нема куди.
    */
-  const revertConsume = (receipt: PantryConsumeReceipt): boolean => {
+  const restoredItem = (receipt: PantryConsumeReceipt): PantryItem | null => {
     const key = receipt.itemKey;
     const current = pantryItems.find(
       (x) => x.pantryId === receipt.pantryId && matchFoodName(x.name) === key,
     );
-    let restored: PantryItem | null;
-    if (!current) {
-      restored = receipt.after === null ? receipt.before : null;
-    } else if (receipt.after && current.qty === receipt.after.qty) {
-      restored = {
+    if (!current) return receipt.after === null ? receipt.before : null;
+    if ((current.unit ?? null) !== receipt.unit) return null;
+    if (receipt.after && current.qty === receipt.after.qty) {
+      return {
         ...withoutPlacement(current),
         qty: receipt.before.qty,
         sources: receipt.before.sources ?? null,
       };
-    } else {
-      const qty = (Number(current.qty) || 0) + receipt.deducted;
-      restored = {
-        ...withoutPlacement(current),
-        qty: Math.round(qty * 1000) / 1000,
-        sources: null,
-      };
     }
-    if (!restored) return false;
-    const next = restored;
+    const qty = (Number(current.qty) || 0) + receipt.deducted;
+    return {
+      ...withoutPlacement(current),
+      qty: Math.round(qty * 1000) / 1000,
+      sources: null,
+    };
+  };
+
+  const canRevertConsume = (receipt: PantryConsumeReceipt): boolean =>
+    restoredItem(receipt) !== null;
+
+  /** `true` — повернуто. */
+  const revertConsume = (receipt: PantryConsumeReceipt): boolean => {
+    const key = receipt.itemKey;
+    const next = restoredItem(receipt);
+    if (!next) return false;
+    forgetPantryReceipt(receipt.id);
     setPantries((cur) =>
       updatePantry(cur, receipt.pantryId, (p) => {
         const items = Array.isArray(p.items) ? [...p.items] : [];
@@ -281,6 +306,7 @@ export function usePantryConsumeWrite({
     consumePantryItem,
     variantChoice,
     resolveVariantChoice,
+    canRevertConsume,
     revertConsume,
   };
 }

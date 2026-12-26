@@ -65,9 +65,11 @@ export function useCopyYesterdayMeals({
       });
       // Копія кількох рядків пропозиції не дає, як фото з кількома
       // позиціями (П-7 Б): відкрите питання в спеці.
-      pending.link = pantryOffer?.(ids.length === 1 ? meals : [], {
-        after: recordToastId,
-      });
+      const [only] = meals;
+      pending.link = pantryOffer?.(
+        only && ids.length === 1 ? [{ ...only, id: ids[0] ?? only.id }] : [],
+        { after: recordToastId },
+      );
     },
     [log, toast, pantryOffer],
   );
