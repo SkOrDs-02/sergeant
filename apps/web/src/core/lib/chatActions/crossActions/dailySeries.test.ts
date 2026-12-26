@@ -110,6 +110,35 @@ describe("computePairwiseCorrelations", () => {
     );
     const [c] = computePairwiseCorrelations(s);
     expect(Number.isNaN(c!.pearson)).toBe(true);
+    expect(c!.constant).toEqual(["water"]);
+  });
+
+  it("стала дробова величина теж не дає випадкового r", () => {
+    const s = series(
+      ["weight", "spending"],
+      {
+        weight: Array.from({ length: 10 }, () => 80.1),
+        spending: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      },
+      10,
+    );
+    const [c] = computePairwiseCorrelations(s);
+    expect(c!.pearson).toBeNaN();
+  });
+
+  it("чат називає причину замість «r=NaN: майже відсутній», решта пар рахується", () => {
+    const ramp = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    const s = series(
+      ["spending", "water", "weight"],
+      { spending: ramp, water: ramp.map(() => 1950), weight: ramp },
+      10,
+    );
+    const out = formatDailySeries(s, computePairwiseCorrelations(s), "null");
+    expect(out).not.toContain("NaN");
+    expect(out).toContain(
+      "spending ↔ water: звʼязок оцінити не можна, n=10: water без змін на всіх спільних днях",
+    );
+    expect(out).toContain("spending ↔ weight: r=1.00");
   });
 });
 
@@ -345,6 +374,40 @@ describe("buildDailySeries — структурні нулі", () => {
       to: "2026-04-21",
     });
     expect(s.raw["habit_rate"]).toEqual([100, 100, 50]);
+  });
+
+  // Рішення власника 2026-12-26: вільний день не є 0% звичок.
+  it("habit_rate: пауза, «не зміг» і день без плану поза рядом", async () => {
+    await seedDailyHabit(["2026-04-13", "2026-04-17"]);
+    const { loadRoutineState, saveRoutineState } =
+      await import("../../../../modules/routine/lib/routineStorage");
+    const state = loadRoutineState();
+    // 2026-04-13 понеділок: план Пн-Пт, пауза у вівторок, «не зміг» у середу.
+    saveRoutineState({
+      ...state,
+      habits: [
+        {
+          ...state.habits[0]!,
+          recurrence: "weekly",
+          weekdays: [0, 1, 2, 3, 4],
+          pauseIntervals: [{ from: "2026-04-14", to: "2026-04-14" }],
+        },
+      ],
+      skips: {
+        h1: { "2026-04-15": { reason: "sick", at: "2026-04-15T08:00:00Z" } },
+      },
+    });
+    const range = { from: "2026-04-13", to: "2026-04-19" };
+    // Четвер був у плані й не відмічений: справжній нуль лишається.
+    const expected = [100, undefined, undefined, 0, 100, undefined, undefined];
+    expect(buildDailySeries(["habit_rate"], range).raw["habit_rate"]).toEqual(
+      expected,
+    );
+    expect(
+      buildDailySeries(["habit_rate"], { ...range, habitId: "h1" }).raw[
+        "habit_rate"
+      ],
+    ).toEqual(expected);
   });
 
   it("weight: пропуск лишається пропуском — це не «важив 0 кг»", () => {

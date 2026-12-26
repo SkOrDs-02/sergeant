@@ -151,6 +151,15 @@ describe("selectModulePreview — routine", () => {
     });
   });
 
+  it("не показує «0/0», коли на сьогодні нічого не заплановано", () => {
+    const raw = JSON.stringify({ todayDone: 0, todayTotal: 0, streak: 4 });
+    expect(selectModulePreview("routine", raw)).toEqual({
+      main: null,
+      sub: "Серія: 4 дні",
+      progress: 0,
+    });
+  });
+
   it("drops main when todayTotal is missing", () => {
     const raw = JSON.stringify({ todayDone: 3 });
     expect(selectModulePreview("routine", raw)).toEqual({

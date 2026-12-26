@@ -13,7 +13,11 @@
 
 import { txTimeMs } from "@sergeant/finyk-domain/lib/transactions";
 import { deviceDayKey, formatNumberUk, pluralUa } from "@sergeant/shared";
-import { bestRoutineMonth } from "@sergeant/routine-domain";
+import { isCompleteMealDay } from "@sergeant/nutrition-domain/quick-stats";
+import {
+  bestRoutineMonth,
+  calcRoutinePeriodCompletion,
+} from "@sergeant/routine-domain";
 import { readFinykStatsContext } from "../../modules/finyk/utils";
 import { filterRefundCreditsByWindow } from "@sergeant/finyk-domain/lib/refundCredits";
 import { netSpendWithRefunds } from "@sergeant/finyk-domain/lib/refundNetSpend";
@@ -329,7 +333,7 @@ export function bestHabitMonthInsight(
  */
 type NutritionLogShape = ReturnType<typeof loadNutritionLog>;
 
-/** Дні з калоріями, розкладені на дні тренувань і дні відпочинку. */
+/** Повні дні їжі (nutrition §5.2), розкладені на дні тренувань і дні відпочинку. */
 export function workoutKcalGroups(
   all: Workout[],
   log: NutritionLogShape,
@@ -346,7 +350,8 @@ export function workoutKcalGroups(
   for (const [dk, dayData] of Object.entries(log)) {
     const meals = Array.isArray(dayData?.meals) ? dayData.meals : [];
     const kcal = meals.reduce((s, m) => s + (m?.macros?.kcal ?? 0), 0);
-    if (kcal === 0) continue;
+    // Самі перекуси в журналі не означають, що людина їла менше.
+    if (kcal === 0 || !isCompleteMealDay(log, dk)) continue;
     if (workoutDays.has(dk)) {
       kcalWorkout.push(kcal);
     } else {
@@ -417,21 +422,17 @@ function habitWeeksKcalInsight(): Insight | null {
       dates.push(getKyivDayKey(weekStartMs + (d * 24 + 12) * 3_600_000));
     }
 
-    let habitDone = 0;
-    const habitTotal = habits.length * 7;
-    for (const dk of dates) {
-      for (const h of habits) {
-        if (
-          Array.isArray(completions[h.id]) &&
-          completions[h.id]!.includes(dk)
-        ) {
-          habitDone++;
-        }
-      }
-    }
-    const habitPct = habitTotal > 0 ? habitDone / habitTotal : 0;
+    // Знаменник той самий, що в модулі: заплановане без паузи й «не зміг».
+    const { completed: habitDone, scheduled } = calcRoutinePeriodCompletion(
+      habits,
+      completions,
+      dates,
+      { pausedFrom: deviceDayKey(), skips: state.skips },
+    );
+    const habitPct = scheduled > 0 ? habitDone / scheduled : 0;
 
     const kcalDays = dates
+      .filter((dk) => isCompleteMealDay(log, dk))
       .map((dk) => {
         const meals = Array.isArray(log[dk]?.meals) ? log[dk]!.meals! : [];
         return meals.reduce((s, m) => s + (m?.macros?.kcal ?? 0), 0);

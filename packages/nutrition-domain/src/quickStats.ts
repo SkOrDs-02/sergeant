@@ -74,6 +74,15 @@ export interface NutritionPeriodAverages {
  */
 export const MIN_MEAL_TYPES_FOR_COMPLETE_DAY = 3;
 
+/** Чи день журналу повний за правилом вище (і взагалі має калорії). */
+export function isCompleteMealDay(
+  log: NutritionLogLike,
+  dayKey: string,
+): boolean {
+  const { kcal, loggedMealTypesCount } = getDaySummary(log, dayKey);
+  return kcal > 0 && loggedMealTypesCount >= MIN_MEAL_TYPES_FOR_COMPLETE_DAY;
+}
+
 /**
  * Канонічні середні КБЖВ за період.
  *
@@ -117,10 +126,7 @@ export function calcNutritionPeriodAverages(
     // «кавою» без макросів (0 ккал) не тягне середнє вдвічі вниз.
     if (!(macros.kcal > 0)) continue;
     daysLogged += 1;
-    if (
-      getDaySummary(log, dk).loggedMealTypesCount >=
-      MIN_MEAL_TYPES_FOR_COMPLETE_DAY
-    ) {
+    if (isCompleteMealDay(log, dk)) {
       completeDays += 1;
       completeKcal += macros.kcal;
     }

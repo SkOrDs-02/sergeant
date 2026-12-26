@@ -48,6 +48,12 @@ export interface RoutinePeriodCompletion {
   pct: number;
   /** Подобова розкладка: day-key → відсоток виконання серед запланованих на цей день. */
   daily: Record<string, number>;
+  /**
+   * Скільки звичок було заплановано на день (без «не зміг» і паузи). Нуль
+   * відрізняє «нічого не планувалось» від справжніх 0% у `daily`. Гнучкі
+   * звички сюди не входять: вони не мають запланованого дня.
+   */
+  dailyScheduled: Record<string, number>;
   /** Per-habit зріз у порядку вхідного масиву. */
   perHabit: HabitPeriodCompletion[];
 }
@@ -187,6 +193,7 @@ export function calcRoutinePeriodCompletion(
     scheduled,
     pct: pctOf(completed, scheduled),
     daily,
+    dailyScheduled,
     perHabit,
   };
 }
