@@ -20,6 +20,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { InjurySiteId } from "@sergeant/fizruk-domain/data";
+import { FirstCloudPullGate } from "@shared/components/ui/EmptyState";
 import { Card } from "@shared/components/ui/Card";
 import { Button } from "@shared/components/ui/Button";
 import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
@@ -192,10 +193,12 @@ export function WorkoutJournalSection({
   if (!activeWorkout) {
     return (
       <Card padding="lg" className="text-center">
-        <div className="text-style-label text-text">{copy.notFoundTitle}</div>
-        <div className="text-style-caption text-subtle mt-1">
-          {copy.notFoundDescription}
-        </div>
+        <FirstCloudPullGate compact>
+          <div className="text-style-label text-text">{copy.notFoundTitle}</div>
+          <div className="text-style-caption text-subtle mt-1">
+            {copy.notFoundDescription}
+          </div>
+        </FirstCloudPullGate>
         <div className="mt-3">
           <Button
             variant="solid"
