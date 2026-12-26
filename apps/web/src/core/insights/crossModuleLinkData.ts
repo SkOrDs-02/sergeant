@@ -226,7 +226,7 @@ export function linkFromPair(
     strength: pair.pearson,
     phrase:
       pair.a === "weight" && pair.b === "kcal"
-        ? `За спільні дні (${pair.n}) вища вага збігалася з ${pair.pearson > 0 ? "більшою" : "меншою"} калорійністю раціону`
+        ? `За спільні дні (${pair.n}) вища вага збігалася з ${pair.pearson > 0 ? "більшою" : "меншою"} калорійністю записаного`
         : capitalizeFirst(pair.phrase),
     days: pairwiseDays(series, pair.a, pair.b),
   };

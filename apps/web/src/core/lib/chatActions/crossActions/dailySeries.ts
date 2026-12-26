@@ -479,7 +479,7 @@ export interface DailySeries {
    * Стовпці, за якими метрику можна ПОРІВНЮВАТИ з іншою, коли вони вужчі за
    * `raw`: калорії й білок лише повних днів їжі (nutrition §5.2). Записаний
    * перекус лишається фактом у `raw` (таблиця, «N днів із записом»), але
-   * висновку «їси менше» не дає. Читати через `comparableColumn`.
+   * висновку «записано менше» не дає. Читати через `comparableColumn`.
    */
   comparable?: Partial<Record<DailyMetric, (number | undefined)[]>>;
   metrics: DailyMetric[];
@@ -731,7 +731,7 @@ export function formatDailySeries(
 
   if (metrics.includes("kcal") || metrics.includes("protein")) {
     lines.push(
-      `Кореляції з kcal і protein беруть лише повні дні їжі (щонайменше ${MIN_MEAL_TYPES_FOR_COMPLETE_DAY} типи прийомів); підсумки й таблиця показують усе записане.`,
+      `Кореляції з kcal і protein беруть лише повні дні їжі (щонайменше ${MIN_MEAL_TYPES_FOR_COMPLETE_DAY} типи прийомів); підсумки й таблиця показують усе записане, порожня клітинка означає день без запису.`,
     );
   }
 
@@ -751,7 +751,11 @@ export function formatDailySeries(
   for (let i = start; i < days.length; i++) {
     const cells = metrics.map((m) => {
       const v = (raw[m] ?? [])[i];
-      if (v === undefined) return fill === "zero" ? "0" : "";
+      if (v === undefined) {
+        // Дня без запису їжі нулем не показуємо: людина не голодувала,
+        // просто не записала (nutrition §5.2).
+        return fill === "zero" && m !== "kcal" && m !== "protein" ? "0" : "";
+      }
       return fmt(v);
     });
     lines.push(`${days[i]},${cells.join(",")}`);

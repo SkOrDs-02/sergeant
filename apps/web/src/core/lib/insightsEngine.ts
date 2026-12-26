@@ -395,8 +395,8 @@ export function workoutKcalInsight(
     iconName: "leaf",
     title:
       diff > 0
-        ? `У дні тренувань ти їси на ${formatNumberUk(diff)} ккал більше`
-        : `У дні тренувань ти їси на ${formatNumberUk(Math.abs(diff))} ккал менше`,
+        ? `У дні тренувань записано на ${formatNumberUk(diff)} ккал більше`
+        : `У дні тренувань записано на ${formatNumberUk(Math.abs(diff))} ккал менше`,
     stat: `${sign}${formatNumberUk(diff)} ккал`,
     detail: `${formatNumberUk(avgWorkout)} проти ${formatNumberUk(avgRest)} ккал/день`,
   };
@@ -468,8 +468,8 @@ function habitWeeksKcalInsight(): Insight | null {
     iconName: "activity",
     title:
       diff > 0
-        ? `У тижні з 70%+ звичок ти їси на ${formatNumberUk(Math.abs(diff))} ккал більше`
-        : `У тижні з 70%+ звичок ти їси на ${formatNumberUk(Math.abs(diff))} ккал менше`,
+        ? `У тижні з 70%+ звичок записано на ${formatNumberUk(Math.abs(diff))} ккал більше`
+        : `У тижні з 70%+ звичок записано на ${formatNumberUk(Math.abs(diff))} ккал менше`,
     stat: `${sign}${formatNumberUk(diff)} ккал`,
     detail: `${formatNumberUk(avgKcalHigh)} проти ${formatNumberUk(avgKcalLow)} ккал/день. За останні 16 завершених тижнів порівняно ${highHabitWeeks.length} із виконанням від 70% та ${lowHabitWeeks.length} нижче 70%.`,
   };
