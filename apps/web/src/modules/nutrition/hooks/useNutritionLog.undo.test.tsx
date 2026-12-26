@@ -3,10 +3,22 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { ToastProvider } from "@shared/hooks/useToast";
+import { ToastProvider, useToast } from "@shared/hooks/useToast";
 import { useNutritionLog } from "./useNutritionLog";
 import type { Meal } from "../lib/nutritionStorage";
 
+import {
+  getNutritionDualWriteUserId,
+  triggerNutritionDualWrite,
+} from "../lib/sqliteWriter/index";
+import { deleteMealThumbnail } from "../lib/mealPhotoStorage";
+
+vi.mock("../lib/sqliteWriter/index", async (load) => ({
+  ...(await load<typeof import("../lib/sqliteWriter/index")>()),
+  getNutritionDualWriteUserId: vi.fn(() => "user-a"),
+  triggerNutritionDualWrite: vi.fn(),
+}));
+vi.mock("../lib/mealPhotoStorage", () => ({ deleteMealThumbnail: vi.fn() }));
 // useNutritionLog тягне useToast() зсередини (для toast.error на
 // JSON-merge / undo-restore failure). Без ToastProvider hook кидає
 // "useToast must be used within <ToastProvider>" ще до першого
@@ -130,5 +142,78 @@ describe("useNutritionLog — delete + undo meal flow", () => {
       act(() => result.current.handleRemoveMeal("2025-01-20", ""));
       act(() => result.current.handleRemoveMeal("2025-01-20", { id: "" }));
     }).not.toThrow();
+  });
+  function removeAndLeave() {
+    const { result, unmount } = renderHook(() => useNutritionLog(), {
+      wrapper: makeWrapper(),
+    });
+    const date = "2025-01-16";
+    const m = meal("detached");
+    act(() => result.current.setSelectedDate(date));
+    act(() => {
+      result.current.handleAddMeal(m);
+    });
+    act(() => result.current.handleRemoveMeal(date, m));
+    const undo = () => result.current.handleRestoreMeal(date, m);
+    vi.mocked(triggerNutritionDualWrite).mockClear();
+    vi.mocked(deleteMealThumbnail).mockClear();
+    unmount();
+    return undo;
+  }
+
+  it("після переходу в хаб повертає запис один раз і зберігає фото", () => {
+    const undo = removeAndLeave();
+    undo();
+    undo();
+    vi.advanceTimersByTime(10000);
+    expect(triggerNutritionDualWrite).toHaveBeenCalledTimes(1);
+    expect(
+      vi.mocked(triggerNutritionDualWrite).mock.calls[0]?.[1].meals,
+    ).toMatchObject([{ id: "detached", dateKey: "2025-01-16", name: "Яйце" }]);
+    expect(deleteMealThumbnail).not.toHaveBeenCalled();
+  });
+
+  it("після переходу в хаб чекає з видаленням фото до кінця вікна повернення", () => {
+    removeAndLeave();
+    expect(deleteMealThumbnail).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(10000);
+    expect(deleteMealThumbnail).toHaveBeenCalledWith("detached");
+  });
+
+  it("не відновлює прийом у чужому профілі", () => {
+    const undo = removeAndLeave();
+    vi.mocked(getNutritionDualWriteUserId).mockReturnValue("user-b");
+    try {
+      undo();
+      expect(triggerNutritionDualWrite).not.toHaveBeenCalled();
+    } finally {
+      vi.mocked(getNutritionDualWriteUserId).mockReturnValue("user-a");
+    }
+  });
+  it("залишає фото й можливість повернути їжу, поки тост на паузі", () => {
+    const { result, unmount } = renderHook(
+      () => ({ log: useNutritionLog(), toast: useToast() }),
+      { wrapper: makeWrapper() },
+    );
+    const date = "2025-01-16",
+      m = meal("paused");
+    act(() => result.current.log.setSelectedDate(date));
+    act(() => {
+      result.current.log.handleAddMeal(m);
+    });
+    act(() => {
+      const toastId = result.current.toast.success("Запис видалено", 5000);
+      result.current.toast.pause(toastId);
+      result.current.log.handleRemoveMeal(date, m, toastId);
+    });
+    vi.mocked(deleteMealThumbnail).mockClear();
+    vi.mocked(triggerNutritionDualWrite).mockClear();
+    act(() => {
+      vi.advanceTimersByTime(12000);
+    });
+    expect(deleteMealThumbnail).not.toHaveBeenCalled();
+    unmount();
+    result.current.log.handleRestoreMeal(date, m);
+    expect(triggerNutritionDualWrite).toHaveBeenCalledTimes(1);
   });
 });

@@ -6,6 +6,7 @@ import { useSqliteTickOverlay } from "@shared/hooks/useSqliteTickOverlay";
 import { FORM_DRAFT_IDS, peekFormDraft } from "@shared/lib/storage/formDrafts";
 import {
   useCallback,
+  useLayoutEffect,
   useEffect,
   useRef,
   useState,
@@ -31,6 +32,8 @@ import {
   NUTRITION_LOG_KEY,
   loadNutritionLog,
   persistNutritionLog,
+  extractMealSnapshots,
+  peekNutritionDualWriteState,
   addLogEntry,
   removeLogEntry,
   updateLogEntry,
@@ -42,6 +45,10 @@ import {
   type NutritionDay,
   type NutritionLog,
 } from "../lib/nutritionStorage";
+import {
+  getNutritionDualWriteUserId,
+  triggerNutritionDualWrite,
+} from "../lib/sqliteWriter/index";
 import { deleteMealThumbnail, gcMealThumbnails } from "../lib/mealPhotoStorage";
 import { getCachedNutritionSqliteState } from "../lib/sqliteReader";
 import { clearMealMoment, recordMealMoment } from "../lib/mealMoments";
@@ -124,7 +131,10 @@ export function useNutritionLog() {
   );
   const [storageErr, setStorageErr] = useState("");
   const pendingThumbDeletesRef = useRef<
-    Map<string, ReturnType<typeof setTimeout>>
+    Map<
+      string,
+      { timer: ReturnType<typeof setTimeout> | undefined; owner: string | null }
+    >
   >(new Map());
   const didMountRef = useRef(false);
 
@@ -136,20 +146,13 @@ export function useNutritionLog() {
     void Promise.resolve().then(() => setStorageErr(err));
   }, [nutritionLog]);
 
-  // AI-CONTEXT: cleanup ref for pending thumbnail deletes — on unmount the undo window is gone, so timers are cancelled and thumbnails deleted immediately
-  // Flush scheduled thumbnail deletes on unmount. The 6 s grace window
-  // exists to allow `handleRestoreMeal` to cancel the delete, but that
-  // handler only exists while the hook is alive — once we unmount the
-  // undo path is gone, so we cancel the timers and delete immediately
-  // instead of letting the raw `setTimeout` fire on a torn-down hook.
-  useEffect(() => {
-    const pending = pendingThumbDeletesRef.current;
+  // Тост залишається на хабі. Таймер фото має пережити вихід із модуля,
+  // щоб «Повернути» ще могло скасувати видалення мініатюри.
+  const detached = useRef(false);
+  useLayoutEffect(() => {
+    detached.current = false;
     return () => {
-      for (const [id, timer] of pending) {
-        clearTimeout(timer);
-        void deleteMealThumbnail(id);
-      }
-      pending.clear();
+      detached.current = true;
     };
   }, []);
 
@@ -273,17 +276,27 @@ export function useNutritionLog() {
   const handleRemoveMeal = (
     date: string,
     idOrMeal: string | (Partial<Meal> & { id?: string }),
+    undoToastId?: number,
   ) => {
     const id =
       typeof idOrMeal === "string" ? idOrMeal : String(idOrMeal?.id || "");
     if (!id) return;
-    const existingTimer = pendingThumbDeletesRef.current.get(id);
-    if (existingTimer) clearTimeout(existingTimer);
-    const t = setTimeout(() => {
-      pendingThumbDeletesRef.current.delete(id);
+    const pending = pendingThumbDeletesRef.current;
+    clearTimeout(pending.get(id)?.timer);
+    const deletion = {
+      owner: getNutritionDualWriteUserId(),
+      timer: undefined as ReturnType<typeof setTimeout> | undefined,
+    };
+    pending.set(id, deletion);
+    const finish = () => {
+      if (pending.get(id) !== deletion) return;
+      pending.delete(id);
       void deleteMealThumbnail(id);
-    }, 6000);
-    pendingThumbDeletesRef.current.set(id, t);
+    };
+    // Черга та пауза можуть тримати «Повернути» довше за звичайні 5 с.
+    // Видалення без власного тоста (скасування додавання) лишаємо на таймері.
+    if (undoToastId !== undefined) toast.afterGone(undoToastId, finish);
+    else deletion.timer = setTimeout(finish, 6000);
     setNutritionLog((log) => removeLogEntry(log, date, id));
     clearMealMoment(date);
   };
@@ -294,10 +307,26 @@ export function useNutritionLog() {
   ) => {
     const id = String(meal?.id || "");
     if (!id) return;
-    const t = pendingThumbDeletesRef.current.get(id);
-    if (t) {
-      clearTimeout(t);
+    const pending = pendingThumbDeletesRef.current.get(id);
+    if (pending && pending.owner !== getNutritionDualWriteUserId()) return;
+    if (pending) {
+      clearTimeout(pending.timer);
       pendingThumbDeletesRef.current.delete(id);
+    }
+    if (detached.current) {
+      if (!pending?.owner) return;
+      const state = peekNutritionDualWriteState();
+      if (!state) return;
+      // Видалення може ще стояти в черзі, а теплий кеш містити запис.
+      // Явно пишемо лише повернений прийом, не зачіпаючи інші дні.
+      const without = state.meals.filter((m) => m.id !== id);
+      const restored = extractMealSnapshots(addLogEntry({}, date, meal));
+      triggerNutritionDualWrite(
+        { ...state, meals: without },
+        { ...state, meals: [...without, ...restored] },
+      );
+      void queryClient.invalidateQueries({ queryKey: digestKeys.history });
+      return;
     }
     setNutritionLog((log) => {
       // Idempotent undo — double-click на «Повернути» не повинен створювати
