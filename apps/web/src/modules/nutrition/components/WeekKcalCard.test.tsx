@@ -34,22 +34,65 @@ function flat(goal: number, rows: readonly unknown[]): (number | null)[] {
 
 const TODAY = "2026-08-12";
 
+function meal(kcal: number | null): Meal {
+  return {
+    id: String(kcal),
+    name: "Каша",
+    time: "08:00",
+    mealType: "breakfast",
+    label: "Сніданок",
+    macros: { kcal, protein_g: null, fat_g: null, carbs_g: null },
+    source: "manual",
+    macroSource: "manual",
+    amount_g: null,
+    foodId: null,
+  };
+}
 describe("WeekKcalCard", () => {
+  it("майбутня страва без калорійності не змінює підсумок", () => {
+    render(
+      <WeekKcalCard
+        rows={WEEK.map((r) => row(r.date, 0))}
+        goalsByDay={flat(0, WEEK)}
+        todayIso={TODAY}
+        log={{ "2026-08-13": { meals: [meal(null)] } }}
+      />,
+    );
+    expect(screen.getByText("Ще немає записів цього тижня")).toBeTruthy();
+  });
+  it.each([
+    [null, "Калорійність невідома"],
+    [0, "0 ккал · поза середнім"],
+  ] as const)(
+    "запис із %s ккал є в журналі тижня й на стовпчику",
+    (kcal, label) => {
+      const log = { [TODAY]: { meals: [meal(kcal)] } };
+      const { rerender } = render(
+        <WeekKcalCard
+          rows={WEEK.map((r) => row(r.date, 0))}
+          goalsByDay={flat(0, WEEK)}
+          todayIso={TODAY}
+          log={log}
+        />,
+      );
+      expect(screen.getByText(label)).toBeTruthy();
+      rerender(
+        <WeekKcalCard
+          rows={WEEK}
+          goalsByDay={flat(0, WEEK)}
+          todayIso="2026-08-14"
+          log={{ "2026-08-13": log[TODAY] }}
+        />,
+      );
+      const bar = screen
+        .getByTestId("week-kcal-empty-2026-08-13")
+        .closest("button")!;
+      expect(bar.getAttribute("aria-label")).toContain(label);
+      fireEvent.click(bar);
+      expect(screen.getByText((text) => text.endsWith(label))).toBeTruthy();
+    },
+  );
   it("пояснює сім дат, відрізняє нуль, невідоме, пропуск і майбутнє", () => {
-    function meal(kcal: number | null): Meal {
-      return {
-        id: String(kcal),
-        name: "Каша",
-        time: "08:00",
-        mealType: "breakfast",
-        label: "Сніданок",
-        macros: { kcal, protein_g: null, fat_g: null, carbs_g: null },
-        source: "manual",
-        macroSource: "manual",
-        amount_g: null,
-        foodId: null,
-      };
-    }
     render(
       <WeekKcalCard
         rows={WEEK}
