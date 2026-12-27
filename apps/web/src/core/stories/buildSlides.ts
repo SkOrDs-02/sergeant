@@ -45,8 +45,14 @@ export function buildSlides(
     });
   }
 
-  const nutritionAgg = aggregateNutrition(weekKey);
-  if (digest?.["nutrition"] || (nutritionAgg && nutritionAgg.daysLogged > 0)) {
+  const nutritionAgg = aggregateNutrition(weekKey, {
+    includeUncountedMeals: true,
+  });
+  if (
+    digest?.["nutrition"] ||
+    (nutritionAgg &&
+      (nutritionAgg.daysLogged > 0 || nutritionAgg.daysWithMeals > 0))
+  ) {
     slides.push({
       id: "nutrition",
       kind: "nutrition",
@@ -83,5 +89,5 @@ export function buildSlides(
   }
 
   // Carry week metadata on every slide for header rendering.
-  return slides.map((s) => ({ ...s, weekRange }));
+  return slides.map((s) => ({ ...s, weekRange, weekKey }));
 }

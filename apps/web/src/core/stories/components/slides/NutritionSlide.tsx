@@ -1,76 +1,60 @@
-import { StoryShell } from "./StoryShell";
+/** Статус — Active. */
+import { pluralDays } from "@sergeant/shared";
+import { StoryShell, Headline } from "./StoryShell";
 import { fmtNum } from "../../formatters";
 import type { NutritionSlideData } from "../../types";
 
+const days = (n: number) => n + " " + pluralDays(n);
 export function NutritionSlide({ slide }: { slide: NutritionSlideData }) {
-  const { agg, ai } = slide;
-  const kcalPct =
-    agg?.targetKcal && agg.targetKcal > 0
-      ? Math.min(
-          140,
-          Math.max(0, Math.round((agg.avgKcal / agg.targetKcal) * 100)),
-        )
-      : 0;
-
+  const { agg } = slide;
+  if (!agg) return <StoryShell slide={slide}>{null}</StoryShell>;
+  const { daysLogged, daysWithMeals, targetKcal } = agg;
+  if (!daysLogged)
+    return (
+      <StoryShell slide={slide}>
+        <Headline label={"Їжу записано за " + days(daysWithMeals)}>
+          {agg.explicitZero ? "0\u202fккал" : "Калорійність невідома"}
+        </Headline>
+      </StoryShell>
+    );
   return (
     <StoryShell slide={slide}>
-      <p className="text-style-caption uppercase tracking-[0.3em] text-white/70 font-bold mb-2">
-        Їжа
-      </p>
-
-      <div className="mb-5">
-        <div className="text-style-label text-white/85">
-          Середнє калорій/день
-        </div>
-        <div className="flex items-baseline gap-3 mt-1">
-          <div className="text-style-display tnum">{fmtNum(agg?.avgKcal)}</div>
-          <div className="text-style-label text-white/80">
-            / {fmtNum(agg?.targetKcal)}
-          </div>
-        </div>
-        <div className="mt-3 h-2 rounded-mark bg-white/15 overflow-hidden">
-          <div
-            className="h-full bg-white rounded-lg"
-            style={{ width: `${Math.min(100, kcalPct)}%` }}
-          />
-        </div>
-        <div className="text-style-caption text-white/85 mt-1">
-          {kcalPct}% від цілі · записано{" "}
-          {agg?.daysWithMeals ?? agg?.daysLogged ?? 0} / 7 днів
-        </div>
-      </div>
-
-      <div className="grid grid-cols-3 gap-2 mb-4">
-        <div className="rounded-panel bg-white/15 border border-white/20 px-3 py-2 text-center">
-          <div className="text-style-overline text-white/85">Білки</div>
-          <div className="text-style-title font-black tabular-nums mt-0.5">
-            {fmtNum(agg?.avgProtein)}г
-          </div>
-        </div>
-        <div className="rounded-panel bg-white/15 border border-white/20 px-3 py-2 text-center">
-          <div className="text-style-overline text-white/85">Жири</div>
-          <div className="text-style-title font-black tabular-nums mt-0.5">
-            {fmtNum(agg?.avgFat)}г
-          </div>
-        </div>
-        <div className="rounded-panel bg-white/15 border border-white/20 px-3 py-2 text-center">
-          <div className="text-style-overline text-white/85">Вугл.</div>
-          <div className="text-style-title font-black tabular-nums mt-0.5">
-            {fmtNum(agg?.avgCarbs)}г
-          </div>
-        </div>
-      </div>
-
-      {ai?.summary && (
-        <div className="mt-auto rounded-panel bg-brand-strong px-4 py-3 border border-white/20">
-          <p className="text-style-label leading-snug">{ai.summary}</p>
-          {ai.comment && (
-            <p className="text-style-caption text-white/85 mt-2 leading-relaxed">
-              {ai.comment}
-            </p>
-          )}
-        </div>
+      <Headline
+        label={
+          daysLogged === 1
+            ? "Записи за 1 день"
+            : "Середнє за " + days(daysLogged)
+        }
+      >
+        {fmtNum(agg.avgKcal) + "\u202fккал"}
+      </Headline>
+      {daysWithMeals > daysLogged && (
+        <p>
+          Їжу записано за {days(daysWithMeals)}. До середнього увійшли лише дні
+          з додатною сумою ккал.
+        </p>
       )}
+      <dl className="digest-macros">
+        {(
+          [
+            ["Білки", agg.avgProtein],
+            ["Жири", agg.avgFat],
+            ["Вуглеводи", agg.avgCarbs],
+          ] as const
+        ).map(([key, x]) => (
+          <div key={key}>
+            <dt>{key}</dt>
+            <dd>{fmtNum(x) + "\u202fг"}</dd>
+          </div>
+        ))}
+      </dl>
+      {targetKcal > 0 &&
+        daysLogged === agg.daysInPeriod &&
+        agg.incompleteDays === 0 && (
+          <p className="digest-secondary">
+            Середня денна ціль · {fmtNum(targetKcal) + "\u202fккал"}
+          </p>
+        )}
     </StoryShell>
   );
 }

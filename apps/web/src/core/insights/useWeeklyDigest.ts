@@ -319,9 +319,14 @@ export interface NutritionAggregate {
   avgKcalCompleteDays: number | null;
   /** Дні з ≥ 1 прийомом — для підписів «записано N днів». */
   daysWithMeals: number;
+  /** Лише для показу записів без додатного підсумку у сторіз. */
+  explicitZero?: boolean;
 }
 
-export function aggregateNutrition(weekKey: string): NutritionAggregate | null {
+export function aggregateNutrition(
+  weekKey: string,
+  options?: { includeUncountedMeals: boolean },
+): NutritionAggregate | null {
   // Canonical log + append-only goal history from the SQLite warm cache.
   const log = loadNutritionLog();
   const goalPeriods = loadNutritionGoalPeriods();
@@ -342,9 +347,22 @@ export function aggregateNutrition(weekKey: string): NutritionAggregate | null {
   // на дисципліні, тепер тримається на спільній функції.
   const period = calcNutritionPeriodAverages(log, weekDays);
 
-  if (period.daysLogged === 0) return null;
+  // Зберігаємо старий контракт генерації. Лише слайду потрібна різниця
+  // між відсутністю їжі в журналі, невідомою калорійністю й явним нулем.
+  if (
+    period.daysLogged === 0 &&
+    (!options?.includeUncountedMeals || !period.daysWithMeals)
+  )
+    return null;
 
   return {
+    ...(period.daysLogged === 0
+      ? {
+          explicitZero: weekDays.every((day) =>
+            (log[day]?.meals ?? []).every((m) => m.macros.kcal === 0),
+          ),
+        }
+      : {}),
     avgKcal: period.avgKcal,
     avgProtein: period.avgProtein,
     avgFat: period.avgFat,

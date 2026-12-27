@@ -1,25 +1,23 @@
-import { cn } from "@shared/lib/ui/cn";
-
+/** Статус — Active. */
 interface Props {
   label: string;
-  value: string | number;
-  accent?: boolean;
+  value: string;
+  share?: number | undefined;
 }
-
-export function StatRow({ label, value, accent }: Props) {
+export function StatRow({ label, value, share }: Props) {
   return (
-    <div className="flex items-baseline justify-between gap-3 py-1.5 border-b border-white/10 last:border-b-0">
-      <span className="text-style-label uppercase tracking-wide text-white/70">
-        {label}
-      </span>
-      <span
-        className={cn(
-          "text-style-body font-bold tabular-nums",
-          accent ? "text-white" : "text-white/95",
-        )}
-      >
-        {value}
-      </span>
+    <div>
+      <div className="digest-pair">
+        <span>{label}</span>
+        <strong>{value}</strong>
+      </div>
+      {share != null && Number.isFinite(share) && (
+        <div className="digest-track" aria-hidden="true">
+          <div
+            style={{ width: Math.max(0, Math.min(100, 100 * share)) + "%" }}
+          />
+        </div>
+      )}
     </div>
   );
 }

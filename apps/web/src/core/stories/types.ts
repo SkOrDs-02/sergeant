@@ -24,6 +24,7 @@ export interface Slide {
   agg?: SlideAggregate | null;
   ai?: AISlidePayload | null;
   recommendations?: string[] | undefined;
+  weekKey?: string;
   weekRange?: string | undefined;
 }
 

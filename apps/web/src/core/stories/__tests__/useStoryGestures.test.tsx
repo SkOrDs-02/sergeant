@@ -47,10 +47,17 @@ interface HandlerSpies {
   onSwipeDown: ReturnType<typeof vi.fn<() => void>>;
 }
 
-function Harness({ spies }: { spies: HandlerSpies }) {
+function Harness({
+  spies,
+  disabled = false,
+}: {
+  spies: HandlerSpies;
+  disabled?: boolean;
+}) {
   const ref = useRef<HTMLDivElement | null>(null);
   const props = useStoryGestures({
     targetRef: ref,
+    disabled,
     onTap: spies.onTap,
     onHoldStart: spies.onHoldStart,
     onHoldEnd: spies.onHoldEnd,
@@ -115,6 +122,29 @@ describe("useStoryGestures", () => {
     vi.useRealTimers();
   });
 
+  it.each([false, true])(
+    "ends an interrupted gesture on overflow (held=%s)",
+    (held) => {
+      const spies = makeSpies();
+      const { getByTestId, rerender } = render(<Harness spies={spies} />);
+      const el = getByTestId("surface");
+      fireEvent.pointerDown(el, { pointerId: 1, clientY: 10 });
+      fireEvent.pointerMove(el, { pointerId: 1, clientY: 50 });
+      if (held)
+        act(() => {
+          vi.advanceTimersByTime(1000);
+        });
+      rerender(<Harness spies={spies} disabled />);
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(spies.onDragEnd).toHaveBeenCalledTimes(1);
+      expect(spies.onHoldStart).toHaveBeenCalledTimes(held ? 1 : 0);
+      expect(spies.onHoldEnd).toHaveBeenCalledTimes(held ? 1 : 0);
+      expect(el.style.transform).toBe("");
+      expect(spies.onTap).not.toHaveBeenCalled();
+    },
+  );
   it("short tap on the right side calls onTap('next') exactly once", () => {
     const spies = makeSpies();
     const { getByTestId } = render(<Harness spies={spies} />);

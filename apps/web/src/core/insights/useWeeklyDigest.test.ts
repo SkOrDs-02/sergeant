@@ -333,6 +333,27 @@ describe("aggregateNutrition", () => {
     expect(aggregateNutrition("2025-04-07")).toBeNull();
   });
 
+  it.each([
+    [0, true],
+    [null, false],
+  ] as const)(
+    "keeps the stories-only distinction for %s kcal",
+    async (kcal, explicitZero) => {
+      seedNutrition({
+        "2025-04-07": {
+          meals: [
+            { macros: { kcal, protein_g: null, fat_g: null, carbs_g: null } },
+          ],
+        },
+      });
+      const { aggregateNutrition } = await import("./useWeeklyDigest");
+      expect(aggregateNutrition("2025-04-07")).toBeNull();
+      expect(
+        aggregateNutrition("2025-04-07", { includeUncountedMeals: true }),
+      ).toMatchObject({ daysWithMeals: 1, daysLogged: 0, explicitZero });
+    },
+  );
+
   it("averages macros over days with data (not over all 7 days)", async () => {
     seedNutrition(
       {

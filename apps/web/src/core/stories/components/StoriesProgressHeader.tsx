@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { BrandLogo } from "../../app/BrandLogo";
 import { Icon } from "@shared/components/ui/Icon";
 import type { Slide } from "../types";
 
@@ -92,7 +93,7 @@ export function StoriesProgressHeader({
   return (
     <div
       data-story-ui
-      className="absolute inset-x-0 top-0 px-3 pt-[max(0.5rem,env(safe-area-inset-top,0px))] pb-2"
+      className="px-3 pt-[max(0.5rem,env(safe-area-inset-top,0px))] pb-2"
       onPointerDown={(e) => e.stopPropagation()}
     >
       <div className="flex items-center gap-1">
@@ -123,18 +124,15 @@ export function StoriesProgressHeader({
           );
         })}
       </div>
-      <div className="mt-3 flex items-center gap-2">
-        {/* icon-size, not type */}
-        <div className="w-7 h-7 rounded-panel bg-white/15 border border-white/20 flex items-center justify-center text-white">
-          <Icon name="bar-chart-2" size="sm" aria-hidden />
-        </div>
+      <div className="mt-2 flex items-center gap-2">
+        <BrandLogo variant="mark" className="digest-brand" />
         <div className="flex-1 min-w-0">
-          <div className="text-style-label font-bold text-white truncate">
-            Дайджест · {activeLabel}
+          <div className="text-style-label font-bold text-white">
+            {currentIndex === 0 ? "Sergeant" : "Дайджест · " + activeLabel}
           </div>
-          <div className="text-style-caption text-white/75 truncate">
-            {weekRange}
-          </div>
+          {currentIndex > 0 && weekRange && (
+            <div className="text-style-caption text-white/85">{weekRange}</div>
+          )}
         </div>
         <button
           type="button"
@@ -143,7 +141,7 @@ export function StoriesProgressHeader({
             onClose();
           }}
           aria-label="Закрити"
-          className="w-9 h-9 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] rounded-mark bg-white/15 border border-white/20 text-white hover:bg-white/25 flex items-center justify-center transition-colors"
+          className="min-w-[44px] min-h-[44px] rounded-mark text-white hover:bg-white/25 flex items-center justify-center transition-colors"
         >
           <Icon name="close" size="md" strokeWidth={2.5} />
         </button>

@@ -1,14 +1,5 @@
-/*
- * WeeklyDigestStories is an Instagram-style full-screen narrative overlay,
- * not a regular page. The uppercase+tracking+text eyebrow treatment is
- * repeated across every card variant (recap of Finyk / Fizruk / Nutrition
- * / Routine stats) at bespoke text sizes (`text-sm`, `text-2xs`,
- * `tracking-[0.3em]`) that don't map cleanly onto <SectionHeading>'s
- * canonical xs/sm tokens. Disabling the design-system rule file-wide
- * keeps the narrative typography intact without scattering 11 local
- * exemptions. Revisit when a dedicated <StoryEyebrow> variant lands.
- */
-import { useCallback, useMemo, useRef } from "react";
+/** Статус — Active. */
+import { useCallback, useMemo, useRef, useState, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { buildSlides } from "./buildSlides";
 import { SLIDE_MS } from "./constants";
@@ -21,6 +12,10 @@ import { useStoriesNavigation } from "./hooks/useStoriesNavigation";
 import { useStoriesPause } from "./hooks/useStoriesPause";
 import { useStoryGestures } from "./hooks/useStoryGestures";
 import { messages } from "@shared/i18n/uk";
+
+import { useDialogFocusTrap } from "@shared/hooks/useDialogFocusTrap";
+import { cn } from "@shared/lib/ui/cn";
+import "./digest.css";
 
 interface Props {
   digest: Record<string, unknown> | null;
@@ -48,16 +43,25 @@ export function WeeklyDigestStories({
   });
 
   const pause = useStoriesPause();
+  // Пауза для читання стосується лише відкритого слайда. Ручна діє до скасування.
+  const [reading, setReading] = useState(false);
+  const paused = reading || pause.isPaused;
+  const togglePause = () => {
+    if (reading) setReading(false);
+    if (!reading || pause.reason === "explicit") pause.toggleExplicit();
+  };
 
   useStoriesAutoplay({
     key: nav.index,
     durationMs: SLIDE_MS,
-    paused: pause.isPaused,
+    paused: paused,
     onAdvance: nav.next,
   });
 
   const surfaceRef = useRef<HTMLDivElement | null>(null);
+  const [scrollable, setScrollable] = useState(false);
   const gestures = useStoryGestures({
+    disabled: scrollable,
     targetRef: surfaceRef,
     onTap: (zone) => (zone === "prev" ? nav.prev() : nav.next()),
     onHoldStart: () => pause.setHold(true),
@@ -71,10 +75,34 @@ export function WeeklyDigestStories({
     onNext: nav.next,
     onPrev: nav.prev,
     onClose: handleClose,
-    onToggleExplicitPause: pause.toggleExplicit,
+    onToggleExplicitPause: togglePause,
   });
 
   useBodyScrollLock();
+  const dialog = useRef<HTMLDivElement>(null);
+  useDialogFocusTrap(true, dialog, {
+    inertBackground: true,
+    onEscape: handleClose,
+  });
+  const reader = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = reader.current;
+    if (!el) return;
+    el.scrollTop = 0;
+    let overflow: boolean | undefined;
+    const measure = () => {
+      const next = el.scrollHeight > el.clientHeight + 1;
+      if (next !== overflow) setReading(next);
+      overflow = next;
+      setScrollable(next);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
+  }, [nav.index, slides]);
 
   if (!slides.length) return null;
   if (typeof document === "undefined") return null;
@@ -93,6 +121,7 @@ export function WeeklyDigestStories({
   // short-circuits all of that and makes z-index globally meaningful again.
   const overlay = (
     <div
+      ref={dialog}
       className="fixed inset-0 z-600 select-none"
       role="dialog"
       aria-modal="true"
@@ -101,19 +130,51 @@ export function WeeklyDigestStories({
       <div className="absolute inset-0 bg-black/90" />
       <div
         ref={surfaceRef}
-        className="absolute inset-0 transition-[transform,opacity] duration-fast ease-standard touch-none"
-        {...gestures}
+        className={cn(
+          "digest-stage absolute inset-0 transition-[transform,opacity] duration-fast ease-standard text-white",
+          slide.bg,
+        )}
+        data-paused={paused}
+        data-kind={slide.kind}
       >
-        {renderSlide(slide)}
         <StoriesProgressHeader
           slides={slides}
           currentIndex={nav.index}
           durationMs={SLIDE_MS}
-          paused={pause.isPaused}
+          paused={paused}
           activeLabel={slide.label}
           weekRange={weekRange}
           onClose={handleClose}
         />
+        <div
+          data-autofocus=""
+          ref={reader}
+          className={cn(
+            "digest-reader",
+            scrollable ? "touch-pan-y" : "touch-none",
+          )}
+          role="region"
+          aria-label={slide.label}
+          // Прокручувана область має бути доступна з клавіатури при збільшенні тексту.
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+          tabIndex={scrollable ? 0 : -1}
+          {...(scrollable ? {} : gestures)}
+        >
+          {renderSlide(slide)}
+        </div>
+        <div className="digest-controls" data-story-ui>
+          <button type="button" disabled={nav.index === 0} onClick={nav.prev}>
+            {messages.hub.digestBack}
+          </button>
+          <button type="button" onClick={togglePause}>
+            {paused ? messages.hub.digestResume : messages.hub.digestPause}
+          </button>
+          <button type="button" onClick={nav.next}>
+            {nav.index === slides.length - 1
+              ? messages.hub.digestDone
+              : messages.hub.digestNext}
+          </button>
+        </div>
       </div>
     </div>
   );
