@@ -154,7 +154,8 @@ describe("SetSteppers", () => {
       last: {
         type: "strength",
         sets: [{ weightKg: 80, reps: 8 }],
-        _startedAt: "2026-11-27T10:00:00Z",
+        // Відносна дата: після 30 днів перерви вмикається режим повернення.
+        _startedAt: new Date(Date.now() - 3 * 86_400_000).toISOString(),
       },
     });
     fireEvent.click(
