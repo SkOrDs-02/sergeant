@@ -326,6 +326,11 @@ async function runFinykOps(
 // lets the overlay skip replacements while writes are in flight.
 let dualWriteQueue: Promise<unknown> = Promise.resolve();
 
+/** Після додавання запису й оновлення кешу можна безпечно скасувати його з хаба. */
+export function afterFinykWrites(run: () => void): Promise<void> {
+  return dualWriteQueue.then(run);
+}
+
 /**
  * Fire-and-forget entry point used by Finyk LS-write hooks.
  * Resolves immediately so the LS-write call site doesn't pay any

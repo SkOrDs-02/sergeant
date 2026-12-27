@@ -8,12 +8,16 @@
  */
 import { useEffect, useLayoutEffect, useRef } from "react";
 import {
+  afterFinykWrites,
   getFinykDualWriteRuntime,
   triggerFinykDualWrite,
 } from "../lib/sqliteWriter/index.js";
 import { getCachedFinykSqliteState } from "../lib/sqliteReader";
 import { extractFinykDualWriteState } from "../lib/sqliteWriter/extract.js";
-import { restoreManualExpenseLinks } from "./manualExpenseDebtLinks";
+import {
+  restoreManualExpenseLinks,
+  stripManualExpenseLinks,
+} from "./manualExpenseDebtLinks";
 import { UNDO_TOAST_DEFAULT_DURATION_MS } from "@sergeant/shared";
 import {
   readReceiptLinks,
@@ -117,7 +121,67 @@ export function useManualExpenseRemovalStash(slots: FinykStorageSlots) {
   // Записи, додані цією сесією, до того як рендер віддав їх у `manualExpenses`:
   // замикання рендера їх ще не бачить (undo з тосту «додано» приходить у тому
   // ж тіку), а тип запису для події видалення треба знати надійно.
-  const addedThisSession = useRef(new Map<string, ManualExpense>());
+  const addedThisSession = useRef(
+    new Map<string, { entry: ManualExpense; owner: string | undefined }>(),
+  );
+  const rememberAddition = (entry: ManualExpense) => {
+    addedThisSession.current.set(entry.id, {
+      entry,
+      owner: getFinykDualWriteRuntime()?.userId,
+    });
+  };
+
+  // Лише вікно скасування доданого тут запису. Чекаємо на SQLite,
+  // щоб зняти прив’язку вже з актуального боргу, не відкочуючи інші зміни.
+  const undoAdditionAfterUnmount = (id: string) => {
+    if (!detached.current) return false;
+    const added = addedThisSession.current.get(id);
+    if (!added) return true;
+    addedThisSession.current.delete(id);
+    const { entry, owner } = added;
+    if (!owner || owner !== getFinykDualWriteRuntime()?.userId) return true;
+    void afterFinykWrites(() => {
+      let prev = detached.current;
+      if (!prev || owner !== getFinykDualWriteRuntime()?.userId) return;
+      const cache = getCachedFinykSqliteState();
+      if (lastCache.current !== cache) {
+        prev = {
+          ...prev,
+          manualExpenses: cache.manualExpenses,
+          manualDebts: cache.manualDebts,
+          receivables: cache.receivables,
+        };
+      }
+      const current = prev.manualExpenses.find((e) => e.id === id);
+      if (
+        !current ||
+        current.amount !== entry.amount ||
+        current.kind !== entry.kind ||
+        current.date !== entry.date ||
+        current.description !== entry.description ||
+        current.category !== entry.category ||
+        current.account !== entry.account ||
+        current.fx?.currency !== entry.fx?.currency ||
+        current.fx?.amount !== entry.fx?.amount ||
+        current.fx?.uahPerUnit !== entry.fx?.uahPerUnit ||
+        current.fx?.asOf !== entry.fx?.asOf
+      )
+        return;
+      const next = {
+        ...prev,
+        manualExpenses: prev.manualExpenses.filter((e) => e.id !== id),
+        manualDebts: stripManualExpenseLinks(prev.manualDebts, id),
+        receivables: stripManualExpenseLinks(prev.receivables, id),
+      };
+      triggerFinykDualWrite(
+        extractFinykDualWriteState(prev, prev.showBalance),
+        extractFinykDualWriteState(next, next.showBalance),
+      );
+      lastCache.current = cache;
+      detached.current = next;
+    });
+    return true;
+  };
   useEffect(() => {
     const stash = removalStash.current;
     return () => {
@@ -221,6 +285,8 @@ export function useManualExpenseRemovalStash(slots: FinykStorageSlots) {
     removalStash,
     byLinks,
     addedThisSession,
+    rememberAddition,
+    undoAdditionAfterUnmount,
     purgeOrphans,
     restoreAfterUnmount,
     restoreOrphans,
