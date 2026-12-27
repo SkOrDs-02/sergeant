@@ -1,3 +1,7 @@
+import {
+  navigateAfterDialogBack,
+  takeDismissedEntryForNavigation,
+} from "@shared/hooks/useHistoryDismiss";
 import { evidenceDay } from "../lib/evidenceDay";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -158,7 +162,10 @@ export function useFizrukRoute(
         // Відомий попередній екран повертаємо через POP без дубля в історії.
         // Cold deep link потребує REPLACE, інакше «Назад» знов відкриє довідник.
         if (options?.back && from === target) {
-          void navigateRR(-1);
+          // Після закриття аркуша його запис ще може бути над вправою.
+          // Уже запущений Back має завершитися перед переходом до списку.
+          if (navigateAfterDialogBack(() => void navigateRR(-1))) return;
+          void navigateRR(takeDismissedEntryForNavigation() ? -2 : -1);
         } else if (options?.replace) {
           void navigateRR(target, {
             replace: true,

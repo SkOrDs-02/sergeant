@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
 import type { ReactNode } from "react";
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import {
+  BrowserRouter,
   MemoryRouter,
   Routes,
   Route,
@@ -10,6 +11,7 @@ import {
 } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useHistoryDismiss } from "@shared/hooks/useHistoryDismiss";
 import { useFizrukRoute } from "./useFizrukRoute";
 
 function wrapper(initialPath: string) {
@@ -315,3 +317,42 @@ it.each(["history", "body"])("opens the evidence day on %s", (page) => {
   });
   expect(result.current.evidenceDate).toBe("2026-12-20");
 });
+
+it.each([false, true])(
+  "повертається до списку одразу після заміни вправи (відкат уже почався: %s)",
+  async (inFlight) => {
+    const initial = window.location.href;
+    const state = window.history.state;
+    window.history.replaceState({ idx: 0 }, "", "/fizruk/workout/w1");
+    const { result, rerender, unmount } = renderHook(
+      (open: boolean) => {
+        useHistoryDismiss(open, () => {});
+        return useFizrukRoute();
+      },
+      { wrapper: BrowserRouter, initialProps: false },
+    );
+    try {
+      act(() => result.current.navigate("workout/w1/a"));
+      expect(window.location.pathname).toBe("/fizruk/workout/w1/a");
+      rerender(true);
+      expect(window.history.state.sergeantDialog).toBeDefined();
+      const back = vi
+        .spyOn(window.history, "back")
+        .mockImplementation(() => {});
+      rerender(false);
+      if (inFlight) await waitFor(() => expect(back).toHaveBeenCalledOnce());
+      act(() => result.current.navigate("workout/w1", { back: true }));
+      if (inFlight) {
+        back.mockRestore();
+        window.history.back();
+      }
+      await waitFor(() =>
+        expect(window.location.pathname).toBe("/fizruk/workout/w1"),
+      );
+    } finally {
+      unmount();
+      vi.restoreAllMocks();
+      window.history.replaceState(state, "", initial);
+    }
+  },
+);
