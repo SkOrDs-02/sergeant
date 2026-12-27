@@ -25,6 +25,7 @@ import type { ReactNode } from "react";
 import { ToastProvider, useToast } from "@shared/hooks/useToast";
 import { RestTimerProvider } from "../context/RestTimerProvider";
 import { useWorkoutsOrchestrator } from "./useWorkoutsOrchestrator";
+import { useSessionItemEditing } from "./useSessionItemEditing";
 import { useWorkouts } from "./useWorkouts";
 
 let db: TestSqliteHandle;
@@ -234,3 +235,80 @@ it("повертає вправу, зберігаючи новий запис т
     }),
   );
 });
+
+async function replaceAndLeave() {
+  const active = { ...workout, endedAt: null };
+  await dualWriteFizrukState(
+    { ...empty, workouts: extractWorkoutSnapshots([workout]) },
+    { ...empty, workouts: extractWorkoutSnapshots([active]) },
+  );
+  const { result, unmount } = renderHook(
+    () => {
+      const { updateWorkout } = useWorkouts();
+      return {
+        editing: useSessionItemEditing({
+          workoutId: active.id,
+          items: active.items,
+          endedAt: null,
+          recBy: {},
+          injurySites: new Set(),
+          updateWorkout,
+        }),
+        toast: useToast(),
+      };
+    },
+    { wrapper: ToastProvider },
+  );
+  act(() =>
+    result.current.editing.replaceItem("i1", {
+      id: "fly",
+      name: { uk: "Розведення" },
+      primaryGroup: "chest",
+      muscles: { primary: ["pec"], secondary: [] },
+    }),
+  );
+  const undo = result.current.toast.toasts.at(-1)?.action?.onClick;
+  if (!undo) throw new Error("Немає дії скасування заміни");
+  unmount();
+  return undo;
+}
+
+it.each([true, false])(
+  "скасовує заміну з хаба, очікування кешу %s",
+  async (wait) => {
+    const undo = await replaceAndLeave();
+    if (wait) await waitFor(() => expect(current()?.exerciseId).toBe("fly"));
+    undo();
+    await afterFizrukWrites(() => {});
+    await waitFor(() => expect(current()?.exerciseId).toBe("bench"));
+    expect(current()?.sets).toMatchObject(sets);
+  },
+);
+it.each(["owner", "ended", "replaced"] as const)(
+  "не скасовує застарілу заміну (%s)",
+  async (reason) => {
+    const undo = await replaceAndLeave();
+    await waitFor(() => expect(current()?.exerciseId).toBe("fly"));
+    const previous = getCachedFizrukSqliteState().workouts[0]!;
+    if (reason === "owner") owner = "other";
+    else {
+      const next =
+        reason === "ended"
+          ? { ...previous, endedAt: workout.endedAt }
+          : {
+              ...previous,
+              items: [{ ...previous.items[0]!, exerciseId: "squat" }],
+            };
+      await dualWriteFizrukState(
+        { ...empty, workouts: extractWorkoutSnapshots([previous]) },
+        { ...empty, workouts: extractWorkoutSnapshots([next]) },
+      );
+    }
+    const rows = () =>
+      db.db.prepare("SELECT id FROM sync_op_outbox ORDER BY id").all();
+    const before = rows();
+    undo();
+    await afterFizrukWrites(() => {});
+    expect(rows()).toEqual(before);
+  },
+);

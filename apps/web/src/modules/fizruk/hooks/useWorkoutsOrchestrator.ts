@@ -16,7 +16,7 @@ import {
   hasFizrukReadBootSettled,
   isFizrukReadBootInFlight,
 } from "./useFizrukSqliteReadBoot";
-import { getFizrukWriteOwner } from "../lib/sqliteWriter/index";
+import { workoutItemUndo } from "../lib/workoutItemUndo";
 import { restoreRemovedItem } from "../lib/sessionItemOps";
 import {
   useActiveWorkoutIdPersistence,
@@ -78,6 +78,7 @@ export function useWorkoutsOrchestrator(
     musclesByPrimaryGroup,
     addExercise,
     removeExercise,
+    restoreExercise,
   } = useExerciseCatalog();
   const {
     workouts,
@@ -104,19 +105,15 @@ export function useWorkoutsOrchestrator(
         items: w.items || [],
         groups: w.groups || [],
       };
-      const owner = getFizrukWriteOwner();
-      const restore = (current: Workout) =>
-        owner === getFizrukWriteOwner() && current.endedAt === w.endedAt
+      const restore = workoutItemUndo((current) =>
+        current.endedAt === w.endedAt
           ? restoreRemovedItem(snapshot, current, itemId)
-          : null;
+          : null,
+      );
       removeItem(workoutId, itemId);
       showUndoToast(toast, {
         msg: "Вправу видалено з тренування",
-        onUndo: () =>
-          updateWorkout(
-            workoutId,
-            Object.assign(restore, { restoreItemOwner: owner }),
-          ),
+        onUndo: () => updateWorkout(workoutId, restore),
       });
     },
     [workouts, removeItem, updateWorkout, toast],
@@ -596,12 +593,12 @@ export function useWorkoutsOrchestrator(
         setSelected(null);
         showUndoToast(toast, {
           msg: `Вправу «${snapshot?.name?.uk || "без назви"}» видалено`,
-          onUndo: () => addExercise(snapshot),
+          onUndo: () => restoreExercise(snapshot),
         });
       }
     }
     setDeleteExerciseConfirm(false);
-  }, [selected, removeExercise, addExercise, toast]);
+  }, [selected, removeExercise, restoreExercise, toast]);
 
   const handleRiskyStartConfirm = useCallback(() => {
     const pending = riskyStartConfirm;

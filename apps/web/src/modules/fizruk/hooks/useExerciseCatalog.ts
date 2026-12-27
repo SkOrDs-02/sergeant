@@ -1,8 +1,16 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useSqliteTickOverlay } from "@shared/hooks/useSqliteTickOverlay";
 import { FizrukData } from "@sergeant/fizruk-domain";
-import { triggerFizrukDualWrite } from "../lib/sqliteWriter/index";
-import { extractCustomExerciseSnapshots } from "../lib/fizrukDualWriteState";
+import {
+  afterFizrukWrites,
+  getFizrukWriteOwner,
+  triggerFizrukDualWrite,
+} from "../lib/sqliteWriter/index";
+import {
+  extractCustomExerciseSnapshots,
+  EMPTY_FIZRUK_DUAL_WRITE_STATE,
+  peekFizrukDualWriteState,
+} from "../lib/fizrukDualWriteState";
 import {
   fizrukDualWriteTransition,
   useFizrukIntendedSlice,
@@ -44,14 +52,68 @@ export function useExerciseCatalog() {
   const musclesUk = FizrukData.MUSCLES_UK;
   const musclesByPrimaryGroup = FizrukData.MUSCLES_BY_PRIMARY_GROUP;
 
-  const intended = useFizrukIntendedSlice<"customExercises">(sqliteCacheTick);
+  const intendedRef =
+    useFizrukIntendedSlice<"customExercises">(sqliteCacheTick);
 
+  // Тост може пережити як новий запис, так і закриття каталогу.
+  const owner = getFizrukWriteOwner();
+  const latest = useRef<RawExerciseDef[] | null>(customExercises);
+  useEffect(() => {
+    latest.current = customExercises;
+    return () => {
+      latest.current = null;
+    };
+  }, [customExercises]);
+
+  const restoreExercise = useCallback(
+    (snapshot: RawExerciseDef): void | Promise<void> => {
+      if (owner !== getFizrukWriteOwner()) return;
+      const restored = { ...snapshot, _custom: true };
+      const conflicts = (items: RawExerciseDef[]) =>
+        items.some(
+          (item) =>
+            item.id === snapshot.id ||
+            isSameExerciseName(item.name.uk, snapshot.name.uk),
+        );
+      if (latest.current === null) {
+        if (!owner) return;
+        return afterFizrukWrites(() => {
+          if (owner !== getFizrukWriteOwner()) return;
+          const state = peekFizrukDualWriteState();
+          if (!state || conflicts(getCachedFizrukSqliteState().customExercises))
+            return;
+          triggerFizrukDualWrite(state, {
+            ...state,
+            customExercises: [restored, ...state.customExercises],
+          });
+        });
+      }
+      if (conflicts(latest.current)) return;
+      const next = [restored, ...latest.current];
+      latest.current = next;
+      setCustomExercises(next);
+      // Зберігаємо посилання сусідів, бо diff трактує копію як перезапис.
+      const cached =
+        peekFizrukDualWriteState() ?? EMPTY_FIZRUK_DUAL_WRITE_STATE;
+      const prev = {
+        ...cached,
+        customExercises: intendedRef.current ?? cached.customExercises,
+      };
+      intendedRef.current = [restored, ...prev.customExercises];
+      triggerFizrukDualWrite(prev, {
+        ...prev,
+        customExercises: intendedRef.current,
+      });
+    },
+    [intendedRef, owner, setCustomExercises],
+  );
   const persistCustom = useCallback(
     (next: RawExerciseDef[]) => {
+      latest.current = next;
       setCustomExercises(next);
       const transition = fizrukDualWriteTransition(
         "customExercises",
-        intended,
+        intendedRef,
         extractCustomExerciseSnapshots(next),
       );
       try {
@@ -60,7 +122,7 @@ export function useExerciseCatalog() {
         /* trigger is fire-and-forget — never propagate */
       }
     },
-    [intended, setCustomExercises],
+    [intendedRef, setCustomExercises],
   );
 
   const exercises = useMemo(
@@ -117,6 +179,7 @@ export function useExerciseCatalog() {
     musclesByPrimaryGroup,
     addExercise,
     removeExercise,
+    restoreExercise,
     customExercises,
     catalogLoading: false,
   };

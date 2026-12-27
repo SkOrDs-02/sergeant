@@ -9,6 +9,7 @@ import {
   type WorkoutItem,
 } from "@sergeant/fizruk-domain";
 import type { InjurySiteId } from "@sergeant/fizruk-domain/data";
+import { workoutItemUndo } from "../lib/workoutItemUndo";
 import { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import { useAnnounce } from "@shared/components/ui/ScreenReaderAnnouncer";
@@ -104,18 +105,19 @@ export function useSessionItemEditing({
       });
       if (cf.injury.blocked) toast.warning(copy.injuryReplaceWarning);
       const original = items.find((item) => item.id === itemId);
+      const restore = workoutItemUndo((current) => {
+        if (!original || current.endedAt) return null;
+        const index = current.items.findIndex((item) => item.id === itemId);
+        if (current.items[index]?.exerciseId !== exercise.id) return null;
+        const restored = [...current.items];
+        restored[index] = original;
+        return { items: restored };
+      });
       showUndoToast(toast, {
         msg: copy.replacedToast,
         onUndo: () => {
           if (endedRef.current || !original) return;
-          updateWorkout(workoutId, (current) => {
-            if (current.endedAt) return null;
-            const index = current.items.findIndex((item) => item.id === itemId);
-            if (current.items[index]?.exerciseId !== exercise.id) return null;
-            const restored = [...current.items];
-            restored[index] = original;
-            return { items: restored };
-          });
+          updateWorkout(workoutId, restore);
         },
       });
     },

@@ -17,6 +17,7 @@ import { act, renderHook } from "@testing-library/react";
 
 vi.mock("../lib/sqliteWriter/index", () => ({
   triggerFizrukDualWrite: vi.fn(),
+  getFizrukWriteOwner: () => "owner",
   isFizrukDualWriteRegistered: () => true,
 }));
 
