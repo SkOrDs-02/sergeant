@@ -183,6 +183,10 @@ export interface HabitsAggregate {
 export interface KcalAggregate {
   total: number;
   avg: number;
+  /** Дільник `avg`: дні з ккал > 0. */
+  days: number;
+  /** Дні, де записано хоч один прийом (калорійність може бути невідома). */
+  mealDays: number;
   daily: Record<string, number>;
 }
 
@@ -392,10 +396,15 @@ export function aggregateKcal(
   }
   // Знаменник — канонічний. Суми лишаємо власні: канон рахує лише по `dates`,
   // а `daily` тут історично покриває той самий зріз, тож числа збігаються.
-  const { daysLogged } = calcNutritionPeriodAverages(safeLog, dates);
+  const { daysLogged, daysWithMeals } = calcNutritionPeriodAverages(
+    safeLog,
+    dates,
+  );
   return {
     total: Math.round(total),
     avg: daysLogged > 0 ? Math.round(total / daysLogged) : 0,
+    days: daysLogged,
+    mealDays: daysWithMeals,
     daily,
   };
 }

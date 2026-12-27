@@ -15,6 +15,7 @@ export function useFlowSchedule(params: UseFlowScheduleParams) {
     kyivYear,
     kyivMonth,
     kyivDay,
+    fxRates,
   } = params;
   return useMemo(
     () =>
@@ -26,6 +27,7 @@ export function useFlowSchedule(params: UseFlowScheduleParams) {
         kyivYear,
         kyivMonth,
         kyivDay,
+        fxRates,
       }),
     [
       subscriptions,
@@ -35,6 +37,7 @@ export function useFlowSchedule(params: UseFlowScheduleParams) {
       kyivYear,
       kyivMonth,
       kyivDay,
+      fxRates,
     ],
   );
 }

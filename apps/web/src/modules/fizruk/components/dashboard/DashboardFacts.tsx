@@ -19,7 +19,7 @@ const PR_DISPLAY_WINDOW_DAYS = 14;
 export interface DashboardFactsProps {
   /** Найновіше завершене тренування. */
   readonly last: { readonly label: string; readonly daysAgo: number } | null;
-  readonly onOpenJournal: () => void;
+  readonly onOpenLast: () => void;
   readonly streakWeeks: number;
   readonly weeklyWorkoutsCount: number;
   readonly pr: PrLatest | null;
@@ -60,7 +60,7 @@ const VALUE = "shrink-0 text-style-body tabular-nums text-text";
 
 export function DashboardFacts({
   last,
-  onOpenJournal,
+  onOpenLast,
   streakWeeks,
   weeklyWorkoutsCount,
   pr,
@@ -76,7 +76,7 @@ export function DashboardFacts({
         <li>
           <button
             type="button"
-            onClick={onOpenJournal}
+            onClick={onOpenLast}
             className={`${ROW} rounded-lg focus-ring`}
           >
             <FactText title={copy.last} detail={last.label} />

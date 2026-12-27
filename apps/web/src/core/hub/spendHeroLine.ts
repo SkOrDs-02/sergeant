@@ -98,18 +98,21 @@ export interface NowLabelPlacement {
  * центру між 06:00 і 23:00, тож о 23:11 рядок читався «06:00 23:11 23:00»,
  * а о 08:00 підпис був далеко від точки (browser-QA 2026-12-08). Тепер він
  * під точкою, біля краю ховає крайню мітку, а
- * впритул до краю займає її місце.
+ * впритул до краю займає її місце. `fontScale` розсуває межі: при шрифті
+ * 200% мітки вдвічі ширші, а лінія та сама.
  */
-export function placeNowLabel(nowX: number): NowLabelPlacement {
+export function placeNowLabel(nowX: number, fontScale = 1): NowLabelPlacement {
+  const edge = NOW_LABEL_EDGE * fontScale;
+  const clamp = NOW_LABEL_CLAMP * fontScale;
   const share = Math.min(1, Math.max(0, nowX / LINE_W));
-  if (share <= NOW_LABEL_CLAMP)
+  if (share <= clamp)
     return { leftPct: 0, align: "start", showStart: false, showEnd: true };
-  if (share >= 1 - NOW_LABEL_CLAMP)
+  if (share >= 1 - clamp)
     return { leftPct: 100, align: "end", showStart: true, showEnd: false };
   return {
     leftPct: Math.round(share * 1000) / 10,
     align: "center",
-    showStart: share > NOW_LABEL_EDGE,
-    showEnd: share < 1 - NOW_LABEL_EDGE,
+    showStart: share > edge,
+    showEnd: share < 1 - edge,
   };
 }

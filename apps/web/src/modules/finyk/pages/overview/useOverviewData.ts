@@ -33,6 +33,8 @@ import {
 } from "@sergeant/finyk-domain/domain/assets/aggregates";
 import { computeMonthlySaved } from "@sergeant/finyk-domain/domain/assets/savings";
 import { monoHoldingFxRates } from "@sergeant/finyk-domain/lib/accounts";
+import { summarizeFlowsUahMinor } from "@sergeant/finyk-domain/domain/flowSchedule";
+import { areFundsKnown, forecastMonthSpend } from "../../lib/monthForecast";
 import { toDomainAsset } from "../../lib/manualAssetAdapter";
 import { filterToKyivMonth, txEpochMs } from "../../lib/monthWindow";
 import { useRecurringHistory } from "../../hooks/useRecurringHistory";
@@ -386,6 +388,7 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
       kyivYear,
       kyivMonth,
       kyivDay,
+      fxRates,
     });
 
   const planExpense = Number(monthlyPlan?.expense || 0);
@@ -406,45 +409,47 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
     [subscriptionFlows, debtOutFlows, debtInFlows, currentYear, currentMonth],
   );
 
-  const recurringOutThisMonth = monthFlows
-    .filter(
-      (f): f is typeof f & { amount: number } =>
-        f.sign === "-" && typeof f.amount === "number",
-    )
-    .reduce((sum, f) => sum + f.amount, 0);
-  const recurringInThisMonth = monthFlows
-    .filter(
-      (f): f is typeof f & { amount: number } =>
-        f.sign === "+" && typeof f.amount === "number",
-    )
-    .reduce((sum, f) => sum + f.amount, 0);
-  const unknownOutCount = monthFlows.filter(
-    (f) => f.sign === "-" && f.amount === null,
-  ).length;
+  // Валютна підписка входить гривнями за курсом: `amount` тут у її власній
+  // валюті, і 20 $ не можна додавати як 20 ₴.
+  const plannedOut = summarizeFlowsUahMinor(
+    monthFlows.filter((f) => f.sign === "-"),
+  );
+  const recurringOutThisMonth = plannedOut.totalMinor / 100;
+  const recurringInThisMonth =
+    summarizeFlowsUahMinor(monthFlows.filter((f) => f.sign === "+"))
+      .totalMinor / 100;
+  const unknownOutCount =
+    plannedOut.unconverted.length +
+    monthFlows.filter((f) => f.sign === "-" && f.amount === null).length;
 
-  // Прогноз v2 (Фаза 2, PR-5): лінійна екстраполяція факту плюс заплановані
-  // витрати, що ще не сталися цього місяця (`recurringOutThisMonth`, тобто
-  // майбутні підписки й борги, не перетинається з `spent`, бо той рахує
-  // тільки реальні транзакції). Стеля - наявні активи (`monoTotal`) плюс
-  // очікувані надходження (`recurringInThisMonth`): прогноз не може обіцяти
-  // витрату грошей, яких не буде звідки взяти.
-  const linearProjectedSpend =
-    daysPassed > 0 ? (spent / daysPassed) * daysInMonth : 0;
-  const projectedSpendRaw = linearProjectedSpend + recurringOutThisMonth;
-  const availableForSpend = monoTotal + recurringInThisMonth;
-  const projectedSpendCapped = projectedSpendRaw > availableForSpend;
-  const projectedSpend = projectedSpendCapped
-    ? Math.max(0, availableForSpend)
-    : projectedSpendRaw;
+  // Планові платежі не перетинаються з `spent`: той рахує лише реальні
+  // транзакції. Готівка входить у наявні гроші, бо готівкові витрати входять
+  // у `spent`.
+  const forecast = forecastMonthSpend({
+    spent,
+    daysPassed,
+    daysInMonth,
+    plannedOut: recurringOutThisMonth,
+    expectedIn: recurringInThisMonth,
+    funds: monoTotal + Math.max(0, assetsSummary.cashOnHandTotal),
+    fundsKnown: areFundsKnown({
+      accounts: [...accounts, ...foreignAccounts],
+      hiddenAccounts,
+      fxRates: holdingFxRates,
+      cashBalanceMinor,
+      hasManualRecords: manualExpenses.some((e) =>
+        String(e.date).startsWith(kyivMonthPrefix),
+      ),
+    }),
+  });
+  const { projectedSpend, capped: projectedSpendCapped } = forecast;
 
   // AI-DANGER: `dayBudget` is `null` — not a fallback number — when the user
   // has не задав місячний план. Do not resurrect a projected-spend fallback.
   //
   // AI-CONTEXT: it used to be `expenseTarget = planExpense > 0 ? planExpense
   // : projectedSpend`, and `projectedSpend` was itself
-  // `spent / daysPassed * daysInMonth` (now `linearProjectedSpend` above,
-  // before the recurring-flows addend and the available-funds cap PR-5
-  // introduced). Substituting it makes `spent` the only real input, and the
+  // `spent / daysPassed * daysInMonth` (the pace part of `forecastMonthSpend`). Substituting it makes `spent` the only real input, and the
   // whole expression collapses to
   //
   //     dayBudget ≈ spent · (daysInMonth − daysPassed)
@@ -560,7 +565,7 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
     });
   }, [rawDailySpend, hasExpensePlan, dayBudget]);
 
-  const showMonthForecast = daysPassed > 0 && projectedSpend > 0;
+  const showMonthForecast = forecast.reliable && projectedSpend > 0;
   // No `forecastTrendPct` here on purpose. It used to be
   // `spent / projectedSpend`, but `projectedSpend` is itself
   // `spent / daysPassed * daysInMonth`, so `spent` cancels and the value

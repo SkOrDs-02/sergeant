@@ -69,6 +69,23 @@ export function itemStates(items: WorkoutItem[]): SessionItemState[] {
   });
 }
 
+/**
+ * Назва вправи для hero Огляду, коли вона однозначна, інакше `null` (hero
+ * показує кількість). Підхід не зберігає часу виконання, тож «останню» чи
+ * «поточну» вправу довести нічим: беремо єдину вправу сесії або єдину
+ * розпочату й не завершену, після якої в списку ще нічого не зроблено.
+ */
+export function unambiguousItemName(items: WorkoutItem[]): string | null {
+  const nameOf = (it: WorkoutItem | undefined) => it?.nameUk?.trim() || null;
+  if (items.length === 1) return nameOf(items[0]);
+  const started = items.map((it) => isItemDone(it) || countDoneSets(it) > 0);
+  const open = items.filter((it, i) => started[i] && !isItemDone(it));
+  const current = open[0];
+  if (open.length !== 1 || !current) return null;
+  if (started.lastIndexOf(true) !== items.indexOf(current)) return null;
+  return nameOf(current);
+}
+
 export interface SessionProgress {
   exercisesDone: number;
   exercisesTotal: number;

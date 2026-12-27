@@ -20,11 +20,12 @@ import {
   aggregateKcal,
   reportWindows,
   localDateKey,
+  type KcalAggregate,
   type Period,
 } from "./hubReports.aggregation";
 import { useHubStorageBump } from "./useHubStorageBump";
 import { useNutritionSqliteReadTick } from "../../modules/nutrition/lib/sqliteReadGate";
-import { formatNumberUk } from "@sergeant/shared";
+import { formatNumberUk, pluralDays } from "@sergeant/shared";
 
 // ── Local sub-components ──────────────────────────────────────────────
 
@@ -142,6 +143,33 @@ function BarChart({
 
 // ── Main card ─────────────────────────────────────────────────────────
 
+/**
+ * Число вікна словами. Без днів у дільнику середнього немає: «0 ккал»
+ * лишається тільки для явно записаних нулів, решта каже, чого бракує.
+ */
+function kcalValue(agg: KcalAggregate, allKnown: boolean): string {
+  if (agg.mealDays === 0) return messages.hub.reportNoRecords;
+  if (agg.days === 0 && !allKnown) return messages.hub.reportKcalUnknown;
+  return `${formatNumberUk(agg.avg)} ${messages.nutrition.kcalUnit}`;
+}
+
+/** Підпис під середнім: рівно той дільник, на який поділено суму. */
+function averageNote({ days, mealDays }: KcalAggregate): string | null {
+  if (days === 0) return null;
+  const allKnown = days === mealDays;
+  if (days === 1)
+    return allKnown
+      ? messages.hub.reportKcalOneDay
+      : messages.hub.reportKcalOneDayCounted;
+  return (
+    allKnown
+      ? messages.hub.reportKcalAverage
+      : messages.hub.reportKcalAverageCounted
+  )
+    .replace("{n}", String(days))
+    .replace("{days}", pluralDays(days));
+}
+
 interface NutritionCardProps {
   period: Period;
   offset: number;
@@ -164,40 +192,53 @@ export default function NutritionCard({ period, offset }: NutritionCardProps) {
   // запису у сховище (та сама діра, що в ExpensesCard).
   const sqliteTick = useNutritionSqliteReadTick();
 
-  const { cur, prev, hasMeals, dates, partial } = useMemo(() => {
-    void dayKey;
-    void bump; // storage-write tick
-    void sqliteTick; // module SQLite cache tick (CALC-4) — forces re-read without calling load* inside deps
-    // Canonical meal log from the SQLite warm cache — `nutrition_log_v1`
-    // is tombstoned (drained + deleted on boot), so a raw LS read is empty.
-    // `aggregateKcal` expects the loose legacy shape; the domain `kcal` is
-    // nullable, so coerce missing values to 0.
-    const log = loadNutritionLog();
-    const nutritionLog: Record<
-      string,
-      { meals: { macros: { kcal: number } }[] }
-    > = {};
-    for (const [day, entry] of Object.entries(log)) {
-      nutritionLog[day] = {
-        meals: entry.meals.map((m) => ({
-          macros: { kcal: m.macros.kcal ?? 0 },
-        })),
+  const { cur, prev, curText, prevText, hasMeals, dates, partial } =
+    useMemo(() => {
+      void dayKey;
+      void bump; // storage-write tick
+      void sqliteTick; // module SQLite cache tick (CALC-4) — forces re-read without calling load* inside deps
+      // Canonical meal log from the SQLite warm cache — `nutrition_log_v1`
+      // is tombstoned (drained + deleted on boot), so a raw LS read is empty.
+      // `aggregateKcal` expects the loose legacy shape; the domain `kcal` is
+      // nullable, so coerce missing values to 0.
+      const log = loadNutritionLog();
+      const nutritionLog: Record<
+        string,
+        { meals: { macros: { kcal: number } }[] }
+      > = {};
+      for (const [day, entry] of Object.entries(log)) {
+        nutritionLog[day] = {
+          meals: entry.meals.map((m) => ({
+            macros: { kcal: m.macros.kcal ?? 0 },
+          })),
+        };
+      }
+      const w = reportWindows(period, offset);
+      const allKcalKnown = (days: string[]) =>
+        days.every((day) =>
+          (log[day]?.meals ?? []).every((m) => m.macros.kcal != null),
+        );
+      const cur = aggregateKcal(nutritionLog, w.cur);
+      const prev = aggregateKcal(nutritionLog, w.prev);
+      return {
+        cur,
+        prev,
+        curText: kcalValue(cur, allKcalKnown(w.cur)),
+        prevText: kcalValue(prev, allKcalKnown(w.prev)),
+        hasMeals: [...w.cur, ...w.prevAll].some(
+          (day) => (nutritionLog[day]?.meals.length ?? 0) > 0,
+        ),
+        dates: w.dates,
+        partial: w.partial,
       };
-    }
-    const w = reportWindows(period, offset);
-    return {
-      cur: aggregateKcal(nutritionLog, w.cur),
-      prev: aggregateKcal(nutritionLog, w.prev),
-      hasMeals: [...w.cur, ...w.prevAll].some(
-        (day) => (nutritionLog[day]?.meals.length ?? 0) > 0,
-      ),
-      dates: w.dates,
-      partial: w.partial,
-    };
-  }, [period, offset, bump, sqliteTick, dayKey]);
+    }, [period, offset, bump, sqliteTick, dayKey]);
 
-  const formattedCurrent = formatNumberUk(cur.avg);
-  const formattedPrev = formatNumberUk(prev.avg);
+  const note = averageNote(cur);
+  // Дельта має зміст, лише коли в поточному вікні є дільник; колір
+  // нейтральний: застосунок не знає, чи людина хотіла їсти більше.
+  const delta = cur.days > 0 && (
+    <DeltaChip cur={cur.avg} prev={prev.avg} neutral />
+  );
   // За наявністю прийомів, не за сумою: запис на 0 ккал теж запис.
   const empty = !hasMeals;
 
@@ -209,19 +250,20 @@ export default function NutritionCard({ period, offset }: NutritionCardProps) {
         aria-expanded={!collapsed}
         className="flex min-h-11 w-full items-center gap-3 text-left focus-ring"
       >
-        <span className="min-w-0 flex-1 truncate text-style-body font-medium text-text">
-          {messages.nutrition.reportHeading}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-style-body font-medium text-text">
+            {messages.nutrition.reportHeading}
+          </span>
+          {collapsed && note && (
+            <span className="block text-style-label text-muted">{note}</span>
+          )}
         </span>
         {collapsed && (
           <span className="flex items-baseline gap-2 shrink-0">
             <span className="text-style-body tnum text-text">
-              {empty
-                ? messages.hub.reportNoRecords
-                : `${formattedCurrent} ${messages.nutrition.kcalUnit}`}
+              {empty ? messages.hub.reportNoRecords : curText}
             </span>
-            {!empty && (
-              <DeltaChip cur={cur.avg} prev={prev.avg} higherIsBetter={true} />
-            )}
+            {delta}
           </span>
         )}
       </button>
@@ -233,13 +275,12 @@ export default function NutritionCard({ period, offset }: NutritionCardProps) {
       {!collapsed && !empty && (
         <>
           <div className="flex items-baseline gap-2">
-            <span className="text-style-headline text-text">
-              {formattedCurrent} {messages.nutrition.kcalUnit}
-            </span>
-            <DeltaChip cur={cur.avg} prev={prev.avg} higherIsBetter={true} />
+            <span className="text-style-headline text-text">{curText}</span>
+            {delta}
           </div>
+          {note && <p className="text-style-label text-muted">{note}</p>}
           <ReportPreviousLine partial={partial} period={period}>
-            {formattedPrev} {messages.nutrition.kcalUnit}
+            {prevText}
           </ReportPreviousLine>
           <BarChart
             key={`${period}-${offset}`}

@@ -109,7 +109,7 @@ export const finykPageMessages = {
     currencyInfoAria: "Про валюту в підрахунках",
     incomePrefix: "дохід",
     // Голе «прогноз ~» не казало, чого прогноз (повторний аудит 2026-12-15).
-    forecastPrefix: "витрати за місяць ~",
+    forecastPrefix: "прогноз витрат на місяць ~",
     recurringPrefix: "Враховано планових:",
     recurringSuffixNoSum: "без суми",
   },

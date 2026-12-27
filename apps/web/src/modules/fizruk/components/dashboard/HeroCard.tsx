@@ -66,6 +66,8 @@ export type HeroCardState =
       readonly startedAtIso: string;
       /** Optional count of exercises already logged in the session. */
       readonly itemsCount?: number | null;
+      /** Назва вправи, коли вона однозначна (`unambiguousItemName`). */
+      readonly exerciseName?: string | null;
     }
   | {
       readonly kind: "today";

@@ -44,7 +44,7 @@ async function dropSyncQueueButton(page: Page) {
   });
 }
 
-/** Огляд Фініка із заданим планом: без плану hero показує «Денний бюджет не задано». */
+/** Огляд Фініка із заданим планом: без плану hero показує лише витрати дня. */
 async function finykWithPlan(page: Page) {
   await applyScenario(page, "landing-world", "/finyk/budgets");
   await page.getByRole("button", { name: /^План на місяць/ }).click();
