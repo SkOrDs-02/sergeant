@@ -4785,6 +4785,13 @@
       "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/engines.md"
     },
     {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/finyk-debt-undo.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/finyk-debt-undo.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/finyk-debt-undo.md"
+    },
+    {
       "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/fizruk-dialogs.md",
       "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/fizruk-dialogs.md",
       "action": "keep",
