@@ -120,6 +120,7 @@ describe("sync v2: ланцюг «локальний запис → HTTP-push»"
   function makeRuntime(
     resolveUserId: () => Promise<string | null>,
     backlog: { catchUpDelayMs?: number; flushOnStart?: boolean } = {},
+    network?: { target: EventTarget; firstPush: () => Promise<never> },
   ) {
     return createSyncEngineWriterRuntime({
       pushDeps: {
@@ -130,17 +131,23 @@ describe("sync v2: ланцюг «локальний запис → HTTP-push»"
         },
         push: async (ops) => {
           pushCalls.push(ops);
+          if (network && pushCalls.length === 1) return network.firstPush();
           return applyAll(ops);
         },
         markSuccess: (id) => markOutboxSuccess(client, id),
         markRetry: (id, plan) => markOutboxRetry(client, id, plan),
         markRejected: (id, reason) => markOutboxRejected(client, id, reason),
         planRetry,
-        now: () => new Date("2026-07-25T10:00:00.000Z"),
+        now: () =>
+          network ? new Date() : new Date("2026-07-25T10:00:00.000Z"),
+        jitterMs: () => 250,
       },
       setInterval: (handler, ms) => setInterval(handler, ms),
       clearInterval: (handle) => clearInterval(handle as NodeJS.Timeout),
-      eventTarget: { addEventListener() {}, removeEventListener() {} },
+      eventTarget: network?.target ?? {
+        addEventListener() {},
+        removeEventListener() {},
+      },
       getStatus: () => countOutboxByStatus(client),
       recoverDeadLetter: () => Promise.resolve({ recovered: [], skipped: [] }),
       intervalMs: 30_000,
@@ -160,6 +167,98 @@ describe("sync v2: ланцюг «локальний запис → HTTP-push»"
     });
   }
 
+  it.each(["early", "inflight", "stop", "429", "503"] as const)(
+    "повтор після online враховує дедлайн SQLite (%s)",
+    async (mode) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-07-25T10:00:00.000Z"));
+      const target = new EventTarget();
+      const throttled = mode === "429" || mode === "503";
+      const runtime = makeRuntime(
+        async () => AUTHED_USER_ID,
+        {},
+        {
+          target,
+          firstPush: async () => {
+            if (mode === "inflight") target.dispatchEvent(new Event("online"));
+            throw new ApiError({
+              kind: throttled ? "http" : "network",
+              status: throttled ? Number(mode) : 0,
+              message: "transient",
+              url: "/api/v2/sync/push",
+              ...(throttled ? { retryAfterMs: 60_000 } : {}),
+            });
+          },
+        },
+      );
+      try {
+        await enqueueFinykOp(AUTHED_USER_ID, "early-reconnect");
+        runtime.start();
+        await runtime.flushNow();
+        await vi.advanceTimersByTimeAsync(100);
+        if (mode !== "inflight") target.dispatchEvent(new Event("online"));
+        await vi.advanceTimersByTimeAsync(1);
+        if (mode === "stop") runtime.stop();
+        await vi.advanceTimersByTimeAsync(1148);
+        expect(pushCalls).toHaveLength(1);
+        if (mode === "stop" || throttled) {
+          await vi.advanceTimersByTimeAsync(45_000);
+          expect(pushCalls).toHaveLength(1);
+          expect(rowCount()).toBe(1);
+        } else {
+          await vi.advanceTimersByTimeAsync(1);
+          expect(pushCalls).toHaveLength(2);
+          expect(rowCount()).toBe(0);
+        }
+      } finally {
+        runtime.stop();
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it.each([1249, 1250])(
+    "online через %i мс враховує час знімка до читання SQLite",
+    async (elapsed) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-07-25T10:00:00.000Z"));
+      const target = new EventTarget();
+      let reads = 0;
+      const runtime = makeRuntime(
+        async () => {
+          // Друге читання стартує на межі next_retry_at і триває 2 мс.
+          if (++reads === 2)
+            await new Promise<void>((resolve) => setTimeout(resolve, 2));
+          return AUTHED_USER_ID;
+        },
+        {},
+        {
+          target,
+          firstPush: async () => {
+            throw new ApiError({
+              kind: "network",
+              message: "transient",
+              url: "/api/v2/sync/push",
+            });
+          },
+        },
+      );
+      try {
+        await enqueueFinykOp(AUTHED_USER_ID, "slow-drain");
+        runtime.start();
+        await runtime.flushNow();
+        await vi.advanceTimersByTimeAsync(elapsed);
+        target.dispatchEvent(new Event("online"));
+        await vi.advanceTimersByTimeAsync(10);
+        expect(pushCalls).toHaveLength(2);
+        expect(rowCount()).toBe(0);
+        expect(reads).toBe(elapsed < 1250 ? 3 : 2);
+      } finally {
+        runtime.stop();
+        vi.useRealTimers();
+      }
+    },
+  );
   it("черга, збережена до запуску, доганяється без нових enqueue і 30-секундних пауз", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const runtime = makeRuntime(() => Promise.resolve(AUTHED_USER_ID), {

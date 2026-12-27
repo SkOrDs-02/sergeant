@@ -120,6 +120,8 @@ export function createSyncEngineWriterRuntime(
   let scheduler: SyncEnginePushScheduler | null = null;
   let reconnect: SyncEngineFlushOnReconnect | null = null;
   let started = false;
+  let networkRetryAt = 0;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let maxWaitTimer: ReturnType<typeof setTimeout> | null = null;
   const debounceMs = deps.enqueueDebounceMs ?? DEFAULT_ENQUEUE_DEBOUNCE_MS;
@@ -188,7 +190,24 @@ export function createSyncEngineWriterRuntime(
     };
     scheduler = createScheduler(
       {
-        push: deps.pushDeps,
+        push: {
+          ...deps.pushDeps,
+          drain: (options) => {
+            // SQLite відбирає рядки за часом на старті тіку. Якщо строк
+            // сплив під час читання, цей тік ще не міг забрати повтор.
+            if (options.now.getTime() >= networkRetryAt) networkRetryAt = 0;
+            return deps.pushDeps.drain(options);
+          },
+          markRetry: async (id, plan) => {
+            await deps.pushDeps.markRetry(id, plan);
+            if (started && plan.lastError === "network" && plan.nextRetryAt) {
+              // Один таймер на батч, включно з джитером останнього рядка.
+              const due = Date.parse(plan.nextRetryAt);
+              if (due - deps.pushDeps.now().getTime() < deps.intervalMs)
+                networkRetryAt = Math.max(networkRetryAt, due);
+            }
+          },
+        },
         setInterval: deps.setInterval,
         clearInterval: deps.clearInterval,
         onTickComplete,
@@ -210,7 +229,23 @@ export function createSyncEngineWriterRuntime(
         scheduler: ensureScheduler(),
         onFlushError: (error) =>
           reportPushError(error, "sync-v2-flush-on-reconnect"),
-        onFlushComplete: onTickComplete,
+        onFlushComplete: (result) => {
+          onTickComplete(result);
+          // online міг приєднатися до ще незавершеного push або застати
+          // рядок у SQLite до next_retry_at. Дочекаймося його один раз,
+          // не обходячи фільтр SQLite й не прискорюючи 429/503.
+          if (!started || !networkRetryAt) return;
+          const delay = networkRetryAt - deps.pushDeps.now().getTime();
+          networkRetryAt = 0;
+          if (reconnectTimer !== null) clearTimeout(reconnectTimer);
+          reconnectTimer = setTimeout(
+            () => {
+              reconnectTimer = null;
+              flushAndReport("sync-v2-flush-on-reconnect");
+            },
+            Math.max(0, delay),
+          );
+        },
         isDocumentVisible: () =>
           typeof document !== "undefined" &&
           document.visibilityState === "visible",
@@ -270,6 +305,9 @@ export function createSyncEngineWriterRuntime(
         onVisibilityChange,
       );
       clearEnqueueTimers();
+      if (reconnectTimer !== null) clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+      networkRetryAt = 0;
       scheduler?.stop();
       reconnect?.dispose();
       reconnect = null;

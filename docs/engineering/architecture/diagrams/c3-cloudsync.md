@@ -1,6 +1,6 @@
 # C3 — Sync Engine v2 (web)
 
-> **Last touched:** 2026-11-18 by @claude (SQLite у воркері, kvvfs прибрано, PR-T1). **Next review:** 2026-12-30.
+> **Last touched:** 2026-12-28 by Codex (повтор після відновлення мережі). **Next review:** 2026-12-30.
 > **Status:** Active
 
 Внутрішня структура sync engine v2 у `apps/web`. CloudSync v1 (dirtyMap / offlineQueue / LWW resolver) знятий (ADR-0047). Єдиний sync-шлях — **op-log outbox**: UI пише у локальний SQLite-WASM, `SyncEnginePushScheduler` батчить операції й пушить на сервер через `/api/v2/sync/push`.
@@ -77,6 +77,8 @@ flowchart LR
 | `core/cloudSync/hook/useSyncStatus.ts`                | React-hook: зчитує `SyncOpOutboxStatusCounts` для UI badge.                                       |
 | `packages/db-schema/sqlite`                           | SQLite Drizzle-схема: `sync_op_outbox` + domain tables.                                           |
 | `apps/server/src/modules/sync/syncV2.ts`              | `OP_LOG_TABLE_REGISTRY` whitelist + per-table `applyFn`. Push handler, pull handler, dead-letter. |
+
+Після мережевого збою подія `online` може надійти раніше, ніж SQLite дозволить повторне надсилання. У такому разі вебклієнт планує один додатковий запуск черги після дозволеного часу. SQLite продовжує перевіряти `next_retry_at` кожного запису. Зупинка синхронізації скасовує таймер.
 
 ## Статуси в outbox
 
