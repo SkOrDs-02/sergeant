@@ -49,7 +49,7 @@ interface HandlerSpies {
 
 function Harness({
   spies,
-  disabled,
+  disabled = false,
 }: {
   spies: HandlerSpies;
   disabled?: boolean;
