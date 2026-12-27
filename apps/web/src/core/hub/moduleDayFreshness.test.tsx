@@ -109,7 +109,7 @@ beforeEach(() => {
 });
 
 it.each([
-  ["calories", NutritionCard, /Калорії/, /640/, /Калорії0 ккал/],
+  ["calories", NutritionCard, /Калорії/, /640/, /Калоріїнемає записів/],
   ["workouts", FitnessCard, /Тренування/, /1 трен\./, /0 трен\./],
   ["habits", RoutineCard, /Звички/, /14%/, /0%/],
   ["expenses", ExpensesCard, /Витрати/, /100/, /Витрати0/],

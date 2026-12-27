@@ -778,6 +778,8 @@ describe("aggregateKcal", () => {
     expect(aggregateKcal(null, dates)).toEqual({
       total: 0,
       avg: 0,
+      days: 0,
+      mealDays: 0,
       daily: {},
     });
   });
@@ -803,6 +805,8 @@ describe("aggregateKcal", () => {
           "2025-04-07": 1100,
           "2025-04-08": 1000,
         },
+        "days": 2,
+        "mealDays": 2,
         "total": 2100,
       }
     `);
@@ -828,6 +832,8 @@ describe("aggregateKcal", () => {
       // 300/2 = 150, бо день зі зламаним `meals` мав ключ і сидів у
       // знаменнику нулем — саме та розбіжність із каноном nutrition.md §5.2.
       avg: 300,
+      days: 1,
+      mealDays: 1,
       daily: {
         "2025-04-07": 0,
         "2025-04-08": 300,
@@ -937,11 +943,15 @@ describe("aggregateReport — cross-module snapshot", () => {
               "2025-04-07": 1400,
               "2025-04-09": 1500,
             },
+            "days": 2,
+            "mealDays": 2,
             "total": 2900,
           },
           "prev": {
             "avg": 0,
             "daily": {},
+            "days": 0,
+            "mealDays": 0,
             "total": 0,
           },
         },
@@ -1013,7 +1023,13 @@ describe("aggregateReport — cross-module snapshot", () => {
     expect(report.workouts.cur).toEqual({ count: 0, daily: {} });
     expect(report.spending.cur).toEqual({ total: 0, daily: {} });
     expect(report.habits.cur).toEqual({ pct: 0, daily: {} });
-    expect(report.kcal.cur).toEqual({ total: 0, avg: 0, daily: {} });
+    expect(report.kcal.cur).toEqual({
+      total: 0,
+      avg: 0,
+      days: 0,
+      mealDays: 0,
+      daily: {},
+    });
   });
 
   it("month-агрегація правильно бере 30-денний квітень", () => {

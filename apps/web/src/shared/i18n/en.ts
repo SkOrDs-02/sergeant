@@ -368,6 +368,11 @@ export const messagesEn: Partial<{
 
     reportNoData: "No data",
     reportNoRecords: "no records",
+    reportKcalAverage: "Average over {n} days with records",
+    reportKcalAverageCounted: "Average over {n} days with calories",
+    reportKcalOneDay: "Records for 1 day",
+    reportKcalOneDayCounted: "Calories on 1 day",
+    reportKcalUnknown: "calories unknown",
     reportChartAria: "Chart",
     reportPrevious: "Previous:",
     reportPreviousToDate: "Previous, same days:",

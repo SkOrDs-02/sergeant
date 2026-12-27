@@ -35,6 +35,14 @@ describe("DeltaChip", () => {
     expect(chip.querySelector("svg")).not.toBeNull();
   });
 
+  it("neutral: напрям видно, оцінки кольором немає", () => {
+    render(<DeltaChip cur={150} prev={100} neutral />);
+    const chip = screen.getByTestId("delta-chip");
+    expect(chip).toHaveTextContent("+50%");
+    expect(chip.className).toContain("text-muted");
+    expect(chip.className).not.toMatch(/success|danger/);
+  });
+
   it("ріст витрат — та сама стрілка вгору, але червоний", () => {
     render(<DeltaChip cur={6} prev={4} higherIsBetter={false} />);
     const chip = screen.getByTestId("delta-chip");

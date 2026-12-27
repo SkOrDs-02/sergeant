@@ -339,6 +339,13 @@ export const coreMessages = {
     reportNoData: "Немає даних",
     // Згорнута картка без записів каже факт, а не «–» (screen-rules, 9).
     reportNoRecords: "немає записів",
+    // Калорії в «Звітах» це середнє, а не сума, як витрати поруч. Число днів
+    // те саме, на яке поділено суму.
+    reportKcalAverage: "Середнє за {n} {days} із записами",
+    reportKcalAverageCounted: "Середнє за {n} {days} з калоріями",
+    reportKcalOneDay: "Записи за 1 день",
+    reportKcalOneDayCounted: "Калорії є за 1 день",
+    reportKcalUnknown: "калорійність невідома",
     reportChartAria: "Графік",
     reportPrevious: "Минулий:",
     reportPreviousToDate: "Минулий за ті ж дні:",
