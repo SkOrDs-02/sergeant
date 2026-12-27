@@ -4785,6 +4785,503 @@
       "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/engines.md"
     },
     {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-111-125.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-111-125.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-111-125.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-126-134.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-126-134.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-126-134.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-135-141.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-135-141.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-135-141.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-152-173.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-152-173.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-152-173.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-174-188.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-174-188.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-174-188.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-189-197.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-189-197.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-189-197.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-198-202.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-198-202.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-198-202.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-203-215.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-203-215.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-203-215.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-220-243.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-220-243.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-220-243.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-245-252.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-245-252.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-245-252.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-253-267.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-253-267.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-253-267.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-276-280.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-276-280.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-276-280.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-281-286.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-281-286.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-281-286.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-287-297.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-287-297.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-287-297.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-298-311.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-298-311.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-298-311.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-312-324.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-312-324.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-312-324.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-325-329.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-325-329.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-325-329.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-330-335.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-330-335.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-330-335.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-336-337.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-336-337.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-336-337.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-338-341.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-338-341.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-338-341.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-342-346.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-342-346.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-342-346.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-352-353.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-352-353.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-352-353.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-354-356.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-354-356.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-354-356.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-357-361.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-357-361.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-357-361.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-363-370.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-363-370.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-363-370.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-373-379.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-373-379.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-373-379.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-373-380.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-373-380.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-373-380.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-386-387.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-386-387.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-386-387.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-388-391.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-388-391.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-388-391.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-398-406.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-398-406.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-398-406.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-411-418.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-411-418.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-411-418.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-419-426.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-419-426.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-419-426.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-427-435.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-427-435.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-427-435.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-436-439.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-436-439.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-436-439.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-440-451.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-440-451.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-440-451.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-452-456.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-452-456.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-452-456.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-462-468.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-462-468.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-462-468.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-479-483.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-479-483.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-479-483.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-484-488.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-484-488.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-484-488.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-489-494.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-489-494.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-489-494.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-495-503.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-495-503.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-495-503.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-504-512.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-504-512.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-504-512.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-513-530.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-513-530.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-513-530.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-540-541.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-540-541.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-540-541.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-542-543.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-542-543.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-542-543.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-544-552.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-544-552.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-544-552.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-555-565.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-555-565.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-555-565.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-566-567.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-566-567.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-566-567.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-568-570.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-568-570.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-568-570.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-571-574.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-571-574.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-571-574.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-575-576.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-575-576.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-575-576.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-577-585.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-577-585.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-577-585.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-586-595.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-586-595.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-586-595.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-596-604.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-596-604.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-596-604.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-606-620.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-606-620.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-606-620.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-621-632.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-621-632.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-621-632.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-633-643.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-633-643.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-633-643.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-645-647.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-645-647.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-645-647.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-648-650.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-648-650.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-648-650.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-651-661.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-651-661.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-651-661.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-662-668.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-662-668.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-662-668.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-669-677.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-669-677.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-669-677.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-678-682.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-678-682.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-678-682.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-688-699.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-688-699.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-688-699.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-700-701.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-700-701.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-700-701.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-702-708.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-702-708.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-702-708.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-709-712.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-709-712.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-709-712.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-713-722.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-713-722.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-713-722.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-723.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-723.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-723.md"
+    },
+    {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-724-726.md",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-724-726.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-724-726.md"
+    },
+    {
       "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/fizruk-dialogs.md",
       "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/fizruk-dialogs.md",
       "action": "keep",
