@@ -131,11 +131,14 @@ describe("NutritionCard", () => {
       );
     });
 
-    it("не рахує день без калорійності й каже про це", () => {
-      loadNutritionLog.mockReturnValue(weekLog([600, null, 400]));
+    it.each([
+      ["без калорійності", null],
+      ["із записаним нулем", 0],
+    ])("день %s поза дільником, і підпис про це каже", (_, kcal) => {
+      loadNutritionLog.mockReturnValue(weekLog([600, kcal, 400]));
       render(<NutritionCard period="week" offset={0} />);
       expect(screen.getByRole("button")).toHaveTextContent(
-        /Середнє за 2 дні із калорійністю500 ккал/,
+        /Середнє за 2 дні з калоріями500 ккал/,
       );
     });
 

@@ -342,9 +342,9 @@ export const coreMessages = {
     // Калорії в «Звітах» це середнє, а не сума, як витрати поруч. Число днів
     // те саме, на яке поділено суму.
     reportKcalAverage: "Середнє за {n} {days} із записами",
-    reportKcalAverageKnown: "Середнє за {n} {days} із калорійністю",
+    reportKcalAverageCounted: "Середнє за {n} {days} з калоріями",
     reportKcalOneDay: "Записи за 1 день",
-    reportKcalOneDayKnown: "Калорійність відома за 1 день",
+    reportKcalOneDayCounted: "Калорії є за 1 день",
     reportKcalUnknown: "калорійність невідома",
     reportChartAria: "Графік",
     reportPrevious: "Минулий:",

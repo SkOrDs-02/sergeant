@@ -160,11 +160,11 @@ function averageNote({ days, mealDays }: KcalAggregate): string | null {
   if (days === 1)
     return allKnown
       ? messages.hub.reportKcalOneDay
-      : messages.hub.reportKcalOneDayKnown;
+      : messages.hub.reportKcalOneDayCounted;
   return (
     allKnown
       ? messages.hub.reportKcalAverage
-      : messages.hub.reportKcalAverageKnown
+      : messages.hub.reportKcalAverageCounted
   )
     .replace("{n}", String(days))
     .replace("{days}", pluralDays(days));
