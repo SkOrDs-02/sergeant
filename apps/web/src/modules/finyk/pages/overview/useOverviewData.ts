@@ -437,9 +437,8 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
       hiddenAccounts,
       fxRates: holdingFxRates,
       cashBalanceMinor,
-      hasManualRecords: manualExpenses.some((e) =>
-        String(e.date).startsWith(kyivMonthPrefix),
-      ),
+      // `txForStats` уже обрізано київським місяцем, як і `spent`.
+      hasManualRecords: txForStats.some((t) => t.manual),
     }),
   });
   const { projectedSpend, capped: projectedSpendCapped } = forecast;
