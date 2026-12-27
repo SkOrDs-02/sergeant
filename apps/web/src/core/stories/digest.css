@@ -48,7 +48,7 @@
   opacity: 0.5;
 }
 .digest-controls button:enabled:hover {
-  background: rgb(255 255 255 / 18%);
+  background: rgb(255 255 255 / 20%);
 }
 .digest-page {
   max-width: 530px;
@@ -114,7 +114,7 @@
 .digest-macros dt,
 .digest-secondary {
   font-size: 0.9rem;
-  color: rgb(255 255 255 / 88%);
+  color: rgb(255 255 255 / 85%);
 }
 .digest-macros dd {
   font-size: 1.125rem;
