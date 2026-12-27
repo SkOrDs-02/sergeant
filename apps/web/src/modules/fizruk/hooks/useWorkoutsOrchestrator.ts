@@ -16,6 +16,7 @@ import {
   hasFizrukReadBootSettled,
   isFizrukReadBootInFlight,
 } from "./useFizrukSqliteReadBoot";
+import { getFizrukWriteOwner } from "../lib/sqliteWriter/index";
 import { restoreRemovedItem } from "../lib/sessionItemOps";
 import {
   useActiveWorkoutIdPersistence,
@@ -103,14 +104,18 @@ export function useWorkoutsOrchestrator(
         items: w.items || [],
         groups: w.groups || [],
       };
+      const owner = getFizrukWriteOwner();
+      const restore = (current: Workout) =>
+        owner === getFizrukWriteOwner() && current.endedAt === w.endedAt
+          ? restoreRemovedItem(snapshot, current, itemId)
+          : null;
       removeItem(workoutId, itemId);
       showUndoToast(toast, {
         msg: "Вправу видалено з тренування",
         onUndo: () =>
-          updateWorkout(workoutId, (current) =>
-            current.endedAt === w.endedAt
-              ? restoreRemovedItem(snapshot, current, itemId)
-              : null,
+          updateWorkout(
+            workoutId,
+            Object.assign(restore, { restoreItemOwner: owner }),
           ),
       });
     },
