@@ -290,6 +290,21 @@ async function runFizrukOps(
 // finyk dual-write orchestrator.
 let dualWriteQueue: Promise<unknown> = Promise.resolve();
 
+export function getFizrukWriteOwner(): string | null {
+  return registeredContext?.getUserId() ?? null;
+}
+
+/** Тост може пережити хук із його наміром. Беремо кеш після refresh усіх
+ * попередніх записів, зокрема видалення підходу й наступної заміни вправи. */
+export async function afterFizrukWrites(run: () => void): Promise<void> {
+  let tail;
+  do {
+    tail = dualWriteQueue;
+    await tail;
+  } while (tail !== dualWriteQueue);
+  run();
+}
+
 export function triggerFizrukDualWrite(
   prev: FizrukDualWriteState,
   next: FizrukDualWriteState,

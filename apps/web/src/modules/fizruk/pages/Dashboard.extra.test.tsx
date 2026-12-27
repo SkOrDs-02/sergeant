@@ -980,3 +980,26 @@ describe("Dashboard — старт шаблону одним записом", ()
     ).toEqual([expect.objectContaining({ payload: { source: "template" } })]);
   });
 });
+
+describe("Dashboard · великий шрифт", () => {
+  afterEach(() => {
+    document.documentElement.style.fontSize = "";
+    vi.mocked(useActiveFizrukWorkout).mockReturnValue(null);
+  });
+
+  it("«Продовжити тренування» стоїть у потоці сторінки лише при великому шрифті", () => {
+    vi.mocked(useActiveFizrukWorkout).mockReturnValue("w-active");
+    const { unmount } = render(<Dashboard {...defaultProps} />);
+    expect(
+      screen.queryByRole("button", { name: "Продовжити тренування" }),
+    ).toBeNull();
+    unmount();
+
+    document.documentElement.style.fontSize = "32px";
+    render(<Dashboard {...defaultProps} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Продовжити тренування" }),
+    );
+    expect(mockNavigate).toHaveBeenCalledWith("workout/w-active");
+  });
+});

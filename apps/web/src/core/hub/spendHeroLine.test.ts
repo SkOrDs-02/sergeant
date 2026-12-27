@@ -97,6 +97,16 @@ describe("placeNowLabel", () => {
     expect(p.showStart).toBe(true);
   });
 
+  it("при шрифті 200% о 17:01 мітку 23:00 сховано, при звичайному обидві видно", () => {
+    const x = xAt(17 * 60 + 1);
+    expect(placeNowLabel(x)).toMatchObject({ showStart: true, showEnd: true });
+    expect(placeNowLabel(x, 2)).toMatchObject({
+      align: "center",
+      showStart: true,
+      showEnd: false,
+    });
+  });
+
   it("о 08:30 підпис стоїть під точкою, а мітку 06:00 сховано", () => {
     const x = xAt(8 * 60 + 30);
     const p = placeNowLabel(x);
