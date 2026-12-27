@@ -668,6 +668,30 @@ describe("useOverviewData", () => {
       expect(rated.projectedSpend).toBe(505);
     });
 
+    it("ручний запис на межі місяця рахується за Києвом, як і витрати", () => {
+      const { result } = renderHook(() =>
+        useOverviewData({
+          mono: spend({ realTx: [] }),
+          storage: buildStorage({
+            cashBalanceMinor: null,
+            manualExpenses: [
+              // У Києві це вже 1 червня.
+              {
+                id: "m1",
+                amount: 100,
+                date: "2026-05-31T22:30:00.000Z",
+                description: "ринок",
+                category: "food",
+              },
+            ],
+          }),
+        }),
+      );
+      expect(result.current.spent).toBe(100);
+      expect(result.current.projectedSpendCapped).toBe(true);
+      expect(result.current.showMonthForecast).toBe(false);
+    });
+
     it("валютна підписка без курсу не рахується як гривні", () => {
       const { result } = renderHook(() =>
         useOverviewData({
