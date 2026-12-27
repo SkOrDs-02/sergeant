@@ -4,14 +4,14 @@
  * Status: Active
  *
  * Регресійні тести на найкрихкіше місце `useKeyboardAwareOverlay`:
- * компенсуючий `transform` пишеться в DOM **повз React**, а React на
+ * компенсуючий зсув `top`/`bottom` пишеться в DOM **повз React**, а React на
  * тому самому вузлі керує атрибутом `style`. Тримається це на тому, що
  * React патчить лише ті властивості, які змінились між рендерами, і не
- * чіпає `transform`, якого немає в жодному з двох style-обʼєктів.
+ * чіпає `top`/`bottom`, яких немає в жодному з двох style-обʼєктів.
  *
  * Це не декларована гарантія, а деталь реалізації react-dom — тож вона
  * має бути під тестом. Якщо React колись почне переписувати `style`
- * цілком (або хтось додасть `transform` у style-проп цих оверлеїв),
+ * цілком (або хтось додасть `top` у style-проп цих оверлеїв),
  * компенсація почне зникати на кожному ре-рендері, а баг повернеться
  * рівно у вигляді «аркуш підскакує вгору» зі звіту тестера 2026-08-16.
  */
@@ -115,7 +115,7 @@ describe("useKeyboardAwareOverlay × React re-render", () => {
     });
 
     const overlay = getByTestId("overlay");
-    expect(overlay.style.transform).toBe("translate3d(0, 52px, 0)");
+    expect(overlay.style.top).toBe("52px");
 
     // Саме те, що робить keyboard-інсет на реальних call-site-ах:
     // `paddingBottom` контейнера змінюється, коли відкривається клавіатура.
@@ -123,7 +123,7 @@ describe("useKeyboardAwareOverlay × React re-render", () => {
       (getByTestId("bump") as HTMLButtonElement).click();
     });
     expect(overlay.style.paddingBottom).toBe("300px");
-    expect(overlay.style.transform).toBe("translate3d(0, 52px, 0)");
+    expect(overlay.style.top).toBe("52px");
   });
 
   it("Sheet: компенсація переживає ре-рендер аркуша", () => {
@@ -152,11 +152,11 @@ describe("useKeyboardAwareOverlay × React re-render", () => {
       vv.offsetTop = 52;
       vv._fire("scroll");
     });
-    expect(overlay?.style.transform).toBe("translate3d(0, 52px, 0)");
+    expect(overlay?.style.top).toBe("52px");
 
     act(() => {
       (getByTestId("rerender") as HTMLButtonElement).click();
     });
-    expect(overlay?.style.transform).toBe("translate3d(0, 52px, 0)");
+    expect(overlay?.style.top).toBe("52px");
   });
 });

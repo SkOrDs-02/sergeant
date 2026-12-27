@@ -118,19 +118,22 @@ describe("useKeyboardAwareOverlay", () => {
     vi.restoreAllMocks();
   });
 
-  it("компенсує пан visual viewport трансформом на оверлеї", () => {
+  it("компенсує пан visual viewport зсувом top/bottom, без transform", () => {
     const { overlay, input } = mountOverlay();
     const vv = installVisualViewport(500); // гап 300 → клавіатура
     input.focus();
     const ref = { current: overlay };
     renderHook(() => useKeyboardAwareOverlay(true, ref));
-    expect(overlay.style.transform).toBe("");
+    expect(overlay.style.top).toBe("");
 
     act(() => {
       vv.offsetTop = 52;
       vv._fire("scroll");
     });
-    expect(overlay.style.transform).toBe("translate3d(0, 52px, 0)");
+    expect(overlay.style.top).toBe("52px");
+    // Висота вузла та сама, а `transform` лишав курсор iPhone під полем.
+    expect(overlay.style.bottom).toBe("-52px");
+    expect(overlay.style.transform).toBe("");
   });
 
   it("знімає компенсацію, коли пан повертається в нуль", () => {
@@ -147,7 +150,7 @@ describe("useKeyboardAwareOverlay", () => {
       vv.offsetTop = 0;
       vv._fire("scroll");
     });
-    expect(overlay.style.transform).toBe("");
+    expect(overlay.style.top).toBe("");
   });
 
   it("не чіпає пан без клавіатури — гап замалий (browser chrome)", () => {
@@ -160,7 +163,7 @@ describe("useKeyboardAwareOverlay", () => {
       vv.offsetTop = 40;
       vv._fire("scroll");
     });
-    expect(overlay.style.transform).toBe("");
+    expect(overlay.style.top).toBe("");
   });
 
   // Фідбек власника 2026-11-30: «✓» над клавіатурою знімає фокус, а WebKit
@@ -176,7 +179,7 @@ describe("useKeyboardAwareOverlay", () => {
       vv.offsetTop = 300;
       vv._fire("scroll");
     });
-    expect(overlay.style.transform).toBe("translate3d(0, 300px, 0)");
+    expect(overlay.style.top).toBe("300px");
 
     // «✓»: фокус зник, клавіатура закрилась, а пан лишився.
     act(() => {
@@ -185,21 +188,21 @@ describe("useKeyboardAwareOverlay", () => {
       vv.offsetTop = 120;
       vv._fire("resize");
     });
-    expect(overlay.style.transform).toBe("translate3d(0, 120px, 0)");
+    expect(overlay.style.top).toBe("120px");
     expect(scrollTo).toHaveBeenCalledWith(0, 0);
 
     act(() => {
       vv.offsetTop = 0;
       vv._fire("scroll");
     });
-    expect(overlay.style.transform).toBe("");
+    expect(overlay.style.top).toBe("");
 
     // Після повернення в нуль пан без клавіатури знову не наш (chrome).
     act(() => {
       vv.offsetTop = 40;
       vv._fire("scroll");
     });
-    expect(overlay.style.transform).toBe("");
+    expect(overlay.style.top).toBe("");
   });
 
   it("не чіпає пан від pinch-zoom — це свідома дія людини", () => {
@@ -213,7 +216,7 @@ describe("useKeyboardAwareOverlay", () => {
       vv.offsetTop = 120;
       vv._fire("scroll");
     });
-    expect(overlay.style.transform).toBe("");
+    expect(overlay.style.top).toBe("");
   });
 
   it("підтягує щойно сфокусоване поле, коли клавіатура вже відкрита", () => {
@@ -381,7 +384,7 @@ describe("useKeyboardAwareOverlay", () => {
     expect(vv.addEventListener).not.toHaveBeenCalled();
   });
 
-  it("знімає слухачів і трансформ при розмонтуванні", () => {
+  it("знімає слухачів і зсув при розмонтуванні", () => {
     const { overlay, input } = mountOverlay();
     const vv = installVisualViewport(500);
     input.focus();
@@ -392,10 +395,10 @@ describe("useKeyboardAwareOverlay", () => {
       vv.offsetTop = 52;
       vv._fire("scroll");
     });
-    expect(overlay.style.transform).toBe("translate3d(0, 52px, 0)");
+    expect(overlay.style.top).toBe("52px");
 
     unmount();
-    expect(overlay.style.transform).toBe("");
+    expect(overlay.style.top).toBe("");
     const listenedTypes = vv.removeEventListener.mock.calls.map((c) => c[0]);
     expect(listenedTypes).toEqual(
       expect.arrayContaining(["scroll", "resize"]) as unknown as string[],
@@ -404,7 +407,7 @@ describe("useKeyboardAwareOverlay", () => {
 
   it("перераховує компенсацію і на `resize`, не лише на `scroll`", () => {
     // Клавіатура закривається без окремого `scroll`: тоді єдиний сигнал —
-    // `resize`. Без цього слухача трансформ лишився б висіти назавжди.
+    // `resize`. Без цього слухача зсув лишився б висіти назавжди.
     const { overlay, input } = mountOverlay();
     const vv = installVisualViewport(500);
     input.focus();
@@ -414,7 +417,7 @@ describe("useKeyboardAwareOverlay", () => {
       vv.offsetTop = 52;
       vv._fire("scroll");
     });
-    expect(overlay.style.transform).toBe("translate3d(0, 52px, 0)");
+    expect(overlay.style.top).toBe("52px");
 
     act(() => {
       vv.height = 800; // гап 0 — клавіатура зникла
@@ -423,7 +426,7 @@ describe("useKeyboardAwareOverlay", () => {
       vv.offsetTop = 0;
       vv._fire("resize");
     });
-    expect(overlay.style.transform).toBe("");
+    expect(overlay.style.top).toBe("");
   });
 
   describe("петля «пан ↔ компенсація» (бета-фідбек №5)", () => {
@@ -475,7 +478,7 @@ describe("useKeyboardAwareOverlay", () => {
         vv.offsetTop = 12; // WebKit просить просвіт
         vv._fire("scroll");
       });
-      expect(overlay.style.transform).toBe("translate3d(0, 12px, 0)");
+      expect(overlay.style.top).toBe("12px");
       expect(scrollIntoView).toHaveBeenCalledTimes(1);
       expect(scrollIntoView).toHaveBeenCalledWith({ block: "center" });
 
@@ -532,7 +535,7 @@ describe("useKeyboardAwareOverlay", () => {
         vv.offsetTop = 12;
         vv._fire("scroll");
       });
-      expect(overlay.style.transform).toBe("translate3d(0, 12px, 0)");
+      expect(overlay.style.top).toBe("12px");
       expect(scrollIntoView).not.toHaveBeenCalled();
     });
 
@@ -550,7 +553,7 @@ describe("useKeyboardAwareOverlay", () => {
         vv.offsetTop = 120;
         vv._fire("scroll");
       });
-      expect(overlay.style.transform).toBe("");
+      expect(overlay.style.top).toBe("");
       expect(scrollIntoView).not.toHaveBeenCalled();
     });
 
@@ -650,6 +653,6 @@ describe("useKeyboardAwareOverlay", () => {
     expect(() =>
       renderHook(() => useKeyboardAwareOverlay(true, { current: overlay })),
     ).not.toThrow();
-    expect(overlay.style.transform).toBe("");
+    expect(overlay.style.top).toBe("");
   });
 });
