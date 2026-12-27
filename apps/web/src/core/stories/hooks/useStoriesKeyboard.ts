@@ -28,6 +28,7 @@ export function useStoriesKeyboard({
   useEffect(() => {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       const target = e.target;
       if (
         target instanceof HTMLElement &&

@@ -66,6 +66,51 @@ describe("WeeklyDigestStories (integration smoke)", () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps focus in stories and supports persistent pause and button navigation", () => {
+    const close = vi.fn();
+    render(
+      <WeeklyDigestStories
+        digest={{ overallRecommendations: ["Спробуй ще раз"] }}
+        weekKey="2026-03-16"
+        onClose={close}
+      />,
+    );
+    expect(screen.getByRole("dialog")).toContainElement(
+      document.activeElement as HTMLElement,
+    );
+    expect(document.querySelector('[data-season="spring"]')).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Пауза" }));
+    fireEvent.click(screen.getByRole("button", { name: "Далі" }));
+    expect(
+      screen.getByRole("button", { name: "Продовжити" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Назад" }));
+    expect(screen.getByText("Твій тиждень")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Далі" }));
+    fireEvent.click(screen.getByRole("button", { name: "Готово" }));
+    expect(close).toHaveBeenCalledOnce();
+  });
+  it("clears an automatic reading pause on the next short slide", () => {
+    render(
+      <WeeklyDigestStories
+        digest={{
+          finyk: { summary: "Довгий текст" },
+          overallRecommendations: ["Порада"],
+        }}
+        weekKey="2026-03-16"
+      />,
+    );
+    const region = screen.getByRole("region");
+    Object.defineProperty(region, "scrollHeight", {
+      get: () => (region.textContent?.includes("Довгий текст") ? 900 : 0),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Далі" }));
+    expect(
+      screen.getByRole("button", { name: "Продовжити" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Далі" }));
+    expect(screen.getByRole("button", { name: "Пауза" })).toBeInTheDocument();
+  });
   it("calls onClose when the story surface is swiped down", () => {
     const onClose = vi.fn();
     render(<WeeklyDigestStories digest={{}} weekKey="W1" onClose={onClose} />);

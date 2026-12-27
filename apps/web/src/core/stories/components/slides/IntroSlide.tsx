@@ -1,20 +1,21 @@
-import { StoryShell } from "./StoryShell";
+/** Статус — Active. */
 import type { Slide } from "../../types";
-
+import { getWeekSeason } from "../../weekSeason";
+import { Landscape } from "./Landscape";
+import "./cover.css";
 export function IntroSlide({ slide }: { slide: Slide }) {
+  const week = getWeekSeason(slide.weekKey);
   return (
-    <StoryShell slide={slide}>
-      <div className="flex-1 flex flex-col justify-center">
-        <p className="text-style-caption uppercase tracking-[0.3em] text-white/70 font-bold mb-3">
-          Щотижневий дайджест
-        </p>
-        <h2 className="text-style-display tnum mb-4">Твій тиждень</h2>
-        <p className="text-style-body text-white/85 leading-relaxed max-w-88">
-          Коротке зведення по всіх модулях. Тапай праворуч, щоб гортати далі,
-          ліворуч – назад. Утримуй, щоб зупинити.
-        </p>
+    <div className="ws-cover" data-season={week?.season ?? "neutral"}>
+      <div className="ws-plate">
+        <div className="ws-copy">
+          <h2>Твій тиждень</h2>
+          {slide.weekRange && <p className="ws-period">{slide.weekRange}</p>}
+        </div>
+        <div className="ws-picture" aria-hidden="true">
+          <Landscape week={week} />
+        </div>
       </div>
-      <div className="text-style-label text-white/85">{slide.weekRange}</div>
-    </StoryShell>
+    </div>
   );
 }

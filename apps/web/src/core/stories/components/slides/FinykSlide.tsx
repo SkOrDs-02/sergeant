@@ -1,77 +1,54 @@
-import { StoryShell } from "./StoryShell";
+/** Статус — Active. */
+import { pluralUa } from "@sergeant/shared";
+import { maskAmount, useBalanceHidden } from "@finyk/lib/balanceVisibility";
+import { Headline, StoryShell } from "./StoryShell";
 import { StatRow } from "./StatRow";
 import { fmtUah } from "../../formatters";
 import type { FinykSlideData } from "../../types";
 
 export function FinykSlide({ slide }: { slide: FinykSlideData }) {
-  const { agg, ai } = slide;
-  const net = (agg?.totalIncome ?? 0) - (agg?.totalSpent ?? 0);
-  const topCats = Array.isArray(agg?.topCategories)
-    ? agg.topCategories.slice(0, 3)
-    : [];
-  const maxCat = topCats[0]?.amount || 1;
-
+  const hidden = useBalanceHidden();
+  const { agg } = slide;
+  if (!agg?.txCount) return <StoryShell slide={slide}>{null}</StoryShell>;
+  const { totalSpent, totalIncome, txCount, topCategories } = agg;
+  const net = totalIncome - totalSpent;
   return (
     <StoryShell slide={slide}>
-      <p className="text-style-caption uppercase tracking-[0.3em] text-white/70 font-bold mb-2">
-        Фінанси · ФІНІК
+      <Headline label="Витрати за тиждень">
+        {maskAmount(fmtUah(totalSpent), hidden)}
+      </Headline>
+      <p>
+        {txCount}{" "}
+        {pluralUa(txCount, {
+          one: "операція",
+          few: "операції",
+          many: "операцій",
+        })}
       </p>
-      <div className="mb-6">
-        <div className="text-style-label text-white/70">Витрати тижня</div>
-        <div className="text-style-display tnum mt-1">
-          {fmtUah(agg?.totalSpent)}
-        </div>
-        <div className="mt-2 text-style-body text-white/80">
-          {agg?.txCount || 0} операцій · дохід {fmtUah(agg?.totalIncome)}
-        </div>
-      </div>
-
-      {topCats.length > 0 && (
-        <div className="mb-6 space-y-2">
-          <p className="text-style-caption uppercase tracking-wider text-white/85 font-bold">
-            Куди пішли гроші
-          </p>
-          {topCats.map((c: { name: string; amount: number }) => {
-            const pct = Math.max(6, Math.round((c.amount / maxCat) * 100));
-            return (
-              <div key={c.name} className="space-y-1">
-                <div className="flex items-baseline justify-between text-style-body">
-                  <span className="font-semibold text-white/95 truncate pr-2">
-                    {c.name}
-                  </span>
-                  <span className="tabular-nums font-bold">
-                    {fmtUah(c.amount)}
-                  </span>
-                </div>
-                <div className="h-1.5 rounded-mark bg-white/15 overflow-hidden">
-                  <div
-                    className="h-full bg-white rounded-lg"
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      <div className="mb-4">
-        <StatRow
-          label="Чистий потік"
-          value={`${net >= 0 ? "+" : "−"}${fmtUah(Math.abs(net))}`}
-          accent
-        />
-      </div>
-
-      {ai?.summary && (
-        <div className="mt-auto rounded-panel bg-brand-strong px-4 py-3 border border-white/20">
-          <p className="text-style-label leading-snug">{ai.summary}</p>
-          {ai.comment && (
-            <p className="text-style-caption text-white/85 mt-2 leading-relaxed">
-              {ai.comment}
-            </p>
+      {!hidden && (
+        <>
+          {topCategories.length > 0 && (
+            <div className="digest-rows">
+              {topCategories.slice(0, 3).map(({ name, amount }) => (
+                <StatRow
+                  key={name}
+                  label={name}
+                  value={fmtUah(amount)}
+                  share={totalSpent > 0 ? amount / totalSpent : undefined}
+                />
+              ))}
+            </div>
           )}
-        </div>
+          <div className="digest-secondary">
+            <StatRow label="Дохід" value={fmtUah(totalIncome)} />
+            <StatRow
+              label="Чистий потік"
+              value={
+                (net < 0 ? "−" : net > 0 ? "+" : "") + fmtUah(Math.abs(net))
+              }
+            />
+          </div>
+        </>
       )}
     </StoryShell>
   );

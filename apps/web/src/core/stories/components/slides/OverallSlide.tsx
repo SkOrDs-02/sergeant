@@ -1,30 +1,17 @@
-import { StoryShell } from "./StoryShell";
+/** Статус — Active. */
+import { useBalanceHidden } from "@finyk/lib/balanceVisibility";
+import { StoryShell, storyText } from "./StoryShell";
 import type { Slide } from "../../types";
-
 export function OverallSlide({ slide }: { slide: Slide }) {
+  const hidden = useBalanceHidden();
   return (
     <StoryShell slide={slide}>
-      <p className="text-style-caption uppercase tracking-[0.3em] text-white/85 font-bold mb-2">
-        Підсумок тижня
-      </p>
-      <h2 className="text-style-headline leading-[1.1] mb-5">Що робити далі</h2>
-      <div className="space-y-3">
-        {(slide.recommendations ?? []).map((rec: string, i: number) => (
-          <div
-            key={i}
-            className="flex items-start gap-3 rounded-panel bg-white/15 border border-white/20 px-4 py-3"
-          >
-            {/* icon-size, not type */}
-            <div className="shrink-0 w-7 h-7 rounded-lg bg-white text-amber-600 flex items-center justify-center font-black text-sm">
-              {i + 1}
-            </div>
-            <p className="text-style-label leading-relaxed text-white">{rec}</p>
-          </div>
+      <h2>Що робити далі</h2>
+      <ol className="digest-advice">
+        {slide.recommendations?.map((rec, i) => (
+          <li key={i}>{storyText(rec, hidden)}</li>
         ))}
-      </div>
-      <div className="mt-auto text-style-caption text-white/80 pt-6">
-        Тап праворуч, щоб закрити
-      </div>
+      </ol>
     </StoryShell>
   );
 }

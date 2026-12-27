@@ -78,7 +78,7 @@ describe("story slide components", () => {
     expect(screen.getByText("Перевір денний ліміт.")).toBeInTheDocument();
   });
 
-  it("renders Fizruk slide exercises and recovery label", () => {
+  it("shows weekly exercises without today’s recovery on archived weeks", () => {
     const slide: FizrukSlideData = {
       ...baseSlide,
       id: "fizruk",
@@ -99,12 +99,12 @@ describe("story slide components", () => {
 
     render(<>{renderSlide(slide)}</>);
 
-    expect(screen.getByText("Головні вправи")).toBeInTheDocument();
+    expect(screen.getByText("3 тренування")).toBeInTheDocument();
     expect(screen.getByText("Жим")).toBeInTheDocument();
     expect(screen.getByText("Присід")).toBeInTheDocument();
     expect(screen.getByText("Тяга")).toBeInTheDocument();
     expect(screen.queryByText("Планка")).not.toBeInTheDocument();
-    expect(screen.getByText("Відновлення добре")).toBeInTheDocument();
+    expect(screen.queryByText("Відновлення добре")).not.toBeInTheDocument();
   });
 
   // PR-Z3 (аудит 2026-09-13, хвиля 6; ревізія 2026-11-17): `totalVolume` це
@@ -126,13 +126,13 @@ describe("story slide components", () => {
 
     const { container } = render(<>{renderSlide(slide)}</>);
 
-    expect(screen.getByText("Обʼєм, кг×повт")).toBeInTheDocument();
+    expect(screen.getByText(/12\s345 кг×повт/)).toBeInTheDocument();
     expect(screen.getByText(/^5\s000 кг×повт$/)).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/\d кг(?!×)/);
     expect(container.textContent).not.toContain("Обсяг, кг");
   });
 
-  it("renders Nutrition slide capped kcal progress and macro stats", () => {
+  it("shows the actual calorie divisor separately from meal days, without capped percentages", () => {
     const slide: NutritionSlideData = {
       ...baseSlide,
       id: "nutrition",
@@ -146,7 +146,7 @@ describe("story slide components", () => {
         avgCarbs: 180,
         daysLogged: 5,
         daysInPeriod: 7,
-        daysWithMeals: 5,
+        daysWithMeals: 6,
         completeDays: 3,
         incompleteDays: 2,
         avgKcalCompleteDays: 1600,
@@ -155,14 +155,14 @@ describe("story slide components", () => {
     };
     const { container } = render(<>{renderSlide(slide)}</>);
 
-    expect(
-      screen.getByText("140% від цілі · записано 5 / 7 днів"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Середнє за 5 днів")).toBeInTheDocument();
     expect(screen.getByText("Білки")).toBeInTheDocument();
     expect(screen.getByText("Жири")).toBeInTheDocument();
-    expect(screen.getByText("Вугл.")).toBeInTheDocument();
+    expect(screen.getByText("Вуглеводи")).toBeInTheDocument();
     expect(screen.getByText("Білок стабільний.")).toBeInTheDocument();
-    expect(container.querySelector('[style="width: 100%;"]')).toBeTruthy();
+    expect(container).toHaveTextContent("Їжу записано за 6 днів");
+    expect(container).not.toHaveTextContent("140%");
+    expect(container).not.toHaveTextContent("Середня денна ціль");
   });
 
   it("renders Routine slide top habits sorted by completion rate", () => {
@@ -190,11 +190,42 @@ describe("story slide components", () => {
     expect(screen.getByText("Читання")).toBeInTheDocument();
     expect(screen.getByText("Вода")).toBeInTheDocument();
     expect(screen.queryByText("Розтяжка")).not.toBeInTheDocument();
-    expect(screen.getByText("7/7")).toBeInTheDocument();
+    expect(screen.getByText("7 із 7")).toBeInTheDocument();
     expect(screen.getByText("Сон — найсильніша звичка.")).toBeInTheDocument();
     expect(screen.getByText("Тримай темп.")).toBeInTheDocument();
   });
 
+  it("keeps an AI-only slide free from invented totals", () => {
+    const { container } = render(
+      <>
+        {renderSlide({
+          ...baseSlide,
+          kind: "finyk",
+          ai: { comment: "Порада на тиждень" },
+        })}
+      </>,
+    );
+    expect(container).toHaveTextContent("Порада на тиждень");
+    expect(container).not.toHaveTextContent("₴");
+  });
+  it("retains zero workouts volume without inventing strength sets", () => {
+    const { container } = render(
+      <>
+        {renderSlide({
+          ...baseSlide,
+          kind: "fizruk",
+          agg: {
+            workoutsCount: 1,
+            totalVolume: 0,
+            topExercises: [{ name: "Підтягування", totalVolume: 0 }],
+            recoveryLabel: "",
+          },
+        })}
+      </>,
+    );
+    expect(container).toHaveTextContent("1 тренування");
+    expect(container).not.toHaveTextContent("кг×повт");
+  });
   it("returns null for an unknown slide kind", () => {
     const { container } = render(
       <>

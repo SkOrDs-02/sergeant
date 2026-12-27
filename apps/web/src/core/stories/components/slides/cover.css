@@ -1,0 +1,96 @@
+/* Статус — Active. Палітра друку збігається з тлом заставки. */
+.ws-cover {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  color: #fafaf9;
+  container-type: size;
+  font-variant-numeric: tabular-nums;
+}
+.ws-cover .ws-plate {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+  text-align: center;
+  padding-block: min(5cqh, 36px) min(3cqh, 24px);
+  box-sizing: border-box;
+  gap: min(3cqh, 24px);
+}
+.ws-cover .ws-copy {
+  padding-inline: 5cqi;
+  min-width: 0;
+  text-wrap: balance;
+}
+.ws-cover h2,
+.ws-cover .ws-period {
+  margin: 0;
+  line-height: 1.13;
+  overflow-wrap: anywhere;
+}
+.ws-cover h2 {
+  font-size: min(2.65rem, 19cqi, 10cqh);
+  font-weight: 800;
+  letter-spacing: -0.049em;
+}
+.ws-cover .ws-period {
+  font-size: min(1.75rem, 10.8cqi, 7.2cqh);
+  font-weight: 520;
+  letter-spacing: -0.035em;
+  color: #e7e5e4;
+  margin-top: 0.4em;
+}
+.ws-cover .ws-picture {
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+  overflow: hidden;
+}
+.ws-cover .ws-picture svg {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+@container (aspect-ratio > 1.35) {
+  .ws-cover .ws-plate {
+    grid-template-columns: 43% 57%;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: center;
+    gap: 0;
+    padding: 3cqh 2cqi;
+  }
+  .ws-cover .ws-picture {
+    align-self: stretch;
+  }
+  .ws-cover h2 {
+    font-size: min(4rem, 7cqi, 18cqh);
+  }
+  .ws-cover .ws-period {
+    font-size: min(2rem, 3.5cqi, 10cqh);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ws-cover .ws-solar {
+    animation: ws-sunrise 480ms ease-out backwards;
+  }
+  .ws-cover .ws-petal {
+    animation: ws-bloom 155ms ease-out backwards;
+  }
+  [data-paused="true"] .ws-cover .ws-picture * {
+    animation-play-state: paused;
+  }
+}
+@keyframes ws-sunrise {
+  from {
+    transform: translateY(9px);
+  }
+}
+@keyframes ws-bloom {
+  from {
+    transform: scale(0.86);
+  }
+}
