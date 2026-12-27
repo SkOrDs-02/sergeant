@@ -13,7 +13,7 @@ export function NutritionSlide({ slide }: { slide: NutritionSlideData }) {
     return (
       <StoryShell slide={slide}>
         <Headline label={"Їжу записано за " + days(daysWithMeals)}>
-          {agg.explicitZero ? "0 ккал" : "Калорійність невідома"}
+          {agg.explicitZero ? "0\u202fккал" : "Калорійність невідома"}
         </Headline>
       </StoryShell>
     );
@@ -26,7 +26,7 @@ export function NutritionSlide({ slide }: { slide: NutritionSlideData }) {
             : "Середнє за " + days(daysLogged)
         }
       >
-        {fmtNum(agg.avgKcal)} ккал
+        {fmtNum(agg.avgKcal) + "\u202fккал"}
       </Headline>
       {daysWithMeals > daysLogged && (
         <p>
@@ -44,7 +44,7 @@ export function NutritionSlide({ slide }: { slide: NutritionSlideData }) {
         ).map(([key, x]) => (
           <div key={key}>
             <dt>{key}</dt>
-            <dd>{fmtNum(x)} г</dd>
+            <dd>{fmtNum(x) + "\u202fг"}</dd>
           </div>
         ))}
       </dl>
@@ -52,7 +52,7 @@ export function NutritionSlide({ slide }: { slide: NutritionSlideData }) {
         daysLogged === agg.daysInPeriod &&
         agg.incompleteDays === 0 && (
           <p className="digest-secondary">
-            Середня денна ціль · {fmtNum(targetKcal)} ккал
+            Середня денна ціль · {fmtNum(targetKcal) + "\u202fккал"}
           </p>
         )}
     </StoryShell>

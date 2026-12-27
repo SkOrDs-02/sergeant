@@ -7,7 +7,7 @@ import { fmtNum } from "../../formatters";
 import type { FizrukSlideData } from "../../types";
 
 const volume = (v: number) =>
-  fmtNum(v) + " " + messages.fizruk.workoutSummary.kgUnit;
+  fmtNum(v) + "\u202f" + messages.fizruk.workoutSummary.kgUnit;
 export function FizrukSlide({ slide }: { slide: FizrukSlideData }) {
   const { agg } = slide;
   if (!agg?.workoutsCount) return <StoryShell slide={slide}>{null}</StoryShell>;

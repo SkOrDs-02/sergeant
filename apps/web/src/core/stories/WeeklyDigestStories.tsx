@@ -59,7 +59,9 @@ export function WeeklyDigestStories({
   });
 
   const surfaceRef = useRef<HTMLDivElement | null>(null);
+  const [scrollable, setScrollable] = useState(false);
   const gestures = useStoryGestures({
+    disabled: scrollable,
     targetRef: surfaceRef,
     onTap: (zone) => (zone === "prev" ? nav.prev() : nav.next()),
     onHoldStart: () => pause.setHold(true),
@@ -83,7 +85,6 @@ export function WeeklyDigestStories({
     onEscape: handleClose,
   });
   const reader = useRef<HTMLDivElement>(null);
-  const [scrollable, setScrollable] = useState(false);
   useLayoutEffect(() => {
     const el = reader.current;
     if (!el) return;

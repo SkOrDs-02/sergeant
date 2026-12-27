@@ -127,7 +127,7 @@ export function StoriesProgressHeader({
       <div className="mt-2 flex items-center gap-2">
         <BrandLogo variant="mark" className="digest-brand" />
         <div className="flex-1 min-w-0">
-          <div className="text-style-label font-bold text-white truncate">
+          <div className="text-style-label font-bold text-white">
             {currentIndex === 0 ? "Sergeant" : "Дайджест · " + activeLabel}
           </div>
           {currentIndex > 0 && weekRange && (

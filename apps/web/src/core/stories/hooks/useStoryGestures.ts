@@ -9,6 +9,7 @@ import {
 import type { TapZone } from "../types";
 
 interface Options {
+  disabled?: boolean;
   // Target whose transform/opacity we animate during drag. Mutated
   // imperatively — using React state here would render 60× per second.
   targetRef: RefObject<HTMLElement | null>;
@@ -45,6 +46,7 @@ interface SurfaceProps {
  * knowing anything about PointerEvent internals.
  */
 export function useStoryGestures({
+  disabled = false,
   targetRef,
   chromeSelector = "[data-story-ui]",
   onTap,
@@ -54,6 +56,7 @@ export function useStoryGestures({
   onDragEnd,
   onSwipeDown,
 }: Options): SurfaceProps {
+  const surfaceRef = useRef<HTMLElement | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startRef = useRef<{ x: number; y: number } | null>(null);
@@ -90,6 +93,7 @@ export function useStoryGestures({
     (e: ReactPointerEvent<HTMLElement>) => {
       if (activePointerIdRef.current !== null) return;
       activePointerIdRef.current = e.pointerId;
+      surfaceRef.current = e.currentTarget;
       try {
         e.currentTarget.setPointerCapture?.(e.pointerId);
       } catch {
@@ -131,13 +135,16 @@ export function useStoryGestures({
     [targetRef, onDragStart],
   );
 
-  const endCommon = useCallback((e: ReactPointerEvent<HTMLElement>) => {
+  const endCommon = useCallback(() => {
+    const pointerId = activePointerIdRef.current;
+    if (pointerId === null) return;
     activePointerIdRef.current = null;
     try {
-      e.currentTarget.releasePointerCapture?.(e.pointerId);
+      surfaceRef.current?.releasePointerCapture?.(pointerId);
     } catch {
       /* best-effort */
     }
+    surfaceRef.current = null;
   }, []);
 
   const onPointerUp = useCallback(
@@ -147,7 +154,7 @@ export function useStoryGestures({
       const wasDragging = draggingRef.current;
       const dy = dragYRef.current;
       clearHoldTimer();
-      endCommon(e);
+      endCommon();
 
       // Swipe-down-to-close wins over everything. If the user dragged
       // past the threshold we don't care whether the press was long
@@ -199,21 +206,25 @@ export function useStoryGestures({
     ],
   );
 
-  const onPointerCancel = useCallback(
-    (e: ReactPointerEvent<HTMLElement>) => {
-      if (activePointerIdRef.current !== e.pointerId) return;
-      const wasHeld = heldRef.current;
-      const wasDragging = draggingRef.current;
-      clearHoldTimer();
-      endCommon(e);
-      if (wasHeld) onHoldEnd?.();
-      if (wasDragging) onDragEnd?.();
-      resetDragStyles();
-      heldRef.current = false;
-      draggingRef.current = false;
-    },
-    [clearHoldTimer, endCommon, onDragEnd, onHoldEnd, resetDragStyles],
-  );
+  const cancelPress = useCallback(() => {
+    if (activePointerIdRef.current === null) return;
+    const wasHeld = heldRef.current;
+    const wasDragging = draggingRef.current;
+    clearHoldTimer();
+    endCommon();
+    if (wasHeld) onHoldEnd?.();
+    if (wasDragging) onDragEnd?.();
+    resetDragStyles();
+    heldRef.current = false;
+    draggingRef.current = false;
+  }, [clearHoldTimer, endCommon, onDragEnd, onHoldEnd, resetDragStyles]);
 
+  // Читач переходить у режим прокручування і більше не прийме pointerup.
+  useEffect(() => {
+    if (disabled) cancelPress();
+  }, [disabled, cancelPress]);
+  const onPointerCancel = (e: ReactPointerEvent<HTMLElement>) => {
+    if (activePointerIdRef.current === e.pointerId) cancelPress();
+  };
   return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel };
 }

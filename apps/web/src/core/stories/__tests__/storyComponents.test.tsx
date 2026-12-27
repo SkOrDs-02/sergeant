@@ -126,8 +126,8 @@ describe("story slide components", () => {
 
     const { container } = render(<>{renderSlide(slide)}</>);
 
-    expect(screen.getByText(/12\s345 кг×повт/)).toBeInTheDocument();
-    expect(screen.getByText(/^5\s000 кг×повт$/)).toBeInTheDocument();
+    expect(screen.getByText(/12\s345\sкг×повт/)).toBeInTheDocument();
+    expect(screen.getByText(/^5\s000\sкг×повт$/)).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/\d кг(?!×)/);
     expect(container.textContent).not.toContain("Обсяг, кг");
   });

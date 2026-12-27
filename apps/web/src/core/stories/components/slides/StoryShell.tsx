@@ -10,7 +10,9 @@ import { StoryPrint } from "./StoryPrint";
 // За грошовим маркером ховаємо весь фрагмент, щоб не залишити частину числа.
 export function storyText(text: string, hidden: boolean) {
   return hidden &&
-    /[₴$€£₽¥]|грн|грив|долар|євро|\b(?:uah|usd|eur)\b/iu.test(text)
+    /[₴$€£₽¥]|грн|грив|долар|євро|(?:^|[^a-z])(?:uah|usd|eur)(?![a-z])/iu.test(
+      text,
+    )
     ? messages.hub.digestHidden
     : text;
 }
@@ -43,9 +45,12 @@ export function StoryShell({
       )}
       <div className="digest-facts">
         {children}
-        {!children && kind === "finyk" && !ai && slide.ai && (
-          <p>{messages.hub.digestHidden}</p>
-        )}
+        {!children &&
+          kind === "finyk" &&
+          hidden &&
+          (slide.ai?.summary || slide.ai?.comment) && (
+            <p>{messages.hub.digestHidden}</p>
+          )}
         {(ai?.summary || ai?.comment) && (
           <div className="digest-note">
             <span className="text-style-caption text-white/85">

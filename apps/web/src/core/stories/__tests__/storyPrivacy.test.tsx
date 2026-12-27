@@ -78,10 +78,31 @@ it("hides monetary advice including abbreviated units and amounts in words", () 
           "Кава 1,2 тис. ₴",
           "Тисяча гривень",
           "Додай воду",
+          "UAH5000",
+          "5001USD",
+          "є 5002eur",
+          "Tuesday",
         ],
       })}
     </>,
   );
-  expect(container).not.toHaveTextContent(/280|1,2|гривень/);
+  expect(container).not.toHaveTextContent(/280|1,2|гривень|500[012]/);
   expect(container).toHaveTextContent("Додай воду");
+  expect(container).toHaveTextContent("Tuesday");
+});
+
+it("shows just the empty state when a hidden finance note has no text", () => {
+  const { container } = render(
+    <>
+      {renderSlide({
+        id: "finyk",
+        kind: "finyk",
+        label: "Фінанси",
+        bg: "",
+        ai: { summary: "", comment: "" },
+        agg: null,
+      })}
+    </>,
+  );
+  expect(container.querySelectorAll(".digest-facts p")).toHaveLength(1);
 });
