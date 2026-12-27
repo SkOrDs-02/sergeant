@@ -8,6 +8,7 @@ export const nowPileEn: MessageGroupShape<
   habitHistory: "Habit history",
   moduleSettings: "Module settings",
   tips: "Worth knowing",
+  whatsNew: "What's new",
   heading: "Now",
   empty: "Nothing to do today.",
   habitsClosed: "All habits for today are closed.",

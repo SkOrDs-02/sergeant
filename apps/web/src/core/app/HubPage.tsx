@@ -159,7 +159,6 @@ export function HubPage() {
       <HubHomeView
         ui={shell.ui}
         user={shell.user}
-        authLoading={shell.authLoading}
         onOpenAuth={openAuth}
         canInstall={shell.canInstall}
         onInstall={shell.onInstall}

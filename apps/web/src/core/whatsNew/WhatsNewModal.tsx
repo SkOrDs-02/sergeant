@@ -1,140 +1,130 @@
 import { useNavigate } from "react-router-dom";
-import { Modal } from "@shared/components/ui/Modal";
+import { getActiveModules } from "@sergeant/shared";
 import { Button } from "@shared/components/ui/Button";
-import { Badge } from "@shared/components/ui/Badge";
-import { cn } from "@shared/lib/ui/cn";
-import { messages } from "@shared/i18n/uk";
-import { formatDateFull } from "@shared/lib/time/formatDate";
-import type {
-  WhatsNewItem,
-  WhatsNewItemKind,
-  WhatsNewRelease,
-} from "./releases";
+import { Icon } from "@shared/components/ui/Icon";
+import { Modal } from "@shared/components/ui/Modal";
+import { coreMessages } from "@shared/i18n/uk.core";
+import { webKVStore } from "@shared/lib/storage/storage";
+import { formatDayMonth } from "@shared/lib/time/formatDate";
+import type { WhatsNewItem, WhatsNewRelease } from "./releases";
 
 /**
- * `<WhatsNewModal />` — in-product release notes overlay (PR-18 у
- * [FTUX master tracker](docs/work/specs/launch/product-os/ftux-master-tracker.md) §3.3).
- *
- * Render-only — стан / persist / analytics керуються `useWhatsNew()`.
- * Викликач передає `release` і два callback-и:
- *   - `onClose(via)` для close-button / overlay / Esc;
- *   - `onCtaClick()` для primary CTA (опціональний; якщо `release.cta`
- *     undefined, footer показує тільки «Зрозуміло»).
- *
- * Layout навмисно мінімальний — Modal (`@shared/components/ui/Modal`)
- * вже володіє focus-trap-ом, body-scroll-lock, 44×44 close-button-ом і
- * coarse-pointer hand-off у `<Sheet>` (мобільне auto-bottom-sheet).
+ * Аркуш одного випуску «Що нового». Лише показ: стан, прочитання й
+ * аналітику тримає той, хто відкриває (`useWhatsNew` на Головній,
+ * `CapabilitiesSection` у Налаштуваннях).
  */
-
-const KIND_LABELS: Record<WhatsNewItemKind, string> = {
-  feature: "Нове",
-  improvement: "Покращення",
-  fix: "Фікс",
-};
-
-const KIND_VARIANTS: Record<WhatsNewItemKind, "success" | "info" | "warning"> =
-  {
-    feature: "success",
-    improvement: "info",
-    fix: "warning",
-  };
 
 function isExternalHref(href: string): boolean {
   return /^https?:\/\//i.test(href) || href.startsWith("mailto:");
 }
 
-function ItemRow({ item }: { item: WhatsNewItem }) {
+function ItemText({ item }: { item: WhatsNewItem }) {
   return (
-    <li className="flex gap-3 items-start">
-      <Badge
-        size="sm"
-        variant={KIND_VARIANTS[item.kind]}
-        className="shrink-0 mt-0.5"
+    <span className="min-w-0 flex-1">
+      {item.area && (
+        <span className="block text-style-label text-subtle">{item.area}</span>
+      )}
+      {item.title && (
+        <span className="block text-style-body font-semibold text-text">
+          {item.title}
+        </span>
+      )}
+      <span
+        className={
+          item.title
+            ? "mt-0.5 block text-style-label text-muted"
+            : "block text-style-body text-text"
+        }
       >
-        {KIND_LABELS[item.kind]}
-      </Badge>
-      <span className="text-style-body text-fg leading-relaxed">
         {item.text}
       </span>
-    </li>
+    </span>
   );
 }
 
 export interface WhatsNewModalProps {
   open: boolean;
   release: WhatsNewRelease | null;
-  onClose: (via: "close" | "overlay" | "esc") => void;
-  onCtaClick: () => void;
+  onClose: () => void;
+  /** Людина пішла за посиланням рядка або кнопки випуску. */
+  onFollow: (href: string) => void;
+  returnFocusFallback?: (() => HTMLElement | null) | undefined;
 }
 
 export function WhatsNewModal({
   open,
   release,
   onClose,
-  onCtaClick,
+  onFollow,
+  returnFocusFallback,
 }: WhatsNewModalProps) {
   const navigate = useNavigate();
 
-  if (!release) return null;
+  if (!open || !release) return null;
 
-  const cta = release.cta;
+  const { cta } = release;
+  const activeModules = getActiveModules(webKVStore);
 
-  const handleCtaClick = () => {
-    if (!cta) return;
-    onCtaClick();
-    if (isExternalHref(cta.href)) {
-      window.open(cta.href, "_blank", "noopener,noreferrer");
+  const follow = (href: string) => {
+    onFollow(href);
+    if (isExternalHref(href)) {
+      window.open(href, "_blank", "noopener,noreferrer");
     } else {
-      navigate(cta.href);
+      void navigate(href);
     }
   };
 
-  const formattedDate = (() => {
-    const parsed = new Date(release.date);
-    if (Number.isNaN(parsed.getTime())) return release.date;
-    return formatDateFull(parsed);
-  })();
+  // У вимкнений модуль не ведемо: новина лишається, перехід зникає.
+  const hrefOf = ({ href, module }: WhatsNewItem) =>
+    module && !activeModules.includes(module) ? undefined : href;
 
   return (
     <Modal
-      open={open}
-      onClose={() => onClose("close")}
-      title={release.title}
-      description={
-        <span className="flex items-center gap-2 flex-wrap">
-          <Badge variant="info" size="sm">
-            {messages.whatsNew.badge}
-          </Badge>
-          <span>{formattedDate}</span>
-        </span>
-      }
+      open
+      onClose={onClose}
+      title={coreMessages.hub.nowPile.whatsNew}
+      description={formatDayMonth(new Date(release.date))}
       size="lg"
-      panelClassName="data-[whats-new]"
+      returnFocusFallback={returnFocusFallback}
       footer={
-        <div
-          className={cn(
-            "flex flex-wrap gap-2",
-            cta ? "justify-end" : "justify-end",
-          )}
-        >
-          <Button variant="ghost" onClick={() => onClose("close")}>
-            {messages.whatsNew.dismiss}
+        cta && (
+          <Button
+            variant="solid"
+            className="w-full"
+            onClick={() => follow(cta.href)}
+          >
+            {cta.label}
           </Button>
-          {cta && (
-            <Button variant="solid" onClick={handleCtaClick}>
-              {cta.label}
-            </Button>
-          )}
-        </div>
+        )
       }
     >
-      <p className="text-style-body text-fg-muted leading-relaxed mb-4">
-        {release.summary}
-      </p>
-      <ul className="flex flex-col gap-3">
-        {release.items.map((item, idx) => (
-          <ItemRow key={idx} item={item} />
-        ))}
+      <ul className="divide-y divide-line">
+        {release.items.map((item) => {
+          const href = hrefOf(item);
+          return (
+            <li key={item.text}>
+              {href ? (
+                <button
+                  type="button"
+                  onClick={() => follow(href)}
+                  className="focus-ring flex min-h-[52px] w-full items-center gap-3 py-3 text-left"
+                >
+                  <ItemText item={item} />
+                  <Icon
+                    name="chevron-right"
+                    size="sm"
+                    aria-hidden
+                    className="shrink-0 text-muted"
+                  />
+                </button>
+              ) : (
+                <div className="flex py-3">
+                  <ItemText item={item} />
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </Modal>
   );

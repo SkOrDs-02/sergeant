@@ -11,7 +11,6 @@ import { OfflineBanner } from "./OfflineBanner";
 import { useIosInstallHint } from "./useIosInstallHint";
 import { hasAnyRealEntry } from "../onboarding/firstRealEntry";
 import { isFirstRealEntryDone } from "../onboarding/vibePicks";
-import { useWhatsNew } from "../whatsNew";
 import { lazyImport } from "../lib/lazyImport";
 import { MemoryOnlyStorageBanner } from "../durability/MemoryOnlyStorageBanner";
 import { ManualPremiumNotice } from "../billing/ManualPremiumNotice";
@@ -26,22 +25,9 @@ const KeyboardShortcutsModal = lazyImport(
   "KeyboardShortcutsModal",
 );
 
-// `<WhatsNewModal />` is a returning-user-only overlay gated on the
-// enabled/seen flag from `useWhatsNew` — it never renders on cold start
-// and stays hidden until the 2.5s timer flips `open`. Lazy-loading its
-// body (which pulls in `Modal` + the uk i18n messages) keeps it out of
-// the hub entry chunk; the lightweight `useWhatsNew` gate stays eager so
-// the open-state wiring is unchanged. `lazyImport` adds the canonical
-// stale-chunk recovery contract (see core/lib/lazyImport.ts).
-const WhatsNewModal = lazyImport(
-  () => import("../whatsNew/WhatsNewModal"),
-  "WhatsNewModal",
-);
-
 export interface HubHomeViewProps {
   ui: HubUIState;
   user: User | null;
-  authLoading: boolean;
   onOpenAuth: () => void;
   canInstall: boolean;
   onInstall: () => Promise<void>;
@@ -62,7 +48,6 @@ export function HubHomeView(props: HubHomeViewProps) {
   const {
     ui,
     user,
-    authLoading,
     onOpenAuth,
     canInstall,
     onInstall,
@@ -99,33 +84,6 @@ export function HubHomeView(props: HubHomeViewProps) {
   // (no entries yet) with no discoverable auth entry point.
   const hasFirstRealEntry = hasAnyRealEntry();
   const inFtuxSession = !hasFirstRealEntry && !isFirstRealEntryDone();
-
-  // What's new modal — показуємо тільки повертаючимся юзерам, тобто
-  // тим, хто вже минув FTUX-window і має `firstRealEntry`. Це
-  // консистентно з §3.3 acceptance метрики PR-18:
-  // `d7_returning_user_engagement_with_whats_new`. Юзера на cold-start
-  // нічого не повинно витискати з outcome-card flow.
-  //
-  // Demo-режим теж глушимо: `hasAnyRealEntry()` рахує demo-seeded
-  // записи як «справжні», тож без цього гейта модал «Що нового»
-  // вискакував би одразу при вході в demo («Подивитись приклад») —
-  // юзеру, що тільки відкрив приклад і ще нічого не робив, changelog
-  // недоречний.
-  //
-  // Самих цих умов НЕ досить: новий акаунт перетинає обидві за кілька
-  // хвилин (перший запис і є виходом із FTUX-вікна), тож «returning user»
-  // тут насправді означало «пробув тут кілька хвилин». Другу половину
-  // гейта тримає `pickRelease` — вона глушить ноти, старші за сам акаунт.
-  //
-  // `!authLoading` — не косметика, а частина того самого гейта: поки сесія
-  // резолвиться, `user` ще `null`, тобто й `accountCreatedAt`, і
-  // 2.5-секундний таймер устиг би відкрити реліз БЕЗ перевірки віку акаунта.
-  // `shownRef` усередині хука одноразовий, тож приїзд `createdAt` після
-  // відкриття вже нічого не змінив би (ревʼю PR #1053).
-  const whatsNew = useWhatsNew({
-    enabled: !authLoading && hasFirstRealEntry && !inFtuxSession,
-    accountCreatedAt: user?.createdAt ?? null,
-  });
 
   // C · Контроль (home redesign 2026-06): system chrome banners (SW update,
   // PWA install) move out of the content flow into the header bell. Suppressed
@@ -235,14 +193,6 @@ export function HubHomeView(props: HubHomeViewProps) {
           />
         </Suspense>
       )}
-      <Suspense fallback={null}>
-        <WhatsNewModal
-          open={whatsNew.open}
-          release={whatsNew.release}
-          onClose={whatsNew.onClose}
-          onCtaClick={whatsNew.onCtaClick}
-        />
-      </Suspense>
 
       {/* The global AI-assistant entry now lives in <HubHeader> (top-bar,
           brand-tinted sparkle) so it is present on every hub tab and does

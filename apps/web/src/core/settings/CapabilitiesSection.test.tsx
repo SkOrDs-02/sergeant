@@ -17,6 +17,7 @@ vi.mock("react-router-dom", async () => {
 });
 
 import { CapabilitiesSection } from "./CapabilitiesSection";
+import { RELEASES } from "../whatsNew";
 
 function renderOpen() {
   render(<CapabilitiesSection />);
@@ -60,5 +61,17 @@ describe("CapabilitiesSection", () => {
 
     fireEvent.click(screen.getByTestId("open-assistant-catalogue"));
     expect(navigateMock).toHaveBeenCalledWith("/assistant");
+  });
+
+  it("opens the latest release even after it was read", async () => {
+    renderOpen();
+
+    fireEvent.click(screen.getByTestId("open-whats-new"));
+    const sheet = await screen.findByRole("dialog", { name: "Що нового" });
+    expect(sheet).toHaveTextContent(RELEASES[0]?.items[0]?.text ?? "");
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("open-whats-new")).toBeInTheDocument();
   });
 });

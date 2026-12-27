@@ -696,16 +696,6 @@ export const messages = {
     signInOrCreate: "Увійти або створити акаунт",
   },
 
-  // What's new modal (PR-18 у `docs/work/specs/launch/product-os/ftux-master-tracker.md`
-  // §3.3). UI-копія обмежена — release-specific копія (title / summary /
-  // items / CTA label) живе у TS-таблиці `apps/web/src/core/whatsNew/
-  // releases.ts`; у каталог потрапляють лише chrome-літерали з рамки
-  // самого modal-у.
-  whatsNew: {
-    badge: "Що нового",
-    dismiss: "Зрозуміло",
-  },
-
   // Feedback loop (GTM § 3.2) — in-app feedback widget у Settings.
   // Копія за style-guide: звертання «ти», заголовки без крапки,
   // toast-success — перфект минулого часу.

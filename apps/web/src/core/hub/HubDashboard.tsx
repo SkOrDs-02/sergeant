@@ -2,7 +2,7 @@
  * Last validated: 2026-08-03
  * Status: Active
  */
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { DASHBOARD_MODULE_LABELS as SHARED_DASHBOARD_MODULE_LABELS } from "@sergeant/shared";
 import { FirstEntryCelebrationModal } from "../onboarding/FirstEntryCelebrationModal";
 import { HubHeroBlock } from "./HubHeroBlock";
@@ -22,6 +22,14 @@ import { HubSpendHero } from "./HubSpendHero";
 import { ClosedTodayPile } from "./now/ClosedTodayPile";
 import { useToast } from "@shared/hooks/useToast";
 import { checkInHabitFromHub } from "@routine/lib/habitCheckIn";
+import { useAuthOptional } from "../auth/AuthContext";
+import { lazyImport } from "../lib/lazyImport";
+import { useWhatsNew } from "../whatsNew";
+
+const WhatsNewModal = lazyImport(
+  () => import("../whatsNew/WhatsNewModal"),
+  "WhatsNewModal",
+);
 
 export const DASHBOARD_MODULE_LABELS = SHARED_DASHBOARD_MODULE_LABELS;
 
@@ -61,6 +69,17 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
   const [showInsights] = useHubPref<boolean>("showInsights", true);
   const now = useNowItems();
   const toast = useToast();
+  // Поки сесія резолвиться, вік акаунта невідомий, і новачок побачив би
+  // випуск, старший за його реєстрацію. У гостя дати реєстрації немає, тож
+  // перший день на пристрої новин не показує.
+  const auth = useAuthOptional();
+  const whatsNew = useWhatsNew({
+    enabled:
+      !auth?.isLoading &&
+      s.hasRealEntry &&
+      (user !== null || s.sessionDays > 1),
+    accountCreatedAt: user?.createdAt ?? null,
+  });
   const checklistModule =
     s.showChecklist && s.primaryModule ? s.primaryModule : null;
   const checklistSteps = useChecklistNow(checklistModule);
@@ -94,6 +113,11 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
               now={now}
               onOpenTarget={s.openInsightTarget}
               checklist={checklistOpen}
+              news={
+                whatsNew.release
+                  ? { title: whatsNew.release.title, onOpen: whatsNew.show }
+                  : undefined
+              }
               onCheckHabit={(habitId) => {
                 checkInHabitFromHub(habitId, toast);
               }}
@@ -151,6 +175,21 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
         ttvMs={s.celebration.ttvMs}
         moduleId={s.celebration.moduleId}
       />
+
+      {whatsNew.open && (
+        <Suspense fallback={null}>
+          <WhatsNewModal
+            open
+            release={whatsNew.release}
+            onClose={whatsNew.onClose}
+            onFollow={whatsNew.onFollow}
+            // Рядок, що відкрив аркуш, зникає разом із прочитаним випуском.
+            returnFocusFallback={() =>
+              document.getElementById("now-pile-heading")
+            }
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

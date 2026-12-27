@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { RELEASES, pickRelease } from "./releases";
@@ -41,10 +41,9 @@ describe("whatsNew/releases — schema gates", () => {
     expect(RELEASES.map((r) => r.id)).toEqual(sorted);
   });
 
-  it("populates non-empty title / summary / items[]", () => {
+  it("populates non-empty title / items[]", () => {
     for (const r of RELEASES) {
       expect(r.title.trim().length).toBeGreaterThan(0);
-      expect(r.summary.trim().length).toBeGreaterThan(0);
       expect(r.items.length).toBeGreaterThan(0);
     }
   });
@@ -99,6 +98,23 @@ describe("whatsNew/releases — schema gates", () => {
 });
 
 describe("whatsNew/releases — pickRelease", () => {
+  // Випуск видно лише тиждень, тож годинник стоїть на дні випуску.
+  const releaseNoon = Date.parse(`${RELEASES[0]?.date}T10:00:00Z`);
+  beforeEach(() => {
+    vi.useFakeTimers({ now: releaseNoon, toFake: ["Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("показує випуск сьомого дня й ховає восьмого", () => {
+    const day = 86_400_000;
+    const inDays = (n: number) =>
+      pickRelease(null, null, releaseNoon + n * day);
+    expect(inDays(7)?.id).toBe(RELEASES[0]?.id);
+    expect(inDays(8)).toBeNull();
+  });
+
   it("returns the latest release when nothing seen yet", () => {
     const picked = pickRelease(null);
     expect(picked).not.toBeNull();
