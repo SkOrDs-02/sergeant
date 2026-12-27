@@ -67,6 +67,7 @@ const mockExercises: MockExercise[] = [
 ];
 
 const mockAddExercise = vi.fn();
+const mockRestoreExercise = vi.fn();
 const mockRemoveExercise = vi.fn(() => true);
 
 vi.mock("./useExerciseCatalog", () => ({
@@ -81,6 +82,7 @@ vi.mock("./useExerciseCatalog", () => ({
     musclesByPrimaryGroup: {},
     addExercise: mockAddExercise,
     removeExercise: mockRemoveExercise,
+    restoreExercise: mockRestoreExercise,
   })),
 }));
 
@@ -608,6 +610,8 @@ describe("useWorkoutsOrchestrator – handleDeleteExerciseConfirm", () => {
     act(() => result.current.setSelected(mockExercises[0] as never));
     act(() => result.current.handleDeleteExerciseConfirm());
     expect(mockRemoveExercise).toHaveBeenCalledWith("ex-chest-1");
+    mockShowUndoToast.mock.calls.at(-1)![1].onUndo();
+    expect(mockRestoreExercise).toHaveBeenCalledWith(mockExercises[0]);
     expect(mockShowUndoToast).toHaveBeenCalled();
     expect(result.current.selected).toBeNull();
     expect(result.current.deleteExerciseConfirm).toBe(false);

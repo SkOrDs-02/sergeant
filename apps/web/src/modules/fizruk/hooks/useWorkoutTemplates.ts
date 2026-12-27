@@ -1,10 +1,17 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useLayoutEffect, useRef } from "react";
 import { useSqliteTickOverlay } from "@shared/hooks/useSqliteTickOverlay";
 import { safeReadLS } from "@shared/lib/storage/storage";
 import { STORAGE_KEYS } from "@sergeant/shared";
 
-import { triggerFizrukDualWrite } from "../lib/sqliteWriter/index";
-import { extractWorkoutTemplateSnapshots } from "../lib/fizrukDualWriteState";
+import {
+  triggerFizrukDualWrite,
+  getFizrukWriteOwner,
+  afterFizrukWrites,
+} from "../lib/sqliteWriter/index";
+import {
+  extractWorkoutTemplateSnapshots,
+  peekFizrukDualWriteState,
+} from "../lib/fizrukDualWriteState";
 import {
   fizrukDualWriteTransition,
   useFizrukIntendedSlice,
@@ -126,9 +133,41 @@ export function useWorkoutTemplates() {
     [persist],
   );
 
+  // Тост видалення залишається на хабі після виходу з модуля.
+  const owner = getFizrukWriteOwner();
+  const detached = useRef(false);
+  useLayoutEffect(() => {
+    detached.current = false;
+    return () => {
+      detached.current = true;
+    };
+  }, []);
+
   const restoreTemplate = useCallback(
     (template: WorkoutTemplate | null | undefined, atIndex?: number) => {
-      if (!template || !template.id) return;
+      if (!template || !template.id || owner !== getFizrukWriteOwner()) return;
+      if (detached.current) {
+        if (!owner) return;
+        void afterFizrukWrites(() => {
+          if (owner !== getFizrukWriteOwner()) return;
+          const state = peekFizrukDualWriteState();
+          if (
+            !state ||
+            state.workoutTemplates.some((t) => t.id === template.id)
+          )
+            return;
+          const workoutTemplates = [...state.workoutTemplates];
+          workoutTemplates.splice(
+            atIndex !== undefined && atIndex >= 0
+              ? atIndex
+              : workoutTemplates.length,
+            0,
+            ...extractWorkoutTemplateSnapshots([template]),
+          );
+          triggerFizrukDualWrite(state, { ...state, workoutTemplates });
+        });
+        return;
+      }
       persist((prev) => {
         if (prev.some((t) => t.id === template.id)) return prev;
         const next = [...prev];
@@ -140,7 +179,7 @@ export function useWorkoutTemplates() {
         return next;
       });
     },
-    [persist],
+    [owner, persist],
   );
 
   const markTemplateUsed = useCallback(

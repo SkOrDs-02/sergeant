@@ -276,7 +276,7 @@ export function useWorkouts() {
         persist(apply);
         return;
       }
-      // Після виходу на хаб дозволено лише повернення видаленої вправи.
+      // Після виходу на хаб дозволено лише повернення видаленої або заміненої вправи.
       if (
         typeof patch !== "function" ||
         !("restoreItemOwner" in patch) ||

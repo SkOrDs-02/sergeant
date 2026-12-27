@@ -4,10 +4,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../lib/sqliteWriter/index", () => ({
   triggerFizrukDualWrite: vi.fn(),
+  getFizrukWriteOwner: vi.fn(() => "owner"),
+  afterFizrukWrites: async (run: () => void) => {
+    await Promise.resolve();
+    run();
+  },
   isFizrukDualWriteRegistered: () => true,
 }));
 
-import { triggerFizrukDualWrite } from "../lib/sqliteWriter/index";
+import {
+  getFizrukWriteOwner,
+  triggerFizrukDualWrite,
+} from "../lib/sqliteWriter/index";
 import { diffFizrukDualWriteOps } from "../lib/sqliteWriter/diff/index";
 import {
   __setFizrukSqliteCacheForTests,
@@ -54,5 +62,48 @@ describe("useWorkoutTemplates — undo, поки delete ще в черзі dual-
     });
     expect(result.current.templates.map((t) => t.id)).toEqual([TEMPLATE.id]);
     expect(lastOpKinds()).toEqual(["workout-template-upsert"]);
+  });
+  it("повертає шаблон із хаба, зберігаючи сусідній запис із синхронізації", async () => {
+    const { result, unmount } = renderHook(() => useWorkoutTemplates());
+    const { removeTemplate, restoreTemplate } = result.current;
+    act(() => removeTemplate(TEMPLATE.id));
+    expect(lastOpKinds()).toEqual(["workout-template-delete"]);
+    unmount();
+    __setFizrukSqliteCacheForTests({
+      workoutTemplates: [{ ...TEMPLATE, id: "other" }],
+    });
+    await act(async () => restoreTemplate(TEMPLATE, 0));
+    expect(lastOpKinds()).toEqual(["workout-template-upsert"]);
+    expect(
+      vi
+        .mocked(triggerFizrukDualWrite)
+        .mock.calls.at(-1)?.[1]
+        .workoutTemplates.map((t) => t.id),
+    ).toEqual([TEMPLATE.id, "other"]);
+  });
+
+  it("не повертає шаблон іншому власнику після очікування черги", async () => {
+    const { result, unmount } = renderHook(() => useWorkoutTemplates());
+    const { removeTemplate, restoreTemplate } = result.current;
+    act(() => removeTemplate(TEMPLATE.id));
+    unmount();
+    __setFizrukSqliteCacheForTests({ workoutTemplates: [] });
+    await act(async () => {
+      restoreTemplate(TEMPLATE, 0);
+      vi.mocked(getFizrukWriteOwner).mockReturnValueOnce("another");
+    });
+    expect(triggerFizrukDualWrite).toHaveBeenCalledTimes(1);
+  });
+
+  it("не переписує новішу версію того ж шаблону після виходу", async () => {
+    const { result, unmount } = renderHook(() => useWorkoutTemplates());
+    const { removeTemplate, restoreTemplate } = result.current;
+    act(() => removeTemplate(TEMPLATE.id));
+    unmount();
+    __setFizrukSqliteCacheForTests({
+      workoutTemplates: [{ ...TEMPLATE, name: "Інше" }],
+    });
+    await act(async () => restoreTemplate(TEMPLATE, 0));
+    expect(triggerFizrukDualWrite).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,7 +1,28 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { useExerciseCatalog } from "./useExerciseCatalog";
+
+vi.mock("../lib/sqliteWriter/index", () => ({
+  triggerFizrukDualWrite: vi.fn(),
+  getFizrukWriteOwner: vi.fn(() => "owner"),
+  afterFizrukWrites: async (run: () => void) => {
+    await Promise.resolve();
+    run();
+  },
+  isFizrukDualWriteRegistered: () => true,
+}));
+
+import {
+  getFizrukWriteOwner,
+  triggerFizrukDualWrite,
+} from "../lib/sqliteWriter/index";
+import { diffFizrukDualWriteOps } from "../lib/sqliteWriter/diff/index";
+import {
+  __setFizrukSqliteCacheForTests,
+  clearFizrukSqliteCache,
+} from "../lib/sqliteReader";
+import { __resetFizrukSqliteReadGateForTests } from "../lib/sqliteReadGate";
 
 describe("useExerciseCatalog", () => {
   beforeEach(() => {
@@ -132,6 +153,88 @@ describe("useExerciseCatalog", () => {
     ]);
   });
 
+  afterEach(() => {
+    clearFizrukSqliteCache();
+    __resetFizrukSqliteReadGateForTests();
+    vi.mocked(triggerFizrukDualWrite).mockClear();
+    vi.mocked(getFizrukWriteOwner).mockReturnValue("owner");
+  });
+
+  const original = {
+    id: "custom_a",
+    name: { uk: "Жим 2" },
+    primaryGroup: "chest",
+  };
+  const neighbor = {
+    id: "custom_b",
+    name: { uk: "Біг 2" },
+    primaryGroup: "cardio",
+  };
+
+  it("не переписує нову однойменну вправу", () => {
+    const { result } = renderHook(() => useExerciseCatalog());
+    const undo = result.current.restoreExercise;
+    const newer = { ...original, id: "custom_c", description: "нове" };
+    act(() => result.current.addExercise(newer));
+    act(() => {
+      void undo(original);
+    });
+    expect(result.current.customExercises).toMatchObject([newer]);
+    expect(triggerFizrukDualWrite).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([false, true])(
+    "повернення з хаба після зміни акаунта %s",
+    async (switched) => {
+      __setFizrukSqliteCacheForTests({ customExercises: [original] });
+      const { result, unmount } = renderHook(() => useExerciseCatalog());
+      const undo = result.current.restoreExercise;
+      act(() => {
+        result.current.removeExercise(original.id);
+      });
+      unmount();
+      __setFizrukSqliteCacheForTests({ customExercises: [neighbor] });
+      vi.mocked(triggerFizrukDualWrite).mockClear();
+      const pending = undo(original);
+      if (switched) vi.mocked(getFizrukWriteOwner).mockReturnValue("other");
+      await pending;
+      if (switched) {
+        expect(triggerFizrukDualWrite).not.toHaveBeenCalled();
+        return;
+      }
+      const [prev, next] = vi.mocked(triggerFizrukDualWrite).mock.calls[0]!;
+      expect(diffFizrukDualWriteOps(prev, next)).toMatchObject([
+        { kind: "custom-exercise-upsert", exercise: original },
+      ]);
+    },
+  );
+  it("повернення видаленої вправи зберігає вправу, додану після видалення", () => {
+    const { result } = renderHook(() => useExerciseCatalog());
+    const first = {
+      id: "custom_a",
+      name: { uk: "Жим 2" },
+      primaryGroup: "chest",
+    };
+    act(() => result.current.addExercise(first));
+    const undo = result.current.restoreExercise;
+    act(() => {
+      result.current.removeExercise("custom_a");
+    });
+    act(() =>
+      result.current.addExercise({
+        id: "custom_b",
+        name: { uk: "Біг 2" },
+        primaryGroup: "cardio",
+      }),
+    );
+    act(() => {
+      void undo(first);
+    });
+    expect(result.current.customExercises.map((e) => e.id)).toEqual([
+      "custom_a",
+      "custom_b",
+    ]);
+  });
   it("addExercise validates id and name.uk", () => {
     const { result } = renderHook(() => useExerciseCatalog());
     expect(() =>
