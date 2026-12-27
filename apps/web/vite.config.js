@@ -157,7 +157,9 @@ export default defineConfig(({ mode, command }) => {
           filename: "sw.js",
           registerType: "prompt",
           includeAssets: [
+            "favicon.svg",
             "icon.svg",
+            "icon-maskable-512.png",
             "icon-monochrome.svg",
             "icon-192.png",
             "icon-512.png",
@@ -229,7 +231,13 @@ export default defineConfig(({ mode, command }) => {
                 src: "/icon-512.png",
                 sizes: "512x512",
                 type: "image/png",
-                purpose: "any maskable",
+                purpose: "any",
+              },
+              {
+                src: "/icon-maskable-512.png",
+                sizes: "512x512",
+                type: "image/png",
+                purpose: "maskable",
               },
               {
                 src: "/icon.svg",
