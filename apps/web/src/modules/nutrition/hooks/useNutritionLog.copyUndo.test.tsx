@@ -1,0 +1,117 @@
+// @vitest-environment jsdom
+// Status: Active. «Як учора» після повернення на хаб.
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { ToastProvider, useToast } from "@shared/hooks/useToast";
+import { useNutritionLog } from "./useNutritionLog";
+import { useCopyYesterdayMeals } from "./useCopyYesterdayMeals";
+import {
+  createTestSqlite,
+  type TestSqliteHandle,
+} from "../lib/sqliteWriter/__tests__/testSqlite";
+import {
+  __clearNutritionDualWriteContextForTests,
+  registerNutritionDualWriteContext,
+  nutritionDualWriteIdle,
+} from "../lib/sqliteWriter";
+import {
+  clearNutritionSqliteCache,
+  getCachedNutritionSqliteState,
+} from "../lib/sqliteReader";
+import { addLogEntry, persistNutritionLog } from "../lib/nutritionStorage";
+
+vi.mock("../../../core/syncEngine/enqueueOutboxUpsert", () => ({
+  enqueueOutboxUpsert: vi.fn().mockResolvedValue({ id: 1, inserted: true }),
+}));
+let db: TestSqliteHandle;
+let owner: string;
+const today = "2026-12-24";
+const yesterday = "2026-12-23";
+beforeEach(async () => {
+  localStorage.clear();
+  clearNutritionSqliteCache();
+  db = await createTestSqlite();
+  owner = "user-a";
+  registerNutritionDualWriteContext({
+    getUserId: () => owner,
+    getMigrationClient: async () => db.client,
+    getNow: () => new Date().toISOString(),
+  });
+  persistNutritionLog(
+    addLogEntry({}, yesterday, {
+      id: "rice",
+      name: "Рис",
+      mealType: "lunch",
+      time: "12:00",
+      macros: { kcal: 160, protein_g: 10, fat_g: 8, carbs_g: 12 },
+    }),
+  );
+  await nutritionDualWriteIdle();
+});
+afterEach(async () => {
+  await nutritionDualWriteIdle();
+  __clearNutritionDualWriteContextForTests();
+  clearNutritionSqliteCache();
+  db.close();
+});
+const rows = () =>
+  db.db
+    .prepare(
+      "SELECT id FROM nutrition_meals WHERE deleted_at IS NULL ORDER BY id",
+    )
+    .all();
+it.each(["hub", "immediate", "owner", "edited"] as const)(
+  "скасування копії прийому з хаба (%s)",
+  async (mode) => {
+    const client = new QueryClient();
+    const { result, unmount } = renderHook(
+      () => {
+        const log = useNutritionLog();
+        const toast = useToast();
+        return { log, toast, copy: useCopyYesterdayMeals({ log, toast }) };
+      },
+      {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <QueryClientProvider client={client}>
+            <ToastProvider>{children}</ToastProvider>
+          </QueryClientProvider>
+        ),
+      },
+    );
+    act(() => result.current.log.setSelectedDate(today));
+    const original = result.current.log.nutritionLog[yesterday]!.meals!;
+    act(() => result.current.copy(original, "lunch"));
+    const undo = result.current.toast.toasts.at(-1)?.action?.onClick;
+    if (!undo) throw Error("Немає скасування");
+    unmount();
+    if (mode !== "immediate") {
+      await nutritionDualWriteIdle();
+      expect(rows()).toHaveLength(2);
+    }
+    if (mode === "owner") owner = "user-b";
+    if (mode === "edited") {
+      const log = getCachedNutritionSqliteState().log;
+      const copy = log[today]!.meals![0]!;
+      persistNutritionLog({
+        ...log,
+        [today]: { meals: [{ ...copy, name: "Оновлено" }] },
+      });
+      await nutritionDualWriteIdle();
+    }
+    await act(async () => {
+      undo();
+      await nutritionDualWriteIdle();
+    });
+    // Скасування ставить видалення в чергу після завершення копіювання.
+    await nutritionDualWriteIdle();
+    if (mode === "owner" || mode === "edited") {
+      expect(rows()).toHaveLength(2);
+      if (mode === "edited")
+        expect(
+          getCachedNutritionSqliteState().log[today]?.meals?.[0]?.name,
+        ).toBe("Оновлено");
+    } else expect(rows()).toEqual([{ id: "rice" }]);
+  },
+);
