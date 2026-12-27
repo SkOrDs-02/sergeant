@@ -10,14 +10,23 @@ import { hubChatAttachmentsMessages } from "@shared/i18n/uk.hubChatAttachments";
 // пачка без тексту дає лише картки, з текстом робить хід, і розпізнане
 // їде в історію загорнутим як недовірений вміст; без згоди файли не йдуть.
 
-const { firstTurnMock, recognizeMock, tableMock, prefsMock, usageMock } =
-  vi.hoisted(() => ({
-    firstTurnMock: vi.fn(),
-    recognizeMock: vi.fn(),
-    tableMock: vi.fn(),
-    prefsMock: vi.fn(),
-    usageMock: vi.fn(),
-  }));
+const {
+  firstTurnMock,
+  recognizeMock,
+  tableMock,
+  prefsMock,
+  usageMock,
+  trackMock,
+  captureMock,
+} = vi.hoisted(() => ({
+  firstTurnMock: vi.fn(),
+  recognizeMock: vi.fn(),
+  tableMock: vi.fn(),
+  prefsMock: vi.fn(),
+  usageMock: vi.fn(),
+  trackMock: vi.fn(),
+  captureMock: vi.fn(),
+}));
 
 vi.mock("@shared/api", async () => {
   const actual =
@@ -46,6 +55,14 @@ vi.mock("../../billing/usePlan", () => ({
 }));
 vi.mock("../../lib/hubChatContext", () => ({
   buildContextMeasured: () => "ctx",
+}));
+vi.mock("../../observability/analytics", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  trackEvent: trackMock,
+}));
+vi.mock("../../observability/sentry", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  captureExceptionWhenReady: captureMock,
 }));
 vi.mock("@shared/hooks/useToast", () => ({
   useToast: () => ({
@@ -112,12 +129,32 @@ function setup(files: File[]) {
         : (u as ChatMessage[]);
   });
   const clear = vi.fn();
+  const restore = vi.fn();
   const hook = renderHook(
     () =>
-      useChatSend({ messages: [], setMessages, attachments: { files, clear } }),
+      useChatSend({
+        messages: [],
+        setMessages,
+        attachments: { files, clear, restore },
+      }),
     { wrapper },
   );
-  return { ...hook, thread: () => thread, clear };
+  return { ...hook, thread: () => thread, clear, restore };
+}
+
+async function apiError(
+  kind: "network" | "aborted" | "http",
+  status = 0,
+  body?: unknown,
+) {
+  const { ApiError } = await import("@shared/api");
+  return new ApiError({
+    kind,
+    status,
+    message: kind === "network" ? "Load failed" : "Помилка",
+    url: "/api/chat/attachments/recognize",
+    body,
+  });
 }
 
 const png = () => new File(["x"], "shot.png", { type: "image/png" });
@@ -127,6 +164,8 @@ beforeEach(() => {
   recognizeMock.mockReset();
   tableMock.mockReset();
   prefsMock.mockReset();
+  trackMock.mockReset();
+  captureMock.mockReset();
   usageMock.mockResolvedValue({ plan: "pro", limit: null, remaining: null });
   prefsMock.mockResolvedValue({ healthDataConsent: true });
   localStorage.clear();
@@ -288,6 +327,75 @@ describe("useChatSend — вкладення", () => {
   });
 });
 
+describe("useChatSend — файли, що не дійшли", () => {
+  it("обрив звʼязку повертає файли й текст у композер і лишає слід", async () => {
+    recognizeMock.mockRejectedValue(await apiError("network"));
+    const file = png();
+    const { result, thread, restore } = setup([file]);
+    act(() => result.current.setInput("скільки тоннаж?"));
+    await act(async () => {
+      await result.current.send();
+    });
+    expect(restore).toHaveBeenCalledWith([file]);
+    expect(result.current.input).toBe("скільки тоннаж?");
+    expect(thread().at(-1)).toMatchObject({
+      error: true,
+      text: hubChatAttachmentsMessages.networkFailed,
+    });
+    expect(trackMock).toHaveBeenCalledWith("hubchat_error", {
+      kind: "network",
+    });
+    expect(captureMock).toHaveBeenCalledTimes(1);
+    // Імен файлів у звіті немає, лише розміри й час.
+    expect(JSON.stringify(captureMock.mock.calls[0])).not.toContain("shot.png");
+  });
+
+  it("скасований чи завислий запит теж повертає файли", async () => {
+    recognizeMock.mockRejectedValue(await apiError("aborted"));
+    const file = png();
+    const { result, restore } = setup([file]);
+    await act(async () => {
+      await result.current.send();
+    });
+    expect(restore).toHaveBeenCalledWith([file]);
+  });
+
+  it("без згоди на здоровʼя файли чекають у композері", async () => {
+    prefsMock.mockResolvedValue({ healthDataConsent: false });
+    const file = png();
+    const { result, restore } = setup([file]);
+    await act(async () => {
+      await result.current.send();
+    });
+    expect(restore).toHaveBeenCalledWith([file]);
+  });
+
+  it("непридатний файл не повертається: повтор дасть ту саму відмову", async () => {
+    recognizeMock.mockRejectedValue(
+      await apiError("http", 422, { code: "PDF_UNREADABLE" }),
+    );
+    const { result, restore } = setup([png()]);
+    await act(async () => {
+      await result.current.send();
+    });
+    expect(restore).not.toHaveBeenCalled();
+    expect(captureMock).not.toHaveBeenCalled();
+  });
+
+  it("з пачки повертається лише таблиця, що не дійшла", async () => {
+    recognizeMock.mockResolvedValue({ records: [WORKOUT] });
+    tableMock.mockRejectedValue(await apiError("network"));
+    const csv = new File(["a,b"], "strong.csv", { type: "text/csv" });
+    const { result, thread, restore } = setup([png(), csv]);
+    await act(async () => {
+      await result.current.send();
+    });
+    expect(restore).toHaveBeenCalledTimes(1);
+    expect(restore).toHaveBeenCalledWith([csv]);
+    expect(thread().flatMap((m) => m.attachmentCards ?? [])).toHaveLength(1);
+  });
+});
+
 describe("useChatSend — дії на ході з файлом", () => {
   it("запис за вмістом файлу чекає згоди людини, а відмова нічого не виконує", async () => {
     recognizeMock.mockResolvedValue({ records: [WORKOUT] });
@@ -347,7 +455,7 @@ describe("useChatSend — наступний хід, поки файл в іст
         useChatSend({
           messages: past,
           setMessages: vi.fn(),
-          attachments: { files: [], clear: vi.fn() },
+          attachments: { files: [], clear: vi.fn(), restore: vi.fn() },
         }),
       { wrapper },
     );
