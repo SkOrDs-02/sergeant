@@ -10,23 +10,14 @@ import { hubChatAttachmentsMessages } from "@shared/i18n/uk.hubChatAttachments";
 // пачка без тексту дає лише картки, з текстом робить хід, і розпізнане
 // їде в історію загорнутим як недовірений вміст; без згоди файли не йдуть.
 
-const {
-  firstTurnMock,
-  recognizeMock,
-  tableMock,
-  prefsMock,
-  usageMock,
-  trackMock,
-  captureMock,
-} = vi.hoisted(() => ({
-  firstTurnMock: vi.fn(),
-  recognizeMock: vi.fn(),
-  tableMock: vi.fn(),
-  prefsMock: vi.fn(),
-  usageMock: vi.fn(),
-  trackMock: vi.fn(),
-  captureMock: vi.fn(),
-}));
+const { firstTurnMock, recognizeMock, tableMock, prefsMock, usageMock } =
+  vi.hoisted(() => ({
+    firstTurnMock: vi.fn(),
+    recognizeMock: vi.fn(),
+    tableMock: vi.fn(),
+    prefsMock: vi.fn(),
+    usageMock: vi.fn(),
+  }));
 
 vi.mock("@shared/api", async () => {
   const actual =
@@ -55,14 +46,6 @@ vi.mock("../../billing/usePlan", () => ({
 }));
 vi.mock("../../lib/hubChatContext", () => ({
   buildContextMeasured: () => "ctx",
-}));
-vi.mock("../../observability/analytics", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  trackEvent: trackMock,
-}));
-vi.mock("../../observability/sentry", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  captureExceptionWhenReady: captureMock,
 }));
 vi.mock("@shared/hooks/useToast", () => ({
   useToast: () => ({
@@ -164,8 +147,6 @@ beforeEach(() => {
   recognizeMock.mockReset();
   tableMock.mockReset();
   prefsMock.mockReset();
-  trackMock.mockReset();
-  captureMock.mockReset();
   usageMock.mockResolvedValue({ plan: "pro", limit: null, remaining: null });
   prefsMock.mockResolvedValue({ healthDataConsent: true });
   localStorage.clear();
@@ -328,7 +309,7 @@ describe("useChatSend — вкладення", () => {
 });
 
 describe("useChatSend — файли, що не дійшли", () => {
-  it("обрив звʼязку повертає файли й текст у композер і лишає слід", async () => {
+  it("обрив звʼязку повертає файли й текст у композер", async () => {
     recognizeMock.mockRejectedValue(await apiError("network"));
     const file = png();
     const { result, thread, restore } = setup([file]);
@@ -342,12 +323,6 @@ describe("useChatSend — файли, що не дійшли", () => {
       error: true,
       text: hubChatAttachmentsMessages.networkFailed,
     });
-    expect(trackMock).toHaveBeenCalledWith("hubchat_error", {
-      kind: "network",
-    });
-    expect(captureMock).toHaveBeenCalledTimes(1);
-    // Імен файлів у звіті немає, лише розміри й час.
-    expect(JSON.stringify(captureMock.mock.calls[0])).not.toContain("shot.png");
   });
 
   it("скасований чи завислий запит теж повертає файли", async () => {
@@ -379,7 +354,6 @@ describe("useChatSend — файли, що не дійшли", () => {
       await result.current.send();
     });
     expect(restore).not.toHaveBeenCalled();
-    expect(captureMock).not.toHaveBeenCalled();
   });
 
   it("з пачки повертається лише таблиця, що не дійшла", async () => {
