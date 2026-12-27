@@ -1,3 +1,7 @@
+import {
+  LARGE_TEXT_SCALE,
+  useRootFontScale,
+} from "@shared/hooks/useRootFontScale";
 import { AtlasSideContext } from "./lib/atlasSide";
 /**
  * Last validated: 2026-06-05
@@ -238,8 +242,12 @@ function FizrukAppBody({
   // сторінки модуля веде прямо в її лог (canonical selector, той самий,
   // що й Dashboard hero-картка). Лише на Огляді (redesign v3.2, позиція
   // 15): на інших вкладках кнопка дублювала «Відкрити» в панелі
-  // тренування й накривала контент.
-  const showFab = Boolean(activeWorkoutId) && page === "dashboard";
+  // тренування й накривала контент. При великому шрифті кнопка на всю ширину
+  // закривала рядки, тож там дія стоїть у потоці сторінки (`Dashboard`).
+  const showFab =
+    useRootFontScale() < LARGE_TEXT_SCALE &&
+    Boolean(activeWorkoutId) &&
+    page === "dashboard";
 
   // Contextual back-button targets for the three sub-pages that show
   // a `← <label>` arrow instead of the module's "back to hub" arrow.

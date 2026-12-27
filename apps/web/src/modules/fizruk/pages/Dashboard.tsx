@@ -1,3 +1,7 @@
+import {
+  LARGE_TEXT_SCALE,
+  useRootFontScale,
+} from "@shared/hooks/useRootFontScale";
 import { formatShortDate } from "../lib/dateFmt";
 import { useDeviceDayKey } from "@shared/hooks/useDeviceDayKey";
 import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
@@ -147,6 +151,7 @@ export function Dashboard({
   // `activeWorkout` to detect a start conflict. Leaving the memo further
   // down makes React Compiler drop the memoization it cannot order.
   const activeWorkoutId = useActiveFizrukWorkout();
+  const fontScale = useRootFontScale();
   const activeWorkout = useMemo(
     () => findActiveWorkout(workouts, activeWorkoutId),
     [activeWorkoutId, workouts],
@@ -554,6 +559,21 @@ export function Dashboard({
           onOpenPrograms={() => onOpenPrograms?.()}
           {...(onRequestStart ? { onRequestStart } : {})}
         />
+
+        {/* При великому шрифті плаваюча кнопка модуля закривала б рядки нижче,
+            тож та сама дія стоїть у потоці сторінки (`FizrukApp`). */}
+        {activeWorkoutId && fontScale >= LARGE_TEXT_SCALE && (
+          <Button
+            variant="solid"
+            tone="neutral"
+            className="h-auto min-h-11 w-full whitespace-normal py-2"
+            onClick={() =>
+              onNavigate(buildFizrukPath("workout", activeWorkoutId))
+            }
+          >
+            {messages.fizruk.resumeWorkoutFab}
+          </Button>
+        )}
 
         <DashboardFacts
           last={lastWorkout}
