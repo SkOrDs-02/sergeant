@@ -78,6 +78,25 @@ export function makeDefaultCooldown(): ChecklistItem[] {
   }));
 }
 
+/** Сповіщення живе довше за хук. Для повернення вправи чи підходу
+ * читаємо стан власника після попередніх записів, включно з видаленням. */
+function persistUndoAfterUnmount(
+  owner: string,
+  apply: (prev: Workout[]) => Workout[] | null,
+) {
+  void afterFizrukWrites(() => {
+    if (owner !== getFizrukWriteOwner()) return;
+    const state = peekFizrukDualWriteState();
+    if (!state) return;
+    const workouts = apply(getCachedFizrukSqliteState().workouts);
+    if (!workouts) return;
+    triggerFizrukDualWrite(state, {
+      ...state,
+      workouts: extractWorkoutSnapshots(workouts),
+    });
+  });
+}
+
 /**
  * Hook for managing the list of workout sessions.
  *
@@ -237,15 +256,39 @@ export function useWorkouts() {
     [persist],
   );
 
+  const detached = useRef(false);
+  useLayoutEffect(() => {
+    detached.current = false;
+    return () => {
+      detached.current = true;
+    };
+  }, []);
+
   const updateWorkout = useCallback(
     (id: string, patch: WorkoutPatch) => {
-      persist((prev: Workout[]) =>
+      const apply = (prev: Workout[]) =>
         prev.map((w: Workout) => {
           if (w.id !== id) return w;
           const edit = typeof patch === "function" ? patch(w) : patch;
           return edit ? { ...w, ...edit } : w;
-        }),
-      );
+        });
+      if (!detached.current) {
+        persist(apply);
+        return;
+      }
+      // Після виходу на хаб дозволено лише повернення видаленої вправи.
+      if (
+        typeof patch !== "function" ||
+        !("restoreItemOwner" in patch) ||
+        typeof patch.restoreItemOwner !== "string"
+      )
+        return;
+      persistUndoAfterUnmount(patch.restoreItemOwner, (previous) => {
+        const next = apply(previous);
+        return next.every((workout, i) => workout === previous[i])
+          ? null
+          : next;
+      });
     },
     [persist],
   );
@@ -297,14 +340,6 @@ export function useWorkouts() {
     [persist],
   );
 
-  const detached = useRef(false);
-  useLayoutEffect(() => {
-    detached.current = false;
-    return () => {
-      detached.current = true;
-    };
-  }, []);
-
   const updateItem = useCallback(
     (workoutId: string, itemId: string, patch: ItemPatch) => {
       let changed = false;
@@ -331,16 +366,9 @@ export function useWorkouts() {
       }
       // Після виходу на хаб setSnapshot уже не запускає запис.
       if (typeof patch !== "function" || !patch.owner) return;
-      void afterFizrukWrites(() => {
-        if (patch.owner !== getFizrukWriteOwner()) return;
-        const state = peekFizrukDualWriteState();
-        if (!state) return;
-        const workouts = apply(getCachedFizrukSqliteState().workouts);
-        if (!changed) return;
-        triggerFizrukDualWrite(state, {
-          ...state,
-          workouts: extractWorkoutSnapshots(workouts),
-        });
+      persistUndoAfterUnmount(patch.owner, (previous) => {
+        const next = apply(previous);
+        return changed ? next : null;
       });
     },
     [persist],
