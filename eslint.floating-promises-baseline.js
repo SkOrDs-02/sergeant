@@ -65,7 +65,6 @@ export const floatingPromisesBaseline = [
   "apps/web/src/core/settings/FinykWebhookServiceSection.tsx",
   "apps/web/src/core/settings/NutritionSection.tsx",
   "apps/web/src/core/settings/PlanSection.tsx",
-  "apps/web/src/core/whatsNew/WhatsNewModal.tsx",
   "apps/web/src/main.tsx",
   "apps/web/src/modules/finyk/components/FinykInsightsBlock.tsx",
   "apps/web/src/modules/finyk/hooks/useFinykRoute.ts",
