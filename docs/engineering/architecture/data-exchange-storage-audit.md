@@ -1,6 +1,6 @@
 # Data exchange & storage audit
 
-> **Last touched:** 2026-11-18 by @claude (kvvfs-фолбек прибрано, SQLite лише у воркері, PR-T1; раніше 2026-09-17: v1 sync → 404, ingest знято, діапазон міграцій → вказівник, OpenClaw-таблиця → legacy). **Next review:** 2026-12-16.
+> **Last touched:** 2026-12-27 by @claude (навігація в SW з прекешу; раніше 2026-11-18: kvvfs-фолбек прибрано, SQLite лише у воркері, PR-T1; раніше 2026-09-17: v1 sync → 404, ingest знято, діапазон міграцій → вказівник, OpenClaw-таблиця → legacy). **Next review:** 2026-12-16.
 > **Status:** Active
 
 Зріз поточного стану: як у Sergeant рухаються і зберігаються дані, де слабкі місця, і який практичний напрям розвитку варто тримати.
@@ -127,7 +127,7 @@ DB-level safety:
 - **Основний local-first module state — SQLite-WASM** (`apps/web/src/core/db/sqlite.ts`). VFS priority: OPFS-SAH у воркері → `:memory:` у воркері (kvvfs/localStorage прибрано 2026-11-18, PR-T1; старе kvvfs-сховище лише переливається в OPFS і не стирається). `sync_op_outbox` у SQLite — джерело для v2 push scheduler.
 - React Query warm-start cache — IndexedDB (`sergeant-db`, store `rq_cache`), TTL 7 днів, build-id buster, sensitive query keys не персистяться (`apps/web/src/shared/lib/api/queryClientPersister.ts`).
 - Service Worker:
-  - precache + NetworkFirst navigation cache;
+  - precache; HTML навігації теж із прекешу, щоб оболонка й чанки були з однієї збірки (`apps/web/src/sw/navigationShell.ts`), NetworkFirst лише коли оболонки в прекеші немає;
   - GET `/api/*` cache на 30 хв, але auth/sync/coach/weekly-digest і приватні `/me`, `/ai-memory` (з підшляхами) виключені (priv-08; `apps/web/src/sw/cachePolicy.ts`);
   - IndexedDB `sergeant-sw/notified-keys` для dedupe reminder notifications.
 - `cloudSync/` тепер — лише barrel `useSyncStatus` (статус v2 engine cycle). Усі v1 engine файли видалені.

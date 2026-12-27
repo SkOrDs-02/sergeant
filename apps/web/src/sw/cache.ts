@@ -35,6 +35,7 @@ import {
   resetActiveUserKeyInMemory,
 } from "./activeUserKey";
 import { isNavigationRequest, resolveOfflineShell } from "./offlineFallback";
+import { NAVIGATION_DENYLIST, resolveNavigation } from "./navigationShell";
 import { createFetchDiagPlugin, installFetchDiagListener } from "./fetchDiag";
 
 declare const self: ServiceWorkerGlobalScope & {
@@ -138,18 +139,24 @@ export function setupCacheRoutes(): void {
     }),
   );
 
+  // Запасний шлях навігації: працює лише коли оболонки в прекеші немає.
+  const networkNavigation = new NetworkFirst({
+    cacheName: CACHE_NAMES.navigations,
+    networkTimeoutSeconds: 3,
+    plugins: [
+      createFetchDiagPlugin("navigation"),
+      new CacheableResponsePlugin({ statuses: [0, 200] }),
+      userPartitionPlugin,
+    ],
+  });
   registerRoute(
     new NavigationRoute(
-      new NetworkFirst({
-        cacheName: CACHE_NAMES.navigations,
-        networkTimeoutSeconds: 3,
-        plugins: [
-          createFetchDiagPlugin("navigation"),
-          new CacheableResponsePlugin({ statuses: [0, 200] }),
-          userPartitionPlugin,
-        ],
-      }),
-      { denylist: [/^\/api\//] },
+      (options) =>
+        resolveNavigation(
+          (url) => matchPrecache(url),
+          () => networkNavigation.handle(options),
+        ),
+      { denylist: NAVIGATION_DENYLIST },
     ),
   );
 
@@ -205,9 +212,9 @@ export function setupCacheRoutes(): void {
   );
 
   // Offline navigation fallback (page-audit-10 F1). `setCatchHandler` only
-  // runs when a matched route's handler *throws* — i.e. the navigation
-  // NetworkFirst above already tried network (3s) and missed the cache while
-  // offline. The success path and every non-navigation request are untouched;
+  // runs when a matched route's handler *throws* — i.e. the shell was not in
+  // the precache and the navigation NetworkFirst above also failed offline.
+  // The success path and every non-navigation request are untouched;
   // if no shell is precached we return the default error (no behaviour change
   // vs today), so the blast radius is exactly the already-broken offline-miss.
   setCatchHandler(async ({ request }) => {
