@@ -110,7 +110,9 @@ const OverviewTextRowsImpl = function OverviewTextRows({
             {monthlySavedNoRateLine(savedNoRateCount)}
           </p>
         )}
-        {(recurringOutThisMonth > 0 || recurringInThisMonth > 0) &&
+        {(recurringOutThisMonth > 0 ||
+          recurringInThisMonth > 0 ||
+          unknownOutCount > 0) &&
           showBalance && (
             <p className="text-style-caption text-muted mt-0.5 leading-relaxed">
               {messages.finyk.monthRow.recurringPrefix}{" "}

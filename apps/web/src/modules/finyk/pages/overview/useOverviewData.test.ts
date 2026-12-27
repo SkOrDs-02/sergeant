@@ -592,11 +592,108 @@ describe("useOverviewData", () => {
         }),
       );
 
-      // Лінійний прогноз (750 ₴) набагато більший за залишок (5 ₴): прогноз
-      // не має обіцяти тисячі витрат, коли грошей на них нема.
+      // Майбутня частина (650 ₴) більша за залишок (5 ₴): обрізаємо лише її.
+      // Уже витрачені 100 ₴ із прогнозу не зникають.
       expect(result.current.monoTotal).toBe(5);
       expect(result.current.projectedSpendCapped).toBe(true);
-      expect(result.current.projectedSpend).toBe(5);
+      expect(result.current.projectedSpend).toBe(105);
+      expect(result.current.projectedSpend).toBeGreaterThanOrEqual(
+        result.current.spent,
+      );
+    });
+
+    it("без банківського рахунку залишок невідомий, тож прогнозу немає", () => {
+      const { result } = renderHook(() =>
+        useOverviewData({
+          mono: buildMono({
+            realTx: [
+              mkTx("spend-1", -10_000, {
+                time: Math.floor(
+                  new Date("2026-06-02T09:00:00Z").getTime() / 1000,
+                ),
+              }),
+            ] as UseOverviewDataParams["mono"]["realTx"],
+          }),
+          storage: buildStorage(),
+        }),
+      );
+      expect(result.current.spent).toBe(100);
+      expect(result.current.showMonthForecast).toBe(false);
+    });
+
+    const spend = (extra: Partial<UseOverviewDataParams["mono"]> = {}) =>
+      buildMono({
+        accounts: [
+          mkMonoAccount("a1", 500),
+        ] as UseOverviewDataParams["mono"]["accounts"],
+        realTx: [
+          mkTx("spend-1", -10_000, {
+            time: Math.floor(new Date("2026-06-02T09:00:00Z").getTime() / 1000),
+          }),
+        ] as UseOverviewDataParams["mono"]["realTx"],
+        ...extra,
+      });
+
+    it("готівка на руках входить у стелю", () => {
+      const { result } = renderHook(() =>
+        useOverviewData({
+          mono: spend(),
+          storage: buildStorage({ cashBalanceMinor: 20_000 }),
+        }),
+      );
+      // 100 витрачено + 5 на картці + 200 готівкою.
+      expect(result.current.projectedSpend).toBe(305);
+      expect(result.current.showMonthForecast).toBe(true);
+    });
+
+    it("рахунок без курсу: обрізаний прогноз не показуємо, з курсом рахуємо", () => {
+      const usd = { id: "usd", balance: 1_000, currencyCode: 840 };
+      const view = (foreign: object) =>
+        renderHook(() =>
+          useOverviewData({
+            mono: spend({
+              foreignAccounts: [
+                foreign,
+              ] as UseOverviewDataParams["mono"]["foreignAccounts"],
+            }),
+            storage: buildStorage(),
+          }),
+        ).result.current;
+      expect(view(usd).showMonthForecast).toBe(false);
+      const rated = view({
+        ...usd,
+        fxRate: { uahPerUnit: 40, date: "2026-06-04" },
+      });
+      expect(rated.showMonthForecast).toBe(true);
+      expect(rated.projectedSpend).toBe(505);
+    });
+
+    it("валютна підписка без курсу не рахується як гривні", () => {
+      const { result } = renderHook(() =>
+        useOverviewData({
+          mono: spend({
+            accounts: [
+              mkMonoAccount("a1", 100_000_000),
+            ] as UseOverviewDataParams["mono"]["accounts"],
+          }),
+          storage: buildStorage({
+            subscriptions: [
+              {
+                id: "s",
+                emoji: "S",
+                name: "ChatGPT",
+                billingDay: 6,
+                keyword: "",
+                currency: "USD",
+                expectedAmount: 2_000,
+              },
+            ],
+          }),
+        }),
+      );
+      expect(result.current.recurringOutThisMonth).toBe(0);
+      expect(result.current.unknownOutCount).toBe(1);
+      expect(result.current.projectedSpend).toBeCloseTo(750, 5);
     });
   });
 

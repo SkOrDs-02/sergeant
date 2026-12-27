@@ -2,12 +2,14 @@ import { memo } from "react";
 import { Card } from "@shared/components/ui/Card";
 import { Button } from "@shared/components/ui/Button";
 import { Money } from "@shared/components/ui/Money";
+import { FirstCloudPullGate } from "@shared/components/ui/EmptyState";
+import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
 import { messages } from "@shared/i18n";
 import { MonthStrip, type MonthStripDay } from "./MonthStrip";
 interface HeroCardProps {
   /**
-   * `null` коли місячний план витрат не заданий — тоді замість числа
-   * рендериться CTA «Постав план». Див. AI-CONTEXT у `useOverviewData`:
+   * `null` коли місячний план витрат не заданий: тоді hero показує факт
+   * (`todaySpent`) і тиху дію «Задати план». Див. AI-CONTEXT у `useOverviewData`:
    * без плану будь-яке «можна сьогодні» — це похідна від уже витраченого,
    * а не бюджет.
    */
@@ -17,8 +19,7 @@ interface HeroCardProps {
    * дизайну, п.2) — «Лишилось на сьогодні» = `dayBudget − todaySpent`.
    * `null` РІВНО тоді, коли `dayBudget === null` (плану немає) — без цієї
    * гілки `null − todaySpent` дав би в JS `-todaySpent`, тобто без плану
-   * hero показав би бадьоре «−N ₴ понад бюджет дня» замість CTA
-   * «Постав план».
+   * hero показав би бадьоре «−N ₴ понад бюджет дня» замість факту дня.
    */
   todayRemaining?: number | null;
   todaySpent?: number;
@@ -70,25 +71,41 @@ const HeroCardImpl = function HeroCard({
   onSetPlan,
   onOpenDay,
 }: HeroCardProps) {
+  const firstPullPhase = useFirstCloudPullPhase();
   // Hero несе ярлик, число, одну дію, стрічку і один рядок-підсумок.
   return (
     <Card prominence="hero" tone="finyk" padding="lg" className="text-text">
       <p className="text-style-overline text-finyk-tint-label">
         {todayRemaining === null
-          ? copy.dayPlan
+          ? copy.todaySpentLabel
           : todayRemaining < 0
             ? copy.todayDeficit
             : copy.todayAvailable}
       </p>
       {todayRemaining === null ? (
-        <div className="mt-2">
-          <p className="text-style-headline text-text">{copy.noDayPlan}</p>
-          {onSetPlan && (
-            <Button variant="outline" className="mt-3" onClick={onSetPlan}>
-              {copy.setPlan}
-            </Button>
-          )}
-        </div>
+        firstPullPhase !== "idle" && todaySpent === 0 ? (
+          // Операції ще їдуть з хмари: «0 ₴» читався б як правдивий нуль дня
+          // (той самий гейт, що в `HubSpendHero`).
+          <FirstCloudPullGate compact>{null}</FirstCloudPullGate>
+        ) : (
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3">
+            <div
+              data-testid="hero-today-spent"
+              className="min-w-0 text-style-display text-text"
+            >
+              {showBalance ? (
+                <Money amount={todaySpent} animate tone="inherit" />
+              ) : (
+                "••••"
+              )}
+            </div>
+            {onSetPlan && (
+              <Button variant="text" className="-mx-2" onClick={onSetPlan}>
+                {copy.setPlan}
+              </Button>
+            )}
+          </div>
+        )
       ) : (
         <>
           <div className="mt-2 text-style-display text-text">
