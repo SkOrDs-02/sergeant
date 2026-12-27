@@ -185,11 +185,18 @@ export function ActiveState({
       >
         {formatElapsed(elapsedSec)}
       </p>
-      <p className="text-style-body text-muted">
-        {state.itemsCount != null && state.itemsCount > 0
-          ? `${state.itemsCount} ${pluralExercises(state.itemsCount)} у сесії`
-          : messages.fizruk.hero.openSession}
-      </p>
+      {state.exerciseName && (
+        <p className="text-style-body font-semibold text-text [overflow-wrap:anywhere]">
+          {state.exerciseName}
+        </p>
+      )}
+      {!(state.exerciseName && state.itemsCount === 1) && (
+        <p className="text-style-body text-muted">
+          {state.itemsCount != null && state.itemsCount > 0
+            ? `${state.itemsCount} ${pluralExercises(state.itemsCount)} у сесії`
+            : messages.fizruk.hero.openSession}
+        </p>
+      )}
     </HeroShell>
   );
 }

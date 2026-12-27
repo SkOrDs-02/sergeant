@@ -84,6 +84,21 @@ describe("HeroCard · active state", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
+  it("називає вправу, коли вона відома; кількість лишає, лише якщо їх кілька", () => {
+    const base = {
+      kind: "active" as const,
+      startedAtIso: "2026-04-23T12:14:25Z",
+      exerciseName: "Жим штанги лежачи",
+    };
+    const { unmount } = renderHero({ ...base, itemsCount: 1 });
+    expect(screen.getByText("Жим штанги лежачи")).toBeInTheDocument();
+    expect(screen.queryByText(/у сесії/)).toBeNull();
+    unmount();
+    renderHero({ ...base, itemsCount: 2 });
+    expect(screen.getByText("Жим штанги лежачи")).toBeInTheDocument();
+    expect(screen.getByText("2 вправи у сесії")).toBeInTheDocument();
+  });
+
   it("formats the elapsed timer as H:MM:SS past the hour mark", () => {
     // 65 minutes + 7 seconds before the frozen 'now' → "1:05:07".
     renderHero({

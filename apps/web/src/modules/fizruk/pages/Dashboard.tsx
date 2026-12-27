@@ -63,6 +63,7 @@ import { usePrLatest } from "../hooks/usePrLatest";
 import { messages } from "@shared/i18n/uk";
 import { buildTemplateWorkout } from "../lib/buildTemplateWorkout";
 import { findActiveWorkout } from "../lib/findActiveWorkout";
+import { unambiguousItemName } from "../components/session/sessionLib";
 import { trackFizrukWorkoutStarted } from "../lib/workoutTelemetry";
 import { buildFizrukPath } from "../lib/fizrukRouter";
 
@@ -370,9 +371,12 @@ export function Dashboard({
   const lastWorkout = useMemo(() => {
     const [row] = listRecentCompletedWorkouts(workouts || [], { limit: 1 });
     if (!row) return null;
-    const w = (workouts || []).find((x) => x.startedAt === row.startedAt);
+    const w = (workouts || []).find(
+      (x) => x.endedAt === row.endedAt && x.startedAt === row.startedAt,
+    );
     const endedDay = deviceDayKey(new Date(row.endedAt ?? row.startedAt));
     return {
+      id: w?.id ?? null,
       label: w ? workoutHistoryTitle(w) : row.label,
       daysAgo: Math.round(
         (Date.parse(`${dayKey}T12:00:00Z`) -
@@ -393,6 +397,7 @@ export function Dashboard({
         kind: "active",
         startedAtIso: activeWorkout.startedAt,
         itemsCount: (activeWorkout.items || []).length,
+        exerciseName: unambiguousItemName(activeWorkout.items || []),
       };
     }
     if (primaryAction) {
@@ -457,11 +462,11 @@ export function Dashboard({
       });
   }, [heroState, primaryAction, recentlyUsed, templates, exercises, rec.by]);
 
-  const openWorkoutsTab = () => {
+  // Рядок називає конкретне тренування, тож і відкриває саме його, навіть
+  // коли триває інше (до активної сесії веде кнопка «Продовжити»).
+  const openLastWorkout = () => {
     onNavigate(
-      activeWorkout?.id
-        ? buildFizrukPath("workout", activeWorkout.id)
-        : "workouts",
+      lastWorkout?.id ? buildFizrukPath("workout", lastWorkout.id) : "workouts",
     );
   };
   const openTemplates = () => {
@@ -577,7 +582,7 @@ export function Dashboard({
 
         <DashboardFacts
           last={lastWorkout}
-          onOpenJournal={openWorkoutsTab}
+          onOpenLast={openLastWorkout}
           streakWeeks={dashboardKpis.streakWeeks}
           weeklyWorkoutsCount={dashboardKpis.weeklyWorkoutsCount}
           pr={prLatest}
