@@ -1,3 +1,4 @@
+import { isApplyingInjuries, subscribeInjuryPull } from "./injuryPullState.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const applyPullOpMock = vi.fn().mockResolvedValue("applied" as const);
@@ -88,6 +89,45 @@ function stubOnLine(value: boolean): () => void {
 }
 
 describe("createSyncEngineReaderRuntime", () => {
+  it.each(["applied", "failure", "unrelated"])(
+    "очікування позначок болю до оновлення кешу (%s)",
+    async (mode) => {
+      const events: boolean[] = [];
+      const off = subscribeInjuryPull(() => events.push(isApplyingInjuries()));
+      const pull = vi.fn().mockResolvedValue({
+        ops: [
+          {
+            id: 5,
+            table: mode === "unrelated" ? "routine_entries" : "fizruk_injuries",
+            op: "insert",
+            row: { id: "x", user_id: "u1" },
+            client_ts: "2026-07-10T08:00:00Z",
+            server_ts: "2026-07-10T08:00:01Z",
+            origin_device_id: "device-b",
+          },
+        ],
+        next_cursor: null,
+      });
+      try {
+        const runtime = createSyncEngineReaderRuntime(makeDeps({ pull }));
+        if (mode === "failure") {
+          applyPullOpMock.mockRejectedValueOnce(new Error("database busy"));
+          await expect(runtime.pullOnce()).rejects.toThrow("database busy");
+        } else {
+          const atRefresh = vi.fn();
+          refreshCachesAfterPullMock.mockImplementationOnce(async () => {
+            atRefresh(isApplyingInjuries());
+          });
+          await runtime.pullOnce();
+          expect(atRefresh).toHaveBeenCalledWith(mode === "applied");
+        }
+        expect(events).toEqual(mode === "unrelated" ? [] : [true, false]);
+        expect(isApplyingInjuries()).toBe(false);
+      } finally {
+        off();
+      }
+    },
+  );
   it("pulls pages, applies ops, and advances the cursor", async () => {
     applyPullOpMock.mockClear();
     const pull = vi.fn().mockResolvedValue({
