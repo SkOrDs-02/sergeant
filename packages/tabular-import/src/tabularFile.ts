@@ -4,7 +4,7 @@ import {
   htmlTableToGrid,
   looksLikeHtmlTable,
 } from "./htmlTableGrid.js";
-import { looksLikeZip } from "./zipReader.js";
+import { looksLikeZip, ZipFormatError } from "./zipReader.js";
 import { XlsxFormatError, xlsxToGrid } from "./xlsxGrid.js";
 
 export type TabularSourceKind = "csv" | "sheet";
@@ -183,7 +183,7 @@ export function gridFromTabularFile(
     try {
       rows = xlsxToGrid(bytes, limit);
     } catch (err) {
-      if (err instanceof XlsxFormatError) {
+      if (err instanceof XlsxFormatError || err instanceof ZipFormatError) {
         throw new TabularImportError("unreadable_workbook");
       }
       throw new TabularImportError("unreadable_table");
