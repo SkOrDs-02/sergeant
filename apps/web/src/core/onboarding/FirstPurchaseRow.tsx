@@ -48,6 +48,7 @@ function FirstPurchaseRow({
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   async function undo() {
+    setFailed(false);
     setPending(true);
     try {
       const { undoPurchase } = await import("./firstRecord");

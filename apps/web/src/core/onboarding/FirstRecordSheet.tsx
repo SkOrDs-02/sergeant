@@ -35,10 +35,11 @@ export function FirstRecordSheet({
     habit ? "hab-" + crypto.randomUUID() : undefined,
   );
   const expense = moduleId === "finyk";
+  const calories = raw.trim();
   const value = expense
     ? parseFirstAmount(raw)
-    : /^\d{1,5}$/.test(raw) && Number(raw) <= 10000
-      ? Number(raw)
+    : /^\d{1,5}$/.test(calories) && Number(calories) <= 10000
+      ? Number(calories)
       : null;
   const valid = !!name.trim() && (habit || value !== null);
   async function submit() {

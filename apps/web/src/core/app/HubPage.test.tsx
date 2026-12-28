@@ -206,6 +206,31 @@ describe("<HubPage /> — onboarding-redirect cold-boot gate", () => {
   });
 
   describe("onLeaveAuth", () => {
+    beforeEach(() => {
+      vi.spyOn(window.history, "state", "get").mockReturnValue({ idx: 1 });
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("після заміни /login на /sign-in у новій вкладці відкриває Головну", () => {
+      mockShouldShowOnboarding.mockReturnValue(true);
+      vi.spyOn(window.history, "state", "get").mockReturnValue({ idx: 0 });
+      render(
+        <MemoryRouter
+          initialEntries={[{ pathname: "/sign-in", key: "replaced" }]}
+        >
+          <HubPage />
+        </MemoryRouter>,
+      );
+
+      act(() => leaveAuth()());
+
+      expect(mockNavigate).toHaveBeenCalledWith("/", { replace: true });
+      expect(mockNavigate).not.toHaveBeenCalledWith(-1);
+    });
+
     it("пропуск входу повертає до першого запису", () => {
       mockShouldShowOnboarding.mockReturnValue(true);
       renderHubWithHistory(["/", "/sign-in"]);

@@ -1,4 +1,5 @@
 /** Status: Active */
+import { formatDayMonth, formatDateFull } from "@shared/lib/time/formatDate";
 import { messages } from "@shared/i18n/uk";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -10,13 +11,10 @@ import { Sheet } from "@shared/components/ui/Sheet";
 import { recentRecords } from "./readRecentRecords";
 
 function dateLabel(day: string, referenceDay: string) {
-  return new Date(day + "T12:00:00").toLocaleDateString("uk-UA", {
-    day: "numeric",
-    month: "long",
-    ...(day.slice(0, 4) !== referenceDay.slice(0, 4)
-      ? { year: "numeric" as const }
-      : {}),
-  });
+  const date = new Date(day + "T12:00:00");
+  return day.slice(0, 4) === referenceDay.slice(0, 4)
+    ? formatDayMonth(date)
+    : formatDateFull(date);
 }
 export function RecentRecords({
   activeModules,

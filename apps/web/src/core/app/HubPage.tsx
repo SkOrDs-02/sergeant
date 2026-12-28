@@ -41,17 +41,17 @@ export function HubPage() {
     [navigate],
   );
 
-  // «Поки що пропустити» на /sign-in (same logic as legacy AppInner):
+  // Після заміни /login на /sign-in ключ новий навіть у першого запису історії.
   const leaveAuth = useCallback(() => {
     // sec-18: людина свідомо обирає анонімний режим – повторний вхід більше
     // не нав'язуємо (дані пристрою лишаються в її партиції).
     clearSessionExpired();
-    if (location.key !== "default") {
+    if (window.history.state?.idx > 0) {
       navigate(-1);
       return;
     }
     navigate("/", { replace: true });
-  }, [navigate, location.key]);
+  }, [navigate]);
 
   // Стрілка «Назад» у каталогах (`/assistant`, `/capabilities`).
   //

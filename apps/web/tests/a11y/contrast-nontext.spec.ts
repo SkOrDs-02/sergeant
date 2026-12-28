@@ -170,6 +170,7 @@ for (const theme of ["light", "dark"] as Theme[]) {
     await page.getByRole("button", { name: "Приклад «Кава»" }).click();
     await expect(page.getByLabel("Назва", { exact: true })).toHaveValue("Кава");
     await expect(page.getByLabel("Сума, ₴")).toBeFocused();
+    await page.getByLabel("Сума, ₴").blur();
     await settle(page);
     const measure = await page.evaluate(measureInPage, {});
     const fields = measure.boundary.filter(
