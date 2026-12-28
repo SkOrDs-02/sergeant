@@ -27,6 +27,7 @@ vi.mock("./useFinykMonoMirrorBoot", () => ({
 
 import {
   __clearFinykDualWriteContextForTests,
+  afterFinykWrites,
   registerFinykDualWriteContext,
 } from "../lib/sqliteWriter/index.js";
 import {
@@ -166,6 +167,105 @@ describe("повернення ручного запису з тоста піс�
     date: "2026-10-10T10:00:00.000Z",
     kind: "expense",
   } as const;
+  it.each(["manualDebts", "receivables"] as const)(
+    "скасування доданого платежу з хаба видаляє його та зв’язок із %s",
+    async (field) => {
+      await warmCache();
+      const first = renderHook(() => useStorage(), { wrapper });
+      await waitFor(() => expect(first.result.current.storageReady).toBe(true));
+      const storage = first.result.current;
+      const key = "manual_" + expense.id;
+      act(() => {
+        storage.addManualExpense({
+          ...expense,
+          kind: field === "manualDebts" ? "expense" : "income",
+        });
+        const set =
+          field === "manualDebts"
+            ? storage.setManualDebts
+            : storage.setReceivables;
+        set([
+          {
+            id: "loan",
+            amount: 100,
+            linkedTxIds: [key],
+            txLinks: { [key]: { role: "payment", amount: 25 } },
+          },
+        ]);
+      });
+      await waitFor(() =>
+        expect(getCachedFinykSqliteState()[field][0]?.linkedTxIds).toEqual([
+          key,
+        ]),
+      );
+      first.unmount();
+      storage.removeManualExpense(expense.id);
+      await waitFor(() =>
+        expect(getCachedFinykSqliteState().manualExpenses).toEqual([]),
+      );
+      clearFinykSqliteCache();
+      await warmCache();
+      const current = getCachedFinykSqliteState();
+      expect(current.manualExpenses).toEqual([]);
+      expect(current[field][0]?.amount).toBe(100);
+      expect(current[field][0]?.linkedTxIds ?? []).toEqual([]);
+      expect(current[field][0]?.txLinks ?? {}).toEqual({});
+      const ops = vi
+        .mocked(enqueueOutboxUpsert)
+        .mock.calls.filter(
+          ([, input]) => input.table === "finyk_manual_expenses",
+        )
+        .map(([, input]) => input.op);
+      expect(ops).toEqual(["insert", "delete"]);
+    },
+  );
+  it.each(["early", "owner", "changed"] as const)(
+    "враховує чергу, власника і новішу версію під час скасування (%s)",
+    async (mode) => {
+      await warmCache();
+      const first = renderHook(() => useStorage(), { wrapper });
+      await waitFor(() => expect(first.result.current.storageReady).toBe(true));
+      const storage = first.result.current;
+      act(() => {
+        storage.addManualExpense(expense);
+      });
+      if (mode === "changed") {
+        act(() => {
+          first.result.current.editManualExpense(expense.id, { amount: 40 });
+        });
+      }
+      first.unmount();
+      if (mode === "owner") await afterFinykWrites(() => {});
+      storage.removeManualExpense(expense.id);
+      const unregister =
+        mode === "owner"
+          ? registerFinykDualWriteContext({
+              getUserId: () => "u-other",
+              getMigrationClient: async () => handle.client,
+              getNow: () => "2026-10-12T00:00:00Z",
+            })
+          : undefined;
+      try {
+        // Перша межа — обробник повернення, друга — поставлене ним видалення.
+        await afterFinykWrites(() => {});
+        await afterFinykWrites(() => {});
+        const ops = vi
+          .mocked(enqueueOutboxUpsert)
+          .mock.calls.filter(
+            ([, input]) => input.table === "finyk_manual_expenses",
+          )
+          .map(([, input]) => input.op);
+        expect(ops.filter((op) => op === "delete")).toHaveLength(
+          mode === "early" ? 1 : 0,
+        );
+        expect(
+          getCachedFinykSqliteState().manualExpenses.map((e) => e.amount),
+        ).toEqual(mode === "early" ? [] : [mode === "changed" ? 40 : 25]);
+      } finally {
+        unregister?.();
+      }
+    },
+  );
   it("після розмонтування зберігає той самий запис у SQLite та черзі синхронізації", async () => {
     await warmCache();
     const first = renderHook(() => useStorage(), { wrapper });

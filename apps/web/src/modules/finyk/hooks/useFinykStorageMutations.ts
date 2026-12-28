@@ -114,6 +114,8 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
     removalStash,
     byLinks,
     addedThisSession,
+    rememberAddition,
+    undoAdditionAfterUnmount,
     purgeOrphans,
     restoreAfterUnmount,
     restoreOrphans,
@@ -173,7 +175,7 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
       setManualExpenses((prev) =>
         prev.some((e) => e.id === entry.id) ? prev : [entry, ...prev],
       );
-      addedThisSession.current.set(entry.id, entry);
+      rememberAddition(entry);
       restoreOrphans(entry.id, stashed);
       applyDebtLinks(
         restoredLinks && restoredLinks.length > 0
@@ -201,7 +203,7 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
       ...(fx ? { fx } : {}),
     };
     setManualExpenses((prev) => [entry, ...prev]);
-    addedThisSession.current.set(entry.id, entry);
+    rememberAddition(entry);
     // Після запису: якщо сетер кинув, сигналу немає.
     if (opts?.userAction && !isIncome) {
       emitFinykExpenseRoutineAutoMark(entry.date);
@@ -282,11 +284,15 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
    * попередні відкладені чистки виконуються при наступному видаленні.
    */
   const removeManualExpense = (id: string): ManualExpenseLinkSnapshot[] => {
+    if (undoAdditionAfterUnmount(id)) {
+      invalidateFinykPreview();
+      return [];
+    }
     // Замикання рендера першим (воно актуальніше після правок), далі записи
     // цієї сесії, яких рендер ще не бачив.
     const removed =
       manualExpenses.find((e) => e.id === id) ??
-      addedThisSession.current.get(id);
+      addedThisSession.current.get(id)?.entry;
     const removedLinks = [
       ...collectManualExpenseLinks(manualDebts, "debt", id),
       ...collectManualExpenseLinks(receivables, "receivable", id),
