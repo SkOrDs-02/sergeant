@@ -71,6 +71,7 @@ vi.mock("./hubBackupReadiness", async (importOriginal) => {
   };
 });
 
+import { validateRoutineBackupPayload } from "../../modules/routine/lib/routineBackupParse";
 import { HUB_BACKUP_KIND, applyHubBackupPayload } from "./hubBackup";
 
 const MEASUREMENTS_KEY = "fizruk_measurements_v1";
@@ -93,6 +94,38 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks());
 
 describe("applyHubBackupPayload — validate-all до першого запису (data-34)", () => {
+  it.each([
+    { completions: ["2026-12-27"], label: "масив замість журналу відміток" },
+    {
+      completions: { walk: "2026-12-27" },
+      label: "рядок замість списку відміток звички",
+    },
+    {
+      completions: { walk: ["2026-12-27", null] },
+      label: "null серед дат відміток",
+    },
+  ])("відхиляє $label до заміни будь-якого модуля", async ({ completions }) => {
+    await expect(
+      applyHubBackupPayload(
+        payload({
+          routine: { kind: "hub-routine-backup", data: { completions } },
+        }),
+        { mode: "replace" },
+      ),
+    ).rejects.toThrow(/розділ Рутини.*журнал відміток/);
+    expect(persistFinykNormalizedToSqlite).not.toHaveBeenCalled();
+    expect(dualWriteFizrukState).not.toHaveBeenCalled();
+  });
+
+  it.each([{}, { completions: { walk: ["2026-12-27"] } }])(
+    "приймає придатну копію з журналом відміток або без нього (%j)",
+    (data) => {
+      expect(() =>
+        validateRoutineBackupPayload({ kind: "hub-routine-backup", data }),
+      ).not.toThrow();
+    },
+  );
+
   it("битий зріз Рутини кидає ДО запису Фініка", async () => {
     await expect(
       applyHubBackupPayload(

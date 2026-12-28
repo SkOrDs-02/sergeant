@@ -52,6 +52,22 @@ export function parseRoutineBackupPayload(parsed: unknown): RoutineState {
       );
     }
   }
+  const completions = d["completions"];
+  if (
+    completions !== undefined &&
+    (!completions ||
+      typeof completions !== "object" ||
+      Array.isArray(completions) ||
+      !Object.values(completions).every(
+        (dates: unknown) =>
+          Array.isArray(dates) &&
+          dates.every((date) => typeof date === "string"),
+      ))
+  ) {
+    throw new Error(
+      "Пошкоджений файл: розділ Рутини містить некоректний журнал відміток. Експортуй копію ще раз.",
+    );
+  }
   const notes = d["completionNotes"];
   if (
     notes !== null &&
