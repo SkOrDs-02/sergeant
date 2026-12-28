@@ -594,6 +594,19 @@ export function deleteTag(state: RoutineState, id: string): RoutineState {
   return persist(applyDeleteTag(state, id));
 }
 
+// Як і під час створення, повторне використання назви не залежить від регістру.
+// Прив’язки старої сутності не належать її новій тезці.
+function nameReused(
+  items: readonly (Tag | Category)[],
+  deleted: Tag | Category,
+) {
+  const key = deleted.name.trim().toLocaleLowerCase();
+  return items.some(
+    (item) =>
+      item.id !== deleted.id && item.name.trim().toLocaleLowerCase() === key,
+  );
+}
+
 /** Undo only this category deletion; newer habit assignments stay authoritative. */
 export function restoreCategory(
   state: RoutineState,
@@ -601,6 +614,7 @@ export function restoreCategory(
   habitIds: readonly string[],
   index: number,
 ): RoutineState {
+  if (nameReused(state.categories, category)) return state;
   const categories = [...state.categories];
   let changed = !categories.some((item) => item.id === category.id);
   if (changed) categories.splice(index, 0, category);
@@ -620,6 +634,7 @@ export function restoreTag(
   habitIds: readonly string[],
   index: number,
 ): RoutineState {
+  if (nameReused(state.tags, tag)) return state;
   const tags = [...state.tags];
   let changed = !tags.some((item) => item.id === tag.id);
   if (changed) tags.splice(index, 0, tag);
