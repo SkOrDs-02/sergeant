@@ -200,14 +200,14 @@ export function HeroRecoveryBars({
     return (
       <div role="group" aria-label="Стан тіла" className="max-w-lg">
         <p className="text-style-body font-semibold text-text">{state}</p>
-        <div className="flex flex-wrap gap-x-1">
+        <div className="mt-2 flex flex-wrap gap-2">
           {rows.map((row) => (
             <button
               key={row.atlasId}
               type="button"
               onClick={() => onOpenAtlas(row.atlasId)}
               aria-label={`${row.label}: ${state}. ${messages.fizruk.hero.openInAtlas}`}
-              className="min-h-[44px] rounded-lg px-2 text-left text-style-label text-text focus-ring hover:bg-line/30"
+              className="min-h-[44px] rounded-lg border border-line bg-panelHi px-3 text-left text-style-label text-text focus-ring hover:bg-line"
             >
               {row.label}
             </button>

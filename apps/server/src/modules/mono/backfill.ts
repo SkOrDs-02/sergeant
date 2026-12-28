@@ -26,6 +26,11 @@ import {
 } from "./statementWindows.js";
 import { reconcileCancelledHolds } from "./holdReconcile.js";
 import { storableRow } from "./storableText.js";
+import {
+  newestStatementRow,
+  refreshAccountBalanceFromTx,
+  type StatementHead,
+} from "./accountBalance.js";
 
 interface AuthedRequest extends Request {
   user?: { id: string };
@@ -409,6 +414,9 @@ async function backfillAccount(
 ): Promise<number> {
   let totalInserted = 0;
   let requests = 0;
+  // Найсвіжіша операція рахунку: перший непорожній рядок від «зараз» назад.
+  let head: StatementHead | null = null;
+  let balanceRefreshed = false;
 
   // Три вікна по 31 дню (OD-26 Ф-3 (а)), найновіше першим; усередині вікна
   // сторінки теж ідуть від нових до старих. Помилка кидається нагору і
@@ -447,6 +455,8 @@ async function backfillAccount(
         windowComplete = true;
         break;
       }
+
+      head ??= newestStatementRow(rows);
 
       for (const tx of rows) {
         if (seen.has(tx.id)) continue;
@@ -491,6 +501,22 @@ async function backfillAccount(
         userId,
         err: err instanceof Error ? err.message : String(err),
       });
+    }
+
+    // Після звірки холдів, щоб скасований холд не рахувався новішою операцією.
+    // Одразу після найновішого вікна з операціями: збій старіших вікон не має
+    // лишати залишок старим.
+    if (head && !balanceRefreshed) {
+      balanceRefreshed = true;
+      try {
+        await refreshAccountBalanceFromTx(userId, accountId, head.id);
+      } catch (err) {
+        logger.warn({
+          msg: "mono_balance_refresh_failed",
+          userId,
+          err: err instanceof Error ? err.message : String(err),
+        });
+      }
     }
   }
 

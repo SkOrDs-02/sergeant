@@ -44,7 +44,7 @@ describe("RecoveryFocusCard", () => {
     expect(screen.getByText("Майже відновились")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Сідниці:/ })).toBeVisible();
     expect(screen.getByRole("button", { name: /^Квадрицепс:/ })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Показати на тілі" }));
+    fireEvent.click(screen.getByRole("button", { name: "Атлас мʼязів" }));
     expect(onOpenAtlas).toHaveBeenCalledTimes(1);
     // Сам мʼяз теж веде на карту.
     fireEvent.click(screen.getByRole("button", { name: /^Сідниці:/ }));
