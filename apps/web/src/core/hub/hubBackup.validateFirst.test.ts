@@ -71,7 +71,10 @@ vi.mock("./hubBackupReadiness", async (importOriginal) => {
   };
 });
 
-import { validateRoutineBackupPayload } from "../../modules/routine/lib/routineBackupParse";
+import {
+  parseRoutineBackupPayload,
+  validateRoutineBackupPayload,
+} from "../../modules/routine/lib/routineBackupParse";
 import { HUB_BACKUP_KIND, applyHubBackupPayload } from "./hubBackup";
 
 const MEASUREMENTS_KEY = "fizruk_measurements_v1";
@@ -125,6 +128,48 @@ describe("applyHubBackupPayload — validate-all до першого запис�
       ).not.toThrow();
     },
   );
+
+  it("відхиляє неможливу дату серед дійсних відміток до заміни", async () => {
+    await expect(
+      applyHubBackupPayload(
+        payload({
+          routine: {
+            kind: "hub-routine-backup",
+            data: {
+              habits: [{ id: "walk", name: "Прогулянка" }],
+              completions: { walk: ["2026-02-28", "2026-02-29"] },
+            },
+          },
+        }),
+        { mode: "replace" },
+      ),
+    ).rejects.toThrow(/журнал відміток/);
+    expect(persistFinykNormalizedToSqlite).not.toHaveBeenCalled();
+    expect(dualWriteFizrukState).not.toHaveBeenCalled();
+  });
+
+  it("відновлює дійсні відмітки з повторами та старі часові мітки звички", () => {
+    const restored = parseRoutineBackupPayload({
+      kind: "hub-routine-backup",
+      data: {
+        habits: [
+          {
+            id: "walk",
+            name: "Прогулянка",
+            startDate: "2024-02-28T12:00:00.000Z",
+            endDate: "2024-03-01T12:00:00.000Z",
+          },
+        ],
+        completions: { walk: ["2024-02-29", "2024-02-28", "2024-02-29"] },
+      },
+    });
+    expect(restored.habits).toMatchObject([
+      { id: "walk", startDate: "2024-02-28", endDate: "2024-03-01" },
+    ]);
+    expect(restored.completions).toEqual({
+      walk: ["2024-02-28", "2024-02-29"],
+    });
+  });
 
   it("битий зріз Рутини кидає ДО запису Фініка", async () => {
     await expect(

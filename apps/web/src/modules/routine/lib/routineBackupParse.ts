@@ -7,6 +7,7 @@
  * й не пише.
  */
 import {
+  isValidDateKey,
   normalizeRoutineState,
   type RoutineState,
 } from "@sergeant/routine-domain";
@@ -59,9 +60,7 @@ export function parseRoutineBackupPayload(parsed: unknown): RoutineState {
       typeof completions !== "object" ||
       Array.isArray(completions) ||
       !Object.values(completions).every(
-        (dates: unknown) =>
-          Array.isArray(dates) &&
-          dates.every((date) => typeof date === "string"),
+        (dates: unknown) => Array.isArray(dates) && dates.every(isValidDateKey),
       ))
   ) {
     throw new Error(
