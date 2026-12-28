@@ -42,6 +42,9 @@
   --color-muted: #55555a;
   --color-subtle: #6e6e73;
 
+  /* Крапка знака «Схід», як у PWA (celebrationColors.light). */
+  --color-sunrise: #b45309;
+
   /* Brand – emerald-700 / -800 (brandColors.emerald) */
   --color-accent: #047857;
   --color-accent-hover: #065f46;

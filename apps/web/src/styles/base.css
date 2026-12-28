@@ -42,17 +42,16 @@
     overscroll-behavior: none;
   }
 
-  /* WebKit reports `dvh`, `visualViewport.height`, and the fixed-position
-     containing block without the viewport-fit extension in installed PWAs.
-     The result is a root that starts under the status bar but ends one top
-     safe-area inset above the physical bottom (WebKit 237961 / 254868).
-     In standalone there is no collapsible browser toolbar, so legacy `vh`
-     is the stable unit and includes the full edge-to-edge PWA viewport. */
+  /* У старих інсталяціях iOS верхня безпечна зона може не входити в dvh
+     (WebKit 237961 / 254868). З непрозорим рядком стану inset дорівнює нулю,
+     а vh іноді включає сам рядок (WebKit 316008). Обмежуємо висоту, щоб
+     нижня навігація лишалась у видимій області в обох режимах. */
   @media (display-mode: standalone) {
     html,
     body,
     #root {
       height: 100vh;
+      max-height: calc(100dvh + var(--safe-area-top));
     }
   }
 

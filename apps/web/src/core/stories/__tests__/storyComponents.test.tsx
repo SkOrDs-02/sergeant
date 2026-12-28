@@ -268,6 +268,10 @@ describe("StoriesProgressHeader", () => {
     );
 
     expect(screen.getByText("Дайджест · Їжа")).toBeInTheDocument();
+    const header = screen
+      .getByTestId("active-story-progress")
+      .closest("[data-story-ui]");
+    expect(header).toHaveClass("sticky", "top-0", "bg-inherit");
     expect(screen.getByText("20–26 липня")).toBeInTheDocument();
     // Past bar full, future bar empty. The middle one is the active bar and is
     // driven imperatively, so its transform is not asserted here.

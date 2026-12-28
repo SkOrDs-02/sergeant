@@ -1,26 +1,20 @@
-/**
- * Знак Sergeant: сержантські лички, що перетікають у літеру S.
- * Джерело геометрії – brand-vector айдентики (шеврони = полілінії,
- * S = дві дуги кіл однаковим штрихом); тут відтворено інлайном, бо
- * лендінг не має спільного asset-пакета з рештою поверхонь.
- */
+/** Знак «Схід» без фону плитки й зовнішніх полів біля назви. */
 export function LogoMark({ size = 26 }: { size?: number }) {
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 512 512"
+      viewBox="62 44 388 402"
       fill="none"
       aria-hidden="true"
-      className="stroke-foreground-strong"
     >
-      <g strokeWidth="46" strokeLinejoin="miter">
-        <polyline points="96,180 256,90 416,180" />
-        <polyline points="96,260 256,170 416,260" />
-      </g>
+      <circle cx="256" cy="100" r="35" className="fill-sunrise" />
       <path
-        strokeWidth="48"
-        d="M 322,306 A 66 66 0 1 0 256,372 A 66 66 0 1 1 190,438"
+        className="stroke-foreground-strong"
+        strokeWidth="43"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M124 245 256 167 388 245 M124 327 256 249 388 327 M124 409 256 331 388 409"
       />
     </svg>
   );
