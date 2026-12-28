@@ -382,7 +382,7 @@ describe("webhookHandler", () => {
     expect(sendPushMock).not.toHaveBeenCalled();
   });
 
-  it("marks `(резерв)` in body for hold transactions", async () => {
+  it("does not mark hold transactions in body", async () => {
     dbQuery.mockResolvedValueOnce({
       rows: [{ user_id: "user_1" }],
     });
@@ -408,7 +408,7 @@ describe("webhookHandler", () => {
 
     expect(sendPushMock).toHaveBeenCalledTimes(1);
     expect(sendPushMock!.mock.calls[0]![1].body).toBe(
-      "(резерв) Кава · доступно 15\u00A0000,00 ₴",
+      "Кава · доступно 15\u00A0000,00 ₴",
     );
   });
 

@@ -190,10 +190,9 @@ export function buildMonoPushPayload(
     typeof item.balance === "number"
       ? formatMonoMoney(item.balance, accountCurrencyCode).replace(/^[+−]/, "")
       : null;
-  const holdMarker = item.hold ? "(резерв) " : "";
   const body = balanceStr
-    ? `${holdMarker}${description} · доступно ${balanceStr}`
-    : `${holdMarker}${description}`;
+    ? `${description} · доступно ${balanceStr}`
+    : description;
   return {
     title: amountStr,
     body,
