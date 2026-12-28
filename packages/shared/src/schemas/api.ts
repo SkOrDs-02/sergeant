@@ -426,7 +426,7 @@ export type MeRestoreResponse = z.infer<typeof MeRestoreResponseSchema>;
 
 // ────────────────────── Avatar (/api/avatar, ux-14) ───────────────────────
 
-/** Стеля тіла `PUT /api/avatar`, байт. Клієнт стискає до 128px webp (≈3-10 КБ). */
+/** Стеля тіла `PUT /api/avatar`, байт. Клієнт стискає до 384px webp/jpeg (≈15-45 КБ). */
 export const AVATAR_MAX_BYTES = 50 * 1024;
 
 /** MIME-типи, які приймає `PUT /api/avatar` (разом із перевіркою magic bytes). */
@@ -2588,7 +2588,7 @@ export type TranscribeResponse = z.infer<typeof TranscribeResponseSchema>;
 // `POST /api/speech`: текст відповіді чату → mp3 голосом ElevenLabs. Успішна
 // відповідь бінарна (`audio/mpeg`), тому схеми відповіді немає.
 
-/** Стеля моделі `eleven_flash_v2_5` на один запит (документація ElevenLabs). */
+/** Стеля моделей ElevenLabs Flash і Turbo на один запит (документація ElevenLabs). */
 export const SPEECH_MAX_TEXT_LENGTH = 40_000;
 
 /** Провайдери озвучки, яких уміє сервер (`apps/server/src/modules/speech`). */

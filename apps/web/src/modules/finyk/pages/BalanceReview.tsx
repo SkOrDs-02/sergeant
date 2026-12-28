@@ -1,5 +1,5 @@
 import { messages } from "@shared/i18n/uk";
-/** Status: Active. Звіряємо знімок банку з останніми фінальними операціями. */
+/** Status: Active. Звіряємо знімок банку з останньою операцією рахунку. */
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { reconcileAccount } from "@sergeant/finyk-domain/domain/balanceReconciliation";
@@ -18,19 +18,14 @@ const stamp = (date: Date) =>
   formatDateTimeShort(date, { timeZone: KYIV_TIME_ZONE });
 type Entry = Pick<
   MonoTransactionDto,
-  | "monoAccountId"
-  | "monoTxId"
-  | "time"
-  | "balance"
-  | "currencyCode"
-  | "hold"
-  | "description"
+  "monoAccountId" | "monoTxId" | "time" | "balance" | "description"
 >;
 
 // API сортує за часом спадно. Не відсікаємо операції з однаковим часом
 // на межі сторінки: одна з них може пояснювати баланс (див. pickAnchor).
+// Операції в обробці (`hold`) і в іншій валюті не пропускаємо: `balance` у них
+// теж залишок рахунку у валюті рахунку, і знімок банку їх уже враховує.
 async function readAnchorRows(
-  accountCurrencyCode: number,
   accountId: string,
   signal: AbortSignal,
 ): Promise<Entry[]> {
@@ -43,32 +38,17 @@ async function readAnchorRows(
       { signal },
     );
     for (const tx of page.data) {
-      if (
-        tx.monoAccountId !== accountId ||
-        tx.currencyCode !== accountCurrencyCode ||
-        tx.hold ||
-        tx.balance == null
-      )
-        continue;
+      if (tx.monoAccountId !== accountId || tx.balance == null) continue;
       const time = Date.parse(tx.time);
       if (!Number.isFinite(time)) continue;
       if (latest != null && time < latest) return rows;
       latest = time;
-      const {
-        monoAccountId,
-        monoTxId,
-        balance,
-        currencyCode,
-        hold,
-        description,
-      } = tx;
+      const { monoAccountId, monoTxId, balance, description } = tx;
       rows.push({
         monoAccountId,
         monoTxId,
         time: tx.time,
         balance,
-        currencyCode,
-        hold,
         description,
       });
     }
@@ -80,14 +60,12 @@ async function readAnchorRows(
 
 export function BalanceReview({
   accountId,
-  currencyCode,
   symbol,
   balance,
   seen,
   showBalance,
 }: {
   accountId: string;
-  currencyCode: number;
   symbol: string;
   balance: number;
   seen: string;
@@ -98,10 +76,8 @@ export function BalanceReview({
   const [refreshing, setRefreshing] = useState(false);
   const [failed, setFailed] = useState(false);
   const query = useQuery({
-    queryKey: finykKeys.monoWebhookTransactions(
-      "anchor:" + currencyCode + ":" + accountId,
-    ),
-    queryFn: ({ signal }) => readAnchorRows(currencyCode, accountId, signal),
+    queryKey: finykKeys.monoWebhookTransactions("anchor:" + accountId),
+    queryFn: ({ signal }) => readAnchorRows(accountId, signal),
     retry: 1,
     staleTime: 0,
     gcTime: 0,
@@ -112,7 +88,6 @@ export function BalanceReview({
     transactions: rows.map((tx) => ({
       id: tx.monoTxId,
       time: tx.time,
-      hold: tx.hold,
       balance: tx.balance,
     })),
   });
@@ -142,9 +117,11 @@ export function BalanceReview({
   return (
     <>
       {result.status === "mismatch" && (
-        <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-          {copy.action}
-        </Button>
+        <div className="pb-3">
+          <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+            {copy.action}
+          </Button>
+        </div>
       )}
       <Sheet open={open} title={copy.title} onClose={() => setOpen(false)}>
         <div className="space-y-3 text-style-label text-text">
@@ -192,6 +169,9 @@ export function BalanceReview({
               </>
             )}
           </p>
+          {result.status === "mismatch" && (
+            <p className="text-muted">{copy.hint}</p>
+          )}
           <Button onClick={() => void refresh()} disabled={refreshing}>
             {copy.refresh}
           </Button>

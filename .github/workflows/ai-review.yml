@@ -13,6 +13,12 @@ name: AI review
 # `@claude review` від учасника з правом запису і push у PR, що вже не draft
 # (з 2026-12-15: автомерж вимагає вердикт саме на поточному коміті).
 #
+# Коміт автофіксу (з 2026-12-28): ai-autofix.yml пушить від застосунку Claude,
+# і тоді actor прогону `claude[bot]`. Action типово відмовляє ботам, тож жоден
+# такий коміт не мав вердикту, а PR без нього не мерджиться. `allowed_bots`
+# пускає лише цього бота, не `*`. Циклу немає: раундів автофіксу щонайбільше
+# три на PR (MAX_ROUNDS в ai-autofix.yml), а сам рецензент не пушить.
+#
 # Безпека (репо публічне): лише PR з цього ж репо, автор не бот; рецензент має
 # тільки читання коду і коментарі в PR, без push, approve і merge, без запуску
 # коду з чекауту. Немає секрету CLAUDE_CODE_OAUTH_TOKEN: джоба зелено пропускає.
@@ -151,6 +157,7 @@ jobs:
           display_report: true
           prompt: ${{ steps.prompt.outputs.text }}
           claude_args: ${{ env.REVIEWER_ARGS }}
+          allowed_bots: "claude[bot]"
 
       # Спроба мовчазна, коли action завершився успішно, а вердикту немає.
       # Транскрипт копіюємо до повтору, бо друга спроба перезапише той самий
@@ -252,6 +259,7 @@ jobs:
           display_report: true
           prompt: ${{ steps.prompt.outputs.text }}
           claude_args: ${{ env.REVIEWER_ARGS }}
+          allowed_bots: "claude[bot]"
 
       - name: Publish verdict status
         if: always() && steps.gate.outputs.run == 'true'

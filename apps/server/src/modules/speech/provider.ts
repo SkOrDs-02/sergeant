@@ -3,6 +3,7 @@ import { env } from "../../env/env.js";
 import { synthesizeSpeech } from "../../lib/elevenlabs.js";
 import { synthesizeSpeechViaOpenRouter } from "../../lib/openrouterTts.js";
 import { synthesizeSpeechViaSoniox } from "../../lib/sonioxTts.js";
+import { addStressMarks } from "./stressMarks.js";
 
 /**
  * Провайдер озвучки. За замовчуванням його вибирає `SPEECH_PROVIDER`;
@@ -61,6 +62,12 @@ export function resolveSpeechProvider(
     model,
     contentType: "audio/mpeg",
     synthesize: (text, signal) =>
-      synthesizeSpeech({ apiKey, voiceId, model, text, signal }),
+      synthesizeSpeech({
+        apiKey,
+        voiceId,
+        model,
+        text: model === "eleven_v4_turbo" ? addStressMarks(text) : text,
+        signal,
+      }),
   };
 }

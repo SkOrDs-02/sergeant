@@ -23,7 +23,8 @@ import { emitSecurityEvent } from "../../obs/securityEvents.js";
 /**
  * Мікродолари за знак.
  *
- * ElevenLabs (сторінка цін API, 2026-12-14): Flash $0.04 за 1000 знаків,
+ * ElevenLabs (сторінка цін API, 2026-12-14): Flash $0.04 за 1000 знаків (v4
+ * Turbo стільки ж, 2026-12-28),
  * Multilingual v2 $0.08.
  *
  * Gemini 3.1 Flash TTS рахує не знаки, а токени аудіо ($20 за 1M, текст $1
@@ -37,6 +38,7 @@ import { emitSecurityEvent } from "../../obs/securityEvents.js";
  * мікродоларів за знак; стоїть 15.
  */
 const USD_MICROS_PER_CHAR: Record<string, number> = {
+  eleven_v4_turbo: 40,
   eleven_flash_v2_5: 40,
   eleven_multilingual_v2: 80,
   "google/gemini-3.1-flash-tts-preview": 40,
