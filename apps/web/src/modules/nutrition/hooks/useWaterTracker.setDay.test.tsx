@@ -5,6 +5,7 @@
  */
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { onHubBus } from "@shared/lib/modules/hubBus";
 
 let firstPullPending = false;
 vi.mock("./usePantryFirstPullPending", () => ({
@@ -45,8 +46,12 @@ describe("useWaterTracker.setDay", () => {
 
   it("0 прибирає день, як і «мінус» до нуля", () => {
     const { result } = renderHook(() => useWaterTracker());
-    act(() => void result.current.setDay("2026-06-01", 700));
-    act(() => void result.current.setDay("2026-06-01", 0));
+    act(() => {
+      result.current.setDay("2026-06-01", 700);
+    });
+    act(() => {
+      result.current.setDay("2026-06-01", 0);
+    });
     expect(result.current.log).toEqual({});
   });
 
@@ -57,6 +62,7 @@ describe("useWaterTracker.setDay", () => {
       expect(result.current.setDay("2026-06-01", -1)).toBe(false);
       expect(result.current.setDay("2026-06-01", Number.NaN)).toBe(false);
       expect(result.current.setDay("вчора", 500)).toBe(false);
+      expect(result.current.setDay("2026-02-29", 500)).toBe(false);
     });
     expect(result.current.log).toEqual({});
     act(() => {
@@ -71,31 +77,84 @@ describe("useWaterTracker до першого pull", () => {
     firstPullPending = true;
     const { result } = renderHook(() => useWaterTracker());
     expect(result.current.syncing).toBe(true);
-    act(() => result.current.add(250));
-    act(() => void result.current.setDay("2026-06-01", 500));
+    act(() => {
+      result.current.add(250);
+    });
+    act(() => {
+      result.current.setDay("2026-06-01", 500);
+    });
     expect(result.current.todayMl).toBe(0);
     expect(result.current.log).toEqual({});
   });
 
   it("є свій запис: pull не блокує ввід", () => {
     const { result, rerender } = renderHook(() => useWaterTracker());
-    act(() => result.current.add(250));
+    act(() => {
+      result.current.add(250);
+    });
     firstPullPending = true;
     rerender();
     expect(result.current.syncing).toBe(false);
-    act(() => result.current.add(250));
+    act(() => {
+      result.current.add(250);
+    });
     expect(result.current.todayMl).toBe(500);
   });
 
   it("запис, відкинутий гейтом, дає storageErr лише після дії людини", () => {
     saveWaterLog.mockReturnValue(false);
     const { result } = renderHook(() => useWaterTracker());
-    // Старт: гейт відкинув збереження порожнього дефолту - це не помилка.
+    expect(saveWaterLog).not.toHaveBeenCalled();
     expect(result.current.storageErr).toBe("");
-    act(() => result.current.add(250));
+    act(() => {
+      result.current.add(250);
+    });
     expect(result.current.storageErr).toMatch(/не збережено/);
     saveWaterLog.mockReturnValue(true);
-    act(() => result.current.add(250));
+    act(() => {
+      result.current.add(250);
+    });
     expect(result.current.storageErr).toBe("");
+  });
+
+  it("відмічає ціль води після прийнятого запису", () => {
+    saveWaterLog.mockReturnValue(false);
+    const onMark = vi.fn();
+    const unsubscribe = onHubBus("routineAutoMark", onMark);
+    try {
+      const { result } = renderHook(() => useWaterTracker(250));
+      act(() => {
+        result.current.add(250);
+      });
+
+      expect(result.current.storageErr).toMatch(/не збережено/);
+      expect(onMark).not.toHaveBeenCalled();
+      expect(result.current.todayMl).toBe(0);
+
+      saveWaterLog.mockReturnValue(true);
+      act(() => {
+        result.current.add(250);
+      });
+
+      expect(result.current.todayMl).toBe(250);
+      expect(onMark).toHaveBeenCalledExactlyOnceWith({
+        source: "nutrition_water_goal",
+        dayKey: "2026-06-04",
+      });
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it("повертає відмову сховища під час правки минулого дня", () => {
+    saveWaterLog.mockReturnValue(false);
+    const { result } = renderHook(() => useWaterTracker());
+
+    act(() => {
+      expect(result.current.setDay("2026-06-01", 500)).toBe(false);
+    });
+
+    expect(result.current.log).toEqual({});
+    expect(result.current.storageErr).toMatch(/не збережено/);
   });
 });

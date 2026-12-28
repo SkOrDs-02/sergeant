@@ -45,9 +45,9 @@ function openWaterSheet() {
 beforeEach(() => {
   todayMl = 0;
   log = {};
-  add.mockReset();
-  subtract.mockReset();
-  reset.mockReset();
+  add.mockReset().mockReturnValue(true);
+  subtract.mockReset().mockReturnValue(true);
+  reset.mockReset().mockReturnValue(true);
   setDay.mockClear();
   syncing = false;
   storageErr = "";
@@ -105,6 +105,20 @@ describe("WaterTrackerCard", () => {
     fireEvent.change(input, { target: { value: "250" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(add).toHaveBeenCalledWith(250);
+  });
+
+  it("залишає введений обсяг у відкритому аркуші, якщо запис відхилено", () => {
+    add.mockReturnValueOnce(false);
+    storageErr = "Воду не збережено";
+    render(<WaterTrackerCard goalMl={2000} />);
+    openWaterSheet();
+    const input = screen.getByLabelText("Свій обʼєм у мл");
+    fireEvent.change(input, { target: { value: "350" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(input).toHaveValue("350");
+    expect(screen.getByRole("alert")).toHaveTextContent("Воду не збережено");
+    expect(screen.queryByLabelText(/Відмінити останнє додавання/)).toBeNull();
   });
 
   it("undoes the last addition", () => {
