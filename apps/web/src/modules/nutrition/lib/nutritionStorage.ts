@@ -568,6 +568,17 @@ export function removeNutritionRecipe(recipeId: string): boolean {
   );
 }
 
+function isShoppingListWritable(): boolean {
+  return isNutritionSingletonWritable(
+    getCachedNutritionSqliteState().shoppingList != null,
+  );
+}
+
+/** Перенесення змінює одразу комору й список покупок. */
+export function canTransferShoppingToPantry(): boolean {
+  return isPantrySnapshotWritable() && isShoppingListWritable();
+}
+
 /**
  * Persist the shopping-list singleton. The whole document is sent as
  * one `shopping-list-set` op carrying `dataJson` for `data_json`.
@@ -581,13 +592,7 @@ export function persistNutritionShoppingList(
   // прогріву свідомо відкидається, а не буферизується.
   // data-04: прогрітий кеш без власного рядка списку (новий пристрій) теж не
   // годиться — чекаємо початкового pull.
-  if (
-    !isNutritionSingletonWritable(
-      getCachedNutritionSqliteState().shoppingList != null,
-    )
-  ) {
-    return false;
-  }
+  if (!isShoppingListWritable()) return false;
   const prev = peekNutritionDualWriteState();
   if (prev === null) return true;
   const normalized = normalizeShoppingList(shoppingList ?? null);
