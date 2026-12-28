@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 
 const readiness = vi.hoisted(() => ({
-  block: null as "loading" | "sync" | null,
+  block: null as "loading" | "sync" | "storage" | null,
   modules: [] as string[],
 }));
 vi.mock("../hub/hubBackupReadiness", () => ({
@@ -81,5 +81,16 @@ describe("ExternalImportRows", () => {
     expect(row()).toBeEnabled();
     expect(screen.getByText(t.strongCaption)).toBeInTheDocument();
     expect(new Set(readiness.modules)).toEqual(new Set(["fizruk"]));
+  });
+
+  it("пояснює, чому імпорт Strong недоступний у тимчасовому сховищі", () => {
+    readiness.block = "storage";
+    requestStrongImport();
+    render(<ExternalImportRows />);
+
+    expect(row()).toBeDisabled();
+    expect(screen.getByText(/Сховище браузера не відкрилось/)).toBeVisible();
+    expect(screen.queryByText(t.waitingLoad)).not.toBeInTheDocument();
+    expect(screen.queryByText("закрити імпорт")).not.toBeInTheDocument();
   });
 });
