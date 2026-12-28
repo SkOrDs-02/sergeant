@@ -4,7 +4,7 @@
  * Status: Active
  * Unit tests for `WaterTrackerCard` rendering + interactions.
  */
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import {
   markFirstPullPending,
   markFirstPullSettled,
@@ -118,7 +118,21 @@ describe("WaterTrackerCard", () => {
 
     expect(input).toHaveValue("350");
     expect(screen.getByRole("alert")).toHaveTextContent("Воду не збережено");
+    expect(screen.getAllByText("Воду не збережено")).toHaveLength(1);
     expect(screen.queryByLabelText(/Відмінити останнє додавання/)).toBeNull();
+  });
+
+  it("після закриття аркуша показує помилку на картці без повторного запису", () => {
+    storageErr = "Воду не збережено";
+    render(<WaterTrackerCard goalMl={2000} />);
+    openWaterSheet();
+    const dialog = screen.getByRole("dialog", { name: "Вода" });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Закрити" }));
+
+    expect(screen.queryByRole("dialog", { name: "Вода" })).toBeNull();
+    expect(screen.getByText("Воду не збережено")).toBeInTheDocument();
+    expect(add).not.toHaveBeenCalled();
   });
 
   it("undoes the last addition", () => {

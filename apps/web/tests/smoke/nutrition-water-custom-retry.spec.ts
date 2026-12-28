@@ -55,6 +55,7 @@ test("@storage keeps the custom water amount available to retry after a rejected
     await expect(sheet).toBeVisible();
     await expect(amount).toHaveValue("350");
     await expect(sheet.getByRole("alert")).toContainText(/^Воду не збережено/);
+    await expect(page.getByText(/^Воду не збережено/)).toHaveCount(1);
     await expect(
       page.getByRole("button", {
         name: /^Історія води: 350 мл/,
