@@ -102,7 +102,7 @@ V2 і лише після серверного підтвердження тра
 Checkpoint 008 і детерміновані idempotency keys роблять повторний boot no-op.
 
 **Похідне правило про СТАРТ-блок — зроблено.** У
-[`PresetSheet.tsx`](../../../apps/web/src/core/onboarding/PresetSheet.tsx)
+[`PresetSheet.tsx`](https://github.com/SkOrDs-02/sergeant/blob/162bf3521292de2822657332fe84166795db4a94/apps/web/src/core/onboarding/PresetSheet.tsx)
 (`handlePick`) для routine `persisted = await applyPreset(...)`: блок
 вважається витраченим лише після підтвердженого durable write; на `false`
 шит лишається відкритим і показує `saveError` (повторний тап = retry) — раніше

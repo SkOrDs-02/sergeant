@@ -13,7 +13,7 @@
 
 **Експорт віддає неповний файл і мовчить про це.** `buildMeExport` повертає `moduleData: []` **завжди** ([dataRights.ts:356](../../../apps/server/src/modules/me/dataRights.ts)), бо ключ лишився від таблиці `module_data`, дропнутої міграцією 046. Дані модулів при цьому нікуди не зникли: вони переїхали в per-row таблиці, і на сервері їх зараз понад сорок (`finyk_*` 16 таблиць, `fizruk_*` 14, `nutrition_*` 9, `routine_*` 11). Експорт просто не навчився їх читати. Додатково транзакції й пам'ять обрізані `LIMIT 5000` ([dataRights.ts:302, :346](../../../apps/server/src/modules/me/dataRights.ts)) без пагінації і без жодної ознаки обрізання в самому payload. Людина з двома роками історії забере файл, повірить, що це все, і про різницю не дізнається. Це гірше за відсутній експорт: відсутній видно. Сторінки [`VyhidPage`](../../../apps/landing/src/pages/VyhidPage.tsx) і [`DataPage`](../../../apps/landing/src/pages/DataPage.tsx) при цьому публічно обіцяють, що експорт працюватиме і при зупинці продукту.
 
-**Перший екран показує вигадані цифри без позначки саме на телефоні.** `/welcome` малює сітку `−320 ₴`, `5 трен.`, `7 днів`, `420 ккал`, а підпис «Це приклад. Твоя головна буде твоєю.» має клас `hidden sm:flex` ([WelcomeScreen.tsx:34-73, :116](../../../apps/web/src/core/app/WelcomeScreen.tsx)). У web-first PWA основна платформа це телефон, тобто більшість людей бачить чужі числа без жодної ознаки, що вони несправжні.
+**Перший екран показує вигадані цифри без позначки саме на телефоні.** `/welcome` малює сітку `−320 ₴`, `5 трен.`, `7 днів`, `420 ккал`, а підпис «Це приклад. Твоя головна буде твоєю.» має клас `hidden sm:flex` ([WelcomeScreen.tsx:34-73, :116](https://github.com/SkOrDs-02/sergeant/blob/162bf3521292de2822657332fe84166795db4a94/apps/web/src/core/app/WelcomeScreen.tsx)). У web-first PWA основна платформа це телефон, тобто більшість людей бачить чужі числа без жодної ознаки, що вони несправжні.
 
 ## Мета
 
@@ -41,7 +41,7 @@
 - [`apps/server/src/routes/me.ts`](../../../apps/server/src/routes/me.ts) — `GET /api/me/export`: потокова віддача і конкурентний замок. Наявні `requireFreshSession()` і `rateLimitExpress` лишаються, порядок «сесія перед лімітером» стереже `scripts/check-auth-before-rate-limit.mjs`.
 - [`packages/shared/src/schemas/api.ts`](../../../packages/shared/src/schemas/api.ts) — `MeExportResponseSchema` (:186-210): нові секції модулів, `moduleData` позначається застарілим, секція виключеного.
 - [`packages/api-client/src/endpoints/me.ts`](../../../packages/api-client/src/endpoints/me.ts) — типи й контрактний тест (Hard Rule #3: серверна форма, типи клієнта і тест рухаються одним PR).
-- [`apps/web/src/core/app/WelcomeScreen.tsx`](../../../apps/web/src/core/app/WelcomeScreen.tsx) — `PEEK_CARDS` без числових значень, зняття `hidden sm:flex` разом із самим дисклеймером.
+- [`apps/web/src/core/app/WelcomeScreen.tsx`](https://github.com/SkOrDs-02/sergeant/blob/162bf3521292de2822657332fe84166795db4a94/apps/web/src/core/app/WelcomeScreen.tsx) — `PEEK_CARDS` без числових значень, зняття `hidden sm:flex` разом із самим дисклеймером.
 - Owner-скіли за routing-таблицею AGENTS.md: `sergeant-server-api` (експорт), `sergeant-web-ui` (перший екран). Дотичний: `sergeant-security-audit`, бо файл стає значно повнішим.
 
 ## Поза скоупом v1
