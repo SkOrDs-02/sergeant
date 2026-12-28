@@ -6,6 +6,7 @@ import type { MeasurementEntry } from "@sergeant/fizruk-domain";
 // Те саме, що `useDailyLog.undoRace.test.tsx`: кеш навмисно лишається
 // «позаду» — між enqueue і apply → refresh справжньої черги.
 vi.mock("../lib/sqliteWriter/index", () => ({
+  getFizrukWriteOwner: () => "user-a",
   triggerFizrukDualWrite: vi.fn(),
   isFizrukDualWriteRegistered: () => true,
 }));

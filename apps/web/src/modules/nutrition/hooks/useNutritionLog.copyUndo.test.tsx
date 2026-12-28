@@ -153,3 +153,47 @@ it.each(["hub", "immediate", "owner", "edited", "two", "two-edited"] as const)(
     } else expect(rows()).toEqual([{ id: "rice" }]);
   },
 );
+
+it.each(["immediate", "saved", "manual", "owner", "edited"])(
+  "скасування додавання страви після виходу (%s)",
+  async (mode) => {
+    const client = new QueryClient();
+    const { result, unmount } = renderHook(() => useNutritionLog(), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>
+          <ToastProvider>{children}</ToastProvider>
+        </QueryClientProvider>
+      ),
+    });
+    act(() => result.current.setSelectedDate(today));
+    const log = result.current;
+    const meal = {
+      ...log.nutritionLog[yesterday]!.meals![0]!,
+      id: "planned",
+      macroSource:
+        mode === "manual" ? ("manual" as const) : ("recipeAI" as const),
+    };
+    act(() => {
+      expect(log.handleAddMeal(meal)).toBe(today);
+    });
+    unmount();
+    if (mode !== "immediate") {
+      await nutritionDualWriteIdle();
+      expect(rows()).toHaveLength(2);
+    }
+    if (mode === "owner") owner = "user-b";
+    if (mode === "edited") {
+      const saved = getCachedNutritionSqliteState().log;
+      persistNutritionLog({
+        ...saved,
+        [today]: { meals: [{ ...meal, name: "Оновлено" }] },
+      });
+      await nutritionDualWriteIdle();
+    }
+    log.handleRemoveMeal(today, meal.id);
+    await nutritionDualWriteIdle();
+    await nutritionDualWriteIdle();
+    if (mode === "owner" || mode === "edited") expect(rows()).toHaveLength(2);
+    else expect(rows()).toEqual([{ id: "rice" }]);
+  },
+);
