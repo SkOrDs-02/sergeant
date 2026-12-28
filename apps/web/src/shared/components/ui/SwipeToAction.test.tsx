@@ -32,6 +32,27 @@ describe("SwipeToAction — mobile gesture regressions", () => {
     vi.useRealTimers();
   });
 
+  it("лишає браузеру вертикальну прокрутку і масштабування та не скасовує touchmove", () => {
+    const action = vi.fn();
+    const { container, rerender } = render(
+      <SwipeToAction onSwipeLeft={action}>Рядок</SwipeToAction>,
+    );
+    const target = getTouchTarget(container);
+    expect(target.style.touchAction).toBe("pan-y pinch-zoom");
+    fireEvent.touchStart(target, { touches: touches(210, 40) });
+    const move = new Event("touchmove", { bubbles: true, cancelable: true });
+    Object.defineProperty(move, "touches", { value: touches(100, 40) });
+    const prevent = vi.spyOn(move, "preventDefault");
+    fireEvent(target, move);
+    expect(prevent).not.toHaveBeenCalled();
+    fireEvent.touchCancel(target);
+    rerender(
+      <SwipeToAction disabled onSwipeLeft={action}>
+        Рядок
+      </SwipeToAction>,
+    );
+    expect(getTouchTarget(container).style.touchAction).toBeFalsy();
+  });
   it("лишає свайп без дубля кнопки поверх власної дії рядка", () => {
     const onSwipeLeft = vi.fn();
     const { container } = render(
