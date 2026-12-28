@@ -32,6 +32,7 @@ describe("compressAvatar", () => {
   let loadHandlers: Array<() => void>;
   let errorHandlers: Array<() => void>;
   let drawImage: ReturnType<typeof vi.fn>;
+  let fillRect: ReturnType<typeof vi.fn>;
   let toBlob: ReturnType<typeof vi.fn>;
   let getContextReturn: unknown;
 
@@ -42,7 +43,8 @@ describe("compressAvatar", () => {
     toBlob = vi.fn((cb: (b: Blob | null) => void, type: string) =>
       cb(new Blob([new Uint8Array(100)], { type })),
     );
-    getContextReturn = { drawImage };
+    fillRect = vi.fn();
+    getContextReturn = { drawImage, fillRect };
 
     vi.stubGlobal(
       "Image",
@@ -98,11 +100,23 @@ describe("compressAvatar", () => {
     const blob = await p;
     expect(blob).toBeInstanceOf(Blob);
     expect(blob.type).toBe("image/webp");
-    expect(drawImage).toHaveBeenCalled();
+    // 200×100 → центральний квадрат 100×100, без збільшення.
+    expect(drawImage).toHaveBeenCalledWith(
+      expect.anything(),
+      50,
+      0,
+      100,
+      100,
+      0,
+      0,
+      100,
+      100,
+    );
+    expect(fillRect).not.toHaveBeenCalled();
     expect(toBlob).toHaveBeenCalledWith(
       expect.any(Function),
       "image/webp",
-      0.8,
+      0.85,
     );
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:fake");
   });
@@ -120,7 +134,21 @@ describe("compressAvatar", () => {
     const blob = await p;
     expect(blob.size).toBeLessThanOrEqual(AVATAR_MAX_BYTES);
     expect(toBlob).toHaveBeenCalledTimes(2);
-    expect(toBlob.mock.calls[1]?.[2]).toBe(0.6);
+    expect(toBlob.mock.calls[1]?.[2]).toBe(0.7);
+  });
+
+  it("Safari замість webp віддає png - кодуємо в jpeg на білому тлі", async () => {
+    toBlob.mockImplementation((cb: (b: Blob | null) => void, type: string) =>
+      cb(
+        new Blob([new Uint8Array(100)], {
+          type: type === "image/webp" ? "image/png" : type,
+        }),
+      ),
+    );
+    const p = compressAvatar(file());
+    loadHandlers.forEach((h) => h());
+    expect((await p).type).toBe("image/jpeg");
+    expect(fillRect).toHaveBeenCalledTimes(1);
   });
 
   it("жодна спроба не влізла - чесна помилка, а не завеликий Blob", async () => {
