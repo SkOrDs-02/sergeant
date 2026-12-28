@@ -92,8 +92,9 @@ export function StoriesProgressHeader({
 
   return (
     <div
+      // WebKit бере колір системного рядка з непрозорої шапки поточного слайда.
       data-story-ui
-      className="px-3 pt-[max(0.5rem,env(safe-area-inset-top,0px))] pb-2"
+      className="sticky top-0 bg-inherit px-3 pt-[max(0.5rem,env(safe-area-inset-top,0px))] pb-2"
       onPointerDown={(e) => e.stopPropagation()}
     >
       <div className="flex items-center gap-1">

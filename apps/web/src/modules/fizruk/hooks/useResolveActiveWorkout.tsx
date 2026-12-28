@@ -158,7 +158,13 @@ export function useResolveActiveWorkout({
               (x) => x.id !== w.id && !x.endedAt,
             );
             if (!otherActive) {
-              restoreWorkoutDetached(w);
+              restoreWorkoutDetached(w, {
+                discardedAt: now,
+                onFinished: () =>
+                  toast.info(
+                    messages.fizruk.activeWorkoutConflict.restoredFinished,
+                  ),
+              });
               return;
             }
             // Нове вже активне: старе вертається завершеним (момент

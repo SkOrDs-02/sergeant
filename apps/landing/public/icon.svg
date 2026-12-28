@@ -1,10 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Sergeant">
-  <rect width="512" height="512" fill="#fbfbfa"/>
-  <g fill="none" stroke="#1c1c1e" transform="translate(51.2 40) scale(0.8)">
-    <g stroke-width="46" stroke-linejoin="miter">
-      <polyline points="96,180 256,90 416,180"/>
-      <polyline points="96,260 256,170 416,260"/>
-    </g>
-    <path stroke-width="48" d="M 322,306 A 66 66 0 1 0 256,372 A 66 66 0 1 1 190,438"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Схід · Sergeant. Бурштинова крапка відповідає celebrationColors.light. -->
+  <rect width="512" height="512" fill="#f6f4ee"/>
+  <g>
+    <circle cx="256" cy="100" r="35" fill="#b45309"/>
+    <path d="M124 245 256 167 388 245 M124 327 256 249 388 327 M124 409 256 331 388 409"
+      stroke="#292524" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="43"/>
   </g>
 </svg>
