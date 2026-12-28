@@ -14,14 +14,12 @@ import {
   isWithinChecklistWindow,
   pluralUa,
   recordLastActiveDate,
-  shouldShowReengagement,
 } from "@sergeant/shared";
 import { openHubModule } from "@shared/lib/modules/hubNav";
 import { useDashboardFocus } from "../insights/dashboardFocus";
 import { hasLiveWeeklyDigest } from "../insights/WeeklyDigestCard";
 import { useCoachInsight } from "../insights/useCoachInsight";
 import {
-  countRealEntries,
   detectFirstActionCompletedPerModule,
   detectFirstRealEntry,
 } from "../onboarding/firstRealEntry";
@@ -31,7 +29,6 @@ import {
   recordSessionDay,
 } from "../onboarding/vibePicks";
 import { useOnboardingState } from "../onboarding/useOnboardingState";
-import { useFirstEntryCelebration } from "../onboarding/useFirstEntryCelebration";
 import { useHubStorageBump } from "./useHubStorageBump";
 import { localStorageStore } from "./dashboard/dashboardStore";
 import { useHubPref } from "../settings/hubPrefs";
@@ -84,12 +81,7 @@ export interface HubDashboardState {
   // Onboarding / FTUX
   hasRealEntry: boolean;
   sessionDays: number;
-  celebration: ReturnType<typeof useFirstEntryCelebration>;
   onboardingState: ReturnType<typeof useOnboardingState>;
-
-  // Re-engagement
-  reengagement: { show: boolean; daysInactive: number };
-  dismissReengagement: () => void;
 
   // Nudge
   activeNudge: ReturnType<typeof getActiveNudge>;
@@ -155,7 +147,7 @@ export function useHubDashboardState(props: {
   // boot-кластерів — на першому (холодному) рендері хаба їх ще нема. Без
   // ре-читання по `storageUpdated` детекція лишалася б назавжди на
   // холодному знімку: `detectFirstRealEntry` не флипнувся б, FTUX-герой
-  // не зник, а `countRealEntries` показав би 0 записів активному юзеру.
+  // не зник.
   const storageBump = useHubStorageBump();
   void storageBump;
   const hasRealEntry = detectFirstRealEntry();
@@ -164,15 +156,6 @@ export function useHubDashboardState(props: {
   // path, else the event never emits and the activation funnel stays at 0%.
   detectFirstActionCompletedPerModule();
   const inFtuxSession = !hasRealEntry && !isFirstRealEntryDone();
-  const entryCount = useMemo(() => {
-    // `storageBump` — тік запису в сховище: тіло його не читає, але без нього
-    // лічильник не перечитався б після запису.
-    void storageBump;
-    return countRealEntries();
-  }, [storageBump]);
-  // LOG-8: `entryCount` doubles as the celebration's "is this genuinely the
-  // FIRST entry, or a returning device whose 60-day-old account just synced
-  // down" guard — see the doc-comment on `useFirstEntryCelebration`.
   const [sessionDays] = useState(() => recordSessionDay() || getSessionDays());
   // AI-CONTEXT: the FTUX window is anchored to the ACCOUNT, not to this
   // device. `sessionDays` comes from `recordSessionDay()` in
@@ -187,15 +170,6 @@ export function useHubDashboardState(props: {
     accountCreatedAt: user?.createdAt ?? null,
     sessionDays,
   });
-  const celebration = useFirstEntryCelebration(
-    hasRealEntry,
-    entryCount,
-    inFirstWeek,
-  );
-
-  const [reengagement, setReengagement] = useState(() =>
-    shouldShowReengagement(localStorageStore),
-  );
   useEffect(() => {
     recordLastActiveDate(localStorageStore);
   }, []);
@@ -204,7 +178,7 @@ export function useHubDashboardState(props: {
   const onboardingState = useOnboardingState({
     hasRealEntry,
     todayFocusAvailable: focusProbe.focus !== null,
-    reengagementEligible: reengagement.show,
+    reengagementEligible: false,
   });
 
   const [nudgeDismissed, setNudgeDismissed] = useState(false);
@@ -294,19 +268,12 @@ export function useHubDashboardState(props: {
       typeof window !== "undefined" &&
       window.innerWidth >= 390);
 
-  const dismissReengagement = useCallback(
-    () => setReengagement({ show: false, daysInactive: 0 }),
-    [],
-  );
-  const dismissNudge = useCallback(() => setNudgeDismissed(true), []);
+  const dismissNudge = () => setNudgeDismissed(true);
 
   return {
     hasRealEntry,
     sessionDays,
-    celebration,
     onboardingState,
-    reengagement,
-    dismissReengagement,
     activeNudge,
     dismissNudge,
     activeModules,

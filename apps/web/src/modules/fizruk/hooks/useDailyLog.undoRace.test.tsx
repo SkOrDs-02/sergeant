@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Сам запис НЕ виконується — кеш лишається «позаду» оптимістичного стану,
 // рівно як між enqueue і apply → refresh у справжній черзі.
 vi.mock("../lib/sqliteWriter/index", () => ({
+  getFizrukWriteOwner: () => "user-a",
   triggerFizrukDualWrite: vi.fn(),
   isFizrukDualWriteRegistered: () => true,
 }));

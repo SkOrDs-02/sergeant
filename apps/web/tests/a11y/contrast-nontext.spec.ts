@@ -6,9 +6,9 @@
  * лише на екранах без бекенду й світу (як `axe.spec.ts`) і лише на метриках,
  * які токенний фікс 2026-10-01 довів до зеленого (знахідки A1-A3 аудиту
  * `docs/work/specs/audits/2026-10-01-contrast-and-surfaces-audit.md`) і
- * follow-up того ж дня (A4: стани вибору модуля — плитки `/welcome`;
- * окремий блок унизу; тиждень Рутини без світу з даними не рендериться, його
- * тримає юніт-тест `WeekDayStrip.test.tsx`). hero-ink A9 тримають храповик
+ * Перший запис перевіряємо у формі витрати. Вибір модулів на старті
+ * прибрано 2026-12-28. Стани днів Рутини перевіряє юніт-тест
+ * `WeekDayStrip.test.tsx`. Hero-ink A9 тримають храповик
  * `heroInkAlpha` = 0 і `contrast.test.js`: сюди його не тягнемо, бо для
  * hero-тексту потрібен світ із даними, а гейт без нього був би порожнім.
  *
@@ -160,58 +160,52 @@ for (const theme of ["light", "dark"] as Theme[]) {
   }
 }
 
-/**
- * A4 (follow-up аудиту 2026-10-01): обраний стан (`aria-pressed/selected/
- * checked/current`) відрізняється від сусіда ≥3:1 — «тонований фон + контур
- * `{module}-edge`». Екран, де вибір живе поза спільними примітивами й
- * рендериться без бекенду та світу: плитки модулів на `/welcome`
- * (`WelcomeModulePicker`, усі чотири обрані за замовчуванням).
- */
-const STATE_SURFACES: ReadonlyArray<{
-  name: string;
-  path: string;
-  mode: "post-ftux" | "cold";
-}> = [{ name: "welcome-tiles", path: "/welcome", mode: "cold" }];
-
+// На місці колишніх обраних плиток тепер є два поля аркуша першого запису.
 for (const theme of ["light", "dark"] as Theme[]) {
-  for (const { name, path, mode } of STATE_SURFACES) {
-    test(`non-text contrast: ${name} [${theme}] — стани вибору ≥ 3:1`, async ({
-      page,
-    }) => {
-      await seedFTUX(page, mode, {
-        theme,
-        extra: { hub_theme_v2: theme },
-      });
-      await page.addInitScript((t: string) => {
-        if (t === "dark") document.documentElement.classList.add("dark");
-      }, theme);
-      await page.goto(path, { waitUntil: "domcontentloaded" });
-      await page
-        .waitForLoadState("networkidle", { timeout: 15_000 })
-        .catch(() => undefined);
-      // Ліниві чанки `/welcome` приходять після `networkidle` (скелет із
-      // `SuspenseWithMinDelay`): чекаємо саме на контрол із станом вибору, а
-      // не на «тишу» DOM, яка настає ще на скелеті.
-      await page
-        .locator("button[aria-pressed]")
-        .first()
-        .waitFor({ state: "visible", timeout: 20_000 });
-      await settle(page);
+  test(`non-text contrast: перша витрата [${theme}] — межі обох полів ≥ 3:1`, async ({
+    page,
+  }) => {
+    await seedFTUX(page, "cold", { theme, extra: { hub_theme_v2: theme } });
+    await page.goto("/welcome", { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Приклад «Кава»" }).click();
+    await expect(page.getByLabel("Назва", { exact: true })).toHaveValue("Кава");
+    await expect(page.getByLabel("Сума, ₴")).toBeFocused();
+    await page.getByLabel("Сума, ₴").blur();
+    await settle(page);
+    const measure = await page.evaluate(measureInPage, {});
+    const fields = measure.boundary.filter(
+      (b) => b.kind === "field" && !b.uncertain,
+    );
+    expect(fields.length).toBeGreaterThanOrEqual(2);
+    expect(
+      fields.filter((b) => b.ratio < b.required).map((b) => [b.sel, b.ratio]),
+    ).toEqual([]);
+  });
+}
 
-      const measure = await page.evaluate(measureInPage, {});
-      const states = measure.boundary.filter(
-        (b) => b.kind === "state" && !b.uncertain,
-      );
-      // Порожній набір означав би, що екран перестав бути перевіркою.
-      expect(states.length, `жодного стану вибору на ${path}`).toBeGreaterThan(
-        0,
-      );
-      expect(
-        states
-          .filter((b) => b.ratio < b.required)
-          .map((b) => `state ${b.ratio} ${b.sel}`),
-        `стани вибору нижче 3:1 на ${path} [${theme}]`,
-      ).toEqual([]);
+// Після вилучення плиток /welcome лишаємо окрему перевірку стану вибору.
+for (const theme of ["light", "dark"] as Theme[]) {
+  test(`non-text contrast: частота звички [${theme}] — вибір ≥ 3:1`, async ({
+    page,
+  }) => {
+    await seedFTUX(page, "post-ftux", {
+      theme,
+      extra: { hub_theme_v2: theme },
     });
-  }
+    await page.goto("/routine", { waitUntil: "domcontentloaded" });
+    await page.getByTestId("nav-action").getByRole("button").click();
+    const dialog = page.getByRole("dialog", { name: "Нова звичка" });
+    await expect(
+      dialog.getByRole("radio", { name: "Щодня", checked: true }),
+    ).toBeVisible();
+    await settle(page);
+    const measure = await page.evaluate(measureInPage, {
+      scope: '[role="dialog"] [role="radiogroup"]',
+    });
+    const selected = measure.boundary.filter(
+      (item) => item.kind === "state" && !item.uncertain,
+    );
+    expect(selected.length).toBeGreaterThan(0);
+    expect(selected.filter((item) => item.ratio < item.required)).toEqual([]);
+  });
 }

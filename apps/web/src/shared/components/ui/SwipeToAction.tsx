@@ -168,7 +168,7 @@ function SwipeToActionImpl({
         return;
       }
 
-      e.preventDefault();
+      // Горизонтальний жест визначає touch-action. React слухає touchmove пасивно.
       const clamped = Math.max(-MAX_SWIPE, Math.min(MAX_SWIPE, dx));
       if (clamped < 0 && !onSwipeLeft) return;
       if (clamped > 0 && !onSwipeRight) return;
@@ -296,6 +296,10 @@ function SwipeToActionImpl({
                 ? "none"
                 : "transform var(--motion-duration-base) var(--motion-ease-standard)",
             willChange: "transform",
+            touchAction:
+              !disabled && (onSwipeLeft || onSwipeRight)
+                ? "pan-y pinch-zoom"
+                : undefined,
           }}
           onTouchStart={onTouchStart}
           onTouchMove={onTouchMove}

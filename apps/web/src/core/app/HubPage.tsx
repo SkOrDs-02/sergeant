@@ -1,7 +1,6 @@
 import { Suspense, useCallback, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useBrowserLocation } from "../hooks/useBrowserLocation";
-import { shouldShowOnboarding } from "../onboarding/onboardingGate";
 import { useStorageReady } from "../db/storageReady";
 import { useHubShell } from "./HubShellContext";
 import { renderStandaloneRoute } from "./StandaloneRoutes";
@@ -9,7 +8,7 @@ import { HubHomeView } from "./HubHomeView";
 import { HubPendingSkeleton } from "./HubPendingSkeleton";
 import { markHubRouteWarm } from "./hubRouteWarm";
 import { RedirectTo } from "./RedirectTo";
-import { SIGN_IN_PATH, WELCOME_PATH } from "./appPaths";
+import { SIGN_IN_PATH } from "./appPaths";
 import { clearSessionExpired } from "../auth/sessionExpiredMarker";
 
 /**
@@ -21,7 +20,7 @@ import { clearSessionExpired } from "../auth/sessionExpiredMarker";
  *
  *  1. Legacy `?module=X` redirect → `/${X}` (path-based URL)
  *  2. Standalone routes (sign-in, welcome, pricing, legal, etc.)
- *  3. Onboarding redirect (first-time visitors → `/welcome`)
+ *  3. Після завантаження Головна показує записи або перші дії.
  *  4. Hub home (dashboard)
  */
 export function HubPage() {
@@ -35,11 +34,6 @@ export function HubPage() {
 
   const shell = useHubShell();
 
-  // The SQLite warm-cache that backs `shouldShowOnboarding()` boots
-  // asynchronously; on a hard reload it is still empty when this guard first
-  // runs. Gate the onboarding decision on it so a returning user is not bounced
-  // to `/welcome` before the persistent store resolves. See
-  // `core/db/storageReady.ts`.
   const storageReady = useStorageReady();
 
   const openAuth = useCallback(
@@ -47,23 +41,15 @@ export function HubPage() {
     [navigate],
   );
 
-  // «Поки що пропустити» на /sign-in (same logic as legacy AppInner):
+  // Після заміни /login на /sign-in ключ новий навіть у першого запису історії.
   const leaveAuth = useCallback(() => {
     // sec-18: людина свідомо обирає анонімний режим – повторний вхід більше
     // не нав'язуємо (дані пристрою лишаються в її партиції).
     clearSessionExpired();
-    if (shouldShowOnboarding()) {
-      navigate(WELCOME_PATH, { replace: true });
-      return;
-    }
-    if (location.key !== "default") {
+    if (window.history.state?.idx > 0) {
       navigate(-1);
       return;
     }
-    navigate("/", { replace: true });
-  }, [navigate, location.key]);
-
-  const leaveWelcome = useCallback(() => {
     navigate("/", { replace: true });
   }, [navigate]);
 
@@ -100,7 +86,6 @@ export function HubPage() {
     authLoading: shell.authLoading,
     storageReady,
     onLeaveAuth: leaveAuth,
-    onLeaveWelcome: leaveWelcome,
     onOpenAuth: openAuth,
     onAssistantClose,
   });
@@ -108,18 +93,7 @@ export function HubPage() {
     return <>{standalone}</>;
   }
 
-  // 3. First-time visitors → /welcome — but only once the persistent store AND
-  //    the session have resolved.
-  //
-  //    `shouldShowOnboarding()` reads (and, when it finds existing data, writes)
-  //    the SQLite-backed warm-cache; evaluating it against the empty pre-boot
-  //    store falsely redirects a returning user to `/welcome` on every hard
-  //    reload. Render the splash until ready, then decide.
-  //
-  //    `authLoading` is part of the same gate because the decision needs the
-  //    session too — see the `shell.user` guard below. Both resolve in
-  //    parallel and the storage boot (lazy ~700 KB chunk + SQLite init) is the
-  //    slower of the two, so waiting for the session costs no extra phase.
+  // Чекаємо на дані та сесію, щоб не показувати порожній старт завчасно.
   if (!shell.activeModule) {
     if (!storageReady || shell.authLoading) {
       return (
@@ -127,18 +101,6 @@ export function HubPage() {
           <HubPendingSkeleton />
         </div>
       );
-    }
-    // `/welcome` is the ANONYMOUS cold-start surface: a demo dashboard plus
-    // «Почати» / «У мене вже є акаунт». `shouldShowOnboarding()` is purely
-    // local (done-flag + local-data heuristic) and knows nothing about auth,
-    // so a user who had just signed in on a clean device — data on the server,
-    // nothing local yet — was bounced into that splash and offered to log into
-    // the account they were already using (аудит 2026-08-04, знахідка 5).
-    // An authenticated user is by definition not a first-time visitor; the Hub
-    // has its own first-run guidance («Почни з одного
-    // запису») for a freshly created account.
-    if (!shell.user && shouldShowOnboarding()) {
-      return <RedirectTo to={WELCOME_PATH} />;
     }
   }
 
