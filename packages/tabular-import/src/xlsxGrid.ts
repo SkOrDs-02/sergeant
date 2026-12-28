@@ -344,14 +344,10 @@ function parseSheet(
 function firstSheetPath(zip: ZipEntries): string | null {
   const wb = zip.get("xl/workbook.xml");
   if (wb) {
-    let sheetTag: string | undefined;
-    for (const el of scanElements(wb.toString("utf8"), SHEET_OPEN_RE, {
+    const sheet = firstElement(wb.toString("utf8"), SHEET_OPEN_RE, {
       selfClosing: true,
-    })) {
-      if (el.body !== null) continue;
-      sheetTag = `<sheet${el.attrs}/>`;
-      break;
-    }
+    });
+    const sheetTag = sheet ? `<sheet${sheet.attrs}>` : undefined;
     const rid = sheetTag
       ? (attr(sheetTag, "r:id") ?? attr(sheetTag, "id"))
       : undefined;
@@ -361,8 +357,7 @@ function firstSheetPath(zip: ZipEntries): string | null {
       for (const rel of scanElements(relsXml, RELATIONSHIP_OPEN_RE, {
         selfClosing: true,
       })) {
-        if (rel.body !== null) continue;
-        const tag = `<Relationship${rel.attrs}/>`;
+        const tag = `<Relationship${rel.attrs}>`;
         if (attr(tag, "Id") !== rid) continue;
         const target = attr(tag, "Target") ?? "";
         const path = target.startsWith("/")

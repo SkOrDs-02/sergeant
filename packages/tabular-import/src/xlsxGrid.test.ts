@@ -274,6 +274,69 @@ describe("xlsxToGrid — датові стилі", () => {
 });
 
 describe("xlsxToGrid — вибір аркуша й помилки", () => {
+  it.each([
+    {
+      variant: "з самозакривним описом аркуша і зв’язком",
+      pairedSheet: false,
+      pairedRelationship: false,
+      target: "worksheets/sheet2.xml",
+    },
+    {
+      variant: "з парним елементом sheet",
+      pairedSheet: true,
+      pairedRelationship: false,
+      target: "worksheets/sheet2.xml",
+    },
+    {
+      variant: "з парним елементом Relationship",
+      pairedSheet: false,
+      pairedRelationship: true,
+      target: "worksheets/sheet2.xml",
+    },
+    {
+      variant: "з абсолютним шляхом до аркуша",
+      pairedSheet: false,
+      pairedRelationship: false,
+      target: "/xl/worksheets/sheet2.xml",
+    },
+  ])(
+    "читає першу вкладку книги $variant",
+    ({ pairedSheet, pairedRelationship, target }) => {
+      const sheetSuffix = pairedSheet ? "></sheet>" : "/>";
+      const relationshipSuffix = pairedRelationship ? "></Relationship>" : "/>";
+      const worksheetType =
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet";
+      const sheetData = (value: number) =>
+        Buffer.from(
+          `<worksheet><sheetData><row><c><v>${value}</v></c></row></sheetData></worksheet>`,
+        );
+      const workbook = makeZip([
+        {
+          name: "xl/workbook.xml",
+          data: Buffer.from(
+            `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>` +
+              `<sheet name="Виписка" sheetId="2" r:id="rId2"${sheetSuffix}` +
+              `<sheet name="Баланс" sheetId="1" r:id="rId1"/>` +
+              `</sheets></workbook>`,
+          ),
+        },
+        {
+          name: "xl/_rels/workbook.xml.rels",
+          data: Buffer.from(
+            `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+              `<Relationship Id="rId1" Type="${worksheetType}" Target="worksheets/sheet1.xml"/>` +
+              `<Relationship Id="rId2" Type="${worksheetType}" Target="${target}"${relationshipSuffix}` +
+              `</Relationships>`,
+          ),
+        },
+        { name: "xl/worksheets/sheet1.xml", data: sheetData(17) },
+        { name: "xl/worksheets/sheet2.xml", data: sheetData(42) },
+      ]);
+
+      expect(xlsxToGrid(workbook)).toEqual([["42"]]);
+    },
+  );
+
   it("падає на sheet1.xml, коли workbook.xml відсутній", () => {
     const grid = xlsxToGrid(
       makeZip([
