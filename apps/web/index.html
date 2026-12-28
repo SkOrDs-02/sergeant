@@ -41,10 +41,8 @@
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta
-      name="apple-mobile-web-app-status-bar-style"
-      content="black-translucent"
-    />
+    <!-- Залишаємо стандартний рядок стану iOS. Напівпрозорий режим
+         розмиває індикатори дайджесту під годинником (WebKit 317153). -->
     <!--
       Values must track `--c-bg` in `src/styles/theme.css` (`:root` /
       `.dark`) — #ecebe7 light / #14100e dark. These media-query metas are
