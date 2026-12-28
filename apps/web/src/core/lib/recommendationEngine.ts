@@ -336,6 +336,23 @@ function buildNutritionRecs(): Rec[] {
   const hour = new Date().getHours();
 
   if (meals.length === 0 && hour >= 13) {
+    // Вода, відновлена міграцією ціль і ціль з майбутнього не свідчать,
+    // що людина вже вирішила вести харчування.
+    const hasFoodGoal =
+      (todayGoal.origin === "manual" ||
+        todayGoal.origin === "preset" ||
+        todayGoal.origin === "tdee") &&
+      (targetKcal !== null ||
+        targetProtein !== null ||
+        positiveTarget(todayGoal.fatG) !== null ||
+        positiveTarget(todayGoal.carbsG) !== null);
+    if (
+      !hasFoodGoal &&
+      !Object.keys(log).some((day) => day < today && log[day]?.meals.length)
+    ) {
+      return recs;
+    }
+
     recs.push({
       id: "nutrition_no_meals_today",
       module: "nutrition",
