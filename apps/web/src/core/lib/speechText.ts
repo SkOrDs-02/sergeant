@@ -227,10 +227,10 @@ export function normalizeTextForSpeech(text: string): string {
         (match, a: string, b: string, c: string) =>
           c.length === 4 ? match : `${a}, ${b}, ${c}`,
       )
-      // «1850/2200 ккал» це скільки з цілі.
+      // «1850/2200 ккал» це скільки з цілі; «1/2 л» це дріб, його не чіпаємо.
       .replace(
         new RegExp(
-          `(?<![\\d/.,])(\\d+)\\s?/\\s?(\\d+)(?=\\s?(?:${UNIT_PATTERN})${UNIT_END})`,
+          `(?<![\\d/.,])(\\d+)\\s?/\\s?(\\d{2,})(?=\\s?(?:${UNIT_PATTERN})${UNIT_END})`,
           "gu",
         ),
         "$1 із $2",
@@ -270,10 +270,20 @@ export function normalizeTextForSpeech(text: string): string {
       )
       .replace(
         new RegExp(`(?<![\\d.,])(\\d+)\\s?(${UNIT_PATTERN})${UNIT_END}`, "gu"),
-        (match, digits: string, unit: string) => {
+        (
+          match,
+          digits: string,
+          unit: string,
+          offset: number,
+          whole: string,
+        ) => {
           const forms = UNITS[unit];
           if (!forms) return match;
           const n = Number(digits);
+          // «1/2 л»: після дробу одиниця в родовому, «літра».
+          if (offset > 0 && whole[offset - 1] === "/") {
+            return `${digits} ${forms.fraction}`;
+          }
           const count = forms.feminine ? feminineCount(n) : digits;
           return `${count} ${pluralForm(n, forms)}`;
         },
