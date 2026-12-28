@@ -8,7 +8,11 @@ import { AtlasSideContext } from "./lib/atlasSide";
  * Status: Active
  */
 import { ModuleAccentContext } from "@shared/components/layout/ModuleAccentProvider";
-import { useCallback, useEffect, useState } from "react";
+import {
+  isApplyingInjuries,
+  subscribeInjuryPull,
+} from "../../core/syncEngine/injuryPullState";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import {
   ModuleShell,
   StorageErrorBanner,
@@ -150,6 +154,11 @@ function FizrukAppBody({
     reminderMinute: monthlyPlan.reminderMinute,
   });
 
+  const injuriesPending = useSyncExternalStore(
+    subscribeInjuryPull,
+    isApplyingInjuries,
+    isApplyingInjuries,
+  );
   const conflictCopy = messages.fizruk.activeWorkoutConflict;
   const [pendingProgramStart, setPendingProgramStart] = useState<
     (() => void) | null
@@ -382,6 +391,7 @@ function FizrukAppBody({
                   tone="neutral"
 
                   className="w-full h-12"
+                  disabled={injuriesPending}
                   onClick={() => resolveProgramStartConflict("finish")}
                 >
                   {conflictCopy.finish}
@@ -390,6 +400,7 @@ function FizrukAppBody({
                   variant="solid"
                   tone="danger"
                   className="w-full h-12"
+                  disabled={injuriesPending}
                   onClick={() => resolveProgramStartConflict("discard")}
                 >
                   {conflictCopy.discard}
