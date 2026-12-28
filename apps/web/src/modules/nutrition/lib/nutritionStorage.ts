@@ -568,6 +568,11 @@ export function removeNutritionRecipe(recipeId: string): boolean {
   );
 }
 
+let pendingShoppingSnapshot: {
+  userId: string | null;
+  shoppingList: NonNullable<NutritionDualWriteState["shoppingList"]>;
+} | null = null;
+
 /**
  * Persist the shopping-list singleton. The whole document is sent as
  * one `shopping-list-set` op carrying `dataJson` for `data_json`.
@@ -588,14 +593,25 @@ export function persistNutritionShoppingList(
   ) {
     return false;
   }
-  const prev = peekNutritionDualWriteState();
-  if (prev === null) return true;
+  const cached = peekNutritionDualWriteState();
+  if (cached === null) return true;
+  const userId = getNutritionDualWriteUserId();
+  const prev =
+    pendingShoppingSnapshot?.userId === userId
+      ? { ...cached, shoppingList: pendingShoppingSnapshot.shoppingList }
+      : cached;
   const normalized = normalizeShoppingList(shoppingList ?? null);
+  const snapshot = { dataJson: JSON.stringify(normalized) };
   const next: NutritionDualWriteState = {
     ...prev,
-    shoppingList: { dataJson: JSON.stringify(normalized) },
+    shoppingList: snapshot,
   };
-  triggerNutritionDualWrite(prev, next);
+  const queued = { userId, shoppingList: snapshot };
+  pendingShoppingSnapshot = queued;
+  triggerNutritionDualWrite(prev, next, () => {
+    // Пізніша правка може бути ще в черзі, коли завершується цей запис.
+    if (pendingShoppingSnapshot === queued) pendingShoppingSnapshot = null;
+  });
   return true;
 }
 

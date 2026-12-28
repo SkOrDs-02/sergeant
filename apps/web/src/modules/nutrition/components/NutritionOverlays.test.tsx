@@ -31,21 +31,32 @@ vi.mock("./PantryManagerSheet", () => ({
 
 vi.mock("./ItemEditSheet", () => ({
   ItemEditSheet: ({
-    itemEdit,
+    itemEdit: { open, name },
     onClose,
     onRemove,
     onHalved,
+    onAddToShopping,
   }: {
-    itemEdit: { open: boolean };
+    itemEdit: { open: boolean; name?: string };
     onClose: () => void;
     onRemove: () => void;
     onHalved: (left: string) => void;
+    onAddToShopping?: (name: string) => boolean | void;
   }) =>
-    itemEdit?.open ? (
+    open ? (
       <div data-testid="item-edit-sheet">
         <button onClick={onClose}>close-item-edit</button>
         <button onClick={onRemove}>remove-item</button>
         <button onClick={() => onHalved("500 г")}>halve-item</button>
+        {onAddToShopping && name && (
+          <button
+            onClick={() => {
+              if (onAddToShopping(name) !== false) onClose();
+            }}
+          >
+            send-item-to-shopping
+          </button>
+        )}
       </div>
     ) : null,
 }));
@@ -197,6 +208,38 @@ afterEach(() => {
 });
 
 describe("NutritionOverlays", () => {
+  it.each([false, true, undefined])(
+    "передає результат додавання в покупки з аркуша (%s)",
+    (accepted) => {
+      const onAddToShopping = vi.fn(() => accepted);
+      const setItemEdit = vi.fn();
+      const success = vi.fn();
+      render(
+        <NutritionOverlays
+          {...baseProps({
+            onAddToShopping,
+            toast: { success } as never,
+            pantry: makePantry({
+              itemEdit: { open: true, name: "Молоко" },
+              setItemEdit,
+            }),
+          })}
+        />,
+      );
+
+      fireEvent.click(screen.getByText("send-item-to-shopping"));
+
+      expect(onAddToShopping).toHaveBeenCalledWith("Молоко");
+      if (accepted === false) {
+        expect(setItemEdit).not.toHaveBeenCalled();
+        expect(success).not.toHaveBeenCalled();
+      } else {
+        expect(setItemEdit).toHaveBeenCalledTimes(1);
+        expect(success).toHaveBeenCalledWith("«Молоко» у списку покупок");
+      }
+    },
+  );
+
   it("renders without crashing when all sheets are closed", () => {
     const { container } = render(<NutritionOverlays {...baseProps()} />);
     // Fragment root → no single container element

@@ -232,7 +232,7 @@ interface ShoppingListCardProps {
   onToggleItem: (categoryName: string, itemId: string) => void;
   onClearChecked: () => void;
   onClearAll: () => void;
-  onAddItem: (input: AddShoppingItemInput) => void;
+  onAddItem: (input: AddShoppingItemInput) => boolean | void;
   /** Дія «Покласти куплене в комору» і питання «шт чи г?» (див. `ShoppingPantryBar`). */
   pantryBar: ShoppingPantryBarProps;
   /** Позиції, що чекають відповіді «шт чи г?». */
@@ -268,8 +268,7 @@ export function ShoppingListCard({
   const trimmedManualName = manualItemName.trim();
   const handleAddManualItem = () => {
     if (!trimmedManualName) return;
-    onAddItem({ name: manualItemName });
-    setManualItemName("");
+    if (onAddItem({ name: manualItemName }) !== false) setManualItemName("");
   };
   const { total, checked } = getTotalCount(shoppingList);
   const pantryMath = useShoppingListPantryMath(shoppingList, pantryItems);

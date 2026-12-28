@@ -45,28 +45,56 @@ describe("useShoppingList", () => {
   it("starts empty and accepts a generated list", () => {
     const { result } = renderHook(() => useShoppingList());
     expect(result.current.shoppingList.categories).toEqual([]);
+    expect(persistShoppingList).not.toHaveBeenCalled();
 
-    act(() => result.current.setGeneratedList(CATEGORIES));
+    act(() => {
+      result.current.setGeneratedList(CATEGORIES);
+    });
     expect(result.current.shoppingList.categories).toHaveLength(1);
     expect(result.current.checkedItems).toEqual([]);
   });
 
   it("normalizes a null generated list to empty categories", () => {
     const { result } = renderHook(() => useShoppingList());
-    act(() => result.current.setGeneratedList(null));
+    act(() => {
+      result.current.setGeneratedList(null);
+    });
     expect(result.current.shoppingList.categories).toEqual([]);
   });
 
   it("toggles an item and surfaces it in checkedItems", () => {
     const { result } = renderHook(() => useShoppingList());
-    act(() => result.current.setGeneratedList(CATEGORIES));
+    act(() => {
+      result.current.setGeneratedList(CATEGORIES);
+    });
     act(() => result.current.toggle("Молочка", "i1"));
     expect(result.current.checkedItems.map((x) => x.id)).toContain("i1");
   });
 
+  it("зберігає дві послідовні відмітки з одного рендера", () => {
+    const { result } = renderHook(() => useShoppingList());
+    act(() => {
+      result.current.setGeneratedList(CATEGORIES);
+    });
+    persistShoppingList.mockClear();
+
+    act(() => {
+      result.current.toggle("Молочка", "i1");
+      result.current.toggle("Молочка", "i2");
+    });
+
+    expect(result.current.checkedItems.map((item) => item.id)).toEqual([
+      "i1",
+      "i2",
+    ]);
+    expect(persistShoppingList).toHaveBeenCalledTimes(2);
+  });
+
   it("clears checked items", () => {
     const { result } = renderHook(() => useShoppingList());
-    act(() => result.current.setGeneratedList(CATEGORIES));
+    act(() => {
+      result.current.setGeneratedList(CATEGORIES);
+    });
     act(() => result.current.toggle("Молочка", "i1"));
     act(() => result.current.clearChecked());
     expect(result.current.checkedItems).toEqual([]);
@@ -80,14 +108,18 @@ describe("useShoppingList", () => {
 
   it("clears the whole list", () => {
     const { result } = renderHook(() => useShoppingList());
-    act(() => result.current.setGeneratedList(CATEGORIES));
+    act(() => {
+      result.current.setGeneratedList(CATEGORIES);
+    });
     act(() => result.current.clearAll());
     expect(result.current.shoppingList.categories).toEqual([]);
   });
 
   it("adds a manual item into the default category", () => {
     const { result } = renderHook(() => useShoppingList());
-    act(() => result.current.addItem({ name: "Хліб" }));
+    act(() => {
+      result.current.addItem({ name: "Хліб" });
+    });
     const items = result.current.shoppingList.categories.flatMap(
       (c) => c.items,
     );
@@ -97,14 +129,21 @@ describe("useShoppingList", () => {
 
   it("ignores an empty/whitespace-only manual item name", () => {
     const { result } = renderHook(() => useShoppingList());
-    act(() => result.current.addItem({ name: "   " }));
+    act(() => {
+      result.current.addItem({ name: "   " });
+    });
     expect(result.current.shoppingList.categories).toEqual([]);
   });
 
   it("keeps a manually added item across AI list regeneration", () => {
     const { result } = renderHook(() => useShoppingList());
-    act(() => result.current.addItem({ name: "Ручний хліб" }));
-    act(() => result.current.setGeneratedList(CATEGORIES));
+    const finishGeneration = result.current.setGeneratedList;
+    act(() => {
+      result.current.addItem({ name: "Ручний хліб" });
+    });
+    act(() => {
+      finishGeneration(CATEGORIES);
+    });
 
     const names = result.current.shoppingList.categories.flatMap((c) =>
       c.items.map((i) => i.name),
@@ -116,9 +155,13 @@ describe("useShoppingList", () => {
 
   it("a second regeneration still keeps the manual item, but replaces the prior AI batch", () => {
     const { result } = renderHook(() => useShoppingList());
-    act(() => result.current.addItem({ name: "Ручний хліб" }));
-    act(() => result.current.setGeneratedList(CATEGORIES));
-    act(() =>
+    act(() => {
+      result.current.addItem({ name: "Ручний хліб" });
+    });
+    act(() => {
+      result.current.setGeneratedList(CATEGORIES);
+    });
+    act(() => {
       result.current.setGeneratedList([
         {
           name: "Овочі",
@@ -132,8 +175,8 @@ describe("useShoppingList", () => {
             },
           ],
         },
-      ]),
-    );
+      ]);
+    });
 
     const names = result.current.shoppingList.categories.flatMap((c) =>
       c.items.map((i) => i.name),
@@ -146,7 +189,9 @@ describe("useShoppingList", () => {
 
   it("removeItems прибирає лише названі позиції й порожні категорії", () => {
     const { result } = renderHook(() => useShoppingList());
-    act(() => result.current.setGeneratedList(CATEGORIES));
+    act(() => {
+      result.current.setGeneratedList(CATEGORIES);
+    });
     act(() => result.current.removeItems(["i1"]));
     expect(
       result.current.shoppingList.categories[0]!.items.map((x) => x.id),
@@ -157,12 +202,16 @@ describe("useShoppingList", () => {
 
   it("restoreItems повертає лише прибрані позиції й не стирає нове", () => {
     const { result } = renderHook(() => useShoppingList());
-    act(() => result.current.setGeneratedList(CATEGORIES));
+    act(() => {
+      result.current.setGeneratedList(CATEGORIES);
+    });
     const removed = pickShoppingEntries(result.current.shoppingList);
     act(() => result.current.clearAll());
     expect(result.current.shoppingList.categories).toEqual([]);
     // Поки діє «Повернути», людина додала своє.
-    act(() => result.current.addItem({ name: "Хліб" }));
+    act(() => {
+      result.current.addItem({ name: "Хліб" });
+    });
     act(() => result.current.restoreItems(removed));
     const names = result.current.shoppingList.categories.flatMap((c) =>
       c.items.map((i) => i.name),
@@ -179,7 +228,9 @@ describe("useShoppingList", () => {
     firstPullPending = true;
     const { result } = renderHook(() => useShoppingList());
     expect(result.current.syncing).toBe(true);
-    act(() => result.current.addItem({ name: "Хліб" }));
+    act(() => {
+      result.current.addItem({ name: "Хліб" });
+    });
     expect(result.current.shoppingList.categories).toEqual([]);
   });
 
@@ -187,10 +238,21 @@ describe("useShoppingList", () => {
     persistShoppingList.mockReturnValue(false);
     const { result } = renderHook(() => useShoppingList());
     expect(result.current.storageErr).toBe("");
-    act(() => result.current.addItem({ name: "Хліб" }));
+    let accepted: unknown;
+    act(() => {
+      accepted = result.current.addItem({ name: "Хліб" });
+    });
+    expect(accepted).toBe(false);
+    expect(result.current.shoppingList.categories).toEqual([]);
     expect(result.current.storageErr).toMatch(/не збережено/);
     persistShoppingList.mockReturnValue(true);
-    act(() => result.current.toggle("Інше", "x"));
+    act(() => {
+      accepted = result.current.addItem({ name: "Хліб" });
+    });
+    expect(accepted).toBe(true);
+    expect(
+      result.current.shoppingList.categories.flatMap((c) => c.items),
+    ).toMatchObject([{ name: "Хліб" }]);
     expect(result.current.storageErr).toBe("");
   });
 });
