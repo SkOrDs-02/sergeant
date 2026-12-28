@@ -152,7 +152,7 @@ export function LinkScatter({
       >
         {/* Між поділками й віссю стає половина кола з числом (0,64rem) і 4 px,
             тож з більшим текстом коло не накриває поділку. */}
-        <div className="relative ml-[calc(40px+0.64rem+4px)] h-[9.375rem]">
+        <div className="relative ml-[calc(max(40px,1.5rem)+0.64rem+4px)] h-[9.375rem]">
           {ticksY.map((tick) => (
             <div
               key={tick}
@@ -213,7 +213,7 @@ export function LinkScatter({
             );
           })}
         </div>
-        <div className="relative ml-[calc(40px+0.64rem+4px)] mt-2 h-[1.25rem] text-style-caption tnum text-muted">
+        <div className="relative ml-[calc(max(40px,1.5rem)+0.64rem+4px)] mt-2 h-[1.25rem] text-style-caption tnum text-muted">
           {axisX.hidden ? (
             <>
               <span className="absolute left-0">{copy.axisLess}</span>
