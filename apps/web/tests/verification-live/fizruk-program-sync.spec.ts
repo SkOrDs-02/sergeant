@@ -1,5 +1,5 @@
 // Status: Active. Лише одноразовий локальний стенд з API та вебом на одному origin.
-// Запуск створює чотири акаунти. Стенд видаляє тестову БД після завершення.
+// Запуск створює шість акаунтів. Стенд видаляє тестову БД після завершення.
 import { randomUUID } from "node:crypto";
 import {
   expect,
@@ -43,8 +43,14 @@ function button(page: Page, name: string) {
 
 for (const template of [false, true]) {
   const route = template ? /\/fizruk\/templates/ : /\/fizruk\/programs/;
-  for (const accept of [false, true]) {
-    test(`${template ? "Шаблон" : "Програма"}: позначка плеча з іншої сесії, ${accept ? "підтвердити" : "скасувати"}`, async ({
+  for (const scenario of ["remote", "accept", "cancel"] as const) {
+    const accept = scenario === "accept";
+    const label =
+      scenario === "remote"
+        ? "завершення на іншому пристрої"
+        : "позначка плеча з іншої сесії, " +
+          (accept ? "підтвердити" : "скасувати");
+    test(`${template ? "Шаблон" : "Програма"}: ${label}`, async ({
       page,
       browser,
       baseURL,
@@ -100,7 +106,9 @@ for (const template of [false, true]) {
       try {
         await localOnly(other, origin);
         const second = await other.newPage();
-        await second.clock.install({ time: monday });
+        await second.clock.install({
+          time: new Date(await page.evaluate(() => Date.now())),
+        });
         await seedFTUX(second, "post-ftux");
         const login = await localAuth(() =>
           second.request.post(origin + "/api/auth/sign-in/email", {
@@ -110,6 +118,32 @@ for (const template of [false, true]) {
           }),
         );
         expect(login.status()).toBe(200);
+        if (scenario === "remote") {
+          await second.goto("/fizruk/history");
+          await second
+            .getByRole("button", { name: /Жим штанги лежачи/ })
+            .click();
+          await expect(second).toHaveURL(old);
+          await button(second, "Завершити").click();
+          await second
+            .getByRole("alertdialog")
+            .getByRole("button", { name: /завершити/i })
+            .click();
+          await expect(
+            second.getByText("Тренування збережено.", { exact: true }),
+          ).toBeVisible();
+          await page.bringToFront();
+          await expect(finish).toBeHidden({ timeout: 25000 });
+          await expect(page).toHaveURL(route);
+          await second.goto("/fizruk/history");
+          await expect(
+            second.getByRole("button", { name: /Жим штанги лежачи/ }),
+          ).toHaveCount(1, { timeout: 25000 });
+          await expect(
+            second.getByText("Активне", { exact: true }),
+          ).toHaveCount(0);
+          return;
+        }
         await second.goto("/fizruk/atlas");
         await button(second, "Позначити на «Моє тіло»").click();
         await second.getByRole("button", { name: /^Щось болить/ }).click();

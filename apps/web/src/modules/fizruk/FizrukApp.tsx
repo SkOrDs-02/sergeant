@@ -160,9 +160,10 @@ function FizrukAppBody({
     isApplyingInjuries,
   );
   const conflictCopy = messages.fizruk.activeWorkoutConflict;
-  const [pendingProgramStart, setPendingProgramStart] = useState<
-    (() => void) | null
-  >(null);
+  const [pendingProgramStart, setPendingProgramStart] = useState<{
+    id: string;
+    start: () => void;
+  } | null>(null);
   // Старт програми проходить ту саму перевірку відновлення й травми, що й
   // старт шаблону (ADR-0083; аудит 2026-11-17, §3.4).
   const rec = useRecovery();
@@ -176,7 +177,7 @@ function FizrukAppBody({
     addItem,
     exercises,
     navigate,
-    onConflict: (start) => setPendingProgramStart(() => start),
+    onConflict: (start, id) => setPendingProgramStart({ id, start }),
     recoveryBy: rec.by,
     injurySites: rec.injurySites,
     injuryMarks,
@@ -189,12 +190,14 @@ function FizrukAppBody({
   const activeWorkoutId = useActiveFizrukWorkout();
   const { resolve: resolveStaleWorkout, longSessionDialog } =
     useResolveActiveWorkout({ endWorkout, deleteWorkout, workouts });
-  const resolveProgramStartConflict = (resolution: "finish" | "discard") => {
-    const current = findActiveWorkout(workouts, activeWorkoutId);
-    const start = pendingProgramStart;
-    if (!current || !start) return;
+  const current = findActiveWorkout(workouts, activeWorkoutId);
+  if (pendingProgramStart && pendingProgramStart.id !== current?.id)
     setPendingProgramStart(null);
-    resolveStaleWorkout(current, resolution, start);
+  const resolveProgramStartConflict = (resolution: "finish" | "discard") => {
+    const pending = pendingProgramStart;
+    if (!current || !pending || current.id !== pending.id) return;
+    setPendingProgramStart(null);
+    resolveStaleWorkout(current, resolution, pending.start);
   };
 
   // `start_workout` (PWA-ярлик, чекліст, `N` на клавіатурі) і кнопка

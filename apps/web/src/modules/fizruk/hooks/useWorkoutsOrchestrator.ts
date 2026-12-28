@@ -160,9 +160,10 @@ export function useWorkoutsOrchestrator(
   const { all: injuryMarks } = useInjuries();
   const [finishFlash, setFinishFlash] = useState<FinishFlashState | null>(null);
   const [deleteExerciseConfirm, setDeleteExerciseConfirm] = useState(false);
-  const [pendingWorkoutStart, setPendingWorkoutStart] = useState<
-    (() => void) | null
-  >(null);
+  const [pendingWorkoutStart, setPendingWorkoutStart] = useState<{
+    id: string;
+    start: () => void;
+  } | null>(null);
   /**
    * Кінець ретро-сесії, яку ще заповнюють. Читаємо сховище рівно раз — при
    * монтуванні, — і далі оновлюємо явно у `submitPastWorkout`. Ефект тут був
@@ -231,13 +232,15 @@ export function useWorkoutsOrchestrator(
     [workouts, activeWorkoutId],
   );
 
+  if (pendingWorkoutStart && pendingWorkoutStart.id !== conflictingWorkout?.id)
+    setPendingWorkoutStart(null);
   const requestWorkoutStart = useCallback(
     (start: () => void) => {
       if (!conflictingWorkout) {
         start();
         return;
       }
-      setPendingWorkoutStart(() => start);
+      setPendingWorkoutStart({ id: conflictingWorkout.id, start });
     },
     [conflictingWorkout],
   );
@@ -248,10 +251,14 @@ export function useWorkoutsOrchestrator(
     useResolveActiveWorkout({ endWorkout, deleteWorkout, workouts });
   const continuePendingWorkoutStart = useCallback(
     (resolution: "finish" | "discard") => {
-      const start = pendingWorkoutStart;
+      const start = pendingWorkoutStart?.start;
       if (!start) return;
       setPendingWorkoutStart(null);
-      if (!conflictingWorkout) return start();
+      if (
+        !conflictingWorkout ||
+        conflictingWorkout.id !== pendingWorkoutStart?.id
+      )
+        return;
       resolveStaleWorkout(conflictingWorkout, resolution, () => {
         setActiveWorkoutId(null);
         start();

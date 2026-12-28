@@ -60,6 +60,21 @@ describe("useWorkoutsOrchestrator — позначка травми (ADR-0083)",
     groups: [],
   };
 
+  it("закриває конфлікт шаблону, якщо активну сесію замінили", () => {
+    const { result } = renderHook(() => useWorkoutsOrchestrator(), { wrapper });
+    act(() => result.current.startWorkoutFromTemplate(template));
+    const old = result.current.activeWorkoutId!;
+    act(() => result.current.startWorkoutFromTemplate(template));
+    expect(result.current.activeWorkoutConflictOpen).toBe(true);
+    act(() => {
+      result.current.endWorkout(old);
+      result.current.createWorkout();
+    });
+    expect(
+      result.current.workouts.some((w) => w.id !== old && !w.endedAt),
+    ).toBe(true);
+    expect(result.current.activeWorkoutConflictOpen).toBe(false);
+  });
   it.each(["finish", "discard"])(
     "перевіряє нову позначку після конфлікту (%s)",
     (action) => {
