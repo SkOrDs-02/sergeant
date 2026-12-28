@@ -4,17 +4,11 @@
  *
  * Why this module exists
  * ----------------------
- * The web app has three independent FTUX overlays that all auto-open
- * on cold start and that all must be dismissed before any meaningful
- * Hub / module surface is visible:
+ * Перший запуск відкриває Головну. Старе посилання `/welcome` веде на `/`.
+ * Поки немає справжнього запису, HubHeroBlock показує FirstActionHeroCard.
+ * Для повторюваних сценаріїв фіксуємо стан першого запису та підказок.
  *
- *   1. `/welcome` cold-start splash (`<WelcomeScreen />`, gated by
- *      `shouldShowOnboarding()` → `hub_onboarding_done_v1`).
- *   2. `<FirstActionHeroCard />` — the "one tap to your first real
- *      entry" card on the Hub dashboard. Gated by
- *      `hub_first_action_pending_v1` (set by the wizard, cleared by
- *      `dismissFirstAction` / `markFirstRealEntryDone`).
- *   3. Per-module first-run hint banner / auto-route — when a module
+ * Per-module first-run hint banner / auto-route — when a module
  *      is entered for the first time, its app shell calls
  *      `useModuleFirstRun(moduleId)` and routes the user to the
  *      canonical goal-setting surface (nutrition Menu / finyk
@@ -51,9 +45,8 @@
  *   await page.goto("/?module=finyk");
  *
  * Modes:
- *   - "cold"             — only theme set, nothing dismissed. Welcome
- *                          splash takes over `/`. Use this for `/welcome`
- *                          screenshots.
+ *   - "cold" — чистий стан першого запуску із заданою темою та
+ *     вимкненою аналітикою. Підходить для знімка Головної до запису.
  *   - "pre-ftux"         — onboarding done, FTUX hero pending,
  *                          module-first-seen flags marked, what's-new
  *                          dismissed. Use for the pre-FTUX dashboard
@@ -168,17 +161,14 @@ function buildPayload(
     // Банер згоди на аналітику (`AnalyticsConsentGate`) при першому запуску
     // плаває над таббаром і перекривав би кліки/знімки. Пресетимо «ні»:
     // PostHog-транспорт вимкнений, ring-buffer `__hubAnalytics` працює як
-    // завжди. Наявне рішення також пропускає крок згоди в онбордингу
-    // (`OnboardingConsentStep`, 2026-10-01), тож `/welcome` у режимі "cold"
-    // веде з «Почати» одразу в хаб. Літерал, не імпорт: `analyticsConsent.ts`
-    // тягне alias-и застосунку, яких Playwright-контекст не резолвить.
+    // завжди. У режимі cold банер також не зʼявиться. Літерал потрібен,
+    // бо Playwright не розпізнає псевдоніми імпортів analyticsConsent.ts.
     "sergeant.analytics_consent_decision.v1": JSON.stringify({ v: "denied" }),
   };
   const remove: string[] = [];
 
   if (mode === "cold") {
-    // Welcome splash should take over `/`. Strip every other gate so
-    // the spec can verify the cold-start surface deterministically.
+    // Головна до першого запису, без успадкованого стану модулів.
     remove.push(
       ONBOARDING_DONE_KEY,
       FIRST_ACTION_DONE_LEGACY_KEY,
@@ -194,8 +184,7 @@ function buildPayload(
     return { toSet: { ...set, ...(options.extra ?? {}) }, toRemove: remove };
   }
 
-  // Onboarding wizard finished — `<WelcomeScreen />` redirects away
-  // from `/welcome` once this flag is "1".
+  // Залишаємо позначку для сценаріїв із завершеним онбордингом.
   set[ONBOARDING_DONE_KEY] = "1";
 
   // Vibe picks — pin all four modules so the dashboard renders the
