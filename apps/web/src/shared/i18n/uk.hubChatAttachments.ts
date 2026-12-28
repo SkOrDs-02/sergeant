@@ -1,7 +1,7 @@
 /** @status Active */
 import { formatNumberUk } from "@sergeant/shared";
 
-/** Слово до оцінки RPE; краї ті самі, що в панелі підходу Фізрука. */
+/** Слово до оцінки RPE; краї як `rpeLowAnchor` / `rpeHighAnchor` в `uk.fizruk.ts`. */
 function rpeWord(n: number): string {
   if (n >= 10) return "Межа";
   if (n >= 9) return "Дуже важко";

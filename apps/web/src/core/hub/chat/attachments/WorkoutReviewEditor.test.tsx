@@ -1,8 +1,9 @@
 /** @vitest-environment jsdom */
 import { useState } from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AttachmentRecord } from "@sergeant/shared";
+import { Sheet } from "@shared/components/ui/Sheet";
 import {
   __setFizrukSqliteCacheForTests,
   clearFizrukSqliteCache,
@@ -139,6 +140,27 @@ describe("WorkoutReviewEditor", () => {
       catalogId: "smith_shrug",
       matchConfidence: 1,
     });
+  });
+
+  it("Escape закриває лише аркуш вправи, фокус вертається на поле", () => {
+    const closeReview = vi.fn();
+    render(
+      <Sheet open onClose={closeReview} title="Перевір перед записом">
+        <Harness initial={record()} />
+      </Sheet>,
+    );
+    const field = screen.getByRole("button", {
+      name: /^Вправа для «Шраги в машине Смита»/,
+    });
+    field.focus();
+    fireEvent.click(field);
+    const picker = screen.getByRole("dialog", { name: "Обери вправу" });
+    expect(picker.contains(document.activeElement)).toBe(true);
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Обери вправу" })).toBeNull();
+    expect(closeReview).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field);
   });
 
   it("пошук знаходить вправу за англійською назвою", () => {
