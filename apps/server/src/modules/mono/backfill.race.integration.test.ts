@@ -197,6 +197,95 @@ const item = (
   ...extra,
 });
 
+async function balance() {
+  const { rows: out } = await pool.query<{ balance: string | null }>(
+    `SELECT balance FROM mono_account
+      WHERE user_id = $1 AND mono_account_id = $2`,
+    [USER, ACCOUNT],
+  );
+  return out[0]?.balance == null ? null : Number(out[0].balance);
+}
+
+async function connectedAt(sec: number) {
+  await pool.query(
+    `UPDATE mono_connection SET webhook_registered_at = to_timestamp($2)
+      WHERE user_id = $1`,
+    [USER, sec],
+  );
+}
+
+describe("залишок картки після бекфілу", () => {
+  it("операція, про яку вебхук не дійшов, оновлює залишок", async () => {
+    if (!dockerAvailable) return;
+    await connectedAt(NOW - 30 * DAY);
+    const known = item("known", NOW - 2 * DAY, { balance: 50_000 });
+    await deliver(known);
+    expect(await balance()).toBe(50_000);
+
+    bank.items = [
+      known,
+      item("missed", NOW - DAY, { hold: true, balance: 49_000 }),
+    ];
+    await startBackfill();
+    expect(await waitBackfillDone()).toBe("completed");
+    expect(await balance()).toBe(49_000);
+  });
+
+  it("за рівного часу бере перший рядок виписки", async () => {
+    if (!dockerAvailable) return;
+    await connectedAt(NOW - 30 * DAY);
+    bank.items = [
+      item("b", NOW - DAY, { balance: 48_000 }),
+      item("a", NOW - DAY, { balance: 49_000 }),
+    ];
+    await startBackfill();
+    await waitBackfillDone();
+    expect(await balance()).toBe(48_000);
+  });
+
+  it("вебхук із новішою операцією посеред бекфілу не затирається", async () => {
+    if (!dockerAvailable) return;
+    await connectedAt(NOW - 30 * DAY);
+    bank.items = [item("old", NOW - DAY, { balance: 49_000 })];
+    const gate = deferred();
+    bank.gate = gate.promise;
+    await startBackfill();
+    await vi.waitFor(() => expect(bank.calls).toBeGreaterThan(0));
+    await deliver(item("fresh", NOW, { balance: 30_000 }));
+    gate.release();
+    await waitBackfillDone();
+    expect(await balance()).toBe(30_000);
+  });
+
+  it("знімок підключення свіжіший за операції до нього", async () => {
+    if (!dockerAvailable) return;
+    await connectedAt(NOW - DAY);
+    await pool.query(
+      `UPDATE mono_account SET balance = 77_000 WHERE user_id = $1`,
+      [USER],
+    );
+    bank.items = [item("before", NOW - 2 * DAY, { balance: 49_000 })];
+    await startBackfill();
+    await waitBackfillDone();
+    expect(await balance()).toBe(77_000);
+  });
+
+  it("скасований холд не тримає залишок", async () => {
+    if (!dockerAvailable) return;
+    await connectedAt(NOW - 30 * DAY);
+    const settled = item("settled", NOW - 6 * DAY, { balance: 50_000 });
+    await deliver(settled);
+    await deliver(
+      item("cancelled", NOW - 5 * DAY, { hold: true, balance: 40_000 }),
+    );
+    expect(await balance()).toBe(40_000);
+    bank.items = [settled];
+    await startBackfill();
+    await waitBackfillDone();
+    expect(await balance()).toBe(50_000);
+  });
+});
+
 describe("гонки бекфілу Monobank (справжній Postgres)", () => {
   it("5 паралельних запусків одного користувача: стартує один, решта 429, банк питають за один прогін", async () => {
     if (!dockerAvailable) return;
