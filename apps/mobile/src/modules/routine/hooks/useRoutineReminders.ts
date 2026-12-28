@@ -68,12 +68,23 @@ import {
 } from "@sergeant/routine-domain";
 
 import { safeReadLS, safeWriteLS } from "@/lib/storage";
+import { getCachedSqliteRoutineState } from "../lib/sqliteReader";
 
 /** MMKV slot holding `habitId -> scheduledNotificationId[]` (JSON). */
 export const SCHEDULED_MAP_KEY = "routine/reminders/scheduled";
 
 /** Debounce window for re-scheduling on habit-list changes. */
 const RESCHEDULE_DEBOUNCE_MS = 250;
+
+// Settings can cancel while the Routine screen is absent or still scheduling.
+let reminderQueue: Promise<void> = Promise.resolve();
+let requestMountedReschedule: (() => void) | undefined;
+
+function enqueueReminderWork(work: () => Promise<void>): Promise<void> {
+  const pending = reminderQueue.then(work);
+  reminderQueue = pending.catch(() => {});
+  return pending;
+}
 
 export type RoutineReminderPermission = "granted" | "denied" | "undetermined";
 
@@ -171,7 +182,10 @@ async function cancelIds(ids: readonly string[]): Promise<void> {
  * weekdays) — the caller uses an empty array as a signal that the
  * habit should be removed from the MMKV map.
  */
-async function scheduleHabit(h: Habit): Promise<string[]> {
+async function scheduleHabit(
+  h: Habit,
+  canSchedule: () => boolean,
+): Promise<string[]> {
   const times = normalizeReminderTimes(h);
   if (times.length === 0) return [];
   const routineWeekdays = habitActiveRoutineWeekdays(h);
@@ -184,6 +198,7 @@ async function scheduleHabit(h: Habit): Promise<string[]> {
 
   for (const rw of routineWeekdays) {
     for (const hm of times) {
+      if (!canSchedule()) return out;
       const { hour, minute } = parseReminderTime(hm);
       const trigger = computeTriggerForHabitWeekday(rw, hour, minute);
       try {
@@ -215,15 +230,38 @@ async function scheduleHabit(h: Habit): Promise<string[]> {
 }
 
 /**
- * Cancel all reminders currently tracked in the MMKV map, clear the
- * map, and return the cleared map (empty) for the caller to adopt.
+ * Cancel only Routine's tracked notifications and clear their MMKV ids.
+ * Call from inside the shared native queue.
  */
-async function cancelAllInternal(): Promise<ScheduledMap> {
+async function cancelAllInternal(): Promise<void> {
+  if (typeof Notifications.cancelScheduledNotificationAsync !== "function")
+    return;
   const current = readScheduledMap();
   const allIds = Object.values(current).flat();
+  if (allIds.length === 0) return;
   await cancelIds(allIds);
   writeScheduledMap({});
-  return {};
+}
+
+export function cancelRoutineReminders(): Promise<void> {
+  return enqueueReminderWork(cancelAllInternal);
+}
+
+export function onRoutineReminderPreferenceChanged(enabled: boolean): void {
+  void enqueueReminderWork(async () => {
+    const enabledNow = readRoutineReminderPreference() === true;
+    if (enabledNow !== enabled) return;
+    if (!enabled) {
+      await cancelAllInternal();
+    } else if (Object.keys(readScheduledMap()).length === 0) {
+      // If a cancellation already ran, let the existing owner restore its schedule.
+      requestMountedReschedule?.();
+    }
+  });
+}
+
+function readRoutineReminderPreference(): boolean | undefined {
+  return getCachedSqliteRoutineState().prefs.routineRemindersEnabled;
 }
 
 /**
@@ -242,13 +280,21 @@ export function useRoutineReminders(
 ): UseRoutineRemindersApi {
   const [permission, setPermission] =
     useState<RoutineReminderPermission>("undetermined");
+  const [settingsRevision, setSettingsRevision] = useState(0);
+  const enabled =
+    (readRoutineReminderPreference() ??
+      routine.prefs.routineRemindersEnabled) === true;
+  const mountedRef = useRef(false);
   const applyPermission = useCallback((next: RoutineReminderPermission) => {
-    void Promise.resolve().then(() => setPermission(next));
+    void Promise.resolve().then(() => {
+      if (mountedRef.current) setPermission(next);
+    });
   }, []);
   const routineRef = useRef<RoutineState>(routine);
   const permissionRef = useRef<RoutineReminderPermission>(permission);
   const rescheduleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rescheduleInFlightRef = useRef<Promise<void> | null>(null);
+  const rescheduleRequestedRef = useRef(false);
 
   useEffect(() => {
     routineRef.current = routine;
@@ -258,51 +304,59 @@ export function useRoutineReminders(
   // --- perform the real schedule/cancel work -----------------------------
   const performReschedule = useCallback(async (): Promise<void> => {
     if (!hasNotificationsModule()) return;
-    if (permissionRef.current !== "granted") {
-      // If permission was revoked between scheduling calls, wipe any
-      // stale ids so cancelAll isn't called on no-ops forever.
-      const prev = readScheduledMap();
-      if (Object.keys(prev).length > 0) {
-        await cancelIds(Object.values(prev).flat());
-        writeScheduledMap({});
-      }
-      return;
-    }
-
+    const canSchedule = () =>
+      permissionRef.current === "granted" &&
+      // Settings writes through to SQLite cache before a mounted screen rerenders.
+      (readRoutineReminderPreference() ??
+        routineRef.current.prefs.routineRemindersEnabled) === true;
     const prev = readScheduledMap();
     // Cancel everything we previously owned — simpler and less
     // error-prone than diffing habit-by-habit. The cost is O(N)
     // native calls per reschedule, which is fine for the single-
     // digit habit counts we actually see.
-    await cancelIds(Object.values(prev).flat());
+    const previousIds = Object.values(prev).flat();
+    if (!canSchedule() && previousIds.length === 0) return;
+    await cancelIds(previousIds);
 
     const next: ScheduledMap = {};
     const habits = routineRef.current.habits;
     for (const h of habits) {
+      if (!canSchedule()) break;
       if (h.archived) continue;
-      const ids = await scheduleHabit(h);
+      const ids = await scheduleHabit(h, canSchedule);
       if (ids.length > 0) next[h.id] = ids;
+    }
+    // A native schedule request may finish after reminders are turned off.
+    if (!canSchedule()) {
+      await cancelIds(Object.values(next).flat());
+      writeScheduledMap({});
+      return;
     }
     writeScheduledMap(next);
   }, []);
 
   const reschedule = useCallback(async (): Promise<void> => {
-    // Collapse overlapping callers onto a single in-flight promise so
-    // rapid draft toggles don't race the native scheduler.
+    if (!mountedRef.current) return;
+    rescheduleRequestedRef.current = true;
     if (rescheduleInFlightRef.current) {
       return rescheduleInFlightRef.current;
     }
-    const p = performReschedule().finally(() => {
-      rescheduleInFlightRef.current = null;
-    });
+    const p = (async () => {
+      try {
+        // A change during a native call needs another pass using the latest state.
+        while (mountedRef.current && rescheduleRequestedRef.current) {
+          rescheduleRequestedRef.current = false;
+          await enqueueReminderWork(async () => {
+            if (mountedRef.current) await performReschedule();
+          });
+        }
+      } finally {
+        rescheduleInFlightRef.current = null;
+      }
+    })();
     rescheduleInFlightRef.current = p;
     return p;
   }, [performReschedule]);
-
-  const cancelAll = useCallback(async (): Promise<void> => {
-    if (!hasNotificationsModule()) return;
-    await cancelAllInternal();
-  }, []);
 
   const refreshPermission =
     useCallback(async (): Promise<RoutineReminderPermission> => {
@@ -354,14 +408,25 @@ export function useRoutineReminders(
   // auto-reschedule effect below. This keeps the "what causes a
   // reschedule?" contract narrowed to a single place.
   useEffect(() => {
+    mountedRef.current = true;
+    const requestReschedule = () =>
+      setSettingsRevision((revision) => revision + 1);
+    requestMountedReschedule = requestReschedule;
     void refreshPermission();
+    return () => {
+      mountedRef.current = false;
+      rescheduleRequestedRef.current = false;
+      if (requestMountedReschedule === requestReschedule) {
+        requestMountedReschedule = undefined;
+      }
+    };
     // `refreshPermission` is stable (no deps).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // --- debounced auto-reschedule on habit / prefs changes ----------------
   useEffect(() => {
-    if (permission !== "granted") return undefined;
+    if (enabled && permission !== "granted") return undefined;
     if (rescheduleTimerRef.current) {
       clearTimeout(rescheduleTimerRef.current);
     }
@@ -374,7 +439,12 @@ export function useRoutineReminders(
         rescheduleTimerRef.current = null;
       }
     };
-  }, [routine.habits, permission, reschedule]);
+  }, [enabled, routine.habits, permission, settingsRevision, reschedule]);
 
-  return { permission, requestPermission, reschedule, cancelAll };
+  return {
+    permission,
+    requestPermission,
+    reschedule,
+    cancelAll: cancelRoutineReminders,
+  };
 }

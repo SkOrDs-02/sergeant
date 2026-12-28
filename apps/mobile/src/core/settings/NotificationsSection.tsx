@@ -44,6 +44,7 @@ import { Card } from "@/components/ui/Card";
 import { useMonthlyPlan } from "@/modules/fizruk/hooks/useMonthlyPlan";
 import { useNutritionPrefs } from "@/modules/nutrition/hooks/useNutritionPrefs";
 import { useRoutinePrefs } from "@/modules/routine/hooks/useRoutinePrefs";
+import { onRoutineReminderPreferenceChanged } from "@/modules/routine/hooks/useRoutineReminders";
 
 import {
   SettingsGroup,
@@ -239,11 +240,12 @@ export function NotificationsSection() {
       <SettingsSubGroup title="Рутина (звички)">
         <ToggleRow
           label="Нагадування про звички"
-          description="Спрацьовує у встановлений в кожній звичці час. Повноцінне планування нагадувань підключиться з портом модуля Рутина (Phase 5), зараз значення зберігається і буде підхоплено автоматично."
+          description="Спрацьовує у встановлений для звички час."
           checked={routineEnabled}
-          onChange={(next) =>
-            updateRoutinePrefs({ routineRemindersEnabled: next })
-          }
+          onChange={(next) => {
+            updateRoutinePrefs({ routineRemindersEnabled: next });
+            onRoutineReminderPreferenceChanged(next);
+          }}
           testID="notifications-routine-toggle"
         />
       </SettingsSubGroup>
