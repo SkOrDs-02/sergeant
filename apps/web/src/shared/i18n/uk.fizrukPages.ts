@@ -89,7 +89,7 @@ export const fizrukPagesMessages = {
     recoverySlower: "Мало сну чи низька енергія: відновлення повільніше.",
     recoveryMuchSlower:
       "Поганий сон чи дуже низька енергія: відновлення значно повільніше.",
-    showOnBody: "Показати на тілі",
+    openAtlas: "Атлас мʼязів",
     pain: "Щось болить?",
     painCaption: "Позначене не пропонуватиму в тренуваннях",
     painMarked: "Позначено:",
