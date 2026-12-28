@@ -71,7 +71,11 @@ export function ModulePanel({
             <li key={id} className={cn(i > 0 && "border-t border-line")}>
               <button
                 type="button"
-                aria-label={next?.label ?? `Перейти до модуля ${label}`}
+                aria-label={
+                  showingPurchase
+                    ? `${label}: ${next?.label ?? coreMessages.actions.open}`
+                    : `Перейти до модуля ${label}`
+                }
                 onClick={() => {
                   hapticTap();
                   if (next) {
@@ -94,7 +98,7 @@ export function ModulePanel({
                 </span>
                 <span className="max-w-full break-words text-right text-style-body font-medium tnum text-text">
                   {showingPurchase
-                    ? (next?.label ?? "Відкрити")
+                    ? (next?.label ?? coreMessages.actions.open)
                     : (readModuleFact(id, preview, balanceHidden) ?? "–")}
                 </span>
               </button>
