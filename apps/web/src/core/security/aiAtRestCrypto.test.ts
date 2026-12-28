@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { IDBFactory } from "fake-indexeddb";
+import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
 
+import { logger } from "@shared/lib";
 import { ensureKey, resetKey } from "./aiAtRestCrypto";
 
 function readStoredKey(): Promise<unknown> {
@@ -52,5 +53,26 @@ describe("aiAtRestCrypto.ensureKey (#1)", () => {
       return {} as IDBRequest<IDBValidKey>;
     });
     expect(await ensureKey()).toBeNull();
+  });
+
+  // SERGEANT-WEB-1X: Safari на iPhone може синхронно відмовити в клонуванні
+  // CryptoKey. fake-indexeddb ковтає винятки з колбеків, тож доказ, що виняток
+  // спіймано нами: у лог доходить сам DataCloneError, а не AbortError.
+  it("put кидає DataCloneError: помилку спіймано, наступна спроба дає ключ", async () => {
+    const cloneError = new DOMException(
+      "The object can not be cloned.",
+      "DataCloneError",
+    );
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementationOnce(() => {
+      throw cloneError;
+    });
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+
+    expect(await ensureKey()).toBeNull();
+    expect(warn).toHaveBeenCalledWith("[aiAtRest] key unavailable", cloneError);
+    expect(await readStoredKey()).toBeUndefined();
+
+    expect(await ensureKey()).not.toBeNull();
+    expect(await readStoredKey()).toBeDefined();
   });
 });
