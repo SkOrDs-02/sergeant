@@ -1,18 +1,16 @@
 /**
- * Last validated: 2026-06-03
+ * Last validated: 2026-12-28
  * Status: Active
  */
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
-import { Icon } from "@shared/components/ui/Icon";
 import { Input } from "@shared/components/ui/Input";
 import { useToast } from "@shared/hooks/useToast";
 import { useResetPinchZoomAfterCameraCapture } from "@shared/hooks/useResetPinchZoomOnResume";
 import { useApiForm } from "@shared/forms";
 import { mapApiErrorToUserCopy } from "@shared/lib/api/mapApiErrorToUserCopy";
-import { cn } from "@shared/lib/ui/cn";
 import { meApi } from "@shared/api";
 import { coreMessages } from "@shared/i18n/uk.core";
 import {
@@ -69,7 +67,9 @@ export function PersonalInfoSection({
   const toast = useToast();
   const armPinchZoomReset = useResetPinchZoomAfterCameraCapture();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState<"upload" | "remove" | null>(
+    null,
+  );
   const [confirmRemoveAvatar, setConfirmRemoveAvatar] = useState(false);
   const [sendingVerification, setSendingVerification] = useState(false);
   const [editingEmail, setEditingEmail] = useState(false);
@@ -154,7 +154,7 @@ export function PersonalInfoSection({
    * цього «Обрати інший».
    */
   const uploadAvatar = async (file: File) => {
-    setUploadingAvatar(true);
+    setAvatarBusy("upload");
     try {
       const blob = await compressAvatar(file);
       await meApi.putAvatar(blob);
@@ -175,7 +175,7 @@ export function PersonalInfoSection({
           : { label: "Обрати інший", onClick: () => fileRef.current?.click() },
       );
     } finally {
-      setUploadingAvatar(false);
+      setAvatarBusy(null);
     }
   };
 
@@ -201,7 +201,7 @@ export function PersonalInfoSection({
 
   const handleRemoveAvatar = async () => {
     setConfirmRemoveAvatar(false);
-    setUploadingAvatar(true);
+    setAvatarBusy("remove");
     try {
       await meApi.deleteAvatar();
       toast.success("Аватар видалено");
@@ -213,7 +213,7 @@ export function PersonalInfoSection({
         onClick: () => void handleRemoveAvatar(),
       });
     } finally {
-      setUploadingAvatar(false);
+      setAvatarBusy(null);
     }
   };
 
@@ -260,57 +260,30 @@ export function PersonalInfoSection({
     <Card padding="none" className="overflow-hidden">
       {/* ── Hero ──────────────────────────────────────────────────────── */}
       <div className="px-6 pt-6 pb-5 flex flex-col items-center gap-3 border-b border-line/60">
-        {/* Avatar */}
-        <div className="relative group">
-          <button
-            type="button"
-            disabled={!online || uploadingAvatar}
-            onClick={() => fileRef.current?.click()}
-            aria-label="Змінити аватар"
-            className={cn(
-              "relative w-20 h-20 rounded-lg overflow-hidden",
-              "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
-            )}
-          >
-            {user.image ? (
-              <img
-                src={resolveAvatarSrc(user.image)}
-                alt=""
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <div className="text-style-headline w-full h-full flex items-center justify-center bg-panel text-text">
-                {initial}
-              </div>
-            )}
-            {/* Hover overlay */}
-            <div
-              className={cn(
-                "absolute inset-0 flex items-center justify-center bg-black/40",
-                "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100 transition-opacity duration-fast",
-                uploadingAvatar && "opacity-100",
-              )}
-            >
-              {uploadingAvatar ? (
-                <span className="motion-safe:animate-spin">
-                  <Icon name="refresh-cw" size="lg" className="text-white" />
-                </span>
-              ) : (
-                <Icon name="upload" size={18} className="text-white" />
-              )}
+        {/* Фото без жодних шарів зверху: дії з ним живуть кнопками нижче. */}
+        <div className="w-28 h-28 rounded-lg overflow-hidden">
+          {user.image ? (
+            <img
+              src={resolveAvatarSrc(user.image)}
+              alt=""
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <div className="text-style-headline w-full h-full flex items-center justify-center bg-panelHi text-text">
+              {initial}
             </div>
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            // Другий вхід у нативну камеру в застосунку — той самий
-            // застряглий pinch-zoom на iOS, що й у фото страви.
-            onClick={armPinchZoomReset}
-            onChange={handleAvatarChange}
-          />
+          )}
         </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          // Другий вхід у нативну камеру в застосунку — той самий
+          // застряглий pinch-zoom на iOS, що й у фото страви.
+          onClick={armPinchZoomReset}
+          onChange={handleAvatarChange}
+        />
 
         {/* Name + email + badges */}
         <div className="text-center min-w-0 w-full">
@@ -325,41 +298,51 @@ export function PersonalInfoSection({
             </span>
           </div>
 
-          {/* Avatar remove */}
-          {user.image && (
-            <div className="mt-2 flex items-center justify-center gap-2">
-              {!confirmRemoveAvatar ? (
-                <button
-                  type="button"
-                  className="text-style-label text-muted hover:text-danger transition-colors"
-                  disabled={!online || uploadingAvatar}
-                  onClick={() => setConfirmRemoveAvatar(true)}
+          {/* Avatar actions */}
+          <div className="mt-2 flex items-center justify-center gap-2 flex-wrap">
+            {confirmRemoveAvatar ? (
+              <>
+                <span className="text-style-label text-text">
+                  Видалити фото?
+                </span>
+                <Button
+                  variant="text"
+                  className="text-danger-strong dark:text-danger"
+                  onClick={handleRemoveAvatar}
                 >
-                  Видалити фото
-                </button>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <span className="text-style-caption text-danger-strong dark:text-danger">
-                    Видалити фото?
-                  </span>
-                  <button
-                    type="button"
-                    className="text-style-label font-semibold text-danger-strong dark:text-danger hover:text-danger/80 transition-colors"
-                    onClick={handleRemoveAvatar}
+                  Так
+                </Button>
+                <Button
+                  variant="text"
+                  onClick={() => setConfirmRemoveAvatar(false)}
+                >
+                  Ні
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  variant="text"
+                  disabled={!online || avatarBusy !== null}
+                  loading={avatarBusy === "upload"}
+                  onClick={() => fileRef.current?.click()}
+                >
+                  {user.image ? "Змінити фото" : "Додати фото"}
+                </Button>
+                {user.image && (
+                  <Button
+                    variant="text"
+                    className="text-muted"
+                    disabled={!online || avatarBusy !== null}
+                    loading={avatarBusy === "remove"}
+                    onClick={() => setConfirmRemoveAvatar(true)}
                   >
-                    Так
-                  </button>
-                  <button
-                    type="button"
-                    className="text-style-label text-muted hover:text-text transition-colors"
-                    onClick={() => setConfirmRemoveAvatar(false)}
-                  >
-                    Ні
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
+                    Видалити фото
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
         </div>
       </div>
 

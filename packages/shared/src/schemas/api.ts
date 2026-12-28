@@ -426,7 +426,7 @@ export type MeRestoreResponse = z.infer<typeof MeRestoreResponseSchema>;
 
 // ────────────────────── Avatar (/api/avatar, ux-14) ───────────────────────
 
-/** Стеля тіла `PUT /api/avatar`, байт. Клієнт стискає до 128px webp (≈3-10 КБ). */
+/** Стеля тіла `PUT /api/avatar`, байт. Клієнт стискає до 384px webp/jpeg (≈15-45 КБ). */
 export const AVATAR_MAX_BYTES = 50 * 1024;
 
 /** MIME-типи, які приймає `PUT /api/avatar` (разом із перевіркою magic bytes). */
