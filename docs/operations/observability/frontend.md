@@ -1,6 +1,6 @@
 # Frontend-observability — web і mobile
 
-> **Last touched:** 2026-11-21 by @claude (CloudSync-події знято з реєстру `ANALYTICS_EVENTS`, емітера в v2 немає). **Next review:** 2026-12-16.
+> **Last touched:** 2026-12-27 by @claude (`hubchat_error` рахує збої вкладень; раніше 2026-11-21: CloudSync-події знято з реєстру `ANALYTICS_EVENTS`, емітера в v2 немає). **Next review:** 2026-12-16.
 > **Status:** Active
 
 Observability-стек для web- і mobile-клієнтів Sergeant: error tracking,
@@ -255,11 +255,11 @@ auto-pageview стріляє на будь-яку мутацію URL (включ
 
 Трекаємо факт взаємодії з асистентом, НЕ текст повідомлень. Три події:
 
-| Event                  | Коли                                                    | Payload                                                                                                                                                                                                                        |
-| ---------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `hubchat_message_sent` | Юзер відправив повідомлення (після всіх guard-ів)       | `{ length, fromVoice, module? }`                                                                                                                                                                                               |
-| `hubchat_tool_invoked` | На кожен виконаний `tool_call` (після `executeActions`) | `{ tool, module, success, latency_ms }` — `success` зі структурного `ok`, не з тексту; `latency_ms` міряний по кожному виклику окремо, бо результати батча збираються одним `Promise.all`, а sync-дії в ньому йдуть послідовно |
-| `hubchat_error`        | Будь-яка помилка у `send()` catch-блоці                 | `{ kind, status? }` де `kind ∈ http \| parse \| aborted \| network \| unknown`                                                                                                                                                 |
+| Event                  | Коли                                                                                                             | Payload                                                                                                                                                                                                                        |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `hubchat_message_sent` | Юзер відправив повідомлення (після всіх guard-ів)                                                                | `{ length, fromVoice, module? }`                                                                                                                                                                                               |
+| `hubchat_tool_invoked` | На кожен виконаний `tool_call` (після `executeActions`)                                                          | `{ tool, module, success, latency_ms }` — `success` зі структурного `ok`, не з тексту; `latency_ms` міряний по кожному виклику окремо, бо результати батча збираються одним `Promise.all`, а sync-дії в ньому йдуть послідовно |
+| `hubchat_error`        | Будь-яка помилка у `send()` catch-блоці або у фазі вкладень (обрив, 5xx ще й у Sentry `chat_attachments_failed`) | `{ kind, status? }` де `kind ∈ http \| parse \| aborted \| network \| unknown`                                                                                                                                                 |
 
 `length` — кількість символів, не текст; `fromVoice: boolean` — дає розділити
 voice vs typed сценарії у funnels; `tool` — канонічне ім'я `ChatAction`

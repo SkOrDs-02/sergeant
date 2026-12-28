@@ -5,6 +5,7 @@ import {
   TURN_REFS_HEADING,
   TURN_REFS_MAX_CHARS,
   collectTurnRefs,
+  historyForServer,
   lastTurnRefs,
   turnRefsField,
   withTurnRefs,
@@ -170,5 +171,20 @@ describe("historyHasFileContent", () => {
 
   it("без вкладень false", () => {
     expect(historyHasFileContent([user("привіт"), bot("привіт")])).toBe(false);
+  });
+});
+
+describe("historyForServer", () => {
+  it("не видає повідомлення про збій за слова моделі", () => {
+    expect(
+      historyForServer([
+        { role: "user", text: "що на фото?" },
+        { role: "assistant", text: "Не вдалося надіслати файли", error: true },
+        { role: "user", text: "що на фото?" },
+      ]),
+    ).toEqual([
+      { role: "user", content: "що на фото?" },
+      { role: "user", content: "що на фото?" },
+    ]);
   });
 });

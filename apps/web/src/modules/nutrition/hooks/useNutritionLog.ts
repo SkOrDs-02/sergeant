@@ -46,6 +46,8 @@ import {
   type NutritionLog,
 } from "../lib/nutritionStorage";
 import {
+  diffNutritionDualWriteOps,
+  nutritionDualWriteIdle,
   getNutritionDualWriteUserId,
   triggerNutritionDualWrite,
 } from "../lib/sqliteWriter/index";
@@ -256,6 +258,13 @@ export function useNutritionLog() {
   /**
    * Копія записів в інший день і/або прийом. Повертає id клонів для «Скасувати».
    */
+  const copies = new Map<
+    string,
+    {
+      owner: string | null;
+      snapshot: ReturnType<typeof extractMealSnapshots>[number];
+    }
+  >();
   const handleCopyMeals = (
     meals: readonly Meal[],
     toDate: string,
@@ -263,6 +272,14 @@ export function useNutritionLog() {
   ): string[] => {
     const clones = cloneMealsForCopy(meals, mealType);
     if (clones.length === 0) return [];
+    // Тост зберігає пару обробників одного рендеру. Знімки потрібні лише
+    // цьому замиканню, щоб не видалити пізнішу редакцію копії з хаба.
+    const owner = getNutritionDualWriteUserId();
+    for (const snapshot of extractMealSnapshots({
+      [toDate]: { meals: clones },
+    })) {
+      copies.set(snapshot.id, { owner, snapshot });
+    }
     setNutritionLog((log) =>
       clones.reduce((acc, c) => addLogEntry(acc, toDate, c), log),
     );
@@ -281,6 +298,31 @@ export function useNutritionLog() {
     const id =
       typeof idOrMeal === "string" ? idOrMeal : String(idOrMeal?.id || "");
     if (!id) return;
+    const copy = copies.get(id);
+    if (copy && copy.owner !== getNutritionDualWriteUserId()) return;
+    if (detached.current) {
+      if (!copy?.owner || copy.snapshot.dateKey !== date) return;
+      void nutritionDualWriteIdle().then(() => {
+        if (copy.owner !== getNutritionDualWriteUserId()) return;
+        const state = peekNutritionDualWriteState();
+        const current = state?.meals.find((m) => m.id === id);
+        if (!state || !current) return;
+        if (
+          diffNutritionDualWriteOps(
+            { ...state, meals: [copy.snapshot] },
+            { ...state, meals: [current] },
+          ).length
+        )
+          return;
+        triggerNutritionDualWrite(state, {
+          ...state,
+          meals: state.meals.filter((m) => m.id !== id),
+        });
+        clearMealMoment(date);
+        void queryClient.invalidateQueries({ queryKey: digestKeys.history });
+      });
+      return;
+    }
     const pending = pendingThumbDeletesRef.current;
     clearTimeout(pending.get(id)?.timer);
     const deletion = {

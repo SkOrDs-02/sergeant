@@ -30,8 +30,8 @@
  * iOS сипле `scroll` покадрово, а зміна інсету рухає `marginBottom` +
  * `maxHeight`, тобто переверстує аркуш на кожному кадрі — саме той
  * джитер, від якого там і пішли. Тут інша природа правки: компенсація
- * — чистий `transform` на одному вузлі, повз React-стан і повз layout.
- * Вона не переверстовує нічого і не може повернути H1.
+ * зсуває один fixed-вузол через `top`/`bottom`, повз React-стан. Розмір
+ * вузла не змінюється, тож вміст не переверстується і H1 не вертається.
  *
  * # Другий симптом: поле, у яке друкуєш, поза екраном
  *
@@ -98,7 +98,7 @@
  * Це підпис зворотного звʼязку, а не одноразового промаху. WebKit
  * бачить сфокусоване поле впритул до accessory-бару, панує viewport
  * на кілька пікселів, щоб дати йому просвіт; ми той пан скасовуємо
- * трансформом — на кадр пізніше й рівно на ту саму величину, тож на
+ * зсувом — на кадр пізніше й рівно на ту саму величину, тож на
  * екрані просвіт не зʼявляється; WebKit панує ще раз. Петля крутиться,
  * поки він не здасться, і кожен її оберт видно як тремтіння.
  *
@@ -186,7 +186,7 @@ const TOUCH_MOMENTUM_MS = 1500;
  *
  * Міряємо в тих самих координатах, що й `revealField`: `rect` — від
  * layout viewport, видима зона — `[offsetTop, offsetTop + height]`.
- * `getBoundingClientRect` уже враховує наш компенсуючий трансформ, а
+ * `getBoundingClientRect` уже враховує наш компенсуючий зсув, а
  * `vv.height` на iOS не включає клавіатуру, тож нижня межа смуги — це
  * рівно її верхній край.
  */
@@ -226,7 +226,7 @@ function nearestScrollableAncestor(el: HTMLElement): HTMLElement | null {
  * `getBoundingClientRect` рахується від layout viewport, `vv.offsetTop`
  * — це зсув visual viewport усередині нього, тож видима зона в тих
  * самих координатах це `[offsetTop, offsetTop + height]`. Компенсуючий
- * трансформ оверлея вже враховано: він рухає сам вузол, а отже і його
+ * зсув оверлея вже враховано: він рухає сам вузол, а отже і його
  * rect. Усе, що нижче за `offsetTop + height`, — під клавіатурою.
  */
 function revealField(el: HTMLElement, vv: VisualViewport): void {
@@ -242,6 +242,22 @@ function revealField(el: HTMLElement, vv: VisualViewport): void {
   // потрібно, і забрав би з очей рядки, повз які людина щойно йшла.
   const scroller = nearestScrollableAncestor(el);
   if (scroller) scroller.scrollTop += hiddenBy;
+}
+
+/**
+ * Зсуває оверлей униз на `px` через `top`/`bottom`, а не `transform`.
+ *
+ * AI-DANGER: не повертай сюди `transform`. Курсор вводу на iPhone малює
+ * сама система поверх сторінки за останньою відомою їй позицією поля, а
+ * зміна самого `transform` верстку не перераховує, тож курсор лишався на
+ * старому місці, нижче рядка вводу (фідбек власника 2026-12-27, чат).
+ * `top`/`bottom` дають layout, і WebKit оновлює позицію курсора. Розмір
+ * оверлея не змінюється, тож вміст не переверстовується і H1 не
+ * повертається.
+ */
+function setOverlayShift(el: HTMLElement, px: number): void {
+  el.style.top = px > 0 ? `${px}px` : "";
+  el.style.bottom = px > 0 ? `${-px}px` : "";
 }
 
 /**
@@ -285,7 +301,7 @@ export function useKeyboardAwareOverlay(
     // пан упав до нуля, тобто коли петля справді обірвалась.
     let panRevealArmed = true;
 
-    // Пишемо `transform` прямо в стиль вузла, а не через React-стан:
+    // Пишемо зсув прямо в стиль вузла, а не через React-стан:
     // pan триває ~200 ms і сипле подіями покадрово, тож рендер-цикл на
     // кожну з них — це той самий джитер, тільки з іншого боку.
     // AI-CONTEXT: «залиплий» пан після клавіатури (фідбек власника
@@ -316,7 +332,7 @@ export function useKeyboardAwareOverlay(
         vv.scale <= NO_ZOOM_SCALE_MAX;
       if (offsetTop <= 0 && !keyboard) keyboardSeen = false;
       const anchored = offsetTop > 0 && (keyboard || stuckPan);
-      el.style.transform = anchored ? `translate3d(0, ${offsetTop}px, 0)` : "";
+      setOverlayShift(el, anchored ? offsetTop : 0);
       if (stuckPan && !stuckResetRequested) {
         stuckResetRequested = true;
         window.scrollTo(0, 0);
@@ -329,7 +345,7 @@ export function useKeyboardAwareOverlay(
       // Пан = WebKit просить просвіт для затиснутого поля. Даємо цей
       // просвіт власним скролом, інакше він проситиме його знову і
       // знову — по разу на кадр (§ пʼятий симптом у шапці). Міряти
-      // видимість треба ПІСЛЯ запису трансформу: rect враховує його.
+      // видимість треба ПІСЛЯ запису зсуву: rect враховує його.
       const focused = focusedFieldInOverlay();
       if (!focused) return;
       const visiblePx = visibleFieldPx(focused, vv);
@@ -410,7 +426,7 @@ export function useKeyboardAwareOverlay(
       overlay.removeEventListener("focusin", handleFocusIn);
       overlay.removeEventListener("touchmove", handleTouchMove);
       overlay.removeEventListener("scroll", handleOverlayScroll, true);
-      overlay.style.transform = "";
+      setOverlayShift(overlay, 0);
     };
   }, [active, overlayRef]);
 }

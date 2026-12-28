@@ -149,6 +149,7 @@ export const ANALYTICS_EVENTS = Object.freeze({
   //   HUBCHAT_ERROR          { kind: "http" | "parse" | "aborted" | "network"
   //                                 | "interrupted" | "unknown",
   //                            status?: number }
+  //   Рахує й збій надсилання файлів (фаза вкладень), не лише сам хід.
   //   (`interrupted` — стрім першого ходу обірвався після видимого тексту,
   //   написане лишилось із «Ще раз»; С-1 (а), 2026-11-18.)
   //
