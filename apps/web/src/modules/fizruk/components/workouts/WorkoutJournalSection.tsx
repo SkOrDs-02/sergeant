@@ -447,13 +447,23 @@ export function WorkoutJournalSection({
     setConfirmOpen(false);
     setRestTimer?.(null);
     const owner = getFizrukWriteOwner();
+    const discardedAt = Date.now();
     deleteWorkout(snapshot.id);
     trackFizrukWorkoutDiscarded();
     onClose();
     showUndoToast(toast, {
       msg: messages.fizruk.workoutHistory.deletedToast,
       onUndo: () => {
-        if (owner === getFizrukWriteOwner()) restoreWorkoutDetached(snapshot);
+        if (owner !== getFizrukWriteOwner()) return;
+        if (snapshot.endedAt) restoreWorkoutDetached(snapshot);
+        else
+          restoreWorkoutDetached(snapshot, {
+            discardedAt,
+            onFinished: () =>
+              toast.info(
+                messages.fizruk.activeWorkoutConflict.restoredFinished,
+              ),
+          });
       },
     });
   };

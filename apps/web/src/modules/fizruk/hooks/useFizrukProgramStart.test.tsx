@@ -17,6 +17,7 @@ import {
 type AddedItem = Partial<WorkoutItem>;
 
 type SetupWorkout = {
+  id?: string;
   startedAt?: string;
   endedAt?: string | null;
   items?: Array<{
@@ -69,7 +70,8 @@ function setup(workouts: SetupWorkout[] = [], options: SetupOptions = {}) {
   ];
   const onConflict = vi.fn<(start: () => void) => void>();
   const onRecoveryConflict = vi.fn<(start: () => void) => void>();
-  const { result } = renderHook(() =>
+  let sites = options.injurySites;
+  const { result, rerender } = renderHook(() =>
     useFizrukProgramStart({
       workouts: workouts as never,
       createWorkout,
@@ -78,12 +80,16 @@ function setup(workouts: SetupWorkout[] = [], options: SetupOptions = {}) {
       navigate,
       onConflict,
       recoveryBy: options.recoveryBy ?? {},
-      injurySites: options.injurySites ?? new Set<InjurySiteId>(),
+      injurySites: sites ?? new Set<InjurySiteId>(),
       injuryMarks: options.injuryMarks ?? [],
       onRecoveryConflict,
     }),
   );
   return {
+    updateSites: (next: InjurySiteId[]) => {
+      sites = new Set(next);
+      rerender();
+    },
     start: result.current,
     added,
     navigate,
@@ -282,6 +288,43 @@ describe("useFizrukProgramStart — захисти старту", () => {
     vi.useRealTimers();
   });
 
+  it("перевіряє нову травму, яка надійшла під час діалогу активного тренування", () => {
+    const h = setup([{ endedAt: null }]);
+    h.start({ exerciseIds: ["bench_press_barbell"] });
+    expect(h.onConflict).toHaveBeenCalledOnce();
+    h.updateSites(["shoulder"]);
+    h.onConflict.mock.calls[0]![0]();
+    expect(h.createWorkout).not.toHaveBeenCalled();
+    expect(h.onRecoveryConflict).toHaveBeenCalledOnce();
+    h.onRecoveryConflict.mock.calls[0]![0]();
+    expect(h.createWorkout).toHaveBeenCalledOnce();
+    expect(h.onConflict).toHaveBeenCalledOnce();
+  });
+  it("не перепитує про ту саму травму після діалогу активного тренування", () => {
+    const h = setup([{ endedAt: null }], {
+      injurySites: new Set<InjurySiteId>(["shoulder"]),
+    });
+    h.start({ exerciseIds: ["bench_press_barbell"] });
+    h.onRecoveryConflict.mock.calls[0]![0]();
+    h.updateSites(["shoulder"]);
+    h.onConflict.mock.calls[0]![0]();
+    expect(h.createWorkout).toHaveBeenCalledOnce();
+    expect(h.onRecoveryConflict).toHaveBeenCalledOnce();
+  });
+  it("перевіряє іншу активну сесію, що з’явилась під час повторного попередження", () => {
+    const sessions = [{ id: "A", endedAt: null }];
+    const h = setup(sessions);
+    h.start({ exerciseIds: ["bench_press_barbell"] });
+    h.updateSites(["shoulder"]);
+    h.onConflict.mock.calls[0]![0]();
+    sessions[0] = { id: "B", endedAt: null };
+    h.updateSites(["shoulder"]);
+    h.onRecoveryConflict.mock.calls[0]![0]();
+    expect(h.createWorkout).not.toHaveBeenCalled();
+    expect(h.onConflict).toHaveBeenCalledTimes(2);
+    h.onConflict.mock.calls[1]![0]();
+    expect(h.createWorkout).toHaveBeenCalledOnce();
+  });
   it("травмована зона вправи зупиняє старт до підтвердження", () => {
     const { start, createWorkout, onRecoveryConflict } = setup([], {
       injurySites: new Set<InjurySiteId>(["shoulder"]),
