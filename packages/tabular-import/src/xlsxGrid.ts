@@ -31,8 +31,16 @@ const CELLXFS_OPEN_RE = /<(cellXfs)(?=\s|>)/g;
 const XF_OPEN_RE = /<(xf)(?=\s)/g;
 const ROW_OPEN_RE = /<(row)(?=\s|\/?>)/g;
 const C_OPEN_RE = /<(c)(?=\s|\/?>)/g;
+const WORKBOOK_OPEN_RE = /<(workbook)(?=\s|>)/g;
+const SHEETS_OPEN_RE = /<(sheets)(?=\s|>)/g;
 const SHEET_OPEN_RE = /<(sheet)(?=\s)/g;
 const RELATIONSHIP_OPEN_RE = /<(Relationship)(?=\s)/g;
+// У цих двох частинах книги нормалізуємо лише назви тегів метаданих.
+// Так сканер кешує пошук закривальних тегів за фіксованими іменами.
+const PREFIXED_WORKBOOK_TAG_RE =
+  /(<\/?)[A-Za-z_][\w.-]*:(workbook|sheets?)(?=\s|\/?>)/g;
+const PREFIXED_RELATIONSHIP_TAG_RE =
+  /(<\/?)[A-Za-z_][\w.-]*:(Relationship)(?=\s|\/?>)/g;
 
 /** Стеля колонок аркуша. Без неї `r="ZZZZZZZ1"` доповнював би рядок
  * мільярдами порожніх клітинок і валив процес по памʼяті. Виписка має
@@ -339,21 +347,73 @@ function parseSheet(
 
 // ───────────────────────────── Workbook entry ────────────────────────────
 
+const OFFICE_RELATIONSHIP_NAMESPACES: ReadonlySet<string> = new Set([
+  "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+  "http://purl.oclc.org/ooxml/officeDocument/relationships",
+]);
+
+function metadataAttributes(attrs = ""): Map<string, string> {
+  // Читаємо атрибути послідовно з поточної позиції, не шукаємо імена
+  // усередині значень у лапках.
+  const attribute = /\s*([^\s=/"'<>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/y;
+  const result = new Map<string, string>();
+  for (
+    let match = attribute.exec(attrs);
+    match;
+    match = attribute.exec(attrs)
+  ) {
+    result.set(match[1]!, decodeXmlEntities(match[2] ?? match[3]!));
+  }
+  return result;
+}
+
+function firstSheetRelationshipId(xml: string): string | undefined {
+  const workbook = firstElement(xml, WORKBOOK_OPEN_RE);
+  const sheets = firstElement(workbook?.body ?? xml, SHEETS_OPEN_RE);
+  const sheet = firstElement(
+    sheets?.body ?? workbook?.body ?? xml,
+    SHEET_OPEN_RE,
+    {
+      selfClosing: true,
+    },
+  );
+  if (!sheet) return undefined;
+
+  const workbookAttrs = metadataAttributes(workbook?.attrs);
+  const sheetsAttrs = metadataAttributes(sheets?.attrs);
+  const sheetAttrs = metadataAttributes(sheet.attrs);
+  const namespaceOf = (prefix: string) => {
+    const key = `xmlns:${prefix}`;
+    return (
+      sheetAttrs.get(key) ?? sheetsAttrs.get(key) ?? workbookAttrs.get(key)
+    );
+  };
+  for (const [name, id] of sheetAttrs) {
+    if (!name.endsWith(":id")) continue;
+    const namespace = namespaceOf(name.slice(0, -3));
+    if (namespace && OFFICE_RELATIONSHIP_NAMESPACES.has(namespace)) return id;
+  }
+  // Старі файли можуть не оголошувати r або писати id без префікса.
+  return (
+    (namespaceOf("r") === undefined ? sheetAttrs.get("r:id") : undefined) ??
+    sheetAttrs.get("id")
+  );
+}
+
 /** Шлях аркуша, на який показує ПЕРШИЙ `<sheet>` у `xl/workbook.xml`
  * (порядок вкладок = порядок у файлі), через `workbook.xml.rels`. */
 function firstSheetPath(zip: ZipEntries): string | null {
   const wb = zip.get("xl/workbook.xml");
   if (wb) {
-    const sheet = firstElement(wb.toString("utf8"), SHEET_OPEN_RE, {
-      selfClosing: true,
-    });
-    const sheetTag = sheet ? `<sheet${sheet.attrs}>` : undefined;
-    const rid = sheetTag
-      ? (attr(sheetTag, "r:id") ?? attr(sheetTag, "id"))
-      : undefined;
+    const workbookXml = wb
+      .toString("utf8")
+      .replace(PREFIXED_WORKBOOK_TAG_RE, "$1$2");
+    const rid = firstSheetRelationshipId(workbookXml);
     const relsBytes = zip.get("xl/_rels/workbook.xml.rels");
     if (rid && relsBytes) {
-      const relsXml = relsBytes.toString("utf8");
+      const relsXml = relsBytes
+        .toString("utf8")
+        .replace(PREFIXED_RELATIONSHIP_TAG_RE, "$1$2");
       for (const rel of scanElements(relsXml, RELATIONSHIP_OPEN_RE, {
         selfClosing: true,
       })) {
