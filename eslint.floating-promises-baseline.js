@@ -57,7 +57,6 @@ export const floatingPromisesBaseline = [
   "apps/web/src/core/observability/PageviewTracker.test.tsx",
   "apps/web/src/core/observability/RouteChangeTracker.test.tsx",
   "apps/web/src/core/observability/webVitals.ts",
-  "apps/web/src/core/onboarding/route.tsx",
   "apps/web/src/core/profile/DangerZoneSection.tsx",
   "apps/web/src/core/profile/ProfilePage.tsx",
   "apps/web/src/core/profile/SessionsSection.tsx",
