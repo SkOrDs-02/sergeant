@@ -16,6 +16,8 @@ import type { Workout } from "@sergeant/fizruk-domain";
 const registered = vi.hoisted(() => ({ value: true }));
 
 vi.mock("./sqliteWriter/index", () => ({
+  getFizrukWriteOwner: () => (registered.value ? "user-a" : null),
+  afterFizrukWrites: (run: () => void) => run(),
   triggerFizrukDualWrite: vi.fn(),
   isFizrukDualWriteRegistered: () => registered.value,
 }));
@@ -71,7 +73,8 @@ describe("restoreWorkoutDetached — undo переживає розмонтув�
     expect(vi.mocked(triggerFizrukDualWrite)).toHaveBeenCalledTimes(1);
     expect(ops(0).map((o) => o.kind)).toEqual(["workout-delete"]);
 
-    // Кеш ще не оновився (delete у черзі) — найважче вікно для undo.
+    // Після завершення черги видалення вже видно в кеші.
+    __setFizrukSqliteCacheForTests({ workouts: [] });
     restoreWorkoutDetached(WORKOUT);
 
     expect(vi.mocked(triggerFizrukDualWrite)).toHaveBeenCalledTimes(2);
@@ -80,7 +83,7 @@ describe("restoreWorkoutDetached — undo переживає розмонтув�
     expect(JSON.stringify(restoreOps[0])).toContain(WORKOUT.id);
   });
 
-  it("restore з розмонтованого хука нічого не пише — саме тому undo не через хук", () => {
+  it("відновлення з історії не переписує запис із тим самим id", () => {
     const { result, unmount } = renderHook(() => useWorkouts());
     const hookRestore = result.current.restoreWorkout;
     act(() => {
@@ -89,6 +92,9 @@ describe("restoreWorkoutDetached — undo переживає розмонтув�
     });
     vi.mocked(triggerFizrukDualWrite).mockClear();
 
+    __setFizrukSqliteCacheForTests({
+      workouts: [{ ...WORKOUT, note: "Новіше" }],
+    });
     hookRestore(WORKOUT);
 
     expect(triggerFizrukDualWrite).not.toHaveBeenCalled();

@@ -12,6 +12,7 @@
  * Знімок береться ДО `deleteWorkout`: після нього запису в списку вже немає,
  * а `restoreWorkout` повертає саме його (з тим самим id).
  */
+import { getFizrukWriteOwner } from "./sqliteWriter/index";
 import type { ToastApi } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import { getCachedFizrukSqliteState } from "./sqliteReader";
@@ -42,10 +43,13 @@ export function deleteWorkoutWithUndo({
   restoreWorkout,
 }: DeleteWorkoutWithUndoArgs): boolean {
   if (!canDeleteWorkout(workout.id, toast)) return false;
+  const owner = getFizrukWriteOwner();
   deleteWorkout(workout.id);
   showUndoToast(toast, {
     msg: messages.fizruk.workoutHistory.deletedToast,
-    onUndo: () => restoreWorkout(workout),
+    onUndo: () => {
+      if (owner === getFizrukWriteOwner()) restoreWorkout(workout);
+    },
   });
   return true;
 }

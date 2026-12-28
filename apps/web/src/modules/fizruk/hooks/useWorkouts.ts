@@ -1,3 +1,4 @@
+import { restoreWorkoutDetached } from "../lib/restoreWorkoutDetached";
 import { useCallback, useMemo, useRef, useLayoutEffect } from "react";
 import { withMeasureMirror } from "@sergeant/fizruk-domain/domain";
 import type { ItemPatch } from "../lib/restoreDeletedSet";
@@ -306,6 +307,7 @@ export function useWorkouts() {
   const restoreWorkout = useCallback(
     (workout: Workout) => {
       if (!workout?.id) return;
+      if (detached.current) return restoreWorkoutDetached(workout);
       persist((prev: Workout[]) => {
         if (prev.some((w: Workout) => w.id === workout.id)) return prev;
         const next = [...prev, workout];
