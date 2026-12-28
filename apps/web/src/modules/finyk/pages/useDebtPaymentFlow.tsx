@@ -3,25 +3,32 @@
  * Status: Active
  *
  * Склеює кнопку «Внести платіж» на картці з аркушем і мутаціями
- * (`useDebtPayment`). Живе на сторінці Активів і обслуговує обидві секції:
- * пасиви й «Мені винні».
+ * (`useDebtPayment`), а ще дає пропозиції «Це повернення боргу?». Живе на
+ * сторінці Активів і обслуговує обидві секції: пасиви й «Мені винні».
  */
 import { useMemo, useState, type ReactNode } from "react";
 import {
   calcDebtRemaining,
   calcReceivableRemaining,
 } from "@sergeant/finyk-domain/domain/debtEngine";
+import type { DebtKind } from "@sergeant/finyk-domain/domain/debtPaymentCandidates";
 import { DebtPaymentSheet } from "../components/DebtPaymentSheet";
+import { DebtPaymentSuggestions } from "../components/DebtPaymentSuggestions";
 import { useDebtPayment } from "../hooks/useDebtPayment";
 import type { DebtPaymentTarget } from "../hooks/useDebtPaymentOperations";
+import { useDebtPaymentSuggestions } from "../hooks/useDebtPaymentSuggestions";
 import type { useAssetsState } from "./useAssetsState";
 
 type State = ReturnType<typeof useAssetsState>;
 
-export function useDebtPaymentFlow(state: State): {
+export function useDebtPaymentFlow(
+  state: State,
+  kind: DebtKind,
+): {
   /** `false`, коли сховище не дало мутацій (тестові стенди): кнопки немає. */
   available: boolean;
   open: (target: DebtPaymentTarget) => void;
+  suggestions: ReactNode;
   sheet: ReactNode;
 } {
   const {
@@ -29,8 +36,10 @@ export function useDebtPaymentFlow(state: State): {
     addManualExpense,
     removeManualExpense,
     setLinkedTxRole,
+    dismissDebtPaymentSuggestion,
     manualDebts,
     receivables,
+    excludedTxIds,
     showBalance,
     transactions,
     cashBalanceMinor,
@@ -43,13 +52,14 @@ export function useDebtPaymentFlow(state: State): {
     setLinkedTxRole,
     showBalance,
   });
-  const linkedTxIds = useMemo(
-    () =>
-      [...manualDebts, ...receivables].flatMap(
-        (item) => item.linkedTxIds ?? [],
-      ),
-    [manualDebts, receivables],
-  );
+  const suggested = useDebtPaymentSuggestions({
+    kinds: kind,
+    manualDebts,
+    receivables,
+    pool: transactions,
+    excludedTxIds,
+    enabled: Boolean(dismissDebtPaymentSuggestion),
+  });
 
   const remaining = target
     ? target.kind === "debt"
@@ -61,10 +71,10 @@ export function useDebtPaymentFlow(state: State): {
       target && {
         target,
         transactions,
-        linkedTxIds,
+        linkedTxIds: suggested.linkedTxIds,
         hasBank: accounts.length > 0,
       },
-    [target, transactions, linkedTxIds, accounts.length],
+    [target, transactions, suggested.linkedTxIds, accounts.length],
   );
 
   const sheet = (
@@ -93,5 +103,16 @@ export function useDebtPaymentFlow(state: State): {
     />
   );
 
-  return { available, open: setTarget, sheet };
+  const suggestions = (
+    <DebtPaymentSuggestions
+      suggestions={suggested.suggestions}
+      showBalance={showBalance}
+      onAccept={(s) => link(s.kind, s.item, s.tx)}
+      onReject={(s) =>
+        dismissDebtPaymentSuggestion?.(s.item.id, s.tx.id, s.kind)
+      }
+    />
+  );
+
+  return { available, open: setTarget, suggestions, sheet };
 }

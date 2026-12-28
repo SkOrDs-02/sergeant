@@ -58,6 +58,12 @@ export const finykDebtAssetsMessages = {
     recordManually: "Немає в списку, записати вручну",
     backToOperations: "Обрати зі списку",
     linkedToast: "Операцію на {amount} привʼязано до «{name}»",
+    // Пропозиція привʼязати операцію (Активи й Операції)
+    suggestionLabel: "Схоже на платежі за боргами",
+    suggestReceipt: "Це повернення боргу «{name}»?",
+    suggestPayment: "Це платіж за боргом «{name}»?",
+    suggestAccept: "Так, привʼязати",
+    suggestReject: "Ні",
     amountLabel: "Сума, ₴",
     amountInvalid: "Вкажи суму більше 0 ₴",
     dateLabel: "Дата",

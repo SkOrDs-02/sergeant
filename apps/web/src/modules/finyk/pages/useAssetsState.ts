@@ -70,6 +70,8 @@ type StorageSlice = Pick<
       // Мутації для «Внести платіж» (IW3 п.1); без них кнопки платежу немає.
       | "addManualExpense"
       | "removeManualExpense"
+      // Відмова від пропозиції «Це повернення боргу?»; без неї пропозицій немає.
+      | "dismissDebtPaymentSuggestion"
     >
   > & {
     // Рух готівки у зворотний бік (IW3 п.6): `useStorage` ці поля поки не
@@ -354,6 +356,7 @@ export function useAssetsState({
     setCashFlowOption: storage.setCashFlowOption,
     addManualExpense: storage.addManualExpense,
     removeManualExpense: storage.removeManualExpense,
+    dismissDebtPaymentSuggestion: storage.dismissDebtPaymentSuggestion,
     jars: jars ?? [],
     jarsTotal,
     transactions: linkableTransactions,
