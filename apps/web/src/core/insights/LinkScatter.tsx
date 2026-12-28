@@ -143,10 +143,11 @@ export function LinkScatter({
     dense,
   );
   // Дата необовʼязкова: якщо там, де вона стоятиме, вже є точка, лишаємо дані.
+  // 32% це її ширина на найвужчому графіку, де вона ще показується (12rem).
   const roomForDate = (left: number, bottom: number) =>
     !dots.some((d) => {
       const away = left > 50 ? left - d.left : d.left - left;
-      return away > 0 && away < 26 && Math.abs(d.bottom - bottom) < 9;
+      return away > 0 && away < 32 && Math.abs(d.bottom - bottom) < 9;
     });
 
   return (
@@ -158,7 +159,7 @@ export function LinkScatter({
       >
         {/* Між поділками й віссю стає половина кола з числом (0,64rem) і 4 px,
             тож з більшим текстом коло не накриває поділку. */}
-        <div className="relative ml-[calc(max(40px,1.5rem)+0.64rem+4px)] h-[9.375rem]">
+        <div className="@container relative ml-[calc(max(40px,1.5rem)+0.64rem+4px)] h-[9.375rem]">
           {ticksY.map((tick) => (
             <div
               key={tick}
@@ -208,7 +209,7 @@ export function LinkScatter({
                 {caption && (
                   <span
                     className={cn(
-                      "absolute top-1/2 -translate-y-1/2 whitespace-nowrap bg-bg/80 px-1 text-style-caption font-semibold text-text",
+                      "absolute top-1/2 hidden -translate-y-1/2 whitespace-nowrap @min-[12rem]:block bg-bg/80 px-1 text-style-caption font-semibold text-text",
                       left > 50 ? "right-3" : "left-3",
                     )}
                   >
@@ -219,7 +220,7 @@ export function LinkScatter({
             );
           })}
         </div>
-        <div className="relative ml-[calc(max(40px,1.5rem)+0.64rem+4px)] mt-2 h-[1.25rem] text-style-caption tnum text-muted">
+        <div className="@container relative ml-[calc(max(40px,1.5rem)+0.64rem+4px)] mt-2 h-[1.25rem] text-style-caption tnum text-muted">
           {axisX.hidden ? (
             <>
               <span className="absolute left-0">{copy.axisLess}</span>
@@ -233,7 +234,8 @@ export function LinkScatter({
                   "absolute",
                   i === ticksX.length - 1
                     ? "-translate-x-full"
-                    : i > 0 && "-translate-x-1/2",
+                    : // Вузький графік або великий текст: лишаються крайні поділки.
+                      i > 0 && "hidden -translate-x-1/2 @min-[12rem]:block",
                 )}
                 style={{ left: `${at(tick, ticksX)}%` }}
               >
