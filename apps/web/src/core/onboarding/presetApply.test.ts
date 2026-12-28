@@ -61,6 +61,20 @@ describe("applyPreset", () => {
     ).resolves.toBe(false);
   });
 
+  it("повтор після часткового запису зберігає одну звичку з тим самим id", async () => {
+    const draft = { name: "Читати", habitId: "hab-retry" };
+    durable.ok = false;
+    expect(await applyPreset("routine", draft)).toBe(false);
+    // Між спробами в кеш повернувся рядок з диска, але порядок не зберігся.
+    routineState.current = { ...routineState.current, habitOrder: [] };
+    durable.ok = true;
+    expect(await applyPreset("routine", draft)).toBe(true);
+    expect(routineState.current).toMatchObject({
+      habits: [{ id: draft.habitId, name: draft.name }],
+      habitOrder: [draft.habitId],
+    });
+  });
+
   it("creates a routine habit via saveRoutineStateDurable", async () => {
     await expect(
       applyPreset("routine", { name: "Stretch", emoji: "run" }),

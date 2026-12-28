@@ -30,6 +30,10 @@ export function FirstRecordSheet({
   const [failed, setFailed] = useState(false);
   const copy = messages.firstAction.actions[moduleId];
   const habit = moduleId === "routine";
+  // Після часткового запису повтор має оновити ту саму звичку.
+  const [habitId] = useState(() =>
+    habit ? "hab-" + crypto.randomUUID() : undefined,
+  );
   const expense = moduleId === "finyk";
   const value = expense
     ? parseFirstAmount(raw)
@@ -42,7 +46,12 @@ export function FirstRecordSheet({
     setPending(true);
     setFailed(false);
     try {
-      const result = await saveFirstRecord(moduleId, name.trim(), value);
+      const result = await saveFirstRecord(
+        moduleId,
+        name.trim(),
+        value,
+        habitId,
+      );
       if (!result) {
         setFailed(true);
         return;

@@ -75,10 +75,11 @@ export async function saveFirstRecord(
   kind: FirstKind,
   name: string,
   value: number | null,
+  habitId?: string,
 ): Promise<FirstSavedRecord | false> {
   if (!name.trim()) return false;
   if (kind === "routine") {
-    if (!(await applyPreset("routine", { name }))) return false;
+    if (!(await applyPreset("routine", { name, habitId }))) return false;
     return {
       kind,
       description: name,

@@ -167,31 +167,10 @@ vi.mock("./now/useChecklistNow", () => ({
   },
 }));
 
-vi.mock("../onboarding/useFirstEntryCelebration", () => ({
-  useFirstEntryCelebration: () => ({
-    open: false,
-    ttvMs: null,
-    close: () => {},
-  }),
-}));
-
 vi.mock("../onboarding/DailyNudge", () => ({
   DailyNudge: ({ onDismiss }: { onDismiss: () => void }) => (
     <button type="button" onClick={onDismiss}>
       daily-nudge
-    </button>
-  ),
-}));
-
-vi.mock("../onboarding/ReEngagementCard", () => ({
-  ReEngagementCard: ({
-    onContinue,
-  }: {
-    onContinue: () => void;
-    onDismiss: () => void;
-  }) => (
-    <button type="button" onClick={onContinue}>
-      reengagement-card
     </button>
   ),
 }));

@@ -82,7 +82,7 @@ function FirstPurchaseRow({
       <Button
         type="button"
         variant="text"
-        className="min-h-[44px] h-auto whitespace-normal"
+        className="min-h-[44px] h-auto whitespace-normal px-0"
         disabled={pending}
         onClick={() => void undo()}
       >

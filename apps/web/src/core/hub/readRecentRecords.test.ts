@@ -96,3 +96,35 @@ it("поточне тренування не ховає історію", () => {
     data.workouts = [];
   }
 });
+
+it.each([
+  {
+    amount: -42000,
+    operationAmount: -1000,
+    currencyCode: 840,
+    accountCurrencyCode: 980,
+    expected: "-420 ₴",
+  },
+  {
+    amount: -1000,
+    operationAmount: -42000,
+    currencyCode: 980,
+    accountCurrencyCode: 840,
+    expected: "-10 $",
+  },
+  {
+    amount: -1000,
+    operationAmount: -42000,
+    currencyCode: 980,
+    expected: "-10 ¤",
+  },
+])("показує валюту списання з картки ($expected)", ({ expected, ...tx }) => {
+  data.bank = [
+    { id: "fx", time: Date.parse("2026-12-26T12:00Z") / 1000, ...tx },
+  ];
+  try {
+    expect(read()[0]?.detail).toBe(expected);
+  } finally {
+    data.bank = [];
+  }
+});

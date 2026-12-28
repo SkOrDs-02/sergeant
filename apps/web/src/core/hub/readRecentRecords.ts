@@ -1,5 +1,6 @@
 /** Status: Active */
 import { deviceDayKey, formatMoney, toKyivISODate } from "@sergeant/shared";
+import { accountAmountOf } from "@sergeant/finyk-domain/lib/foreignAccountTx";
 import { CURRENCY_SYMBOL } from "@sergeant/finyk-domain/constants";
 import { manualExpenseToTransaction } from "@sergeant/finyk-domain/domain/transactions";
 import { getVisibleFinykMonoMirrorState } from "@finyk/lib/monoMirrorReader";
@@ -98,6 +99,9 @@ export function recentRecords(
       description?: string;
       amount: number;
       currencyCode?: number;
+      accountCurrencyCode?: unknown;
+      operationAmount?: number | undefined;
+      amountUah?: unknown;
     }) => {
       if (cache.refreshedAt === null || hidden.has(tx.id)) return false;
       if (!tx.id || tx.time <= last || !Number.isFinite(tx.time)) return false;
@@ -105,14 +109,16 @@ export function recentRecords(
       if (day === kyiv) return true;
       if (day < kyiv) {
         last = tx.time;
+        const { minor, currencyCode } = accountAmountOf(tx);
         latest = {
           id: "finyk-" + tx.id,
           day,
           name: tx.description || "Операція",
-          detail: formatMoney(tx.amount / 100, {
-            symbol: tx.currencyCode
-              ? (CURRENCY_SYMBOL[tx.currencyCode] ?? String(tx.currencyCode))
-              : "₴",
+          detail: formatMoney(minor / 100, {
+            symbol:
+              currencyCode === null
+                ? "¤"
+                : (CURRENCY_SYMBOL[currencyCode] ?? "¤"),
             signed: true,
             maxFractionDigits: 2,
           }),
