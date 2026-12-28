@@ -52,8 +52,16 @@ async function loadOrCreateKey(): Promise<CryptoKey> {
         if (existing) {
           chosen = existing;
         } else {
-          chosen = fresh;
-          store.put(fresh, KEY_ID);
+          // Safari на iPhone може синхронно відмовити клонувати CryptoKey
+          // (DataCloneError). Виняток у колбеку IDB іде повз проміс у
+          // window.onerror, тож ловимо тут: причина в reject, запис скасовано.
+          try {
+            store.put(fresh, KEY_ID);
+            chosen = fresh;
+          } catch (err) {
+            reject(err);
+            tx.abort();
+          }
         }
       };
       tx.oncomplete = () => {
