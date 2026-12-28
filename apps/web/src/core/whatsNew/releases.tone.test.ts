@@ -35,8 +35,10 @@ function userFacingStrings(): { where: string; text: string }[] {
   const out: { where: string; text: string }[] = [];
   for (const r of RELEASES) {
     out.push({ where: `${r.id}.title`, text: r.title });
-    out.push({ where: `${r.id}.summary`, text: r.summary });
     r.items.forEach((item, i) => {
+      if (item.title) {
+        out.push({ where: `${r.id}.items[${i}].title`, text: item.title });
+      }
       out.push({ where: `${r.id}.items[${i}].text`, text: item.text });
     });
   }

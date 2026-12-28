@@ -1,11 +1,14 @@
 # What's New — release notes content
 
-> **Last touched:** 2026-09-17 by @claude (що саме перевіряє drift-гейт, ключ `lastSeenId.v1`, гейт за віком акаунта). **Next review:** 2026-12-16.
+> **Last touched:** 2026-12-28 by @claude (рядок на Головній замість аркуша, що вискакує; поля `area`, `title`, `href`, `module`). **Next review:** 2027-03-28.
 > **Status:** Active
 
-Це **джерело істини** для in-product «Що нового» модала
-(`<WhatsNewModal />` у `apps/web/src/core/whatsNew/`). Кожен запис тут =
-один modal-show у користувача, який ще не бачив цей реліз.
+Це **джерело істини** для «Що нового» в застосунку
+(`apps/web/src/core/whatsNew/`). З 2026-12-28 аркуш сам не вискакує (рішення
+власника): на Головній останнім у «Варто знати» стоїть рядок із `title`
+випуску, тап відкриває аркуш. Рядок зникає після прочитання або через 7 днів
+від дати випуску. Останній випуск завжди відкривається в Налаштуваннях →
+Додатково → «Можливості».
 
 > **PR-18** з [FTUX master tracker](../../work/specs/launch/product-os/ftux-master-tracker.md)
 > §3.3. Метрика — `d7_returning_user_engagement_with_whats_new ≥ 30%`
@@ -36,28 +39,40 @@ list-of-items), але механічно `releases.test.ts` перевіряє 
    нижче. `<slug>` = коротка kebab-case-назва (`cold-start`, `mobile-parity`,
    `paywall-launch`).
 2. **Додай TS-запис** у `apps/web/src/core/whatsNew/releases.ts`:
+
    ```ts
    export const RELEASES: readonly WhatsNewRelease[] = [
      {
        id: "2026-05-06-cold-start", // має співпадати з file-stem
        date: "2026-05-06",
        title: "Холодний старт без порожнього дашборду",
-       summary: "Wave 1 онбордингу: outcome card + reset of...",
        items: [
-         { kind: "feature", text: "..." },
-         { kind: "fix", text: "..." },
+         {
+           kind: "feature",
+           area: "Сержант",
+           title: "Можна виправити суму в чаті",
+           text: "Зміни вчорашню каву на 68 грн",
+           href: "/assistant",
+         },
        ],
        cta: { label: "Спробувати", href: "/?tour=cold-start" },
      },
      // ↓ старі записи — внизу.
    ];
    ```
-   `id` — це **сортовний** ключ; modal показує найсвіжіший запис, якого
+
+   До пʼяти пунктів, один факт у кожному. `href` веде прямо до обіцяної дії;
+   якщо вести нікуди, поля немає, і рядок лишається текстом. Для сторінки
+   модуля додай `module`: у вимкнений модуль перехід не показується. Не пиши
+   чисел, які швидко старіють (скільки вправ чи програм).
+
+   `id` — це **сортовний** ключ; рядок пропонує найсвіжіший запис, якого
    юзер ще не бачив (`localStorage["sergeant.whatsNew.lastSeenId.v1"]`,
    `storage.ts`). З 2026-09-03 `pickRelease` додатково гейтить за віком
    акаунта: якщо `lastSeenId` порожній, а реліз вийшов **до** дня реєстрації
    (київський день-ключ), модал не показується — ноти написані для того,
    хто вже був тут, а не для новачка.
+
 3. **Запусти tests** — `releases.test.ts` валідовує:
    - `id` унікальні + парсяться як ISO date,
    - кожен item у `items[]` має `kind` ∈ `feature | fix | improvement`,
@@ -95,8 +110,7 @@ Drift-гейт це дозволяє: `releases.test.ts` вимагає markdown
 
 ## TL;DR
 
-Один абзац, що відповідає `summary` поля у TS — чим воно цінне для
-повертаючогося юзера D1+.
+Один абзац: чим випуск цінний для людини, яка вже користується застосунком.
 
 ## Items
 
@@ -118,13 +132,16 @@ Drift-гейт це дозволяє: `releases.test.ts` вимагає markdown
 
 ## Аналітика
 
-Modal автоматично шле три events через `trackEvent`:
+Чотири events через `trackEvent`:
 
-- `whats_new_shown` — `{ id, version_index }` коли modal відкрито
-  (auto-show при першому візиті після релізу).
-- `whats_new_dismissed` — `{ id, via: "close" | "overlay" | "esc" }` коли
-  юзер закрив без CTA.
-- `whats_new_cta_clicked` — `{ id, href }` коли юзер натиснув CTA-кнопку.
+- `whats_new_shown` — `{ id, release_date }`: рядок показано на Головній, раз
+  за сесію.
+- `whats_new_opened` — `{ id, source: "home" | "settings" }`: аркуш відкрито.
+- `whats_new_dismissed` — `{ id, via: "close" }`: аркуш закрито без переходу.
+- `whats_new_cta_clicked` — `{ id, href }`: перехід із пункту або кнопки.
+
+До 2026-12-28 `whats_new_shown` означав аркуш, що відкрився сам, тож
+порівнювати його через цю дату не можна.
 
 Funnel у PostHog: `whats_new_shown → whats_new_cta_clicked` за 7 днів —
 це і є `d7_returning_user_engagement_with_whats_new`. Pre-launch ціль

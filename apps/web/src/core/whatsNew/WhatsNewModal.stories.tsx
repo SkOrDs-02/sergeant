@@ -27,7 +27,7 @@ const meta: Meta<typeof WhatsNewModal> = {
     open: true,
     release: RELEASES[0] ?? null,
     onClose: () => {},
-    onCtaClick: () => {},
+    onFollow: () => {},
   },
 };
 

@@ -65,6 +65,8 @@ export interface ModalProps {
   panelClassName?: string | undefined;
   /** Optional className on the scroll region. */
   bodyClassName?: string | undefined;
+  /** Куди повернути фокус, якщо тригер розмонтовано (див. `useDialogFocusTrap`). */
+  returnFocusFallback?: (() => HTMLElement | null) | undefined;
 }
 
 export function Modal({
@@ -81,6 +83,7 @@ export function Modal({
   dismissOnOverlayClick = true,
   panelClassName,
   bodyClassName,
+  returnFocusFallback,
 }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -89,6 +92,7 @@ export function Modal({
   useDialogFocusTrap(open, panelRef, {
     onEscape: onClose,
     inertBackground: true,
+    returnFocusFallback,
   });
 
   // Adaptive layout: on coarse-pointer devices (touch screens) the
@@ -136,6 +140,7 @@ export function Modal({
         closeLabel={closeLabel}
         panelClassName={panelClassName}
         bodyClassName={bodyClassName}
+        returnFocusFallback={returnFocusFallback}
       >
         {children}
       </Sheet>

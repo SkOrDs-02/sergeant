@@ -667,11 +667,6 @@ export const messagesEn: Partial<{
     signInOrCreate: "Sign in or create an account",
   },
 
-  whatsNew: {
-    badge: "What's new",
-    dismiss: "Got it",
-  },
-
   paywall: paywallEn,
 
   pricing: pricingEn,

@@ -5,10 +5,10 @@
  * у `docs/whats-new/<id>.md` живе паралельно як human-readable changelog;
  * drift з цим файлом ловиться у `releases.test.ts`.
  *
- * Sorting rule: **newest first**. Modal показує `RELEASES[0]` як «latest»
- * і пропускає його, якщо `lastSeenId === RELEASES[0].id`. Старіші записи
- * не повторно показуються — це not-a-changelog-modal, це one-shot
- * «що нового з минулого візиту».
+ * Sorting rule: **newest first**. Рядок на Головній пропонує `RELEASES[0]`,
+ * доки його не прочитали або доки не минуло `RELEASE_VISIBLE_DAYS`. Той
+ * самий останній випуск завжди можна відкрити в Налаштуваннях; старіші
+ * записи ніде не показуються.
  *
  * Edit guard: НЕ міняй `id`, `title`, `items[]` старих записів. Користувачі
  * вже отримали PostHog event з попереднім payload-ом — drift створює
@@ -28,13 +28,22 @@
  * See `docs/product/whats-new/README.md` для шаблону + how-to.
  */
 
+import type { DashboardModuleId } from "@sergeant/shared";
 import { getKyivDayKey } from "@shared/lib/time/kyivTime";
 
 export type WhatsNewItemKind = "feature" | "fix" | "improvement";
 
 export interface WhatsNewItem {
-  /** Тип позначки — рендериться як кольоровий префікс у списку. */
+  /** Вид зміни для markdown-версії; на екрані не показується. */
   kind: WhatsNewItemKind;
+  /** Де ця зміна: «Фінік», «Сержант». Малий підпис над назвою. */
+  area?: string;
+  /** Що тепер можна, одним рядком. `text` тоді стає уточненням. */
+  title?: string;
+  /** Внутрішній path або `https://…` саме до цієї можливості. */
+  href?: string;
+  /** Модуль, без якого `href` не працює: у вимкнений не ведемо. */
+  module?: DashboardModuleId;
   /** UA-копія, ≤ ~120 символів. Має співпадати з markdown-версією. */
   text: string;
 }
@@ -55,13 +64,13 @@ export interface WhatsNewRelease {
   id: string;
   /** ISO-8601 (`YYYY-MM-DD`) — date, коли реліз пішов у production. */
   date: string;
-  /** Заголовок modal — UA, ≤ 60 символів. */
+  /** Підпис рядка на Головній — UA, ≤ 60 символів. */
   title: string;
-  /** Один абзац — рендериться під заголовком. */
-  summary: string;
-  /** Items — bullet-list у тілі modal. 3-6 точок оптимально. */
+  /** Абзац старих випусків; аркуш його не показує, нові записи без нього. */
+  summary?: string;
+  /** Items — bullet-list у тілі modal. До 5, один факт у кожному. */
   items: readonly WhatsNewItem[];
-  /** Optional CTA — якщо немає, показуємо тільки «Зрозуміло». */
+  /** Optional CTA — якщо немає, аркуш без нижньої кнопки. */
   cta?: WhatsNewCta | undefined;
 }
 
@@ -330,9 +339,15 @@ export const RELEASES: readonly WhatsNewRelease[] = [
   },
 ];
 
+/** Скільки днів після випуску рядок лишається на Головній. */
+export const RELEASE_VISIBLE_DAYS = 7;
+
+const DAY_MS = 86_400_000;
+
 /**
  * Повертає найсвіжіший реліз, якого юзер ще не бачив, або `null` якщо все
- * проглянуто (АБО список пустий, АБО реліз старший за сам акаунт).
+ * проглянуто (АБО список пустий, АБО реліз старший за сам акаунт, АБО
+ * минуло понад `RELEASE_VISIBLE_DAYS` від дати випуску за Києвом).
  *
  * AI-DANGER: `lastSeenId === null` (новий девайс) НЕ означає «покажи
  * RELEASES[0]». До 2026-09-03 означало, і це давало те, що видно у самій
@@ -361,11 +376,14 @@ export const RELEASES: readonly WhatsNewRelease[] = [
 export function pickRelease(
   lastSeenId: string | null,
   accountCreatedAt?: string | null,
+  now: number = Date.now(),
 ): WhatsNewRelease | null {
   if (RELEASES.length === 0) return null;
   const latest = RELEASES[0];
   if (!latest) return null;
   if (lastSeenId === latest.id) return null;
+  const ageMs = Date.parse(getKyivDayKey(now)) - Date.parse(latest.date);
+  if (ageMs > RELEASE_VISIBLE_DAYS * DAY_MS) return null;
   if (lastSeenId === null && isOlderThanAccount(latest, accountCreatedAt)) {
     return null;
   }

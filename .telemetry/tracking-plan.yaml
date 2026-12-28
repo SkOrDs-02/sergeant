@@ -1343,6 +1343,21 @@ events:
         ],
     }
   - {
+      name: whats_new_opened,
+      category: education,
+      source: frontend,
+      properties:
+        [
+          { name: id, type: string, required: true },
+          {
+            name: source,
+            type: string_enum,
+            required: true,
+            values: [home, settings],
+          },
+        ],
+    }
+  - {
       name: whats_new_dismissed,
       category: education,
       source: frontend,

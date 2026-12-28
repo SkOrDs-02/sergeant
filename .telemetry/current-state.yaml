@@ -855,6 +855,18 @@ events:
       properties: [id, release_date],
     }
   - {
+      name: whats_new_opened,
+      status: LIVE,
+      category: education,
+      source: frontend,
+      locations:
+        [
+          apps/web/src/core/whatsNew/useWhatsNew.ts,
+          apps/web/src/core/settings/CapabilitiesSection.tsx,
+        ],
+      properties: [id, source],
+    }
+  - {
       name: whats_new_dismissed,
       status: LIVE,
       category: education,

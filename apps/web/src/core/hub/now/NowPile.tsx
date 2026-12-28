@@ -23,6 +23,7 @@ import { pluralHabits } from "@sergeant/shared";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@shared/components/ui/Button";
 import { MorphChevron } from "@shared/components/ui/MorphChevron";
+import { NavRow } from "@shared/components/ui/NavRow";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { useAnnounce } from "@shared/components/ui/ScreenReaderAnnouncer";
 import { cn } from "@shared/lib/ui/cn";
@@ -247,6 +248,8 @@ export interface NowPileProps {
    * «Скасувати» і тією самою винагородою моменту, що в модулі (П-17 (А)).
    */
   onCheckHabit?: ((habitId: string) => void) | undefined;
+  /** Непрочитаний випуск «Що нового»: останній рядок «Варто знати». */
+  news?: { title: string; onOpen: () => void } | undefined;
 }
 
 /**
@@ -262,6 +265,7 @@ export function NowPile({
   onOpenTarget,
   checklist,
   onCheckHabit,
+  news,
 }: NowPileProps) {
   const copy = coreMessages.hub.nowPile;
   const { items, check, habitsClosed } = now;
@@ -362,7 +366,7 @@ export function NowPile({
         )}
       </section>
 
-      {tips.length > 0 && (
+      {(tips.length > 0 || news) && (
         <section aria-labelledby="tips-pile-heading">
           <div className="flex min-h-11 items-center justify-between gap-3">
             <h2
@@ -393,6 +397,18 @@ export function NowPile({
               (item) => (
                 <TipRow key={item.id} item={item} onRun={run} onHide={onHide} />
               ),
+            )}
+            {news && (
+              <li data-testid="whats-new-row">
+                <NavRow
+                  title={copy.whatsNew}
+                  // Розмір пояснення як у порад над цим рядком.
+                  caption={
+                    <span className="text-style-label">{news.title}</span>
+                  }
+                  onClick={news.onOpen}
+                />
+              </li>
             )}
           </ul>
         </section>
