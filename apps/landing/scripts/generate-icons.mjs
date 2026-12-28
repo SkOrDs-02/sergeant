@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pub = path.join(here, "..", "public");
-const tiny = readFileSync(path.join(pub, "favicon.svg"), "utf8");
+const tiny = readFileSync(path.join(here, "..", "src", "favicon.svg"), "utf8");
 const svg = readFileSync(path.join(pub, "icon.svg"), "utf8");
 
 const browser = await chromium.launch({

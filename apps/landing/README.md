@@ -224,8 +224,10 @@ node apps/landing/scripts/generate-og.mjs
 ```
 
 Іконки (`favicon.ico`, `apple-touch-icon.png`) збираються з
-двох версій знака «Схід» із PWA. Для 16 px беремо `public/favicon.svg`,
-для 32 та 180 px — `public/icon.svg`. Біля назви на сайті та в превʼю
+двох версій знака «Схід» із PWA. Для 16 px беремо `src/favicon.svg`,
+для 32 та 180 px — `public/icon.svg`.
+Vite додає хеш до назви SVG для вкладки в `/assets/`, тому після зміни
+знака браузер завантажує новий файл. Біля назви на сайті та в превʼю
 залишаємо менші поля. Команда `node apps/landing/scripts/generate-icons.mjs`. Обом
 скриптам потрібен Chromium Playwright (у контейнері –
 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`).
