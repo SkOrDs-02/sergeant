@@ -257,6 +257,25 @@ describe("WorkoutJournalSection – Завершити finish flow", () => {
     expect(props.deleteWorkout).not.toHaveBeenCalled();
   });
 
+  it("не показує збереження, якщо отримана версія випереджає годинник", async () => {
+    const { getCachedFizrukSqliteState, clearFizrukSqliteCache } =
+      await import("../../lib/sqliteReader");
+    const activeWorkout = workoutWithDoneSet();
+    const props = baseProps({ activeWorkout });
+    Object.assign(getCachedFizrukSqliteState(), {
+      workoutVersions: new Map([
+        [activeWorkout.id, "2099-01-01T00:00:00.000Z"],
+      ]),
+    });
+    try {
+      renderWithToast(<WorkoutJournalSection {...props} />);
+      confirmFinish();
+      expect(props.endWorkout).not.toHaveBeenCalled();
+      expect(props.setFinishFlash).not.toHaveBeenCalled();
+    } finally {
+      clearFizrukSqliteCache();
+    }
+  });
   it("Фз-2: тап «Завершити» лише питає «Завершити зараз?» з підсумком і нічого не зберігає", () => {
     // Зроблені вправи діалог рахує зі справжнього тренування
     // (`computeWorkoutDoneItemCount`, 2026-11-19), тож фікстура несе ту

@@ -1,5 +1,5 @@
 // Status: Active. Лише одноразовий локальний стенд з API та вебом на одному origin.
-// Запуск створює шість акаунтів. Стенд видаляє тестову БД після завершення.
+// Запуск створює вісім акаунтів. Стенд видаляє тестову БД після завершення.
 import { randomUUID } from "node:crypto";
 import {
   expect,
@@ -43,10 +43,12 @@ function button(page: Page, name: string) {
 
 for (const template of [false, true]) {
   const route = template ? /\/fizruk\/templates/ : /\/fizruk\/programs/;
-  for (const scenario of ["remote", "accept", "cancel"] as const) {
+  for (const scenario of ["remote", "lag", "accept", "cancel"] as const) {
     const accept = scenario === "accept";
-    const label =
-      scenario === "remote"
+    const lag = scenario === "lag";
+    const label = lag
+      ? "годинник відстає, виправлення часу й повтор"
+      : scenario === "remote"
         ? "завершення на іншому пристрої"
         : "позначка плеча з іншої сесії, " +
           (accept ? "підтвердити" : "скасувати");
@@ -107,7 +109,9 @@ for (const template of [false, true]) {
         await localOnly(other, origin);
         const second = await other.newPage();
         await second.clock.install({
-          time: new Date(await page.evaluate(() => Date.now())),
+          time: new Date(
+            (await page.evaluate(() => Date.now())) - (lag ? 60000 : 0),
+          ),
         });
         await seedFTUX(second, "post-ftux");
         const login = await localAuth(() =>
@@ -118,17 +122,35 @@ for (const template of [false, true]) {
           }),
         );
         expect(login.status()).toBe(200);
-        if (scenario === "remote") {
+        if (scenario === "remote" || lag) {
           await second.goto("/fizruk/history");
           await second
             .getByRole("button", { name: /Жим штанги лежачи/ })
             .click();
           await expect(second).toHaveURL(old);
-          await button(second, "Завершити").click();
-          await second
-            .getByRole("alertdialog")
-            .getByRole("button", { name: /завершити/i })
-            .click();
+          const complete = async () => {
+            await button(second, "Завершити").click();
+            await second
+              .getByRole("alertdialog")
+              .getByRole("button", { name: /завершити/i })
+              .click();
+          };
+          await complete();
+          if (lag) {
+            await expect(
+              second
+                .getByTestId("toast-tray")
+                .getByText(/Тренування не завершено/),
+            ).toBeVisible();
+            await expect(
+              second.getByText("Тренування збережено.", { exact: true }),
+            ).toHaveCount(0);
+            await expect(finish).toBeVisible();
+            await second.clock.setSystemTime(
+              new Date(await page.evaluate(() => Date.now())),
+            );
+            await complete();
+          }
           await expect(
             second.getByText("Тренування збережено.", { exact: true }),
           ).toBeVisible();

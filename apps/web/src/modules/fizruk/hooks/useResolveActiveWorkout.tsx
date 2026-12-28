@@ -34,6 +34,7 @@ import {
   type Workout,
 } from "@sergeant/fizruk-domain";
 import { computeWorkoutSetCount } from "@sergeant/fizruk-domain/domain";
+import { checkWorkoutClock } from "../lib/workoutClock";
 import { useToast } from "@shared/hooks/useToast";
 import { messages } from "@shared/i18n/uk";
 import {
@@ -107,7 +108,12 @@ export function useResolveActiveWorkout({
 
   /** Усе, що робить звичайний фініш, крім кроку самопочуття/болю. */
   const finish = useCallback(
-    (workout: Workout, onResolved: () => void) => {
+    (workout: Workout, onResolved: () => void, endIso?: string) => {
+      if (!checkWorkoutClock(workout.id, toast, "finish")) {
+        lastResolved.current = null;
+        return;
+      }
+      if (endIso) setPendingRetroEnd(workout.id, endIso);
       const sum = summarizeWorkoutForFinish({
         ...workout,
         endedAt: peekPendingRetroEnd(workout.id),
@@ -133,7 +139,7 @@ export function useResolveActiveWorkout({
       setRestTimer?.(null);
       onResolved();
     },
-    [endWorkout, setRestTimer],
+    [endWorkout, setRestTimer, toast],
   );
 
   const resolve = useCallback(
@@ -212,9 +218,8 @@ export function useResolveActiveWorkout({
       onConfirm={(endIso) => {
         const { workout, onResolved } = pending;
         // `endWorkout` бере відкладений кінець замість «зараз».
-        setPendingRetroEnd(workout.id, endIso);
         setPending(null);
-        finish(workout, onResolved);
+        finish(workout, onResolved, endIso);
       }}
       onKeepAsIs={() => {
         const { workout, onResolved } = pending;

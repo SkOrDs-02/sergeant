@@ -81,6 +81,25 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("useResolveActiveWorkout", () => {
+  it("не продовжує старт і не відмічає Рутину, коли годинник відстає", async () => {
+    const { getCachedFizrukSqliteState, clearFizrukSqliteCache } =
+      await import("../lib/sqliteReader");
+    const { endWorkout, hook } = setup();
+    const next = vi.fn();
+    const active = workout(hoursAgo(1));
+    Object.assign(getCachedFizrukSqliteState(), {
+      workoutVersions: new Map([[active.id, "2099-01-01T00:00:00.000Z"]]),
+    });
+    try {
+      act(() => hook.result.current.resolve(active, "finish", next));
+      expect(endWorkout).not.toHaveBeenCalled();
+      expect(next).not.toHaveBeenCalled();
+      expect(recordMoment).not.toHaveBeenCalled();
+      expect(routineSignal).not.toHaveBeenCalled();
+    } finally {
+      clearFizrukSqliteCache();
+    }
+  });
   it("«Завершити» звичайної сесії: одразу endWorkout і продовження", () => {
     const { endWorkout, hook } = setup();
     const next = vi.fn();
