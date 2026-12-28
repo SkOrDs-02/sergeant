@@ -47,49 +47,64 @@ export function axisTicks(values: readonly number[]): number[] {
   );
 }
 
-interface Dot {
-  point: ScatterPoint;
-  /** Місце на графіку, % від ширини й висоти. */
+/** Місце на графіку, % від ширини й висоти. */
+interface Place {
   left: number;
   bottom: number;
+}
+
+interface Dot extends Place {
+  point: ScatterPoint;
   count: number;
   isToday: boolean;
 }
 
-/**
- * Ближче за цю відстань (% осей) точки з числом накривають одна одну: 33% і
- * 34% звичок на телефоні це 3 px. Такі дні рахуємо разом.
- */
-const NEAR_X = 5;
-const NEAR_Y = 7;
+/** У межах 2% осей дні на телефоні лежать на тому самому місці. */
+const SAME = { left: 2, bottom: 2 };
+/** Стільки місця треба колу з числом, щоб сусіднє не закрило цифру. */
+const ROOM = { left: 7, bottom: 10 };
+
+const within = (a: Place, b: Place, gap: typeof SAME) =>
+  Math.abs(a.left - b.left) <= gap.left &&
+  Math.abs(a.bottom - b.bottom) <= gap.bottom;
+
+/** Група стоїть на місці сьогоднішнього дня, а без нього на місці більшої. */
+const merge = (a: Dot, b: Dot): Dot => {
+  const at = b.isToday || (!a.isToday && b.count > a.count) ? b : a;
+  return { ...at, count: a.count + b.count, isToday: a.isToday || b.isToday };
+};
 
 /**
- * Дні з близькими значеннями разом; більші групи першими, щоб не накрили
- * сусідню точку. Коли точок багато й вони розсипані (гроші, калорії), числа
- * закрили б сам малюнок, тож лишаємо по точці на день.
+ * Дні з близькими значеннями разом, більші групи першими, щоб не накрили
+ * сусідню точку. Результат не залежить від порядку днів. Коли точок багато й
+ * вони розсипані (гроші, калорії), числа закрили б сам малюнок, тож лишаємо
+ * по точці на день.
  */
 export function groupDots(
   days: readonly Omit<Dot, "count">[],
   dense: boolean,
 ): Dot[] {
-  const groups: Dot[] = [];
-  for (const day of days) {
-    const near = groups.find(
-      (g) =>
-        Math.abs(g.left - day.left) <= NEAR_X &&
-        Math.abs(g.bottom - day.bottom) <= NEAR_Y,
-    );
-    if (near) {
-      near.count += 1;
-      near.isToday ||= day.isToday;
-    } else {
-      groups.push({ ...day, count: 1 });
+  const single = days.map((day) => ({ ...day, count: 1 }));
+  const dots = [...single].sort(
+    (a, b) => a.left - b.left || a.bottom - b.bottom,
+  );
+  const collapse = (touch: (a: Dot, b: Dot) => boolean) => {
+    for (let i = 0; i < dots.length; i += 1) {
+      for (let j = i + 1; j < dots.length; j += 1) {
+        const [a, b] = [dots[i], dots[j]];
+        if (!a || !b || !touch(a, b)) continue;
+        dots[i] = merge(a, b);
+        dots.splice(j, 1);
+        // Група могла зрушити на місце сьогоднішнього дня: перевіряємо знову.
+        i = -1;
+        break;
+      }
     }
-  }
-  if (dense && groups.length > days.length / 2) {
-    return days.map((day) => ({ ...day, count: 1 }));
-  }
-  return groups.sort((a, b) => b.count - a.count);
+  };
+  collapse((a, b) => within(a, b, SAME));
+  collapse((a, b) => (a.count > 1 || b.count > 1) && within(a, b, ROOM));
+  if (dense && dots.length > days.length / 2) return single;
+  return dots.sort((a, b) => b.count - a.count);
 }
 
 export function LinkScatter({
@@ -130,8 +145,8 @@ export function LinkScatter({
 
   return (
     <div>
-      <div role="img" aria-label={label} className="pr-2 pt-2">
-        <div className="relative ml-12 h-[9.375rem]">
+      <div role="img" aria-label={label} className="pr-3 pt-2">
+        <div className="relative ml-14 h-[9.375rem]">
           {ticksY.map((tick) => (
             <div
               key={tick}
@@ -139,7 +154,7 @@ export function LinkScatter({
               style={{ bottom: `${at(tick, ticksY)}%` }}
             >
               {!axisY.hidden && (
-                <span className="absolute -left-12 w-10 -translate-y-1/2 text-right text-style-caption tnum text-muted">
+                <span className="absolute -left-14 w-10 -translate-y-1/2 text-right text-style-caption tnum text-muted">
                   {formatNumberUk(tick)}
                 </span>
               )}
@@ -147,10 +162,10 @@ export function LinkScatter({
           ))}
           {axisY.hidden && (
             <>
-              <span className="absolute -left-12 top-0 text-style-caption text-muted">
+              <span className="absolute -left-14 top-0 text-style-caption text-muted">
                 {copy.axisMore}
               </span>
-              <span className="absolute -left-12 bottom-0 text-style-caption text-muted">
+              <span className="absolute -left-14 bottom-0 text-style-caption text-muted">
                 {copy.axisLess}
               </span>
             </>
@@ -203,7 +218,7 @@ export function LinkScatter({
             );
           })}
         </div>
-        <div className="relative ml-12 mt-2 h-5 text-style-caption tnum text-muted">
+        <div className="relative ml-14 mt-2 h-5 text-style-caption tnum text-muted">
           {axisX.hidden ? (
             <>
               <span className="absolute left-0">{copy.axisLess}</span>

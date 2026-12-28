@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { LinkScatter, axisTicks } from "./LinkScatter";
+import { LinkScatter, axisTicks, groupDots } from "./LinkScatter";
 
 describe("axisTicks", () => {
   it("круглі поділки накривають дані", () => {
@@ -17,6 +17,39 @@ describe("axisTicks", () => {
       expect(ticks.length).toBeGreaterThan(1);
       expect(ticks.every(Number.isFinite)).toBe(true);
     }
+  });
+});
+
+describe("groupDots", () => {
+  const day = (left: number, bottom = 50, isToday = false) => ({
+    point: { key: `${left}-${bottom}`, x: left, y: bottom },
+    left,
+    bottom,
+    isToday,
+  });
+  const shape = (days: ReturnType<typeof day>[]) =>
+    groupDots(days, false)
+      .map(({ left, count, isToday }) => ({ left, count, isToday }))
+      .sort((a, b) => a.left - b.left);
+
+  it("порядок днів не змінює групи, а сьогодні лишається на своєму місці", () => {
+    const days = [day(35), day(30), day(30), day(40, 50, true), day(80)];
+    const result = shape(days);
+    expect(shape([...days].reverse())).toEqual(result);
+    expect(shape([days[3]!, days[0]!, days[4]!, days[2]!, days[1]!])).toEqual(
+      result,
+    );
+    expect(result.find((d) => d.isToday)?.left).toBe(40);
+    expect(result.reduce((sum, d) => sum + d.count, 0)).toBe(5);
+  });
+
+  it("кола з числами не накривають одне одного", () => {
+    expect(shape([day(30), day(30), day(36), day(36)])).toHaveLength(1);
+    expect(shape([day(30), day(30), day(38), day(38)])).toHaveLength(2);
+  });
+
+  it("поодинокі різні дні не зʼєднуються лише через близькість", () => {
+    expect(shape([day(30), day(35)])).toHaveLength(2);
   });
 });
 
