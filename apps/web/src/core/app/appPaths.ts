@@ -127,8 +127,7 @@ export const CHAT_PATH = "/chat";
 // dashboard.
 export const WELCOME_PATH = "/welcome";
 
-// Другий вхід у той самий онбординг: `router.tsx` → `onboarding/*` → лінивий
-// `onboarding/route.tsx`, що рендерить `WelcomeScreen`.
+// Сумісність зі старими посиланнями, обидва маршрути ведуть на Головну.
 export const ONBOARDING_PATH = "/onboarding";
 
 /**

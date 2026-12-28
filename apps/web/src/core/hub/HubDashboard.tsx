@@ -3,8 +3,20 @@
  * Status: Active
  */
 import { Suspense, useState } from "react";
-import { DASHBOARD_MODULE_LABELS as SHARED_DASHBOARD_MODULE_LABELS } from "@sergeant/shared";
-import { FirstEntryCelebrationModal } from "../onboarding/FirstEntryCelebrationModal";
+import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
+import {
+  toKyivISODate,
+  DASHBOARD_MODULE_LABELS as SHARED_DASHBOARD_MODULE_LABELS,
+} from "@sergeant/shared";
+import { AnalyticsConsentGate } from "../observability/AnalyticsConsentGate";
+import { getCachedFizrukSqliteState } from "@fizruk/lib/sqliteReader";
+import {
+  hasAnyRealEntry,
+  moduleHasRealEntry,
+} from "../onboarding/firstRealEntry";
+import type { FirstSavedRecord } from "../onboarding/firstRecord";
+import { FirstRecordRow } from "../onboarding/FirstPurchaseRow";
+import { RecentRecords } from "./RecentRecords";
 import { HubHeroBlock } from "./HubHeroBlock";
 import {
   HubInsightsBlock,
@@ -68,20 +80,40 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
   });
   const [showInsights] = useHubPref<boolean>("showInsights", true);
   const now = useNowItems();
+  const [saved, setSaved] = useState<{
+    owner: string | undefined;
+    entry: FirstSavedRecord;
+  } | null>(null);
+  const dayNow = useKyivDayNow();
+  const [undone, setUndone] = useState(false);
+  const hasEntry = s.hasRealEntry && (!undone || hasAnyRealEntry());
+  const record =
+    saved &&
+    saved.owner === user?.id &&
+    toKyivISODate(new Date(saved.entry.date)) ===
+      toKyivISODate(new Date(dayNow))
+      ? saved.entry
+      : null;
   const toast = useToast();
+  const auth = useAuthOptional();
+  const canAskConsent =
+    hasEntry &&
+    auth &&
+    (moduleHasRealEntry("finyk") ||
+      moduleHasRealEntry("nutrition") ||
+      moduleHasRealEntry("routine") ||
+      getCachedFizrukSqliteState().workouts.some((workout) => workout.endedAt));
   // Поки сесія резолвиться, вік акаунта невідомий, і новачок побачив би
   // випуск, старший за його реєстрацію. У гостя дати реєстрації немає, тож
   // перший день на пристрої новин не показує.
-  const auth = useAuthOptional();
+
   const whatsNew = useWhatsNew({
     enabled:
-      !auth?.isLoading &&
-      s.hasRealEntry &&
-      (user !== null || s.sessionDays > 1),
+      !auth?.isLoading && hasEntry && (user !== null || s.sessionDays > 1),
     accountCreatedAt: user?.createdAt ?? null,
   });
   const checklistModule =
-    s.showChecklist && s.primaryModule ? s.primaryModule : null;
+    !record && s.showChecklist && s.primaryModule ? s.primaryModule : null;
   const checklistSteps = useChecklistNow(checklistModule);
   const checklistOpen =
     checklistModule && checklistSteps.open.length > 0
@@ -92,48 +124,70 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
   // знати» → панель модулів → «Закрито». До першого запису лише перші справи. Блоки зʼявляються без stagger-анімації.
   return (
     <div className="space-y-7">
-      {s.hasRealEntry && s.activeModules.includes("finyk") && (
+      {record && (
+        <FirstRecordRow
+          record={record}
+          onClear={() => {
+            setSaved(null);
+            setUndone(true);
+          }}
+        />
+      )}
+      {hasEntry && !record && s.activeModules.includes("finyk") && (
         <HubSpendHero storageBump={s.storageBump} />
       )}
 
+      {canAskConsent && <AnalyticsConsentGate />}
       <HubHeroBlock
-        hasRealEntry={s.hasRealEntry}
+        hasRealEntry={hasEntry}
         onboardingState={s.onboardingState}
-        reengagement={s.reengagement}
-        dismissReengagement={s.dismissReengagement}
+        onRecord={(entry) => {
+          setUndone(false);
+          setSaved({ owner: user?.id, entry });
+        }}
         checklist={checklistOpen}
         activeModules={s.activeModules}
         signedIn={Boolean(user)}
-        inFirstWeek={s.inFirstWeek}
+        inFirstWeek={s.inFirstWeek && !record}
         // Новачок без записів і без пунктів не бачить порожньої купи:
         // «все закрито» було б неправдою про день, якого ще не було.
         nowPile={
-          s.hasRealEntry || now.items.length > 0 || checklistOpen ? (
-            <NowPile
-              now={now}
-              onOpenTarget={s.openInsightTarget}
-              checklist={checklistOpen}
-              news={
-                whatsNew.release
-                  ? { title: whatsNew.release.title, onOpen: whatsNew.show }
-                  : undefined
-              }
-              onCheckHabit={(habitId) => {
-                checkInHabitFromHub(habitId, toast);
-              }}
-            />
+          (hasEntry && !record) ||
+          now.items.length > 0 ||
+          whatsNew.release ||
+          checklistOpen ? (
+            <>
+              <NowPile
+                now={now}
+                onOpenTarget={s.openInsightTarget}
+                checklist={checklistOpen}
+                news={
+                  whatsNew.release
+                    ? { title: whatsNew.release.title, onOpen: whatsNew.show }
+                    : undefined
+                }
+                onCheckHabit={(habitId) => {
+                  checkInHabitFromHub(habitId, toast);
+                }}
+              />
+              <RecentRecords
+                activeModules={s.activeModules}
+                storageBump={s.storageBump}
+              />
+            </>
           ) : null
         }
       />
 
-      {s.hasRealEntry && (
+      {hasEntry && (
         <ModulePanel
+          showingPurchase={record?.kind === "expense"}
           activeModules={s.activeModules}
           storageBump={s.storageBump}
         />
       )}
 
-      {s.hasRealEntry && (
+      {hasEntry && !record && (
         <ClosedTodayPile
           activeModules={s.activeModules}
           // Усі активні рекомендації, не відфільтровані відкиданням: сховану
@@ -147,7 +201,7 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
       )}
 
       {/* «Порада й тиждень» (post-first-entry), згорнутий за замовчуванням. */}
-      {s.hasRealEntry && showInsights && (
+      {hasEntry && !record && showInsights && (
         <HubInsightsBlock
           finykActive={s.activeModules.includes("finyk")}
           insightsDefaultOpen={false}
@@ -160,7 +214,7 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
           coachRefresh={s.coachRefresh}
           digestFresh={s.digestFresh}
           activeNudge={s.activeNudge}
-          reengagementShow={s.reengagement.show}
+          reengagementShow={false}
           sessionDays={s.sessionDays}
           dismissNudge={s.dismissNudge}
           digestExpanded={s.digestExpanded}
@@ -168,13 +222,6 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
           showDigestFooter={s.showDigestFooter}
         />
       )}
-
-      <FirstEntryCelebrationModal
-        open={s.celebration.open}
-        onClose={s.celebration.close}
-        ttvMs={s.celebration.ttvMs}
-        moduleId={s.celebration.moduleId}
-      />
 
       {whatsNew.open && (
         <Suspense fallback={null}>

@@ -199,20 +199,36 @@ export function saveRoutineState(next: RoutineState): boolean {
  * with `status: "applied"` only after the ops actually landed, and reports
  * `"skipped"` when SQLite was unavailable or no context was registered.
  *
- * The warm-cache write-through still happens first and is deliberately NOT
- * rolled back on failure — the visitor keeps seeing what they created in the
- * current session, and the caller keeps the retry affordance on screen.
+ * Нову звичку з першого екрана публікуємо тільки після підтвердження.
+ * У чату лишається попередній синхронний запис у кеш.
  */
 export async function saveRoutineStateDurable(
   next: RoutineState,
+  newHabitId?: string,
 ): Promise<boolean> {
   try {
-    const prev = writeThroughRoutineCaches(next);
+    const prev = newHabitId
+      ? readCachedRoutineState()
+      : writeThroughRoutineCaches(next);
     const outcome = await dualWriteRoutineState(prev, next);
-    emitRoutineStorage();
-    // `applied` без `errored`: адаптер ловить виняток кожного опа і все одно
-    // повертає `applied` (data-05), тож «довговічно» = жоден оп не впав.
     const durable = isDualWriteOutcomeClean(outcome);
+    if (newHabitId && durable) {
+      // За час запису могла завершитися гідрація або інша дія. Додаємо
+      // лише підтверджену звичку до актуального знімка, без повторного SQL.
+      const current = readCachedRoutineState();
+      const habit = next.habits.find((item) => item.id === newHabitId);
+      if (habit && !current.habits.some((item) => item.id === newHabitId)) {
+        writeThroughRoutineCaches({
+          ...current,
+          habits: [...current.habits, habit],
+          habitOrder: [
+            ...current.habitOrder.filter((id) => id !== newHabitId),
+            newHabitId,
+          ],
+        });
+      }
+    }
+    if (!newHabitId || durable) emitRoutineStorage();
     // Тихий збій SQL (IOERR/FULL/BUSY) не має виглядати успіхом: той самий
     // банер, що й для синхронного збою (`StorageErrorBanner`).
     if (outcome.status === "applied" && !durable) {

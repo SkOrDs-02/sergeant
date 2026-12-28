@@ -54,8 +54,6 @@ function renderHero(overrides: Partial<HubHeroProps> = {}) {
   const props: HubHeroProps = {
     hasRealEntry: false,
     onboardingState: defaultOnboardingState,
-    reengagement: { show: false, daysInactive: 0 },
-    dismissReengagement: vi.fn(),
     nowPile: null,
     activeModules: [],
     signedIn: false,
@@ -73,19 +71,14 @@ describe("HubHeroBlock", () => {
     localStorage.clear();
   });
 
-  it("gives re-engagement priority over every other hero", () => {
-    const { props } = renderHero({
-      reengagement: { show: true, daysInactive: 14 },
-      onboardingState: {
-        ...defaultOnboardingState,
-        showFirstAction: true,
-      },
+  it("після перерви не ховає сьогоднішні справи й новини", () => {
+    renderHero({
+      hasRealEntry: true,
+      onboardingState: { ...defaultOnboardingState, showReengagement: true },
+      nowPile: <div>Зараз і новини</div>,
     });
-
-    expect(screen.getByText("reengagement")).toBeInTheDocument();
-    expect(screen.queryByText("first action")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText("reengagement"));
-    expect(props.dismissReengagement).toHaveBeenCalled();
+    expect(screen.getByText("Зараз і новини")).toBeInTheDocument();
+    expect(screen.queryByText("reengagement")).not.toBeInTheDocument();
   });
 
   it("до першого запису показує лише перші справи", () => {

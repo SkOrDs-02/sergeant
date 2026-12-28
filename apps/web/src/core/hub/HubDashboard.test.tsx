@@ -11,6 +11,13 @@ import {
   type User,
 } from "@sergeant/shared";
 import { ToastProvider } from "@shared/hooks/useToast";
+import { RELEASES } from "../whatsNew";
+import { __resetWhatsNewSessionForTesting } from "../whatsNew/useWhatsNew";
+import { trackEvent } from "../observability/analytics";
+vi.mock("../observability/analytics", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../observability/analytics")>()),
+  trackEvent: vi.fn(),
+}));
 import { expandSingleCollapsedSection } from "../../test/helpers/collapsibleSection";
 
 type TestRec = Rec & { actionHash?: string };
@@ -160,31 +167,10 @@ vi.mock("./now/useChecklistNow", () => ({
   },
 }));
 
-vi.mock("../onboarding/useFirstEntryCelebration", () => ({
-  useFirstEntryCelebration: () => ({
-    open: false,
-    ttvMs: null,
-    close: () => {},
-  }),
-}));
-
 vi.mock("../onboarding/DailyNudge", () => ({
   DailyNudge: ({ onDismiss }: { onDismiss: () => void }) => (
     <button type="button" onClick={onDismiss}>
       daily-nudge
-    </button>
-  ),
-}));
-
-vi.mock("../onboarding/ReEngagementCard", () => ({
-  ReEngagementCard: ({
-    onContinue,
-  }: {
-    onContinue: () => void;
-    onDismiss: () => void;
-  }) => (
-    <button type="button" onClick={onContinue}>
-      reengagement-card
     </button>
   ),
 }));
@@ -255,6 +241,26 @@ describe("HubDashboard", () => {
     vi.useRealTimers();
   });
 
+  it.each([0, 4])(
+    "показ новин збігається з видимим рядком після %i попередніх днів",
+    (days) => {
+      const latest = RELEASES[0]!;
+      vi.setSystemTime(new Date(latest.date + "T12:00:00+02:00"));
+      __resetWhatsNewSessionForTesting();
+      vi.mocked(trackEvent).mockClear();
+      if (days) {
+        localStorage.setItem("hub_session_days_v1", String(days));
+        localStorage.setItem("hub_last_active_date_v1", "2025-01-01");
+      }
+      renderDashboard();
+      expect(!!screen.queryByText(latest.title)).toBe(days > 0);
+      expect(
+        vi
+          .mocked(trackEvent)
+          .mock.calls.filter(([evt]) => evt === "whats_new_shown"),
+      ).toHaveLength(days > 0 ? 1 : 0);
+    },
+  );
   it("keeps the pre-FTUX dashboard focused on first-entry guidance", () => {
     localStorage.removeItem(FIRST_REAL_ENTRY_KEY);
 

@@ -14,7 +14,7 @@ import { CONSENT_BANNER_INSET_VAR } from "@shared/hooks/useBottomInsetVar";
 import AnalyticsConsentBanner from "./AnalyticsConsentBanner";
 
 describe("AnalyticsConsentBanner + CornerAction", () => {
-  it("банер публікує інсет, а кнопка дії піднімається над ним", () => {
+  it("питання у потоці Головної не зсуває плаваючу кнопку", () => {
     const { container, unmount } = render(
       <MemoryRouter>
         <CornerAction label="Додати" onClick={() => {}} />
@@ -24,7 +24,10 @@ describe("AnalyticsConsentBanner + CornerAction", () => {
 
     expect(
       document.documentElement.style.getPropertyValue(CONSENT_BANNER_INSET_VAR),
-    ).not.toBe("");
+    ).toBe("");
+    expect(
+      container.querySelector("[data-testid='analytics-consent-banner']"),
+    ).not.toHaveClass("fixed");
     const fab = container.querySelector(
       "[data-testid='corner-action']",
     ) as HTMLElement;

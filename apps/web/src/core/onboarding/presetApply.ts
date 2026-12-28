@@ -27,6 +27,7 @@ import {
 const ROUTINE_STATE_KEY = "hub_routine_v1";
 
 export type RoutinePreset = {
+  habitId?: string | undefined;
   name: string;
   emoji?: string;
 };
@@ -94,7 +95,7 @@ async function applyRoutinePreset(preset: RoutinePreset): Promise<boolean> {
   // сьогодні.
   const today = anchoredTodayKey();
   const habit: RoutineHabit = {
-    id: uid("hab"),
+    id: preset.habitId ?? uid("hab"),
     // Explicit false — `hasNonDemoItem` flags anything without `demo:true`
     // as real, but being explicit keeps `routineBackup` round-trips safe.
     demo: false,
@@ -114,14 +115,18 @@ async function applyRoutinePreset(preset: RoutinePreset): Promise<boolean> {
 
   const base: RoutineState =
     state && typeof state === "object" && !Array.isArray(state) ? state : {};
-  const nextHabits = Array.isArray(base.habits)
-    ? [...base.habits, habit]
-    : [habit];
-  const nextOrder = Array.isArray(base.habitOrder)
-    ? [...base.habitOrder, habit.id]
-    : [habit.id];
+  const habits = Array.isArray(base.habits) ? base.habits : [];
+  const order = Array.isArray(base.habitOrder) ? base.habitOrder : [];
+  // Після часткового збереження з диска міг повернутися тільки рядок або тільки порядок.
+  const nextHabits = habits.some((item) => item.id === habit.id)
+    ? habits.map((item) =>
+        item.id === habit.id ? { ...item, name: habit.name } : item,
+      )
+    : [...habits, habit];
+  const nextOrder = order.includes(habit.id) ? order : [...order, habit.id];
 
   const next: RoutineState = {
+    ...base,
     schemaVersion: 3,
     prefs: base.prefs || {
       showFizrukInCalendar: true,
@@ -143,6 +148,7 @@ async function applyRoutinePreset(preset: RoutinePreset): Promise<boolean> {
   // one-shot СТАРТ card on this answer. See `saveRoutineStateDurable`.
   return saveRoutineStateDurable(
     next as Parameters<typeof saveRoutineStateDurable>[0],
+    habit.id,
   );
 }
 

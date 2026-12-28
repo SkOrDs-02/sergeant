@@ -125,7 +125,7 @@ describe("<HubPage /> — onboarding-redirect cold-boot gate", () => {
     expect(mockShouldShowOnboarding).not.toHaveBeenCalled();
   });
 
-  it("redirects a first-time visitor to /welcome only once storage is ready", () => {
+  it("після прогріву новачок одразу бачить Головну", () => {
     markStorageBooting();
     renderHubAtRoot();
     expect(mockNavigate).not.toHaveBeenCalled();
@@ -135,9 +135,8 @@ describe("<HubPage /> — onboarding-redirect cold-boot gate", () => {
       markStorageReady();
     });
 
-    // RedirectTo fires navigate('/welcome', { replace: true }) in an effect.
-    expect(mockNavigate).toHaveBeenCalledWith("/welcome", { replace: true });
-    expect(screen.queryByTestId("hub-home")).toBeNull();
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(screen.getByTestId("hub-home")).toBeInTheDocument();
   });
 
   it("renders the hub home (no redirect) for a returning user when storage is ready", () => {
@@ -206,19 +205,39 @@ describe("<HubPage /> — onboarding-redirect cold-boot gate", () => {
     expect(mockShouldShowOnboarding).not.toHaveBeenCalled();
   });
 
-  // PR-H7 (огляд 2026-09-13, перевалідація хвилі 4 2026-11-17): помилковий
-  // тап «У мене вже є акаунт» більше не закриває гейт онбордингу, але
-  // обіцянка знахідки виконується лише тут: «Поки що пропустити» мусить
-  // повернути новачка на `/welcome`, а не на порожній хаб без FTUX.
-  describe("onLeaveAuth — пропуск входу повертає на сплеш, поки онбординг не пройдено", () => {
-    it("гейт відкритий: веде на /welcome, а не назад і не на хаб", () => {
+  describe("onLeaveAuth", () => {
+    beforeEach(() => {
+      vi.spyOn(window.history, "state", "get").mockReturnValue({ idx: 1 });
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("після заміни /login на /sign-in у новій вкладці відкриває Головну", () => {
       mockShouldShowOnboarding.mockReturnValue(true);
-      renderHubWithHistory(["/welcome", "/sign-in"]);
+      vi.spyOn(window.history, "state", "get").mockReturnValue({ idx: 0 });
+      render(
+        <MemoryRouter
+          initialEntries={[{ pathname: "/sign-in", key: "replaced" }]}
+        >
+          <HubPage />
+        </MemoryRouter>,
+      );
 
       act(() => leaveAuth()());
 
-      expect(mockNavigate).toHaveBeenCalledWith("/welcome", { replace: true });
+      expect(mockNavigate).toHaveBeenCalledWith("/", { replace: true });
       expect(mockNavigate).not.toHaveBeenCalledWith(-1);
+    });
+
+    it("пропуск входу повертає до першого запису", () => {
+      mockShouldShowOnboarding.mockReturnValue(true);
+      renderHubWithHistory(["/", "/sign-in"]);
+
+      act(() => leaveAuth()());
+
+      expect(mockNavigate).toHaveBeenCalledWith(-1);
     });
 
     it("гейт закритий: крок назад по історії, як і раніше", () => {

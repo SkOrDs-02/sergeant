@@ -18,7 +18,6 @@ import type { HubUIState } from "../hooks/useHubUIState";
 import type { HubNavigation } from "../hooks/useHubNavigation";
 import type { useAuth } from "../auth/AuthContext";
 import { useHubChatOverlay } from "../hub/useHubChatOverlay";
-import { shouldShowOnboarding } from "../onboarding/onboardingGate";
 import { useStorageReady } from "../db/storageReady";
 
 type AuthUser = ReturnType<typeof useAuth>["user"];
@@ -123,19 +122,9 @@ export function useAppEffects(deps: AppEffectsDeps): void {
   // `ui` object — `useHubUIState` returns a fresh object every render,
   // so `[user, ui]` re-runs the effect on every parent render and
   // amplifies the race.
-  //
-  // 2026-10-08 (аудит ux-10): анонімові, якого `HubPage` сам веде на
-  // `/welcome` (`!user && shouldShowOnboarding()`), цей bounce не потрібен —
-  // `setHubView("dashboard")` навігує від застарілого `locationRef` з
-  // `replace: false` і повертає URL на «/» одразу після редиректу, тож
-  // «Назад» після виходу лишав порожній екран із «Перенаправлення…».
-  // Лишаємо один механізм. Рішення залежить від `shouldShowOnboarding()`,
-  // який до готовності сховища читає порожній pre-boot стор, тому чекаємо
-  // `storageReady` (так само, як `HubPage`).
   useEffect(() => {
     if (authLoading || !storageReady) return;
     if (!user && hubView === "profile") {
-      if (shouldShowOnboarding()) return;
       setHubView("dashboard");
     }
   }, [authLoading, storageReady, user, hubView, setHubView]);

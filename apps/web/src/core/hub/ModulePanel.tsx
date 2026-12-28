@@ -12,7 +12,10 @@
 import { useMemo } from "react";
 import { cn } from "@shared/lib/ui/cn";
 import { hapticTap } from "@shared/lib/adapters/haptic";
-import { openHubModule } from "@shared/lib/modules/hubNav";
+import {
+  openHubModule,
+  openHubModuleWithAction,
+} from "@shared/lib/modules/hubNav";
 import { MODULE_LABELS } from "@shared/lib/modules/moduleLabels";
 import { coreMessages } from "@shared/i18n/uk.core";
 import { isFinykBalanceHidden } from "@finyk/lib/balanceVisibility";
@@ -23,14 +26,24 @@ import {
   readModuleFact,
   readModulePreview,
 } from "@shared/lib/modules/moduleFacts";
+const nextActions = {
+  routine: { label: "Додати звичку", action: "add_habit" },
+  nutrition: { label: "Записати їжу", action: "add_meal" },
+  fizruk: { label: "Почати тренування", action: "start_workout" },
+} as const;
 
 export interface ModulePanelProps {
   activeModules: readonly string[];
   /** Тік сховища з батька: перечитати значення після запису в модулі. */
+  showingPurchase?: boolean;
   storageBump?: number | undefined;
 }
 
-export function ModulePanel({ activeModules, storageBump }: ModulePanelProps) {
+export function ModulePanel({
+  activeModules,
+  storageBump,
+  showingPurchase,
+}: ModulePanelProps) {
   const balanceHidden = isFinykBalanceHidden();
   // Знімок Фініка дійсний лише в день запису: о київській півночі рядок
   // має перечитатись, навіть якщо в сховище ніхто не писав.
@@ -52,16 +65,26 @@ export function ModulePanel({ activeModules, storageBump }: ModulePanelProps) {
       <ul className="rounded-panel bg-panel px-4">
         {rows.map(({ id, preview }, i) => {
           const label = MODULE_LABELS[id];
+          const next =
+            showingPurchase && id !== "finyk" ? nextActions[id] : null;
           return (
             <li key={id} className={cn(i > 0 && "border-t border-line")}>
               <button
                 type="button"
-                aria-label={`Перейти до модуля ${label}`}
+                aria-label={
+                  showingPurchase
+                    ? `${label}: ${next?.label ?? coreMessages.actions.open}`
+                    : `Перейти до модуля ${label}`
+                }
                 onClick={() => {
                   hapticTap();
+                  if (next) {
+                    openHubModuleWithAction(id, next.action, "module_rail");
+                    return;
+                  }
                   openHubModule(id, undefined, "module_rail");
                 }}
-                className="flex h-11 w-full items-center gap-3 text-left focus-ring"
+                className="flex min-h-11 flex-wrap w-full items-center gap-3 text-left focus-ring"
               >
                 <span
                   aria-hidden
@@ -70,11 +93,13 @@ export function ModulePanel({ activeModules, storageBump }: ModulePanelProps) {
                     MODULE_HUE[id],
                   )}
                 />
-                <span className="min-w-0 flex-1 truncate text-style-body font-semibold text-text">
+                <span className="min-w-0 grow text-style-body font-semibold text-text">
                   {label}
                 </span>
-                <span className="shrink-0 whitespace-nowrap text-right text-style-body font-medium tnum text-text">
-                  {readModuleFact(id, preview, balanceHidden) ?? "–"}
+                <span className="max-w-full break-words text-right text-style-body font-medium tnum text-text">
+                  {showingPurchase
+                    ? (next?.label ?? coreMessages.actions.open)
+                    : (readModuleFact(id, preview, balanceHidden) ?? "–")}
                 </span>
               </button>
             </li>

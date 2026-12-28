@@ -27,6 +27,23 @@ beforeEach(() => {
   );
 });
 
+it("після покупки озвучує і модуль, і дію без повтору суми", () => {
+  render(
+    <ModulePanel
+      showingPurchase
+      activeModules={["finyk", "routine", "nutrition", "fizruk"]}
+    />,
+  );
+  for (const name of [
+    "Фінік: Відкрити",
+    "Рутина: Додати звичку",
+    "Їжа: Записати їжу",
+    "Фізрук: Почати тренування",
+  ]) {
+    expect(screen.getByRole("button", { name })).toBeVisible();
+  }
+  expect(screen.queryByText(/₴/)).toBeNull();
+});
 describe("ModulePanel money privacy", () => {
   it("маскує тільки фінансовий показник та відновлює його після явного показу сум", () => {
     vi.mocked(isFinykBalanceHidden).mockReturnValue(true);
