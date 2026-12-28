@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-10-20
+ * Last validated: 2026-12-28
  * Status: Active
  *
  * Аватар профілю (ux-14). Клієнт стискає зображення до невеликого Blob і шле
@@ -11,18 +11,18 @@ import { isApiError } from "@sergeant/api-client";
 import { AVATAR_MAX_BYTES } from "@sergeant/shared";
 import { apiUrl } from "@shared/lib/api/apiUrl";
 
-const AVATAR_QUALITY = 0.8;
 const MAX_AVATAR_FILE_BYTES = 5 * 1024 * 1024;
 /**
- * Спроби стиснення від найякіснішої: 128px/0.8 → менше й гірше, доки не
- * влізе в `AVATAR_MAX_BYTES`. Типовий результат (128px webp) - 3-10 КБ, тож
- * далі першої спроби доходить лише нетипова графіка (дрібний шум, PNG-фолбек).
+ * Спроби стиснення від найякіснішої, доки не влізе в `AVATAR_MAX_BYTES`.
+ * `size` - сторона квадрата в пікселях. Профіль малює фото 112×112 CSS-px,
+ * на екрані 3x це 336 фізичних, тож 384 вистачає із запасом.
  */
 const ATTEMPTS: ReadonlyArray<{ size: number; quality: number }> = [
-  { size: 128, quality: AVATAR_QUALITY },
+  { size: 384, quality: 0.85 },
+  { size: 384, quality: 0.7 },
+  { size: 320, quality: 0.7 },
+  { size: 256, quality: 0.6 },
   { size: 128, quality: 0.6 },
-  { size: 96, quality: 0.6 },
-  { size: 64, quality: 0.5 },
 ];
 
 export function assertAvatarFile(file: File): void {
@@ -43,8 +43,26 @@ function canvasToBlob(
 }
 
 /**
- * Стискає файл до Blob (`image/webp`, а якщо браузер не вміє кодувати webp і
- * повернув png - то `image/png`), що влізає в `AVATAR_MAX_BYTES`.
+ * WebP, а де браузер його не кодує - JPEG. Safari замість webp мовчки віддає
+ * PNG: фото 384px у ньому не влізло б у ліміт і скотилось би до найдрібнішої
+ * спроби. JPEG не має прозорості, тож під малюнок підкладаємо білий.
+ */
+async function encodeAvatar(
+  canvas: HTMLCanvasElement,
+  ctx: CanvasRenderingContext2D,
+  quality: number,
+): Promise<Blob | null> {
+  const webp = await canvasToBlob(canvas, "image/webp", quality);
+  if (!webp || webp.type === "image/webp") return webp;
+  ctx.globalCompositeOperation = "destination-over";
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  return canvasToBlob(canvas, "image/jpeg", quality);
+}
+
+/**
+ * Вирізає з фото центральний квадрат (рівно те, що показує профіль) і стискає
+ * його до Blob, що влізає в `AVATAR_MAX_BYTES`.
  */
 export function compressAvatar(file: File): Promise<Blob> {
   return new Promise((resolve, reject) => {
@@ -56,16 +74,29 @@ export function compressAvatar(file: File): Promise<Blob> {
         try {
           for (const { size, quality } of ATTEMPTS) {
             const canvas = document.createElement("canvas");
-            const scale = Math.min(size / img.width, size / img.height, 1);
-            canvas.width = Math.round(img.width * scale);
-            canvas.height = Math.round(img.height * scale);
+            const crop = Math.min(img.width, img.height);
+            const side = Math.min(size, crop);
+            canvas.width = side;
+            canvas.height = side;
             const ctx = canvas.getContext("2d");
             if (!ctx) {
               reject(new Error("Canvas context unavailable"));
               return;
             }
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            const blob = await canvasToBlob(canvas, "image/webp", quality);
+            // Без `high` зменшення у 8-10 разів дає зернисті краї.
+            ctx.imageSmoothingQuality = "high";
+            ctx.drawImage(
+              img,
+              (img.width - crop) / 2,
+              (img.height - crop) / 2,
+              crop,
+              crop,
+              0,
+              0,
+              side,
+              side,
+            );
+            const blob = await encodeAvatar(canvas, ctx, quality);
             if (!blob) {
               reject(new Error("Не вдалося обробити зображення"));
               return;
