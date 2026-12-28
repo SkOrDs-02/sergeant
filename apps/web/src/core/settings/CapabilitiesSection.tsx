@@ -108,7 +108,13 @@ function WhatsNewRow({
           <WhatsNewModal
             open
             release={release}
-            onClose={finish}
+            onClose={() => {
+              trackEvent(ANALYTICS_EVENTS.WHATS_NEW_DISMISSED, {
+                id,
+                via: "close",
+              });
+              finish();
+            }}
             onFollow={(href) => {
               trackEvent(ANALYTICS_EVENTS.WHATS_NEW_CTA_CLICKED, { id, href });
               finish();

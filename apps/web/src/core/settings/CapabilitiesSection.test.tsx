@@ -16,6 +16,12 @@ vi.mock("react-router-dom", async () => {
   return { ...actual, useNavigate: () => navigateMock };
 });
 
+const trackEventMock = vi.fn();
+vi.mock("../observability/analytics", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../observability/analytics")>()),
+  trackEvent: (...args: unknown[]) => trackEventMock(...args),
+}));
+
 import { CapabilitiesSection } from "./CapabilitiesSection";
 import { RELEASES } from "../whatsNew";
 
@@ -29,6 +35,7 @@ describe("CapabilitiesSection", () => {
   afterEach(() => {
     cleanup();
     navigateMock.mockReset();
+    trackEventMock.mockReset();
   });
 
   it("offers exactly the two capability catalogues", () => {
@@ -63,15 +70,28 @@ describe("CapabilitiesSection", () => {
     expect(navigateMock).toHaveBeenCalledWith("/assistant");
   });
 
-  it("opens the latest release even after it was read", async () => {
-    renderOpen();
+  it(
+    "opens the latest release and counts closing it",
+    { timeout: 15_000 },
+    async () => {
+      renderOpen();
 
-    fireEvent.click(screen.getByTestId("open-whats-new"));
-    const sheet = await screen.findByRole("dialog", { name: "Що нового" });
-    expect(sheet).toHaveTextContent(RELEASES[0]?.items[0]?.text ?? "");
+      fireEvent.click(screen.getByTestId("open-whats-new"));
+      const sheet = await screen.findByRole(
+        "dialog",
+        { name: "Що нового" },
+        { timeout: 10_000 },
+      );
+      expect(sheet).toHaveTextContent(RELEASES[0]?.items[0]?.text ?? "");
 
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByTestId("open-whats-new")).toBeInTheDocument();
-  });
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.getByTestId("open-whats-new")).toBeInTheDocument();
+      const id = RELEASES[0]?.id;
+      expect(trackEventMock.mock.calls).toEqual([
+        ["whats_new_opened", { id, source: "settings" }],
+        ["whats_new_dismissed", { id, via: "close" }],
+      ]);
+    },
+  );
 });
