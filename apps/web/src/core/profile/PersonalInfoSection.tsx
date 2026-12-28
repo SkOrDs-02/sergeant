@@ -307,7 +307,8 @@ export function PersonalInfoSection({
                 </span>
                 <Button
                   variant="text"
-                  className="text-danger-strong dark:text-danger hover:text-danger-strong dark:hover:text-danger"
+                  tone="danger"
+                  className="text-danger-strong dark:text-danger"
                   onClick={handleRemoveAvatar}
                 >
                   Так
