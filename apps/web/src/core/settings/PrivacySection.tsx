@@ -17,6 +17,7 @@ import { fillAiProcessorNames } from "../legal/legalShared";
 import { settingsSectionTitle } from "../hub/settingsSectionsCatalog";
 import { NavRow } from "@shared/components/ui/NavRow";
 import { DataCopyRows } from "./DataCopyRows";
+import { ExternalImportRows } from "./ExternalImportRows";
 import { SettingsGroup, ToggleRow } from "./SettingsPrimitives";
 import { SettingsDisclosure, SettingsRows } from "./SettingsRows";
 import {
@@ -410,6 +411,8 @@ export function PrivacySection() {
       </SettingsRows>
 
       <DataCopyRows />
+
+      <ExternalImportRows />
 
       <div className="space-y-2">
         <LegalLinks compact className="justify-start [&_a:first-child]:pl-0" />

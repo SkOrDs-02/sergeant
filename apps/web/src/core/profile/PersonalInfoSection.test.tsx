@@ -396,6 +396,17 @@ describe("PersonalInfoSection — avatar", () => {
     );
   });
 
+  it("фото без шарів зверху, зміна окремою кнопкою під ним", () => {
+    renderSection({ image: "/api/avatar/u1?v=1" });
+    const img = document.querySelector("img")!;
+    expect(img.closest("button")).toBeNull();
+    expect(img.parentElement!.children).toHaveLength(1);
+
+    const pick = vi.spyOn(avatarInput(), "click");
+    fireEvent.click(screen.getByRole("button", { name: "Змінити фото" }));
+    expect(pick).toHaveBeenCalledTimes(1);
+  });
+
   it("confirm + remove avatar calls DELETE /api/avatar", async () => {
     deleteAvatarMock.mockResolvedValue({ ok: true });
     renderSection({ image: "/api/avatar/u1?v=1" });
@@ -443,6 +454,10 @@ describe("PersonalInfoSection — avatar", () => {
     renderSection({ image: null, name: "Олег" });
     // Hero shows the uppercased first letter as a fallback avatar.
     expect(screen.getByText("О")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Додати фото" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Видалити фото" })).toBeNull();
   });
 });
 

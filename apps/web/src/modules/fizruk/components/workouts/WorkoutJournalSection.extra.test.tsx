@@ -357,6 +357,12 @@ describe("WorkoutJournalSection – in-flight workout renders the editable panel
     expect(deleteWorkout).toHaveBeenCalledWith("w-active");
 
     fireEvent.click(screen.getByRole("button", { name: "Повернути" }));
-    expect(restoreWorkoutDetached).toHaveBeenCalledWith(active);
+    expect(restoreWorkoutDetached).toHaveBeenCalledWith(
+      active,
+      expect.objectContaining({
+        discardedAt: expect.any(Number),
+        onFinished: expect.any(Function),
+      }),
+    );
   });
 });
