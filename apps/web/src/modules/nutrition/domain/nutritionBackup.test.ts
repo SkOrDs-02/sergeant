@@ -4,7 +4,7 @@
  * `triggerNutritionDualWrite`. The test mocks the dual-write trigger
  * and verifies it receives the restored payload.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const triggerSpy = vi.fn();
 
@@ -56,6 +56,12 @@ function createLocalStorageMock() {
 beforeEach(() => {
   globalThis.localStorage = createLocalStorageMock() as Storage;
   triggerSpy.mockReset();
+});
+
+afterEach(() => {
+  for (const [, , onSettled] of triggerSpy.mock.calls) {
+    if (typeof onSettled === "function") onSettled();
+  }
 });
 
 describe("nutrition backup", () => {
@@ -217,6 +223,7 @@ describe("nutrition backup", () => {
 function reduceIntoCache(
   prev: NutritionDualWriteState,
   next: NutritionDualWriteState,
+  onSettled?: () => void,
 ) {
   const patch: Record<string, unknown> = {};
   if (next.pantries !== prev.pantries) {
@@ -259,6 +266,7 @@ function reduceIntoCache(
     ...getCachedNutritionSqliteState(),
     ...patch,
   });
+  onSettled?.();
 }
 
 function allOps() {

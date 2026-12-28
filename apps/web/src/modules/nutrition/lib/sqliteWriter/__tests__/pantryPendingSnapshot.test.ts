@@ -4,6 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyPullOp } from "../../../../../core/syncEngine/applyPullOp.js";
 import { enqueueOutboxUpsert } from "../../../../../core/syncEngine/enqueueOutboxUpsert.js";
 import {
+  applyNutritionBackupPayload,
+  NUTRITION_BACKUP_KIND,
+} from "../../../domain/nutritionBackup.js";
+import {
   extractPantrySnapshots,
   persistPantries,
 } from "../../nutritionStorage.js";
@@ -135,4 +139,50 @@ describe("SQLite: черга знімків комори", () => {
     expect(await qtyRows()).toEqual([{ qty: 2 }]);
     expect(itemWrites().map(({ row }) => row["qty"])).toEqual([5, 2]);
   });
+
+  it.each([
+    ["merge", ["Молоко", "яйця"]],
+    ["replace", ["Молоко"]],
+  ] as const)(
+    "відновлення (%s) зберігає варіант покупки в SQLite",
+    async (mode, liveNames) => {
+      const source = { name: "Молоко 500 мл", qty: 500, unit: "мл" };
+      await applyNutritionBackupPayload(
+        {
+          kind: NUTRITION_BACKUP_KIND,
+          schemaVersion: 2,
+          data: {
+            stateSchemaVersion: 1,
+            pantries: [
+              {
+                id: "fridge",
+                name: "Холодильник",
+                text: "",
+                items: [
+                  {
+                    name: "Молоко",
+                    qty: 500,
+                    unit: "мл",
+                    notes: null,
+                    sources: [source],
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        mode,
+      );
+      await nutritionDualWriteIdle();
+      const rows = await handle.client.all<{
+        name: string;
+        sources: string | null;
+      }>(
+        "SELECT name, sources FROM nutrition_pantry_items WHERE deleted_at IS NULL ORDER BY name",
+      );
+      expect(rows.map(({ name }) => name)).toEqual(liveNames);
+      const restored = rows.find(({ name }) => name === "Молоко");
+      expect(JSON.parse(restored?.sources ?? "null")).toMatchObject([source]);
+    },
+  );
 });
