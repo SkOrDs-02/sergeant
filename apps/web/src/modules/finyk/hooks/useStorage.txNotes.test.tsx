@@ -235,8 +235,6 @@ describe("повернення ручного запису з тоста піс�
         set([{ id: "loan", amount: 100, name: "Саша" }]);
       });
       act(() => {
-        storage.dismissDebtPaymentSuggestion("loan", "other", type);
-        storage.dismissDebtPaymentSuggestion("loan", "other", type);
         storage.setLinkedTxRole("loan", "bank1", type, "payment", 40);
       });
       await waitFor(() =>
@@ -256,7 +254,6 @@ describe("повернення ручного запису з тоста піс�
         amount: 100,
         linkedTxIds: [],
         txLinks: {},
-        autoLinkDismissedTxIds: ["other"],
       });
     },
   );

@@ -292,7 +292,6 @@ export function useStorage(
     monthlyPlan,
     setMonthlyPlan,
     setLinkedTxRole: mutations.setLinkedTxRole,
-    dismissDebtPaymentSuggestion: mutations.dismissDebtPaymentSuggestion,
     hiddenTxIds,
     hideTx: mutations.hideTx,
     excludedTxIds,

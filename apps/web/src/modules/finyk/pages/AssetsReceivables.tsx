@@ -26,7 +26,7 @@ const VISIBLE = 6;
 /** «Мені винні»: рядки боргів, форма, архів погашених. */
 export function AssetsReceivables({ state }: { state: State }) {
   const toast = useToast();
-  const payment = useDebtPaymentFlow(state, "receivable");
+  const payment = useDebtPaymentFlow(state);
   const [archivedRecvOpen, setArchivedRecvOpen] = useState(false);
   const [allReceivablesVisible, setAllReceivablesVisible] = useState(false);
   const {
@@ -144,7 +144,6 @@ export function AssetsReceivables({ state }: { state: State }) {
           }}
         />
       )}
-      {payment.suggestions}
       {activeReceivables
         .slice(0, allReceivablesVisible ? undefined : VISIBLE)
         .map((r) => renderRecv(r, false))}

@@ -21,7 +21,6 @@ import type {
 import type {
   Debt,
   LinkedTxRole,
-  Receivable,
 } from "@sergeant/finyk-domain/domain/debtEngine";
 import type { ManualExpense } from "@sergeant/finyk-domain/domain/personalization";
 import type { ManualExpenseLinkSnapshot } from "../../hooks/manualExpenseDebtLinks";
@@ -153,11 +152,6 @@ export interface TransactionsStorageSlice extends FinykTxTagsSlice {
    * PR-3), прокинуті в {@link BankTransactionDetailsSheet}. */
   manualDebts: Debt[];
   setManualDebts: (updater: (debts: Debt[]) => Debt[]) => void;
-  /** Для пропозицій «Це повернення боргу?»; без них пропозицій немає. */
-  receivables?: Receivable[] | undefined;
-  dismissDebtPaymentSuggestion?:
-    | ((id: string, txId: string, type: "debt" | "receivable") => void)
-    | undefined;
   setLinkedTxRole: (
     id: string,
     txId: string,

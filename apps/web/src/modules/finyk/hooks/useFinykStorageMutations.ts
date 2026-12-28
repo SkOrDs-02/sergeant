@@ -54,11 +54,7 @@ import {
   stripManualExpenseLinks,
   type ManualExpenseLinkSnapshot,
 } from "./manualExpenseDebtLinks";
-import {
-  withDismissedSuggestion,
-  withLinkedTxRole,
-  type DebtLinkItem,
-} from "./debtLinkEdits";
+import { withLinkedTxRole, type DebtLinkItem } from "./debtLinkEdits";
 
 /**
  * Усі мутаційні методи Finyk-storage. Чисті по відношенню до React-стану:
@@ -407,21 +403,6 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
     }
   };
 
-  /** «Ні» на пропозиції «Це повернення боргу?»: більше не пропонувати. */
-  const dismissDebtPaymentSuggestion = (
-    id: string,
-    txId: string,
-    type: "debt" | "receivable",
-  ) => {
-    const apply = <T extends DebtLinkItem>(item: T): T =>
-      item.id === id ? withDismissedSuggestion(item, txId) : item;
-    if (type === "debt") {
-      setManualDebts((items) => items.map(apply));
-    } else {
-      setReceivables((items) => items.map(apply));
-    }
-  };
-
   const hideTx = (id: string) =>
     setHiddenTxIds((ids) =>
       ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id],
@@ -696,7 +677,6 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
     toggleHideAccount,
     toggleMonoDebtTx,
     setLinkedTxRole,
-    dismissDebtPaymentSuggestion,
     hideTx,
     toggleExcludeFromStats,
     setSplitTx,

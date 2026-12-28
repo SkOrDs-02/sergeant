@@ -18,7 +18,7 @@ export interface DebtLinkItem {
   autoLinkDismissedTxIds?: string[];
 }
 
-/** «Ні» на пропозиції або відвʼязана авто-привʼязка: більше не пропонувати. */
+/** Відвʼязана авто-привʼязка: більше не пропонувати. */
 export function withDismissedSuggestion<T extends DebtLinkItem>(
   item: T,
   txId: string,
