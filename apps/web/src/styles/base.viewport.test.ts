@@ -20,9 +20,26 @@ describe("app viewport shell CSS contract", () => {
     expect(baseCss).not.toMatch(/#root\s*{[^}]*inset:\s*0/s);
   });
 
+  it("lets iOS paint an opaque status bar instead of covering the story controls", () => {
+    const html = readFileSync(
+      new URL("../../index.html", import.meta.url),
+      "utf8",
+    );
+    expect(html).not.toMatch(
+      /<meta\b[^>]*apple-mobile-web-app-status-bar-style[^>]*black-translucent/i,
+    );
+    expect(html).toContain("viewport-fit=cover");
+  });
+
   it("uses legacy vh for the full safe-area height in standalone PWA mode", () => {
     expect(baseCss).toMatch(
       /@media\s*\(display-mode:\s*standalone\)\s*{\s*html,\s*body,\s*#root\s*{[^}]*height:\s*100vh/s,
+    );
+  });
+
+  it("caps standalone height when WebKit includes the opaque status bar in vh", () => {
+    expect(baseCss).toMatch(
+      /@media\s*\(display-mode:\s*standalone\)[^{]*{[^}]*max-height:\s*calc\(100dvh \+ var\(--safe-area-top\)\)/s,
     );
   });
 

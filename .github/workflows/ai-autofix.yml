@@ -97,8 +97,8 @@ jobs:
               state=$(gh api "repos/${repo}/commits/${sha}/statuses" --jq \
                 '[.[] | select(.context == "AI review verdict")][0].state // ""')
               [ "$state" = "failure" ] || continue
-              done_for_sha=$(gh api "repos/${repo}/issues/${n}/comments?per_page=100" --jq \
-                "[.[] | select(.user.type == \"Bot\" and (.body | startswith(\"<!-- sergeant-ai-autofix sha=${sha}\")))] | length")
+              done_for_sha=$(gh api "repos/${repo}/issues/${n}/comments?per_page=100" --paginate --jq \
+                ".[] | select(.user.type == \"Bot\" and (.body | startswith(\"<!-- sergeant-ai-autofix sha=${sha}\"))) | .id" | wc -l)
               [ "$done_for_sha" = "0" ] || continue
               pr=$(jq -c --argjson n "$n" '[.[] | select(.number == $n)][0]' <<< "$prs")
               break
@@ -108,8 +108,10 @@ jobs:
           number=$(jq -r .number <<< "$pr")
           sha=$(jq -r .head.sha <<< "$pr")
           branch=$(jq -r .head.ref <<< "$pr")
-          rounds=$(gh api "repos/${repo}/issues/${number}/comments?per_page=100" \
-            --jq '[.[] | select(.user.type == "Bot" and (.body | startswith("<!-- sergeant-ai-autofix sha=")))] | length')
+          # Усі сторінки: лише ліміт раундів спиняє петлю «автофікс → ревю», а
+          # на PR з понад 100 коментарями перша сторінка нових раундів не бачить.
+          rounds=$(gh api "repos/${repo}/issues/${number}/comments?per_page=100" --paginate \
+            --jq '.[] | select(.user.type == "Bot" and (.body | startswith("<!-- sergeant-ai-autofix sha="))) | .id' | wc -l)
           if [ "$rounds" -ge "$MAX_ROUNDS" ]; then
             gh api "repos/${repo}/issues/${number}/labels" -f "labels[]=needs-owner" >/dev/null || true
             skip "Ліміт раундів автофіксу вичерпано для PR #${number}, мітка needs-owner."
@@ -210,6 +212,10 @@ jobs:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Другий і третій раунди починаються з прогону на коміті самого
+          # автофіксу, тож actor там `claude[bot]`. Лише він, не `*`; кількість
+          # раундів обмежує крок Gate.
+          allowed_bots: "claude[bot]"
           prompt: |
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ steps.gate.outputs.number }}

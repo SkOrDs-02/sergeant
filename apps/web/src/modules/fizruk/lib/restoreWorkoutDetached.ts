@@ -4,43 +4,53 @@
  *
  * Повернення видаленого тренування БЕЗ екземпляра `useWorkouts`.
  *
- * AI-CONTEXT: undo-тост живе в глобальному `ToastProvider` і переживає
- * навігацію, а `restoreWorkout` з хука — ні: `persist` запускає
- * `triggerFizrukDualWrite` усередині апдейтера `setState`, який React не
- * викликає для розмонтованого компонента. Видалення з підсумку завершеного
- * тренування (і скасування активної сесії) одразу веде на список, тож
- * `ActiveWorkout` із його хуком знімається з дерева ще до «Повернути» —
- * тост показував успіх, а запис не повертався (аудит ux-11, зауваження
- * верифікації). Тому undo тут не залежить від життя жодного компонента:
- * він сам будує diff і шле його у dual-write; решта змонтованих хуків
- * побачить запис на наступному тіку кешу.
+ * AI-CONTEXT: глобальне сповіщення переживає екран підсумку та історії.
+ * Після виходу React вже не викличе оновлювач стану, тому обидва шляхи
+ * відновлюють тренування напряму через чергу записів.
  *
- * Чому `prev` — це «кеш без цього id», а не просто кеш: кеш причинно
- * позаду черги dual-write (див. `fizrukDualWriteIntent.ts`). Якщо
- * «Повернути» натиснули до того, як delete застосувався, у кеші запис ще
- * є, і diff «кеш → кеш + запис» був би порожнім — restore не писався б, а
- * delete у черзі стер би запис. Ми ЗНАЄМО, що щойно видаляли саме його,
- * тож prev без нього дає upsert і в цьому вікні, і коли кеш уже оновився.
+ * Чекаємо на завершення видалення, щоб відрізнити старий кеш від нової
+ * редакції з тим самим id. Пізніші зміни залишаються в журналі.
  */
+import { MAX_PLAUSIBLE_SESSION_MS } from "./sessionDuration";
 import type { Workout } from "@sergeant/fizruk-domain";
-
 import {
   extractWorkoutSnapshots,
   peekFizrukDualWriteState,
 } from "./fizrukDualWriteState";
-import { triggerFizrukDualWrite } from "./sqliteWriter/index";
+import {
+  afterFizrukWrites,
+  getFizrukWriteOwner,
+  triggerFizrukDualWrite,
+} from "./sqliteWriter/index";
 
-export function restoreWorkoutDetached(workout: Workout): void {
-  if (!workout?.id) return;
-  // `null` — контексту dual-write немає (до входу): писати нікуди, так само
-  // тихо, як `persist` у хуку.
-  const cached = peekFizrukDualWriteState();
-  if (!cached) return;
-
-  const without = cached.workouts.filter((w) => w.id !== workout.id);
-  const restored = extractWorkoutSnapshots([workout]);
-  triggerFizrukDualWrite(
-    { ...cached, workouts: without },
-    { ...cached, workouts: [...without, ...restored] },
-  );
+export function restoreWorkoutDetached(
+  workout: Workout,
+  conflict?: { discardedAt: number; onFinished: () => void },
+): void {
+  const owner = getFizrukWriteOwner();
+  if (!owner || !workout?.id) return;
+  void afterFizrukWrites(() => {
+    if (owner !== getFizrukWriteOwner()) return;
+    const cached = peekFizrukDualWriteState();
+    if (!cached || cached.workouts.some((w) => w.id === workout.id)) return;
+    // Поки сповіщення відкрите, інший екран може розпочати нову сесію.
+    const finish = !workout.endedAt && cached.workouts.some((w) => !w.endedAt);
+    let restored = workout;
+    if (finish) {
+      const start = Date.parse(workout.startedAt);
+      const discardedAt = conflict?.discardedAt ?? Date.now();
+      const end = Number.isFinite(start)
+        ? Math.max(
+            start,
+            Math.min(discardedAt, start + MAX_PLAUSIBLE_SESSION_MS),
+          )
+        : discardedAt;
+      restored = { ...workout, endedAt: new Date(end).toISOString() };
+    }
+    triggerFizrukDualWrite(cached, {
+      ...cached,
+      workouts: [...cached.workouts, ...extractWorkoutSnapshots([restored])],
+    });
+    if (finish) conflict?.onFinished();
+  });
 }

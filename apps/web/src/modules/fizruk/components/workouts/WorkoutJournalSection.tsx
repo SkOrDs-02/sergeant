@@ -18,6 +18,7 @@
  * `/fizruk/history` route (03-A) — this component is now always
  * route-owned, single-workout.
  */
+import { getFizrukWriteOwner } from "../../lib/sqliteWriter/index";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { InjurySiteId } from "@sergeant/fizruk-domain/data";
 import { FirstCloudPullGate } from "@shared/components/ui/EmptyState";
@@ -445,12 +446,25 @@ export function WorkoutJournalSection({
     if (!canDeleteWorkout(snapshot.id, toast)) return;
     setConfirmOpen(false);
     setRestTimer?.(null);
+    const owner = getFizrukWriteOwner();
+    const discardedAt = Date.now();
     deleteWorkout(snapshot.id);
     trackFizrukWorkoutDiscarded();
     onClose();
     showUndoToast(toast, {
       msg: messages.fizruk.workoutHistory.deletedToast,
-      onUndo: () => restoreWorkoutDetached(snapshot),
+      onUndo: () => {
+        if (owner !== getFizrukWriteOwner()) return;
+        if (snapshot.endedAt) restoreWorkoutDetached(snapshot);
+        else
+          restoreWorkoutDetached(snapshot, {
+            discardedAt,
+            onFinished: () =>
+              toast.info(
+                messages.fizruk.activeWorkoutConflict.restoredFinished,
+              ),
+          });
+      },
     });
   };
 

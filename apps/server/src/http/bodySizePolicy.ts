@@ -325,7 +325,7 @@ export const BODY_SIZE_POLICY: ReadonlyArray<BodySizeRule> = [
     kind: "raw",
     limit: "50kb",
     reason:
-      "Аватар (ux-14): сирі байти webp/png/jpeg, ліміт = AVATAR_MAX_BYTES (50 КБ); клієнт стискає до 128px, типовий розмір 3-10 КБ",
+      "Аватар (ux-14): сирі байти webp/png/jpeg, ліміт = AVATAR_MAX_BYTES (50 КБ); клієнт стискає до 384px, типовий розмір 15-45 КБ",
     type: "image/*",
   },
   {

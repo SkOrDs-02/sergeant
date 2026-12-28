@@ -233,15 +233,16 @@ describe("ProfilePage", () => {
 
     it("shows initial letter when no avatar image", () => {
       renderPage();
-      const avatarBtns = screen.getAllByLabelText("Змінити аватар");
-      expect(within(avatarBtns[0]!).getByText("Т")).toBeInTheDocument();
+      expect(screen.getByText("Т")).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Додати фото" }),
+      ).toBeInTheDocument();
     });
 
     it("shows avatar image when user.image is set", () => {
       mockUser.image = "data:image/webp;base64,abc";
-      renderPage();
-      const avatarBtns = screen.getAllByLabelText("Змінити аватар");
-      const img = avatarBtns[0]!.querySelector("img");
+      const { container } = renderPage();
+      const img = container.querySelector("img");
       expect(img).toBeTruthy();
       expect(img!.getAttribute("src")).toBe("data:image/webp;base64,abc");
     });
@@ -350,8 +351,9 @@ describe("ProfilePage", () => {
     it("disables avatar upload button when offline", () => {
       useOnlineStatusMock.mockReturnValue(false);
       renderPage();
-      const avatarBtns = screen.getAllByLabelText("Змінити аватар");
-      expect(avatarBtns[0]).toBeDisabled();
+      expect(
+        screen.getByRole("button", { name: "Додати фото" }),
+      ).toBeDisabled();
     });
 
     it("disables email verification button when offline", () => {

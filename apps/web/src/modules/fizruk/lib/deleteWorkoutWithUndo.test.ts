@@ -10,6 +10,7 @@ import {
   clearFizrukSqliteCache,
   getCachedFizrukSqliteState,
 } from "./sqliteReader";
+import * as writer from "./sqliteWriter/index";
 import { deleteWorkoutWithUndo } from "./deleteWorkoutWithUndo";
 
 const workout: Workout = {
@@ -46,6 +47,25 @@ describe("deleteWorkoutWithUndo", () => {
     navigator.vibrate = vi.fn();
   });
 
+  it("не повертає тренування іншому власнику", () => {
+    const owner = vi.spyOn(writer, "getFizrukWriteOwner").mockReturnValue("A");
+    try {
+      const { api, captured } = makeToast();
+      const restoreWorkout = vi.fn();
+      deleteWorkoutWithUndo({
+        toast: api,
+        workout,
+        deleteWorkout: vi.fn(),
+        restoreWorkout,
+      });
+      owner.mockReturnValue("B");
+      expect(captured.action).toBeDefined();
+      captured.action!.onClick();
+      expect(restoreWorkout).not.toHaveBeenCalled();
+    } finally {
+      owner.mockRestore();
+    }
+  });
   it("не повідомляє про видалення, коли годинник відстає від версії запису", () => {
     const { api, captured } = makeToast();
     const deleteWorkout = vi.fn();

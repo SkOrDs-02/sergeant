@@ -34,6 +34,7 @@ beforeEach(() => {
   envMock.SPEECH_PROVIDER = "elevenlabs";
   envMock.ELEVENLABS_API_KEY = "ek";
   envMock.ELEVENLABS_VOICE_ID = "ev";
+  envMock.ELEVENLABS_TTS_MODEL = "eleven_flash_v2_5";
   envMock.OPENROUTER_API_KEY = "ok";
   envMock.SONIOX_API_KEY = "sk";
   sonioxMock.mockClear();
@@ -57,6 +58,22 @@ describe("resolveSpeechProvider", () => {
       signal,
     });
     expect(openrouterMock).not.toHaveBeenCalled();
+  });
+
+  it("знаки наголосу дістає лише v4", async () => {
+    const signal = new AbortController().signal;
+    await resolveSpeechProvider()?.synthesize("спина", signal);
+    envMock.ELEVENLABS_TTS_MODEL = "eleven_v4_turbo";
+    await resolveSpeechProvider()?.synthesize("спина", signal);
+
+    expect(elevenMock).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ text: "спина" }),
+    );
+    expect(elevenMock).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ text: "спи\u0301на" }),
+    );
   });
 
   it.each(["ELEVENLABS_API_KEY", "ELEVENLABS_VOICE_ID"] as const)(
