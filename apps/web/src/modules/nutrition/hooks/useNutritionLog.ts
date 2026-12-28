@@ -187,6 +187,16 @@ export function useNutritionLog() {
     queryClient.invalidateQueries({ queryKey: digestKeys.history });
   }, [nutritionLog, queryClient]);
 
+  // Один рендер пов’язує додавання і скасування в тості після виходу.
+  const additions = new Map<
+    string,
+    {
+      owner: string | null;
+      snapshot: ReturnType<typeof extractMealSnapshots>[number];
+    }
+  >();
+  const pendingRemovals = new Set<string>();
+
   /**
    * Add a meal to the currently selected date and close the add-meal sheet.
    * Повертає день, під яким запис ЛЯГ: викликач бере його для «Скасувати»
@@ -204,11 +214,18 @@ export function useNutritionLog() {
     // Момент рахується з поточного стану хука, а не всередині оновлювача:
     // оновлювач React кличе пізніше і може кликати двічі. `addLogEntry`
     // тут чистий, тож «після» для моменту збігається з тим, що ляже в лог.
-    recordMealMoment(
-      nutritionLog,
-      addLogEntry(nutritionLog, targetDate, meal),
-      targetDate,
-    );
+    const next = addLogEntry(nutritionLog, targetDate, meal);
+    if (next !== nutritionLog && meal.id) {
+      const [snapshot] = extractMealSnapshots(
+        addLogEntry({}, targetDate, meal),
+      );
+      if (snapshot)
+        additions.set(snapshot.id, {
+          owner: getNutritionDualWriteUserId(),
+          snapshot,
+        });
+    }
+    recordMealMoment(nutritionLog, next, targetDate);
     // Телеметрія (Хвиля 2, `nutrition_meal_logged`). Fire-and-forget поза
     // state-updater-ом: `setNutritionLog` — оновлювач, і сайд-ефект у ньому
     // виконався б у render-фазі (та сама пастка, що в routine).
@@ -258,14 +275,6 @@ export function useNutritionLog() {
   /**
    * Копія записів в інший день і/або прийом. Повертає id клонів для «Скасувати».
    */
-  const copies = new Map<
-    string,
-    {
-      owner: string | null;
-      snapshot: ReturnType<typeof extractMealSnapshots>[number];
-    }
-  >();
-  const pendingCopyRemovals = new Set<string>();
   const handleCopyMeals = (
     meals: readonly Meal[],
     toDate: string,
@@ -279,7 +288,7 @@ export function useNutritionLog() {
     for (const snapshot of extractMealSnapshots({
       [toDate]: { meals: clones },
     })) {
-      copies.set(snapshot.id, { owner, snapshot });
+      additions.set(snapshot.id, { owner, snapshot });
     }
     setNutritionLog((log) =>
       clones.reduce((acc, c) => addLogEntry(acc, toDate, c), log),
@@ -299,25 +308,25 @@ export function useNutritionLog() {
     const id =
       typeof idOrMeal === "string" ? idOrMeal : String(idOrMeal?.id || "");
     if (!id) return;
-    const copy = copies.get(id);
-    if (copy && copy.owner !== getNutritionDualWriteUserId()) return;
+    const added = additions.get(id);
+    if (added && added.owner !== getNutritionDualWriteUserId()) return;
     if (detached.current) {
-      if (!copy?.owner || copy.snapshot.dateKey !== date) return;
+      if (!added?.owner || added.snapshot.dateKey !== date) return;
       // Одне «Повернути» синхронно перелічує всі копії прийому. Видаляємо
       // їх одним записом, інакше другий знімок ще містить першу копію.
-      const queued = pendingCopyRemovals.size > 0;
-      pendingCopyRemovals.add(id);
+      const queued = pendingRemovals.size > 0;
+      pendingRemovals.add(id);
       if (queued) return;
       void nutritionDualWriteIdle().then(() => {
-        const ids = new Set(pendingCopyRemovals);
-        pendingCopyRemovals.clear();
-        if (copy.owner !== getNutritionDualWriteUserId()) return;
+        const ids = new Set(pendingRemovals);
+        pendingRemovals.clear();
+        if (added.owner !== getNutritionDualWriteUserId()) return;
         const state = peekNutritionDualWriteState();
         if (!state) return;
         const meals = state.meals.filter((current) => {
           if (!ids.has(current.id)) return true;
-          const original = copies.get(current.id);
-          if (!original || original.owner !== copy.owner) return true;
+          const original = additions.get(current.id);
+          if (!original || original.owner !== added.owner) return true;
           return (
             diffNutritionDualWriteOps(
               { ...state, meals: [original.snapshot] },

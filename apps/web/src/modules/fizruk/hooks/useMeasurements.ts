@@ -1,8 +1,15 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { useSqliteTickOverlay } from "@shared/hooks/useSqliteTickOverlay";
 import { recordBodyWeight } from "../../../core/profile/recordBodyWeight";
-import { triggerFizrukDualWrite } from "../lib/sqliteWriter/index";
-import { extractMeasurementSnapshots } from "../lib/fizrukDualWriteState";
+import {
+  afterFizrukWrites,
+  getFizrukWriteOwner,
+  triggerFizrukDualWrite,
+} from "../lib/sqliteWriter/index";
+import {
+  extractMeasurementSnapshots,
+  peekFizrukDualWriteState,
+} from "../lib/fizrukDualWriteState";
 import {
   fizrukDualWriteTransition,
   useFizrukIntendedSlice,
@@ -167,19 +174,46 @@ export function useMeasurements() {
     [persist],
   );
 
+  const owner = getFizrukWriteOwner();
+  const detached = useRef(false);
+  useLayoutEffect(() => {
+    detached.current = false;
+    return () => {
+      detached.current = true;
+    };
+  }, []);
+
   /**
    * Re-insert a previously deleted measurement, preserving the original
    * `id` and `at` timestamp. Used by undo flows after `deleteEntry`.
    */
   const restoreEntry = useCallback(
     (entry: MeasurementEntry | null | undefined) => {
-      if (!entry || !entry.id) return;
+      if (!entry?.id || owner !== getFizrukWriteOwner()) return;
+      if (detached.current) {
+        // Після виходу з Фізрука entriesRef більше не бачить нових замірів.
+        if (!owner) return;
+        void afterFizrukWrites(() => {
+          if (owner !== getFizrukWriteOwner()) return;
+          const state = peekFizrukDualWriteState();
+          if (!state || state.measurements.some((m) => m.id === entry.id))
+            return;
+          triggerFizrukDualWrite(state, {
+            ...state,
+            measurements: [
+              ...extractMeasurementSnapshots([entry]),
+              ...state.measurements,
+            ],
+          });
+        });
+        return;
+      }
       const current = entriesRef.current;
       persist(
         current.some((e) => e.id === entry.id) ? current : [entry, ...current],
       );
     },
-    [persist],
+    [owner, persist],
   );
 
   const sorted = useMemo(() => {
