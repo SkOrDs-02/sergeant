@@ -90,9 +90,10 @@ describe("suggestWorkout", () => {
     const leg = (primaryGroup: string) => ({
       nameUk: primaryGroup,
       primaryGroup,
+      type: "strength",
       musclesPrimary: ["hamstrings"],
       musclesSecondary: [],
-      sets: [],
+      sets: [{ weightKg: 60, reps: 8 }],
     });
     mockReadWorkouts.mockReturnValue([
       { startedAt: old, endedAt: old, items: [leg("hamstrings")] },
@@ -102,7 +103,49 @@ describe("suggestWorkout", () => {
       name: "suggest_workout",
       input: {},
     }) as string;
-    expect(result).toMatch(/найдовше не тренували: .+ \(10д\)/);
+    expect(result).toMatch(/Відновились.*: .+ \(10д\)/);
+  });
+
+  function trained(daysAgo: number, muscle: string) {
+    const at = new Date(Date.now() - daysAgo * 86_400_000).toISOString();
+    return {
+      startedAt: at,
+      endedAt: at,
+      items: [
+        {
+          nameUk: muscle,
+          type: "strength",
+          musclesPrimary: [muscle],
+          musclesSecondary: [],
+          sets: [{ weightKg: 60, reps: 8 }],
+        },
+      ],
+    };
+  }
+  function suggestFor(...workouts: ReturnType<typeof trained>[]): string {
+    mockReadWorkouts.mockReturnValue(workouts as never);
+    return suggestWorkout({ name: "suggest_workout", input: {} }) as string;
+  }
+
+  it("мʼяз на третій день ще відновлюється, як і в модулі", () => {
+    const result = suggestFor(trained(3, "biceps"), trained(6, "quadriceps"));
+    expect(result).toMatch(
+      /Відновились[^.]*\(6д\)\. Ще відновлюються[^.]*\(3д\)/,
+    );
+  });
+
+  it("травмована група не потрапляє в жоден перелік", () => {
+    vi.mocked(readFizrukInjuries).mockReturnValueOnce([
+      { id: "i1", site: "chest", startedAt: "", clearedAt: null, note: "" },
+    ] as never);
+    const result = suggestFor(trained(7, "pectoralis_major"));
+    expect(result).not.toContain("Відновились");
+    expect(result).toContain("Активні травми");
+  });
+
+  it("після довгої перерви радить почати легше", () => {
+    expect(suggestFor(trained(30, "biceps"))).toContain("Перерва 30д");
+    expect(suggestFor(trained(10, "biceps"))).not.toContain("Перерва");
   });
 
   it("skips ongoing workouts (no endedAt)", () => {

@@ -5,12 +5,13 @@ import {
   readFizrukWorkouts,
 } from "./shared";
 import { siteLabel } from "./injuries";
-import { MOBILITY_GROUP, activeInjurySites } from "@sergeant/fizruk-domain";
-import type { Workout, WorkoutItem } from "@sergeant/fizruk-domain";
 import {
-  BODY_ATLAS_MUSCLE_LABELS_UK,
-  mapDomainMuscleToAtlas,
-} from "@sergeant/fizruk-domain/data/bodyAtlas";
+  ONE_RM_STALE_AFTER_DAYS,
+  activeInjurySites,
+  computeRecoveryBy,
+  selectTrainedMuscleGroups,
+} from "@sergeant/fizruk-domain";
+import type { Workout, WorkoutItem } from "@sergeant/fizruk-domain";
 import { wholeDaysSince } from "@shared/lib/time/wholeDaysSince";
 import type {
   SuggestWorkoutAction,
@@ -34,45 +35,26 @@ export function suggestWorkout(action: SuggestWorkoutAction): ChatActionResult {
   if (completed.length === 0) {
     return `Немає завершених тренувань: історії для поради немає.${focus ? ` Бажаний фокус: ${focus}.` : ""}${injuryNote ? ` ${injuryNote}.` : ""}`;
   }
-  const muscleLastTrained: Record<string, number> = {};
-  for (const w of completed) {
-    const ts = new Date(w.startedAt).getTime();
-    for (const item of w.items.filter(
-      (it) => it.primaryGroup !== MOBILITY_GROUP,
-    )) {
-      for (const mg of [...item.musclesPrimary, ...item.musclesSecondary]) {
-        if (!muscleLastTrained[mg] || muscleLastTrained[mg] < ts) {
-          muscleLastTrained[mg] = ts;
-        }
-      }
-    }
-  }
   const now = new Date();
-  const sorted = Object.entries(muscleLastTrained)
-    .map(([m, ts]) => ({
-      muscle: m,
-      daysAgo: wholeDaysSince(ts, now),
-    }))
-    .sort((a, b) => b.daysAgo - a.daysAgo);
-  // Підпис, а не сирий доменний id: без цього в українську відповідь
-  // асистента протікали `rhomboids` / `erector_spinae`. Кілька доменних
-  // мʼязів згортаються в одну атласну групу, тому дедуплікуємо по підпису
-  // і лишаємо найдавніший запис групи (масив уже відсортований за спаданням).
-  const seenLabels = new Set<string>();
-  const neglected: Array<{ label: string; daysAgo: number }> = [];
-  for (const s of sorted) {
-    if (s.daysAgo < 3) continue;
-    const atlas = mapDomainMuscleToAtlas(s.muscle);
-    if (!atlas) continue;
-    // Травмований мʼяз не потрапляє в «найдавніше не тренували»: порада не
-    // має штовхати на зону з позначкою.
-    if (injured.has(atlas)) continue;
-    const label = BODY_ATLAS_MUSCLE_LABELS_UK[atlas];
-    if (seenLabels.has(label)) continue;
-    seenLabels.add(label);
-    neglected.push({ label, daysAgo: s.daysAgo });
-    if (neglected.length >= 5) break;
-  }
+  // Та сама оцінка, що на екранах Фізрука: власний відлік днів тут радив
+  // мʼязи, які модуль ще показує втомленими.
+  const groups = selectTrainedMuscleGroups(
+    computeRecoveryBy(
+      completed,
+      {},
+      now.getTime(),
+      readFizrukDailyLog().map(({ at, sleepHours, energyLevel }) => ({
+        ...(at != null && { at }),
+        sleepHours: sleepHours ?? null,
+        energyLevel: energyLevel ?? null,
+      })),
+    ),
+    injured,
+  );
+  const listGroups = (list: typeof groups): string =>
+    list.map((g) => `${g.label} (${g.daysSince}д)`).join(", ");
+  const ready = groups.filter((g) => g.status === "green");
+  const recovering = groups.filter((g) => g.status !== "green");
   const lastW = completed.sort(
     (a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime(),
   )[0];
@@ -80,9 +62,21 @@ export function suggestWorkout(action: SuggestWorkoutAction): ChatActionResult {
     ? lastW.items.map((i) => i.nameUk).join(", ")
     : "";
   const parts: string[] = [];
-  if (neglected.length > 0) {
+  if (ready.length > 0) {
     parts.push(
-      `Мʼязи, які найдовше не тренували: ${neglected.map((n) => `${n.label} (${n.daysAgo}д)`).join(", ")}`,
+      `Відновились, найдавніше навантажені першими: ${listGroups(ready.slice(0, 5))}`,
+    );
+  }
+  if (recovering.length > 0) {
+    parts.push(`Ще відновлюються: ${listGroups(recovering)}`);
+  }
+  if (groups.length > 0) {
+    parts.push("Відновлення це орієнтир за записами, а не заборона");
+  }
+  const pauseDays = lastW ? wholeDaysSince(new Date(lastW.startedAt), now) : 0;
+  if (pauseDays >= ONE_RM_STALE_AFTER_DAYS) {
+    parts.push(
+      `Перерва ${pauseDays}д: радь почати легше, ніж до неї, а не «все готове»`,
     );
   }
   if (lastExercises) {
