@@ -143,6 +143,7 @@ describe("useMonoBackfillProgress", () => {
       "2026-01-01|2026-02-01",
     );
     client.setQueryData(bucketKey, []);
+    client.setQueryData(finykKeys.monoWebhookAccounts, []);
     const spy = vi.spyOn(client, "invalidateQueries");
     const wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -156,6 +157,9 @@ describe("useMonoBackfillProgress", () => {
     await waitFor(() =>
       expect(client.getQueryState(bucketKey)?.isInvalidated).toBe(true),
     );
+    expect(
+      client.getQueryState(finykKeys.monoWebhookAccounts)?.isInvalidated,
+    ).toBe(true);
     const txCalls = spy.mock.calls.filter(
       ([f]) =>
         JSON.stringify(f?.queryKey) ===
