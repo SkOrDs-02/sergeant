@@ -28,7 +28,7 @@ const SI_OPEN_RE = /<(si)(?=\s|\/?>)/g;
 const V_OPEN_RE = /<(v)(?=\s|>)/g;
 const NUMFMT_OPEN_RE = /<(numFmt)(?=\s)/g;
 const CELLXFS_OPEN_RE = /<(cellXfs)(?=\s|>)/g;
-const XF_OPEN_RE = /<(xf)(?=\s)/g;
+const XF_OPEN_RE = /<(xf)(?=\s|\/?>)/g;
 const ROW_OPEN_RE = /<(row)(?=\s|\/?>)/g;
 const C_OPEN_RE = /<(c)(?=\s|\/?>)/g;
 const SHEET_OPEN_RE = /<(sheet)(?=\s)/g;

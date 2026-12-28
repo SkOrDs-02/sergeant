@@ -219,6 +219,32 @@ describe("xlsxToGrid — типи клітинок", () => {
 });
 
 describe("xlsxToGrid — датові стилі", () => {
+  it("не застосовує невикористаний формат дати, коли у стилях немає cellXfs", () => {
+    const grid = xlsxToGrid(
+      xlsxWithSheet(`<row><c><v>46250</v></c></row>`, {
+        styles:
+          `<styleSheet><numFmts count="1">` +
+          `<numFmt numFmtId="164" formatCode="yyyy-mm-dd"/>` +
+          `</numFmts></styleSheet>`,
+      }),
+    );
+
+    expect(grid).toEqual([["46250"]]);
+  });
+
+  it("залишає суму числом за загального формату без numFmtId поруч із датою", () => {
+    const grid = xlsxToGrid(
+      xlsxWithSheet(
+        `<row><c r="A1" s="1"><v>46250</v></c><c r="C1" s="0"><v>46250</v></c></row>`,
+        {
+          styles: `<styleSheet><cellXfs count="2"><xf/><xf numFmtId="14"/></cellXfs></styleSheet>`,
+        },
+      ),
+    );
+
+    expect(grid).toEqual([["2026-08-16", "", "46250"]]);
+  });
+
   const DATE_ROW = `<row r="1"><c r="A1" s="1"><v>46250</v></c></row>`;
 
   it("вбудований датовий numFmtId (14) конвертує серіал", () => {
