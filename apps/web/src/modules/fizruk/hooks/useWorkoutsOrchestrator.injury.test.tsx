@@ -11,6 +11,7 @@
  * Мокаємо лише `useInjuries`: `useRecovery` справжній, тож тест ловить
  * увесь ланцюг «позначка → rec.injurySites → виклик домену».
  */
+import { beginInjuryPull } from "../../../core/syncEngine/injuryPullState";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
@@ -52,6 +53,106 @@ describe("useWorkoutsOrchestrator — позначка травми (ADR-0083)",
     injuryState.sites = new Set();
   });
 
+  const template = {
+    id: "tpl-bench",
+    name: "Груди",
+    exerciseIds: [BENCH],
+    groups: [],
+  };
+
+  it.each(["finish", "discard"])(
+    "перевіряє нову позначку після конфлікту (%s)",
+    (action) => {
+      const { result, rerender } = renderHook(() => useWorkoutsOrchestrator(), {
+        wrapper,
+      });
+      act(() => result.current.startWorkoutFromTemplate(template));
+      const previous = result.current.activeWorkoutId;
+      act(() => result.current.startWorkoutFromTemplate(template));
+      expect(result.current.activeWorkoutConflictOpen).toBe(true);
+      injuryState.sites = new Set(["shoulder"]);
+      rerender();
+      act(() =>
+        action === "finish"
+          ? result.current.finishActiveAndContinue()
+          : result.current.discardActiveAndContinue(),
+      );
+      expect(result.current.riskyStartConfirm).toMatchObject({
+        id: "tpl-bench",
+      });
+      expect(result.current.activeWorkoutId).toBeNull();
+      act(() => result.current.handleRiskyStartConfirm());
+      expect(result.current.activeWorkoutId).not.toBeNull();
+      expect(result.current.activeWorkoutId).not.toBe(previous);
+      expect(result.current.workouts.filter((w) => !w.endedAt)).toHaveLength(1);
+    },
+  );
+  it("чекає на застосування позначок при старті", () => {
+    const { result, rerender } = renderHook(() => useWorkoutsOrchestrator(), {
+      wrapper,
+    });
+    const finish = beginInjuryPull();
+    try {
+      act(() => result.current.startWorkoutFromTemplate(template));
+      expect(result.current.activeWorkoutId).toBeNull();
+      injuryState.sites = new Set(["shoulder"]);
+      rerender();
+    } finally {
+      act(() => finish());
+    }
+    expect(result.current.riskyStartConfirm).toMatchObject({ id: "tpl-bench" });
+    expect(result.current.activeWorkoutId).toBeNull();
+  });
+
+  it("підтверджене плече не запитує вдруге після конфлікту", () => {
+    const { result, rerender } = renderHook(() => useWorkoutsOrchestrator(), {
+      wrapper,
+    });
+    act(() => result.current.startWorkoutFromTemplate(template));
+    injuryState.sites = new Set(["shoulder"]);
+    rerender();
+    act(() => result.current.startWorkoutFromTemplate(template));
+    act(() => result.current.handleRiskyStartConfirm());
+    expect(result.current.activeWorkoutConflictOpen).toBe(true);
+    act(() => result.current.discardActiveAndContinue());
+    expect(result.current.riskyStartConfirm).toBeNull();
+    expect(result.current.activeWorkoutId).not.toBeNull();
+  });
+
+  it("початкове підтвердження плеча не охоплює коліно, позначене пізніше", () => {
+    const { result, rerender } = renderHook(() => useWorkoutsOrchestrator(), {
+      wrapper,
+    });
+    act(() => result.current.startWorkoutFromTemplate(template));
+    injuryState.sites = new Set(["shoulder"]);
+    rerender();
+    const full = { ...template, exerciseIds: [BENCH, "squat_barbell"] };
+    act(() => result.current.startWorkoutFromTemplate(full));
+    act(() => result.current.handleRiskyStartConfirm());
+    expect(result.current.activeWorkoutConflictOpen).toBe(true);
+    injuryState.sites = new Set(["shoulder", "knee"]);
+    rerender();
+    act(() => result.current.discardActiveAndContinue());
+    expect(result.current.riskyStartConfirm).toEqual(full);
+    expect(result.current.activeWorkoutId).toBeNull();
+    act(() => result.current.handleRiskyStartConfirm());
+    expect(result.current.activeWorkoutId).not.toBeNull();
+  });
+  it("повтор тренування враховує нову позначку під час конфлікту", () => {
+    const { result, rerender } = renderHook(() => useWorkoutsOrchestrator(), {
+      wrapper,
+    });
+    act(() => result.current.startWorkoutFromTemplate(template));
+    const source = result.current.activeWorkout!;
+    act(() => result.current.repeatWorkout(source));
+    expect(result.current.activeWorkoutConflictOpen).toBe(true);
+    injuryState.sites = new Set(["shoulder"]);
+    rerender();
+    act(() => result.current.finishActiveAndContinue());
+    expect(result.current.riskyStartConfirm).toEqual({ repeat: source });
+    act(() => result.current.setRiskyStartConfirm(null));
+    expect(result.current.activeWorkoutId).toBeNull();
+  });
   it("шаблон із вправою на травмовану зону просить підтвердження", () => {
     injuryState.sites = new Set(["shoulder"]);
     const { result } = renderHook(() => useWorkoutsOrchestrator(), {

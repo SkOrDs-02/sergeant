@@ -1,3 +1,4 @@
+import { useWorkoutsOrchestratorStart } from "./useWorkoutsOrchestratorStart";
 import { useCallback, useMemo, useState } from "react";
 import { safeReadStringLS } from "@shared/lib/storage/storage";
 import { requestCloudPull } from "@shared/lib/modules/cloudPullRequest";
@@ -159,9 +160,6 @@ export function useWorkoutsOrchestrator(
   const { all: injuryMarks } = useInjuries();
   const [finishFlash, setFinishFlash] = useState<FinishFlashState | null>(null);
   const [deleteExerciseConfirm, setDeleteExerciseConfirm] = useState(false);
-  const [riskyStartConfirm, setRiskyStartConfirm] = useState<
-    WorkoutTemplate | { repeat: Workout } | null
-  >(null);
   const [pendingWorkoutStart, setPendingWorkoutStart] = useState<
     (() => void) | null
   >(null);
@@ -251,8 +249,9 @@ export function useWorkoutsOrchestrator(
   const continuePendingWorkoutStart = useCallback(
     (resolution: "finish" | "discard") => {
       const start = pendingWorkoutStart;
-      if (!start || !conflictingWorkout) return;
+      if (!start) return;
       setPendingWorkoutStart(null);
+      if (!conflictingWorkout) return start();
       resolveStaleWorkout(conflictingWorkout, resolution, () => {
         setActiveWorkoutId(null);
         start();
@@ -348,26 +347,6 @@ export function useWorkoutsOrchestrator(
       workouts,
       injuryMarks,
     ],
-  );
-
-  const startWorkoutFromTemplate = useCallback(
-    (tpl: WorkoutTemplate) => {
-      const picks: RawExerciseDef[] = (tpl?.exerciseIds || [])
-        .map((id: string) => exercises.find((e) => e.id === id))
-        .filter((e): e is RawExerciseDef => Boolean(e));
-      if (!picks.length) {
-        toast.warning("У шаблоні немає вправ з каталогу. Додай їх у шаблон.");
-        return;
-      }
-      // Втома старту не зупиняє (рішення власника 2026-12-24), лише біль.
-      const risky = picks.some((ex) => conflictsOf(ex).injury.blocked);
-      if (risky) {
-        setRiskyStartConfirm(tpl);
-        return;
-      }
-      requestWorkoutStart(() => executeTemplateStart(tpl));
-    },
-    [exercises, conflictsOf, executeTemplateStart, requestWorkoutStart, toast],
   );
 
   const lastByExerciseId = useMemo(
@@ -540,52 +519,48 @@ export function useWorkoutsOrchestrator(
    */
   const executeRepeat = useCallback(
     (source: Workout) => {
-      requestWorkoutStart(() => {
-        const w = createWorkout();
-        for (const item of source.items || []) {
-          addItem(w.id, {
-            exerciseId: item.exerciseId,
-            nameUk: item.nameUk,
-            primaryGroup: item.primaryGroup,
-            musclesPrimary: item.musclesPrimary,
-            musclesSecondary: item.musclesSecondary,
-            type: item.type,
-            // Тип джерела копіюється (спека типу виміру): вправа з рядками
-            // підходів стартує з одним порожнім рядком.
-            ...(item.measure ? { measure: item.measure } : {}),
-            ...(itemUsesSetRows(item)
-              ? { sets: [{ weightKg: 0, reps: 0 }] }
-              : {}),
-            durationSec: 0,
-            distanceM: 0,
-          });
-        }
-        setActiveWorkoutId(w.id);
-        trackFizrukWorkoutStarted(w.id, "repeat");
-        if (onWorkoutStarted) onWorkoutStarted(w.id);
-        else setView("log");
-      });
-    },
-    [createWorkout, addItem, onWorkoutStarted, requestWorkoutStart],
-  );
-
-  const repeatWorkout = useCallback(
-    (source: Workout) => {
-      if (
-        source.items?.some(
-          (item) =>
-            recoveryConflictsForExercise(item, rec.by, rec.injurySites).injury
-              .blocked,
-        )
-      ) {
-        setRiskyStartConfirm({ repeat: source });
-        return;
+      const w = createWorkout();
+      for (const item of source.items || []) {
+        addItem(w.id, {
+          exerciseId: item.exerciseId,
+          nameUk: item.nameUk,
+          primaryGroup: item.primaryGroup,
+          musclesPrimary: item.musclesPrimary,
+          musclesSecondary: item.musclesSecondary,
+          type: item.type,
+          // Тип джерела копіюється (спека типу виміру): вправа з рядками
+          // підходів стартує з одним порожнім рядком.
+          ...(item.measure ? { measure: item.measure } : {}),
+          ...(itemUsesSetRows(item)
+            ? { sets: [{ weightKg: 0, reps: 0 }] }
+            : {}),
+          durationSec: 0,
+          distanceM: 0,
+        });
       }
-      executeRepeat(source);
+      setActiveWorkoutId(w.id);
+      trackFizrukWorkoutStarted(w.id, "repeat");
+      if (onWorkoutStarted) onWorkoutStarted(w.id);
+      else setView("log");
     },
-    [executeRepeat, rec.by, rec.injurySites],
+    [createWorkout, addItem, onWorkoutStarted],
   );
 
+  const {
+    riskyStartConfirm,
+    setRiskyStartConfirm,
+    handleRiskyStartConfirm,
+    startWorkoutFromTemplate,
+    repeatWorkout,
+  } = useWorkoutsOrchestratorStart({
+    exercises,
+    rec,
+    executeTemplateStart,
+    executeRepeat,
+    requestWorkoutStart,
+    conflictingWorkout,
+    toast,
+  });
   const handleDeleteExerciseConfirm = useCallback(() => {
     if (selected) {
       const snapshot = selected;
@@ -599,22 +574,6 @@ export function useWorkoutsOrchestrator(
     }
     setDeleteExerciseConfirm(false);
   }, [selected, removeExercise, restoreExercise, toast]);
-
-  const handleRiskyStartConfirm = useCallback(() => {
-    const pending = riskyStartConfirm;
-    setRiskyStartConfirm(null);
-    if (!pending) return;
-    if ("exerciseIds" in pending) {
-      requestWorkoutStart(() => executeTemplateStart(pending));
-    } else {
-      executeRepeat(pending.repeat);
-    }
-  }, [
-    riskyStartConfirm,
-    executeTemplateStart,
-    executeRepeat,
-    requestWorkoutStart,
-  ]);
 
   return {
     toast,
