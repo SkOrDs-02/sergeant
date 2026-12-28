@@ -91,12 +91,10 @@ const FONTS = [
 ].join("\n");
 
 // Геометрія знака – та сама, що в `src/components/Wordmark.tsx`.
-const MARK = `<svg width="40" height="40" viewBox="0 0 512 512" fill="none" stroke="${C.strong}">
-  <g stroke-width="46" stroke-linejoin="miter">
-    <polyline points="96,180 256,90 416,180" />
-    <polyline points="96,260 256,170 416,260" />
-  </g>
-  <path stroke-width="48" d="M 322,306 A 66 66 0 1 0 256,372 A 66 66 0 1 1 190,438" />
+const MARK = `<svg width="40" height="40" viewBox="62 44 388 402" fill="none">
+  <circle cx="256" cy="100" r="35" fill="${color("sunrise")}" />
+  <path d="M124 245 256 167 388 245 M124 327 256 249 388 327 M124 409 256 331 388 409"
+    stroke="${C.strong}" stroke-width="43" stroke-linecap="round" stroke-linejoin="round" />
 </svg>`;
 
 const BASE_CSS = `

@@ -1,12 +1,6 @@
 /**
- * Іконки сайту з `public/icon.svg`: `apple-touch-icon.png` (180×180) і
- * `favicon.ico` (16 і 32 px).
- *
- * Джерело одне – SVG зі знаком із личками на тлі сторінки, той самий знак, що в
- * шапці (`src/components/Wordmark.tsx`). До 2026-10-08 іконки показували
- * смарагдову «S» попереднього напряму, а в `apple-touch-icon` були прозорі
- * кути, які iOS заливає чорним (аудит сайту 2026-10-08, V12). Фон тут
- * суцільний: округлення кутів робить сама система.
+ * Знак «Схід» на суцільному тлі. Для вкладки 16 px беремо окремий
+ * піксельний контур. Для 32 px та apple-touch-icon — повний знак PWA.
  *
  * Запуск: `node scripts/generate-icons.mjs` з `apps/landing` після зміни SVG.
  */
@@ -17,6 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pub = path.join(here, "..", "public");
+const tiny = readFileSync(path.join(pub, "favicon.svg"), "utf8");
 const svg = readFileSync(path.join(pub, "icon.svg"), "utf8");
 
 const browser = await chromium.launch({
@@ -27,7 +22,7 @@ const page = await browser.newPage({ deviceScaleFactor: 1 });
 async function render(size) {
   await page.setViewportSize({ width: size, height: size });
   await page.setContent(
-    `<style>*{margin:0}svg{display:block;width:${size}px;height:${size}px}</style>${svg}`,
+    `<style>*{margin:0}svg{display:block;width:${size}px;height:${size}px}</style>${size === 16 ? tiny : svg}`,
   );
   return page.screenshot({ type: "png", omitBackground: false });
 }

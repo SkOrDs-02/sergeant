@@ -224,7 +224,9 @@ node apps/landing/scripts/generate-og.mjs
 ```
 
 Іконки (`favicon.ico`, `apple-touch-icon.png`) збираються з
-`public/icon.svg`: `node apps/landing/scripts/generate-icons.mjs`. Обом
+двох версій знака «Схід» із PWA. Для 16 px беремо `public/favicon.svg`,
+для 32 та 180 px — `public/icon.svg`. Біля назви на сайті та в превʼю
+залишаємо менші поля. Команда `node apps/landing/scripts/generate-icons.mjs`. Обом
 скриптам потрібен Chromium Playwright (у контейнері –
 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`).
 
