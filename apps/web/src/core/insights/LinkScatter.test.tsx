@@ -139,6 +139,19 @@ describe("LinkScatter", () => {
     expect(screen.getByRole("img")).not.toContainElement(note);
   });
 
+  it("дату крайньої точки не друкуємо поверх сусіднього дня", () => {
+    render(
+      <LinkScatter
+        points={[...points, { key: "2026-12-15", x: 1100, y: 2280 }]}
+        axisX={{ unit: "₴ за день", hidden: false }}
+        axisY={{ unit: "ккал за день", hidden: false }}
+        label="Чотири дні"
+      />,
+    );
+    expect(screen.getAllByTestId("link-day")).toHaveLength(4);
+    expect(screen.queryByText(/^14 /)).toBeNull();
+  });
+
   it("без збігів пояснення числа не показуємо", () => {
     render(
       <LinkScatter

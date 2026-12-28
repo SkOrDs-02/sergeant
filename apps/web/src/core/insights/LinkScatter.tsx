@@ -142,6 +142,12 @@ export function LinkScatter({
     })),
     dense,
   );
+  // Дата необовʼязкова: якщо там, де вона стоятиме, вже є точка, лишаємо дані.
+  const roomForDate = (left: number, bottom: number) =>
+    !dots.some((d) => {
+      const away = left > 50 ? left - d.left : d.left - left;
+      return away > 0 && away < 26 && Math.abs(d.bottom - bottom) < 9;
+    });
 
   return (
     <div>
@@ -178,7 +184,7 @@ export function LinkScatter({
           )}
           {dots.map(({ point: p, left, bottom, count, isToday }) => {
             const caption =
-              p === far && count === 1 && !isToday
+              p === far && count === 1 && !isToday && roomForDate(left, bottom)
                 ? formatDayKeyUk(p.key, { todayKey: today, relative: false })
                 : null;
             return (
