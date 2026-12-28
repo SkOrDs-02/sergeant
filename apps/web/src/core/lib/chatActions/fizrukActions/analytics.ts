@@ -71,13 +71,13 @@ export function suggestWorkout(action: SuggestWorkoutAction): ChatActionResult {
     parts.push(`Ще відновлюються: ${listGroups(recovering)}`);
   }
   if (groups.length > 0) {
-    parts.push("Відновлення це орієнтир за записами, а не заборона");
+    parts.push(
+      "Відновлення тут орієнтовне, за записами: тренувати ці групи можна",
+    );
   }
   const pauseDays = lastW ? wholeDaysSince(new Date(lastW.startedAt), now) : 0;
   if (pauseDays >= ONE_RM_STALE_AFTER_DAYS) {
-    parts.push(
-      `Перерва ${pauseDays}д: радь почати легше, ніж до неї, а не «все готове»`,
-    );
+    parts.push(`Перерва ${pauseDays}д: радь почати легше, ніж до неї`);
   }
   if (lastExercises) {
     parts.push(`Останнє тренування: ${lastExercises}`);
