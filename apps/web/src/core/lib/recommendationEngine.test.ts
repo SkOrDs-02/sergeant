@@ -1025,29 +1025,95 @@ describe("generateRecommendations", () => {
   // Nutrition
   // -----------------------------------------------------------------------
 
-  it("генерує nutrition_no_meals_today після 13:00 якщо немає записів", () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-04-27T15:00:00Z"));
+  describe("nutrition_no_meals_today", () => {
+    const reminder = () =>
+      generateRecommendations().find(
+        (r) => r.id === "nutrition_no_meals_today",
+      );
 
-    setLS("nutrition_log_v1", {});
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(localClock(2026, 4, 27, 21));
+    });
 
-    const recs = generateRecommendations();
-    const noMeals = recs.find((r) => r.id === "nutrition_no_meals_today");
-    expect(noMeals).toBeDefined();
-    expect(noMeals!.module).toBe("nutrition");
-    expect(noMeals!.pwaAction).toBe("add_meal");
-  });
+    it("мовчить і наступного вечора без записів їжі та цілі", () => {
+      expect(reminder()).toBeUndefined();
+      vi.setSystemTime(localClock(2026, 4, 28, 21));
+      expect(reminder()).toBeUndefined();
+    });
 
-  it("НЕ генерує nutrition_no_meals_today до 13:00", () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(localClock(2026, 4, 27, 10));
+    it("не плутає порожній день, воду та покупку в коморі з прийомом їжі", () => {
+      __setNutritionSqliteCacheForTests({
+        log: { "2026-04-26": { meals: [] } },
+        waterLog: { "2026-04-27": 500 },
+        pantries: [
+          {
+            id: "home",
+            name: "Дім",
+            text: "Молоко",
+            items: [{ name: "Молоко", qty: 1, unit: "л", notes: null }],
+          },
+        ],
+      });
+      expect(reminder()).toBeUndefined();
+    });
 
-    setLS("nutrition_log_v1", {});
+    it("від 13:00 враховує навіть давній прийом без калорій", () => {
+      setLS("nutrition_log_v1", { "2025-04-26": { meals: [{ name: "Чай" }] } });
+      vi.setSystemTime(localClock(2026, 4, 27, 12, 59));
+      expect(reminder()).toBeUndefined();
+      vi.setSystemTime(localClock(2026, 4, 27, 13));
+      expect(reminder()).toMatchObject({
+        module: "nutrition",
+        pwaAction: "add_meal",
+      });
+    });
 
-    const recs = generateRecommendations();
-    expect(
-      recs.find((r) => r.id === "nutrition_no_meals_today"),
-    ).toBeUndefined();
+    it.each([{ dailyTargetKcal: 2000 }, { dailyTargetProtein_g: 90 }])(
+      "враховує власну ціль без записів їжі %o",
+      (prefs) => {
+        setLS("nutrition_prefs_v1", prefs);
+        expect(reminder()).toBeDefined();
+      },
+    );
+
+    it.each([
+      [{ waterMl: 1500 }, false],
+      [{ kcal: 1800, effectiveFrom: "2026-04-28" }, false],
+      [{ kcal: 1800, origin: "backfill" as const }, false],
+      [{ kcal: 1800, deletedAt: "2026-04-26T12:00:00Z" }, false],
+      [{ fatG: 60, origin: "preset" as const }, true],
+      [{ carbsG: 150, origin: "tdee" as const }, true],
+    ])("вибір цілі %o, нагадування %s", (fields, expected) => {
+      __setNutritionSqliteCacheForTests({
+        goalPeriods: [
+          {
+            id: "goal",
+            effectiveFrom: "2026-04-25",
+            createdAt: "2026-04-25T12:00:00Z",
+            origin: "manual",
+            kcal: null,
+            proteinG: null,
+            fatG: null,
+            carbsG: null,
+            waterMl: null,
+            ...fields,
+          },
+        ],
+      });
+      expect(Boolean(reminder())).toBe(expected);
+    });
+
+    it("не рахує завтрашній прийом як попередній", () => {
+      setLS("nutrition_log_v1", { "2026-04-28": { meals: [{ name: "Чай" }] } });
+      expect(reminder()).toBeUndefined();
+    });
+
+    it("після запису сьогодні мовчить навіть за наявності цілі", () => {
+      setLS("nutrition_prefs_v1", { dailyTargetKcal: 2000 });
+      setLS("nutrition_log_v1", { "2026-04-27": { meals: [{ name: "Чай" }] } });
+      expect(reminder()).toBeUndefined();
+    });
   });
 
   it("генерує nutrition_kcal_low якщо калорії < 50% після 18:00", () => {
