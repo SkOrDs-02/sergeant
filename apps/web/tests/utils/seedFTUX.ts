@@ -26,7 +26,7 @@
  *      sessions that already saw the sheet do not get a fresh
  *      banner.
  *
- * Plus `<WhatsNewModal />` which auto-shows ~2.5 s after dashboard mount
+ * Plus the «Що нового» row at the bottom of the hub tips, shown
  * unless `sergeant.whatsNew.lastSeenId.v1` already matches `RELEASES[0]`.
  *
  * Before this helper, every smoke / visual spec inlined a slightly

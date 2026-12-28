@@ -430,3 +430,39 @@ describe("рядки звичок (Р-2 (а), П-16 (А))", () => {
     expect(screen.getByText("3 звички")).toBeInTheDocument();
   });
 });
+
+describe("рядок «Що нового»", () => {
+  const news = { title: "Сержант править записи", onOpen: vi.fn() };
+  const renderNews = (items: NowItem[]) =>
+    render(
+      <MemoryRouter>
+        <NowPile
+          now={{
+            items,
+            check: mocks.check,
+            checked: [],
+            uncheck: vi.fn(),
+            habitsClosed: false,
+          }}
+          onOpenTarget={vi.fn()}
+          news={news}
+        />
+      </MemoryRouter>,
+    );
+
+  it("стоїть останнім, навіть коли решта порад згорнута", () => {
+    renderNews(["a", "b", "c"].map((id) => item({ id })));
+    const rows = within(
+      screen.getByRole("region", { name: "Варто знати" }),
+    ).getAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    expect(rows[2]).toHaveTextContent("Що новогоСержант править записи");
+    fireEvent.click(screen.getByRole("button", { name: /Що нового/ }));
+    expect(news.onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("показує секцію й тоді, коли порад немає", () => {
+    renderNews([]);
+    expect(screen.getByTestId("whats-new-row")).toBeInTheDocument();
+  });
+});
