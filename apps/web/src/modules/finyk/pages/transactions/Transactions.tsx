@@ -47,6 +47,7 @@ import { finykOpsMessages } from "@shared/i18n/uk.finykOps";
 import { useTransferSuggestions } from "./useTransferSuggestions";
 import { TransactionsSuggestionStack } from "./TransactionsSuggestionStack";
 import { useAssetLinks } from "./useAssetLinks";
+import { useTransactionDebtSuggestions } from "./useTransactionDebtSuggestions";
 import { isCashWithdrawalCandidate } from "@sergeant/finyk-domain/domain/cashOnHand";
 import { DebtSplitUnlinkDialog } from "../../components/DebtSplitUnlinkDialog";
 import { messages } from "@shared/i18n/uk";
@@ -272,6 +273,14 @@ export function Transactions({
     txCategories,
     merchantRules: merchantRuleIndex,
     customCategories,
+  });
+
+  const debtPayments = useTransactionDebtSuggestions({
+    storage,
+    pool: filters.poolTx,
+    visibleTx: filters.activeTx,
+    skipTxIds: transferTxIds,
+    showBalance,
   });
 
   // Діапазон дат, збережені фільтри й їхня обвʼязка (IW1).
@@ -502,6 +511,7 @@ export function Transactions({
               toast={toast}
               transfers={transfers}
               refunds={refunds}
+              debtPayments={debtPayments}
               assetLinks={assetLinks}
               onOpenAssetLinkTransaction={(s) =>
                 setEditingBankTransaction(s.tx)
