@@ -277,11 +277,14 @@ const envSchema = z.object({
   SPEECH_USD_CAP_DAILY_MICROS: intFromEnv(250_000),
   ELEVENLABS_API_KEY: z.string().optional(),
   ELEVENLABS_VOICE_ID: z.string().optional(),
+  // v4 Turbo коштує стільки ж, як Flash, рідше помиляється в наголосах і
+  // слухається знака наголосу (`modules/speech/stressMarks.ts`), але
+  // починає говорити приблизно на секунду пізніше. Flash лишається для відкату.
   ELEVENLABS_TTS_MODEL: z.preprocess(
     (v) => (v === "" ? undefined : v),
     z
-      .enum(["eleven_flash_v2_5", "eleven_multilingual_v2"])
-      .default("eleven_flash_v2_5"),
+      .enum(["eleven_v4_turbo", "eleven_flash_v2_5", "eleven_multilingual_v2"])
+      .default("eleven_v4_turbo"),
   ),
 
   AI_QUOTA_DISABLED: enumBoolFromEnv(),

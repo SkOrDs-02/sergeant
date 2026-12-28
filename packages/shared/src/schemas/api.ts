@@ -2588,7 +2588,7 @@ export type TranscribeResponse = z.infer<typeof TranscribeResponseSchema>;
 // `POST /api/speech`: текст відповіді чату → mp3 голосом ElevenLabs. Успішна
 // відповідь бінарна (`audio/mpeg`), тому схеми відповіді немає.
 
-/** Стеля моделі `eleven_flash_v2_5` на один запит (документація ElevenLabs). */
+/** Стеля моделей ElevenLabs Flash і Turbo на один запит (документація ElevenLabs). */
 export const SPEECH_MAX_TEXT_LENGTH = 40_000;
 
 /** Провайдери озвучки, яких уміє сервер (`apps/server/src/modules/speech`). */
