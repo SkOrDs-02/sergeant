@@ -7,6 +7,7 @@
  * винесено окремо через `max-lines` (Hard Rule #18).
  */
 import {
+  ANALYTICS_EVENTS,
   HEALTH_CONSENT_REQUIRED_MESSAGE,
   deviceDayKey,
   type AttachmentCardRecord,
@@ -21,6 +22,8 @@ import {
   newMsgId,
   type ChatMessage,
 } from "../../../lib/hubChatUtils";
+import { trackEvent } from "../../../observability/analytics";
+import { captureExceptionWhenReady } from "../../../observability/sentry";
 import {
   AttachmentPrepError,
   makeThumbnail,
@@ -48,6 +51,8 @@ export interface AttachmentPhaseInput {
   userMsgId: string;
   setMessages: SetMessages;
   signal: AbortSignal;
+  /** Файли не дійшли, але повтор має сенс: композер бере їх назад. */
+  onUnsent?: ((files: readonly File[]) => void) | undefined;
 }
 
 export type AttachmentPhaseResult =
@@ -90,7 +95,54 @@ function phaseErrorText(e: unknown): string | null {
   if (code === "TOO_LARGE") return COPY.tooBig;
   const tableText = code ? TABLE_ERRORS[String(code)] : undefined;
   if (tableText) return tableText;
+  if (isApiError(e) && e.kind === "network") return COPY.networkFailed;
   return friendlyChatError(e);
+}
+
+/**
+ * Чи допоможе повтор того самого файлу. Непридатний файл (завеликий, битий,
+ * не таблиця тренувань) у композер не вертаємо: він лише впаде ще раз.
+ */
+function canResend(e: unknown): boolean {
+  if (e instanceof AttachmentPrepError) return false;
+  if (!isApiError(e) || e.kind !== "http") return true;
+  return e.status >= 500 || [401, 403, 408, 429].includes(e.status);
+}
+
+interface UploadStats {
+  files: number;
+  /** Довжина base64 у тілі запиту; 0, доки файли не підготовлені. */
+  chars: number;
+  startedAt: number;
+  /** Застосунок ховали під час ходу: iPhone обриває такі запити. */
+  hidden: boolean;
+}
+
+/**
+ * Збій розпізнавання раніше не лишав жодного сліду: ні події, ні Sentry.
+ * Ідуть лише розміри й час, без імен файлів і вмісту (Hard Rule #21).
+ */
+function reportPhaseFailure(e: unknown, stats: UploadStats): void {
+  if (e instanceof AttachmentPrepError) return;
+  const kind = isApiError(e) ? e.kind : "unknown";
+  const status = isApiError(e) && e.status ? e.status : undefined;
+  trackEvent(ANALYTICS_EVENTS.HUBCHAT_ERROR, {
+    kind,
+    ...(status ? { status } : {}),
+  });
+  // Відмови 4xx (квота, вхід, непридатний файл) видно на сервері.
+  if (status && status < 500) return;
+  captureExceptionWhenReady(new Error(`chat_attachments_failed: ${kind}`), {
+    level: "warning",
+    tags: { "attachments.kind": kind, "attachments.hidden": stats.hidden },
+    extra: {
+      status,
+      files: stats.files,
+      uploadKb: Math.round(stats.chars / 1024),
+      latencyMs: Date.now() - stats.startedAt,
+      online: navigator.onLine,
+    },
+  });
 }
 
 /**
@@ -114,16 +166,28 @@ export async function runAttachmentPhase({
   userMsgId,
   setMessages,
   signal,
+  onUnsent,
 }: AttachmentPhaseInput): Promise<AttachmentPhaseResult> {
   const fail = (message: string): AttachmentPhaseResult => {
     setMessages((m) => [...m, makeErrorMsg(message)]);
     return { chatTurn: false };
   };
+  const stats: UploadStats = {
+    files: files.length,
+    chars: 0,
+    startedAt: Date.now(),
+    hidden: false,
+  };
+  const markHidden = () => {
+    if (document.visibilityState === "hidden") stats.hidden = true;
+  };
+  document.addEventListener("visibilitychange", markHidden);
   try {
     const thumbs = await Promise.all(files.map((f) => makeThumbnail(f)));
     patchUserMsg(setMessages, userMsgId, { attachmentThumbs: thumbs });
 
     if (!(await hasHealthConsent(signal))) {
+      onUnsent?.(files);
       return fail(HEALTH_CONSENT_REQUIRED_MESSAGE);
     }
     // Таблиці йдуть окремим ендпоінтом, решта однією пачкою на розпізнавання.
@@ -132,6 +196,10 @@ export async function runAttachmentPhase({
     const cards: AttachmentCardState[] = [];
     if (media.length > 0) {
       const prepared = await prepareAttachmentFiles(media);
+      stats.chars = prepared.files.reduce(
+        (n, f) => n + f.data_base64.length,
+        0,
+      );
       ({ records } = await chatApi.recognizeAttachments(
         { files: prepared.files, today: deviceDayKey() },
         { signal },
@@ -160,6 +228,7 @@ export async function runAttachmentPhase({
     // Помилка однієї таблиці не губить уже розпізнані (і списані з квоти)
     // картки: вона стає окремим повідомленням, решта карток лишається.
     const tableErrors: string[] = [];
+    const unsentTables: File[] = [];
     for (const [index, file] of files.entries()) {
       if (!tableFormatOf(file)) continue;
       try {
@@ -179,6 +248,8 @@ export async function runAttachmentPhase({
       } catch (e) {
         const message = phaseErrorText(e);
         if (message == null) throw e;
+        reportPhaseFailure(e, stats);
+        if (canResend(e)) unsentTables.push(file);
         tableErrors.push(message);
       }
     }
@@ -188,6 +259,7 @@ export async function runAttachmentPhase({
         { id: newMsgId(), role: "assistant", text: "", attachmentCards: cards },
       ]);
     }
+    if (unsentTables.length > 0) onUnsent?.(unsentTables);
     if (tableErrors.length > 0) {
       setMessages((m) => [...m, ...tableErrors.map((t) => makeErrorMsg(t))]);
       // Нічого не розпізнано: хід чату без вкладення був би відповіддю не на те.
@@ -208,9 +280,13 @@ export async function runAttachmentPhase({
     patchUserMsg(setMessages, userMsgId, { attachmentContext });
     return { chatTurn: true, attachmentContext };
   } catch (e) {
+    if (canResend(e)) onUnsent?.(files);
     const message = phaseErrorText(e);
     if (message == null) throw e;
+    reportPhaseFailure(e, stats);
     return fail(message);
+  } finally {
+    document.removeEventListener("visibilitychange", markHidden);
   }
 }
 

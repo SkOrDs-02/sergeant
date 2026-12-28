@@ -65,6 +65,7 @@ import { useFinykHubPreview } from "../useFinykHubPreview";
 import type { HubChatSession } from "../hubChatSessions";
 import { usePlan } from "../../billing/usePlan";
 import { runAttachmentPhase } from "./attachments/attachmentPhase";
+import type { SendableAttachments } from "./attachments/useChatAttachments";
 import { hubChatAttachmentsMessages as ATTACHMENTS_COPY } from "@shared/i18n/uk.hubChatAttachments";
 import { useSessionReady } from "../../auth/useSessionReady";
 
@@ -111,7 +112,7 @@ export interface UseChatSendOptions {
   /** Сценарний режим (кнопки секції «Памʼять ШІ»). Див. `PRESET_TURNS`. */
   preset?: ChatPreset | undefined;
   /** Вибрані файли композера (`useChatAttachments`); йдуть з наступним ходом. */
-  attachments?: { files: File[]; clear: () => void } | undefined;
+  attachments?: SendableAttachments | undefined;
 }
 
 export interface UseChatSendResult {
@@ -429,6 +430,10 @@ export function useChatSend({
             userMsgId: userMsg.id,
             setMessages: setTurnMessages,
             signal,
+            onUnsent: (unsent) => {
+              attachments?.restore(unsent);
+              if (unsent === files) setInput((cur) => cur || msg);
+            },
           });
           if (!phase.chatTurn) return;
           const { attachmentContext } = phase;

@@ -58,6 +58,7 @@ const ENV_KEYS = [
   "VAPID_PUBLIC_KEY",
   "VAPID_PRIVATE_KEY",
   "AI_QUOTA_DISABLED",
+  "ALLOWED_ORIGINS",
   "DATABASE_URL",
   "RATE_LIMIT_DISABLED",
 ];
@@ -86,6 +87,17 @@ describe("smoke: createApp wiring", () => {
     expect(res.text).toBe("ok");
     // liveness не має торкатися БД.
     expect(queryMock).not.toHaveBeenCalled();
+  });
+
+  it("відмова за розміром тіла несе CORS: інакше браузер каже «немає мережі»", async () => {
+    const origin = "https://app.sergeant.com.ua";
+    process.env["ALLOWED_ORIGINS"] = origin;
+    const res = await request(createApp())
+      .post("/api/v1/metrics/web-vitals")
+      .set("Origin", origin)
+      .send({ pad: "x".repeat(1024 * 1024) });
+    expect(res.status).toBe(413);
+    expect(res.headers["access-control-allow-origin"]).toBe(origin);
   });
 
   it("GET /health/liveness → 200 'ok' (nested alias)", async () => {

@@ -14,8 +14,16 @@ export interface ChatAttachmentsState {
   add: (added: readonly File[]) => void;
   remove: (index: number) => void;
   clear: () => void;
+  /** Повертає файли після невдалого ходу, якщо людина не вибрала нових. */
+  restore: (files: readonly File[]) => void;
   setError: (error: string | null) => void;
 }
+
+/** Те, що бере з композера хід чату. */
+export type SendableAttachments = Pick<
+  ChatAttachmentsState,
+  "files" | "clear" | "restore"
+>;
 
 export function useChatAttachments(): ChatAttachmentsState {
   const [files, setFiles] = useState<File[]>([]);
@@ -54,5 +62,9 @@ export function useChatAttachments(): ChatAttachmentsState {
     setError(null);
   }, []);
 
-  return { files, previews, error, add, remove, clear, setError };
+  const restore = useCallback((failed: readonly File[]) => {
+    setFiles((cur) => (cur.length > 0 ? cur : [...failed]));
+  }, []);
+
+  return { files, previews, error, add, remove, clear, restore, setError };
 }

@@ -127,13 +127,16 @@ export function historyForServer(
     role: string;
     text: string;
     attachmentContext?: unknown;
+    error?: boolean | undefined;
   }>,
 ): Array<{ role: "user" | "assistant"; content: string }> {
   return (
     messages
       .filter(
         (m): m is { role: "user" | "assistant"; text: string } =>
-          m.role === "user" || m.role === "assistant",
+          // Текст збою написав застосунок, а не модель: інакше після вдалого
+          // повтору вона відповідає, що файли не дійшли.
+          (m.role === "user" || m.role === "assistant") && m.error !== true,
       )
       .map((m) => ({ role: m.role, content: withAttachmentContext(m) }))
       // Порожня відповідь (обірваний або скасований синтез) у history

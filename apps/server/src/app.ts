@@ -146,6 +146,13 @@ export function createApp({
   // it visible to cross-origin JS on Vercel.
   app.use(serverBuildIdMiddleware());
 
+  // Global CORS for the whole /api surface. Individual handlers may re-set
+  // headers (e.g. to widen allow-headers) — `setCorsHeaders` is idempotent.
+  // AI-DANGER: стоїть ДО гейту сесії й парсерів тіла. Їхні відмови (413,
+  // 400, 429) інакше йдуть без CORS-заголовків, і браузер з іншого домену
+  // показує «Немає зʼєднання з мережею» замість справжньої причини.
+  app.use("/api", apiCorsMiddleware());
+
   // Body-size policy: declarative table в `http/bodySizePolicy.ts` — єдине
   // джерело правди про per-route ліміти. ESLint-rule
   // `sergeant-design/no-inline-body-size-limit` блокує inline
@@ -154,10 +161,6 @@ export function createApp({
   // B28: на large-body роутах відсікаємо анонімів і флуд ДО читання тіла.
   applyPreParseAuthGuard(app);
   applyBodySizePolicy(app);
-
-  // Global CORS for the whole /api surface. Individual handlers may re-set
-  // headers (e.g. to widen allow-headers) — `setCorsHeaders` is idempotent.
-  app.use("/api", apiCorsMiddleware());
 
   // HTTP caching headers for API responses.
   // API endpoints carry user-specific or frequently-changing data, so we use
