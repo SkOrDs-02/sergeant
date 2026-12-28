@@ -5639,6 +5639,13 @@
       "canonical_owner": "docs/work/specs/fizruk-exercise-measure-type.md"
     },
     {
+      "old_path": null,
+      "new_path": "docs/work/specs/fizruk-fresher-template-hint.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/fizruk-fresher-template-hint.md"
+    },
+    {
       "old_path": "docs/work/specs/fizruk-hero-recovery-bars.md",
       "new_path": "docs/work/specs/fizruk-hero-recovery-bars.md",
       "action": "keep",
