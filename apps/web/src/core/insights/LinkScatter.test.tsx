@@ -126,6 +126,19 @@ describe("LinkScatter", () => {
     expect(screen.queryByText(/скільки днів мають однакові/)).toBeNull();
   });
 
+  it("підпис про сьогодні стоїть під графіком, а не біля точки", () => {
+    render(
+      <LinkScatter
+        points={points}
+        axisX={{ unit: "₴ за день", hidden: false }}
+        axisY={{ unit: "ккал за день", hidden: false }}
+        label="Три дні"
+      />,
+    );
+    const note = screen.getByText("сьогодні, ще триває");
+    expect(screen.getByRole("img")).not.toContainElement(note);
+  });
+
   it("без збігів пояснення числа не показуємо", () => {
     render(
       <LinkScatter

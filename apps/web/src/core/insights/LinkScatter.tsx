@@ -145,8 +145,14 @@ export function LinkScatter({
 
   return (
     <div>
-      <div role="img" aria-label={label} className="pr-3 pt-2">
-        <div className="relative ml-14 h-[9.375rem]">
+      <div
+        role="img"
+        aria-label={label}
+        className="pr-[calc(0.64rem+2px)] pt-2"
+      >
+        {/* Між поділками й віссю стає половина кола з числом (0,64rem) і 4 px,
+            тож з більшим текстом коло не накриває поділку. */}
+        <div className="relative ml-[calc(40px+0.64rem+4px)] h-[9.375rem]">
           {ticksY.map((tick) => (
             <div
               key={tick}
@@ -154,7 +160,7 @@ export function LinkScatter({
               style={{ bottom: `${at(tick, ticksY)}%` }}
             >
               {!axisY.hidden && (
-                <span className="absolute -left-14 w-10 -translate-y-1/2 text-right text-style-caption tnum text-muted">
+                <span className="absolute right-full mr-[calc(0.64rem+4px)] min-w-10 -translate-y-1/2 whitespace-nowrap text-right text-style-caption tnum text-muted">
                   {formatNumberUk(tick)}
                 </span>
               )}
@@ -162,18 +168,17 @@ export function LinkScatter({
           ))}
           {axisY.hidden && (
             <>
-              <span className="absolute -left-14 top-0 text-style-caption text-muted">
+              <span className="absolute right-full top-0 mr-[calc(0.64rem+4px)] min-w-10 text-style-caption text-muted">
                 {copy.axisMore}
               </span>
-              <span className="absolute -left-14 bottom-0 text-style-caption text-muted">
+              <span className="absolute right-full bottom-0 mr-[calc(0.64rem+4px)] min-w-10 text-style-caption text-muted">
                 {copy.axisLess}
               </span>
             </>
           )}
           {dots.map(({ point: p, left, bottom, count, isToday }) => {
-            const caption = isToday
-              ? copy.todayPoint
-              : p === far && count === 1
+            const caption =
+              p === far && count === 1 && !isToday
                 ? formatDayKeyUk(p.key, { todayKey: today, relative: false })
                 : null;
             return (
@@ -186,7 +191,7 @@ export function LinkScatter({
                   "absolute -translate-x-1/2 translate-y-1/2 rounded-full border-2 border-text",
                   isToday ? "z-10 bg-bg text-text" : "bg-text text-bg",
                   count > 1
-                    ? "flex h-[1.7em] min-w-[1.7em] items-center justify-center text-style-caption font-bold leading-none tnum"
+                    ? "flex h-[1.7em] min-w-[1.7em] items-center justify-center text-style-caption font-bold leading-none tnum ring-1 ring-bg"
                     : dense && !isToday
                       ? "h-1.5 w-1.5"
                       : "h-3 w-3",
@@ -197,17 +202,7 @@ export function LinkScatter({
                 {caption && (
                   <span
                     className={cn(
-                      "absolute whitespace-nowrap bg-bg/80 px-1 text-style-caption font-semibold text-text",
-                      !isToday && "top-1/2 -translate-y-1/2",
-                      // Біля нижнього краю підпис ліг би на поділки осі.
-                      isToday &&
-                        (count > 1
-                          ? bottom < 20
-                            ? "bottom-full"
-                            : "top-full"
-                          : bottom < 20
-                            ? "bottom-3"
-                            : "top-3"),
+                      "absolute top-1/2 -translate-y-1/2 whitespace-nowrap bg-bg/80 px-1 text-style-caption font-semibold text-text",
                       left > 50 ? "right-3" : "left-3",
                     )}
                   >
@@ -218,7 +213,7 @@ export function LinkScatter({
             );
           })}
         </div>
-        <div className="relative ml-14 mt-2 h-5 text-style-caption tnum text-muted">
+        <div className="relative ml-[calc(40px+0.64rem+4px)] mt-2 h-[1.25rem] text-style-caption tnum text-muted">
           {axisX.hidden ? (
             <>
               <span className="absolute left-0">{copy.axisLess}</span>
@@ -245,6 +240,17 @@ export function LinkScatter({
       <p className="mt-1 text-style-caption text-muted">
         {copy.axes.replace("{y}", axisY.unit).replace("{x}", axisX.unit)}
       </p>
+      {dots.some((d) => d.isToday) && (
+        // Під графіком, а не біля точки: там підпис накривав сусідні дні, а з
+        // великим текстом виходив за край екрана.
+        <p className="flex items-center gap-1.5 text-style-caption text-muted">
+          <span
+            aria-hidden
+            className="h-3 w-3 shrink-0 rounded-full border-2 border-text bg-bg"
+          />
+          {copy.todayPoint}
+        </p>
+      )}
       {dots.some((d) => d.count > 1) && (
         <p className="text-style-caption text-muted">{copy.sameValues}</p>
       )}
