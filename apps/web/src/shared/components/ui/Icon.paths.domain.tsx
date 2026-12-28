@@ -52,6 +52,14 @@ export const DOMAIN_PATHS: Record<string, ReactNode> = {
       <path d="M2 12h2M20 12h2M8 12h8" />
     </>
   ),
+  // Фігура людини: вхід в атлас мʼязів.
+  body: (
+    <>
+      <circle cx="12" cy="4" r="2" />
+      <path d="M5.5 13.5 8 8.5h8l2.5 5" />
+      <path d="M9 8.5v13M15 8.5v13M9 15h6" />
+    </>
+  ),
   activity: <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />,
   scale: (
     <>

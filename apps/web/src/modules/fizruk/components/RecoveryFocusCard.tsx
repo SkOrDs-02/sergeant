@@ -1,11 +1,12 @@
 /**
- * Last validated: 2026-12-22
+ * Last validated: 2026-12-28
  * Status: Active
  *
- * Відновлення на «Моє тіло»: той самий підсумок, що на Огляді, з переходом
- * на карту мʼязів. Сама карта, легенда й зони живуть в «Атласі».
+ * Відновлення на «Моє тіло»: той самий підсумок, що на Огляді, з кнопкою
+ * на атлас. Сама фігура, легенда й зони живуть в «Стані мʼязів».
  */
 import { Button } from "@shared/components/ui/Button";
+import { Icon } from "@shared/components/ui/Icon";
 import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
 import { useAuthOptional } from "../../../core/auth/AuthContext";
 import { isSyncableUserId } from "../../../core/syncEngine/syncableUserId";
@@ -53,8 +54,9 @@ export function RecoveryFocusCard({
           {rec.wellbeingMult >= 1.3 ? t.recoveryMuchSlower : t.recoverySlower}
         </p>
       )}
-      <Button variant="text" className="-ml-2" onClick={onOpenAtlas}>
-        {t.showOnBody}
+      <Button variant="outline" className="mt-2 w-full" onClick={onOpenAtlas}>
+        <Icon name="body" size="lg" aria-hidden />
+        {t.openAtlas}
       </Button>
       <RecoveryHonestyNotes
         freshness={freshness}
