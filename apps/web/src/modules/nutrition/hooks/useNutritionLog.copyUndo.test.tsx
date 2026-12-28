@@ -5,6 +5,7 @@ import { act, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { ToastProvider, useToast } from "@shared/hooks/useToast";
+import * as parity from "../lib/sqliteWriter/parity";
 import { useNutritionLog } from "./useNutritionLog";
 import { useCopyYesterdayMeals } from "./useCopyYesterdayMeals";
 import {
@@ -52,6 +53,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await nutritionDualWriteIdle();
+  vi.restoreAllMocks();
   __clearNutritionDualWriteContextForTests();
   clearNutritionSqliteCache();
   db.close();
@@ -62,9 +64,21 @@ const rows = () =>
       "SELECT id FROM nutrition_meals WHERE deleted_at IS NULL ORDER BY id",
     )
     .all();
-it.each(["hub", "immediate", "owner", "edited"] as const)(
+it.each(["hub", "immediate", "owner", "edited", "two", "two-edited"] as const)(
   "скасування копії прийому з хаба (%s)",
   async (mode) => {
+    const multi = mode === "two" || mode === "two-edited";
+    if (multi) {
+      const log = getCachedNutritionSqliteState().log;
+      persistNutritionLog(
+        addLogEntry(log, yesterday, {
+          ...log[yesterday]!.meals![0]!,
+          id: "bread",
+          name: "Хліб",
+        }),
+      );
+      await nutritionDualWriteIdle();
+    }
     const client = new QueryClient();
     const { result, unmount } = renderHook(
       () => {
@@ -88,24 +102,48 @@ it.each(["hub", "immediate", "owner", "edited"] as const)(
     unmount();
     if (mode !== "immediate") {
       await nutritionDualWriteIdle();
-      expect(rows()).toHaveLength(2);
+      expect(rows()).toHaveLength(multi ? 4 : 2);
     }
     if (mode === "owner") owner = "user-b";
-    if (mode === "edited") {
+    if (mode === "edited" || mode === "two-edited") {
       const log = getCachedNutritionSqliteState().log;
       const copy = log[today]!.meals![0]!;
       persistNutritionLog({
         ...log,
-        [today]: { meals: [{ ...copy, name: "Оновлено" }] },
+        [today]: {
+          meals: [
+            { ...copy, name: "Оновлено" },
+            ...log[today]!.meals!.slice(1),
+          ],
+        },
       });
       await nutritionDualWriteIdle();
     }
+    const probe = vi.spyOn(parity, "probeNutritionParity");
     await act(async () => {
       undo();
       await nutritionDualWriteIdle();
     });
     // Скасування ставить видалення в чергу після завершення копіювання.
     await nutritionDualWriteIdle();
+    if (multi) {
+      expect(rows()).toHaveLength(mode === "two" ? 2 : 3);
+      expect(
+        getCachedNutritionSqliteState().log[today]?.meals?.map((m) => m.name) ??
+          [],
+      ).toEqual(mode === "two" ? [] : ["Оновлено"]);
+      const checks = await Promise.all(probe.mock.results.map((r) => r.value));
+      const count = mode === "two" ? 2 : 3;
+      expect(checks.map((check) => check.details.meals)).toMatchObject([
+        { ls: count, sqlite: count },
+      ]);
+      expect({
+        lsOnly: 0,
+        sqliteOnly: 0,
+        ...(checks[0]?.details.meals as object),
+      }).toMatchObject({ lsOnly: 0, sqliteOnly: 0 });
+      return;
+    }
     if (mode === "owner" || mode === "edited") {
       expect(rows()).toHaveLength(2);
       if (mode === "edited")

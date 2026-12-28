@@ -265,6 +265,7 @@ export function useNutritionLog() {
       snapshot: ReturnType<typeof extractMealSnapshots>[number];
     }
   >();
+  const pendingCopyRemovals = new Set<string>();
   const handleCopyMeals = (
     meals: readonly Meal[],
     toDate: string,
@@ -302,22 +303,30 @@ export function useNutritionLog() {
     if (copy && copy.owner !== getNutritionDualWriteUserId()) return;
     if (detached.current) {
       if (!copy?.owner || copy.snapshot.dateKey !== date) return;
+      // Одне «Повернути» синхронно перелічує всі копії прийому. Видаляємо
+      // їх одним записом, інакше другий знімок ще містить першу копію.
+      const queued = pendingCopyRemovals.size > 0;
+      pendingCopyRemovals.add(id);
+      if (queued) return;
       void nutritionDualWriteIdle().then(() => {
+        const ids = new Set(pendingCopyRemovals);
+        pendingCopyRemovals.clear();
         if (copy.owner !== getNutritionDualWriteUserId()) return;
         const state = peekNutritionDualWriteState();
-        const current = state?.meals.find((m) => m.id === id);
-        if (!state || !current) return;
-        if (
-          diffNutritionDualWriteOps(
-            { ...state, meals: [copy.snapshot] },
-            { ...state, meals: [current] },
-          ).length
-        )
-          return;
-        triggerNutritionDualWrite(state, {
-          ...state,
-          meals: state.meals.filter((m) => m.id !== id),
+        if (!state) return;
+        const meals = state.meals.filter((current) => {
+          if (!ids.has(current.id)) return true;
+          const original = copies.get(current.id);
+          if (!original || original.owner !== copy.owner) return true;
+          return (
+            diffNutritionDualWriteOps(
+              { ...state, meals: [original.snapshot] },
+              { ...state, meals: [current] },
+            ).length > 0
+          );
         });
+        if (meals.length === state.meals.length) return;
+        triggerNutritionDualWrite(state, { ...state, meals });
         clearMealMoment(date);
         void queryClient.invalidateQueries({ queryKey: digestKeys.history });
       });
