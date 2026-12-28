@@ -162,7 +162,9 @@ self.addEventListener("push", (event) => {
   const options = {
     body: push.body,
     icon: "/icon-192.png",
-    badge: "/icon-192.png",
+    // Android бере з `badge` лише прозорість: плитка із суцільним тлом дала б
+    // білий квадрат.
+    badge: "/badge-96.png",
     tag: push.tag,
     requireInteraction: false,
     // `url` доїжджає до `notificationclick` тільки через `data` — інших

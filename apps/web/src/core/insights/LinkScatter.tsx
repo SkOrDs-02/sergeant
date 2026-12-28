@@ -6,7 +6,11 @@
  * смужки доказової смуги, висота яких нічого не означала (рішення власника
  * 2026-12-22): форма йде від записів, тож видно і закономірність, і винятки.
  *
- * Сьогоднішній день порожнім кружком, бо він ще триває. Суми, сховані
+ * Точки днів з однаковими чи близькими значеннями лягали б одна на одну
+ * і виглядали одним днем, тому така точка несе число днів (рішення власника 2026-12-28).
+ *
+ * Сьогоднішній день порожнім кружком, бо він ще триває; якщо він у групі,
+ * порожньою стає вся точка, а число враховує й сьогодні. Суми, сховані
  * «Приховати суми», на осі не друкуються, лишаються напрямки.
  */
 import { deviceDayKey, formatNumberUk } from "@sergeant/shared";
@@ -43,6 +47,51 @@ export function axisTicks(values: readonly number[]): number[] {
   );
 }
 
+interface Dot {
+  point: ScatterPoint;
+  /** Місце на графіку, % від ширини й висоти. */
+  left: number;
+  bottom: number;
+  count: number;
+  isToday: boolean;
+}
+
+/**
+ * Ближче за цю відстань (% осей) точки з числом накривають одна одну: 33% і
+ * 34% звичок на телефоні це 3 px. Такі дні рахуємо разом.
+ */
+const NEAR_X = 5;
+const NEAR_Y = 7;
+
+/**
+ * Дні з близькими значеннями разом; більші групи першими, щоб не накрили
+ * сусідню точку. Коли точок багато й вони розсипані (гроші, калорії), числа
+ * закрили б сам малюнок, тож лишаємо по точці на день.
+ */
+export function groupDots(
+  days: readonly Omit<Dot, "count">[],
+  dense: boolean,
+): Dot[] {
+  const groups: Dot[] = [];
+  for (const day of days) {
+    const near = groups.find(
+      (g) =>
+        Math.abs(g.left - day.left) <= NEAR_X &&
+        Math.abs(g.bottom - day.bottom) <= NEAR_Y,
+    );
+    if (near) {
+      near.count += 1;
+      near.isToday ||= day.isToday;
+    } else {
+      groups.push({ ...day, count: 1 });
+    }
+  }
+  if (dense && groups.length > days.length / 2) {
+    return days.map((day) => ({ ...day, count: 1 }));
+  }
+  return groups.sort((a, b) => b.count - a.count);
+}
+
 export function LinkScatter({
   points,
   axisX,
@@ -69,6 +118,15 @@ export function LinkScatter({
     null,
   );
   const dense = points.length > 20;
+  const dots = groupDots(
+    points.map((point) => ({
+      point,
+      left: at(point.x, ticksX),
+      bottom: at(point.y, ticksY),
+      isToday: point.key === today,
+    })),
+    dense,
+  );
 
   return (
     <div>
@@ -97,13 +155,10 @@ export function LinkScatter({
               </span>
             </>
           )}
-          {points.map((p) => {
-            const left = at(p.x, ticksX);
-            const bottom = at(p.y, ticksY);
-            const isToday = p.key === today;
+          {dots.map(({ point: p, left, bottom, count, isToday }) => {
             const caption = isToday
               ? copy.todayPoint
-              : p === far
+              : p === far && count === 1
                 ? formatDayKeyUk(p.key, { todayKey: today, relative: false })
                 : null;
             return (
@@ -111,20 +166,33 @@ export function LinkScatter({
                 key={p.key}
                 data-testid="link-day"
                 data-today={isToday || undefined}
+                data-count={count}
                 className={cn(
                   "absolute -translate-x-1/2 translate-y-1/2 rounded-full border-2 border-text",
-                  isToday ? "z-10 bg-bg" : "bg-text",
-                  dense && !isToday ? "h-1.5 w-1.5" : "h-3 w-3",
+                  isToday ? "z-10 bg-bg text-text" : "bg-text text-bg",
+                  count > 1
+                    ? "flex h-[1.7em] min-w-[1.7em] items-center justify-center text-style-caption font-bold leading-none tnum"
+                    : dense && !isToday
+                      ? "h-1.5 w-1.5"
+                      : "h-3 w-3",
                 )}
                 style={{ left: `${left}%`, bottom: `${bottom}%` }}
               >
+                {count > 1 && count}
                 {caption && (
                   <span
                     className={cn(
                       "absolute whitespace-nowrap bg-bg/80 px-1 text-style-caption font-semibold text-text",
                       !isToday && "top-1/2 -translate-y-1/2",
                       // Біля нижнього краю підпис ліг би на поділки осі.
-                      isToday && (bottom < 20 ? "bottom-3" : "top-3"),
+                      isToday &&
+                        (count > 1
+                          ? bottom < 20
+                            ? "bottom-full"
+                            : "top-full"
+                          : bottom < 20
+                            ? "bottom-3"
+                            : "top-3"),
                       left > 50 ? "right-3" : "left-3",
                     )}
                   >
@@ -162,6 +230,9 @@ export function LinkScatter({
       <p className="mt-1 text-style-caption text-muted">
         {copy.axes.replace("{y}", axisY.unit).replace("{x}", axisX.unit)}
       </p>
+      {dots.some((d) => d.count > 1) && (
+        <p className="text-style-caption text-muted">{copy.sameValues}</p>
+      )}
     </div>
   );
 }
