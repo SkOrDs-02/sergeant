@@ -84,14 +84,16 @@ export function AssetsMonoCards({
         // від `getMonoOwnFunds`, що віддає копійки. Тому тут без /100.
         const creditDebt = isCredit ? getMonoDebt(a) : 0;
         return (
-          <div key={id || i}>
+          // Лінія під обгорткою, а не під кнопкою: «Залишки різняться» має
+          // лишатися всередині рядка свого рахунку.
+          <div key={id || i} className="border-b border-line">
             <button
               type="button"
               disabled={id === ""}
               onClick={() => setOpenId(id)}
               aria-label={`${visual.name}: ${t.settingsAriaSuffix}`}
               className={cn(
-                "touch-target flex w-full flex-col gap-1 border-b border-line py-2 text-left transition-colors",
+                "touch-target flex w-full flex-col gap-1 py-2 text-left transition-colors",
                 "hover:bg-line/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/45",
                 !included && "opacity-50",
               )}
@@ -167,12 +169,10 @@ export function AssetsMonoCards({
             </button>
             {id &&
               a["_source"] === "monobank" &&
-              typeof a.currencyCode === "number" &&
               typeof a["lastSeenAt"] === "string" &&
               typeof a.balance === "number" && (
                 <BalanceReview
                   accountId={id}
-                  currencyCode={a.currencyCode}
                   symbol={currencySymbol(a)}
                   balance={a.balance}
                   seen={a["lastSeenAt"]}
