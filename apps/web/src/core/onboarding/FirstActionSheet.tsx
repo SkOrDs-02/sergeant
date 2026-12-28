@@ -1,16 +1,21 @@
 /** Status: Active */
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import {
   getOnboardingGoals,
   rankFirstActionCandidates,
 } from "@sergeant/shared";
-import { NavRow } from "@shared/components/ui/NavRow";
+import { openHubModuleWithAction } from "@shared/lib/modules/hubNav";
+import { lazyImport } from "../lib/lazyImport";
 import { messages } from "@shared/i18n/uk";
 import { webKVStore } from "@shared/lib/storage/storage";
 import { trackEvent, ANALYTICS_EVENTS } from "../observability/analytics";
 import { clearFirstActionPending, getVibePicks } from "./vibePicks";
-import { PresetSheet, getPresetModule } from "./PresetSheet";
+import type { FirstPurchase } from "./firstRecord";
 import type { ModuleId } from "./presetApply";
+const FirstRecordSheet = lazyImport(
+  () => import("./FirstRecordSheet"),
+  "FirstRecordSheet",
+);
 
 const COPY = messages.firstAction;
 
@@ -23,21 +28,22 @@ function isModuleId(id: string): id is ModuleId {
 
 interface FirstActionHeroCardProps {
   onDismiss?: () => void;
+  onPurchase?: ((entry: FirstPurchase) => void) | undefined;
 }
-
-/**
- * Головна без записів: чотири однакові рядки «що записати». Тап відкриває
- * `PresetSheet` модуля, а той або пише запис одразу (Рутина), або веде в
- * повну форму. Модулі, яких людина не обрала на `/welcome`, не показуємо.
- */
-export function FirstActionHeroCard({ onDismiss }: FirstActionHeroCardProps) {
+export function FirstActionHeroCard({
+  onPurchase,
+  onDismiss,
+}: FirstActionHeroCardProps) {
   const picks = useMemo<ModuleId[]>(
     () => getVibePicks().filter((id): id is ModuleId => isModuleId(id)),
     [],
   );
   const rows =
     picks.length > 0 ? ORDER.filter((id) => picks.includes(id)) : ORDER;
-  const [activePresetId, setActivePresetId] = useState<ModuleId | null>(null);
+  const [draft, setDraft] = useState<{
+    id: Exclude<ModuleId, "fizruk">;
+    name: string;
+  } | null>(null);
 
   // Порядок рядків від цілей не залежить; ранг потрібен лише події, щоб
   // воронка порівнювала вибір людини з тим, що ми вважали головним.
@@ -55,34 +61,18 @@ export function FirstActionHeroCard({ onDismiss }: FirstActionHeroCardProps) {
     });
   }, [picks, ranking.primary, ranking.reason]);
 
-  const openPreset = (id: ModuleId) => {
-    if (!getPresetModule(id)) return;
+  const open = (id: ModuleId, example: boolean) => {
     trackEvent(ANALYTICS_EVENTS.ONBOARDING_FIRST_ACTION_PICKED, {
       module: id,
       primary: ranking.primary,
       primary_reason: picks.length === 0 ? "no-picks" : ranking.reason,
       via: picks.length === 1 ? "primary" : "equal-choice",
     });
-    setActivePresetId(id);
-  };
-
-  const handlePresetPick = (
-    { persisted }: { persisted: boolean } = { persisted: true },
-  ) => {
-    // Тільки routine-пресет дійсно пише запис у storage. Для
-    // finyk/fizruk/nutrition ми лише навігуємо у повний add-sheet
-    // модуля, а реальне збереження відбудеться, коли користувач
-    // натисне «Зберегти» там. Якщо б ми гасили FTUX-прапор одразу,
-    // hero-картка зникала б назавжди навіть коли юзер скасував
-    // add-sheet — і `detectFirstRealEntry` → `useFirstEntryCelebration`
-    // ніколи б не спрацювали. Натомість лишаємо прапор висіти: при
-    // наступному маунті дашборду hero-картка повертається, а коли
-    // справжній запис зʼявиться — обидва механізми знімуть її разом.
-    setActivePresetId(null);
-    if (persisted) {
-      clearFirstActionPending();
-      onDismiss?.();
+    if (id === "fizruk") {
+      openHubModuleWithAction(id, "start_workout");
+      return;
     }
+    setDraft({ id, name: example ? COPY.actions[id].example : "" });
   };
 
   return (
@@ -90,25 +80,54 @@ export function FirstActionHeroCard({ onDismiss }: FirstActionHeroCardProps) {
       <h2 id="first-action-title" className="text-style-headline text-text">
         {COPY.heading}
       </h2>
-      <p className="mt-1 text-style-label text-muted">{COPY.subtitle}</p>
-      <ul className="mt-3 divide-y divide-line border-b border-line">
-        {rows.map((id) => (
-          <li key={id}>
-            <NavRow
-              title={COPY.actions[id].title}
-              caption={COPY.actions[id].hint}
-              onClick={() => openPreset(id)}
-              className="py-3"
-            />
-          </li>
-        ))}
+      <p className="mt-1 text-style-body text-subtle">{COPY.subtitle}</p>
+      <ul className="mt-3 divide-y divide-line border-y border-line">
+        {rows.map((id) => {
+          const action = COPY.actions[id];
+          return (
+            <li
+              key={id}
+              className="flex flex-wrap items-center justify-between gap-x-2 py-2"
+            >
+              <button
+                type="button"
+                className="min-h-[44px] grow rounded-md text-left text-style-body font-semibold text-text focus-ring"
+                onClick={() => open(id, false)}
+              >
+                {action.title}
+              </button>
+              <button
+                type="button"
+                className="min-h-[44px] rounded-full border border-line px-4 text-style-body text-text focus-ring"
+                aria-label={
+                  id === "fizruk"
+                    ? COPY.workout
+                    : COPY.example.replace("{name}", action.example)
+                }
+                onClick={() => open(id, true)}
+              >
+                {id !== "fizruk" && <span aria-hidden>+ </span>}
+                {action.example}
+              </button>
+            </li>
+          );
+        })}
       </ul>
-      <PresetSheet
-        open={activePresetId != null}
-        moduleId={activePresetId}
-        onClose={() => setActivePresetId(null)}
-        onPick={handlePresetPick}
-      />
+      {draft && (
+        <Suspense fallback={null}>
+          <FirstRecordSheet
+            moduleId={draft.id}
+            initialName={draft.name}
+            onClose={() => setDraft(null)}
+            onSaved={(purchase) => {
+              if (purchase) onPurchase?.(purchase);
+              clearFirstActionPending();
+              setDraft(null);
+              onDismiss?.();
+            }}
+          />
+        </Suspense>
+      )}
     </section>
   );
 }

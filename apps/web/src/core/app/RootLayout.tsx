@@ -24,7 +24,6 @@ import { useAuth } from "../auth/AuthContext";
 import { useOpenSignIn } from "../auth/useOpenSignIn";
 import { useActivationV2Boot } from "../activation";
 import { NpsSurveyGate } from "../feedback/useNpsSurveyTrigger";
-import { AnalyticsConsentGate } from "../observability/AnalyticsConsentGate";
 import { AppLockGate } from "../security/AppLockGate";
 import { usePendingDeletion } from "../profile/usePendingDeletion";
 import { useAppLockContext } from "../security/AppLockContext";
@@ -320,7 +319,6 @@ function AppShell({ children }: { children: React.ReactNode }) {
         <RoutineBootCluster />
       </BootGate>
       {!privateHidden && <NpsSurveyGate />}
-      <AnalyticsConsentGate />
       {!privateHidden && children}
       {!privateHidden && <HubChatOverlay />}
     </>

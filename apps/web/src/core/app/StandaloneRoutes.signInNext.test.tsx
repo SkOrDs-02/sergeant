@@ -24,7 +24,6 @@ function redirectTarget(search: string | undefined): string {
     authLoading: false,
     storageReady: true,
     onLeaveAuth: noop,
-    onLeaveWelcome: noop,
     onOpenAuth: noop,
     onAssistantClose: noop,
   }) as ReactElement<{ to: string }>;

@@ -2,12 +2,12 @@
  * Hero block for the Hub Dashboard (T1 decomposition).
  *
  * До першого запису тут лише перші справи (`FirstActionHeroCard`), після
- * нього купа «Зараз». Re-engagement overrides all. SoftAuth hero знято
+ * нього купа «Зараз». SoftAuth hero знято
  * 2026-11-17: його текст несе `LocalOnlyDataBanner`.
  */
 
+import type { FirstPurchase } from "../onboarding/firstRecord";
 import { FirstActionHeroCard } from "../onboarding/FirstActionSheet";
-import { ReEngagementCard } from "../onboarding/ReEngagementCard";
 import {
   ChecklistNowRows,
   type ChecklistNowProps,
@@ -28,8 +28,7 @@ import type { useOnboardingState } from "../onboarding/useOnboardingState";
 export interface HubHeroBlockProps {
   hasRealEntry: boolean;
   onboardingState: ReturnType<typeof useOnboardingState>;
-  reengagement: { show: boolean; daysInactive: number };
-  dismissReengagement: () => void;
+  onPurchase?: ((entry: FirstPurchase) => void) | undefined;
   /** Незроблені кроки онбордингу (рядки «Зараз»). */
   checklist?: ChecklistNowProps | undefined;
   activeModules: readonly string[];
@@ -43,8 +42,7 @@ export interface HubHeroBlockProps {
   inFirstWeek: boolean;
   /**
    * Вісь дії (спека `hub-action-axis.md`): hero-слот займає купа «Зараз»
-   * (`NowPile`), щойно є перший запис. До нього і під час re-engagement
-   * купу не показуємо.
+   * (`NowPile`), щойно є перший запис.
    */
   nowPile: React.ReactNode;
 }
@@ -52,15 +50,13 @@ export interface HubHeroBlockProps {
 export function HubHeroBlock({
   hasRealEntry,
   onboardingState,
-  reengagement,
-  dismissReengagement,
+  onPurchase,
   checklist,
   activeModules,
   signedIn,
   inFirstWeek,
   nowPile,
 }: HubHeroBlockProps) {
-  const reengagementIsHero = reengagement.show;
   // Після першого запису картка «Що зʼявиться і коли» живе перший тиждень
   // або до першого звʼязку (В-1 → (Б)), зі справжнім прогресом спільних днів.
   const linksRelevant = activeModules.length >= 2;
@@ -80,28 +76,14 @@ export function HubHeroBlock({
     timelineAfterEntry &&
     (getMonoFirstConnectedAt() !== null || getFinykBankHistoryStart() !== null);
 
-  if (reengagementIsHero) {
-    // AI-CONTEXT (H1, 2026-09-13): `ReEngagementCard` не бере участь у
-    // бюджеті банерів (`bannerBudget.tsx`) — вона ЗАМІНЮЄ hero, а не
-    // додається до сторінки, тож не має конкурувати за слоти з
-    // `localOnlyData`/`privacyLock` над нею. Раніше конкурувала — і при
-    // насиченому бюджеті рендерила `null`, лишаючи hero-смугу порожньою.
-    return (
-      <div className="space-y-4">
-        <ReEngagementCard
-          daysInactive={reengagement.daysInactive}
-          onContinue={dismissReengagement}
-          onDismiss={dismissReengagement}
-        />
-      </div>
-    );
-  }
-
   // Без жодного запису екран має одну справу: зробити перший. Нулі, панель
   // модулів і «Що зʼявиться і коли» зʼявляються після нього.
   if (!hasRealEntry) {
     return (
-      <FirstActionHeroCard onDismiss={onboardingState.dismissFirstAction} />
+      <FirstActionHeroCard
+        onPurchase={onPurchase}
+        onDismiss={onboardingState.dismissFirstAction}
+      />
     );
   }
 

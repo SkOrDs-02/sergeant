@@ -6,35 +6,22 @@ import { FirstActionHeroCard } from "./FirstActionSheet";
 import { ANALYTICS_EVENTS, trackEvent } from "../observability/analytics";
 import { isFirstActionPending, markFirstActionPending } from "./vibePicks";
 
-const presetMock = vi.hoisted(() => ({ moduleId: null as string | null }));
-vi.mock("./PresetSheet", () => ({
-  getPresetModule: (id: string | null) => (id ? { id } : null),
-  PresetSheet: ({
-    open,
-    moduleId,
+vi.mock("./FirstRecordSheet", () => ({
+  FirstRecordSheet: ({
+    initialName,
+    onSaved,
     onClose,
-    onPick,
   }: {
-    open: boolean;
-    moduleId: string | null;
+    initialName: string;
+    onSaved: () => void;
     onClose: () => void;
-    onPick: (result: { persisted: boolean }) => void;
-  }) => {
-    presetMock.moduleId = moduleId;
-    return open ? (
-      <div role="dialog" aria-label="preset-sheet">
-        <button type="button" onClick={onClose}>
-          close-preset
-        </button>
-        <button type="button" onClick={() => onPick({ persisted: true })}>
-          save-preset
-        </button>
-        <button type="button" onClick={() => onPick({ persisted: false })}>
-          navigate-preset
-        </button>
-      </div>
-    ) : null;
-  },
+  }) => (
+    <div role="dialog">
+      <span>{initialName || "Чисте поле"}</span>
+      <button onClick={() => onSaved()}>Записати</button>
+      <button onClick={onClose}>Закрити</button>
+    </div>
+  ),
 }));
 
 vi.mock("../observability/analytics", async () => {
@@ -81,41 +68,43 @@ describe("FirstActionHeroCard", () => {
 
     expect(screen.getByText("Почни з одного запису")).toBeInTheDocument();
     expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
-      expect.stringMatching(/^Витрата/),
-      expect.stringMatching(/^Звичка/),
+      "Витрата",
+      "+ Кава",
+      "Звичка",
+      "+ Читати",
     ]);
   });
 
-  it("opens a module preset and dismisses after the preset writes real data", () => {
+  it.each([
+    ["Витрата", "Чисте поле"],
+    ["Приклад «Кава»", "Кава"],
+    ["Приклад «Читати»", "Читати"],
+    ["Приклад «Омлет»", "Омлет"],
+  ])("не зберігає до підтвердження %s", async (label, name) => {
     const onDismiss = vi.fn();
     markFirstActionPending();
     render(<FirstActionHeroCard onDismiss={onDismiss} />);
-    fireEvent.click(screen.getByRole("button", { name: /^Витрата/ }));
-    expect(
-      screen.getByRole("dialog", { name: "preset-sheet" }),
-    ).toBeInTheDocument();
-    expect(presetMock.moduleId).toBe("finyk");
-    fireEvent.click(screen.getByRole("button", { name: "save-preset" }));
+    fireEvent.click(screen.getByRole("button", { name: label }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent(name);
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(isFirstActionPending()).toBe(true);
+    fireEvent.click(screen.getByText("Записати"));
     expect(onDismiss).toHaveBeenCalledOnce();
     expect(isFirstActionPending()).toBe(false);
   });
-
-  it("leaves onboarding pending when a preset only navigates to a full module form", () => {
-    localStorage.setItem(VIBE_PICKS_KEY, JSON.stringify(["routine"]));
+  it("вибір тренування не є збереженням", () => {
     const onDismiss = vi.fn();
     markFirstActionPending();
     render(<FirstActionHeroCard onDismiss={onDismiss} />);
-    fireEvent.click(screen.getByRole("button", { name: /^Звичка/ }));
-    fireEvent.click(screen.getByRole("button", { name: "navigate-preset" }));
+    fireEvent.click(screen.getByRole("button", { name: "Почати тренування" }));
     expect(onDismiss).not.toHaveBeenCalled();
     expect(isFirstActionPending()).toBe(true);
   });
-
   it("shows only the single picked module and tracks it as primary", () => {
     localStorage.setItem(VIBE_PICKS_KEY, JSON.stringify(["finyk"]));
     render(<FirstActionHeroCard />);
     fireEvent.click(screen.getByRole("button", { name: /^Витрата/ }));
-    expect(presetMock.moduleId).toBe("finyk");
+    expect(screen.queryByText("Звичка")).toBeNull();
     expect(
       vi
         .mocked(trackEvent)

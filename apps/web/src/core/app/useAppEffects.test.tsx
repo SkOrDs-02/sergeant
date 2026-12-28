@@ -143,10 +143,7 @@ describe("useAppEffects — profile bounce on auth state", () => {
     expect(setHubView).not.toHaveBeenCalled();
   });
 
-  // Регресія ux-10 (аудит 2026-10-01): для аноніма, якого `HubPage` сам веде
-  // на `/welcome`, bounce у «dashboard» навігує від застарілого locationRef
-  // (push на «/») і ламає редирект — «Назад» після виходу лишав порожній екран.
-  it("does NOT bounce profile→dashboard for an anonymous visitor that HubPage redirects to /welcome", () => {
+  it("повертає гостя на Головну навіть без попередніх записів", () => {
     shouldShowOnboardingMock.mockReturnValue(true);
     const setHubView = vi.fn();
     const deps = makeDeps({
@@ -164,6 +161,6 @@ describe("useAppEffects — profile bounce on auth state", () => {
       },
     });
     renderHook(() => useAppEffects(deps));
-    expect(setHubView).not.toHaveBeenCalled();
+    expect(setHubView).toHaveBeenCalledWith("dashboard");
   });
 });

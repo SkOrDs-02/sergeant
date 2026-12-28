@@ -39,7 +39,6 @@ function callRoute(
     authLoading: false,
     storageReady,
     onLeaveAuth: noop,
-    onLeaveWelcome: noop,
     onOpenAuth: noop,
     onAssistantClose: noop,
   });
@@ -84,11 +83,7 @@ describe("renderStandaloneRoute()", () => {
     expect(mockShouldShowOnboarding).not.toHaveBeenCalled();
   });
 
-  it("renders a splash for `/welcome` while the persistent store is still booting", () => {
-    // A returning user who deep-links `/welcome` must not be flashed the
-    // onboarding splash before the store resolves — and the gate (which has a
-    // write side-effect) must not be consulted yet.
-    mockShouldShowOnboarding.mockClear();
+  it("спрямовує /welcome на Головну навіть під час запуску", () => {
     const result = callRoute("/welcome", null, /* storageReady */ false);
     expect(result).not.toBeNull();
     expect(mockShouldShowOnboarding).not.toHaveBeenCalled();
@@ -155,7 +150,6 @@ function callRouteArgs(
     authLoading: false,
     storageReady: true,
     onLeaveAuth: noop,
-    onLeaveWelcome: noop,
     onOpenAuth: noop,
     onAssistantClose: noop,
     ...overrides,
@@ -252,7 +246,7 @@ describe("renderStandaloneRoute() — public utility pages", () => {
 });
 
 describe("renderStandaloneRoute() — /welcome", () => {
-  it("renders WelcomeScreen for a genuine first-time visitor", () => {
+  it("redirects a genuine first-time visitor", () => {
     mockShouldShowOnboarding.mockReturnValueOnce(true);
     expect(
       callRouteArgs({ pathname: WELCOME_PATH, storageReady: true }),
@@ -285,9 +279,7 @@ describe("renderStandaloneRoute() — /welcome", () => {
     expect(mockShouldShowOnboarding).not.toHaveBeenCalled();
   });
 
-  it("still renders the splash while the session is loading (no premature bounce)", () => {
-    // `authLoading` ще не осів — не женемо генуїнного візитера геть із
-    // splash-у на підставі порожнього `user`.
+  it("redirects while the session is loading", () => {
     mockShouldShowOnboarding.mockClear();
     mockShouldShowOnboarding.mockReturnValue(true);
     expect(
@@ -297,6 +289,6 @@ describe("renderStandaloneRoute() — /welcome", () => {
         storageReady: true,
       }),
     ).not.toBeNull();
-    expect(mockShouldShowOnboarding).toHaveBeenCalled();
+    expect(mockShouldShowOnboarding).not.toHaveBeenCalled();
   });
 });

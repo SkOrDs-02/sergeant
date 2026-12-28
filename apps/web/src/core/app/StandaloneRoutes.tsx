@@ -1,9 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import { lazyImport } from "../lib/lazyImport";
-import {
-  markOnboardingDone,
-  shouldShowOnboarding,
-} from "../onboarding/onboardingGate";
+import { markOnboardingDone } from "../onboarding/onboardingGate";
 import { PageLoader } from "./PageLoader";
 import { RedirectTo } from "./RedirectTo";
 import {
@@ -32,15 +29,6 @@ import { readNextParam } from "../auth/safeNextPath";
 
 type AuthUser = ReturnType<typeof useAuth>["user"];
 
-// Welcome chunk: lazy-loaded so the first-run flow
-// (`WelcomeScreen` + per-module `seedDemoData/*`) stays
-// out of the eager app shell. Returning users bypass it entirely; first-time
-// users redirect to `/welcome` via `shouldShowOnboarding()` and pay the
-// one-time fetch cost on the splash screen.
-const WelcomeScreen = lazyImport(
-  () => import("./WelcomeScreen"),
-  "WelcomeScreen",
-);
 const AuthPage = lazyImport(() => import("../auth/AuthPage"), "AuthPage");
 const CapabilitiesPage = lazyImport(
   () => import("../capabilities/CapabilitiesPage"),
@@ -93,16 +81,8 @@ export interface StandaloneRouteArgs {
   search?: string;
   user: AuthUser;
   authLoading: boolean;
-  /**
-   * Whether the SQLite-backed persistent store has resolved (see
-   * `core/db/storageReady.ts`). Entries that branch on `shouldShowOnboarding()`
-   * — `/` and `/welcome` — render a splash while this is `false` instead of
-   * deciding against the empty pre-boot store (which would bounce a returning
-   * user to `/welcome` / the marketing landing on a hard reload).
-   */
   storageReady: boolean;
   onLeaveAuth: () => void;
-  onLeaveWelcome: () => void;
   onOpenAuth: () => void;
   onAssistantClose: () => void;
 }
@@ -152,19 +132,6 @@ const STANDALONE_ROUTES: ReadonlyArray<StandaloneRoute> = [
   // `/` — маршрут лишається в реєстрі ЛИШЕ заради контракту відомих
   // шляхів (`STANDALONE_ROUTE_PATHS` живить 404-гвардію нижче). Рендером
   // кореня володіє `HubPage`.
-  //
-  // Тут раніше жив маркетинговий `LandingPage` (initiative 0010 Phase 6.1).
-  // Дизайн-аудит 2026-07 (цикл 3) виміряв, що він **недосяжний**: на
-  // prod-збірці з живим API 0 із 5 свіжих візитерів його побачили. Причина —
-  // гонка двох гейтів на ту саму умову: цей чекав на `authLoading`, а
-  // редирект на `/welcome` у `HubPage` — ні, і локальний стор осідав раніше
-  // за раунд-тріп до `/api/auth`. Вирок аудиту: не лагодити гонку, а зняти
-  // маршрут — `/welcome` виконує роботу лендинга краще (цінність через
-  // пікер, demo в один клік, воронка 3 кліки / 0 полів), і ставити
-  // slop-екран ПЕРЕД найсильнішим екраном воронки немає сенсу.
-  //
-  // Після зняття рішення про корінь ухвалює рівно одна умова
-  // (`storageReady` у `HubPage`) — гонки більше немає.
   defineStandaloneRoute({
     paths: ["/"],
     render: () => null,
@@ -399,41 +366,10 @@ const STANDALONE_ROUTES: ReadonlyArray<StandaloneRoute> = [
     ),
   }),
 
-  // `/welcome` is the cold-start surface. A returning user who somehow
-  // lands here (stale link, auto-complete, shared URL) bounces back to
-  // the dashboard instead of being asked to re-onboard.
+  // Старі закладки теж відкривають Головну.
   defineStandaloneRoute({
     paths: [WELCOME_PATH],
-    render: ({
-      user,
-      authLoading,
-      storageReady,
-      onLeaveWelcome,
-      onOpenAuth,
-    }) => {
-      // An authenticated user is never a first-time visitor. `/welcome` is the
-      // anonymous surface — a demo dashboard plus «Почати» / «У мене вже є
-      // акаунт» — and the local-only `shouldShowOnboarding()` heuristic below
-      // cannot see the session, so a user who signed in on a clean device was
-      // shown the splash and offered to log into the account they were already
-      // signed into (аудит 2026-08-04, знахідка 5). Same `!authLoading && user`
-      // shape as the `/sign-in` entry above: defer until the session settles so
-      // a freshly-mounted page does not bounce a genuine visitor away.
-      if (!authLoading && user) {
-        return <RedirectTo to="/" />;
-      }
-      // Until the persistent store resolves we cannot tell a genuine first-time
-      // visitor (show the splash screen) from a returning user who deep-linked
-      // `/welcome` (bounce to `/`). Render a loader rather than flashing the
-      // onboarding splash at a returning user mid cold-boot.
-      if (!storageReady) {
-        return <PageLoader />;
-      }
-      if (!shouldShowOnboarding()) {
-        return <RedirectTo to="/" />;
-      }
-      return <WelcomeScreen onDone={onLeaveWelcome} onOpenAuth={onOpenAuth} />;
-    },
+    render: () => <RedirectTo to="/" />,
   }),
 ];
 

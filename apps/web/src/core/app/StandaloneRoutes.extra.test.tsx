@@ -35,7 +35,6 @@ function callRouteArgs(
     authLoading: false,
     storageReady: true,
     onLeaveAuth: noop,
-    onLeaveWelcome: noop,
     onOpenAuth: noop,
     onAssistantClose: noop,
     ...overrides,
