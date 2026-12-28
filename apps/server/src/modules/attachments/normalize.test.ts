@@ -10,6 +10,8 @@ describe("normalizeWorkout", () => {
         exercises: [
           {
             nameSource: "Bench Press (Barbell)",
+            catalogId: "bench_press_barbell",
+            matchConfidence: 0.9,
             sets: [{ weight: 135, reps: 10 }],
             shownTotals: { tonnage: 1350 },
           },
@@ -21,11 +23,11 @@ describe("normalizeWorkout", () => {
     expect(w.exercises[0]!.shownTotals?.tonnageKg).toBe(612.35);
   });
 
-  it("catalogId з розпізнавання не приймається: його ставить окремий виклик", () => {
+  it("невідомий catalogId стає null з нульовою впевненістю", () => {
     const w = normalizeWorkout(
       {
         exercises: [
-          { nameSource: "X", catalogId: "shrugs", matchConfidence: 1 },
+          { nameSource: "X", catalogId: "made_up", matchConfidence: 1 },
         ],
       },
       [0],

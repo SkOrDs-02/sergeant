@@ -21,17 +21,16 @@ describe("exerciseCatalog.generated", () => {
     );
   });
 
-  it("містить id вправ з еталону GymUp і нових вправ на іншому обладнанні", () => {
+  it("містить id вправ з еталону GymUp", () => {
     for (const id of [
       "bench_press_barbell",
       "leg_press",
       "cable_curl",
       "tricep_pushdown",
       "cable_lat_pulldown",
-      "smith_shrug",
-      "machine_lateral_raise",
     ]) {
       expect(EXERCISE_CATALOG_IDS.has(id)).toBe(true);
     }
+    expect(EXERCISE_CATALOG_IDS.size).toBe(199);
   });
 });

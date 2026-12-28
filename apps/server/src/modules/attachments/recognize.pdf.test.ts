@@ -16,7 +16,6 @@ vi.mock("../../env.js", () => ({
 }));
 vi.mock("./visionClient.js", () => ({
   callAttachmentsVision: visionMock,
-  callAttachmentsText: vi.fn().mockResolvedValue({ text: "{}", model: "m" }),
   attachmentsViaOpenRouter: () => false,
 }));
 vi.mock("./quota.js", async (orig) => ({

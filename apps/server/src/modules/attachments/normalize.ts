@@ -15,6 +15,7 @@ import {
 } from "@sergeant/shared";
 import { normalizeVisionResult } from "../finyk/receipts/analyze.js";
 import { normalizePhotoResult } from "../../lib/nutritionResponse.js";
+import { EXERCISE_CATALOG_IDS } from "./exerciseCatalog.js";
 
 const MAX_RECORDS = 20;
 const LB_TO_KG = 0.45359237;
@@ -80,11 +81,12 @@ function clockTime(v: unknown): string | null {
   return `${m[1]!.padStart(2, "0")}:${m[2]}`;
 }
 
-/** Вправу каталогу ставить окремий виклик (`exerciseMatch.ts`). */
-const UNMATCHED: { catalogId: string | null; matchConfidence: number } = {
-  catalogId: null,
-  matchConfidence: 0,
-};
+function catalogMatch(idRaw: unknown, confRaw: unknown) {
+  const id = text(idRaw, 100);
+  return id && EXERCISE_CATALOG_IDS.has(id)
+    ? { catalogId: id, matchConfidence: conf(confRaw) }
+    : { catalogId: null, matchConfidence: 0 };
+}
 
 function shownTotals(v: unknown, weightFactor: number) {
   if (!isObj(v)) return null;
@@ -130,7 +132,7 @@ export function normalizeWorkout(raw: unknown, files: readonly number[]) {
         });
       return {
         nameSource: text(e["nameSource"], 200) ?? "Вправа",
-        ...UNMATCHED,
+        ...catalogMatch(e["catalogId"], e["matchConfidence"]),
         sets,
         shownTotals: shownTotals(e["shownTotals"], factor),
       };
@@ -165,7 +167,7 @@ export function normalizeTrainingPlan(raw: unknown) {
           .filter(isObj)
           .map((e) => ({
             nameSource: text(e["nameSource"], 200) ?? "Вправа",
-            ...UNMATCHED,
+            ...catalogMatch(e["catalogId"], e["matchConfidence"]),
             sets: int(e["sets"], 0, 100),
             reps: planReps(e["reps"]),
             weight: num(e["weight"], 0, 2000),

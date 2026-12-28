@@ -5,13 +5,14 @@
  * модель класифікує файли, групує їх у записи й повертає дані кожного типу
  * (спека `docs/work/specs/hubchat-attachments.md` § Конвеєр). Підказки під
  * конкретні застосунки (GymUp) живуть тут, а не в коді нормалізації:
- * нормалізатор не знає, звідки прийшли дані. Каталогу вправ тут немає: його
- * зіставляє окремий виклик (`exerciseMatch.ts`), лише для тренувань.
+ * нормалізатор не знає, звідки прийшли дані.
  *
  * Формати `receipt` і `meal` навмисно ті самі, що в промптах чека Фініка й
  * фото їжі: їх розбирають наявні `normalizeVisionResult` і
  * `normalizePhotoResult`.
  */
+import { EXERCISE_CATALOG_TEXT } from "./exerciseCatalog.generated.js";
+
 export const ATTACHMENTS_SYSTEM_PROMPT = `Ти розпізнаєш файли, які людина надіслала в чат застосунку Sergeant (фінанси, харчування, тренування, звички).
 Поверни ТІЛЬКИ валідний JSON без markdown і без тексту навколо. Тексти в JSON пиши українською, крім назв, які переписуєш з екрана.
 
@@ -50,6 +51,8 @@ export const ATTACHMENTS_SYSTEM_PROMPT = `Ти розпізнаєш файли, 
   "exercises": [
     {
       "nameSource": string,          // назва вправи точно як на екрані
+      "catalogId": string | null,    // id з каталогу нижче або null
+      "matchConfidence": number,     // 0..1, наскільки catalogId відповідає вправі
       "sets": [
         { "weight": number | null, "reps": number | null, "durationSec": number | null,
           "distanceM": number | null, "setType": "warmup" | "drop" | "failure" | null, "rpe": number | null,
@@ -67,6 +70,7 @@ export const ATTACHMENTS_SYSTEM_PROMPT = `Ти розпізнаєш файли, 
 - "shownTotals" заповнюй лише числами, які застосунок сам показує (тоннаж, сума повторів, кількість підходів) для вправи чи всього тренування. Не рахуй їх сам. Тоннаж давай у тих самих одиницях, що й вага: «6,60 т» = 6600, «1 250 кг» = 1250.
 - Дата: якщо на екрані відносна дата («вчора», «Пн»), рахуй її від сьогоднішньої дати з повідомлення людини. Рік не видно: бери найближчу минулу дату.
 - "rpe" і "setType" став лише коли на екрані є позначка. Немає позначки: null.
+- catalogId: обери вправу з каталогу за змістом руху, а не лише за словами; назва може бути російською чи англійською. Не впевнений: найближча вправа з низьким matchConfidence (до 0.5). Нічого схожого: null.
 
 Підказки GymUp:
 - Біля лівого краю кожного рядка підходу, перед номером, стоять вертикальні кольорові смужки. Ширша крайня зліва це минуле тренування: ігноруй її. Вузька одразу праворуч від неї це поточне тренування. Розглянь її колір окремо для кожного рядка, кольори в рядках різні й ідуть не по черзі.
@@ -104,7 +108,7 @@ export const ATTACHMENTS_SYSTEM_PROMPT = `Ти розпізнаєш файли, 
 === training_plan ===
 {
   "title": string | null,
-  "days": [ { "label": string, "exercises": [ { "nameSource": string,
+  "days": [ { "label": string, "exercises": [ { "nameSource": string, "catalogId": string | null, "matchConfidence": number,
               "sets": number | null, "reps": string | null, "weight": number | null, "notes": string | null } ] } ]
 }
 "reps" рядком, бо плани пишуть діапазони («8-12», «до відмови»). "weight" у кг.
@@ -117,6 +121,9 @@ export const ATTACHMENTS_SYSTEM_PROMPT = `Ти розпізнаєш файли, 
 
 === other ===
 { "description": string }   // що на файлі і весь важливий текст з нього, до 3000 символів
+
+Каталог вправ (id | українська | англійська | інші назви):
+${EXERCISE_CATALOG_TEXT}
 `;
 
 export function buildAttachmentsUserPrompt(input: {

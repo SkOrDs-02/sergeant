@@ -94,7 +94,6 @@ interface AttachmentsCall {
   content: unknown[];
   maxTokens: number;
   endpoint: string;
-  timeoutMs?: number | undefined;
   userId?: string | undefined;
   signal?: AbortSignal | undefined;
 }
@@ -113,7 +112,7 @@ async function callOnce(model: string, call: AttachmentsCall): Promise<string> {
     env.ANTHROPIC_API_KEY,
     payload,
     {
-      timeoutMs: call.timeoutMs ?? 30_000,
+      timeoutMs: 30_000,
       endpoint: call.endpoint,
       allowOpenRouter: viaOpenRouter,
       traceId: als.getStore()?.traceId ?? undefined,
@@ -194,16 +193,13 @@ export async function callAttachmentsVision(
 }
 
 /**
- * Текстовий виклик без файлу: мапінг колонок таблиці (крок 5c) і
- * зіставлення вправ. `stubText` віддається в режимі `stub`.
+ * Текстовий виклик мапінгу колонок таблиці (крок 5c): лише шапка й перші
+ * рядки, без файлу. `stubText` віддається в режимі `stub`.
  */
 export async function callAttachmentsText(input: {
   system: string;
   prompt: string;
   stubText: string;
-  endpoint: string;
-  maxTokens: number;
-  timeoutMs?: number | undefined;
   userId?: string | undefined;
   signal?: AbortSignal | undefined;
 }): Promise<{ text: string; model: string }> {
@@ -212,9 +208,8 @@ export async function callAttachmentsText(input: {
   }
   return callChain({
     system: input.system,
-    maxTokens: input.maxTokens,
-    endpoint: input.endpoint,
-    timeoutMs: input.timeoutMs,
+    maxTokens: 1000,
+    endpoint: "chat-attachments-table",
     userId: input.userId,
     signal: input.signal,
     content: [{ type: "text", text: input.prompt }],

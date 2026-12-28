@@ -113,8 +113,6 @@ async function mapWithModel(
   let model: string;
   try {
     ({ text, model } = await callAttachmentsText({
-      endpoint: "chat-attachments-table",
-      maxTokens: 1000,
       system: TABLE_MAPPING_SYSTEM_PROMPT,
       prompt: await buildMaskedTableMappingPrompt(userId, header, rows),
       stubText: TABLE_MAPPING_STUB,
