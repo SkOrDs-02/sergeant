@@ -181,3 +181,30 @@ for (const theme of ["light", "dark"] as Theme[]) {
     ).toEqual([]);
   });
 }
+
+// Після вилучення плиток /welcome лишаємо окрему перевірку стану вибору.
+for (const theme of ["light", "dark"] as Theme[]) {
+  test(`non-text contrast: частота звички [${theme}] — вибір ≥ 3:1`, async ({
+    page,
+  }) => {
+    await seedFTUX(page, "post-ftux", {
+      theme,
+      extra: { hub_theme_v2: theme },
+    });
+    await page.goto("/routine", { waitUntil: "domcontentloaded" });
+    await page.getByTestId("nav-action").getByRole("button").click();
+    const dialog = page.getByRole("dialog", { name: "Нова звичка" });
+    await expect(
+      dialog.getByRole("radio", { name: "Щодня", checked: true }),
+    ).toBeVisible();
+    await settle(page);
+    const measure = await page.evaluate(measureInPage, {
+      scope: '[role="dialog"] [role="radiogroup"]',
+    });
+    const selected = measure.boundary.filter(
+      (item) => item.kind === "state" && !item.uncertain,
+    );
+    expect(selected.length).toBeGreaterThan(0);
+    expect(selected.filter((item) => item.ratio < item.required)).toEqual([]);
+  });
+}

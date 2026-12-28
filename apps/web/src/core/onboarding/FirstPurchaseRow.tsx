@@ -4,9 +4,40 @@ import { useState } from "react";
 import { formatMoney } from "@sergeant/shared";
 import { maskAmount, useBalanceHidden } from "@finyk/lib/balanceVisibility";
 import { Button } from "@shared/components/ui/Button";
-import type { FirstPurchase } from "./firstRecord";
+import type { FirstPurchase, FirstSavedRecord } from "./firstRecord";
 
-export function FirstPurchaseRow({
+export function FirstRecordRow({
+  record,
+  onClear,
+}: {
+  record: FirstSavedRecord;
+  onClear: () => void;
+}) {
+  if (record.kind === "expense")
+    return <FirstPurchaseRow purchase={record} onClear={onClear} />;
+  return (
+    <section role="status" className="border-t border-line pt-3">
+      <p className="text-style-label text-subtle">
+        {record.kind === "routine"
+          ? messages.firstAction.habitSaved
+          : messages.firstAction.mealSaved}
+      </p>
+      <div className="flex flex-wrap justify-between gap-x-3 text-style-headline text-text">
+        <span className="min-w-0 break-words">{record.description}</span>
+        {record.kcal !== null && (
+          <span className="tnum">
+            {messages.firstAction.savedCalories.replace(
+              "{kcal}",
+              String(record.kcal),
+            )}
+          </span>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function FirstPurchaseRow({
   purchase,
   onClear,
 }: {

@@ -9,11 +9,13 @@ import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { recentRecords } from "./readRecentRecords";
 
-function dateLabel(day: string) {
+function dateLabel(day: string, referenceDay: string) {
   return new Date(day + "T12:00:00").toLocaleDateString("uk-UA", {
     day: "numeric",
     month: "long",
-    year: "numeric",
+    ...(day.slice(0, 4) !== referenceDay.slice(0, 4)
+      ? { year: "numeric" as const }
+      : {}),
   });
 }
 export function RecentRecords({
@@ -38,7 +40,7 @@ export function RecentRecords({
     <section aria-labelledby="recent-records">
       <h2
         id="recent-records"
-        className="text-style-headline break-words text-text"
+        className="text-style-title break-words text-text"
       >
         {messages.firstAction.recent}
       </h2>
@@ -58,7 +60,7 @@ export function RecentRecords({
                   dateTime={row.day}
                   className="block text-style-label text-subtle"
                 >
-                  {dateLabel(row.day)}
+                  {dateLabel(row.day, row.path ? kyiv : today)}
                 </time>
               </span>
               {row.path && row.detail && (
@@ -73,7 +75,7 @@ export function RecentRecords({
           open
           onClose={() => setSelected(null)}
           title={record.name}
-          description={dateLabel(record.day)}
+          description={dateLabel(record.day, record.path ? kyiv : today)}
         >
           <p className="break-words px-5 pb-5 text-style-body text-text">
             {record.detail}

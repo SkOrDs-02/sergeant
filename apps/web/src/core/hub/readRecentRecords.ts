@@ -1,5 +1,6 @@
 /** Status: Active */
 import { deviceDayKey, formatMoney, toKyivISODate } from "@sergeant/shared";
+import { CURRENCY_SYMBOL } from "@sergeant/finyk-domain/constants";
 import { manualExpenseToTransaction } from "@sergeant/finyk-domain/domain/transactions";
 import { getVisibleFinykMonoMirrorState } from "@finyk/lib/monoMirrorReader";
 import { getCachedFinykSqliteState } from "@finyk/lib/sqliteReader";
@@ -66,11 +67,12 @@ export function recentRecords(
     let last = 0;
     let latest: RecentRecord | undefined;
     for (const workout of getCachedFizrukSqliteState().workouts) {
+      if (!workout.endedAt) continue;
       const start = new Date(workout.startedAt);
       if (!(start.getTime() > last)) continue;
       const day = deviceDayKey(start);
       if (day === today) return [];
-      if (day < today && workout.endedAt) {
+      if (day < today) {
         last = start.getTime();
         latest = {
           id: "fizruk-" + workout.id,
@@ -87,6 +89,9 @@ export function recentRecords(
   if (modules.includes("finyk")) {
     let latest: RecentRecord | undefined;
     let last = 0;
+    const cache = getCachedFinykSqliteState();
+    // Не показуємо банківські дані, доки не прочитано список прихованих.
+    const hidden = new Set(cache.hiddenTransactions);
     const consider = (tx: {
       id: string;
       time: number;
@@ -94,6 +99,7 @@ export function recentRecords(
       amount: number;
       currencyCode?: number;
     }) => {
+      if (cache.refreshedAt === null || hidden.has(tx.id)) return false;
       if (!tx.id || tx.time <= last || !Number.isFinite(tx.time)) return false;
       const day = toKyivISODate(new Date(tx.time * 1000));
       if (day === kyiv) return true;
@@ -103,19 +109,19 @@ export function recentRecords(
           id: "finyk-" + tx.id,
           day,
           name: tx.description || "Операція",
-          detail:
-            tx.currencyCode && tx.currencyCode !== 980
-              ? ""
-              : formatMoney(tx.amount / 100, {
-                  signed: true,
-                  maxFractionDigits: 2,
-                }),
+          detail: formatMoney(tx.amount / 100, {
+            symbol: tx.currencyCode
+              ? (CURRENCY_SYMBOL[tx.currencyCode] ?? String(tx.currencyCode))
+              : "₴",
+            signed: true,
+            maxFractionDigits: 2,
+          }),
           path: finykTransactionPath(tx.id),
         };
       }
       return false;
     };
-    for (const entry of getCachedFinykSqliteState().manualExpenses)
+    for (const entry of cache.manualExpenses)
       if (consider(manualExpenseToTransaction(entry))) return [];
     for (const tx of getVisibleFinykMonoMirrorState().transactions)
       if (consider(tx)) return [];

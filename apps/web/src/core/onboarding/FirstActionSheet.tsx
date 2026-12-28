@@ -10,7 +10,7 @@ import { messages } from "@shared/i18n/uk";
 import { webKVStore } from "@shared/lib/storage/storage";
 import { trackEvent, ANALYTICS_EVENTS } from "../observability/analytics";
 import { clearFirstActionPending, getVibePicks } from "./vibePicks";
-import type { FirstPurchase } from "./firstRecord";
+import type { FirstSavedRecord } from "./firstRecord";
 import type { ModuleId } from "./presetApply";
 const FirstRecordSheet = lazyImport(
   () => import("./FirstRecordSheet"),
@@ -28,10 +28,10 @@ function isModuleId(id: string): id is ModuleId {
 
 interface FirstActionHeroCardProps {
   onDismiss?: () => void;
-  onPurchase?: ((entry: FirstPurchase) => void) | undefined;
+  onRecord?: ((entry: FirstSavedRecord) => void) | undefined;
 }
 export function FirstActionHeroCard({
-  onPurchase,
+  onRecord,
   onDismiss,
 }: FirstActionHeroCardProps) {
   const picks = useMemo<ModuleId[]>(
@@ -98,7 +98,7 @@ export function FirstActionHeroCard({
               </button>
               <button
                 type="button"
-                className="min-h-[44px] rounded-full border border-line px-4 text-style-body text-text focus-ring"
+                className="min-h-[44px] rounded-md border border-line px-4 text-style-body text-text focus-ring"
                 aria-label={
                   id === "fizruk"
                     ? COPY.workout
@@ -119,8 +119,8 @@ export function FirstActionHeroCard({
             moduleId={draft.id}
             initialName={draft.name}
             onClose={() => setDraft(null)}
-            onSaved={(purchase) => {
-              if (purchase) onPurchase?.(purchase);
+            onSaved={(record) => {
+              if (record) onRecord?.(record);
               clearFirstActionPending();
               setDraft(null);
               onDismiss?.();

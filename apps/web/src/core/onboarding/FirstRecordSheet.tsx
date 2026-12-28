@@ -9,14 +9,14 @@ import {
   saveFirstRecord,
   parseFirstAmount,
   type FirstKind,
-  type FirstPurchase,
+  type FirstSavedRecord,
 } from "./firstRecord";
 
 type Props = {
   moduleId: FirstKind;
   initialName: string;
   onClose: () => void;
-  onSaved: (purchase?: FirstPurchase) => void;
+  onSaved: (record: FirstSavedRecord) => void;
 };
 export function FirstRecordSheet({
   moduleId,
@@ -47,7 +47,7 @@ export function FirstRecordSheet({
         setFailed(true);
         return;
       }
-      onSaved(typeof result === "object" ? result : undefined);
+      onSaved(result);
       emitHubBus("storageUpdated", undefined);
     } catch {
       setFailed(true);

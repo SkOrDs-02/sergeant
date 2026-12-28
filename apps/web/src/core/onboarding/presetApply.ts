@@ -122,6 +122,7 @@ async function applyRoutinePreset(preset: RoutinePreset): Promise<boolean> {
     : [habit.id];
 
   const next: RoutineState = {
+    ...base,
     schemaVersion: 3,
     prefs: base.prefs || {
       showFizrukInCalendar: true,
@@ -143,6 +144,7 @@ async function applyRoutinePreset(preset: RoutinePreset): Promise<boolean> {
   // one-shot СТАРТ card on this answer. See `saveRoutineStateDurable`.
   return saveRoutineStateDurable(
     next as Parameters<typeof saveRoutineStateDurable>[0],
+    habit.id,
   );
 }
 

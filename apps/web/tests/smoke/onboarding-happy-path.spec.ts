@@ -59,6 +59,7 @@ test("@critical перший запис на Головній і реєстра�
   expect(entries, analyticsConsoleEvents.join("\n")).toHaveLength(1);
   await page.getByRole("button", { name: "Скасувати запис" }).click();
   await expect(page.getByText("Витрату записано")).toHaveCount(0);
+  await expect(page.getByText("Почни з одного запису")).toBeVisible();
   await page.goto("/sign-in", { waitUntil: "domcontentloaded" });
   await page
     .getByRole("button", { name: "Немає акаунту? Зареєструватися" })

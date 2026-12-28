@@ -6,7 +6,7 @@
  * 2026-11-17: його текст несе `LocalOnlyDataBanner`.
  */
 
-import type { FirstPurchase } from "../onboarding/firstRecord";
+import type { FirstSavedRecord } from "../onboarding/firstRecord";
 import { FirstActionHeroCard } from "../onboarding/FirstActionSheet";
 import {
   ChecklistNowRows,
@@ -28,7 +28,7 @@ import type { useOnboardingState } from "../onboarding/useOnboardingState";
 export interface HubHeroBlockProps {
   hasRealEntry: boolean;
   onboardingState: ReturnType<typeof useOnboardingState>;
-  onPurchase?: ((entry: FirstPurchase) => void) | undefined;
+  onRecord?: ((entry: FirstSavedRecord) => void) | undefined;
   /** Незроблені кроки онбордингу (рядки «Зараз»). */
   checklist?: ChecklistNowProps | undefined;
   activeModules: readonly string[];
@@ -50,7 +50,7 @@ export interface HubHeroBlockProps {
 export function HubHeroBlock({
   hasRealEntry,
   onboardingState,
-  onPurchase,
+  onRecord,
   checklist,
   activeModules,
   signedIn,
@@ -81,7 +81,7 @@ export function HubHeroBlock({
   if (!hasRealEntry) {
     return (
       <FirstActionHeroCard
-        onPurchase={onPurchase}
+        onRecord={onRecord}
         onDismiss={onboardingState.dismissFirstAction}
       />
     );

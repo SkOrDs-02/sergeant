@@ -3,6 +3,8 @@ import { it, expect, vi } from "vitest";
 import { recentRecords } from "./readRecentRecords";
 const data = vi.hoisted(() => ({
   checks: [] as string[],
+  hidden: [] as string[],
+  bank: [] as unknown[],
   meals: {} as Record<string, unknown>,
   workouts: [] as unknown[],
 }));
@@ -20,6 +22,7 @@ vi.mock("@fizruk/lib/sqliteReader", () => ({
 }));
 vi.mock("@finyk/lib/sqliteReader", () => ({
   getCachedFinykSqliteState: () => ({
+    hiddenTransactions: data.hidden,
     manualExpenses: [
       {
         id: "x",
@@ -32,7 +35,7 @@ vi.mock("@finyk/lib/sqliteReader", () => ({
   }),
 }));
 vi.mock("@finyk/lib/monoMirrorReader", () => ({
-  getVisibleFinykMonoMirrorState: () => ({ transactions: [] }),
+  getVisibleFinykMonoMirrorState: () => ({ transactions: data.bank }),
 }));
 const today = "2026-12-28";
 const read = () =>
@@ -66,4 +69,30 @@ it("сьогоднішня їжа або тренування приховує �
   ];
   expect(read()).toEqual([]);
   data.workouts = [];
+});
+
+it("приховані банківські й ручні операції не потрапляють на Головну", () => {
+  data.bank = [
+    {
+      id: "bank",
+      time: Date.parse("2026-12-26T12:00Z") / 1000,
+      amount: -5000,
+      description: "Прихована",
+    },
+  ];
+  data.hidden = ["bank", "manual_x"];
+  try {
+    expect(read()).toEqual([]);
+  } finally {
+    data.hidden = [];
+    data.bank = [];
+  }
+});
+it("поточне тренування не ховає історію", () => {
+  data.workouts = [{ id: "w", startedAt: today + "T12:00:00", items: [] }];
+  try {
+    expect(read()).toHaveLength(1);
+  } finally {
+    data.workouts = [];
+  }
 });

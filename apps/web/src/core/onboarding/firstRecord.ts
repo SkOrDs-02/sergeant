@@ -35,6 +35,15 @@ export interface FirstPurchase {
   kind: "expense";
 }
 
+export type FirstSavedRecord =
+  | FirstPurchase
+  | {
+      kind: "nutrition" | "routine";
+      description: string;
+      date: string;
+      kcal: number | null;
+    };
+
 export function parseFirstAmount(raw: string): number | null {
   const value = raw.trim().replace(",", ".");
   if (!/^\d{1,9}(?:\.\d{1,2})?$/.test(value)) return null;
@@ -66,9 +75,17 @@ export async function saveFirstRecord(
   kind: FirstKind,
   name: string,
   value: number | null,
-): Promise<FirstPurchase | boolean> {
+): Promise<FirstSavedRecord | false> {
   if (!name.trim()) return false;
-  if (kind === "routine") return applyPreset("routine", { name });
+  if (kind === "routine") {
+    if (!(await applyPreset("routine", { name }))) return false;
+    return {
+      kind,
+      description: name,
+      date: new Date().toISOString(),
+      kcal: null,
+    };
+  }
   if (value === null) return false;
   const now = new Date();
   if (kind === "finyk") {
@@ -95,9 +112,11 @@ export async function saveFirstRecord(
     mealType: mealTypeByNow(now),
     time: deviceTimeOfDay(now),
     macroSource: "manual",
-    macros: { kcal: value, protein_g: 0, fat_g: 0, carbs_g: 0 },
+    macros: { kcal: value, protein_g: null, fat_g: null, carbs_g: null },
   });
   if (!persistNutritionLog(log)) return false;
   await nutritionDualWriteIdle();
-  return loadNutritionLog()[day]?.meals.some((meal) => meal.id === id) ?? false;
+  if (!loadNutritionLog()[day]?.meals.some((meal) => meal.id === id))
+    return false;
+  return { kind, description: name, date: now.toISOString(), kcal: value };
 }

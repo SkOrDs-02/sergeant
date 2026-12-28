@@ -2,17 +2,6 @@ import { expect, test } from "@playwright/test";
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
-// Банер згоди на аналітику перекриває UI на першому запуску, тож рішення
-// «denied» засіваємо для всього файлу, а не для одного тесту.
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
-    window.localStorage.setItem(
-      "sergeant.analytics_consent_decision.v1",
-      JSON.stringify({ v: "denied" }),
-    );
-  });
-});
-
 test("@critical legal documents scroll inside the fixed PWA shell", async ({
   page,
 }) => {
@@ -32,22 +21,28 @@ test("@critical legal documents scroll inside the fixed PWA shell", async ({
     .toBeGreaterThan(0);
 });
 
-test("@critical completing module selection survives a hard PWA-style reload", async ({
+test("@critical перша витрата переживає перезапуск PWA, згода зʼявляється після запису", async ({
   page,
 }) => {
   await page.goto("/welcome");
-
-  const start = page.getByRole("button", { name: "Почати" });
-  await expect(start).toBeVisible();
-  await start.click();
   await expect(page).toHaveURL(/\/$/);
+  const consent = page.getByTestId("analytics-consent-banner");
+  const start = page.getByText("Почни з одного запису");
+  await expect(start).toBeVisible();
+  await expect(consent).toHaveCount(0);
+  await page.getByRole("button", { name: "Приклад «Кава»" }).click();
+  await page.getByLabel("Сума, ₴").fill("68,50");
+  await page.getByRole("button", { name: "Записати витрату" }).click();
+  await expect(page.getByText("Витрату записано")).toBeVisible();
+  await expect(consent).toBeVisible();
 
   await page.reload({ waitUntil: "domcontentloaded" });
-
   await expect(page).toHaveURL(/\/$/);
+  await expect(consent).toBeVisible();
   await expect(
-    page.getByText("Обери модулі, з яких хочеш почати."),
-  ).toHaveCount(0);
+    page.getByText("Витрати сьогодні", { exact: true }),
+  ).toBeVisible();
+  await expect(start).toHaveCount(0);
 });
 
 test("@critical module headers keep their canonical names after onboarding", async ({
