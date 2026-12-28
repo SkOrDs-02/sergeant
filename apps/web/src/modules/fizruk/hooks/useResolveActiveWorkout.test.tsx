@@ -111,23 +111,75 @@ describe("useResolveActiveWorkout", () => {
     expect(hook.result.current.longSessionDialog).toBeNull();
   });
 
+  it.each(["finished", "deleted", "retimed"])(
+    "скасовує відкладене завершення після синхронізації (%s)",
+    (change) => {
+      const active = workout(hoursAgo(20));
+      const list = [active];
+      const { endWorkout, hook, view, Dialog } = setup(list);
+      const next = vi.fn();
+      act(() => hook.result.current.resolve(active, "finish", next));
+      view.rerender(<Dialog />);
+      expect(
+        screen.getByRole("button", { name: /як є|Лишити/i }),
+      ).toBeVisible();
+      if (change === "deleted") list.pop();
+      else
+        list[0] =
+          change === "finished"
+            ? { ...active, endedAt: hoursAgo(19) }
+            : { ...active, startedAt: hoursAgo(1) };
+      hook.rerender();
+      view.rerender(<Dialog />);
+      expect(screen.queryByRole("button", { name: /як є|Лишити/i })).toBeNull();
+      expect(endWorkout).not.toHaveBeenCalled();
+      expect(next).not.toHaveBeenCalled();
+      expect(routineSignal).not.toHaveBeenCalled();
+      expect(recordMoment).not.toHaveBeenCalled();
+    },
+  );
   it("«Завершити» забутої сесії (20 год): діалог, поки без endWorkout і без старту нового", () => {
-    const { endWorkout, hook } = setup();
+    const active = workout(hoursAgo(20));
+    const { endWorkout, hook } = setup([active]);
     const next = vi.fn();
-    act(() =>
-      hook.result.current.resolve(workout(hoursAgo(20)), "finish", next),
-    );
+    act(() => hook.result.current.resolve(active, "finish", next));
     expect(endWorkout).not.toHaveBeenCalled();
     expect(next).not.toHaveBeenCalled();
     expect(hook.result.current.longSessionDialog).not.toBeNull();
   });
 
-  it("діалог задовгої сесії: «Лишити як є» завершує й продовжує", () => {
-    const { endWorkout, hook, view, Dialog } = setup();
+  it("дозволяє одразу повторити дію для виправленого початку", () => {
+    const active = workout(hoursAgo(20));
+    const list = [active];
+    const { hook, endWorkout } = setup(list);
     const next = vi.fn();
-    act(() =>
-      hook.result.current.resolve(workout(hoursAgo(20)), "finish", next),
-    );
+    act(() => hook.result.current.resolve(active, "finish", next));
+    const retimed = { ...active, startedAt: hoursAgo(1) };
+    list[0] = retimed;
+    hook.rerender();
+    act(() => hook.result.current.resolve(retimed, "finish", next));
+    expect(endWorkout).toHaveBeenCalledOnce();
+    expect(next).toHaveBeenCalledOnce();
+  });
+  it("бере актуальний запис для Рутини, якщо під час діалогу оновили нотатку", () => {
+    const active = workout(hoursAgo(20));
+    const list = [active];
+    const { hook, view, Dialog } = setup(list);
+    const next = vi.fn();
+    act(() => hook.result.current.resolve(active, "finish", next));
+    const updated = { ...active, note: "оновлено" };
+    list[0] = updated;
+    hook.rerender();
+    view.rerender(<Dialog />);
+    fireEvent.click(screen.getByRole("button", { name: /як є|Лишити/i }));
+    expect(routineSignal.mock.calls[0]?.[0]).toBe(updated);
+    expect(next).toHaveBeenCalledOnce();
+  });
+  it("діалог задовгої сесії: «Лишити як є» завершує й продовжує", () => {
+    const active = workout(hoursAgo(20));
+    const { endWorkout, hook, view, Dialog } = setup([active]);
+    const next = vi.fn();
+    act(() => hook.result.current.resolve(active, "finish", next));
     view.rerender(<Dialog />);
     fireEvent.click(screen.getByRole("button", { name: /як є|Лишити/i }));
     expect(endWorkout).toHaveBeenCalledWith("w-old");
@@ -135,11 +187,10 @@ describe("useResolveActiveWorkout", () => {
   });
 
   it("закриття діалогу скасовує і завершення, і старт нового", () => {
-    const { endWorkout, hook, view, Dialog } = setup();
+    const active = workout(hoursAgo(20));
+    const { endWorkout, hook, view, Dialog } = setup([active]);
     const next = vi.fn();
-    act(() =>
-      hook.result.current.resolve(workout(hoursAgo(20)), "finish", next),
-    );
+    act(() => hook.result.current.resolve(active, "finish", next));
     view.rerender(<Dialog />);
     fireEvent.keyDown(document, { key: "Escape" });
     expect(endWorkout).not.toHaveBeenCalled();

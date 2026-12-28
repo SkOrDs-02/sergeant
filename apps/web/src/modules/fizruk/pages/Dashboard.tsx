@@ -166,6 +166,7 @@ export function Dashboard({
     null,
   );
   const [startConflict, setStartConflict] = useState<{
+    workoutId: string;
     picks: RawExerciseDef[];
     templateId: string | null;
   } | null>(null);
@@ -196,7 +197,11 @@ export function Dashboard({
     templateId?: string | null,
   ) => {
     if (activeWorkout) {
-      setStartConflict({ picks, templateId: templateId ?? null });
+      setStartConflict({
+        workoutId: activeWorkout.id,
+        picks,
+        templateId: templateId ?? null,
+      });
       return;
     }
     executeWorkoutFromPlan(picks, templateId);
@@ -204,8 +209,10 @@ export function Dashboard({
 
   const { resolve: resolveStaleWorkout, longSessionDialog } =
     useResolveActiveWorkout({ endWorkout, deleteWorkout, workouts });
+  if (startConflict && activeWorkout?.id !== startConflict.workoutId)
+    setStartConflict(null);
   const resolveStartConflict = (resolution: "finish" | "discard") => {
-    if (!startConflict || !activeWorkout) return;
+    if (!startConflict || activeWorkout?.id !== startConflict.workoutId) return;
     const pending = startConflict;
     setStartConflict(null);
     resolveStaleWorkout(activeWorkout, resolution, () =>

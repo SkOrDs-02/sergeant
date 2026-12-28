@@ -882,10 +882,35 @@ describe("Dashboard — starting a plan while another workout is active", () => 
       recentlyUsed: [],
       markTemplateUsed: vi.fn(),
     } as unknown as ReturnType<typeof useWorkoutTemplates>);
-    render(<Dashboard {...defaultProps} />);
-    return { restoreWorkout, endWorkout, deleteWorkout };
+    const view = render(<Dashboard {...defaultProps} />);
+    return { restoreWorkout, endWorkout, deleteWorkout, view };
   }
 
+  it.each([false, true])(
+    "закриває конфлікт Огляду при зміні сесії (%s)",
+    (replace) => {
+      const { view, restoreWorkout, endWorkout, deleteWorkout } =
+        renderConflict();
+      fireEvent.click(screen.getByTestId("hero-start-today"));
+      expect(screen.getByText("Уже є активне тренування")).toBeInTheDocument();
+      const previous = vi.mocked(useWorkouts).mock.results.at(-1)!.value;
+      vi.mocked(useActiveFizrukWorkout).mockReturnValue(replace ? "new" : null);
+      vi.mocked(useWorkouts).mockReturnValue({
+        ...previous,
+        workouts: replace ? [{ ...previous.workouts[0], id: "new" }] : [],
+      });
+      view.rerender(
+        <ToastProvider>
+          <ToastProbe />
+          <Dashboard {...defaultProps} />
+        </ToastProvider>,
+      );
+      expect(screen.queryByText("Уже є активне тренування")).toBeNull();
+      expect(deleteWorkout).not.toHaveBeenCalled();
+      expect(endWorkout).not.toHaveBeenCalled();
+      expect(restoreWorkout).not.toHaveBeenCalled();
+    },
+  );
   it("finishes the active workout, then starts the selected plan", () => {
     const { restoreWorkout, endWorkout, deleteWorkout } = renderConflict();
     fireEvent.click(screen.getByTestId("hero-start-today"));

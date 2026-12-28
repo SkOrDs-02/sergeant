@@ -1,5 +1,5 @@
 // Status: Active. Лише одноразовий локальний стенд з API та вебом на одному origin.
-// Запуск створює вісім акаунтів. Стенд видаляє тестову БД після завершення.
+// Запуск створює десять акаунтів. Стенд видаляє тестову БД після завершення.
 import { randomUUID } from "node:crypto";
 import {
   expect,
@@ -43,15 +43,24 @@ function button(page: Page, name: string) {
 
 for (const template of [false, true]) {
   const route = template ? /\/fizruk\/templates/ : /\/fizruk\/programs/;
-  for (const scenario of ["remote", "lag", "accept", "cancel"] as const) {
+  for (const scenario of [
+    "remote",
+    "long",
+    "lag",
+    "accept",
+    "cancel",
+  ] as const) {
     const accept = scenario === "accept";
     const lag = scenario === "lag";
-    const label = lag
-      ? "годинник відстає, виправлення часу й повтор"
-      : scenario === "remote"
-        ? "завершення на іншому пристрої"
-        : "позначка плеча з іншої сесії, " +
-          (accept ? "підтвердити" : "скасувати");
+    const long = scenario === "long";
+    const label = long
+      ? "тривале тренування завершили на іншому пристрої"
+      : lag
+        ? "годинник відстає, виправлення часу й повтор"
+        : scenario === "remote"
+          ? "завершення на іншому пристрої"
+          : "позначка плеча з іншої сесії, " +
+            (accept ? "підтвердити" : "скасувати");
     test(`${template ? "Шаблон" : "Програма"}: ${label}`, async ({
       page,
       browser,
@@ -73,12 +82,16 @@ for (const template of [false, true]) {
       // Full Body має сесію в понеділок. Обидва профілі бачать той самий день.
       const monday = new Date();
       monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
-      monday.setUTCHours(12, 0, 0, 0);
+      monday.setUTCHours(long ? 1 : 12, 0, 0, 0);
       await page.clock.install({ time: monday });
       await seedFTUX(page, "post-ftux");
       await page.goto("/fizruk/workouts");
       await startWorkoutWithFirstExercise(page);
       const old = page.url();
+      if (long)
+        await page.clock.setSystemTime(
+          new Date(monday.getTime() + 14 * 3600000),
+        );
       await button(page, "Згорнути").click();
       if (template) {
         await page.goto("/fizruk/templates");
@@ -98,6 +111,10 @@ for (const template of [false, true]) {
       }
       const finish = button(page, "Завершити старе й почати нове");
       await expect(finish).toBeVisible();
+      if (long) {
+        await finish.click();
+        await expect(button(page, "Лишити як є")).toBeVisible();
+      }
 
       const other = await browser.newContext({
         baseURL: origin,
@@ -122,7 +139,7 @@ for (const template of [false, true]) {
           }),
         );
         expect(login.status()).toBe(200);
-        if (scenario === "remote" || lag) {
+        if (scenario === "remote" || lag || long) {
           await second.goto("/fizruk/history");
           await second
             .getByRole("button", { name: /Жим штанги лежачи/ })
@@ -130,6 +147,10 @@ for (const template of [false, true]) {
           await expect(second).toHaveURL(old);
           const complete = async () => {
             await button(second, "Завершити").click();
+            if (long) {
+              await button(second, "Лишити як є").click();
+              return;
+            }
             await second
               .getByRole("alertdialog")
               .getByRole("button", { name: /завершити/i })
@@ -155,7 +176,9 @@ for (const template of [false, true]) {
             second.getByText("Тренування збережено.", { exact: true }),
           ).toBeVisible();
           await page.bringToFront();
-          await expect(finish).toBeHidden({ timeout: 25000 });
+          await expect(long ? button(page, "Лишити як є") : finish).toBeHidden({
+            timeout: 25000,
+          });
           await expect(page).toHaveURL(route);
           await second.goto("/fizruk/history");
           await expect(
