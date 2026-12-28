@@ -101,7 +101,7 @@ test("рецензента викликають двічі з однаковим
       .split("\n")
       .slice(1)
       .filter((line) => line.startsWith("          "));
-  assert.equal(inputs(first).length, 5);
+  assert.equal(inputs(first).length, 6);
   assert.deepEqual(inputs(first), inputs(retry));
 });
 

@@ -9,18 +9,22 @@ export function NavRow({
   caption,
   value,
   onClick,
+  disabled = false,
   className,
 }: {
   title: ReactNode;
   caption?: ReactNode;
   value?: ReactNode;
   onClick: () => void;
+  /** Причину пиши в `caption`: сам вимкнений рядок нічого не пояснює. */
+  disabled?: boolean | undefined;
   className?: string | undefined;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
       className={cn(
         "focus-ring flex min-h-[52px] w-full items-center gap-3 py-2 text-left",
         className,
