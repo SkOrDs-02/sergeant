@@ -133,6 +133,34 @@ describe.each([
     ).toEqual(initialState()[slice]);
   });
 
+  it("не повертає стару сутність і зв’язки, коли назву вже зайнято", () => {
+    render(<Harness kind={kind} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: new RegExp(`^${manager}`) }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: `Видалити ${name}` }));
+    fireEvent.change(
+      screen.getByPlaceholderText(
+        kind === "tag" ? "Новий тег" : "Назва категорії",
+      ),
+      { target: { value: name.toLowerCase() } },
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: kind === "tag" ? "Додати тег" : "Додати",
+      }),
+    );
+    const recreated = loadRoutineState();
+    expect(recreated[slice]).toHaveLength(1);
+    expect(recreated[slice][0]?.id).not.toBe(initialState()[slice][0]?.id);
+    triggerWrite.mockClear();
+
+    undo();
+
+    expect(loadRoutineState()).toEqual(recreated);
+    expect(triggerWrite).not.toHaveBeenCalled();
+  });
+
   it("does not resurrect a later-deleted habit or attach a new habit, and repeated undo is idempotent", () => {
     render(<Harness kind={kind} />);
     fireEvent.click(
