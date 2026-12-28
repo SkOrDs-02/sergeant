@@ -861,9 +861,6 @@ export const fizrukPageMessages = {
     title: "Імпорт Strong",
     description:
       "Завантаж CSV з тренуваннями Strong, звір назви вправ і підтвердь запис.",
-    open: "Імпортувати Strong",
-    rowTitle: "Імпорт Strong",
-    rowSubtitle: "CSV тренувань і ваги тіла",
     workoutFile: "Файл тренувань",
     weightFile: "Файл ваги тіла (опційно)",
     weightUnit: "Одиниця ваги у файлі тренувань",

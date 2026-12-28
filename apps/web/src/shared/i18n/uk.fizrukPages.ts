@@ -36,6 +36,7 @@ export const fizrukPagesMessages = {
   },
   /** «Тренування»: план дня, останні записи, довідники рядками. */
   workouts: {
+    fromStrong: "Перенести зі Strong",
     planned: "У плані",
     minutes: "близько {n} хв",
     start: "Почати тренування",

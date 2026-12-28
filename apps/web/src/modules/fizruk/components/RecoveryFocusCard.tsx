@@ -54,8 +54,8 @@ export function RecoveryFocusCard({
           {rec.wellbeingMult >= 1.3 ? t.recoveryMuchSlower : t.recoverySlower}
         </p>
       )}
-      <Button variant="outline" className="mt-1 w-full" onClick={onOpenAtlas}>
-        <Icon name="body" size="md" aria-hidden />
+      <Button variant="outline" className="mt-2 w-full" onClick={onOpenAtlas}>
+        <Icon name="body" size="lg" aria-hidden />
         {t.openAtlas}
       </Button>
       <RecoveryHonestyNotes
