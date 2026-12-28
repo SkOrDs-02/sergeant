@@ -50,7 +50,7 @@ describe("WorkoutsHome", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Не вдалося відкрити журнал",
     );
-    expect(screen.queryByRole("button", { name: /Імпорт Strong/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Strong/ })).toBeNull();
     fireEvent.click(screen.getByText("Вправи"));
     expect(handlers.onOpenCatalog).toHaveBeenCalledOnce();
   });
@@ -357,7 +357,7 @@ describe("WorkoutsHome", () => {
     expect(screen.getByText(/Push Pull Legs/)).toBeInTheDocument();
   });
 
-  it("opens the Strong import review from the references block", () => {
+  it("пропонує перенесення зі Strong, лише доки журнал порожній", () => {
     const handlers = baseHandlers();
     render(
       <WorkoutsHome
@@ -368,10 +368,19 @@ describe("WorkoutsHome", () => {
       />,
     );
 
-    const importText = screen.getByText("Імпорт Strong");
-    fireEvent.click(importText);
+    fireEvent.click(screen.getByRole("button", { name: /Strong/ }));
     expect(handlers.onOpenStrongImport).toHaveBeenCalledTimes(1);
-    expect(importText.closest("button")).toHaveClass("focus-ring");
+
+    cleanup();
+    render(
+      <WorkoutsHome
+        activeWorkout={null}
+        activeDuration={null}
+        recentWorkouts={[{ id: "w1", startedAt: NOW, endedAt: NOW, items: [] }]}
+        {...handlers}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /Strong/ })).toBeNull();
   });
 });
 
