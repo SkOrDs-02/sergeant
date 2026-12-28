@@ -23,7 +23,6 @@ function mount(showBalance = true) {
       <BalanceReview
         accountId="card"
         balance={124050}
-        currencyCode={980}
         symbol="₴"
         seen="2026-12-20T16:04:00Z"
         showBalance={showBalance}
@@ -36,8 +35,7 @@ it("звіряє фінальний залишок без фільтрів і п
   transactions
     .mockResolvedValueOnce({
       data: [
-        { ...entry, hold: true },
-        { ...entry, currencyCode: 840 },
+        { ...entry, balance: null },
         { ...entry, monoAccountId: "another" },
       ],
       nextCursor: "older",
@@ -53,10 +51,36 @@ it("звіряє фінальний залишок без фільтрів і п
   });
   expect(screen.getByText(/Різниця/)).toHaveTextContent(/120,00/);
   expect(screen.getByText("Магазин")).toBeInTheDocument();
+  expect(screen.getByText(/Синхронізувати історію/)).toBeInTheDocument();
   fireEvent.click(screen.getByText("Оновити дані"));
   expect(await screen.findByText("Залишки збігаються")).toBeInTheDocument();
   expect(screen.queryByText(/Розібратися/)).toBeNull();
+  expect(screen.queryByText(/Синхронізувати історію/)).toBeNull();
 });
+it.each([
+  ["в обробці", { hold: true }],
+  ["в іншій валюті", { currencyCode: 840 }],
+])(
+  "не попереджає, коли знімок пояснює найсвіжіша операція %s",
+  async (_label, patch) => {
+    transactions.mockResolvedValue({
+      data: [
+        {
+          ...entry,
+          ...patch,
+          monoTxId: "newest",
+          time: "2026-12-20T16:04:00Z",
+          balance: 124050,
+        },
+        entry,
+      ],
+    });
+    const client = mount();
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(transactions).toHaveBeenCalled();
+    expect(screen.queryByText(/Розібратися/)).toBeNull();
+  },
+);
 it("приховує опис і суми у приватному режимі", async () => {
   transactions.mockResolvedValue({ data: [entry] });
   mount(false);

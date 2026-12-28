@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-07-25
+ * Last validated: 2026-12-28
  * Status: Active
  *
  * Звірка «сума транзакцій ↔ баланс» — контракт `finyk` §6.1 «до копійки».
@@ -41,11 +41,6 @@ export interface ReconcileTransaction {
   time: string;
   /** Залишок на рахунку ПІСЛЯ операції; `null` — банк не віддав. */
   balance: number | null;
-  /**
-   * `true` — операція ще в холді. Її `balance` не остаточний: сума може
-   * змінитись при фінальному списанні. Такі транзакції як якір не беремо.
-   */
-  hold?: boolean | null;
 }
 
 export interface ReconcileAccountInput {
@@ -72,13 +67,13 @@ export interface ReconcileAccountResult {
 }
 
 /**
- * Обирає якір: найсвіжіша НЕ-hold транзакція з непорожнім `balance`.
+ * Обирає якір: найсвіжіша транзакція з непорожнім `balance`.
  *
- * Свідомо не беремо hold-операції навіть якщо вони найсвіжіші: їхня сума
- * ще може змінитись, і звірка по них дала б «розходження», яке зникне
- * саме за пару днів. Хибне спрацювання тут дорожче за пропущене: контракт
- * §6.1 каже, що розходження — це БАГ, і банер, який half the time
- * помиляється, знецінює саме те твердження.
+ * AI-CONTEXT: операції в обробці (`hold`) беремо нарівні з проведеними. Банк
+ * віднімає холд від залишку одразу, і знімок рахунку приходить тією самою
+ * подією вебхука. Доки холди пропускались (до 2026-12-28), звірка порівнювала
+ * свіжий знімок зі старішою проведеною операцією і показувала розходження
+ * після кожної покупки карткою.
  */
 function pickAnchor(
   transactions: readonly ReconcileTransaction[],
@@ -91,7 +86,7 @@ function pickAnchor(
   let latestSecond = Number.NEGATIVE_INFINITY;
   let latest: ReconcileTransaction[] = [];
   for (const tx of transactions) {
-    if (tx.balance === null || tx.hold === true) continue;
+    if (tx.balance === null) continue;
     const t = Date.parse(tx.time);
     if (!Number.isFinite(t)) continue;
     const sec = Math.floor(t / 1000);

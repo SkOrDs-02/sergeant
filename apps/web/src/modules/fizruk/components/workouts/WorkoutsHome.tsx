@@ -84,6 +84,11 @@ export interface WorkoutsHomeProps {
    * a once-a-month visit).
    */
   onOpenPrograms: () => void;
+  /**
+   * Веде в «Налаштування» → «З інших застосунків», де живе сам імпорт.
+   * Посилання видно, лише доки журнал порожній: перенесення разове
+   * (рішення власника 2026-12-28).
+   */
   onOpenStrongImport: () => void;
   /** Active program's display name, if any — folded into the row subtitle. */
   activeProgramName?: string | null | undefined;
@@ -242,6 +247,9 @@ export function WorkoutsHome({
                 Після першого завершеного тренування тут зʼявляться останні
                 сесії.
               </p>
+              <Button variant="outline" onClick={onOpenStrongImport}>
+                {t.fromStrong}
+              </Button>
             </FirstCloudPullGate>
           )}
         </section>
@@ -262,12 +270,6 @@ export function WorkoutsHome({
         />
         {onOpenSchedule && (
           <NavRow title={t.calendar} onClick={onOpenSchedule} />
-        )}
-        {!readFailed && (
-          <NavRow
-            title={messages.fizruk.strongImport.rowTitle}
-            onClick={onOpenStrongImport}
-          />
         )}
       </section>
     </div>

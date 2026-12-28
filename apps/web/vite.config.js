@@ -161,6 +161,7 @@ export default defineConfig(({ mode, command }) => {
             "icon.svg",
             "icon-maskable-512.png",
             "icon-monochrome.svg",
+            "badge-96.png",
             "icon-192.png",
             "icon-512.png",
             "apple-touch-icon.png",
