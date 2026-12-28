@@ -90,6 +90,20 @@ const UNITS: Record<string, UnitForms> = {
     fraction: "хвилини",
     feminine: true,
   },
+  сек: {
+    one: "секунда",
+    few: "секунди",
+    many: "секунд",
+    fraction: "секунди",
+    feminine: true,
+  },
+  с: {
+    one: "секунда",
+    few: "секунди",
+    many: "секунд",
+    fraction: "секунди",
+    feminine: true,
+  },
   г: { one: "грам", few: "грами", many: "грамів", fraction: "грама" },
   м: { one: "метр", few: "метри", many: "метрів", fraction: "метра" },
   л: { one: "літр", few: "літри", many: "літрів", fraction: "літра" },
@@ -104,9 +118,20 @@ const UNITS: Record<string, UnitForms> = {
 };
 
 /** Довші позначення першими, щоб «кг» не прочиталось як «к» плюс «г». */
-const UNIT_PATTERN = "ккал|грн|год|кг|км|мг|мл|мм|см|хв|г|м|л|%|₴|\\$|€";
+const UNIT_PATTERN = "ккал|грн|год|сек|кг|км|мг|мл|мм|см|хв|с|г|м|л|%|₴|\\$|€";
 /** Після позначення не має йти літера: «м» у «5 мішків» це не метри. */
 const UNIT_END = "(?![\\p{L}\\d])";
+
+/** «5 кг/тиждень», «6 хв/км»: знаменник словами. */
+const PER_UNIT: Record<string, string> = {
+  день: "на день",
+  тиждень: "на тиждень",
+  місяць: "на місяць",
+  год: "на годину",
+  хв: "за хвилину",
+  км: "на кілометр",
+  кг: "на кілограм",
+};
 
 const MONTHS_GENITIVE = [
   "січня",
@@ -185,11 +210,43 @@ export function normalizeTextForSpeech(text: string): string {
           return `${dayNumber} ${name} ${year} року`;
         },
       )
+      // Скорочення, які голоси читають по літерах або зі «слеш».
+      .replace(/(?<!\p{L})(?:Б\/Ж\/В|БЖВ)(?!\p{L})/gu, "білки, жири, вуглеводи")
+      .replace(/(\d)\s?уд\.?\/хв(?!\p{L})/gu, "$1 ударів за хвилину")
+      // `cleanTextForSpeech` прибирає «~», і приблизне число стало б точним.
+      .replace(/~\s?(?=\d)/g, "приблизно ")
       // «1 250» голос читає як два числа.
       .replace(
         /(?<![\d.,])(\d{1,3})((?:[ \u00a0\u202f]\d{3})+)(?![\d])/g,
         (_match, head: string, rest: string) =>
           head + rest.replace(/[ \u00a0\u202f]/g, ""),
+      )
+      // Білки, жири, вуглеводи через риску: «120/60/200».
+      .replace(
+        /(?<![\d/.,])(\d+)\/(\d+)\/(\d+)(?![\d/])/g,
+        (match, a: string, b: string, c: string) =>
+          c.length === 4 ? match : `${a}, ${b}, ${c}`,
+      )
+      // «1850/2200 ккал» це скільки з цілі.
+      .replace(
+        new RegExp(
+          `(?<![\\d/.,])(\\d+)\\s?/\\s?(\\d+)(?=\\s?(?:${UNIT_PATTERN})${UNIT_END})`,
+          "gu",
+        ),
+        "$1 із $2",
+      )
+      // Підходи: «4×8» це «4 по 8», а «60 кг × 8» це вага на повторення.
+      .replace(/(?<![\d.,])(\d+)\s?[×xXхХ]\s?(?=\d)/g, "$1 по ")
+      .replace(
+        new RegExp(`(\\d\\s?(?:${UNIT_PATTERN}))\\s?[×xXхХ]\\s?(?=\\d)`, "gu"),
+        "$1 на ",
+      )
+      .replace(
+        new RegExp(
+          `(\\d\\s?(?:${UNIT_PATTERN}))/(${Object.keys(PER_UNIT).join("|")})${UNIT_END}`,
+          "gu",
+        ),
+        (_match, amount: string, per: string) => `${amount} ${PER_UNIT[per]}`,
       )
       // Дріб із комою завжди; з крапкою лише з одним знаком або перед
       // одиницею, бо «16.12» частіше дата чи версія.
