@@ -326,6 +326,72 @@ describe("v2: ідентичність рахунку готівки = createdAt
   });
 });
 
+describe("правила мерчантів зі старими дублями id", () => {
+  it.each([true, false])(
+    "зберігає правку іншого пристрою під час зміни видимості балансу (дубль лишився: %s)",
+    (keepDuplicate) => {
+      const first = rule("old", "food");
+      const duplicate = rule("old", "cafe");
+      const stored = cols({ merchantRules: [first, duplicate] });
+      const edited = cols(
+        { merchantRules: keepDuplicate ? [first, duplicate] : [first] },
+        { showBalance: false },
+      );
+      const otherDevice = cols({ merchantRules: [rule("old", "travel")] });
+
+      const delta = computePrefsDelta(
+        columnsToLike(stored),
+        columnsToLike(edited),
+      );
+
+      expect(delta).toEqual({ v: 2, scalars: { showBalance: false } });
+      expect(applyPrefsDeltaToColumns(otherDevice, delta)).toEqual({
+        ...otherDevice,
+        showBalance: false,
+      });
+    },
+  );
+
+  it("відправляє правку першого правила, навіть коли вона збігається з дублікатом", () => {
+    const first = rule("old", "food");
+    const duplicate = rule("old", "cafe");
+    const keep = rule("keep");
+    const stored = cols({ merchantRules: [first, duplicate, keep] });
+    const edited = cols({ merchantRules: [duplicate, keep] });
+
+    const delta = computePrefsDelta(
+      columnsToLike(stored),
+      columnsToLike(edited),
+    );
+
+    expect(delta.rules).toEqual({ upsert: [duplicate], remove: [] });
+    expect(
+      JSON.parse(applyPrefsDeltaToColumns(stored, delta).prefsJson)
+        .merchantRules[0],
+    ).toEqual(duplicate);
+  });
+
+  it("відправляє одне нове правило для кожного id й зберігає порядок", () => {
+    const keep = rule("keep");
+    const first = rule("new", "food");
+    const duplicate = rule("new", "travel");
+    const another = rule("another");
+    const stored = cols({ merchantRules: [keep, rule("drop")] });
+    const edited = cols({ merchantRules: [keep, first, another, duplicate] });
+
+    const delta = computePrefsDelta(
+      columnsToLike(stored),
+      columnsToLike(edited),
+    );
+
+    expect(delta.rules).toEqual({ upsert: [first, another], remove: ["drop"] });
+    expect(
+      JSON.parse(applyPrefsDeltaToColumns(stored, delta).prefsJson)
+        .merchantRules,
+    ).toEqual([keep, first, another]);
+  });
+});
+
 describe("flowOptions у дельті", () => {
   it("прапорці переживають знімок -> дельта -> злиття, вимкнення прибирає ключ", () => {
     const baseCash = {
