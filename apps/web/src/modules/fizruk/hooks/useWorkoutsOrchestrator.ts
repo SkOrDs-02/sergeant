@@ -27,7 +27,6 @@ import { useRestTimer } from "../context/RestTimerContext";
 import { recoveryConflictsForExercise } from "@sergeant/fizruk-domain";
 import { exerciseItemSeed } from "../lib/exerciseItemSeed";
 import { currentExerciseMeasurePrefs } from "../lib/exerciseMeasurePrefsCache";
-import { itemUsesSetRows } from "@sergeant/fizruk-domain/domain";
 import type {
   ExerciseLocation,
   RawExerciseDef,
@@ -55,6 +54,7 @@ import {
 import type { AddExerciseForm } from "../components/workouts/AddExerciseSheet";
 import type { LogPastWorkoutActivity } from "../components/workouts/LogPastWorkoutSheet";
 import { findActiveWorkout } from "../lib/findActiveWorkout";
+import { buildRepeatWorkout } from "../lib/buildRepeatWorkout";
 import { buildTemplateWorkout } from "../lib/buildTemplateWorkout";
 import { useResolveActiveWorkout } from "./useResolveActiveWorkout";
 import { useQuickLog } from "./useQuickLog";
@@ -518,39 +518,24 @@ export function useWorkoutsOrchestrator(
   );
 
   /**
-   * 02-A "Повторити це тренування" — starts a fresh session pre-loaded
-   * with the same exercises as `source` (sets reset, nothing carried
-   * over except the exercise identity). Routed through
-   * `requestWorkoutStart` so it respects the same "one active workout"
-   * invariant/conflict dialog as every other start path.
+   * «Повторити тренування»: ті самі вправи, суперсети, кількість підходів і
+   * вага вибраного запису, повтори порожні (`buildRepeatWorkout`). Іде через
+   * `requestWorkoutStart`, як і решта стартів («одне активне»).
    */
   const executeRepeat = useCallback(
     (source: Workout) => {
-      const w = createWorkout();
-      for (const item of source.items || []) {
-        addItem(w.id, {
-          exerciseId: item.exerciseId,
-          nameUk: item.nameUk,
-          primaryGroup: item.primaryGroup,
-          musclesPrimary: item.musclesPrimary,
-          musclesSecondary: item.musclesSecondary,
-          type: item.type,
-          // Тип джерела копіюється (спека типу виміру): вправа з рядками
-          // підходів стартує з одним порожнім рядком.
-          ...(item.measure ? { measure: item.measure } : {}),
-          ...(itemUsesSetRows(item)
-            ? { sets: [{ weightKg: 0, reps: 0 }] }
-            : {}),
-          durationSec: 0,
-          distanceM: 0,
-        });
-      }
+      const w = buildRepeatWorkout(source, {
+        exercises,
+        workouts,
+        injuryMarks,
+      });
+      restoreWorkout(w);
       setActiveWorkoutId(w.id);
       trackFizrukWorkoutStarted(w.id, "repeat");
       if (onWorkoutStarted) onWorkoutStarted(w.id);
       else setView("log");
     },
-    [createWorkout, addItem, onWorkoutStarted],
+    [exercises, workouts, injuryMarks, restoreWorkout, onWorkoutStarted],
   );
 
   const {

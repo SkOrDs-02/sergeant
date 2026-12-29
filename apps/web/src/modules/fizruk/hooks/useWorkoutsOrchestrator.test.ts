@@ -203,6 +203,7 @@ vi.mock("@sergeant/fizruk-domain", async () => {
   return {
     resolveExerciseMeasure: actual.resolveExerciseMeasure,
     measureToItemType: actual.measureToItemType,
+    progressionTopSet: actual.progressionTopSet,
     PRIMARY_GROUP_ORDER: actual.PRIMARY_GROUP_ORDER,
     ACTIVE_WORKOUT_KEY: "fizruk_active_workout",
     // `collectLastByExerciseId` збирає сесії для підказки (logic-04).
@@ -552,31 +553,31 @@ describe("useWorkoutsOrchestrator – repeatWorkout", () => {
         injury: { blocked: true },
       });
       act(() => result.current.repeatWorkout(source as never));
-      expect(mockCreateWorkout).not.toHaveBeenCalled();
+      expect(mockRestoreWorkout).not.toHaveBeenCalled();
       expect(result.current.riskyStartConfirm).toEqual({ repeat: source });
     };
     attempt();
     act(() => result.current.setRiskyStartConfirm(null));
     attempt();
     act(() => result.current.handleRiskyStartConfirm());
-    expect(mockCreateWorkout).toHaveBeenCalledTimes(1);
+    expect(mockRestoreWorkout).toHaveBeenCalledTimes(1);
     expect(result.current.riskyStartConfirm).toBeNull();
   });
 
-  it("creates a new workout with the same exercises but reset sets", () => {
+  it("creates one workout with the same exercises and planned sets", () => {
     const { result } = renderHook(() => useWorkoutsOrchestrator());
     act(() => result.current.repeatWorkout(makeSourceWorkout() as never));
-    expect(mockCreateWorkout).toHaveBeenCalled();
-    expect(mockAddItem).toHaveBeenCalledWith(
-      "w-new",
+    expect(mockAddItem).not.toHaveBeenCalled();
+    const created = mockRestoreWorkout.mock.calls[0]![0];
+    expect(created.items).toEqual([
       expect.objectContaining({
         exerciseId: "ex-chest-1",
         nameUk: "Жим лежачи",
         type: "strength",
-        sets: [{ weightKg: 0, reps: 0 }],
+        sets: [expect.objectContaining({ reps: 0, done: false })],
       }),
-    );
-    expect(result.current.activeWorkoutId).toBe("w-new");
+    ]);
+    expect(result.current.activeWorkoutId).toBe(created.id);
   });
 
   it("respects the one-active-workout invariant via the conflict dialog", () => {
@@ -592,7 +593,7 @@ describe("useWorkoutsOrchestrator – repeatWorkout", () => {
     });
     const { result } = renderHook(() => useWorkoutsOrchestrator());
     act(() => result.current.repeatWorkout(makeSourceWorkout() as never));
-    expect(mockCreateWorkout).not.toHaveBeenCalled();
+    expect(mockRestoreWorkout).not.toHaveBeenCalled();
     expect(result.current.activeWorkoutConflictOpen).toBe(true);
   });
 });

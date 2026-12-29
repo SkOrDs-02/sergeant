@@ -10,7 +10,7 @@
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
-import type { FizrukData } from "@sergeant/fizruk-domain";
+import type { FizrukData, Workout } from "@sergeant/fizruk-domain";
 import { QuickStartSheet } from "./QuickStartSheet";
 
 type RawExerciseDef = FizrukData.RawExerciseDef;
@@ -69,6 +69,65 @@ function renderSheet(
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+});
+
+describe("QuickStartSheet: повторити минуле", () => {
+  const past = {
+    id: "w1",
+    startedAt: "2026-12-20T10:00:00Z",
+    endedAt: "2026-12-20T11:00:00Z",
+    items: [
+      {
+        id: "i1",
+        exerciseId: "bench",
+        nameUk: "Жим лежачи",
+        type: "strength",
+        sets: [{ weightKg: 60, reps: 8 }],
+      },
+    ],
+    groups: [],
+  } as unknown as Workout;
+  const onRepeat = vi.fn();
+  const onOpenHistory = vi.fn();
+  const show = (workouts: Workout[]) =>
+    render(
+      <QuickStartSheet
+        open
+        onClose={onClose}
+        exercises={EXERCISES}
+        search={search}
+        onPickTemplate={onPickTemplate}
+        onConfirmExercises={onConfirmExercises}
+        repeat={{ workouts, onRepeat, onOpenHistory }}
+      />,
+    );
+
+  it("без завершених тренувань плитки немає", () => {
+    show([]);
+    expect(screen.queryByText("Повторити минуле")).not.toBeInTheDocument();
+  });
+
+  it("починає вибране тренування і закриває аркуш", () => {
+    show([past]);
+    fireEvent.click(screen.getByText("Повторити минуле"));
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Почати: Жим лежачи/ }),
+    );
+    expect(onRepeat).toHaveBeenCalledWith(past);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("«Назад» повертає до вибору, «Уся історія» веде в журнал", () => {
+    show([past]);
+    fireEvent.click(screen.getByText("Повторити минуле"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Повернутись до вибору способу" }),
+    );
+    expect(screen.getByText("Підібрати вправи")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Повторити минуле"));
+    fireEvent.click(screen.getByRole("button", { name: "Уся історія" }));
+    expect(onOpenHistory).toHaveBeenCalled();
+  });
 });
 
 describe("QuickStartSheet — choose step", () => {

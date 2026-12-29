@@ -30,6 +30,7 @@ import {
   measureFields,
   withMeasureMirror,
   type ExerciseMeasure,
+  type TemplateExercisePlan,
 } from "@sergeant/fizruk-domain/domain";
 import type { RawExerciseDef } from "@sergeant/fizruk-domain/data";
 import { exerciseItemSeed } from "./exerciseItemSeed";
@@ -72,14 +73,8 @@ function seedPlannedSets(
 ): ReturnType<typeof buildPlannedSets> | null {
   const plan = lastExercisePlan(history.workouts, ex.id);
   if (!plan) return null;
-  const dim = measureCountsBy(measure);
-  const matches =
-    (dim === "reps" && plan.kind === "reps") ||
-    (dim === "time" && plan.kind === "time");
-  if (!matches) return null;
-  const hasWeight = measureFields(measure).weight;
   const soft =
-    hasWeight && dim === "reps"
+    measureFields(measure).weight && measureCountsBy(measure) === "reps"
       ? returnModeSeedWeightKg(
           ex,
           history.workouts,
@@ -87,6 +82,20 @@ function seedPlannedSets(
           plan.sourceWorkoutId,
         )
       : null;
+  return plannedRows(plan, measure, soft);
+}
+
+/**
+ * Порожні рядки плану (`done: false`) з вагою відповідного підходу, не вищою
+ * за `soft`. Спільне для шаблону й повтору тренування (`buildRepeatWorkout`).
+ */
+export function plannedRows(
+  plan: TemplateExercisePlan,
+  measure: ExerciseMeasure,
+  soft: number | null,
+): ReturnType<typeof buildPlannedSets> | null {
+  if (measureCountsBy(measure) !== plan.kind) return null;
+  const hasWeight = measureFields(measure).weight;
   return buildPlannedSets(plan.sets, 0, {}).map((row, i) => {
     if (!hasWeight) return row;
     const past = plan.weightsKg[i] ?? plan.weightKg;

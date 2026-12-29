@@ -11,7 +11,7 @@ import {
 /**
  * `repeat` — 02-A "Повторити це тренування" on the read-only summary of a
  * finished workout (`WorkoutSummaryView`): starts a new session pre-filled
- * with the same exercises (no sets), same conflict/telemetry path as every
+ * with the same exercises and planned sets, same conflict/telemetry path as every
  * other start source.
  */
 export type FizrukWorkoutStartSource =
