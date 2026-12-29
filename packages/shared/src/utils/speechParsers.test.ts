@@ -564,6 +564,47 @@ describe("розмовні форми тренування", () => {
     expect(r?.exerciseName).toBeNull();
   });
 
+  it.each([
+    ["по 82,5 кг", 82.5],
+    ["по 82.5 kg", 82.5],
+    ["по 80 фунтів", 36],
+    ["по 80 килограммов", 80],
+    ["на 82,5 кг", 82.5],
+    ["на 80 кг", 80],
+  ] as const)("не зараховує вагу як повтори у фразі «%s»", (phrase, weight) => {
+    expect(parseWorkoutSetSpeech("жим три підходи " + phrase)).toMatchObject({
+      exerciseName: "Жим",
+      sets: 3,
+      weight,
+      reps: null,
+    });
+  });
+
+  it("залишає повтори перед вагою з десятковою комою", () => {
+    expect(
+      parseWorkoutSetSpeech("жим три підходи по 8, 82,5 кг"),
+    ).toMatchObject({
+      sets: 3,
+      weight: 82.5,
+      reps: 8,
+    });
+  });
+  it.each(["80 кг", "82,5 кг"])(
+    "вага після «на» не дає повторів: %s",
+    (weight) => {
+      expect(parseWorkoutSetSpeech("жим 3 на " + weight)?.reps).toBeNull();
+    },
+  );
+
+  it("прибирає обидва прийменники після розбору ваги й повторів", () => {
+    expect(
+      parseWorkoutSetSpeech("жим на похилій лаві по 82,5 кг на 8"),
+    ).toMatchObject({
+      exerciseName: "Жим на похилій лаві",
+      weight: 82.5,
+      reps: 8,
+    });
+  });
   it("«по N кг» це вага, не повтори", () => {
     expect(parseWorkoutSetSpeech("жим по 80 кг")?.reps).toBeNull();
   });
