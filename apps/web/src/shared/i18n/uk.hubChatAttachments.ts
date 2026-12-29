@@ -57,6 +57,11 @@ export const hubChatAttachmentsMessages = {
     n === 1 ? "1 вправу перевір" : `Вправ перевірити: ${n}`,
   effortUnread: "Важкість підходів не прочитав, постав її в аркуші",
   duplicate: (day: string) => `За ${day} уже є тренування з цими вправами.`,
+  duplicateLogged: (day: string) => `Це тренування за ${day} уже внесено.`,
+  duplicateOtherSets: (day: string) =>
+    `За ${day} уже є тренування з цими вправами, але підходи інші.`,
+  duplicateOtherDay: (day: string) =>
+    `Дати у файлі немає, а таке саме тренування вже є за ${day}.`,
   mergeExisting: "Доповнити наявне",
   saveSeparate: "Записати окремо",
   dateLabel: "Дата",

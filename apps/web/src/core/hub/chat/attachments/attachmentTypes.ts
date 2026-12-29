@@ -45,6 +45,15 @@ export type AttachmentCardPatch = Partial<
   >
 >;
 
+/** Схожий запис, який уже є в модулі. */
+export interface AttachmentDuplicateNotice {
+  text: string;
+  /** Наявний запис є чим доповнити. */
+  canMerge: boolean;
+  /** Точна копія: головна дія «Не записувати». */
+  logged: boolean;
+}
+
 export function readAttachmentCards(value: unknown): AttachmentCardState[] {
   if (!Array.isArray(value)) return [];
   return value.filter(
