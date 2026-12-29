@@ -290,6 +290,30 @@ describe("consumeFromSources + applyConsumeToPantryItem (кейс 10)", () => {
     expect(next.sources![1]!.qty).toBe(1100);
   });
 
+  it("якщо обраний варіант зник, списує з найстарішої наявної покупки", () => {
+    const original = structuredClone(item);
+    const result = applyConsumeToPantryItem(
+      item,
+      206,
+      "Молоко Простоквашино 3.2%",
+    );
+
+    expect(result).toMatchObject({
+      deducted: 200,
+      unit: "мл",
+      item: {
+        qty: 1800,
+        unit: "мл",
+        sources: [
+          { name: "Молоко Яготинське 2.6%", qty: 700, originalQty: 900 },
+          { name: "Молоко Галичина 1%", qty: 1100 },
+        ],
+      },
+    });
+    expect(result?.shortfall).toBeUndefined();
+    expect(item).toEqual(original);
+  });
+
   it("вичерпаний варіант зникає, а нестача добирається з наступного", () => {
     const next = consumeFromSources(
       item.sources,
