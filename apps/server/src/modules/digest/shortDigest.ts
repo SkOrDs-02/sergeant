@@ -66,7 +66,7 @@ export function buildTemplateReport(
     finyk: finyk?.txCount
       ? fact(
           finyk.totalSpent != null
-            ? `У витратах записано ${finyk.totalSpent} грн.`
+            ? `У витратах записано ${finyk.totalSpent.toLocaleString("uk-UA", { useGrouping: true, maximumFractionDigits: 2 })} грн.`
             : `Кількість операцій за тиждень: ${finyk.txCount}.`,
         )
       : null,

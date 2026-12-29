@@ -848,7 +848,7 @@ describe("weekly-digest handler · PR-25 stub mode + fallback-on-error", () => {
     expect(res.statusCode).toBe(200);
     const body = res.body as { report: typeof stubReport };
     expect(body.report.finyk?.summary).toContain(
-      "У витратах записано 1234 грн.",
+      "У витратах записано 1\u00a0234 грн.",
     );
     expect(body.report.nutrition?.summary).toContain("1800 ккал");
     expect(body.report.finyk?.recommendations).toEqual([]);
@@ -1289,7 +1289,7 @@ describe("buildTemplateReport (PR-25)", () => {
       finyk: { totalSpent: 1500, totalIncome: 3000, txCount: 12 },
     });
     expect(r.finyk).not.toBeNull();
-    expect(r.finyk!.summary).toBe("У витратах записано 1500 грн.");
+    expect(r.finyk!.summary).toBe("У витратах записано 1\u00a0500 грн.");
     expect(r.finyk!.comment).toBe("");
     expect(r.finyk!.recommendations).toEqual([]);
   });

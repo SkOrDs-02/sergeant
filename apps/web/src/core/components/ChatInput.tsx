@@ -15,6 +15,7 @@ import { isVoiceReplyTtsEnabled } from "../hub/chat/chatSendText";
 import { hubChatAttachmentsMessages } from "@shared/i18n/uk.hubChatAttachments";
 import {
   useRef,
+  useLayoutEffect,
   useCallback,
   useEffect,
   useState,
@@ -63,7 +64,19 @@ export function ChatInput({
   onAttach,
   hasAttachments = false,
 }: ChatInputProps) {
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const multiline = input.includes("\n");
+  // Підставлений звіт відкриваємо з дати. Під час редагування не чіпаємо
+  // курсор і прокрутку, навіть коли додається новий абзац.
+  const previous = useRef("");
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (el && multiline && !previous.current && input.length > 1) {
+      el.setSelectionRange(0, 0);
+      el.scrollTop = 0;
+    }
+    previous.current = input;
+  }, [input, multiline]);
 
   // Експозимо зовні лише метод `focus` — без разкривання самого DOM
   // вузла. Це дозволяє ChatQuickActions викликати focus() після
@@ -169,7 +182,12 @@ export function ChatInput({
           {voiceStatus}
         </p>
       ) : null}
-      <div className="flex gap-2 px-4 pt-2 pb-4">
+      <div
+        className={cn(
+          "flex items-end gap-2 px-4 pt-2 pb-4",
+          multiline && "flex-wrap",
+        )}
+      >
         <Tooltip content="Список команд (/help)" placement="top-center">
           <button
             type="button"
@@ -221,10 +239,12 @@ export function ChatInput({
             </svg>
           </button>
         )}
-        <input
+        <textarea
+          rows={multiline ? 5 : 1}
           ref={inputRef}
           className={cn(
-            "flex-1 min-w-0 bg-panel border border-control rounded-lg px-4 py-3 text-style-body text-text placeholder:text-subtle outline-none disabled:opacity-50",
+            "min-w-0 min-h-[44px] max-h-[min(30dvh,calc(5lh+1.5rem+2px))] resize-none bg-panel border border-control rounded-lg px-4 py-3 text-style-body text-text placeholder:text-subtle outline-none disabled:opacity-50",
+            multiline ? "order-first basis-full" : "flex-1",
             fieldFocus(false),
           )}
           placeholder={
@@ -233,7 +253,13 @@ export function ChatInput({
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key !== "Enter" || e.shiftKey || !online) return;
+            if (
+              e.key !== "Enter" ||
+              e.shiftKey ||
+              e.nativeEvent.isComposing ||
+              !online
+            )
+              return;
             // preventDefault обов'язковий: onSend() може синхронно відкрити
             // діалог (пейвол при вичерпаному ліміті), пастка фокуса перенесе
             // фокус на кнопку всередині, і keypress того самого Enter її
@@ -312,7 +338,10 @@ export function ChatInput({
           {...keepFieldFocusProps}
           onClick={onSend}
           disabled={loading || (!input.trim() && !hasAttachments) || !online}
-          className="size-[44px] rounded-lg bg-primary text-bg flex items-center justify-center shrink-0 hover:brightness-110 transition-[filter,opacity] disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+          className={cn(
+            "size-[44px] rounded-lg bg-primary text-bg flex items-center justify-center shrink-0 hover:brightness-110 transition-[filter,opacity] disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel",
+            multiline && "ml-auto",
+          )}
           aria-label={online ? "Надіслати" : "Надсилання недоступне офлайн"}
           title={online ? "Надіслати" : "Немає інтернету, Сержант офлайн"}
         >
