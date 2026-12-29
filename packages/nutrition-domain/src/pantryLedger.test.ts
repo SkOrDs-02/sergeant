@@ -357,6 +357,17 @@ describe("derivePantryQty — ретракції і детермінізм", () 
 });
 
 describe("sortPantryEvents", () => {
+  it("зберігає порядок копій тієї самої події з однаковим часом та id", () => {
+    const event = ev({ kind: "replenish", deltaQty: 200 });
+    const replayed = { ...event };
+    const source = Object.freeze([replayed, event]);
+    const sorted = sortPantryEvents(source);
+
+    expect(sorted).not.toBe(source);
+    expect(sorted[0]).toBe(replayed);
+    expect(sorted[1]).toBe(event);
+  });
+
   it("викидає ретраговані і сортує хронологічно", () => {
     const events = [
       ev({ id: "c", kind: "consume", deltaQty: -1, occurredAt: "2026-07-03" }),
