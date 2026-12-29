@@ -57,10 +57,15 @@ jest.mock("expo-notifications", () => {
 import * as Notifications from "expo-notifications";
 
 import {
+  cancelRoutineReminders,
   SCHEDULED_MAP_KEY,
   useRoutineReminders,
   type UseRoutineRemindersApi,
 } from "./useRoutineReminders";
+import {
+  __setRoutineSqliteStateCacheForTests,
+  clearSqliteRoutineStateCache,
+} from "../lib/sqliteReader";
 
 const mockedGetPerms = Notifications.getPermissionsAsync as jest.Mock;
 const mockedRequestPerms = Notifications.requestPermissionsAsync as jest.Mock;
@@ -127,6 +132,16 @@ async function flushScheduler(): Promise<void> {
   }
 }
 
+function pauseNextSchedule(): (id: string) => void {
+  let finish: (id: string) => void = () => {};
+  mockedSchedule.mockReturnValueOnce(
+    new Promise<string>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  return finish;
+}
+
 // CI runners are noticeably slower than local machines — give every
 // test a generous budget for mounting react-native + expo mocks.
 jest.setTimeout(20_000);
@@ -134,6 +149,7 @@ jest.setTimeout(20_000);
 beforeEach(() => {
   jest.useFakeTimers({ doNotFake: ["nextTick"] });
   _getMMKVInstance().clearAll();
+  clearSqliteRoutineStateCache();
   mockedGetPerms.mockReset();
   mockedRequestPerms.mockReset();
   mockedSchedule.mockReset();
@@ -348,6 +364,215 @@ describe("useRoutineReminders", () => {
     // Previous 7 ids cancelled, new 14 ids scheduled (7 weekdays × 2 times).
     expect(mockedCancel).toHaveBeenCalledTimes(initialCount);
     expect(mockedSchedule.mock.calls.length).toBe(initialCount + 14);
+  });
+
+  it("schedules on iOS with provisional permission without showing a prompt", async () => {
+    mockedGetPerms.mockResolvedValue({
+      granted: false,
+      status: "undetermined",
+      ios: { status: Notifications.IosAuthorizationStatus.PROVISIONAL },
+    });
+    const state = makeState([
+      makeHabit({ id: "h1", recurrence: "weekly", weekdays: [0] }),
+    ]);
+    const { getByTestId } = render(<Harness state={state} />);
+
+    await flushScheduler();
+
+    expect(getByTestId("permission").props.children).toBe("granted");
+    expect(mockedRequestPerms).not.toHaveBeenCalled();
+    expect(mockedSchedule).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the working reminders when an individual native operation fails", async () => {
+    mockedGetPerms.mockResolvedValue({ granted: true, status: "granted" });
+    _getMMKVInstance().set(
+      SCHEDULED_MAP_KEY,
+      JSON.stringify({ h1: ["removed-by-os"] }),
+    );
+    mockedCancel.mockRejectedValueOnce(
+      new Error("Notification no longer exists"),
+    );
+    mockedSchedule.mockRejectedValueOnce(new Error("Unable to schedule"));
+    const state = makeState([
+      makeHabit({
+        id: "h1",
+        recurrence: "weekly",
+        weekdays: [0],
+        reminderTimes: ["08:00", "20:30"],
+      }),
+    ]);
+    render(<Harness state={state} />);
+
+    await flushScheduler();
+
+    expect(mockedCancel).toHaveBeenCalledWith("removed-by-os");
+    expect(mockedSchedule).toHaveBeenCalledTimes(2);
+    expect(mockedSchedule).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        trigger: expect.objectContaining({ hour: 20, minute: 30 }),
+      }),
+    );
+    expect(_getMMKVInstance().getString(SCHEDULED_MAP_KEY)).toBe(
+      JSON.stringify({ h1: ["notif-1"] }),
+    );
+  });
+
+  it("reschedules the newest reminder time even if the previous native request is still in flight", async () => {
+    mockedGetPerms.mockResolvedValue({ granted: true, status: "granted" });
+    const finishPrevious = pauseNextSchedule();
+    function stateFor(time: string) {
+      return makeState([
+        makeHabit({
+          id: "h1",
+          recurrence: "weekly",
+          weekdays: [0],
+          reminderTimes: [time],
+        }),
+      ]);
+    }
+    const { rerender } = render(<Harness state={stateFor("08:00")} />);
+    await flushScheduler();
+
+    rerender(<Harness state={stateFor("09:30")} />);
+    await flushScheduler();
+    expect(mockedSchedule).toHaveBeenCalledTimes(1);
+    await act(async () => finishPrevious("old-8am"));
+    await flushScheduler();
+
+    expect(mockedCancel).toHaveBeenCalledWith("old-8am");
+    expect(mockedSchedule).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        trigger: expect.objectContaining({ hour: 9, minute: 30 }),
+      }),
+    );
+    expect(_getMMKVInstance().getString(SCHEDULED_MAP_KEY)).toBe(
+      JSON.stringify({ h1: ["notif-1"] }),
+    );
+  });
+
+  it("cancels a reminder that finishes scheduling after the user turns reminders off", async () => {
+    mockedGetPerms.mockResolvedValue({ granted: true, status: "granted" });
+    const finishPrevious = pauseNextSchedule();
+    const enabled = makeState([
+      makeHabit({ id: "h1", recurrence: "weekly", weekdays: [0] }),
+    ]);
+    const { rerender } = render(<Harness state={enabled} />);
+    await flushScheduler();
+    expect(mockedSchedule).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <Harness
+        state={{
+          ...enabled,
+          prefs: { ...enabled.prefs, routineRemindersEnabled: false },
+        }}
+      />,
+    );
+    await flushScheduler();
+    await act(async () => finishPrevious("late-8am"));
+    await flushScheduler();
+
+    expect(mockedCancel).toHaveBeenCalledWith("late-8am");
+    expect(mockedSchedule).toHaveBeenCalledTimes(1);
+    expect(_getMMKVInstance().getString(SCHEDULED_MAP_KEY)).toBe("{}");
+  });
+
+  it("serializes settings cleanup with a native schedule that started before opt-out", async () => {
+    mockedGetPerms.mockResolvedValue({ granted: true, status: "granted" });
+    const finishPrevious = pauseNextSchedule();
+    const enabled = makeState([
+      makeHabit({
+        id: "h1",
+        recurrence: "weekly",
+        weekdays: [0],
+        reminderTimes: ["08:00", "20:00"],
+      }),
+    ]);
+    const { rerender } = render(<Harness state={enabled} />);
+    await flushScheduler();
+    expect(mockedSchedule).toHaveBeenCalledTimes(1);
+
+    __setRoutineSqliteStateCacheForTests({
+      prefs: { routineRemindersEnabled: false },
+    });
+    const cancelled = cancelRoutineReminders();
+    // The module's props can still be one render behind the Settings write.
+    rerender(<Harness state={{ ...enabled, habits: [...enabled.habits] }} />);
+    await flushScheduler();
+    expect(mockedCancel).not.toHaveBeenCalled();
+
+    await act(async () => {
+      finishPrevious("scheduled-during-opt-out");
+      await cancelled;
+    });
+    await flushScheduler();
+
+    expect(mockedCancel.mock.calls).toEqual([["scheduled-during-opt-out"]]);
+    expect(mockedSchedule).toHaveBeenCalledTimes(1);
+    expect(_getMMKVInstance().getString(SCHEDULED_MAP_KEY)).toBe("{}");
+  });
+
+  it("keeps the new reminders when Routine mounts after re-enabling during settings cleanup", async () => {
+    mockedGetPerms.mockResolvedValue({ granted: true, status: "granted" });
+    _getMMKVInstance().set(
+      SCHEDULED_MAP_KEY,
+      JSON.stringify({ h1: ["old-id"] }),
+    );
+    let finishCancellation: () => void = () => {};
+    mockedCancel.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finishCancellation = resolve;
+      }),
+    );
+    const cancelled = cancelRoutineReminders();
+    await flushScheduler();
+    expect(mockedCancel.mock.calls).toEqual([["old-id"]]);
+
+    const enabled = makeState([
+      makeHabit({ id: "h1", recurrence: "weekly", weekdays: [0] }),
+    ]);
+    __setRoutineSqliteStateCacheForTests({ prefs: enabled.prefs });
+    render(<Harness state={enabled} />);
+    await flushScheduler();
+    expect(mockedSchedule).not.toHaveBeenCalled();
+
+    await act(async () => {
+      finishCancellation();
+      await cancelled;
+    });
+    await flushScheduler();
+
+    expect(mockedCancel.mock.calls).toEqual([["old-id"]]);
+    expect(mockedSchedule).toHaveBeenCalledTimes(1);
+    expect(_getMMKVInstance().getString(SCHEDULED_MAP_KEY)).toBe(
+      JSON.stringify({ h1: ["notif-1"] }),
+    );
+  });
+
+  it("discards a queued follow-up on unmount and keeps tracking the completed native reminder", async () => {
+    mockedGetPerms.mockResolvedValue({ granted: true, status: "granted" });
+    const finishPrevious = pauseNextSchedule();
+    const habit = makeHabit({ id: "h1", recurrence: "weekly", weekdays: [0] });
+    const { rerender, unmount } = render(
+      <Harness state={makeState([habit])} />,
+    );
+    await flushScheduler();
+    expect(mockedSchedule).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <Harness state={makeState([{ ...habit, reminderTimes: ["09:30"] }])} />,
+    );
+    await flushScheduler();
+    unmount();
+    await act(async () => finishPrevious("native-8am"));
+    await flushScheduler();
+
+    expect(mockedSchedule).toHaveBeenCalledTimes(1);
+    expect(mockedCancel).not.toHaveBeenCalled();
+    expect(_getMMKVInstance().getString(SCHEDULED_MAP_KEY)).toBe(
+      JSON.stringify({ h1: ["native-8am"] }),
+    );
   });
 
   it("survives when `expo-notifications.requestPermissionsAsync` is not a function (non-Expo env)", async () => {

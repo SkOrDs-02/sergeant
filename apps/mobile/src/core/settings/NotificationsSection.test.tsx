@@ -20,6 +20,10 @@
  */
 
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import {
+  defaultRoutineState,
+  type RoutineState,
+} from "@sergeant/routine-domain";
 
 import { _getMMKVInstance } from "@/lib/storage";
 
@@ -93,8 +97,11 @@ jest.mock("expo-notifications", () => {
   return {
     __esModule: true,
     IosAuthorizationStatus: { PROVISIONAL: 3 },
+    SchedulableTriggerInputTypes: { WEEKLY: "weekly" },
     getPermissionsAsync,
     requestPermissionsAsync,
+    cancelScheduledNotificationAsync: jest.fn(),
+    scheduleNotificationAsync: jest.fn(),
   };
 });
 
@@ -109,9 +116,22 @@ import { NotificationsSection } from "./NotificationsSection";
 
 const mockedGetPerms = Notifications.getPermissionsAsync as jest.Mock;
 const mockedRequestPerms = Notifications.requestPermissionsAsync as jest.Mock;
+const mockedCancelRoutineReminder = jest.mocked(
+  Notifications.cancelScheduledNotificationAsync,
+);
+const mockedScheduleRoutineReminder = jest.mocked(
+  Notifications.scheduleNotificationAsync,
+);
 const mockedOpenSettings = Linking.openSettings as unknown as jest.Mock;
 
-import { clearSqliteRoutineStateCache } from "@/modules/routine/lib/sqliteReader";
+import {
+  SCHEDULED_MAP_KEY,
+  useRoutineReminders,
+} from "@/modules/routine/hooks/useRoutineReminders";
+import {
+  __setRoutineSqliteStateCacheForTests,
+  clearSqliteRoutineStateCache,
+} from "@/modules/routine/lib/sqliteReader";
 import { __resetRoutineSqliteReadGateForTests } from "@/modules/routine/lib/sqliteReadGate";
 
 beforeEach(() => {
@@ -120,6 +140,8 @@ beforeEach(() => {
   __resetRoutineSqliteReadGateForTests();
   mockedGetPerms.mockReset();
   mockedRequestPerms.mockReset();
+  mockedCancelRoutineReminder.mockReset().mockResolvedValue(undefined);
+  mockedScheduleRoutineReminder.mockReset().mockResolvedValue("mounted-id");
   mockedOpenSettings.mockClear();
   mockTriggerNutritionDualWrite.mockReset();
   mockIsNutritionDualWriteRegistered.mockReset().mockReturnValue(true);
@@ -136,6 +158,42 @@ beforeEach(() => {
 });
 
 describe("NotificationsSection", () => {
+  function writeRoutinePrefsThrough() {
+    mockSaveRoutineState.mockImplementation((next: RoutineState) => {
+      __setRoutineSqliteStateCacheForTests({ prefs: next.prefs });
+      return true;
+    });
+  }
+
+  async function renderSettingsWithMountedRoutine() {
+    const state = defaultRoutineState();
+    state.prefs = { ...state.prefs, routineRemindersEnabled: true };
+    state.habits = [
+      {
+        id: "water",
+        name: "Випити воду",
+        recurrence: "weekly",
+        weekdays: [0],
+        reminderTimes: ["08:00"],
+      },
+    ];
+    __setRoutineSqliteStateCacheForTests({ prefs: state.prefs });
+    writeRoutinePrefsThrough();
+    mockedGetPerms.mockResolvedValue({ granted: true, status: "granted" });
+    function Harness() {
+      useRoutineReminders(state);
+      return <NotificationsSection />;
+    }
+    const view = render(<Harness />);
+    fireEvent.press(view.getByText("Сповіщення"));
+    await waitFor(() => {
+      expect(_getMMKVInstance().getString(SCHEDULED_MAP_KEY)).toBe(
+        JSON.stringify({ water: ["mounted-id"] }),
+      );
+    });
+    return view.getByTestId("notifications-routine-toggle");
+  }
+
   it("renders the collapsed group header", () => {
     const { getByText, queryByText } = render(<NotificationsSection />);
     expect(getByText("Сповіщення")).toBeTruthy();
@@ -230,6 +288,84 @@ describe("NotificationsSection", () => {
       mockSaveRoutineState.mock.calls.length - 1
     ]![0] as { prefs: { routineRemindersEnabled?: boolean } };
     expect(savedState.prefs.routineRemindersEnabled).toBe(true);
+  });
+
+  it("cancels only Routine notifications when turned off before opening Routine", async () => {
+    __setRoutineSqliteStateCacheForTests({
+      prefs: { routineRemindersEnabled: true },
+    });
+    writeRoutinePrefsThrough();
+    const tracked = { water: ["routine-water"], stretch: ["routine-stretch"] };
+    _getMMKVInstance().set(SCHEDULED_MAP_KEY, JSON.stringify(tracked));
+    const nativeIds = new Set(["routine-water", "routine-stretch", "fizruk"]);
+    mockedCancelRoutineReminder.mockImplementation(async (id) => {
+      nativeIds.delete(id);
+    });
+    const { getByText, getByTestId } = render(<NotificationsSection />);
+    fireEvent.press(getByText("Сповіщення"));
+
+    await act(async () => {
+      fireEvent(
+        getByTestId("notifications-routine-toggle"),
+        "valueChange",
+        false,
+      );
+    });
+
+    expect(mockSaveRoutineState).toHaveBeenCalledTimes(1);
+    expect(mockSaveRoutineState).toHaveBeenCalledWith(
+      expect.objectContaining({
+        prefs: expect.objectContaining({ routineRemindersEnabled: false }),
+      }),
+    );
+    expect(mockedCancelRoutineReminder.mock.calls).toEqual([
+      ["routine-water"],
+      ["routine-stretch"],
+    ]);
+    expect([...nativeIds]).toEqual(["fizruk"]);
+    expect(_getMMKVInstance().getString(SCHEDULED_MAP_KEY)).toBe("{}");
+  });
+
+  it("keeps mounted Routine reminders if off and on are committed in one batch", async () => {
+    const toggle = await renderSettingsWithMountedRoutine();
+
+    await act(async () => {
+      fireEvent(toggle, "valueChange", false);
+      fireEvent(toggle, "valueChange", true);
+    });
+
+    expect(mockSaveRoutineState).toHaveBeenCalledTimes(2);
+    expect(mockedCancelRoutineReminder).not.toHaveBeenCalled();
+    expect(_getMMKVInstance().getString(SCHEDULED_MAP_KEY)).toBe(
+      JSON.stringify({ water: ["mounted-id"] }),
+    );
+  });
+
+  it("restores mounted Routine reminders after re-enabling during native cancellation", async () => {
+    const toggle = await renderSettingsWithMountedRoutine();
+    let finishCancel: () => void = () => {};
+    mockedCancelRoutineReminder.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finishCancel = resolve;
+      }),
+    );
+    mockedScheduleRoutineReminder.mockResolvedValueOnce("restored-id");
+
+    await act(async () => {
+      fireEvent(toggle, "valueChange", false);
+    });
+    expect(mockedCancelRoutineReminder).toHaveBeenCalledWith("mounted-id");
+    await act(async () => {
+      fireEvent(toggle, "valueChange", true);
+      finishCancel();
+    });
+
+    await waitFor(() => {
+      expect(_getMMKVInstance().getString(SCHEDULED_MAP_KEY)).toBe(
+        JSON.stringify({ water: ["restored-id"] }),
+      );
+    });
+    expect(mockedScheduleRoutineReminder).toHaveBeenCalledTimes(2);
   });
 
   it("wires Fizruk reminder toggle and time to useMonthlyPlan", async () => {
