@@ -254,6 +254,17 @@ describe("ExpensesCard", () => {
     });
   });
 
+  it("місяць без жодної операції теж без «−100%»", () => {
+    const time = Math.floor(Date.parse("2026-07-02T09:00:00.000Z") / 1000);
+    localStorage.setItem(
+      "finyk_tx_cache",
+      JSON.stringify({ txs: [{ id: "july", amount: -7_500, time }] }),
+    );
+    render(<ExpensesCard period="month" offset={0} />);
+    expect(screen.getAllByText(/₴/).length).toBeGreaterThan(0);
+    expect(screen.queryByTestId("delta-chip")).toBeNull();
+  });
+
   it("тиждень без жодної операції: нуль без «−100%», після операції порівняння є", () => {
     const at = (iso: string) => Math.floor(new Date(iso).getTime() / 1000);
     const last = {

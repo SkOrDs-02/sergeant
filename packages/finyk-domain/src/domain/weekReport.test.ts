@@ -60,9 +60,9 @@ describe("buildWeekReport", () => {
     expect(report.growth).toBeNull();
   });
 
-  it("prevWeekHasRecords: лише записи минулого календарного тижня", () => {
+  it("prevHasRecords: лише записи за ті самі дні минулого тижня", () => {
     const at = (time: string) =>
-      buildWeekReport([tx("x", -45_000, time)], { now }).prevWeekHasRecords;
+      buildWeekReport([tx("x", -45_000, time)], { now }).prevHasRecords;
     const day = (back: number) =>
       new Date(now.getTime() - back * 86_400_000).toISOString();
     expect(at(day(0))).toBe(false);

@@ -59,7 +59,7 @@ export function useFinykWeekReport(enabled = true): string[] {
       lines.push(
         fill(
           prevMinor <= 0
-            ? report.prevWeekHasRecords
+            ? report.prevHasRecords
               ? copy.totalNew
               : copy.totalOnly
             : delta.diffMinor === 0
