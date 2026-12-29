@@ -102,7 +102,9 @@ export function LogCard({
   onAddMeal,
 }: LogCardProps) {
   const [confirmations, setConfirmations] = useState(readConfirmations);
-  const [failed, setFailed] = useState(false);
+  const [failedDates, setFailedDates] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
   const copy = messages.nutrition.completeness;
   const [duplicateConfirm, setDuplicateConfirm] = useState(false);
   const [trimConfirm, setTrimConfirm] = useState(false);
@@ -283,11 +285,19 @@ export function LogCard({
                   checked={isConfirmed(confirmations, selectedDate, meals)}
                   onChange={(checked) => {
                     const next = saveConfirmation(selectedDate, meals, checked);
-                    setFailed(!next);
+                    setFailedDates((previous) => {
+                      if (previous.has(selectedDate) === !next) return previous;
+                      const updated = new Set(previous);
+                      if (next) updated.delete(selectedDate);
+                      else updated.add(selectedDate);
+                      return updated;
+                    });
                     if (next) setConfirmations(next);
                   }}
                 />
-                {failed && <p role="alert">{copy.error}</p>}
+                {failedDates.has(selectedDate) && (
+                  <p role="alert">{copy.error}</p>
+                )}
               </div>
             )}
             <MealMomentLine date={selectedDate} />
