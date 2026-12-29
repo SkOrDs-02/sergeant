@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FETCH_DIAG_CAPACITY,
   FetchDiagBuffer,
@@ -128,5 +128,137 @@ describe("FetchDiagBuffer", () => {
     b.finish(e, "ok");
     expect(snap.fetches[0]?.e).toBeNull();
     expect(JSON.stringify(snap)).not.toMatch(/email|a@b/);
+  });
+});
+
+describe("діагностика fetch-подій і хуків Workbox", () => {
+  let worker: EventTarget;
+  let diagnostics: typeof import("./fetchDiag");
+
+  beforeEach(async () => {
+    vi.resetModules();
+    worker = new EventTarget();
+    vi.stubGlobal("self", worker);
+    diagnostics = await import("./fetchDiag");
+    diagnostics.installFetchDiagListener();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  function dispatchFetch(request: Request) {
+    const event = Object.assign(new Event("fetch"), {
+      request,
+      respondWith: vi.fn(),
+    });
+    worker.dispatchEvent(event);
+    expect(event.respondWith).not.toHaveBeenCalled();
+    return event;
+  }
+
+  it("розрізняє одночасні запити до одного шляху та фіксує мережеву відповідь", async () => {
+    const strategy = diagnostics.createFetchDiagPlugin("api");
+    const request = new Request("https://app.test/api/example?note=fixture");
+    const response = new Response("network");
+    const completed = dispatchFetch(request);
+    dispatchFetch(request);
+
+    const current = () => diagnostics.fetchDiag.snapshot().fetches[0];
+
+    await strategy.handlerWillStart({ event: completed });
+    expect(current()).toMatchObject({ h: "api", st: "handler" });
+    await expect(
+      strategy.requestWillFetch({ event: completed, request }),
+    ).resolves.toBe(request);
+    expect(current()?.st).toBe("network");
+    await expect(
+      strategy.fetchDidSucceed({ event: completed, response }),
+    ).resolves.toBe(response);
+    expect(current()?.st).toBe("network-done");
+    await strategy.handlerDidRespond({ event: completed });
+    expect(current()?.st).toBe("responded");
+    await strategy.handlerDidComplete({ event: completed });
+
+    expect(diagnostics.fetchDiag.snapshot()).toMatchObject({
+      total: 2,
+      pending: 1,
+      fetches: [
+        { p: "/api/example", h: "api", st: "done", o: "ok" },
+        { p: "/api/example", h: null, st: "dispatch", o: null },
+      ],
+    });
+  });
+
+  it("позначає читання кешу й повертає той самий об’єкт відповіді", async () => {
+    const strategy = diagnostics.createFetchDiagPlugin("precache");
+    const event = dispatchFetch(
+      new Request("https://app.test/assets/example.js"),
+    );
+    const cached = new Response("cached");
+
+    await strategy.handlerWillStart({ event });
+    await expect(
+      strategy.cachedResponseWillBeUsed({ event, cachedResponse: cached }),
+    ).resolves.toBe(cached);
+    expect(diagnostics.fetchDiag.snapshot().fetches[0]).toMatchObject({
+      h: "precache",
+      st: "cache-read",
+    });
+    await strategy.handlerDidComplete({ event });
+    expect(diagnostics.fetchDiag.snapshot().fetches[0]?.o).toBe("ok");
+  });
+
+  it("фіксує помилку з обох фінальних хуків і не перезаписує перший результат", async () => {
+    const strategy = diagnostics.createFetchDiagPlugin("navigation");
+    const request = new Request("https://app.test/finyk");
+    const failed = dispatchFetch(request);
+    const rejected = dispatchFetch(request);
+
+    await expect(
+      strategy.handlerDidError({ event: failed }),
+    ).resolves.toBeUndefined();
+    await strategy.handlerDidComplete({ event: failed });
+    await strategy.handlerDidComplete({
+      event: rejected,
+      error: new Error("offline"),
+    });
+
+    expect(diagnostics.fetchDiag.snapshot()).toMatchObject({
+      pending: 0,
+      fetches: [
+        { st: "done", o: "error", e: expect.any(Number) },
+        { st: "done", o: "error", e: expect.any(Number) },
+      ],
+    });
+  });
+
+  it("не втручається у fetch, якщо подія або запис діагностики недоступні", async () => {
+    const strategy = diagnostics.createFetchDiagPlugin("api");
+    const request = new Request("https://app.test/");
+    const event = dispatchFetch(request);
+    vi.spyOn(diagnostics.fetchDiag, "stage").mockImplementationOnce(() => {
+      throw new Error("diagnostic hook failed");
+    });
+
+    await expect(strategy.requestWillFetch({ event, request })).resolves.toBe(
+      request,
+    );
+    await expect(
+      strategy.cachedResponseWillBeUsed({}),
+    ).resolves.toBeUndefined();
+    await expect(strategy.handlerDidComplete({})).resolves.toBeUndefined();
+
+    const brokenEvent = Object.defineProperty(new Event("fetch"), "request", {
+      get() {
+        throw new Error("request unavailable");
+      },
+    });
+    worker.dispatchEvent(brokenEvent);
+    expect(diagnostics.fetchDiag.snapshot()).toMatchObject({
+      total: 1,
+      pending: 1,
+    });
   });
 });
