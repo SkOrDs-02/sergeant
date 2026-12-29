@@ -77,11 +77,12 @@ export function evaluateDailyPace(ctx: FinanceContext): DailyPaceSignal | null {
   if (todaySpend < MIN_TODAY_SUM) return null;
 
   const avgDaily = prev7Spend / 7;
-  if (avgDaily <= 0) return null;
   const ratio = todaySpend / avgDaily;
   if (ratio < PACE_RATIO) return null;
+  const pctMore = Math.round((ratio - 1) * 100);
+  if (!Number.isFinite(pctMore)) return null;
 
-  return { todaySpend, avgDaily, pctMore: Math.round((ratio - 1) * 100) };
+  return { todaySpend, avgDaily, pctMore };
 }
 
 export const dailyVsWeeklyPaceRule: Rule<FinanceContext> = {
