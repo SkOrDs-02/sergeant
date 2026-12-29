@@ -25,6 +25,9 @@ import {
   type AttachmentCardChangeHandler,
 } from "../hub/chat/attachments/MessageAttachments";
 
+import { PendingActionsCard } from "../hub/chat/PendingActionsCard";
+import type { PendingActionsAnswerHandler } from "../hub/chat/usePendingActions";
+
 interface ChatMessageProps {
   message: ChatMessageData;
   onSpeak?: () => void;
@@ -35,6 +38,8 @@ interface ChatMessageProps {
   onRetry?: (text: string) => void;
   /** Зміна стану картки вкладення (переглянуто, записано, відхилено). */
   onAttachmentCardChange?: AttachmentCardChangeHandler | undefined;
+  /** Відповідь на картку дій, що чекають згоди. */
+  onPendingActionsAnswer?: PendingActionsAnswerHandler | undefined;
 }
 
 /**
@@ -270,6 +275,7 @@ function ChatMessageImpl({
   onSpeak,
   onRetry,
   onAttachmentCardChange,
+  onPendingActionsAnswer,
 }: ChatMessageProps) {
   const { role, cards } = message;
   const text =
@@ -329,6 +335,14 @@ function ChatMessageImpl({
               <ModuleLink module={c.module} />
             </div>
           ))}
+        {isAssistant && (
+          <PendingActionsCard
+            value={message.pendingActions}
+            onAnswer={(confirmed) =>
+              onPendingActionsAnswer?.(message.id, confirmed)
+            }
+          />
+        )}
         {isAssistant && interrupted && (
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-style-caption text-muted">
             <span>{STREAM_COPY.interrupted}</span>

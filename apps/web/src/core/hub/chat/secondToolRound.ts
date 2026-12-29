@@ -13,87 +13,25 @@ import {
   ANALYTICS_EVENTS,
   getToolModule,
   isStateMutatingTool,
-  requiresConfirmation,
-  requiresConfirmationOnFileTurn,
 } from "@sergeant/shared";
 import { logger } from "@shared/lib";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
-import { executeActions } from "../../lib/hubChatActions";
 import { stripTechnicalIds } from "../../lib/chatDisplayText";
-import {
-  pushUndoEntry,
-  runEntryUndo,
-  topUndoNeedsConfirm,
-} from "../../lib/chatActions/undoStack";
+import { pushUndoEntry, runEntryUndo } from "../../lib/chatActions/undoStack";
 import { trackEvent } from "../../observability/analytics";
-import { summarizeDestructiveToolInput } from "./destructiveConfirmSummary";
-import {
-  isSilpoCartDeferred,
-  pinSilpoCartItems,
-} from "../../lib/chatActions/silpoCartAction";
 import { keepReplayableToolBlocks } from "./replayableToolBlocks";
-import { parseToolCalls, type ToolCallEnvelope } from "./toolCallSchema";
-import { isUndoRequest } from "./undoRequest";
+import { parseToolCalls } from "./toolCallSchema";
 import type { UseDestructiveConfirmResult } from "./useDestructiveConfirm";
+import { destructiveConfirmItems } from "./destructiveConfirmItems";
+import {
+  executeTurn,
+  type ExecutedActionResult,
+  type TurnExecution,
+} from "./pendingActions";
+import type { AttachmentCardState } from "./attachments/attachmentTypes";
 
-type ExecutedActionResult = Awaited<ReturnType<typeof executeActions>>[number];
 type ConfirmRequest = UseDestructiveConfirmResult["request"];
 type ToastApi = Parameters<typeof showUndoToast>[0];
-
-/**
- * Пункти діалогу підтвердження для незворотних викликів батча (порожньо —
- * діалогу немає).
- *
- * `userMessage` передає ТІЛЬКИ перший хід: `undo_last_action` обходить діалог,
- * лише коли повідомлення людини саме є проханням скасувати. Другий раунд
- * (після `tool_result` із чужим текстом) повідомлення не передає, тож гейт
- * там діє завжди.
- */
-export function destructiveConfirmItems(
-  toolCalls: readonly ToolCallEnvelope[],
-  opts: { userMessage?: string; fileTurn?: boolean } = {},
-): Array<{ name: string; summary?: string }> {
-  const listBuiltInBatch = toolCalls.some(
-    (tc) => tc.name === "build_shopping_list",
-  );
-  for (const tc of toolCalls) {
-    if (tc.name === "add_to_silpo_cart") {
-      pinSilpoCartItems(tc.input as Record<string, unknown>, {
-        listBuiltInBatch,
-      });
-    }
-  }
-  return toolCalls
-    .filter((tc) => {
-      // Кошик, відкладений до перегляду нового списку, нічого не пише.
-      if (
-        tc.name === "add_to_silpo_cart" &&
-        isSilpoCartDeferred(tc.input as Record<string, unknown>)
-      ) {
-        return false;
-      }
-      // Хід із файлом: згоди просить усе, що змінює дані (текст файлу
-      // пише хто завгодно). Виняток для «скасуй» тут не діє.
-      if (opts.fileTurn) return requiresConfirmationOnFileTurn(tc.name);
-      // Після відмови верхнім лежить СТАРІШИЙ запис: «скасуй» про нього не
-      // просило, тож діалог називає його і питає.
-      if (
-        tc.name === "undo_last_action" &&
-        isUndoRequest(opts.userMessage) &&
-        !topUndoNeedsConfirm()
-      ) {
-        return false;
-      }
-      return requiresConfirmation(tc.name);
-    })
-    .map((tc) => {
-      const summary = summarizeDestructiveToolInput(
-        tc.name,
-        tc.input as Record<string, unknown>,
-      );
-      return summary ? { name: tc.name, summary } : { name: tc.name };
-    });
-}
 
 /**
  * Телеметрія і undo-тости виконаних інструментів: одна точка для обох раундів.
@@ -137,16 +75,13 @@ export function reportExecutedTools(
 }
 
 export type SecondRoundOutcome =
-  | {
+  | (TurnExecution & {
       kind: "executed";
-      toolCalls: ToolCallEnvelope[];
-      results: ExecutedActionResult[];
-      toolResults: Array<{ tool_use_id: string; content: string }>;
       /** Блоки `tool_calls_raw` другого раунду, які прийме сервер. */
       replay: unknown[];
       /** Квиток другого раунду: синтез після запису не списує ще одну одиницю (AI-5). */
       ticket?: string;
-    }
+    })
   /** Людина відмовилась від незворотної дії: нічого не виконано. */
   | { kind: "cancelled" }
   /** Структурно биті виклики: нічого не виконано. */
@@ -158,8 +93,11 @@ export async function runSecondToolRound(
     confirm: ConfirmRequest;
     /** Підпис кроку на час виконання (С-1 (б)). */
     onExecuting: (toolNames: string[]) => void;
-    /** Людина приклала до цього ходу файл: згоди просить будь-який запис. */
-    fileTurn?: boolean;
+    /**
+     * Модель бачить вміст файлу: запис чекає згоди карткою в стрічці, а
+     * вміст цих карток-чернеток не записується зовсім (`pendingActions.ts`).
+     */
+    fileCards?: readonly AttachmentCardState[] | null;
   },
 ): Promise<SecondRoundOutcome> {
   const parsed = parseToolCalls(data.tool_calls);
@@ -171,24 +109,15 @@ export async function runSecondToolRound(
     return { kind: "invalid" };
   }
   const toolCalls = parsed.value;
-  const confirmItems = destructiveConfirmItems(toolCalls, {
-    fileTurn: deps.fileTurn ?? false,
-  });
+  const fileCards = deps.fileCards ?? null;
+  const confirmItems = fileCards ? [] : destructiveConfirmItems(toolCalls);
   if (confirmItems.length > 0 && !(await deps.confirm(confirmItems))) {
     return { kind: "cancelled" };
   }
-  deps.onExecuting(toolCalls.map((tc) => tc.name));
-  const results = await executeActions(
-    toolCalls as Parameters<typeof executeActions>[0],
-  );
+  if (!fileCards) deps.onExecuting(toolCalls.map((tc) => tc.name));
   return {
     kind: "executed",
-    toolCalls,
-    results,
-    toolResults: toolCalls.map((tc, idx) => ({
-      tool_use_id: tc.id,
-      content: results[idx]?.result ?? "",
-    })),
+    ...(await executeTurn(toolCalls, fileCards)),
     replay: keepReplayableToolBlocks(data.tool_calls_raw) ?? [],
     ...(data.round_trip_ticket ? { ticket: data.round_trip_ticket } : {}),
   };

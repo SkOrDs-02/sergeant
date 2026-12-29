@@ -51,6 +51,14 @@ export const hubChatAttachmentsMessages = {
   upgrade: "Більше розпізнавань",
   checksWarning: (n: number) =>
     n === 1 ? "1 підсумок не зійшовся" : `Підсумків не зійшлось: ${n}`,
+  pendingTitle: "Чекає твого підтвердження",
+  pendingConfirm: "Підтвердити",
+  pendingDismiss: "Не треба",
+  pendingDismissed: "Не виконано",
+  pendingExpired:
+    "Це прохання було не сьогодні, тож я його не виконав. Якщо ще треба, напиши знову.",
+  pendingUndoChanged:
+    "Після цього прохання були інші дії, тож скасовувати вже нічого. Напиши, що саме скасувати.",
   reviewTitle: "Перевір перед записом",
   close: "Закрити",
   exercisesToCheck: (n: number) =>

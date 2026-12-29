@@ -29,6 +29,10 @@ import {
   finykTransactionLabel,
   normalizeFinykId,
 } from "../../lib/chatActions/finykActions/entityLookup";
+import {
+  resolveInjurySite,
+  siteLabel,
+} from "../../lib/chatActions/fizrukActions/injuries";
 import { silpoCartConfirmSummary } from "../../lib/chatActions/silpoCartAction";
 
 const BATCH_CATEGORIZE_DEFAULT_LIMIT = 20;
@@ -136,6 +140,38 @@ export function summarizeDestructiveToolInput(
           ? rawFormat.trim()
           : "text";
       return `модуль ${mod}, формат ${format}`;
+    }
+    case "mark_injury": {
+      const rawSite = input["site"];
+      const site = typeof rawSite === "string" ? rawSite.trim() : "";
+      const verb = input["action"] === "clear" ? "зняти позначку" : "позначити";
+      if (!site) return verb;
+      const id = resolveInjurySite(site);
+      const rawNote = input["note"];
+      const note = typeof rawNote === "string" ? rawNote.trim() : "";
+      return `${verb}: ${id ? siteLabel(id) : site}${note ? `, нотатка «${note}»` : ""}`;
+    }
+    case "log_workout": {
+      const rawDate = input["date"];
+      const date = typeof rawDate === "string" ? rawDate.trim() : "";
+      const names = (
+        Array.isArray(input["exercises"]) ? input["exercises"] : []
+      )
+        .map((e: { name?: unknown } | null) =>
+          typeof e?.name === "string" ? e.name.trim() : "",
+        )
+        .filter(Boolean);
+      const shown = names.slice(0, 4).join(", ");
+      const more = names.length > 4 ? ` і ще ${names.length - 4}` : "";
+      return [date, `${shown}${more}`].filter(Boolean).join(": ") || undefined;
+    }
+    case "log_meal": {
+      const rawName = input["name"];
+      const mealName = typeof rawName === "string" ? rawName.trim() : "";
+      const kcal = Number(input["kcal"]);
+      const energy =
+        Number.isFinite(kcal) && kcal > 0 ? `${Math.round(kcal)} ккал` : "";
+      return [mealName, energy].filter(Boolean).join(", ") || undefined;
     }
     case "delete_habit": {
       const rawId = input["habit_id"];

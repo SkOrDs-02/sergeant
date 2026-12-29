@@ -47,6 +47,11 @@ vi.mock("./chat/useChatSessions", () => ({
   }),
 }));
 
+// Виконання після згоди покрите в `chat/usePendingActions.test.tsx`.
+vi.mock("./chat/usePendingActions", () => ({
+  usePendingActions: () => vi.fn(),
+}));
+
 vi.mock("./chat/useChatSend", () => ({
   useChatSend: () => ({
     input: "draft",
