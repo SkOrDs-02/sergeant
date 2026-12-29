@@ -279,7 +279,7 @@ export default function CrossModuleLinksSection() {
               <span className={MODULE_TEXT_CLASS[smallData.pole.module]}>
                 {smallData.pole.label}
               </span>
-              {` · ${smallData.pole.value} ${smallData.pole.unit} · ${smallData.observations} ${pluralDays(smallData.observations)} ${messages.crossModuleLink.smallDataDaysNote}`}
+              {` · ${smallData.pole.value} ${smallData.pole.unit} · ${smallData.observations} ${pluralDays(smallData.observations)} ${smallData.pole.metric === "habit_rate" ? messages.crossModuleLink.smallDataPlannedNote : messages.crossModuleLink.smallDataDaysNote}`}
             </p>
           ) : null}
         </div>
