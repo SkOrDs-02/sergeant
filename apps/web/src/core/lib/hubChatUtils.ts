@@ -1,6 +1,6 @@
 // Utility functions shared across HubChat modules
 
-import { isApiError } from "@sergeant/api-client";
+import { CHAT_STREAM_INTERRUPTED, isApiError } from "@sergeant/api-client";
 import type { AttachmentCardState } from "../hub/chat/attachments/attachmentTypes";
 import type { PendingActions } from "../hub/chat/pendingActions";
 import { friendlyApiError as baseFriendlyApiError } from "@shared/lib/api/friendlyApiError";
@@ -257,6 +257,7 @@ export function friendlyChatError(e: unknown): string {
   }
   // Стеля потоку — не технічний збій, а копія для людини. Пропускаємо як є.
   if (msg === CHAT_RESPONSE_TOO_LONG_TEXT) return CHAT_RESPONSE_TOO_LONG_TEXT;
+  if (msg === CHAT_STREAM_INTERRUPTED) return `${msg}. Спробуй ще раз.`;
   return CHAT_UNKNOWN_ERROR_TEXT;
 }
 
@@ -270,14 +271,14 @@ export async function consumeHubChatSse(
   response: Response,
   onDelta: (delta: string) => void,
 ): Promise<void> {
-  if (!response.body) return;
+  if (!response.body) throw new Error(CHAT_STREAM_INTERRUPTED);
   const reader = response.body.getReader();
   const dec = new TextDecoder();
   let buf = "";
   let totalBytes = 0;
   while (true) {
     const { done, value } = await reader.read();
-    if (done) break;
+    if (done) throw new Error(CHAT_STREAM_INTERRUPTED);
     if (value) {
       totalBytes += value.byteLength;
       if (totalBytes > MAX_SSE_TOTAL_BYTES) {

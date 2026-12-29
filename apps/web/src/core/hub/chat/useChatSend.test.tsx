@@ -192,6 +192,128 @@ describe("useChatSend (audit 03 F22 — SSE + tool-calls)", () => {
     expect(streamMock).toHaveBeenCalledTimes(1);
   });
 
+  it("retains streamed text and reports interruption when synthesis closes early", async () => {
+    const { consumeHubChatSse } = await vi.importActual<
+      typeof import("../../lib/hubChatUtils")
+    >("../../lib/hubChatUtils");
+    consumeSseMock.mockImplementationOnce(consumeHubChatSse);
+    sendMock.mockResolvedValue({
+      tool_calls: [{ id: "tc1", name: "log_water", input: { amount_ml: 250 } }],
+      tool_calls_raw: [{ id: "tc1" }],
+    });
+    executeActionsMock.mockResolvedValue([
+      { name: "log_water", result: "Записав 250 мл води" },
+    ]);
+    streamMock.mockResolvedValue(
+      new Response('data: {"t":"Вже отриманий текст."}\n\n', {
+        headers: { "content-type": "text/event-stream" },
+      }),
+    );
+
+    let messages: ChatMessage[] = [];
+    const setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>> = (
+      update,
+    ) => {
+      messages = typeof update === "function" ? update(messages) : update;
+    };
+    const { result } = renderHook(
+      () => useChatSend({ messages, setMessages }),
+      {
+        wrapper: makeWrapper(),
+      },
+    );
+    await act(async () => {
+      await result.current.send("випив 250 мл води");
+    });
+
+    const reply = messages.at(-1);
+    expect(reply?.text).toContain("Вже отриманий текст.");
+    expect(reply?.text).toContain("Відповідь обірвалась");
+    expect(reply?.error).toBe(true);
+  });
+
+  it.each([
+    { mode: "done", notice: null },
+    { mode: "network error", notice: "Немає зʼєднання з мережею" },
+    { mode: "user abort", notice: "Запит скасовано." },
+  ])("keeps visible synthesis text after $mode", async ({ mode, notice }) => {
+    const { consumeHubChatSse } = await vi.importActual<
+      typeof import("../../lib/hubChatUtils")
+    >("../../lib/hubChatUtils");
+    consumeSseMock.mockImplementationOnce(consumeHubChatSse);
+    sendMock.mockResolvedValue({
+      tool_calls: [{ id: "tc1", name: "log_water", input: { amount_ml: 250 } }],
+      tool_calls_raw: [{ id: "tc1" }],
+    });
+    executeActionsMock.mockResolvedValue([
+      { name: "log_water", result: "Записав 250 мл води" },
+    ]);
+    const partial = "Вже отриманий текст.";
+    const encoder = new TextEncoder();
+    let failRead: () => void = () => {
+      throw new Error("The synthesis stream has not started");
+    };
+    streamMock.mockImplementation(
+      (_: unknown, { signal }: { signal: AbortSignal }) =>
+        Promise.resolve(
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(
+                  encoder.encode(`data: ${JSON.stringify({ t: partial })}\n\n`),
+                );
+                if (mode === "done") {
+                  for (const piece of ["data: [DO", "NE]", "\n\n"]) {
+                    controller.enqueue(encoder.encode(piece));
+                  }
+                  controller.close();
+                  return;
+                }
+                failRead = () =>
+                  controller.error(new TypeError("network connection lost"));
+                signal.addEventListener(
+                  "abort",
+                  () => controller.error(signal.reason),
+                  { once: true },
+                );
+              },
+            }),
+            { headers: { "content-type": "text/event-stream" } },
+          ),
+        ),
+    );
+
+    let messages: ChatMessage[] = [];
+    const setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>> = (
+      update,
+    ) => {
+      messages = typeof update === "function" ? update(messages) : update;
+    };
+    const { result } = renderHook(
+      () => useChatSend({ messages, setMessages }),
+      { wrapper: makeWrapper() },
+    );
+    let sending: Promise<void> | undefined;
+    act(() => {
+      sending = result.current.send("випив 250 мл води");
+    });
+    await waitFor(() => expect(messages.at(-1)?.text).toContain(partial));
+    await act(async () => {
+      if (mode === "network error") failRead();
+      if (mode === "user abort") result.current.cancelInFlight();
+      await sending;
+    });
+
+    const reply = messages.at(-1);
+    if (notice === null) {
+      expect(reply?.text).toBe(partial);
+      expect(reply?.error).not.toBe(true);
+    } else {
+      expect(reply?.text).toContain(`${partial}\n\n${notice}`);
+      expect(reply?.error).toBe(true);
+    }
+  });
+
   // AI-5 рішення 1: хід з інструментом коштує ОДНУ одиницю квоти лише тоді,
   // коли тур синтезу повертає квиток першого туру. Без нього сервер списує
   // другу одиницю (`aiQuota.ts::tryConsumeRoundTripTicket`), а трейс ходу в
