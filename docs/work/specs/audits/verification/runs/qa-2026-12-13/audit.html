@@ -249,6 +249,198 @@
         font-size: 16px;
       }
     }
+    #menu:not([hidden]) {
+      display: none;
+    }
+    #more[hidden] {
+      display: none;
+    }
+    @media screen and (max-width: 740px) {
+      html {
+        scroll-padding-top: 74px;
+        -webkit-text-size-adjust: 100%;
+        overflow-wrap: anywhere;
+      }
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        background: #f4f4ec;
+        border-bottom: 1px solid #d9ded7;
+        padding: 6px 4%;
+        gap: 4px;
+      }
+      header strong {
+        font-size: 14px;
+      }
+      #menu:not([hidden]) {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        background: #103738;
+        color: white;
+        border: none;
+        min-height: 44px;
+        padding: 8px 14px;
+        font-size: 15px;
+      }
+      #menu::after {
+        content: "+";
+        font-size: 20px;
+      }
+      #menu[aria-expanded="true"]::after {
+        content: "−";
+      }
+      #menu[aria-expanded="false"] + nav {
+        display: none;
+      }
+      nav {
+        flex: 0 0 100%;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        padding: 6px 0 10px;
+        max-height: 60dvh;
+        overflow: auto;
+      }
+      nav a {
+        display: flex;
+        align-items: center;
+        min-height: 46px;
+        background: #fff;
+        border-radius: 10px;
+        text-decoration: none;
+        font-weight: 650;
+        padding: 10px;
+      }
+      main {
+        padding: 12px 3.5% 24px;
+      }
+      .hero,
+      article,
+      details {
+        border-radius: 18px;
+        padding: 18px;
+      }
+      .hero .line {
+        gap: 2px;
+      }
+      .hero small {
+        font-size: 11px;
+        letter-spacing: 1px;
+      }
+      .hero svg {
+        width: 15%;
+        height: 24px;
+      }
+      h1 {
+        font-size: clamp(29px, 8.6vw, 46px);
+        line-height: 1.07;
+        margin: 16px 0;
+      }
+      .hero p {
+        line-height: 1.45;
+      }
+      .metrics {
+        gap: 12px;
+        margin-top: 18px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .metrics div {
+        padding-top: 7px;
+        font-size: 14px;
+        line-height: 1.4;
+      }
+      .metrics b {
+        font-size: 26px;
+        margin-bottom: 3px;
+      }
+      section {
+        margin: 30px 0;
+      }
+      h2 {
+        font-size: clamp(24px, 6.6vw, 32px);
+        margin: 8px 0 16px;
+      }
+      h3 {
+        font-size: 20px;
+      }
+      ol {
+        padding-left: 23px;
+      }
+      details {
+        padding: 6px 16px;
+      }
+      summary {
+        min-height: 46px;
+      }
+      .chart .line {
+        font-size: 14px;
+        gap: 4px;
+      }
+      .chart {
+        margin: 16px 0;
+      }
+      .bar {
+        height: 10px;
+      }
+      #filter,
+      #kind,
+      #probe,
+      #more {
+        width: 100%;
+        min-height: 48px;
+        font-size: 16px;
+      }
+      #index .line {
+        gap: 8px;
+      }
+      .list {
+        max-height: none;
+        overflow: visible;
+      }
+      .row a {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+      }
+      .row {
+        padding: 10px 0;
+      }
+      #more {
+        margin-top: 16px;
+      }
+      footer {
+        padding-bottom: calc(24px + env(safe-area-inset-bottom));
+      }
+      footer a {
+        display: inline-flex;
+        min-height: 44px;
+        align-items: center;
+      }
+    }
+    @media screen and (max-width: 360px) {
+      .hero svg {
+        display: none;
+      }
+      .hero,
+      article {
+        padding: 15px;
+      }
+      .metrics div {
+        font-size: 13px;
+      }
+    }
+    @media screen and (max-height: 420px) {
+      header {
+        position: relative;
+      }
+    }
+    @media screen and (max-width: 740px) {
+      header:has(#menu[hidden]) {
+        position: relative;
+      }
+    }
     @media print {
       body {
         background: white;
@@ -284,10 +476,13 @@
   </style>
   <header>
     <strong>◩ SERGEANT</strong>
-    <nav>
-      <a href="#user">Сценарії</a><a href="#speed">API</a
-      ><a href="#storage">WebKit</a><a href="#next">Залишок</a
-      ><a href="#index">Докази</a>
+    <button hidden id="menu" aria-controls="sections" aria-expanded="true">
+      Розділи
+    </button>
+    <nav id="sections" aria-label="Розділи звіту">
+      <a href="#user">Сценарії</a><a href="#ai">Живий ШІ</a
+      ><a href="#speed">Сервер</a><a href="#storage">WebKit</a
+      ><a href="#next">Що далі</a><a href="#index">Докази</a>
     </nav>
   </header>
   <main>
@@ -303,7 +498,7 @@
           />
         </svg>
       </div>
-      <h1>Від першого кліку<br />до 1 000 користувачів</h1>
+      <h1>Від першого кліку<br />до 1&nbsp;000 користувачів</h1>
       <p>
         На ізольованому стенді пройшли реєстрацію, записи в чотирьох модулях,
         вхід з іншого пристрою та очищення. На проді досі немає підтвердженого
@@ -394,7 +589,7 @@
         </article>
       </div>
     </section>
-    <section>
+    <section id="ai">
       <small class="tag">02 / Живий ШІ</small>
       <h2>Вибір дії та захист інструкцій</h2>
       <div class="grid">
@@ -650,8 +845,12 @@
             <option value="1">Матриця кнопок</option>
           </select>
         </div>
-        <output id="count" aria-live="polite"></output>
+        <noscript
+          >Для пошуку відкрийте файл у браузері з JavaScript. Посилання на
+          журнал і таблицю кнопок є внизу сторінки.</noscript
+        ><output id="count" aria-live="polite"></output>
         <div class="list" id="list"></div>
+        <button id="more" hidden>Показати ще</button>
       </article>
     </section>
     <footer>
@@ -1267,13 +1466,42 @@
         ["Передпліччя", "mobile · FIZRUK_ATLAS · contour", ""],
       ],
     ];
-    function show() {
+    const compact = matchMedia("(max-width:740px)");
+    const menu = el("menu");
+    menu.hidden = false;
+    function toggle(open) {
+      menu.setAttribute("aria-expanded", String(open));
+    }
+    toggle(false);
+    menu.onclick = () => toggle(menu.getAttribute("aria-expanded") !== "true");
+    document.addEventListener("click", (event) => {
+      if (!menu.contains(event.target)) toggle(false);
+    });
+    document.addEventListener("keydown", (event) => {
+      if (
+        event.key === "Escape" &&
+        menu.getAttribute("aria-expanded") === "true"
+      ) {
+        toggle(false);
+        menu.focus();
+      }
+    });
+    let limit = 10;
+    function show(append = false) {
+      if (!append) limit = 10;
+      let matches = 0;
       const k = Number(el("kind").value),
         q = el("filter").value.toLowerCase().trim(),
         list = el("list");
-      list.replaceChildren();
+      if (!append) list.replaceChildren();
       for (const [title, detail, url] of data[k]) {
         if (!(title + " " + detail).toLowerCase().includes(q)) continue;
+        matches++;
+        if (
+          matches <= list.childElementCount ||
+          (compact.matches && matches > limit)
+        )
+          continue;
         const row = document.createElement("div"),
           a = document.createElement(url ? "a" : "b"),
           s = document.createElement("span");
@@ -1284,11 +1512,21 @@
         row.append(a, s);
         list.append(row);
       }
-      el("count").textContent =
-        "Показано " + list.childElementCount + " із " + data[k].length;
-      list.scrollTop = 0;
+      el("count").textContent = matches
+        ? "Показано " + list.childElementCount + " із " + matches
+        : "Збігів немає. Спробуйте інше слово.";
+      el("more").hidden = matches <= list.childElementCount;
+      if (!append) list.scrollTop = 0;
     }
-    el("filter").oninput = el("kind").onchange = show;
+    el("more").onclick = () => {
+      limit += 10;
+      show(true);
+    };
+    el("filter").oninput = el("kind").onchange = () => show();
+    compact.addEventListener("change", () => {
+      toggle(false);
+      show();
+    });
     show();
     async function check() {
       let phase = "Каталог",
