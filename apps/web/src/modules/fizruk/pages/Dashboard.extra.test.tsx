@@ -138,14 +138,16 @@ vi.mock("../components/dashboard/HeroCard", () => ({
     today,
     onOpenAtlas,
     onStartToday,
+    onStartFresher,
     onOpenPlan,
     onOpenTemplates,
     onOpenPrograms,
   }: {
-    state: { kind: string };
+    state: { kind: string; fresherLabel?: string | null };
     today: string;
     onOpenAtlas: (atlasId: string) => void;
     onStartToday: () => void;
+    onStartFresher: () => void;
     onOpenPlan: () => void;
     onOpenTemplates: () => void;
     onOpenPrograms: () => void;
@@ -159,6 +161,15 @@ vi.mock("../components/dashboard/HeroCard", () => ({
       >
         Start
       </button>
+      {state.fresherLabel && (
+        <button
+          type="button"
+          data-testid="hero-start-fresher"
+          onClick={onStartFresher}
+        >
+          {state.fresherLabel}
+        </button>
+      )}
       <button type="button" data-testid="hero-open-plan" onClick={onOpenPlan}>
         Plan
       </button>
@@ -195,6 +206,7 @@ import { useWorkoutTemplates } from "../hooks/useWorkoutTemplates";
 import { usePrPendingInsight } from "../hooks/usePrPendingInsight";
 import { useActiveFizrukWorkout } from "@shared/hooks/useActiveFizrukWorkout";
 import { useRecovery } from "../hooks/useRecovery";
+import { useMonthlyPlan } from "../hooks/useMonthlyPlan";
 import type { InjurySiteId } from "@sergeant/fizruk-domain/data";
 import { useExerciseCatalog } from "../hooks/useExerciseCatalog";
 
@@ -606,6 +618,102 @@ describe("Dashboard extended coverage", () => {
       vi.mocked(useExerciseCatalog).mockImplementation(catalogImpl!);
       vi.mocked(useRecovery).mockImplementation(recoveryImpl!);
     }
+  });
+});
+
+describe("Dashboard — свіжіший шаблон", () => {
+  const exercise = (id: string, muscle: string) => ({
+    id,
+    name: { uk: id, en: id },
+    primaryGroup: "x",
+    muscles: { primary: [muscle], secondary: [] },
+  });
+  const templates = [
+    { id: "chest", name: "Груди", exerciseIds: ["bench"] },
+    { id: "back", name: "Спина", exerciseIds: ["row"] },
+  ];
+
+  function renderTired(props: Partial<Parameters<typeof Dashboard>[0]> = {}) {
+    const recovery = vi.mocked(useRecovery)();
+    vi.mocked(useExerciseCatalog).mockReturnValueOnce({
+      exercises: [
+        exercise("bench", "pectoralis_major"),
+        exercise("row", "latissimus_dorsi"),
+      ],
+      musclesUk: {},
+    } as unknown as ReturnType<typeof useExerciseCatalog>);
+    vi.mocked(useWorkoutTemplates).mockReturnValueOnce({
+      templates,
+      loaded: true,
+      recentlyUsed: templates,
+      markTemplateUsed: vi.fn(),
+    } as unknown as ReturnType<typeof useWorkoutTemplates>);
+    vi.mocked(useRecovery).mockReturnValueOnce({
+      ...recovery,
+      by: { pectoralis_major: { status: "red" } },
+    } as unknown as ReturnType<typeof useRecovery>);
+    render(<Dashboard {...defaultProps} {...props} />);
+  }
+
+  it("пропонує свіжіший шаблон і стартує саме його", () => {
+    renderTired();
+    const row = screen.getByTestId("hero-start-fresher");
+    expect(row).toHaveTextContent("Спина");
+    fireEvent.click(row);
+    expect(mockNavigate).toHaveBeenCalledWith(
+      expect.stringMatching(/^workout\//),
+    );
+    const events = (
+      window as unknown as {
+        __hubAnalytics: { eventName: string; payload: unknown }[];
+      }
+    ).__hubAnalytics.slice(analyticsBase);
+    expect(
+      events.find((e) => e.eventName === "fizruk_workout_started")?.payload,
+    ).toMatchObject({ source: "template_fresher", fresher_offered: true });
+  });
+
+  it("під час тренування не ховає шаблон зі швидкого списку", () => {
+    vi.mocked(useActiveFizrukWorkout).mockReturnValueOnce("w-active");
+    vi.mocked(useWorkouts).mockReturnValueOnce({
+      workouts: [
+        {
+          id: "w-active",
+          startedAt: "2026-06-04T08:00:00Z",
+          endedAt: null,
+          items: [],
+          groups: [],
+        },
+      ],
+      loaded: true,
+      restoreWorkout: vi.fn(),
+    } as unknown as ReturnType<typeof useWorkouts>);
+    renderTired();
+    expect(screen.queryByTestId("hero-start-fresher")).toBeNull();
+    expect(screen.getByText("Спина")).toBeInTheDocument();
+  });
+
+  it("не чіпає день із місячного плану", () => {
+    vi.mocked(useMonthlyPlan).mockReturnValueOnce({
+      days: [],
+      todayTemplateId: "chest",
+    } as unknown as ReturnType<typeof useMonthlyPlan>);
+    renderTired();
+    expect(screen.queryByTestId("hero-start-fresher")).toBeNull();
+  });
+
+  it("не чіпає сесію активної програми", () => {
+    renderTired({
+      activeProgram: {
+        id: "p",
+        name: "Програма",
+        sessions: { a: { name: "A", exerciseIds: ["bench"] } },
+      } as unknown as NonNullable<
+        Parameters<typeof Dashboard>[0]["activeProgram"]
+      >,
+      todaySession: { sessionKey: "a", name: "A", slot: 0 },
+    });
+    expect(screen.queryByTestId("hero-start-fresher")).toBeNull();
   });
 });
 

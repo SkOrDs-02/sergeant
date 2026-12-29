@@ -182,6 +182,27 @@ describe("HeroCard · active state — screen-reader milestone announce", () => 
 });
 
 describe("HeroCard · today state", () => {
+  it("показує свіжіший варіант окремою дією", () => {
+    const onStartFresher = vi.fn();
+    const { onStartToday } = renderHero(
+      {
+        kind: "today",
+        label: "Груди",
+        exerciseCount: 3,
+        fresherLabel: "Спина",
+      },
+      { onStartFresher },
+    );
+    expect(screen.getByText("Спина")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Почати тренування за шаблоном «Спина»",
+      }),
+    );
+    expect(onStartFresher).toHaveBeenCalledOnce();
+    expect(onStartToday).not.toHaveBeenCalled();
+  });
+
   it("назва плану в заголовку, кнопка каже лише «Почати тренування»", () => {
     const { onStartToday } = renderHero({
       kind: "today",
