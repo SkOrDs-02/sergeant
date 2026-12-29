@@ -261,7 +261,9 @@ describe("ExpensesCard", () => {
       JSON.stringify({ txs: [{ id: "july", amount: -7_500, time }] }),
     );
     render(<ExpensesCard period="month" offset={0} />);
-    expect(screen.getAllByText(/₴/).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: /Витрати/i })).toHaveTextContent(
+      /Витрати\s*0\s*₴$/,
+    );
     expect(screen.queryByTestId("delta-chip")).toBeNull();
   });
 
@@ -276,13 +278,15 @@ describe("ExpensesCard", () => {
       localStorage.setItem("finyk_tx_cache", JSON.stringify({ txs }));
     seedTxs([last]);
     const { unmount } = render(<ExpensesCard period="week" offset={0} />);
-    expect(screen.getAllByText(/₴/).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: /Витрати/i })).toHaveTextContent(
+      /Витрати\s*0\s*₴$/,
+    );
     expect(screen.queryByTestId("delta-chip")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Витрати/i }));
     expect(screen.queryByTestId("delta-chip")).toBeNull();
     unmount();
 
-    // Надходження доводить, що облік ведуть: тут нуль витрат справжній.
+    // Хоча б одна операція за період, навіть надходження: порівняння є.
     localStorage.clear();
     seedTxs([
       last,
