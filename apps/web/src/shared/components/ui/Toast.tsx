@@ -238,6 +238,7 @@ function ToastRow({ toast, dismiss, pause, resume }: ToastRowProps) {
         // modals/sheets (200) even when both stacks are visible.
         "text-style-label pointer-events-auto w-full px-4 py-3 rounded-lg shadow-e5 relative overflow-hidden",
         "flex items-center gap-2.5 outline-none",
+        toast.action && "flex-wrap",
         "focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
         "touch-pan-y", // allow vertical scroll, capture horizontal swipe
         isLeaving
@@ -264,7 +265,7 @@ function ToastRow({ toast, dismiss, pause, resume }: ToastRowProps) {
       data-toast-id={toast.id}
       data-toast-type={toast.type}
     >
-      <span className="min-w-0 flex-1 leading-snug">
+      <span className="min-w-0 flex-auto leading-snug [overflow-wrap:anywhere]">
         {toast.msg}
         {toast.repeat > 1 && (
           // Та сама подія повторилась, поки тост ще на екрані. Показуємо
@@ -283,49 +284,51 @@ function ToastRow({ toast, dismiss, pause, resume }: ToastRowProps) {
           </span>
         )}
       </span>
-      {toast.action?.onClick && (
-        <button
-          type="button"
-          onClick={() => {
-            try {
-              toast.action?.onClick();
-            } finally {
-              dismiss(toast.id);
-            }
-          }}
-          className={cn(
-            "shrink-0 px-2.5 py-1 rounded-lg bg-line/10 hover:bg-line/20 transition-colors font-semibold",
-            ACCENT_TEXT[toast.type],
-            "outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-1 focus-visible:ring-offset-transparent",
-          )}
-        >
-          {toast.action.label || "Дія"}
-        </button>
-      )}
-      {toast.action?.dismissLabel ? (
-        <button
-          type="button"
-          onClick={() => dismiss(toast.id)}
-          className={cn(
-            "shrink-0 px-2.5 py-1 rounded-lg text-muted hover:text-text hover:bg-line/10 transition-colors font-semibold",
-            "outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-1 focus-visible:ring-offset-transparent",
-          )}
-        >
-          {toast.action.dismissLabel}
-        </button>
-      ) : (
-        <button
-          type="button"
-          onClick={() => dismiss(toast.id)}
-          className={cn(
-            "shrink-0 opacity-70 hover:opacity-100 transition-opacity touch-target",
-            "outline-none focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-1 focus-visible:ring-offset-transparent rounded-md",
-          )}
-          aria-label={messages.actions.close}
-        >
-          <Icon name="close" size="sm" strokeWidth={2.5} aria-hidden />
-        </button>
-      )}
+      <div className="ml-auto flex max-w-full shrink-0 items-center gap-2.5">
+        {toast.action?.onClick && (
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                toast.action?.onClick();
+              } finally {
+                dismiss(toast.id);
+              }
+            }}
+            className={cn(
+              "min-w-0 min-h-11 whitespace-normal [overflow-wrap:anywhere] px-2.5 py-1 rounded-lg bg-line/10 hover:bg-line/20 transition-colors font-semibold",
+              ACCENT_TEXT[toast.type],
+              "outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-1 focus-visible:ring-offset-transparent",
+            )}
+          >
+            {toast.action.label || "Дія"}
+          </button>
+        )}
+        {toast.action?.dismissLabel ? (
+          <button
+            type="button"
+            onClick={() => dismiss(toast.id)}
+            className={cn(
+              "min-w-0 min-h-11 whitespace-normal [overflow-wrap:anywhere] px-2.5 py-1 rounded-lg text-muted hover:text-text hover:bg-line/10 transition-colors font-semibold",
+              "outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-1 focus-visible:ring-offset-transparent",
+            )}
+          >
+            {toast.action.dismissLabel}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => dismiss(toast.id)}
+            className={cn(
+              "shrink-0 opacity-70 hover:opacity-100 transition-opacity touch-target",
+              "outline-none focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-1 focus-visible:ring-offset-transparent rounded-md",
+            )}
+            aria-label={messages.actions.close}
+          >
+            <Icon name="close" size="sm" strokeWidth={2.5} aria-hidden />
+          </button>
+        )}
+      </div>
       {!isLeaving && toast.duration !== null && (
         <span
           // A repeated actionless toast resets its provider timer. Remount the
