@@ -87,9 +87,9 @@ export async function saveFirstRecord(
       kcal: null,
     };
   }
-  if (value === null) return false;
   const now = new Date();
   if (kind === "finyk") {
+    if (value === null) return false;
     const entry: FirstPurchase = {
       id: generatePrefixedId("mx"),
       description: name,

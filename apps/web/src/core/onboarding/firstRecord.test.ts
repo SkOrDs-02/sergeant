@@ -19,15 +19,18 @@ vi.mock("@nutrition/lib/nutritionStorage", () => ({
   addLogEntry: meal,
   persistNutritionLog: () => false,
 }));
-it("не домислює БЖВ, коли відомі тільки калорії", async () => {
-  await saveFirstRecord("nutrition", "Омлет", 320);
-  expect(meal).toHaveBeenCalledWith(
+it.each([320, 0, null])("не домислює макросів, калорії %s", async (kcal) => {
+  await saveFirstRecord("nutrition", "Омлет", kcal);
+  expect(meal).toHaveBeenLastCalledWith(
     expect.anything(),
     expect.any(String),
     expect.objectContaining({
-      macros: { kcal: 320, protein_g: null, fat_g: null, carbs_g: null },
+      macros: { kcal, protein_g: null, fat_g: null, carbs_g: null },
     }),
   );
+});
+it("витрату без суми не записує", async () => {
+  expect(await saveFirstRecord("finyk", "Кава", null)).toBe(false);
 });
 it("дві спроби без сховища не лишають фантомних звичок чи порядку", async () => {
   clearSqliteRoutineStateCache();

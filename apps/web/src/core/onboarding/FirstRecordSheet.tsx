@@ -41,7 +41,9 @@ export function FirstRecordSheet({
     : /^\d{1,5}$/.test(calories) && Number(calories) <= 10000
       ? Number(calories)
       : null;
-  const valid = !!name.trim() && (habit || value !== null);
+  // Порожня калорійність означає «невідомо», а введений нуль лишається нулем.
+  const unknownCalories = moduleId === "nutrition" && !calories;
+  const valid = !!name.trim() && (habit || unknownCalories || value !== null);
   async function submit() {
     if (!valid || pending) return;
     setPending(true);
@@ -105,7 +107,7 @@ export function FirstRecordSheet({
             onChange={(event) => setRaw(event.target.value)}
           />
         )}
-        {raw && value === null && (
+        {raw && !unknownCalories && value === null && (
           <p role="alert" className="text-style-body text-danger">
             {expense
               ? messages.firstAction.amountError
