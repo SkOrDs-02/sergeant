@@ -139,14 +139,19 @@ export function TransferLegs({
               key={leg.key}
               className="relative flex flex-wrap items-baseline justify-between gap-x-3 pl-5 text-style-label text-text"
             >
-              <span
+              <svg
                 aria-hidden="true"
-                className={
-                  incoming
-                    ? "absolute left-0 top-1.5 size-2.5 rounded-full bg-current"
-                    : "absolute left-0 top-1.5 size-2.5 rounded-full border border-current"
-                }
-              />
+                className="absolute left-0 top-1.5 size-2.5"
+                viewBox="0 0 10 10"
+              >
+                <circle
+                  cx="5"
+                  cy="5"
+                  r="4.5"
+                  stroke="currentColor"
+                  fill={incoming ? "currentColor" : "none"}
+                />
+              </svg>
               {!incoming && (
                 <span
                   aria-hidden="true"
