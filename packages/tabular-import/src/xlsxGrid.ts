@@ -31,8 +31,18 @@ const CELLXFS_OPEN_RE = /<(cellXfs)(?=\s|>)/g;
 const XF_OPEN_RE = /<(xf)(?=\s)/g;
 const ROW_OPEN_RE = /<(row)(?=\s|\/?>)/g;
 const C_OPEN_RE = /<(c)(?=\s|\/?>)/g;
+const WORKSHEET_OPEN_RE =
+  /<(?:(?<prefix>[A-Za-z_][\w.-]*):)?worksheet(?=\s|>)(?<attrs>[^>]*)>/;
+const WORKBOOK_OPEN_RE = /<(workbook)(?=\s|>)/g;
+const SHEETS_OPEN_RE = /<(sheets)(?=\s|>)/g;
 const SHEET_OPEN_RE = /<(sheet)(?=\s)/g;
 const RELATIONSHIP_OPEN_RE = /<(Relationship)(?=\s)/g;
+// У цих двох частинах книги нормалізуємо лише назви тегів метаданих.
+// Так сканер кешує пошук закривальних тегів за фіксованими іменами.
+const PREFIXED_WORKBOOK_TAG_RE =
+  /(<\/?)[A-Za-z_][\w.-]*:(workbook|sheets?)(?=\s|\/?>)/g;
+const PREFIXED_RELATIONSHIP_TAG_RE =
+  /(<\/?)[A-Za-z_][\w.-]*:(Relationship)(?=\s|\/?>)/g;
 
 /** Стеля колонок аркуша. Без неї `r="ZZZZZZZ1"` доповнював би рядок
  * мільярдами порожніх клітинок і валив процес по памʼяті. Виписка має
@@ -114,9 +124,9 @@ function attr(tag: string, name: string): string | undefined {
 /** Конкатенація вмісту всіх `<t>`-вузлів фрагмента (rich-text `<si>` бʼється
  * на кілька `<r><t>`); `<rPh>` (японська фонетика) навмисно не
  * виокремлюється. */
-function joinTextNodes(fragment: string): string {
+function joinTextNodes(fragment: string, textOpen = T_OPEN_RE): string {
   let out = "";
-  for (const t of scanElements(fragment, T_OPEN_RE, { selfClosing: true })) {
+  for (const t of scanElements(fragment, textOpen, { selfClosing: true })) {
     out += decodeXmlEntities(t.body ?? "");
   }
   return out;
@@ -257,16 +267,55 @@ interface SheetReadContext {
   date1904: boolean;
 }
 
+const DEFAULT_SHEET_TAGS = {
+  row: ROW_OPEN_RE,
+  cell: C_OPEN_RE,
+  value: V_OPEN_RE,
+  text: T_OPEN_RE,
+};
+
+const SPREADSHEET_NAMESPACES: ReadonlySet<string> = new Set([
+  "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+  "http://purl.oclc.org/ooxml/spreadsheetml/main",
+]);
+
+function worksheetTags(xml: string): typeof DEFAULT_SHEET_TAGS {
+  const { prefix, attrs } = WORKSHEET_OPEN_RE.exec(xml)?.groups ?? {};
+  if (!prefix) return DEFAULT_SHEET_TAGS;
+
+  const declarations = metadataAttributes(attrs);
+  const namespace = declarations.get(`xmlns:${prefix}`);
+  if (!namespace || !SPREADSHEET_NAMESPACES.has(namespace))
+    return DEFAULT_SHEET_TAGS;
+
+  // Крапка дозволена в префіксі XML. У регулярному виразі вона має бути буквальною.
+  const qualifiedPrefix = `${prefix.replaceAll(".", "\\.")}:`;
+  const tagPrefix =
+    declarations.get("xmlns") === namespace
+      ? `(?:${qualifiedPrefix})?`
+      : qualifiedPrefix;
+  // scanElements шукає закривальний тег за повним іменем із першої групи.
+  const open = (name: string, boundary = "\\s|/?>") =>
+    new RegExp(`<(${tagPrefix}${name})(?=${boundary})`, "g");
+  return {
+    row: open("row"),
+    cell: open("c"),
+    value: open("v", "\\s|>"),
+    text: open("t"),
+  };
+}
+
 function cellText(
   cellTag: string,
   inner: string,
   ctx: SheetReadContext,
+  tags: typeof DEFAULT_SHEET_TAGS,
 ): string {
   const type = attr(cellTag, "t") ?? "n";
 
-  if (type === "inlineStr") return joinTextNodes(inner).trim();
+  if (type === "inlineStr") return joinTextNodes(inner, tags.text).trim();
 
-  const v = firstElement(inner, V_OPEN_RE);
+  const v = firstElement(inner, tags.value);
   const rawValue = v ? decodeXmlEntities(v.body ?? "") : "";
   if (!rawValue) return "";
 
@@ -304,16 +353,17 @@ function parseSheet(
   maxRows: number,
 ): string[][] {
   const rows: string[][] = [];
+  const tags = worksheetTags(xml);
   // Самозакривний тег розпізнається ДО пошуку закривного (`selfClosing`),
   // і це не косметика: інакше `<row r="1"/><row r="2">…</row>` читався б
   // як один рядок, а `<c r="A1"/><c r="B1">…</c>` як ОДНА клітинка, і всі
   // наступні колонки рядка зсувались би вліво (знайдено юніт-тестом).
-  for (const row of scanElements(xml, ROW_OPEN_RE, { selfClosing: true })) {
+  for (const row of scanElements(xml, tags.row, { selfClosing: true })) {
     if (rows.length >= maxRows) break;
     const cells: string[] = [];
     let autoIndex = 0;
 
-    for (const cell of scanElements(row.body ?? "", C_OPEN_RE, {
+    for (const cell of scanElements(row.body ?? "", tags.cell, {
       selfClosing: true,
     })) {
       const tagAttrs = cell.attrs;
@@ -331,7 +381,7 @@ function parseSheet(
       }
       if (colIdx >= 0) {
         while (cells.length < colIdx) cells.push("");
-        cells[colIdx] = cellText(`<c${tagAttrs}>`, inner, ctx);
+        cells[colIdx] = cellText(`<c${tagAttrs}>`, inner, ctx, tags);
         autoIndex = colIdx + 1;
       }
     }
@@ -399,20 +449,70 @@ function workbookUses1904Dates(xml: string): boolean {
   return false;
 }
 
+const OFFICE_RELATIONSHIP_NAMESPACES: ReadonlySet<string> = new Set([
+  "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+  "http://purl.oclc.org/ooxml/officeDocument/relationships",
+]);
+
+function metadataAttributes(attrs = ""): Map<string, string> {
+  // Читаємо атрибути послідовно з поточної позиції, не шукаємо імена
+  // усередині значень у лапках.
+  const attribute = /\s*([^\s=/"'<>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/y;
+  const result = new Map<string, string>();
+  for (
+    let match = attribute.exec(attrs);
+    match;
+    match = attribute.exec(attrs)
+  ) {
+    result.set(match[1]!, decodeXmlEntities(match[2] ?? match[3]!));
+  }
+  return result;
+}
+
+function firstSheetRelationshipId(xml: string): string | undefined {
+  const workbook = firstElement(xml, WORKBOOK_OPEN_RE);
+  const sheets = firstElement(workbook?.body ?? xml, SHEETS_OPEN_RE);
+  const sheet = firstElement(
+    sheets?.body ?? workbook?.body ?? xml,
+    SHEET_OPEN_RE,
+    {
+      selfClosing: true,
+    },
+  );
+  if (!sheet) return undefined;
+
+  const workbookAttrs = metadataAttributes(workbook?.attrs);
+  const sheetsAttrs = metadataAttributes(sheets?.attrs);
+  const sheetAttrs = metadataAttributes(sheet.attrs);
+  const namespaceOf = (prefix: string) => {
+    const key = `xmlns:${prefix}`;
+    return (
+      sheetAttrs.get(key) ?? sheetsAttrs.get(key) ?? workbookAttrs.get(key)
+    );
+  };
+  for (const [name, id] of sheetAttrs) {
+    if (!name.endsWith(":id")) continue;
+    const namespace = namespaceOf(name.slice(0, -3));
+    if (namespace && OFFICE_RELATIONSHIP_NAMESPACES.has(namespace)) return id;
+  }
+  // Старі файли можуть не оголошувати r або писати id без префікса.
+  return (
+    (namespaceOf("r") === undefined ? sheetAttrs.get("r:id") : undefined) ??
+    sheetAttrs.get("id")
+  );
+}
+
 /** Шлях аркуша, на який показує ПЕРШИЙ `<sheet>` у `xl/workbook.xml`
  * (порядок вкладок = порядок у файлі), через `workbook.xml.rels`. */
 function firstSheetPath(zip: ZipEntries, workbook: string): string | null {
   if (workbook) {
-    const sheet = firstElement(workbook, SHEET_OPEN_RE, {
-      selfClosing: true,
-    });
-    const sheetTag = sheet ? `<sheet${sheet.attrs}>` : undefined;
-    const rid = sheetTag
-      ? (attr(sheetTag, "r:id") ?? attr(sheetTag, "id"))
-      : undefined;
+    const workbookXml = workbook.replace(PREFIXED_WORKBOOK_TAG_RE, "$1$2");
+    const rid = firstSheetRelationshipId(workbookXml);
     const relsBytes = zip.get("xl/_rels/workbook.xml.rels");
     if (rid && relsBytes) {
-      const relsXml = relsBytes.toString("utf8");
+      const relsXml = relsBytes
+        .toString("utf8")
+        .replace(PREFIXED_RELATIONSHIP_TAG_RE, "$1$2");
       for (const rel of scanElements(relsXml, RELATIONSHIP_OPEN_RE, {
         selfClosing: true,
       })) {
