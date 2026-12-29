@@ -189,6 +189,33 @@ describe("FizrukApp smoke tests", () => {
     ).not.toThrow();
   });
 
+  it("завершує саме обрану програмою сесію після зміни порядку двох активних", () => {
+    const api = vi.mocked(useWorkouts)();
+    const endWorkout = vi.fn();
+    const original = {
+      id: "old",
+      startedAt: new Date().toISOString(),
+      endedAt: null,
+      items: [],
+    };
+    const state = { ...api, endWorkout, workouts: [original] };
+    vi.mocked(useWorkouts).mockReturnValue(state as unknown as typeof api);
+    try {
+      const { rerender } = render(<FizrukApp />);
+      const args = vi.mocked(useFizrukProgramStart).mock.calls.at(-1)?.[0];
+      const start = vi.fn();
+      act(() => args?.onConflict?.(start, original.id));
+      state.workouts = [{ ...original, id: "new" }, original];
+      rerender(<FizrukApp />);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Завершити старе й почати нове" }),
+      );
+      expect(endWorkout).toHaveBeenCalledExactlyOnceWith(original.id);
+      expect(start).toHaveBeenCalledOnce();
+    } finally {
+      vi.mocked(useWorkouts).mockReset();
+    }
+  });
   it.each([false, true])(
     "закриває діалог програми після зміни активної сесії %j",
     (replacement) => {
