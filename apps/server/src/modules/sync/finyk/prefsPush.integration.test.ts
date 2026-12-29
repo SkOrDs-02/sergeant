@@ -15,6 +15,7 @@ import {
 } from "vitest";
 import type { Request, Response } from "express";
 import pg from "pg";
+import { trackIntegrationPoolShutdown } from "../../../test/integrationPoolShutdown.js";
 import {
   bootIntegrationHarness,
   getIntegrationUri,
@@ -29,6 +30,7 @@ vi.mock("../../../push/send.js", () => ({
 }));
 
 let pool: pg.Pool;
+let closePool: (() => Promise<void>) | undefined;
 let syncV2Push: typeof import("../syncV2.js").syncV2Push;
 let dockerAvailable = false;
 
@@ -39,6 +41,7 @@ beforeAll(async () => {
   try {
     await bootIntegrationHarness({ app: false });
     pool = new pg.Pool({ connectionString: getIntegrationUri(), max: 20 });
+    closePool = trackIntegrationPoolShutdown(pool);
     vi.doMock("../../../db.js", () => ({
       query: (text: string, values?: unknown[]) => pool.query(text, values),
       pool,
@@ -53,7 +56,7 @@ beforeAll(async () => {
 }, INTEGRATION_TIMEOUT_MS);
 
 afterAll(async () => {
-  await pool?.end().catch(() => {});
+  await closePool?.().catch(() => {});
   await shutdownIntegrationHarness();
 }, INTEGRATION_TIMEOUT_MS);
 

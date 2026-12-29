@@ -11,6 +11,7 @@ import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
 import pg from "pg";
+import { trackIntegrationPoolShutdown } from "./integrationPoolShutdown.js";
 import type { Express } from "express";
 import { GenericContainer, Wait } from "testcontainers";
 import type { StartedTestContainer } from "testcontainers";
@@ -39,6 +40,7 @@ export interface BootIntegrationOptions {
 
 let activeContainer: StartedTestContainer | undefined;
 let activePool: pg.Pool | undefined;
+let closeActivePool: (() => Promise<void>) | undefined;
 let activeUri: string | undefined;
 
 /**
@@ -112,6 +114,7 @@ export async function bootIntegrationHarness(
   applyIntegrationEnv(options.env);
 
   const pool = new pg.Pool({ connectionString: connectionUri, max: 8 });
+  const closePool = trackIntegrationPoolShutdown(pool);
   await runMigrations(pool);
   // SERGEANT_TEST_APP_ROLE=1: застосунок ходить під `sergeant_app`, а `pool`
   // (сід, truncate) лишається суперюзером - як міграції в проді.
@@ -119,6 +122,7 @@ export async function bootIntegrationHarness(
 
   activeContainer = container;
   activePool = pool;
+  closeActivePool = closePool;
   activeUri = connectionUri;
 
   let app: Express | undefined;
@@ -134,9 +138,10 @@ export async function bootIntegrationHarness(
  * Tear down container + pool from the most recent `bootIntegrationHarness`.
  */
 export async function shutdownIntegrationHarness(): Promise<void> {
-  if (activePool) {
-    await activePool.end().catch(() => {});
+  if (closeActivePool) {
+    await closeActivePool().catch(() => {});
     activePool = undefined;
+    closeActivePool = undefined;
   }
   if (activeContainer) {
     await activeContainer.stop().catch(() => {});
