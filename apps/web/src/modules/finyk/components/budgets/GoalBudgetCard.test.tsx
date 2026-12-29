@@ -217,6 +217,43 @@ describe("GoalBudgetCard", () => {
     expect(onDelete).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["1970-01-01", ""])(
+    "blocks a date before the hard limit and accepts the replacement %j",
+    (replacement) => {
+      const onSave = vi.fn();
+      render(
+        <GoalBudgetCard
+          budget={baseBudget}
+          saved={4000}
+          pct={40}
+          daysLeft={120}
+          isEditing
+          onBeginEdit={vi.fn()}
+          onSave={onSave}
+          onCancel={vi.fn()}
+          onDelete={vi.fn()}
+        />,
+      );
+      const date = screen.getByLabelText("Дата завершення");
+      const save = screen.getByRole("button", { name: "Зберегти" });
+      fireEvent.change(date, { target: { value: "1969-12-31" } });
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Дата поза допустимим діапазоном.",
+      );
+      expect(save).toBeDisabled();
+      fireEvent.click(save);
+      expect(onSave).not.toHaveBeenCalled();
+
+      fireEvent.change(date, { target: { value: replacement } });
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(save).toBeEnabled();
+      fireEvent.click(save);
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ targetDate: replacement }),
+      );
+    },
+  );
+
   it("редагування цілі приймає лише цілі гривні, як і створення", () => {
     const onSave = vi.fn();
     render(

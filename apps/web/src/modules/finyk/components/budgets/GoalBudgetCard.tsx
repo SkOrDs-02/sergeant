@@ -28,6 +28,7 @@ import { JarSelector, type JarOption } from "../JarSelector";
 import { messages } from "@shared/i18n";
 import { NAME_MAX_LEN } from "@shared/lib/text/limits";
 import { clampSaved } from "../../lib/goalContributions";
+import { isGoalDateValid } from "./goalDate";
 
 const t = messages.finyk.goalPlan;
 const tPlan = finykPagesMessages.plan;
@@ -187,7 +188,11 @@ function GoalBudgetCardComponent({
     draftTarget !== budget.targetAmount ||
     draft.targetDate !== (budget.targetDate ?? "") ||
     draft.linkedJarId !== (linkedJarId ?? "");
-  const canSave = draftNameValid && draftTargetValid && draftChanged;
+  const canSave =
+    draftNameValid &&
+    draftTargetValid &&
+    isGoalDateValid(draft.targetDate) &&
+    draftChanged;
 
   const handleSave = () => {
     if (!canSave || draftTarget === null) return;
