@@ -12,15 +12,18 @@ describe("hideMoneyText", () => {
     "Списано 90 CZK",
     "Підписка 10 GBP",
     "Пішло сто крон",
+    "Лишилось двадцять франків",
   ])("ховає «%s»", (text) => {
     expect(hideMoneyText(text, true)).toBe("Суми приховано");
     expect(hideMoneyText(text, false)).toBe(text);
   });
 
-  it.each(["Читання 5 із 7", "Три тренування, 4 200 кг", "Хронологія тижня"])(
-    "лишає «%s»",
-    (text) => {
-      expect(hideMoneyText(text, true)).toBe(text);
-    },
-  );
+  it.each([
+    "Читання 5 із 7",
+    "Три тренування, 4 200 кг",
+    "Хронологія тижня",
+    "Пробіжка в Івано-Франківську",
+  ])("лишає «%s»", (text) => {
+    expect(hideMoneyText(text, true)).toBe(text);
+  });
 });
