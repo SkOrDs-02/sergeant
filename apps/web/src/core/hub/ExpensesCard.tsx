@@ -15,7 +15,6 @@ import { useLocalStorageState } from "@shared/hooks/useLocalStorageState";
 import { toKyivISODate } from "@sergeant/shared";
 import { readFinykStatsContext } from "@finyk/utils";
 import { compareAmounts } from "@sergeant/finyk-domain/domain/selectors";
-import { txTimeMs } from "@sergeant/finyk-domain/utils";
 import { useFinykMonoMirrorTick } from "@finyk/lib/monoMirrorGate";
 import {
   HIDDEN_AMOUNT_MASK,
@@ -253,16 +252,14 @@ export default function ExpensesCard({ period, offset }: ExpensesCardProps) {
     // Гроші ріжуться за Києвом (f6): вікна «до сьогодні» — `w.money`, не
     // `w.cur`, а день транзакції `aggregateSpending` бере київський.
     const w = reportWindows(period, offset);
-    const days = new Set(w.money.cur);
+    const cur = aggregateSpending(inputs, w.money.cur);
     return {
-      cur: aggregateSpending(inputs, w.money.cur),
+      cur,
       prev: aggregateSpending(inputs, w.money.prev),
       prevAny: aggregateSpending(inputs, w.prevAll).total > 0,
-      // Без жодної операції нуль означає «не записували», а не «витратили
-      // менше»: зелене «−100%» хвалило б за покинутий облік.
-      recorded: txs.some((tx) =>
-        days.has(toKyivISODate(new Date(txTimeMs(tx.time)))),
-      ),
+      // Нуль витрат частіше означає «не записували», ніж «витратили менше»,
+      // навіть коли є надходження: зелене «−100%» хвалило б за покинутий облік.
+      recorded: cur.total > 0,
       dates: w.dates,
       partial: w.money.partial,
     };

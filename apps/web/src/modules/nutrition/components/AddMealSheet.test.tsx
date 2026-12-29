@@ -1394,6 +1394,23 @@ describe("AddMealSheet — empty-macro confirm step", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it("введений нуль калорій зберігається без питання про калорійність", async () => {
+    const onSave = vi.fn();
+    renderManualSheet({ mealTemplates: [], onSave });
+    fireEvent.change(screen.getByTestId("name-input"), {
+      target: { value: "Чай" },
+    });
+    fireEvent.change(screen.getByTestId("kcal-input"), {
+      target: { value: "0" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Додати прийом|Зберегти зміни/ }),
+    );
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0]![0].macros.kcal).toBe(0);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
   it("proceeds with the save when the confirm dialog is confirmed", async () => {
     const onSave = vi.fn();
     renderManualSheet({ mealTemplates: [], onSave });
