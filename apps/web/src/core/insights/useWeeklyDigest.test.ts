@@ -653,6 +653,15 @@ describe("useWeeklyDigest hook", () => {
   });
 
   it("generate() calls weeklyDigestApi.generate and writes to LS on success", async () => {
+    seedNutrition({
+      "2025-04-07": {
+        meals: [
+          {
+            macros: { kcal: null, protein_g: null, fat_g: null, carbs_g: null },
+          },
+        ],
+      },
+    });
     const mockReport = {
       summary: "Великий тиждень!",
       highlights: [],
@@ -674,6 +683,11 @@ describe("useWeeklyDigest hook", () => {
 
     await waitFor(() => expect(result.current.loading).toBe(false));
 
+    const body = (
+      mockGenerateDigest.mock.calls as unknown as [{ nutrition: unknown }][]
+    ).at(-1)?.[0];
+    expect(body?.nutrition).toMatchObject({ daysWithMeals: 1, daysLogged: 0 });
+    expect(body?.nutrition).not.toHaveProperty("explicitZero");
     expect(mockSafeWriteLS).toHaveBeenCalledWith(
       "hub_weekly_digest_v1_2025-04-07",
       expect.objectContaining({ generatedAt: "2025-04-14T00:00:00Z" }),

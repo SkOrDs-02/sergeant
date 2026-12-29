@@ -3,24 +3,11 @@ import { describe, expect, it } from "vitest";
 import { findExerciseById } from "../../data/index.js";
 import { PROGRAM_CATALOGUE } from "./catalogue.js";
 import slotsSnapshot from "./catalogue.slots.snapshot.json";
-import { PROGRAM_EQUIPMENT_UK, PROGRAM_LEVEL_UK } from "./format.js";
-import type { ProgramEquipment } from "./types.js";
-
-/**
- * Обладнання вправи в каталозі це перелік варіантів («штанга або гантелі»),
- * тож вправа підходить мітці, коли хоч один варіант з дозволених: та сама
- * логіка, що й у `getExerciseLocations`. Лави тут немає навмисно: вона
- * опора, а не снаряд, тож «штанга або лава» мітку гантелей не проходить.
- * Турніка й брусів окремим ключем у словнику немає, вони під `bodyweight`.
- */
-const EQUIPMENT_ALLOWED: Readonly<
-  Record<Exclude<ProgramEquipment, "gym">, readonly string[]>
-> = {
-  dumbbells: ["dumbbell", "bodyweight"],
-  kettlebell: ["kettlebell", "bodyweight"],
-  bands: ["band", "bodyweight"],
-  bodyweight: ["bodyweight"],
-};
+import {
+  PROGRAM_EQUIPMENT_ALLOWED,
+  PROGRAM_EQUIPMENT_UK,
+  PROGRAM_LEVEL_UK,
+} from "./format.js";
 
 const sessionsOf = (p: (typeof PROGRAM_CATALOGUE)[number]) =>
   Object.entries(p.sessions);
@@ -82,7 +69,7 @@ describe("гейти каталогу програм", () => {
   });
 
   it("кожна мітка обладнання, крім залу, має хоч одну програму", () => {
-    for (const label of Object.keys(EQUIPMENT_ALLOWED)) {
+    for (const label of Object.keys(PROGRAM_EQUIPMENT_ALLOWED)) {
       expect(
         PROGRAM_CATALOGUE.filter((p) => p.equipment === label).length,
         label,
@@ -94,7 +81,7 @@ describe("гейти каталогу програм", () => {
     const offenders: string[] = [];
     for (const p of PROGRAM_CATALOGUE) {
       if (p.equipment === "gym") continue;
-      const allowed = EQUIPMENT_ALLOWED[p.equipment];
+      const allowed = PROGRAM_EQUIPMENT_ALLOWED[p.equipment];
       for (const [, s] of sessionsOf(p)) {
         for (const id of s.exerciseIds) {
           const eq = findExerciseById(id)?.equipment ?? [];

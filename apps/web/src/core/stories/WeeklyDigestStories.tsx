@@ -1,6 +1,7 @@
 /** Статус — Active. */
 import { useCallback, useMemo, useRef, useState, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
+import type { Slide } from "./types";
 import { buildSlides } from "./buildSlides";
 import { SLIDE_MS } from "./constants";
 import { renderSlide } from "./components/slides";
@@ -21,6 +22,8 @@ interface Props {
   digest: Record<string, unknown> | null;
   weekKey: string;
   weekRange?: string | undefined;
+  onDiscuss?: () => void;
+  preparedSlides?: Slide[];
   onClose?: (() => void) | undefined;
 }
 
@@ -29,10 +32,12 @@ export function WeeklyDigestStories({
   weekKey,
   weekRange,
   onClose,
+  onDiscuss,
+  preparedSlides,
 }: Props) {
   const slides = useMemo(
-    () => buildSlides(digest, weekKey, weekRange),
-    [digest, weekKey, weekRange],
+    () => preparedSlides ?? buildSlides(digest, weekKey, weekRange),
+    [digest, weekKey, weekRange, preparedSlides],
   );
 
   const handleClose = useCallback(() => onClose?.(), [onClose]);
@@ -162,18 +167,29 @@ export function WeeklyDigestStories({
         >
           {renderSlide(slide)}
         </div>
-        <div className="digest-controls" data-story-ui>
-          <button type="button" disabled={nav.index === 0} onClick={nav.prev}>
-            {messages.hub.digestBack}
-          </button>
-          <button type="button" onClick={togglePause}>
-            {paused ? messages.hub.digestResume : messages.hub.digestPause}
-          </button>
-          <button type="button" onClick={nav.next}>
-            {nav.index === slides.length - 1
-              ? messages.hub.digestDone
-              : messages.hub.digestNext}
-          </button>
+        <div data-story-ui>
+          {onDiscuss && nav.index === slides.length - 1 && (
+            <button
+              type="button"
+              className="block mx-auto min-h-[44px] px-4 py-2 text-style-label font-semibold text-white focus-ring"
+              onClick={onDiscuss}
+            >
+              {messages.sergeant.weeklyDigestDiscuss}
+            </button>
+          )}
+          <div className="digest-controls">
+            <button type="button" disabled={nav.index === 0} onClick={nav.prev}>
+              {messages.hub.digestBack}
+            </button>
+            <button type="button" onClick={togglePause}>
+              {paused ? messages.hub.digestResume : messages.hub.digestPause}
+            </button>
+            <button type="button" onClick={nav.next}>
+              {nav.index === slides.length - 1
+                ? messages.hub.digestDone
+                : messages.hub.digestNext}
+            </button>
+          </div>
         </div>
       </div>
     </div>

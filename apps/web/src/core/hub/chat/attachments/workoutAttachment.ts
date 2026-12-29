@@ -21,7 +21,10 @@ import {
   recordAttachmentWorkout,
   type AttachmentWriteMode,
 } from "../../../lib/chatActions/fizrukActions/attachmentWorkout";
-import type { AttachmentCardState } from "./attachmentTypes";
+import type {
+  AttachmentCardState,
+  AttachmentDuplicateNotice,
+} from "./attachmentTypes";
 
 function workoutOf(record: AttachmentCardRecord): AttachmentWorkout | null {
   return record.kind === "workout" ? record.data : null;
@@ -46,19 +49,30 @@ export function workoutWarnings(card: AttachmentCardState): string[] {
   return out;
 }
 
-function dayLabel(dayKey: string): string {
-  const [, m, d] = dayKey.split("-");
-  return `${d}.${m}`;
+/** День тренування за годинником пристрою (ADR-0078); чужий рік видно. */
+function dayLabel(startedAt: string): string {
+  const [y, m, d] = deviceDayKey(new Date(startedAt)).split("-");
+  const thisYear = deviceDayKey(Date.now()).slice(0, 4);
+  return y === thisYear ? `${d}.${m}` : `${d}.${m}.${y}`;
 }
 
-/** Текст про дубль або `null`, коли за цю дату схожого тренування немає. */
-export function workoutDuplicate(record: AttachmentCardRecord): string | null {
+/** Схоже чи те саме тренування у Фізруку або `null`, коли його немає. */
+export function workoutDuplicate(
+  record: AttachmentCardRecord,
+): AttachmentDuplicateNotice | null {
   const w = workoutOf(record);
-  if (!w) return null;
-  const dup = findAttachmentWorkoutDuplicate(w);
+  const dup = w && findAttachmentWorkoutDuplicate(w);
   if (!dup) return null;
-  // ADR-0078: день тренування належить годиннику пристрою.
-  return COPY.duplicate(dayLabel(deviceDayKey(new Date(dup.startedAt))));
+  const day = dayLabel(dup.startedAt);
+  let text = COPY.duplicate(day);
+  if (dup.otherDay) text = COPY.duplicateOtherDay(day);
+  else if (dup.logged) text = COPY.duplicateLogged(day);
+  else if (dup.missing === 0) text = COPY.duplicateOtherSets(day);
+  return {
+    text,
+    logged: dup.logged,
+    canMerge: !dup.otherDay && dup.missing > 0,
+  };
 }
 
 export async function writeWorkout(

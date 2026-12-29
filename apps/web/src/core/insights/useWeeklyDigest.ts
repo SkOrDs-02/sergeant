@@ -347,7 +347,7 @@ export function aggregateNutrition(
   // на дисципліні, тепер тримається на спільній функції.
   const period = calcNutritionPeriodAverages(log, weekDays);
 
-  // Зберігаємо старий контракт генерації. Лише слайду потрібна різниця
+  // Для слайдів і нового звіту зберігаємо різницю
   // між відсутністю їжі в журналі, невідомою калорійністю й явним нулем.
   if (
     period.daysLogged === 0 &&
@@ -482,7 +482,10 @@ async function generateWeeklyDigest({
   const currentWeekRange = getWeekRange(new Date(weekKey + "T12:00:00"));
   const finyk = aggregateFinyk(weekKey);
   const fizruk = aggregateFizruk(weekKey);
-  const nutrition = aggregateNutrition(weekKey);
+  const meals = aggregateNutrition(weekKey, { includeUncountedMeals: true });
+  // Ознака явного нуля потрібна лише слайду, у запиті її немає.
+  const nutrition = meals ? { ...meals } : null;
+  if (nutrition) delete nutrition.explicitZero;
   const routine = aggregateRoutine(weekKey);
 
   // Не огортаємо `ApiError` у plain `Error` — це ламало retry-логіку

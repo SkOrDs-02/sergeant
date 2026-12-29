@@ -10,7 +10,19 @@
  * екрані» ще не означає «пораду прочитали». Плюс зовнішній collapse секції.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { cleanup, render, screen, fireEvent } from "@testing-library/react";
+import { onHubBus } from "@shared/lib/modules/hubBus";
+import {
+  __setFinykSqliteStateCacheForTests,
+  clearFinykSqliteCache,
+} from "@finyk/lib/sqliteReader";
+import { notifyFinykSqliteCacheRefresh } from "@finyk/lib/sqliteReadGate";
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  fireEvent,
+} from "@testing-library/react";
 
 const trackEventMock = vi.fn();
 
@@ -23,6 +35,9 @@ vi.mock("../observability/analytics", () => ({
 }));
 
 const generateMock = vi.fn();
+const liveFinance = vi.fn<() => { txCount: number } | null>(() => ({
+  txCount: 1,
+}));
 
 const DIGEST = {
   generatedAt: "2026-07-25T06:00:00.000Z",
@@ -52,6 +67,9 @@ vi.mock("./useWeeklyDigest", () => ({
   getWeekKey: () => "2026-W30",
   // Картка читає coverage окремо від тіла звіту (аудит nutrition § E-4):
   // `summary` пише модель, а «залоговано N/7» мусить лишитись фактом.
+  aggregateFinyk: () => liveFinance(),
+  aggregateFizruk: () => null,
+  aggregateRoutine: () => null,
   aggregateNutrition: () => null,
 }));
 
@@ -92,6 +110,63 @@ describe("WeeklyDigestCard — телеметрія AI-поради", () => {
 
   afterEach(() => {
     cleanup();
+    clearFinykSqliteCache();
+  });
+
+  it("без поточних записів є збережений звіт, але немає порожніх сторіс", () => {
+    liveFinance.mockReturnValueOnce(null);
+    render(<WeeklyDigestCard />);
+    expect(screen.queryByRole("button", { name: /як сторіс/ })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: /Переглянути звіт/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("чернетка читає поточну видимість, нічого не надсилає і не пише текст у події", () => {
+    const chat = vi.fn();
+    const unsubscribe = onHubBus("openChat", chat);
+    try {
+      __setFinykSqliteStateCacheForTests({ showBalance: false });
+      render(<WeeklyDigestCard />);
+      expect(
+        screen.queryByRole("button", { name: /Обговорити із Сержантом/ }),
+      ).toBeNull();
+      expect(
+        screen.getByText("Обговорити із Сержантом").closest("[inert]"),
+      ).not.toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: /Переглянути звіт/ }));
+      const discuss = screen.getByRole("button", {
+        name: /Обговорити із Сержантом/,
+      });
+      expect(discuss.closest("[inert]")).toBeNull();
+      fireEvent.click(discuss);
+      expect(chat).toHaveBeenCalledWith({
+        message: expect.stringContaining("без фінансових даних"),
+        autoSend: false,
+      });
+      expect(JSON.stringify(chat.mock.calls)).not.toMatch(
+        /під контролем|Продовжуй|каву/,
+      );
+      expect(screen.queryByText(DIGEST.finyk.summary)).toBeNull();
+      act(() => {
+        __setFinykSqliteStateCacheForTests({ showBalance: true });
+        notifyFinykSqliteCacheRefresh();
+      });
+      expect(screen.getByText(DIGEST.finyk.summary)).toBeInTheDocument();
+      fireEvent.click(discuss);
+      expect(chat).toHaveBeenLastCalledWith({
+        message: expect.stringMatching(
+          /20 — 26 лип\..*складено[\s\S]*Витрати під контролем[\s\S]*Продовжуй/,
+        ),
+        autoSend: false,
+      });
+      expect(reacted().map((p) => p.reaction)).toContain("ask_ai");
+      expect(JSON.stringify(trackEventMock.mock.calls)).not.toMatch(
+        /під контролем|Продовжуй|каву/,
+      );
+    } finally {
+      unsubscribe();
+    }
   });
 
   it("шапка, модулі та дія сторіс без декоративних заливок і піктограм", () => {

@@ -121,7 +121,7 @@ describe("useHubKeyboardShortcuts", () => {
 
   it("on the /chat page Cmd+/ focuses the chat input instead of opening the overlay", () => {
     const onOpenAssistant = vi.fn();
-    const input = document.createElement("input");
+    const input = document.createElement("textarea");
     input.setAttribute("aria-label", "Повідомлення Сержанту");
     document.body.appendChild(input);
     renderHook(() =>

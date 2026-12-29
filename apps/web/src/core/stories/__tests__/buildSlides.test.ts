@@ -76,10 +76,21 @@ describe("buildSlides", () => {
     expect(nutritionSlide!.label).toBe("Їжа");
   });
 
-  it("adds routine slide when aggregate has habitCount > 0", () => {
-    mRoutine.mockReturnValueOnce({ habitCount: 4 } as ReturnType<
-      typeof aggregateRoutine
-    >);
+  it("пропускає тиждень без позначок і тренувань", () => {
+    mRoutine.mockReturnValueOnce({
+      habitCount: 2,
+      overallRate: 0,
+      habits: [{ done: 0, total: 7, completionRate: 0, name: "Читання" }],
+    });
+    expect(
+      buildSlides(null, "2026-12-21", undefined).map((s) => s.kind),
+    ).toEqual(["intro"]);
+  });
+  it("показує відмітки звичок", () => {
+    mRoutine.mockReturnValueOnce({
+      habitCount: 4,
+      overallRate: 60,
+    } as ReturnType<typeof aggregateRoutine>);
     const slides = buildSlides(null, "2026-W17", undefined);
     const routineSlide = slides.find((s) => s.kind === "routine");
     expect(routineSlide).toBeDefined();
@@ -126,9 +137,10 @@ describe("buildSlides", () => {
     mNutrition.mockReturnValueOnce({ daysLogged: 1 } as ReturnType<
       typeof aggregateNutrition
     >);
-    mRoutine.mockReturnValueOnce({ habitCount: 1 } as ReturnType<
-      typeof aggregateRoutine
-    >);
+    mRoutine.mockReturnValueOnce({
+      habitCount: 1,
+      overallRate: 60,
+    } as ReturnType<typeof aggregateRoutine>);
     const slides = buildSlides(
       { overallRecommendations: ["tip"] },
       "2026-W17",

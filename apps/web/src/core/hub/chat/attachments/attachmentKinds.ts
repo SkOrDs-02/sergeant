@@ -16,6 +16,7 @@ import { lazy, type ComponentType } from "react";
 import type {
   AttachmentCardPatch,
   AttachmentCardState,
+  AttachmentDuplicateNotice,
 } from "./attachmentTypes";
 import {
   workoutDuplicate,
@@ -83,8 +84,10 @@ export interface AttachmentKindSpec {
   writeBlocked?: (record: AttachmentCardRecord) => string | null;
   /** Попередження, що блокують «Записати», доки аркуш не відкрито. */
   warnings?: (card: AttachmentCardState) => string[];
-  /** Текст про схожий запис у модулі; картка тоді питає, що з ним робити. */
-  duplicate?: (record: AttachmentCardRecord) => string | null;
+  /** Схожий запис у модулі; картка тоді питає, що з ним робити. */
+  duplicate?: (
+    record: AttachmentCardRecord,
+  ) => AttachmentDuplicateNotice | null;
   /** Редактор правок в аркуші замість рядків `review`. */
   ReviewEditor?: ComponentType<AttachmentReviewEditorProps>;
 }

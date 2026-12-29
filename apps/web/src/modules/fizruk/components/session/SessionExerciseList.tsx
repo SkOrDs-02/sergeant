@@ -69,6 +69,8 @@ export interface SessionExerciseListProps {
   /** Заміна вправи на місці (див. `useSessionItemEditing`). */
   onReplaceItem?:
     ((itemId: string, exercise: ReplacementExercise) => void) | undefined;
+  /** Свіжі заміни втомлених вправ програми: `item.id` → вправа. */
+  freshReplacements?: ReadonlyMap<string, ReplacementExercise> | undefined;
   /** Відкрити пікер каталогу в режимі заміни вправи `itemId`. */
   onBrowseCatalogForReplace?: ((itemId: string) => void) | undefined;
 }
@@ -159,6 +161,7 @@ export function SessionExerciseList({
   onToggleSelect,
   onMoveItem,
   onReplaceItem,
+  freshReplacements,
   onBrowseCatalogForReplace,
 }: SessionExerciseListProps) {
   const ss = messages.fizruk.session;
@@ -260,107 +263,136 @@ export function SessionExerciseList({
           const sub = rowSubline(it, state, last, recBy, injurySites);
           const isCurrent = state === "current" && !isReadOnly;
           const checked = selected.has(it.id);
+          const fresh = canEditRows ? freshReplacements?.get(it.id) : undefined;
+          const freshName = fresh?.name?.uk || fresh?.name?.en || fresh?.id;
           return (
-            <li key={it.id} className="flex items-center">
-              <button
-                type="button"
-                role={selectMode ? "checkbox" : undefined}
-                aria-checked={selectMode ? checked : undefined}
-                aria-label={
-                  selectMode
-                    ? `${it.nameUk}: ${ss.groupIntoSuperset}`
-                    : `${ss.openExercise}: ${it.nameUk}`
-                }
-                aria-current={isCurrent ? "step" : undefined}
-                onClick={() =>
-                  selectMode ? onToggleSelect(it.id) : onOpenItem(it.id)
-                }
-                className={cn(
-                  "focus-ring flex min-h-[72px] min-w-0 flex-1 items-center gap-3 py-2.5 pr-3 text-left transition-colors",
-                  // Ліва акцентна рейка звʼязує сусідні рядки однієї групи:
-                  // самих міток A1/A2 було замало, щоб побачити суперсет як
-                  // одне ціле (браузерний прохід 2026-09-11). Контейнера тут
-                  // свідомо немає — у списку немає підходів, які він мав би
-                  // окреслювати.
-                  "pl-3",
-                  isCurrent ? "bg-panelHi" : "hover:bg-panelHi",
-                  selectMode && checked && "bg-panelHi",
-                )}
-              >
-                {selectMode ? (
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "flex h-6 w-6 shrink-0 items-center justify-center rounded-md border",
-                      checked
-                        ? "border-line bg-text text-bg dark:text-bg"
-                        : "border-border-strong bg-panel",
-                    )}
-                  >
-                    {checked ? "✓" : null}
-                  </span>
-                ) : (
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "flex w-6 shrink-0 items-center justify-center text-style-label-lg font-medium tabular-nums",
-                      state === "done" || isCurrent
-                        ? "text-text"
-                        : "text-subtle",
-                    )}
-                  >
-                    {state === "done" ? "✓" : idx + 1}
-                  </span>
-                )}
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2">
-                    {pos != null ? (
-                      <span className="rounded-md bg-panelHi px-1.5 text-style-caption font-bold text-text">
-                        A{pos}
-                      </span>
-                    ) : null}
+            <li key={it.id}>
+              <div className="flex items-center">
+                <button
+                  type="button"
+                  role={selectMode ? "checkbox" : undefined}
+                  aria-checked={selectMode ? checked : undefined}
+                  aria-label={
+                    selectMode
+                      ? `${it.nameUk}: ${ss.groupIntoSuperset}`
+                      : `${ss.openExercise}: ${it.nameUk}`
+                  }
+                  aria-current={isCurrent ? "step" : undefined}
+                  onClick={() =>
+                    selectMode ? onToggleSelect(it.id) : onOpenItem(it.id)
+                  }
+                  className={cn(
+                    "focus-ring flex min-h-[72px] min-w-0 flex-1 items-center gap-3 py-2.5 pr-3 text-left transition-colors",
+                    // Ліва акцентна рейка звʼязує сусідні рядки однієї групи:
+                    // самих міток A1/A2 було замало, щоб побачити суперсет як
+                    // одне ціле (браузерний прохід 2026-09-11). Контейнера тут
+                    // свідомо немає — у списку немає підходів, які він мав би
+                    // окреслювати.
+                    "pl-3",
+                    isCurrent ? "bg-panelHi" : "hover:bg-panelHi",
+                    selectMode && checked && "bg-panelHi",
+                  )}
+                >
+                  {selectMode ? (
                     <span
+                      aria-hidden
                       className={cn(
-                        "truncate text-style-label",
-                        isCurrent ? "font-bold text-text" : "font-semibold",
-                        state === "done" ? "text-muted" : "text-text",
+                        "flex h-6 w-6 shrink-0 items-center justify-center rounded-md border",
+                        checked
+                          ? "border-line bg-text text-bg dark:text-bg"
+                          : "border-border-strong bg-panel",
                       )}
                     >
-                      {it.nameUk}
+                      {checked ? "✓" : null}
+                    </span>
+                  ) : (
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "flex w-6 shrink-0 items-center justify-center text-style-label-lg font-medium tabular-nums",
+                        state === "done" || isCurrent
+                          ? "text-text"
+                          : "text-subtle",
+                      )}
+                    >
+                      {state === "done" ? "✓" : idx + 1}
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2">
+                      {pos != null ? (
+                        <span className="rounded-md bg-panelHi px-1.5 text-style-caption font-bold text-text">
+                          A{pos}
+                        </span>
+                      ) : null}
+                      <span
+                        className={cn(
+                          "truncate text-style-label",
+                          isCurrent ? "font-bold text-text" : "font-semibold",
+                          state === "done" ? "text-muted" : "text-text",
+                        )}
+                      >
+                        {it.nameUk}
+                      </span>
+                    </span>
+                    <span
+                      className={cn(
+                        "mt-0.5 block truncate text-style-caption",
+                        sub.danger
+                          ? "font-semibold text-danger-strong dark:text-danger"
+                          : "text-subtle",
+                      )}
+                    >
+                      {sub.text}
                     </span>
                   </span>
-                  <span
-                    className={cn(
-                      "mt-0.5 block truncate text-style-caption",
-                      sub.danger
-                        ? "font-semibold text-danger-strong dark:text-danger"
-                        : "text-subtle",
-                    )}
+                </button>
+                {canEditRows ? (
+                  <div className="shrink-0 pr-2">
+                    <DropdownMenu
+                      ariaLabel={`${copy.rowMenu}: ${it.nameUk}`}
+                      items={rowMenu(it)}
+                      placement="bottom-end"
+                      trigger={
+                        <Button
+                          variant="ghost"
+                          tone="neutral"
+                          size="md"
+                          iconOnly
+                          type="button"
+                          id={`session-exercise-menu-${it.id}`}
+                          aria-label={`${copy.rowMenu}: ${it.nameUk}`}
+                        >
+                          <Icon name="more-horizontal" size="md" aria-hidden />
+                        </Button>
+                      }
+                    />
+                  </div>
+                ) : null}
+              </div>
+              {fresh && freshName && onReplaceItem ? (
+                <div className="flex min-h-11 items-center gap-3 pb-2 pl-12 pr-2">
+                  <p className="min-w-0 flex-1 text-style-caption text-text [overflow-wrap:anywhere]">
+                    {copy.freshOffer}{" "}
+                    <span className="font-semibold">{freshName}</span>
+                  </p>
+                  <Button
+                    variant="text"
+                    size="sm"
+                    className="min-h-[44px] min-w-[44px] shrink-0"
+                    aria-label={copy.freshOfferAria
+                      .replace("{from}", () => it.nameUk)
+                      .replace("{to}", () => freshName)}
+                    onClick={() => {
+                      onReplaceItem(it.id, fresh);
+                      // Рядок із кнопкою зникає: фокус лишаємо на вправі.
+                      document
+                        .getElementById(`session-exercise-menu-${it.id}`)
+                        ?.focus();
+                    }}
                   >
-                    {sub.text}
-                  </span>
-                </span>
-              </button>
-              {canEditRows ? (
-                <div className="shrink-0 pr-2">
-                  <DropdownMenu
-                    ariaLabel={`${copy.rowMenu}: ${it.nameUk}`}
-                    items={rowMenu(it)}
-                    placement="bottom-end"
-                    trigger={
-                      <Button
-                        variant="ghost"
-                        tone="neutral"
-                        size="md"
-                        iconOnly
-                        type="button"
-                        id={`session-exercise-menu-${it.id}`}
-                        aria-label={`${copy.rowMenu}: ${it.nameUk}`}
-                      >
-                        <Icon name="more-horizontal" size="md" aria-hidden />
-                      </Button>
-                    }
-                  />
+                    {copy.freshOfferAction}
+                  </Button>
                 </div>
               ) : null}
             </li>
