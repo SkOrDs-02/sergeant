@@ -3,6 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useOnlineStatus } from "./useOnlineStatus";
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve, reject };
+}
+
 function setNavigatorOnLine(value: boolean) {
   Object.defineProperty(navigator, "onLine", {
     configurable: true,
@@ -100,6 +110,67 @@ describe("useOnlineStatus", () => {
 
       const { result } = renderHook(() => useOnlineStatus());
       await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
+      expect(result.current).toBe(false);
+    });
+
+    it("ignores an older failure after a newer reachability probe succeeds", async () => {
+      setNavigatorOnLine(false);
+      const earlier = deferred<Response>();
+      const fetchMock = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(new Response(null, { status: 503 }))
+        .mockImplementationOnce(() => earlier.promise);
+      const { result } = renderHook(() => useOnlineStatus());
+      expect(result.current).toBe(false);
+
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await waitFor(() => expect(result.current).toBe(true));
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      await act(async () => {
+        earlier.reject(new TypeError("Earlier network request failed"));
+      });
+      expect(result.current).toBe(true);
+    });
+
+    it("ignores a pending probe failure after the browser reports online", async () => {
+      setNavigatorOnLine(false);
+      const earlier = deferred<Response>();
+      vi.spyOn(globalThis, "fetch").mockImplementationOnce(
+        () => earlier.promise,
+      );
+      const { result } = renderHook(() => useOnlineStatus());
+      expect(result.current).toBe(false);
+
+      setNavigatorOnLine(true);
+      act(() => {
+        window.dispatchEvent(new Event("online"));
+      });
+      expect(result.current).toBe(true);
+
+      await act(async () => {
+        earlier.reject(new TypeError("Earlier network request failed"));
+      });
+      expect(result.current).toBe(true);
+    });
+
+    it("ignores a pending probe success after the browser reports offline", async () => {
+      setNavigatorOnLine(false);
+      const earlier = deferred<Response>();
+      vi.spyOn(globalThis, "fetch").mockImplementationOnce(
+        () => earlier.promise,
+      );
+      const { result } = renderHook(() => useOnlineStatus());
+
+      act(() => {
+        window.dispatchEvent(new Event("offline"));
+      });
+      await act(async () => {
+        earlier.resolve(new Response(null, { status: 200 }));
+      });
+
       expect(result.current).toBe(false);
     });
 
