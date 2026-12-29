@@ -16,6 +16,10 @@ import { FIELD_LABEL, Input } from "@shared/components/ui/Input";
 import { MoneyInput } from "@shared/components/ui/MoneyInput";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { messages } from "@shared/i18n";
+import {
+  classifyDateBound,
+  HARD_MAX_DAY_KEY,
+} from "@shared/lib/time/dateBounds";
 import { cn } from "@shared/lib/ui/cn";
 import { keepFieldFocusProps } from "@shared/lib/ui/keepFieldFocus";
 import { NAME_MAX_LEN } from "@shared/lib/text/limits";
@@ -174,9 +178,12 @@ function PaymentForm({
   const [note, setNote] = useState("");
 
   const invalid = touched && (amount === null || amount <= 0);
+  const dateBound = classifyDateBound(day, today);
+  const futureDate = dateBound !== "invalid" && day > today;
+  const validDate = dateBound !== "invalid" && !futureDate;
   const submit = () => {
     setTouched(true);
-    if (amount === null || amount <= 0 || !day || day > today) return;
+    if (amount === null || amount <= 0 || !validDate) return;
     onSubmit({ amount, dayKey: day, account, note: note.trim() });
   };
 
@@ -205,7 +212,11 @@ function PaymentForm({
       <DateField
         label={t.dateLabel}
         value={day}
-        max={today}
+        max={today < HARD_MAX_DAY_KEY ? today : HARD_MAX_DAY_KEY}
+        error={futureDate || undefined}
+        helperText={
+          futureDate ? messages.finyk.manualExpenseSheet.dateFuture : undefined
+        }
         onChange={(e) => setDay(e.target.value)}
       />
       <Input
@@ -223,6 +234,7 @@ function PaymentForm({
           variant="solid"
           tone="ink"
           size="sm"
+          disabled={!validDate}
           onClick={submit}
           {...keepFieldFocusProps}
         >

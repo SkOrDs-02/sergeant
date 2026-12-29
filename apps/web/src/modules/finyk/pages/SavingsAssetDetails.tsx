@@ -13,6 +13,7 @@ import { Input } from "@shared/components/ui/Input";
 import { MoneyInput } from "@shared/components/ui/MoneyInput";
 import { Icon } from "@shared/components/ui/Icon";
 import { parseAmountToMinor } from "@shared/lib/format/amount";
+import { classifyDateBound } from "@shared/lib/time/dateBounds";
 import { formatNumberUk } from "@sergeant/shared";
 import {
   assetKindOf,
@@ -320,7 +321,8 @@ function AssetJournal({
     : withdrawalNeedsCount
       ? /^\d+$/.test(count.trim()) && countNum >= 1 && countNum <= available
       : !count || Number.isInteger(countNum);
-  const canAdd = minor.ok && !!date && countOk;
+  const canAdd =
+    minor.ok && classifyDateBound(date, today) !== "invalid" && countOk;
 
   return (
     <div className="space-y-2 rounded-panel border border-line px-3 py-2">
@@ -413,7 +415,7 @@ function AssetJournal({
         variant="outline"
         disabled={!canAdd}
         onClick={() => {
-          if (!minor.ok) return;
+          if (!canAdd) return;
           const event: AssetEvent = {
             id: crypto.randomUUID(),
             type,

@@ -10,6 +10,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ManualAsset } from "../hooks/useStorage";
 import { ToastProvider } from "@shared/hooks/useToast";
 import { ManualAssetRow } from "./ManualAssetRow";
+import { SavingsAssetDetails } from "./SavingsAssetDetails";
 import { SavingsAssetForm } from "./SavingsAssetForm";
 
 const deposit = {
@@ -136,5 +137,56 @@ describe("ManualAssetRow для рахунку-активу", () => {
       status: "closed",
       closedAt: "2026-04-10",
     });
+  });
+});
+
+describe("SavingsAssetDetails: журнал подій", () => {
+  it("приймає внесок на верхній межі тільки після виправлення дати", () => {
+    const onChange = vi.fn();
+    render(
+      <ToastProvider>
+        <SavingsAssetDetails
+          asset={{
+            id: "fund",
+            name: "Резерв",
+            amount: 1000,
+            currency: "UAH",
+            kind: "fund",
+          }}
+          today="2026-12-29"
+          showBalance
+          onChange={onChange}
+        />
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Історія активу/ }));
+    fireEvent.change(screen.getByLabelText("Сума"), {
+      target: { value: "125,50" },
+    });
+    const date = screen.getByLabelText("Дата");
+    const save = screen.getByRole("button", { name: "Записати" });
+    fireEvent.change(date, { target: { value: "2100-01-02" } });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Дата поза допустимим діапазоном.",
+    );
+    fireEvent.click(save);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(save).toBeDisabled();
+
+    fireEvent.change(date, { target: { value: "2100-01-01" } });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        events: [
+          expect.objectContaining({
+            type: "contribution",
+            date: "2100-01-01",
+            amountMinor: 12550,
+          }),
+        ],
+      }),
+    );
   });
 });
