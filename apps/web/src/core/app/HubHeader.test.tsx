@@ -2,14 +2,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
-const mockKyivParts = vi.hoisted(() => ({
-  fn: vi.fn(() => ({ year: 2026, month: 6, day: 24, hour: 9 })),
-}));
-vi.mock("@shared/lib/time/kyivTime", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@shared/lib/time/kyivTime")>()),
-  getKyivDateParts: () => mockKyivParts.fn(),
-}));
-
 vi.mock("@shared/hooks", () => ({
   useShortcutGlyph: () => ({ modK: "Ctrl" }),
 }));
@@ -50,15 +42,26 @@ describe("HubHeader", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
-    mockKyivParts.fn.mockReturnValue({
-      year: 2026,
-      month: 6,
-      day: 24,
-      hour: 9,
-    });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-06-24T06:00:00Z"));
   });
 
-  afterEach(() => cleanup());
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it("дата за пристроєм: телефон ще в 31 грудня, хоча в Києві вже 1 січня", () => {
+    // Пояс тестів UTC: 23:30 на пристрої = 01:30 наступного дня в Києві.
+    vi.setSystemTime(new Date("2026-12-31T23:30:00Z"));
+    render(<HubHeader {...baseProps()} />);
+    expect(screen.getByTestId("hub-header-title")).toHaveTextContent(
+      /^31 грудня$/,
+    );
+    expect(screen.getByTestId("hub-header-weekday")).toHaveTextContent(
+      /^Четвер$/,
+    );
+  });
 
   it("мова H: H1 головної - число й місяць, день тижня в підзаголовку, без привітання", () => {
     render(<HubHeader {...baseProps()} />);

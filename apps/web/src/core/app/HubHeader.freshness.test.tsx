@@ -12,7 +12,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("refreshes the home date after a new Kyiv day without remounting", () => {
+it("refreshes the home date after a new day without remounting", () => {
   render(<HubHeader activeTab="dashboard" onOpenSearch={() => {}} />);
   expect(screen.getByTestId("hub-header-title")).toHaveTextContent(
     /^18 жовтня$/,

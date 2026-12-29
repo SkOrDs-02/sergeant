@@ -3,7 +3,7 @@
  * Status: Active
  */
 import { useMemo } from "react";
-import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
+import { useDeviceDayKey } from "@shared/hooks/useDeviceDayKey";
 import { cn } from "@shared/lib/ui/cn";
 import { useShortcutGlyph } from "@shared/hooks";
 import { Icon } from "@shared/components/ui/Icon";
@@ -11,7 +11,7 @@ import { Tooltip } from "@shared/components/ui/Tooltip";
 import { messages } from "@shared/i18n/uk";
 import { emitHubBus } from "@shared/lib/modules/hubBus";
 import { hapticTap } from "@shared/lib/adapters/haptic";
-import { formatKyivNominativeDate } from "@shared/lib/time/greeting";
+import { formatNominativeDayKey } from "@shared/lib/time/greeting";
 import { NotificationBell, type HubNotification } from "./NotificationBell";
 import type { HubView } from "../hooks/useHubUIState";
 
@@ -44,15 +44,16 @@ export function HubHeader({
   notifications,
   activeTab,
 }: HubHeaderProps) {
-  const kyivNow = useKyivDayNow();
+  // День пристрою, а не Києва: під датою стоять особисті справи дня
+  // (ADR-0078). Київський день підписує сама картка витрат, коли вони різні.
+  const dayKey = useDeviceDayKey();
   const dateParts = useMemo(() => {
-    void kyivNow;
-    const full = formatKyivNominativeDate();
+    const full = formatNominativeDayKey(dayKey);
     const sep = full.indexOf(", ");
     return sep < 0
       ? { weekday: "", dayMonth: full }
       : { weekday: full.slice(0, sep), dayMonth: full.slice(sep + 2) };
-  }, [kyivNow]);
+  }, [dayKey]);
   const { modK } = useShortcutGlyph();
   const tabTitle = activeTab ? HUB_TAB_TITLES[activeTab] : undefined;
 
