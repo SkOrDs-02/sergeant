@@ -1,4 +1,5 @@
 import { afterEach, describe, it, expect } from "vitest";
+import type { WorkoutItem } from "../domain/types";
 import {
   loadPointsForItem,
   computeWellbeingMultiplier,
@@ -8,6 +9,7 @@ import {
   overallRecoveryLabel,
   WELLBEING_FRESH_WINDOW_HOURS,
 } from "./recoveryCompute";
+import { itemTonnageKg } from "./workoutStats";
 
 /**
  * Фікстури журналу самопочуття мають фіксовані дати, тож із появою вікна
@@ -67,6 +69,45 @@ describe("fizruk/recoveryCompute", () => {
     );
     expect(by["chest"]!.status).toBe("red");
     expect(isFullyRecovered(by["chest"])).toBe(false);
+  });
+
+  it("другорядний м’яз лишається червоним через дві доби після великого навантаження", () => {
+    const nowMs = new Date(2026, 0, 12, 12).getTime();
+    const startedMs = nowMs - 2 * 86_400_000;
+    const by = computeRecoveryBy(
+      [
+        {
+          startedAt: new Date(startedMs).toISOString(),
+          endedAt: new Date(startedMs + 45 * 60_000).toISOString(),
+          items: [
+            {
+              id: "leg-press",
+              exerciseId: "leg_press",
+              nameUk: "Жим ногами в тренажері",
+              primaryGroup: "quadriceps",
+              musclesPrimary: ["quadriceps", "gluteus_maximus"],
+              musclesSecondary: ["hamstrings", "calves"],
+              type: "strength",
+              measure: "weight_reps",
+              sets: Array.from({ length: 8 }, () => ({
+                weightKg: 210,
+                reps: 12,
+                done: true,
+              })),
+            },
+          ],
+        },
+      ],
+      { hamstrings: "Задня поверхня стегна" },
+      nowMs,
+    );
+
+    // 8 × 210 × 12 / 1000 + 8 × 0,15 = 21,36 бала. Частка 0,55 дає
+    // 11,748 бала, які за 48 годин згасають до 4,733155 (> 4,5).
+    expect(by["hamstrings"]?.load7d).toBeCloseTo(11.748, 6);
+    expect(by["hamstrings"]?.fatigue).toBeCloseTo(4.733155, 6);
+    expect(by["hamstrings"]?.daysSince).toBe(2);
+    expect(by["hamstrings"]?.status).toBe("red");
   });
 
   it("daysSince counts Kyiv calendar days, not elapsed 24h windows", () => {
@@ -166,6 +207,45 @@ describe("fizruk/recoveryCompute", () => {
     expect(by["chest"]!.load7d).toBe(0);
     expect(by["chest"]!.load14d).toBe(0);
   });
+
+  it.each([
+    { edge: "рівно 7 діб", days: 7, extraMs: 0, load7d: 0.65, load14d: 0.65 },
+    { edge: "7 діб + 1 мс", days: 7, extraMs: 1, load7d: 0, load14d: 0.65 },
+    { edge: "рівно 14 діб", days: 14, extraMs: 0, load7d: 0, load14d: 0.65 },
+    { edge: "14 діб + 1 мс", days: 14, extraMs: 1, load7d: 0, load14d: 0 },
+  ])(
+    "враховує навантаження на межі вікна: $edge",
+    ({ days, extraMs, load7d, load14d }) => {
+      const nowMs = Date.parse("2026-01-15T12:00:00Z");
+      const startedMs = nowMs - days * 86_400_000 - extraMs;
+      const by = computeRecoveryBy(
+        [
+          {
+            startedAt: new Date(startedMs).toISOString(),
+            endedAt: new Date(startedMs + 30 * 60_000).toISOString(),
+            items: [
+              {
+                id: "bench",
+                exerciseId: "bench_press_barbell",
+                nameUk: "Жим штанги лежачи",
+                primaryGroup: "chest",
+                musclesPrimary: ["chest"],
+                musclesSecondary: [],
+                type: "strength",
+                sets: [{ weightKg: 100, reps: 5 }],
+              },
+            ],
+          },
+        ],
+        { chest: "Груди" },
+        nowMs,
+      );
+
+      // 100 кг × 5 = 500 кг·повт, плюс 0,15 бала за один підхід.
+      expect(by["chest"]?.load7d).toBeCloseTo(load7d);
+      expect(by["chest"]?.load14d).toBeCloseTo(load14d);
+    },
+  );
 
   it("counts no load for a workout dated in the future", () => {
     const nowMs = Date.parse("2026-01-15T12:00:00Z");
@@ -440,6 +520,41 @@ describe("computeRecoveryBy — що НЕ є навантаженням", () => 
       musclesPrimary: ["chest"],
       sets,
     }) as never;
+
+  it("розминка впливає на відновлення, а незавершені підходи не зараховуються", () => {
+    const mixedItem: WorkoutItem = {
+      id: "bench",
+      exerciseId: "bench_press_barbell",
+      nameUk: "Жим штанги лежачи",
+      primaryGroup: "chest",
+      musclesPrimary: ["chest"],
+      musclesSecondary: ["triceps"],
+      type: "strength",
+      measure: "weight_reps",
+      sets: [
+        { weightKg: 50, reps: 10, done: true },
+        { weightKg: 20, reps: 10, done: true, setType: "warmup" },
+        { weightKg: 80, reps: 8, done: false },
+        { weightKg: 30, reps: 10, done: null },
+      ],
+    };
+    const by = computeRecoveryBy(
+      [
+        {
+          startedAt: "2026-11-25T09:00:00Z",
+          endedAt: "2026-11-25T09:30:00Z",
+          items: [mixedItem],
+        },
+      ],
+      { chest: "Груди", triceps: "Трицепс" },
+      now,
+    );
+
+    expect(itemTonnageKg(mixedItem)).toBe(800);
+    // Відновлення бачить 1000 кг·повт і три підходи, зокрема розминку.
+    expect(by["chest"]?.load7d).toBeCloseTo(1.45);
+    expect(by["triceps"]?.load7d).toBeCloseTo(0.7975);
+  });
 
   it("усі рядки done:false — мʼяз зелений, lastAt не ставиться", () => {
     const by = computeRecoveryBy(
