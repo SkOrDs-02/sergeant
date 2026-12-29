@@ -89,6 +89,80 @@ describe("savingsAssetDraft", () => {
     expect(asset.amount).toBe(16_200);
   });
 
+  describe("календарні дати створення", () => {
+    const deposit = {
+      ...emptySavingsDraft("deposit", "2026-01-10"),
+      name: "Депозит",
+      invested: "1000",
+      ratePct: "15",
+    };
+    const fund = {
+      ...emptySavingsDraft("fund", "2026-01-10"),
+      name: "Фонд",
+      invested: "1000",
+    };
+    const ovdp = {
+      ...emptySavingsDraft("ovdp", "2026-01-10"),
+      name: "ОВДП",
+      invested: "1000",
+      count: "1",
+      couponRatePct: "12",
+      maturityDate: "2027-01-10",
+    };
+
+    it.each([
+      ["початок депозиту", deposit, "date", "1969-12-31", "1970-01-01"],
+      ["завершення депозиту", deposit, "endDate", "2100-01-02", "2100-01-01"],
+      [
+        "завершення депозиту в день відкриття",
+        deposit,
+        "endDate",
+        "2026-01-10",
+        "2026-01-11",
+      ],
+      ["внесок у фонд до межі", fund, "date", "1969-12-31", "1970-01-01"],
+      ["внесок у фонд після межі", fund, "date", "2100-01-02", "2100-01-01"],
+      ["неіснуючий день внеску", fund, "date", "2026-02-29", "2026-02-28"],
+      ["купівля ОВДП", ovdp, "date", "1969-12-31", "1970-01-01"],
+      ["погашення ОВДП", ovdp, "maturityDate", "2100-01-02", "2100-01-01"],
+      [
+        "погашення ОВДП в день купівлі",
+        ovdp,
+        "maturityDate",
+        "2026-01-10",
+        "2026-01-11",
+      ],
+    ] as const)("відхиляє недійсну дату: %s", (_, draft, field, bad, good) => {
+      const invalid = { ...draft, [field]: bad };
+      expect(buildSavingsAsset(invalid, opts)).toBeNull();
+      expect(isSavingsDraftValid(invalid)).toBe(false);
+
+      const valid = { ...draft, [field]: good };
+      expect(isSavingsDraftValid(valid)).toBe(true);
+      expect(buildSavingsAsset(valid, opts)).not.toBeNull();
+    });
+
+    it("датує оцінку фонду днем майбутнього внеску", () => {
+      const asset = buildSavingsAsset(
+        { ...fund, date: "2026-03-01", currentValue: "1200" },
+        opts,
+      );
+
+      expect(asset?.events).toEqual([
+        expect.objectContaining({
+          type: "contribution",
+          date: "2026-03-01",
+          amountMinor: 100_000,
+        }),
+        expect.objectContaining({
+          type: "valuation",
+          date: "2026-03-01",
+          amountMinor: 120_000,
+        }),
+      ]);
+    });
+  });
+
   it("невалідне не будується", () => {
     const base = {
       ...emptySavingsDraft("ovdp", "2026-01-01"),
