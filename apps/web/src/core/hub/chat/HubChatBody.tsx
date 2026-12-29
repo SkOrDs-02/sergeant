@@ -8,6 +8,7 @@ import { Fragment, useEffect, useRef } from "react";
 import { Tooltip } from "@shared/components/ui/Tooltip";
 import { ChatMessage, TypingIndicator } from "../../components/ChatMessage";
 import type { AttachmentCardChangeHandler } from "./attachments/MessageAttachments";
+import type { PendingActionsAnswerHandler } from "./usePendingActions";
 import { cleanTextForSpeech } from "../../lib/hubChatSpeech";
 import type { HubChatSession } from "../hubChatSessions";
 import { messages as uiCopy } from "@shared/i18n/uk";
@@ -35,6 +36,8 @@ export interface HubChatBodyProps {
   online?: boolean | undefined;
   /** Зміна стану картки вкладення в історії бесіди. */
   onAttachmentCardChange?: AttachmentCardChangeHandler | undefined;
+  /** Відповідь на картку дій, що чекають згоди. */
+  onPendingActionsAnswer?: PendingActionsAnswerHandler | undefined;
 }
 
 /**
@@ -59,6 +62,7 @@ export function HubChatBody({
   onAsk,
   online = true,
   onAttachmentCardChange,
+  onPendingActionsAnswer,
 }: HubChatBodyProps) {
   const chatRef = useRef<HTMLDivElement | null>(null);
   const stickToBottomRef = useRef(true);
@@ -158,6 +162,7 @@ export function HubChatBody({
             onSpeak={onSpeak}
             {...(onRetry && !loading ? { onRetry } : {})}
             onAttachmentCardChange={onAttachmentCardChange}
+            onPendingActionsAnswer={onPendingActionsAnswer}
           />
           {memoryOwner &&
             (Boolean(m.memoryIds?.length) || i === messages.length - 1) &&

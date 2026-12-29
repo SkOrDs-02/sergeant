@@ -2,6 +2,7 @@
 
 import { isApiError } from "@sergeant/api-client";
 import type { AttachmentCardState } from "../hub/chat/attachments/attachmentTypes";
+import type { PendingActions } from "../hub/chat/pendingActions";
 import { friendlyApiError as baseFriendlyApiError } from "@shared/lib/api/friendlyApiError";
 import type { CapabilityModule } from "@sergeant/shared";
 import type { ChatActionCard } from "./hubChatActionCards";
@@ -55,6 +56,8 @@ export interface ChatMessage {
   attachmentContext?: string;
   /** Картки-чернетки розпізнаних записів у репліці Сержанта. */
   attachmentCards?: AttachmentCardState[];
+  /** Дії, що чекають згоди людини карткою під цією реплікою. */
+  pendingActions?: PendingActions;
   /** Optional extra fields preserved from persisted history. */
   [key: string]: unknown;
 }

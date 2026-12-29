@@ -1,4 +1,8 @@
 import { withAttachmentContext } from "./turnRefs";
+import {
+  readAttachmentCards,
+  type AttachmentCardState,
+} from "./attachments/attachmentTypes";
 
 /**
  * Чи несе історія, яку отримає модель, вміст прикладених файлів. Те саме
@@ -32,4 +36,21 @@ export function isFileTurn(
   messages: Parameters<typeof historyHasFileContent>[0],
 ): boolean {
   return newFiles > 0 || historyHasFileContent(messages);
+}
+
+/**
+ * Картки-чернетки бесіди на ході з файлом (сюди ж хід додає щойно
+ * розпізнані) або `null`, коли модель вмісту файлів не бачить.
+ */
+export function fileTurnCards(
+  newFiles: number,
+  messages: ReadonlyArray<
+    Parameters<typeof historyHasFileContent>[0][number] & {
+      attachmentCards?: unknown;
+    }
+  >,
+): AttachmentCardState[] | null {
+  return isFileTurn(newFiles, messages)
+    ? messages.flatMap((m) => readAttachmentCards(m.attachmentCards))
+    : null;
 }

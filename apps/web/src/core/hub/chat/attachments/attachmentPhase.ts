@@ -56,7 +56,13 @@ export interface AttachmentPhaseInput {
 }
 
 export type AttachmentPhaseResult =
-  { chatTurn: false } | { chatTurn: true; attachmentContext: string };
+  | { chatTurn: false }
+  | {
+      chatTurn: true;
+      attachmentContext: string;
+      /** Картки-чернетки цієї пачки. */
+      cards: AttachmentCardState[];
+    };
 
 function patchUserMsg(
   setMessages: SetMessages,
@@ -278,7 +284,7 @@ export async function runAttachmentPhase({
     }
     const attachmentContext = contextFor([...records, ...tableRecords], text);
     patchUserMsg(setMessages, userMsgId, { attachmentContext });
-    return { chatTurn: true, attachmentContext };
+    return { chatTurn: true, attachmentContext, cards };
   } catch (e) {
     if (canResend(e)) onUnsent?.(files);
     const message = phaseErrorText(e);

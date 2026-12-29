@@ -52,7 +52,7 @@ import {
 import { summarizeDestructiveToolInput } from "../../hub/chat/destructiveConfirmSummary";
 import { requiresConfirmation } from "@sergeant/shared";
 import { isFailureResult } from "../hubChatActionCards";
-import { destructiveConfirmItems } from "../../hub/chat/secondToolRound";
+import { destructiveConfirmItems } from "../../hub/chat/destructiveConfirmItems";
 import { setShoppingPantryMathEnabled } from "../../../modules/nutrition/lib/shoppingPantryMathToggle";
 
 const WEEK_PLAN = { days: [{ label: "Пн", meals: [] }] };

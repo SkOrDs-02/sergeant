@@ -13,6 +13,7 @@ import { useAuthOptional } from "../auth/AuthContext";
 import { messages as catalog } from "@shared/i18n/uk";
 import { PaywallModal } from "../billing/PaywallModal";
 import { DestructiveConfirmModal } from "./chat/DestructiveConfirmModal";
+import { usePendingActions } from "./chat/usePendingActions";
 import { useChatAttachments } from "./chat/attachments/useChatAttachments";
 import {
   patchAttachmentCard,
@@ -118,6 +119,13 @@ function HubChat({
     [setMessages],
   );
 
+  const onPendingActionsAnswer = usePendingActions({
+    messages,
+    setMessages,
+    activeId,
+    updateSessionMessages,
+  });
+
   const sendState = useChatSend({
     messages,
     setMessages,
@@ -195,6 +203,7 @@ function HubChat({
             void send(question);
           }}
           onAttachmentCardChange={onAttachmentCardChange}
+          onPendingActionsAnswer={onPendingActionsAnswer}
         />
       )}
 

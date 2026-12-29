@@ -31,7 +31,6 @@ import {
   requestIdle,
 } from "../../lib/hubChatUtils";
 import { buildContextMeasured } from "../../lib/hubChatContext";
-import { executeActions } from "../../lib/hubChatActions";
 import { logger } from "@shared/lib";
 import { ANALYTICS_EVENTS, type ChatPreset } from "@sergeant/shared";
 import { trackEvent } from "../../observability/analytics";
@@ -45,14 +44,12 @@ import {
 } from "./chatSendText";
 import { firstTurnEcho } from "./replayableToolBlocks";
 import { requestSynthesis } from "./synthesisRequest";
-import {
-  destructiveConfirmItems,
-  reportExecutedTools,
-  runSecondToolRound,
-} from "./secondToolRound";
+import { destructiveConfirmItems } from "./destructiveConfirmItems";
+import { reportExecutedTools, runSecondToolRound } from "./secondToolRound";
+import { executeTurn, mergePending } from "./pendingActions";
 import { buildTurnCards, markCardsAfterFailedSynthesis } from "./turnCards";
 import { historyForServer, turnRefsField, withTurnRefs } from "./turnRefs";
-import { isFileTurn } from "./fileTurn";
+import { fileTurnCards } from "./fileTurn";
 import {
   useDestructiveConfirm,
   type UseDestructiveConfirmResult,
@@ -400,8 +397,9 @@ export function useChatSend({
       // С-1 (а): обірвана відповідь лишається на екрані, але не в історії.
       let history = historyForServer(withoutInterrupted(next));
       // Хід, на якому модель бачить вміст файлу (щойно прикладеного чи ще
-      // в історії): кожен запис чекає згоди людини.
-      const fileTurn = isFileTurn(files.length, withoutInterrupted(next));
+      // в історії): кожен запис чекає згоди карткою в стрічці, а вміст цих
+      // карток-чернеток модель не записує (`pendingActions.ts`).
+      const fileCards = fileTurnCards(files.length, withoutInterrupted(next));
 
       // Fresh AbortController per send. If a previous one is still
       // alive (shouldn't be — `send` guards on `loading`) we abort it
@@ -437,6 +435,7 @@ export function useChatSend({
           });
           if (!phase.chatTurn) return;
           const { attachmentContext } = phase;
+          fileCards?.push(...phase.cards);
           history = historyForServer(
             withoutInterrupted([
               ...messages,
@@ -518,10 +517,10 @@ export function useChatSend({
           // ПЕРЕД виконанням. Гейт стоїть тут, а не всередині хендлерів:
           // хендлери — чисті функції над сховищем, у них немає UI, і
           // підтвердження в кожному з них розповзлось би шістьма копіями.
-          const confirmItems = destructiveConfirmItems(toolCalls, {
-            userMessage: msg,
-            fileTurn,
-          });
+          // На ході з файлом діалогу немає: він перекривав аркуш перевірки.
+          const confirmItems = fileCards
+            ? []
+            : destructiveConfirmItems(toolCalls, { userMessage: msg });
           if (
             confirmItems.length > 0 &&
             !(await requestDestructiveConfirm(confirmItems))
@@ -542,24 +541,24 @@ export function useChatSend({
           }
 
           // С-1 (б): крок показуємо рівно на час виконання, не за таймером.
-          setStep(describeToolStep(toolCalls.map((tc) => tc.name as string)));
-          const handlerResults = await executeActions(
-            toolCalls as Parameters<typeof executeActions>[0],
-          );
+          // На ході з файлом запис лише чекатиме згоди, тож «Записую» зарано.
+          if (!fileCards)
+            setStep(describeToolStep(toolCalls.map((tc) => tc.name)));
+          const {
+            calls: executed,
+            results: handlerResults,
+            toolResults,
+            pending,
+          } = await executeTurn(toolCalls, fileCards);
           // Друга фаза: інструменти відпрацювали, далі модель пише відповідь.
           setStep(SYNTHESIS_STEP_LABEL);
 
           // `hubchat_tool_invoked` і undo-тости мутаторів — одна точка для
           // обох раундів (`secondToolRound.ts`).
           reportExecutedTools(handlerResults, toast);
-          const toolResults = toolCalls.map((tc, idx) => ({
-            tool_use_id: tc.id,
-            content: handlerResults[idx]?.result ?? "",
-          }));
-
           // Картки для відомих tool-ів + текстовий фолбек для решти.
           let { cards, uncardedText } = buildTurnCards(
-            toolCalls,
+            executed,
             handlerResults,
           );
           // Вступ моделі перед інструментом (стрім або `text` старого
@@ -574,13 +573,14 @@ export function useChatSend({
             text: prefix,
             ...sources,
             ...(cards.length > 0 ? { cards } : {}),
-            ...turnRefsField(toolCalls, handlerResults),
+            ...turnRefsField(executed, handlerResults),
           });
           const patchTurn = (patch: Partial<ChatMessage>): void =>
             setTurnMessages((m) =>
               m.map((x) => (x.id === assistantId ? { ...x, ...patch } : x)),
             );
 
+          let waiting = pending;
           let followUpText = "";
           // Синтез (другий тур) міг упасти — тоді в бульбашці лежить текст
           // помилки, а не відповідь, і озвучувати його не треба.
@@ -623,7 +623,7 @@ export function useChatSend({
               const second = await runSecondToolRound(outcome.data, {
                 confirm: requestDestructiveConfirm,
                 onExecuting: (names) => setStep(describeToolStep(names)),
-                fileTurn,
+                fileCards,
               });
               if (second.kind === "cancelled") {
                 // Перший раунд лише шукав, тож справді нічого не змінено.
@@ -634,7 +634,8 @@ export function useChatSend({
               } else {
                 setStep(SYNTHESIS_STEP_LABEL);
                 reportExecutedTools(second.results, toast);
-                const more = buildTurnCards(second.toolCalls, second.results);
+                waiting = mergePending(waiting, second.pending);
+                const more = buildTurnCards(second.calls, second.results);
                 cards = [...cards, ...more.cards];
                 uncardedText = [uncardedText, more.uncardedText]
                   .filter(Boolean)
@@ -644,7 +645,7 @@ export function useChatSend({
                   text: prefix,
                   ...(cards.length > 0 ? { cards } : {}),
                   ...turnRefsField(
-                    [...toolCalls, ...second.toolCalls],
+                    [...executed, ...second.calls],
                     [...handlerResults, ...second.results],
                   ),
                 });
@@ -687,6 +688,10 @@ export function useChatSend({
               }),
             );
           }
+
+          // Картка згоди стає, коли текст уже дописано: відповідь на неї
+          // посеред стріму затер би наступний шматок.
+          if (waiting) patchTurn({ pendingActions: waiting });
 
           // Синтез упав — у бульбашці текст помилки, і озвучувати його
           // немає сенсу (той самий принцип, що й `error`-гілка в

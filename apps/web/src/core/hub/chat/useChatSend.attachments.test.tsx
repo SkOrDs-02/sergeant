@@ -10,14 +10,21 @@ import { hubChatAttachmentsMessages } from "@shared/i18n/uk.hubChatAttachments";
 // пачка без тексту дає лише картки, з текстом робить хід, і розпізнане
 // їде в історію загорнутим як недовірений вміст; без згоди файли не йдуть.
 
-const { firstTurnMock, recognizeMock, tableMock, prefsMock, usageMock } =
-  vi.hoisted(() => ({
-    firstTurnMock: vi.fn(),
-    recognizeMock: vi.fn(),
-    tableMock: vi.fn(),
-    prefsMock: vi.fn(),
-    usageMock: vi.fn(),
-  }));
+const {
+  firstTurnMock,
+  streamMock,
+  recognizeMock,
+  tableMock,
+  prefsMock,
+  usageMock,
+} = vi.hoisted(() => ({
+  firstTurnMock: vi.fn(),
+  streamMock: vi.fn(),
+  recognizeMock: vi.fn(),
+  tableMock: vi.fn(),
+  prefsMock: vi.fn(),
+  usageMock: vi.fn(),
+}));
 
 vi.mock("@shared/api", async () => {
   const actual =
@@ -27,6 +34,7 @@ vi.mock("@shared/api", async () => {
     chatApi: {
       send: firstTurnMock,
       firstTurn: firstTurnMock,
+      stream: streamMock,
       usage: usageMock,
       recognizeAttachments: recognizeMock,
       attachmentTable: tableMock,
@@ -144,6 +152,7 @@ const png = () => new File(["x"], "shot.png", { type: "image/png" });
 
 beforeEach(() => {
   firstTurnMock.mockReset();
+  streamMock.mockReset();
   recognizeMock.mockReset();
   tableMock.mockReset();
   prefsMock.mockReset();
@@ -370,52 +379,75 @@ describe("useChatSend — файли, що не дійшли", () => {
   });
 });
 
+/** Хід із інструментами: перша відповідь моделі, далі синтез текстом. */
+function toolTurn(tool_calls: unknown[]) {
+  firstTurnMock.mockResolvedValue({ text: "", tool_calls, tool_calls_raw: [] });
+  streamMock.mockResolvedValue(
+    new Response(JSON.stringify({ text: "Гаразд." }), {
+      headers: { "content-type": "application/json" },
+    }),
+  );
+}
+
 describe("useChatSend — дії на ході з файлом", () => {
-  it("запис за вмістом файлу чекає згоди людини, а відмова нічого не виконує", async () => {
+  it("біль чекає картки в чаті, а тренування з файлу вдруге не пишеться", async () => {
     recognizeMock.mockResolvedValue({ records: [WORKOUT] });
-    firstTurnMock.mockResolvedValue({
-      text: "",
-      tool_calls: [
-        {
-          id: "t1",
-          name: "log_meal",
-          input: { name: "Бургер", kcal: 900 },
+    toolTurn([
+      {
+        id: "t1",
+        name: "log_workout",
+        input: {
+          date: "2026-11-30",
+          exercises: [{ name: "Жим штанги лежачи", sets: 1, reps: 10 }],
         },
-      ],
-      tool_calls_raw: [],
-    });
+      },
+      {
+        id: "t2",
+        name: "mark_injury",
+        input: { action: "mark", site: "knee" },
+      },
+    ]);
     const { result, thread } = setup([png()]);
-    act(() => result.current.setInput("що тут?"));
-    let sending: Promise<void> = Promise.resolve();
-    act(() => {
-      sending = result.current.send();
+    // Поки модель дописує текст, картки ще немає: відповідь на неї затерло б.
+    let cardDuringSynthesis: unknown = "не викликано";
+    const synthesisReply = await streamMock();
+    streamMock.mockReset().mockImplementation(() => {
+      cardDuringSynthesis = thread().find((m) => m.pendingActions);
+      return Promise.resolve(synthesisReply);
     });
-    await vi.waitFor(() =>
-      expect(result.current.confirmDestructive.pending).not.toBeNull(),
-    );
-    expect(
-      result.current.confirmDestructive.pending?.items.map((i) => i.name),
-    ).toEqual(["log_meal"]);
+    act(() => result.current.setInput("запиши, і ще болить коліно"));
     await act(async () => {
-      result.current.confirmDestructive.reject();
-      await sending;
+      await result.current.send();
     });
-    expect(firstTurnMock).toHaveBeenCalledTimes(1);
-    const texts = thread().map((m) => m.text);
-    expect(texts.some((t) => /скасова/i.test(t))).toBe(true);
+    // Діалогу немає, хід завершився, поле вводу вільне.
+    expect(result.current.confirmDestructive.pending).toBeNull();
+    expect(result.current.loading).toBe(false);
+    expect(cardDuringSynthesis).toBeUndefined();
+    const reply = thread().find((m) => m.pendingActions);
+    expect(reply?.pendingActions?.state).toBe("pending");
+    expect(reply?.pendingActions?.calls.map((c) => c.name)).toEqual([
+      "mark_injury",
+    ]);
+    expect(reply?.cards).toBeUndefined();
+    // Модель знає правду про обидва виклики.
+    const synthesis = streamMock.mock.calls[0]?.[0] as {
+      tool_results: Array<{ tool_use_id: string; content: string }>;
+    };
+    expect(synthesis.tool_results.map((r) => r.tool_use_id)).toEqual([
+      "t1",
+      "t2",
+    ]);
+    expect(synthesis.tool_results[0]?.content).toMatch(/^Не записано/);
+    expect(synthesis.tool_results[1]?.content).toMatch(/^Ще не виконано/);
   });
 });
 
 describe("useChatSend — наступний хід, поки файл в історії", () => {
-  it("запис без нового файлу теж чекає згоди", async () => {
-    firstTurnMock.mockResolvedValue({
-      text: "",
-      tool_calls: [
-        { id: "t2", name: "log_meal", input: { name: "Бургер", kcal: 900 } },
-      ],
-      tool_calls_raw: [],
-    });
-    const past: ChatMessage[] = [
+  it("запис без нового файлу теж чекає згоди карткою", async () => {
+    toolTurn([
+      { id: "t2", name: "log_meal", input: { name: "Бургер", kcal: 900 } },
+    ]);
+    let thread: ChatMessage[] = [
       {
         id: "u0",
         role: "user",
@@ -424,26 +456,25 @@ describe("useChatSend — наступний хід, поки файл в іст
       } as ChatMessage,
       { id: "a0", role: "assistant", text: "Тут записка." } as ChatMessage,
     ];
+    const past = thread;
     const hook = renderHook(
       () =>
         useChatSend({
           messages: past,
-          setMessages: vi.fn(),
+          setMessages: (u) => {
+            thread = typeof u === "function" ? u(thread) : u;
+          },
           attachments: { files: [], clear: vi.fn(), restore: vi.fn() },
         }),
       { wrapper },
     );
     act(() => hook.result.current.setInput("ок"));
-    let sending: Promise<void> = Promise.resolve();
-    act(() => {
-      sending = hook.result.current.send();
-    });
-    await vi.waitFor(() =>
-      expect(hook.result.current.confirmDestructive.pending).not.toBeNull(),
-    );
     await act(async () => {
-      hook.result.current.confirmDestructive.reject();
-      await sending;
+      await hook.result.current.send();
     });
+    expect(hook.result.current.confirmDestructive.pending).toBeNull();
+    expect(thread.at(-1)?.pendingActions?.items).toEqual([
+      { name: "log_meal", summary: "Бургер, 900 ккал" },
+    ]);
   });
 });

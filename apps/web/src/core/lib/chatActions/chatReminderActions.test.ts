@@ -26,7 +26,7 @@ import {
   setOneTimeReminder,
   toDeviceOffsetIso,
 } from "./chatReminderActions";
-import { destructiveConfirmItems } from "../../hub/chat/secondToolRound";
+import { destructiveConfirmItems } from "../../hub/chat/destructiveConfirmItems";
 
 const NOW = new Date(2026, 11, 4, 10, 0, 0); // 2026-12-04 10:00 за поясом пристрою
 

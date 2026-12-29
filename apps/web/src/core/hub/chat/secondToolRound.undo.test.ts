@@ -16,10 +16,8 @@ vi.mock("@shared/lib/ui/undoToast", () => ({
 }));
 vi.mock("../../observability/analytics", () => ({ trackEvent: vi.fn() }));
 
-import {
-  destructiveConfirmItems,
-  reportExecutedTools,
-} from "./secondToolRound";
+import { destructiveConfirmItems } from "./destructiveConfirmItems";
+import { reportExecutedTools } from "./secondToolRound";
 
 const toast = {} as Parameters<typeof reportExecutedTools>[1];
 const undoCall = [{ id: "t1", name: "undo_last_action", input: {} }];
