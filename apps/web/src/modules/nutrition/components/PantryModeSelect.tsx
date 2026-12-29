@@ -34,6 +34,7 @@ export function PantryModeSelect({
   return (
     <SelectRow
       id="pantry-mode-select"
+      variant="default"
       label={nutritionPagesMessages.menu.pantry}
       value={prefs.recipePantryMode}
       options={[
