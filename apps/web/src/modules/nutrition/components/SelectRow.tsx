@@ -7,6 +7,7 @@
  */
 import type { ReactNode } from "react";
 import { Select } from "@shared/components/ui/Select";
+import { cn } from "@shared/lib/ui/cn";
 
 interface SelectRowProps<V extends string> {
   id: string;
@@ -15,6 +16,7 @@ interface SelectRowProps<V extends string> {
   options: ReadonlyArray<{ value: V; label: string }>;
   onChange: (value: V) => void;
   disabled?: boolean | undefined;
+  variant?: "default" | "ghost";
 }
 
 export function SelectRow<V extends string>({
@@ -24,20 +26,29 @@ export function SelectRow<V extends string>({
   options,
   onChange,
   disabled,
+  variant = "ghost",
 }: SelectRowProps<V>) {
+  const ghost = variant === "ghost";
+
   return (
-    <div className="relative border-b border-line">
+    <div className={cn("relative", ghost && "border-b border-line")}>
       <label
         htmlFor={id}
-        className="pointer-events-none absolute left-0 top-1/2 z-1 -translate-y-1/2 text-style-body font-semibold text-text"
+        className={cn(
+          "pointer-events-none absolute top-1/2 z-1 -translate-y-1/2 text-style-body font-semibold text-text",
+          ghost ? "left-0" : "left-3",
+        )}
       >
         {label}
       </label>
-      <div className="-mr-3">
+      <div className={ghost ? "-mr-3" : undefined}>
         <Select
           id={id}
-          variant="ghost"
-          className="h-[52px] pl-[6rem] text-muted hover:bg-transparent [text-align-last:right]"
+          variant={variant}
+          className={cn(
+            "h-[52px] text-muted [text-align-last:right]",
+            ghost ? "pl-[6rem] hover:bg-transparent" : "pl-[5rem] pr-8",
+          )}
           value={value}
           onChange={(e) => onChange(e.target.value as V)}
           disabled={disabled}
