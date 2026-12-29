@@ -49,6 +49,8 @@ export const NUTRITION_BACKUP_KIND = "hub-nutrition-backup";
 export const NUTRITION_BACKUP_SCHEMA_VERSION = 2;
 
 export interface NutritionBackupPantryItem {
+  /** Сталий id позиції. У старих файлах поля може не бути. */
+  id?: string;
   name: string;
   qty: number | null;
   unit: string | null;
@@ -146,6 +148,7 @@ function normalizePantryItem(x: unknown): NutritionBackupPantryItem | null {
   const rec = x as Record<string, unknown>;
   const name = safeString(rec["name"], "").trim();
   if (!name) return null;
+  const id = typeof rec["id"] === "string" ? rec["id"].trim() : "";
   // Відʼємна кількість не буває: канон `parsePantryQty` (>= 0 або null), бо
   // залишок комори виводиться з qty, і мінус зіпсував би його.
   const rawQty =
@@ -162,7 +165,14 @@ function normalizePantryItem(x: unknown): NutritionBackupPantryItem | null {
       ? null
       : safeString(rec["notes"], "").trim();
   const sources = normalizePantryItemSources(rec["sources"]);
-  return { name, qty, unit, notes, ...(sources ? { sources } : {}) };
+  return {
+    name,
+    qty,
+    unit,
+    notes,
+    ...(id ? { id } : {}),
+    ...(sources ? { sources } : {}),
+  };
 }
 
 function normalizePantry(x: unknown): NutritionBackupPantry | null {
@@ -335,7 +345,7 @@ export function applyNutritionBackupPayload(
   persistPantries(
     NUTRITION_PANTRIES_KEY,
     NUTRITION_ACTIVE_PANTRY_KEY,
-    carryOverPantrySources(
+    carryOverPantryMetadata(
       pantries,
       loadPantries(NUTRITION_PANTRIES_KEY, NUTRITION_ACTIVE_PANTRY_KEY),
     ),
@@ -358,12 +368,10 @@ export function applyNutritionBackupPayload(
 }
 
 /**
- * Файл без `sources` у позиції (старий бекап або відкинутий пошкоджений масив)
- * не має стирати історію покупок, яка вже є на пристрої. Позицію ідентифікує
- * та сама трійка, що й її id (комора, індекс, назва), тож історія переїжджає
- * лише на ту саму позицію і ніколи на іншу.
+ * Для старих файлів зберігаємо наявні джерела покупок тієї самої позиції.
+ * Локальний id також можна зберегти, якщо збігається одиниця виміру.
  */
-function carryOverPantrySources(
+function carryOverPantryMetadata(
   incoming: NutritionBackupPantry[],
   current: Pantry[],
 ): NutritionBackupPantry[] {
@@ -374,12 +382,15 @@ function carryOverPantrySources(
     return {
       ...pantry,
       items: pantry.items.map((item, idx) => {
-        if (item.sources) return item;
         const prev = existing.items[idx];
-        if (!prev || prev.name !== item.name || !prev.sources?.length) {
-          return item;
-        }
-        return { ...item, sources: [...prev.sources] };
+        if (!prev || prev.name !== item.name) return item;
+        const id = item.id ?? (prev.unit === item.unit ? prev.id : undefined);
+        const sources = item.sources ?? prev.sources;
+        return {
+          ...item,
+          ...(id ? { id } : {}),
+          ...(sources?.length ? { sources: [...sources] } : {}),
+        };
       }),
     };
   });
