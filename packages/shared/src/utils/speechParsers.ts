@@ -633,7 +633,7 @@ export function parseWorkoutSetSpeech(text: string): ParsedWorkoutSet | null {
   // Тому кожне поле береться, тільки якщо лишилось порожнім.
   if (weight == null || reps == null) {
     const byPreposition = lower.match(
-      new RegExp(`${NUM}\\s*(?:кг|kg|кіло\\p{L}*)?\\s*на\\s+${bareReps}`, "iu"),
+      new RegExp(`${NUM}\\s*${WEIGHT_UNIT}?\\s*на\\s+${bareReps}`, "iu"),
     );
     if (byPreposition?.[1] && byPreposition[2]) {
       if (weight == null)

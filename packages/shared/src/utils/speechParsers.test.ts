@@ -617,6 +617,19 @@ describe("розмовні форми тренування", () => {
       reps: 8,
     });
   });
+  it.each(["фунтів", "lb", "lbs"])(
+    "зберігає повтори після ваги у %s без слова «разів»",
+    (unit) => {
+      expect(
+        parseWorkoutSetSpeech("жим три підходи по 80 " + unit + " на 8"),
+      ).toMatchObject({
+        exerciseName: "Жим",
+        weight: 36,
+        reps: 8,
+        sets: 3,
+      });
+    },
+  );
   it("«по N кг» це вага, не повтори", () => {
     expect(parseWorkoutSetSpeech("жим по 80 кг")?.reps).toBeNull();
   });
