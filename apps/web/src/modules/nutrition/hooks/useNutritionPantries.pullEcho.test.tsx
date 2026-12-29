@@ -95,6 +95,7 @@ describe("useNutritionPantries — pull echo", () => {
       { removedItemIds: ["rice"] },
       { changedItemIds: ["rice"] },
     ]);
+    for (const [, , onSettled] of write.mock.calls) onSettled?.();
     write.mockClear();
     act(() => {
       pullCache({ rice: "Рис", nut: "Нут", milk: "Молоко" });
@@ -106,6 +107,7 @@ describe("useNutritionPantries — pull echo", () => {
     expect(
       base.pantries.find((p) => p.id === "home")?.items.map((i) => i.id),
     ).toEqual(["rice", "nut", "milk"]);
+    write.mock.calls.at(-1)?.[2]?.();
   });
   it("does not persist pantries that arrived from a cache refresh", () => {
     pullCache({});

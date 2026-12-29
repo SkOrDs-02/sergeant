@@ -337,16 +337,25 @@ function isPantrySnapshotWritable(): boolean {
   return isInitialSyncSettled();
 }
 
+let pendingPantrySnapshot: {
+  userId: string | null;
+  pantries: NutritionDualWriteState["pantries"];
+} | null = null;
+
 export function persistPantries(
   _key: string = NUTRITION_PANTRIES_KEY,
   _activeKey: string = NUTRITION_ACTIVE_PANTRY_KEY,
   pantries?: Pantry[] | null,
   activeId?: string | null,
-  queuedPantries?: readonly Pantry[] | null,
 ): boolean {
   if (!isPantrySnapshotWritable()) return false;
-  const prev = peekNutritionDualWriteState();
-  if (prev === null) return true;
+  const cached = peekNutritionDualWriteState();
+  if (cached === null) return true;
+  const userId = getNutritionDualWriteUserId();
+  const prev =
+    pendingPantrySnapshot?.userId === userId
+      ? { ...cached, pantries: pendingPantrySnapshot.pantries }
+      : cached;
   const nextPantries: Pantry[] = Array.isArray(pantries) ? pantries : [];
   const nextActive: string | null = activeId ? String(activeId) : null;
   const next: NutritionDualWriteState = {
@@ -358,12 +367,11 @@ export function persistPantries(
       activePantryId: nextActive ?? prev.prefs?.activePantryId ?? null,
     },
   };
-  triggerNutritionDualWrite(
-    queuedPantries
-      ? { ...prev, pantries: extractPantrySnapshots(queuedPantries) }
-      : prev,
-    next,
-  );
+  const queued = { userId, pantries: next.pantries };
+  pendingPantrySnapshot = queued;
+  triggerNutritionDualWrite(prev, next, () => {
+    if (pendingPantrySnapshot === queued) pendingPantrySnapshot = null;
+  });
   return true;
 }
 
