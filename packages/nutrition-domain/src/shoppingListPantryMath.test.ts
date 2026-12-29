@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { categorizeFood } from "./foodCategories.js";
 import {
   UNQUANTIFIED_CALC_NOTE,
   matchPantryItemName,
@@ -372,6 +373,44 @@ describe("mergeLowStockIntoList", () => {
     expect(
       result.categories.some((c) => c.name === LOW_STOCK_CATEGORY_NAME),
     ).toBe(false);
+  });
+
+  it("reuses a category represented only by an at-home item when replenishing stock", () => {
+    const list = listOf([
+      { name: "Фрукти на сніданок", items: [item("apple", "Яблуко", "250 г")] },
+      { name: "Молочне для меню", items: [item("yogurt", "Йогурт", "500 г")] },
+    ]);
+    const pantry = [
+      { name: "Яблуко", qty: 500, unit: "г" },
+      { name: "Йогурт", qty: 0.6, unit: "кг" },
+      { name: "Молоко", qty: 0.15, unit: "л" },
+    ];
+    const base = applyPantryToShoppingList(list, pantry);
+
+    expect(base.categories).toEqual([]);
+    expect(base.athome).toMatchObject([
+      { name: "Яблуко", quantity: "250 г", categoryName: "Фрукти на сніданок" },
+      { name: "Йогурт", quantity: "500 г", categoryName: "Молочне для меню" },
+    ]);
+    const atHomeBeforeReplenishment = structuredClone(base.athome);
+
+    const result = mergeLowStockIntoList(base, pantry, categorizeFood);
+
+    expect(result.categories).toMatchObject([
+      {
+        name: "Молочне для меню",
+        items: [
+          {
+            name: "Молоко",
+            quantity: "",
+            checked: false,
+            calcNote: LOW_STOCK_CALC_NOTE,
+            calcSource: "pantry-low-stock",
+          },
+        ],
+      },
+    ]);
+    expect(result.athome).toEqual(atHomeBeforeReplenishment);
   });
 
   it("does not duplicate a pantry item already present in the calculated list", () => {
