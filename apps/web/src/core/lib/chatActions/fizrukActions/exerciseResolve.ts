@@ -45,6 +45,8 @@ function labelsOf(ex: RawExerciseDef): string[] {
 }
 
 export interface ChatExerciseResolver {
+  /** Та сама вправа, що дасть `resolve`, без створення custom-вправи. */
+  find(name: string): RawExerciseDef | null;
   /** Вправа з каталогу/custom, або щойно створена custom-вправа. */
   resolve(name: string): RawExerciseDef;
   /** Створені цим резолвером custom-вправи (ще НЕ записані в базу). */
@@ -129,21 +131,28 @@ export function createChatExerciseResolver(): ChatExerciseResolver {
     };
   }
 
+  function find(rawName: string): RawExerciseDef | null {
+    const name = squash(rawName);
+    const q = norm(name);
+    const all = pool();
+
+    const exact = all.find((ex) => labelsOf(ex).includes(q));
+    if (exact) return exact;
+
+    const byLabel = FizrukData.searchExercises(name, all).filter((ex) =>
+      labelsOf(ex).some((label) => label.includes(q)),
+    );
+    return byLabel.length === 1 && byLabel[0] ? byLabel[0] : null;
+  }
+
   return {
     created,
+    find,
     resolve(rawName: string): RawExerciseDef {
+      const known = find(rawName);
+      if (known) return adopt(known);
+
       const name = squash(rawName);
-      const q = norm(name);
-      const all = pool();
-
-      const exact = all.find((ex) => labelsOf(ex).includes(q));
-      if (exact) return adopt(exact);
-
-      const byLabel = FizrukData.searchExercises(name, all).filter((ex) =>
-        labelsOf(ex).some((label) => label.includes(q)),
-      );
-      if (byLabel.length === 1 && byLabel[0]) return adopt(byLabel[0]);
-
       const custom = buildCustom(name);
       created.push(custom);
       pendingCustom.set(custom.id, { def: custom, at: Date.now() });

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FizrukData, type Workout } from "@sergeant/fizruk-domain";
 import type { AttachmentWorkout } from "@sergeant/shared";
-import type { Workout } from "@sergeant/fizruk-domain";
 import {
   __setFizrukSqliteCacheForTests,
   clearFizrukSqliteCache,
@@ -221,6 +221,52 @@ describe("дублі", () => {
     };
     logged(own);
     expect(findAttachmentWorkoutDuplicate(own, NOW)?.logged).toBe(true);
+  });
+
+  it("виправлена вправа не збігається з тією, що мала стару назву", () => {
+    const saved = logged();
+    const w = gymup();
+    // Людина вибрала іншу вправу, а назва з файлу лишилась від збереженої.
+    w.exercises = [
+      {
+        ...w.exercises[0]!,
+        catalogId: "deadlift",
+        nameSource: saved.items[0]!.nameUk ?? "",
+      },
+    ];
+    expect(findAttachmentWorkoutDuplicate(w, NOW)).toBeNull();
+  });
+
+  it("невиконаний підхід у журналі не робить тренування внесеним", () => {
+    const saved = logged();
+    saved.items[0]!.sets![0]!.done = false;
+    expect(findAttachmentWorkoutDuplicate(gymup(), NOW)?.logged).toBe(false);
+  });
+
+  it("підхід, збережений без повторів, не дорівнює підходу з повторами", () => {
+    const saved = logged();
+    saved.items[0]!.sets![0]!.reps = 0;
+    expect(findAttachmentWorkoutDuplicate(gymup(), NOW)?.logged).toBe(false);
+  });
+
+  it("одна вправа двома рядками, з id і лише з назвою: та сама копія", () => {
+    const w = gymup();
+    const ex = w.exercises[1]!;
+    const def = FizrukData.EXERCISES.find((d) => d.id === ex.catalogId)!;
+    w.exercises = [
+      ex,
+      {
+        ...ex,
+        catalogId: null,
+        nameSource: def.name.uk,
+        sets: [set(50, 5, 8)],
+      },
+    ];
+    expect(logged(w).items).toHaveLength(1);
+    expect(findAttachmentWorkoutDuplicate(w, NOW)?.logged).toBe(true);
+    expect(
+      findAttachmentWorkoutDuplicate({ ...w, date: null }, NOW)?.otherDay,
+    ).toBe(true);
   });
 
   it("без дати точна копія знаходиться за інший день", () => {

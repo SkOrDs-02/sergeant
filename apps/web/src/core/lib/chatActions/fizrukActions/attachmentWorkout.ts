@@ -21,8 +21,11 @@ import {
   type WorkoutSet,
 } from "@sergeant/fizruk-domain";
 import {
+  itemMeasure,
+  measureFields,
   resolveExerciseMeasure,
   withMeasureMirror,
+  type ExerciseMeasure,
 } from "@sergeant/fizruk-domain/domain";
 import { currentExerciseMeasurePrefs } from "@fizruk/lib/exerciseMeasurePrefsCache";
 import { getCachedFizrukSqliteState } from "../../../../modules/fizruk/lib/sqliteReader";
@@ -163,53 +166,66 @@ const nameKey = (name: string | null | undefined): string =>
   (name ?? "").trim().toLowerCase();
 
 const SET_FIELDS = [
-  ["weightKg", "weight"],
-  ["reps", "reps"],
-  ["durationSec", "durationSec"],
-  ["distanceM", "distanceM"],
+  ["weightKg", "weight", "weight"],
+  ["reps", "reps", "reps"],
+  ["durationSec", "durationSec", "time"],
+  ["distanceM", "distanceM", "distance"],
 ] as const;
 
 /**
- * Той самий підхід. Поля, яких не міряє тип вправи, запис обнуляє
- * (`withMeasure`), тож порівнюємо лише те, що збереглось.
+ * Той самий виконаний підхід. Порівнюємо поля, які міряє тип вправи (нуль
+ * повторів теж значення), і решту, якщо вона збережена.
  */
-function sameSet(stored: WorkoutSet, read: AttachmentSet): boolean {
-  const kept = SET_FIELDS.filter(([f]) => stored[f]);
-  return kept.length === 0
-    ? SET_FIELDS.every(([, f]) => !read[f])
-    : kept.every(
-        ([f, r]) => Math.abs((stored[f] ?? 0) - (read[r] ?? 0)) < 0.01,
-      );
+function sameSet(
+  stored: WorkoutSet,
+  read: AttachmentSet,
+  measure: ExerciseMeasure,
+): boolean {
+  if (stored.done === false) return false;
+  const measured = measureFields(measure);
+  return SET_FIELDS.every(
+    ([f, r, m]) =>
+      (!measured[m] && !stored[f]) ||
+      Math.abs((stored[f] ?? 0) - (read[r] ?? 0)) < 0.01,
+  );
 }
 
 function sameSets(item: WorkoutItem, sets: readonly AttachmentSet[]): boolean {
   const stored = item.sets ?? [];
+  const measure = itemMeasure(item);
   return (
     stored.length === sets.length &&
     sets.every((read, i) => {
       const kept = stored[i];
-      return kept !== undefined && sameSet(kept, read);
+      return kept !== undefined && sameSet(kept, read, measure);
     })
   );
 }
 
-type ReadExercise = Pick<
-  AttachmentExercise,
-  "catalogId" | "nameSource" | "sets"
->;
+interface ReadExercise {
+  /** Вправа, у яку лягли б підходи; `null`, коли запис створив би власну. */
+  exerciseId: string | null;
+  name: string;
+  sets: AttachmentSet[];
+}
 
-/** Вправи з підходами; та сама вправа двічі стає однією, як у записі. */
+/**
+ * Вправи з підходами; та сама вправа двічі стає однією, як у записі. Лише
+ * читання: `resolver.resolve` тут створював би власні вправи під час рендера.
+ */
 function readExercises(w: AttachmentWorkout): ReadExercise[] {
+  const pool = attachmentExercisePool();
+  const resolver = createChatExerciseResolver();
   const out = new Map<string, ReadExercise>();
   for (const { catalogId, nameSource, sets } of w.exercises) {
     if (sets.length === 0) continue;
-    const key = catalogId ?? nameKey(nameSource);
-    const prev = out.get(key);
-    out.set(key, {
-      catalogId,
-      nameSource,
-      sets: prev ? [...prev.sets, ...sets] : sets,
-    });
+    const def =
+      pool.find((d) => d.id === catalogId) ?? resolver.find(nameSource);
+    const name = nameKey(nameSource);
+    const key = def?.id ?? name;
+    const slot = out.get(key);
+    if (slot) slot.sets.push(...sets);
+    else out.set(key, { exerciseId: def?.id ?? null, name, sets: [...sets] });
   }
   return [...out.values()];
 }
@@ -240,10 +256,10 @@ export function findAttachmentWorkoutDuplicate(
     const items = existing.items ?? [];
     const matches = exercises.map((ex) => ({
       ex,
-      item: items.find(
-        (it) =>
-          it.exerciseId === ex.catalogId ||
-          nameKey(it.nameUk) === nameKey(ex.nameSource),
+      item: items.find((it) =>
+        ex.exerciseId
+          ? it.exerciseId === ex.exerciseId
+          : nameKey(it.nameUk) === ex.name,
       ),
     }));
     const overlap = matches.filter((m) => m.item).length;
