@@ -1289,13 +1289,17 @@ describe("Dashboard · великий шрифт", () => {
       ...vi.mocked(useWorkouts)(),
       workouts: [
         {
+          groups: [],
+          warmup: null,
+          cooldown: null,
+          note: "",
           id: "synced",
           startedAt: "2026-06-03T08:00:00Z",
           endedAt: null,
           items: [],
         },
       ],
-    } as ReturnType<typeof useWorkouts>);
+    });
     render(<Dashboard {...defaultProps} />);
     fireEvent.click(
       screen.getByRole("button", { name: "Продовжити тренування" }),

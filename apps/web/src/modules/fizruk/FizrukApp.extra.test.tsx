@@ -288,15 +288,28 @@ describe("FizrukApp (extra) — bottom nav visibility", () => {
     vi.mocked(useWorkouts).mockReturnValueOnce({
       ...current,
       workouts: [
-        { id: "closed", endedAt: "2026-12-28T09:00:00Z" },
         {
+          id: "closed",
+          startedAt: "2026-12-28T08:00:00Z",
+          endedAt: "2026-12-28T09:00:00Z",
+          items: [],
+          groups: [],
+          warmup: null,
+          cooldown: null,
+          note: "",
+        },
+        {
+          groups: [],
+          warmup: null,
+          cooldown: null,
+          note: "",
           id: "synced",
           startedAt: "2026-12-28T10:00:00Z",
           endedAt: null,
           items: [],
         },
       ],
-    } as ReturnType<typeof useWorkouts>);
+    });
     render(<FizrukApp />);
     fireEvent.click(
       screen.getByRole("button", { name: "Продовжити тренування" }),
