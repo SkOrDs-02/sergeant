@@ -94,6 +94,21 @@ describe("картка згоди", () => {
     expect(screen.getByText(COPY.pendingDismissed)).toBeTruthy();
   });
 
+  it("картка, відкрита до півночі, після тапу показує причину", () => {
+    vi.useFakeTimers({ now: new Date("2026-12-29T12:00:00") });
+    try {
+      show(injury());
+      vi.setSystemTime(new Date("2026-12-30T12:00:00"));
+      fireEvent.click(
+        screen.getByRole("button", { name: COPY.pendingConfirm }),
+      );
+      expect(executeMock).not.toHaveBeenCalled();
+      expect(screen.getByText(COPY.pendingExpired)).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("учорашнє прохання кнопок уже не має", () => {
     show(injury("2026-01-01"));
     expect(screen.getByText(COPY.pendingExpired)).toBeTruthy();

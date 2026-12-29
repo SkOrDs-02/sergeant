@@ -573,7 +573,6 @@ export function useChatSend({
             text: prefix,
             ...sources,
             ...(cards.length > 0 ? { cards } : {}),
-            ...(pending ? { pendingActions: pending } : {}),
             ...turnRefsField(executed, handlerResults),
           });
           const patchTurn = (patch: Partial<ChatMessage>): void =>
@@ -581,6 +580,7 @@ export function useChatSend({
               m.map((x) => (x.id === assistantId ? { ...x, ...patch } : x)),
             );
 
+          let waiting = pending;
           let followUpText = "";
           // Синтез (другий тур) міг упасти — тоді в бульбашці лежить текст
           // помилки, а не відповідь, і озвучувати його не треба.
@@ -634,7 +634,7 @@ export function useChatSend({
               } else {
                 setStep(SYNTHESIS_STEP_LABEL);
                 reportExecutedTools(second.results, toast);
-                const waiting = mergePending(pending, second.pending);
+                waiting = mergePending(waiting, second.pending);
                 const more = buildTurnCards(second.calls, second.results);
                 cards = [...cards, ...more.cards];
                 uncardedText = [uncardedText, more.uncardedText]
@@ -644,7 +644,6 @@ export function useChatSend({
                 patchTurn({
                   text: prefix,
                   ...(cards.length > 0 ? { cards } : {}),
-                  ...(waiting ? { pendingActions: waiting } : {}),
                   ...turnRefsField(
                     [...executed, ...second.calls],
                     [...handlerResults, ...second.results],
@@ -689,6 +688,10 @@ export function useChatSend({
               }),
             );
           }
+
+          // Картка згоди стає, коли текст уже дописано: відповідь на неї
+          // посеред стріму затер би наступний шматок.
+          if (waiting) patchTurn({ pendingActions: waiting });
 
           // Синтез упав — у бульбашці текст помилки, і озвучувати його
           // немає сенсу (той самий принцип, що й `error`-гілка в

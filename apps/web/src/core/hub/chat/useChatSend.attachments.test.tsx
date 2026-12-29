@@ -408,6 +408,13 @@ describe("useChatSend — дії на ході з файлом", () => {
       },
     ]);
     const { result, thread } = setup([png()]);
+    // Поки модель дописує текст, картки ще немає: відповідь на неї затерло б.
+    let cardDuringSynthesis: unknown = "не викликано";
+    const synthesisReply = await streamMock();
+    streamMock.mockReset().mockImplementation(() => {
+      cardDuringSynthesis = thread().find((m) => m.pendingActions);
+      return Promise.resolve(synthesisReply);
+    });
     act(() => result.current.setInput("запиши, і ще болить коліно"));
     await act(async () => {
       await result.current.send();
@@ -415,6 +422,7 @@ describe("useChatSend — дії на ході з файлом", () => {
     // Діалогу немає, хід завершився, поле вводу вільне.
     expect(result.current.confirmDestructive.pending).toBeNull();
     expect(result.current.loading).toBe(false);
+    expect(cardDuringSynthesis).toBeUndefined();
     const reply = thread().find((m) => m.pendingActions);
     expect(reply?.pendingActions?.state).toBe("pending");
     expect(reply?.pendingActions?.calls.map((c) => c.name)).toEqual([

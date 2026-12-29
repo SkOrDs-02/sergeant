@@ -23,7 +23,7 @@ import {
 } from "../../lib/chatActions/fizrukActions/attachmentWorkout";
 import { createChatExerciseResolver } from "../../lib/chatActions/fizrukActions/exerciseResolve";
 import { executeActions } from "../../lib/hubChatActions";
-import { summarizeDestructiveToolInput } from "./destructiveConfirmSummary";
+import { peekUndoEntry } from "../../lib/chatActions/undoStack";
 import { destructiveConfirmItems } from "./destructiveConfirmItems";
 import type { ToolCallEnvelope } from "./toolCallSchema";
 import { parseToolCalls } from "./toolCallSchema";
@@ -44,6 +44,8 @@ export interface PendingActions {
    */
   day: string;
   state: "pending" | "done" | "dismissed";
+  /** Час дії, яка була останньою на момент прохання: ціль «скасуй останнє». */
+  undoAt?: number;
 }
 
 const WAITS_FOR_CONSENT =
@@ -63,7 +65,13 @@ export function readPendingActions(value: unknown): PendingActions | null {
   // свіжа відповідь моделі.
   const parsed = parseToolCalls(p.calls);
   return parsed.ok
-    ? { calls: parsed.value, items: p.items, day: p.day, state: p.state }
+    ? {
+        calls: parsed.value,
+        items: p.items,
+        day: p.day,
+        state: p.state,
+        ...(typeof p.undoAt === "number" ? { undoAt: p.undoAt } : {}),
+      }
     : null;
 }
 
@@ -79,11 +87,9 @@ export function isPendingExpired(
  * Після інших дій верх стеку вже інший, і відкочувати його не просили.
  */
 export function isUndoTargetChanged(p: PendingActions): boolean {
-  return p.calls.some(
-    (c) =>
-      c.name === "undo_last_action" &&
-      summarizeDestructiveToolInput(c.name, c.input) !==
-        p.items.find((i) => i.name === c.name)?.summary,
+  return (
+    p.calls.some((c) => c.name === "undo_last_action") &&
+    peekUndoEntry()?.at !== p.undoAt
   );
 }
 
@@ -97,6 +103,8 @@ type DraftRecord<K extends AttachmentCardRecord["kind"]> = NonNullable<
 function isWorkoutOnCard(
   { name, input }: ToolCallEnvelope,
   data: DraftRecord<"workout">,
+  /** День запису, коли його не названо в аргументах; `null` не звіряє. */
+  defaultDay: string | null,
 ): boolean {
   const names =
     name === "log_set"
@@ -108,7 +116,8 @@ function isWorkoutOnCard(
         : [];
   if (names.length === 0) return false;
   // Інший день із тими самими вправами це інше тренування.
-  const day = typeof input["date"] === "string" ? input["date"] : null;
+  const given = typeof input["date"] === "string" ? input["date"].trim() : "";
+  const day = given || defaultDay;
   if (day && data.date && day !== data.date) return false;
   const resolver = createChatExerciseResolver();
   const pool = attachmentExercisePool();
@@ -130,10 +139,22 @@ function isWorkoutOnCard(
 
 function isOnCard(
   call: ToolCallEnvelope,
-  record: AttachmentCardRecord,
+  { record, state }: AttachmentCardState,
 ): boolean {
   if (!record.data) return false;
-  if (record.kind === "workout") return isWorkoutOnCard(call, record.data);
+  // Поки картка чекає, запис без дати це її ж вміст. Коли вона вже записана,
+  // запис без дати стосується сьогодні, а не дня картки.
+  if (record.kind === "workout")
+    return isWorkoutOnCard(
+      call,
+      record.data,
+      state === "saved" ? deviceDayKey() : null,
+    );
+  // У таблиці днів багато, тож без дати звіряємо лише сьогоднішнє.
+  if (record.kind === "workout_table")
+    return record.data.workouts.some((w) =>
+      isWorkoutOnCard(call, w, deviceDayKey()),
+    );
   if (record.kind === "receipt") {
     return (
       call.name === "create_transaction" &&
@@ -159,7 +180,7 @@ function draftCardAnswer(
 ): string | null {
   const card = cards.find(
     // «Не записувати» на картці звільняє вміст: далі людина може попросити чат.
-    (c) => c.state !== "dismissed" && isOnCard(call, c.record),
+    (c) => c.state !== "dismissed" && isOnCard(call, c),
   );
   if (!card) return null;
   return card.state === "saved" ? ALREADY_SAVED : ON_DRAFT_CARD;
@@ -175,6 +196,7 @@ export function mergePending(
     ...first,
     calls: [...first.calls, ...second.calls],
     items: [...first.items, ...second.items],
+    ...(second.undoAt !== undefined ? { undoAt: second.undoAt } : {}),
   };
 }
 
@@ -208,6 +230,7 @@ export async function executeTurn(
   }
   // Після відбору: підсумок кошика закріплює перелік саме цих викликів.
   const items = destructiveConfirmItems(waiting, { fileTurn: true });
+  const undoAt = peekUndoEntry()?.at;
   for (const call of waiting) answers.set(call.id, WAITS_FOR_CONSENT);
   const results =
     calls.length > 0
@@ -223,7 +246,13 @@ export async function executeTurn(
     })),
     pending:
       waiting.length > 0
-        ? { calls: waiting, items, day: deviceDayKey(), state: "pending" }
+        ? {
+            calls: waiting,
+            items,
+            day: deviceDayKey(),
+            state: "pending",
+            ...(undoAt !== undefined ? { undoAt } : {}),
+          }
         : null,
   };
 }

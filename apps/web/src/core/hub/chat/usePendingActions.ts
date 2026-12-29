@@ -51,13 +51,7 @@ export function usePendingActions({
         messages.find((m) => m.id === messageId)?.pendingActions,
       );
       if (!pending || pending.state !== "pending") return;
-      if (
-        confirmed &&
-        (isPendingExpired(pending) || isUndoTargetChanged(pending))
-      )
-        return;
       if (answeredRef.current.has(messageId)) return;
-      answeredRef.current.add(messageId);
 
       const patch = (fn: (m: ChatMessage) => ChatMessage): void => {
         const updater = (list: ChatMessage[]) =>
@@ -66,6 +60,16 @@ export function usePendingActions({
           updateSessionMessages(activeId, updater);
         else setMessages(updater);
       };
+      if (
+        confirmed &&
+        (isPendingExpired(pending) || isUndoTargetChanged(pending))
+      ) {
+        // Картку намальовано ще до зміни дня чи нової дії: перемалювати, щоб
+        // замість кнопок стояла причина.
+        patch((m) => ({ ...m }));
+        return;
+      }
+      answeredRef.current.add(messageId);
       // Стан змінюється ДО виконання: закритий посеред запису чат не
       // запропонує виконати те саме вдруге.
       patch((m) => ({

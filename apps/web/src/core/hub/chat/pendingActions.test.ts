@@ -99,9 +99,38 @@ describe("executeTurn", () => {
       expect(turn.pending).toBeNull();
       expect(turn.toolResults[0]?.content).toMatch(/^Не записано/);
     }
-    const saved = await executeTurn([logBench()], [workout("saved")]);
+    const saved = await executeTurn(
+      [logBench("2026-12-28")],
+      [workout("saved")],
+    );
     expect(saved.toolResults[0]?.content).toMatch(/^Уже записано/);
     expect(executeMock).not.toHaveBeenCalled();
+  });
+
+  it("після запису картки тренування без дати це сьогоднішнє, а не з картки", async () => {
+    const turn = await executeTurn([logBench()], [workout("saved")]);
+    expect(turn.pending?.calls).toHaveLength(1);
+  });
+
+  it("таблиця: тренування її дня вдруге не пишеться, інші дні чекають згоди", async () => {
+    const table = card("workout_table", {
+      workouts: [
+        {
+          date: "2026-12-20",
+          exercises: [
+            {
+              nameSource: "Жим лежа",
+              catalogId: "bench_press_barbell",
+              sets: [],
+            },
+          ],
+        },
+      ],
+    });
+    const same = await executeTurn([logBench("2026-12-20")], [table]);
+    expect(same.toolResults[0]?.content).toMatch(/^Не записано/);
+    for (const c of [logBench("2026-12-21"), logBench()])
+      expect((await executeTurn([c], [table])).pending).not.toBeNull();
   });
 
   it("інший день, інша вправа чи відхилена картка: звичайний запит згоди", async () => {
@@ -182,7 +211,11 @@ describe("збережена картка згоди", () => {
     pushUndoEntry({ tool: "log_water", summary: "Вода 200", undo: () => {} });
     const p = await pending("undo_last_action");
     expect(isUndoTargetChanged(p)).toBe(false);
-    pushUndoEntry({ tool: "log_meal", summary: "Борщ", undo: () => {} });
+    // Той самий текст, але вже інша дія.
+    pushUndoEntry(
+      { tool: "log_water", summary: "Вода 200", undo: () => {} },
+      Date.now() + 1000,
+    );
     expect(isUndoTargetChanged(p)).toBe(true);
   });
 });
