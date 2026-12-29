@@ -38,6 +38,33 @@ afterEach(() => {
 });
 
 describe("createMeEndpoints", () => {
+  it.each([
+    { pending: false },
+    {
+      pending: true,
+      requestedAt: "2026-12-26T10:00:00Z",
+      scheduledPurgeAt: "2027-01-02T10:00:00Z",
+    },
+  ])("отримує стан видалення акаунта %o", async (fixture) => {
+    const fetchMock = mockFetchOnce(fixture);
+    const me = createMeEndpoints(createHttpClient());
+    await expect(me.deletionStatus()).resolves.toEqual(fixture);
+    expect(firstCall(fetchMock)[0]).toBe("/api/v1/me/deletion-status");
+    expect(firstCall(fetchMock)[1]).toMatchObject({ method: "GET" });
+  });
+
+  it("відновлює акаунт POST-запитом без тіла й читає час відновлення", async () => {
+    const restored = { ok: true, restoredAt: "2026-12-26T10:01:00Z" };
+    const fetchMock = mockFetchOnce(restored);
+    const signal = new AbortController().signal;
+    const me = createMeEndpoints(createHttpClient());
+    await expect(me.restoreAccount({ signal })).resolves.toEqual(restored);
+    const [url, init] = firstCall(fetchMock);
+    expect(url).toBe("/api/v1/me/restore");
+    expect(init).toMatchObject({ method: "POST", signal });
+    expect(init).not.toHaveProperty("body");
+  });
+
   it("GET /api/me повертає провалідовану MeResponse", async () => {
     const fetchMock = mockFetchOnce({
       user: {
