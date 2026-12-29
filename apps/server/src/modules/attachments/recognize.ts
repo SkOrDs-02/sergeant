@@ -18,6 +18,7 @@ import {
   AttachmentRecognizeRequestSchema,
   AttachmentRecognizeResponseSchema,
   type AttachmentRecord,
+  type AttachmentTrainingPlan,
   type AttachmentWorkout,
   type ReceiptDraft,
 } from "@sergeant/shared";
@@ -37,6 +38,7 @@ import {
   makeAiBadOutputError,
 } from "../nutrition/aiOutput.js";
 import { receiptChecks, workoutChecks } from "./checks.js";
+import { matchExercises, type NamedExercise } from "./exerciseMatch.js";
 import { validatePdfBase64 } from "./pdfFile.js";
 import { normalizeRecognition, type RecognizedRecord } from "./normalize.js";
 import {
@@ -66,6 +68,14 @@ export function attachmentsEnabled(): boolean {
 function checksFor(r: RecognizedRecord): AttachmentRecord["checks"] {
   if (r.kind === "workout") return workoutChecks(r.data as AttachmentWorkout);
   if (r.kind === "receipt") return receiptChecks(r.data as ReceiptDraft);
+  return [];
+}
+
+function exercisesOf(r: RecognizedRecord): NamedExercise[] {
+  if (r.kind === "workout") return (r.data as AttachmentWorkout).exercises;
+  if (r.kind === "training_plan") {
+    return (r.data as AttachmentTrainingPlan).days.flatMap((d) => d.exercises);
+  }
   return [];
 }
 
@@ -150,6 +160,7 @@ export default async function recognizeAttachmentsHandler(
     });
   }
 
+  const signal = abortOnClientClose(res);
   let text: string;
   let model: string;
   try {
@@ -157,7 +168,7 @@ export default async function recognizeAttachmentsHandler(
       images,
       today: today ?? null,
       userId,
-      signal: abortOnClientClose(res),
+      signal,
     }));
   } catch (err) {
     await refundAttachmentsPrecheck(pre.plan);
@@ -178,6 +189,10 @@ export default async function recognizeAttachmentsHandler(
     recognized.map((r) => meterForKind(r.kind)),
   );
   const denied = await chargeAttachmentsQuota(pre.plan, meters);
+
+  // Лише для записів, які людина побачить: вичерпане відро не коштує виклику.
+  const served = recognized.filter((r) => !denied.has(meterForKind(r.kind)));
+  await matchExercises(served.flatMap(exercisesOf), { userId, signal });
 
   const records = recognized.map((r, i) => {
     const meter = meterForKind(r.kind);
