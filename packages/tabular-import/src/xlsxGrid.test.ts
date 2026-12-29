@@ -9,7 +9,7 @@ import {
   xlsxToGrid,
 } from "./xlsxGrid.js";
 import { readZip } from "./zipReader.js";
-import { makeZip } from "./__fixtures__/makeXlsx.js";
+import { makeXlsx, makeZip } from "./__fixtures__/makeXlsx.js";
 
 describe("decodeXmlEntities", () => {
   it("розгортає іменовані, десяткові й шістнадцяткові сутності", () => {
@@ -55,6 +55,89 @@ describe("excelSerialToDateString", () => {
     expect(excelSerialToDateString(-5)).toBeNull();
     expect(excelSerialToDateString(9_999_999)).toBeNull();
     expect(excelSerialToDateString(Number.NaN)).toBeNull();
+  });
+});
+
+describe("xlsxToGrid — календар книги XLSX", () => {
+  it.each([
+    '<workbookPr date1904="1"/>',
+    "<workbookPr date1904='true' dateCompatibility='true'></workbookPr>",
+  ])(
+    "читає датові клітинки за календарем 1904 року (%s)",
+    (workbookProperties) => {
+      const book = makeXlsx({
+        workbookProperties,
+        sharedStrings: [],
+        rows: [
+          [
+            { kind: "date", serial: 39267 },
+            { kind: "date", serial: 39267.5 },
+            { kind: "number", value: 39267 },
+            { kind: "inline", text: "Комісія" },
+          ],
+          [
+            { kind: "date", serial: 0 },
+            { kind: "date", serial: -1 },
+            { kind: "date", serial: 2_957_003 },
+            { kind: "date", serial: 2_957_004 },
+          ],
+        ],
+      });
+
+      expect(xlsxToGrid(book)).toEqual([
+        ["2011-07-05", "2011-07-05 12:00", "39267", "Комісія"],
+        ["1904-01-01", "-1", "9999-12-31", "2957004"],
+      ]);
+    },
+  );
+
+  it.each([
+    "",
+    '<workbookPr date1904="0"/>',
+    '<workbookPr date1904="false"/>',
+    '<workbookPr date1904="true" dateCompatibility="0"/>',
+    '<workbookPr date1904="1" dateCompatibility="false"/>',
+  ])(
+    "лишає календар 1900 року, якщо прапорець 1904 не діє (%s)",
+    (workbookProperties) => {
+      const book = makeXlsx({
+        workbookProperties,
+        sharedStrings: [],
+        rows: [
+          [
+            { kind: "date", serial: 40729 },
+            { kind: "date", serial: 0 },
+          ],
+        ],
+      });
+
+      expect(xlsxToGrid(book)).toEqual([["2011-07-05", "0"]]);
+    },
+  );
+
+  it("читає властивості з префіксом SpreadsheetML на корені книги", () => {
+    const book = makeXlsx({
+      workbookPrefix: "m",
+      workbookProperties: '<m:workbookPr date1904="1"/>',
+      sharedStrings: [],
+      rows: [[{ kind: "date", serial: 39267 }]],
+    });
+
+    expect(xlsxToGrid(book)).toEqual([["2011-07-05"]]);
+  });
+
+  it.each([
+    '<ext:workbookPr xmlns:ext="urn:example" date1904="1"/>',
+    '<!-- <workbookPr date1904="1"/> -->',
+    `<workbookPr codeName="fake date1904='1'" date1904="0"/>`,
+  ])("ігнорує сторонній прапорець календаря (%s)", (workbookProperties) => {
+    const book = makeXlsx({
+      workbookProperties,
+      sharedStrings: [],
+      rows: [[{ kind: "date", serial: 40729 }]],
+    });
+
+    expect(xlsxToGrid(book)).toEqual([["2011-07-05"]]);
   });
 });
 
