@@ -532,6 +532,40 @@ describe("applyPantryToShoppingList: межа округлення і нотат
     })),
   });
 
+  it("залишає в покупках рядок без точної кількості, якщо весь відомий запас уже враховано", () => {
+    const r = applyPantryToShoppingList(
+      mk([
+        ["Сніданок", "яйця", "12 шт"],
+        ["Вечеря", "яйця", "декілька"],
+      ]),
+      [{ name: "Яйця", qty: 12, unit: "шт" }],
+    );
+    expect(r.athome.map((entry) => entry.id)).toEqual(["i0"]);
+    expect(r.categories).toMatchObject([
+      {
+        name: "Вечеря",
+        items: [{ id: "i1", quantity: "декілька", calcNote: "" }],
+      },
+    ]);
+  });
+
+  it("пропонує звірити другий рядок, якщо лишається позиція без заміру запасу", () => {
+    const r = applyPantryToShoppingList(
+      mk([
+        ["A", "яйця", "12 шт"],
+        ["B", "яйця", "декілька"],
+      ]),
+      [
+        { name: "Яйця", qty: 12, unit: "шт" },
+        { name: "яйця", qty: null, unit: null },
+      ],
+    );
+    expect(r.athome).toMatchObject([
+      { id: "i0" },
+      { id: "i1", calcNote: UNQUANTIFIED_CALC_NOTE },
+    ]);
+  });
+
   it("1 кг проти 995 г покрито (залишок рівно півкроку показу)", () => {
     const r = applyPantryToShoppingList(mk([["A", "Борошно", "1 кг"]]), [
       { name: "Борошно", qty: 995, unit: "г" },
