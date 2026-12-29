@@ -28,6 +28,9 @@ vi.mock("./useWeeklyDigest", () => ({
   getWeekKey: (d?: Date) => (d ? "2025-11-03" : "2025-11-10"),
   // Картка читає coverage окремо від тіла звіту (аудит nutrition § E-4):
   // `summary` пише модель, а «залоговано N/7» мусить лишитись фактом.
+  aggregateFinyk: () => ({ txCount: 1 }),
+  aggregateFizruk: () => null,
+  aggregateRoutine: () => null,
   aggregateNutrition: () => null,
 }));
 

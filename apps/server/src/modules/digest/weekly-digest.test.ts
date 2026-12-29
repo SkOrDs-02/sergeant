@@ -1,3 +1,4 @@
+import { env } from "../../env.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 import type { Request, Response } from "express";
@@ -108,6 +109,7 @@ const deliveredReport = {
   ...validReport,
   finyk: {
     ...validReport.finyk,
+    recommendations: [],
     comment: "Топ-категорія – продукти, але без різких аномалій.",
   },
 };
@@ -354,23 +356,21 @@ describe("weekly-digest handler · prompt assembly", () => {
     expect(opts.timeoutMs).toBe(45_000);
     expect(opts.system).toContain("ФІНАНСИ (2026-W01)");
     expect(opts.system).toContain("Витрати: 1200 грн");
-    expect(opts.system).toContain(
-      "Місячний бюджет: 8000 грн, тижнева частка 1842 грн, у межах",
-    );
+    expect(opts.system).toContain("Місячний бюджет: 8000 грн");
     expect(opts.system).toContain("Продукти: 600 грн");
     expect(opts.system).toContain("Операцій: 42");
     expect(res.statusCode).toBe(200);
   });
 
-  it("finyk: витрати понад тижневу частку бюджету — вердикт із сумою перевищення", async () => {
+  it("finyk: не вигадує тижневого ліміту з бюджету на місяць", async () => {
     const { handler, provider } = buildHandler();
     const req = asReq({
       anthropicKey: "k",
       body: { finyk: { totalSpent: 2000, monthlyBudget: 8000, txCount: 3 } },
     });
     await handler(req, makeRes());
-    expect(provider.calls[0]!.system).toContain(
-      "тижнева частка 1842 грн, перевищено на 158 грн",
+    expect(provider.calls[0]!.system).not.toMatch(
+      /тижнева частка|перевищено на|1842 грн/,
     );
   });
 
@@ -411,7 +411,7 @@ describe("weekly-digest handler · prompt assembly", () => {
     expect(sys).toContain("Тренувань завершено: 4");
     expect(sys).toContain("Загальний обʼєм: 5400 кг");
     expect(sys).toContain("Squat: 2200 кг");
-    expect(sys).toContain("Стан відновлення: Помірне");
+    expect(sys).not.toContain("Помірне");
   });
 
   it("nutrition: менше / більше за ціль / близько до цілі", async () => {
@@ -498,8 +498,8 @@ describe("weekly-digest handler · prompt assembly", () => {
       );
       const sys = provider.calls[0]!.system!;
       expect(sys).toContain("Загальний відсоток: 71%");
-      expect(sys).toContain("Біг: 80% (4/5 днів)");
-      expect(sys).toContain("Йога: 60% (3/5 днів)");
+      expect(sys).toContain("Біг: 80% (4/5, округлено)");
+      expect(sys).toContain("Йога: 60% (3/5, округлено)");
     }
   });
 
@@ -526,16 +526,9 @@ describe("weekly-digest handler · prompt assembly", () => {
     expect(sys).toContain("Операцій: 0");
     expect(sys).toContain("Тренувань завершено: 0");
     expect(sys).toContain("Загальний обʼєм: 0 кг");
-    expect(sys).toContain("Стан відновлення: Немає даних");
-    // Ціль тижня береться з журналу періодів, тож для тижня без запису в
-    // ньому (усі тижні до міграції 087) вона невідома — і дайджест каже це
-    // прямо, замість підставляти поточну ціль заднім числом. Рішення
-    // власника 2026-09-11, розбір — `2026-09-11-founder-ux-review-round2.md`
-    // § «Стан перевірок».
-    expect(sys).toContain(
-      "записано в середньому 0 ккал за 1 день, ціль невідома",
-    );
-    expect(sys).toContain("Днів із записами: 1 з 7");
+    expect(sys).not.toContain("Стан відновлення:");
+    expect(sys).toContain("Калорії: середнього немає");
+    expect(sys).toContain("Днів із записами їжі: 1 з 7");
     expect(sys).toContain("Загальний відсоток: 0%");
     expect(sys).toContain("Активних звичок: 0");
   });
@@ -559,6 +552,111 @@ describe("weekly-digest handler · response & errors (strict mode)", () => {
     const body = res.body as { report: unknown; generatedAt: string };
     expect(body.report).toEqual(deliveredReport);
     expect(body.generatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
+
+  it("залишає одну дію та точний підпис днів їжі у звіті й памʼяті", async () => {
+    const action = "Перевір, чи всі перекази варто враховувати у витратах.";
+    const { handler } = buildHandler(
+      okResult(
+        JSON.stringify({
+          ...validReport,
+          finyk: {
+            summary: "Перекази склали 7000 грн.",
+            comment: " Перекази склали 7000 грн. ",
+            recommendations: ["Друга порада"],
+          },
+          nutrition: {
+            summary: "За два дні зʼїдено 620 ккал.",
+            comment: "",
+            recommendations: [],
+          },
+          overallRecommendations: [" ", action, "Ще одна порада"],
+        }),
+      ),
+    );
+    const res = makeRes();
+    await handler(
+      asReq({
+        anthropicKey: "k",
+        user: { id: "user_42" },
+        body: {
+          weekRange: "2026-W01",
+          finyk: { totalSpent: 12000, txCount: 12 },
+          nutrition: { daysWithMeals: 2, daysLogged: 1, avgKcal: 620 },
+        },
+      }),
+      res,
+    );
+    const coverage = "Їжу записано за 2 дні. Калорії враховано за 1 день.";
+    expect(res.body).toMatchObject({
+      report: {
+        finyk: {
+          summary: "Перекази склали 7000 грн.",
+          comment: "",
+          recommendations: [],
+        },
+        nutrition: {
+          summary: coverage,
+          comment: "За цей день записано 620 ккал.",
+          recommendations: [],
+        },
+        overallRecommendations: [action],
+      },
+    });
+    const content = enqueueMemoryIngest.mock.calls[0]![0].content;
+    expect(content).toContain(coverage);
+    expect(content).toContain(action);
+    expect(content).not.toMatch(/зʼїдено|Друга порада|Ще одна порада/);
+  });
+
+  it("тиждень без позначок і завершених тренувань не стає докором", async () => {
+    const { handler } = buildHandler();
+    const res = makeRes();
+    await handler(
+      asReq({
+        anthropicKey: "k",
+        body: {
+          finyk: { txCount: 0, totalSpent: 0 },
+          fizruk: { workoutsCount: 0, recoveryLabel: "Готовий до тренування" },
+          routine: {
+            habitCount: 1,
+            overallRate: 0,
+            habits: [{ name: "Читання", done: 0, total: 7, completionRate: 0 }],
+          },
+        },
+      }),
+      res,
+    );
+    expect(res.body).toMatchObject({
+      report: {
+        finyk: null,
+        fizruk: {
+          summary: "У журналі немає завершених тренувань за цей тиждень.",
+          comment: "",
+        },
+        routine: {
+          summary: "За цей тиждень немає позначок виконання.",
+          comment: "",
+        },
+        overallRecommendations: [],
+      },
+    });
+  });
+
+  it("довгий заголовок замінюється фактом без обрізання чисел", async () => {
+    const { handler } = buildHandler(
+      okResult(
+        JSON.stringify({
+          ...validReport,
+          finyk: { ...validReport.finyk, summary: "А".repeat(161) },
+          overallRecommendations: ["Б".repeat(181)],
+        }),
+      ),
+    );
+    const res = makeRes();
+    const body = { finyk: { txCount: 1, totalSpent: 110 } };
+    await handler(asReq({ anthropicKey: "k", body }), res);
+    expect(res.body).toMatchObject({ report: buildTemplateReport(body) });
   });
 
   it("ExternalServiceError ANTHROPIC_ERROR з безпечним UA-message коли provider !ok (fallbackOnError=false)", async () => {
@@ -749,7 +847,9 @@ describe("weekly-digest handler · PR-25 stub mode + fallback-on-error", () => {
     await stubHandler(req, res);
     expect(res.statusCode).toBe(200);
     const body = res.body as { report: typeof stubReport };
-    expect(body.report.finyk?.summary).toContain("Витрати 1234 грн");
+    expect(body.report.finyk?.summary).toContain(
+      "У витратах записано 1234 грн.",
+    );
     expect(body.report.nutrition?.summary).toContain("1800 ккал");
     expect(body.report.finyk?.recommendations).toEqual([]);
     expect(body.report.overallRecommendations).toEqual([]);
@@ -781,8 +881,7 @@ describe("weekly-digest handler · PR-25 stub mode + fallback-on-error", () => {
     expect(res.statusCode).toBe(200);
     const body = res.body as { report: { finyk: { summary: string } | null } };
     // Це template-report: специфічна фраза присутня саме у stub-summary.
-    expect(body.report.finyk?.summary).toContain("Витрати 100 грн");
-    expect(body.report.finyk?.summary).toContain("3 операцій");
+    expect(body.report.finyk?.summary).toBe("У витратах записано 100 грн.");
   });
 
   it("fallback-on-error: parse-error з fallbackOnError=true → 200 template-report", async () => {
@@ -803,8 +902,7 @@ describe("weekly-digest handler · PR-25 stub mode + fallback-on-error", () => {
     const body = res.body as {
       report: { fizruk: { summary: string } | null };
     };
-    expect(body.report.fizruk?.summary).toContain("5 тренувань");
-    expect(body.report.fizruk?.summary).toContain("4200 кг");
+    expect(body.report.fizruk?.summary).toBe("Завершено тренувань: 5.");
   });
 
   it("fallback-on-error: shape-mismatch з fallbackOnError=true → 200 template-report", async () => {
@@ -826,7 +924,6 @@ describe("weekly-digest handler · PR-25 stub mode + fallback-on-error", () => {
     const body = res.body as {
       report: { routine: { summary: string } | null };
     };
-    expect(body.report.routine?.summary).toContain("4 звичок");
     expect(body.report.routine?.summary).toContain("80%");
   });
 
@@ -1004,45 +1101,26 @@ describe("weekly-digest handler · memory ingest hook", () => {
   });
 
   it("memory-content усікається до AI_MEMORY_INGEST_MAX_CONTENT_LEN", async () => {
-    const longText = "X".repeat(490);
-    const fattyReport = {
-      finyk: {
-        summary: longText,
-        comment: longText,
-        recommendations: [longText, longText],
-      },
-      fizruk: {
-        summary: longText,
-        comment: longText,
-        recommendations: [longText],
-      },
-      nutrition: {
-        summary: longText,
-        comment: longText,
-        recommendations: [longText],
-      },
-      routine: {
-        summary: longText,
-        comment: longText,
-        recommendations: [longText],
-      },
-      overallRecommendations: [longText, longText, longText],
-    };
-    const { handler } = buildHandler(okResult(JSON.stringify(fattyReport)));
-    const req = asReq({
-      anthropicKey: "k",
-      user: { id: "u" },
-      body: {
-        weekRange: "2026-W01",
-        finyk: { totalSpent: 0, totalIncome: 0, txCount: 1 },
-      },
-    });
-    const res = makeRes();
-    await handler(req, res);
-
-    const payload = enqueueMemoryIngest.mock.calls[0]![0];
-    expect(payload.content.length).toBeLessThanOrEqual(4_000);
-    expect(payload.content.length).toBeGreaterThan(3_000);
+    // Навіть сума всіх коротких секцій тепер менша за типовий ліміт 4000.
+    const previous = env.AI_MEMORY_INGEST_MAX_CONTENT_LEN;
+    try {
+      env.AI_MEMORY_INGEST_MAX_CONTENT_LEN = 48;
+      const { handler } = buildHandler();
+      await handler(
+        asReq({
+          anthropicKey: "k",
+          user: { id: "u" },
+          body: {
+            weekRange: "2026-W01",
+            finyk: { totalSpent: 10, txCount: 1 },
+          },
+        }),
+        makeRes(),
+      );
+      expect(enqueueMemoryIngest.mock.calls[0]![0].content).toHaveLength(48);
+    } finally {
+      env.AI_MEMORY_INGEST_MAX_CONTENT_LEN = previous;
+    }
   });
 
   it("викидання у enqueueMemoryIngest — не валить response", async () => {
@@ -1135,7 +1213,7 @@ describe("weekly-digest handler · prompt/response fixture (contract lock)", () 
     };
     expect(body.report.finyk).not.toBeNull();
     expect(body.report.finyk!.summary).toContain("профіцит");
-    expect(body.report.finyk!.recommendations).toHaveLength(2);
+    expect(body.report.finyk!.recommendations).toEqual([]);
     expect(body.report.fizruk).not.toBeNull();
     expect(body.report.fizruk!.summary).toContain("4 тренування");
     expect(body.report.nutrition).toBeNull();
@@ -1206,14 +1284,13 @@ describe("buildTemplateReport (PR-25)", () => {
     expect(r.overallRecommendations).toEqual([]);
   });
 
-  it("finyk-секція з усіма числами", () => {
+  it("finyk дає один факт без службового коментаря", () => {
     const r = buildTemplateReport({
       finyk: { totalSpent: 1500, totalIncome: 3000, txCount: 12 },
     });
     expect(r.finyk).not.toBeNull();
-    expect(r.finyk!.summary).toBe(
-      "Витрати 1500 грн, надходження 3000 грн, 12 операцій.",
-    );
+    expect(r.finyk!.summary).toBe("У витратах записано 1500 грн.");
+    expect(r.finyk!.comment).toBe("");
     expect(r.finyk!.recommendations).toEqual([]);
   });
 
@@ -1221,14 +1298,16 @@ describe("buildTemplateReport (PR-25)", () => {
     const r = buildTemplateReport({
       fizruk: { workoutsCount: 3, totalVolume: 1800, recoveryLabel: "Добре" },
     });
-    expect(r.fizruk!.summary).toContain("стан: Добре");
+    expect(r.fizruk!.summary).toBe("Завершено тренувань: 3.");
   });
 
   it("fizruk без recoveryLabel", () => {
     const r = buildTemplateReport({
       fizruk: { workoutsCount: 0, totalVolume: 0 },
     });
-    expect(r.fizruk!.summary).toBe("0 тренувань, обсяг 0 кг.");
+    expect(r.fizruk!.summary).toBe(
+      "У журналі немає завершених тренувань за цей тиждень.",
+    );
   });
 
   it("nutrition-секція з daysLogged", () => {
@@ -1236,32 +1315,42 @@ describe("buildTemplateReport (PR-25)", () => {
       nutrition: { avgKcal: 2100, daysLogged: 6 },
     });
     expect(r.nutrition!.summary).toBe(
-      "У середньому записано 2100 ккал за день, записи є за 6 з 7 днів.",
+      "За 6 днів записано в середньому 2100 ккал на день.",
     );
+  });
+
+  it("є записи їжі без додатного підсумку та звички без плану", () => {
+    const r = buildTemplateReport({
+      nutrition: { daysLogged: 0, daysWithMeals: 2, avgKcal: 0 },
+      routine: {
+        habitCount: 1,
+        overallRate: 0,
+        habits: [{ name: "Йога", done: 0, total: 0, completionRate: 0 }],
+      },
+    });
+    expect(r.nutrition).toEqual({
+      summary: "Їжу записано за 2 дні.",
+      comment: "",
+      recommendations: [],
+    });
+    expect(r.routine?.summary).toBe("Активних звичок: 1.");
   });
 
   it("routine-секція з overallRate", () => {
     const r = buildTemplateReport({
       routine: { habitCount: 5, overallRate: 92 },
     });
-    expect(r.routine!.summary).toBe("5 звичок, виконано 92%.");
+    expect(r.routine!.summary).toBe("Виконано 92% плану.");
   });
 
-  it("підставляє нулі у template-report коли секції є, але числа відсутні", () => {
+  it("не видає відсутнє число за нуль", () => {
     const r = buildTemplateReport({
       finyk: {},
       fizruk: {},
       nutrition: {},
       routine: {},
     });
-    expect(r.finyk!.summary).toBe(
-      "Витрати 0 грн, надходження 0 грн, 0 операцій.",
-    );
-    expect(r.fizruk!.summary).toBe("0 тренувань, обсяг 0 кг.");
-    expect(r.nutrition!.summary).toBe(
-      "У середньому записано 0 ккал за день, записи є за 0 з 7 днів.",
-    );
-    expect(r.routine!.summary).toBe("0 звичок, виконано 0%.");
+    expect(r).toEqual(buildTemplateReport({}));
   });
 
   it("дотримується WeeklyDigestReportSchema (валідний shape)", async () => {
@@ -1625,7 +1714,10 @@ describe("weekly-digest handler · одночасні запити того са
 
 describe("weekly-digest handler · ifAbsent: звіт тижня вже збережено (С-3 (а))", () => {
   const stored = {
-    report: { ...deliveredReport, overallRecommendations: ["Збережений"] },
+    report: {
+      ...validReport,
+      overallRecommendations: ["Збережений", "Раніше"],
+    },
     generatedAt: "2026-11-16T08:00:00.000Z",
   };
 

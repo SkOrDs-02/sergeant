@@ -64,7 +64,13 @@ export function buildSlides(
   }
 
   const routineAgg = aggregateRoutine(weekKey);
-  if (digest?.["routine"] || (routineAgg && routineAgg.habitCount > 0)) {
+  if (
+    digest?.["routine"] ||
+    (routineAgg &&
+      routineAgg.habitCount > 0 &&
+      (routineAgg.overallRate > 0 ||
+        routineAgg.habits.some((h) => h.done > 0 || h.completionRate > 0)))
+  ) {
     slides.push({
       id: "routine",
       kind: "routine",

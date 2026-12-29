@@ -14,7 +14,7 @@ import { coverageBadge } from "./WeeklyDigestModuleBlock";
 describe("coverageBadge", () => {
   it("для закритого тижня показує знаменник", () => {
     expect(coverageBadge({ logged: 2, total: 7 }, false)).toBe(
-      "· записано 2/7",
+      "· у журналі зараз 2/7",
     );
   });
 
@@ -22,7 +22,7 @@ describe("coverageBadge", () => {
     // «2/7» у середу читалось би як провал там, де минуло лише три дні —
     // фікс проти хибного сигналу сам породив би хибний сигнал.
     expect(coverageBadge({ logged: 2, total: 7 }, true)).toBe(
-      "· записано днів: 2",
+      "· у журналі зараз днів: 2",
     );
   });
 
@@ -41,7 +41,7 @@ describe("coverageBadge", () => {
     // Бейдж не зникає на 7/7: він має читатись як факт, а не як докір,
     // інакше його поява сама стає негативним сигналом.
     expect(coverageBadge({ logged: 7, total: 7 }, false)).toBe(
-      "· записано 7/7",
+      "· у журналі зараз 7/7",
     );
   });
 });

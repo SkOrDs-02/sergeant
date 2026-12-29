@@ -29,10 +29,7 @@ describe("buildWeeklyDigestPrompt · огорожа <user_data> (B29)", () => {
   });
 });
 
-describe("buildWeeklyDigestPrompt · хвалить відновлення, а не обʼєм (W4)", () => {
-  // Рішення founder-а (fizruk.md § Метрика похвали): тоннаж — внутрішня
-  // цифра, не публічна похвала. Раніше JSON-схема просила «аналіз обʼєму,
-  // відновлення», а секція подавала обʼєм раніше за відновлення.
+describe("buildWeeklyDigestPrompt · обсяг не є підставою для похвали", () => {
   const prompt = buildWeeklyDigestPrompt({
     weekRange: "01.09–07.09",
     fizruk: {
@@ -47,17 +44,11 @@ describe("buildWeeklyDigestPrompt · хвалить відновлення, а �
     expect(prompt.system).toContain(TRAINING_PRAISE_RULE);
   });
 
-  it("поле comment у схемі fizruk не просить аналізу обʼєму", () => {
-    expect(prompt.user).not.toContain("аналіз обʼєму");
-    expect(prompt.user).toContain(
-      "відновлення і регулярність, обʼєм лише як контекст",
-    );
-  });
-
-  it("секція ТРЕНУВАННЯ подає відновлення раніше за обʼєм", () => {
-    expect(prompt.system.indexOf("Стан відновлення: Погане")).toBeLessThan(
-      prompt.system.indexOf("Загальний обʼєм:"),
-    );
+  it("прибирає з ретроспективи поточний стан відновлення", () => {
+    expect(prompt.user).not.toContain("відновлення");
+    expect(prompt.system).not.toContain("Погане");
+    expect(prompt.system).toContain("Тренувань завершено: 6");
+    expect(prompt.system).toContain("Загальний обʼєм: 18000 кг");
   });
 });
 
@@ -84,6 +75,19 @@ describe("buildWeeklyDigestPrompt · записане без вердикту (�
     );
     expect(facts(text)).not.toMatch(/дефіцит|профіцит|неповн/i);
     expect(text).toContain(RECORDED_FOOD_RULE);
+  });
+
+  it("за відсутності дільника не вигадує нуль калорій", () => {
+    const nutrition = {
+      daysLogged: 0,
+      daysWithMeals: 2,
+      avgKcal: 0,
+      targetKcal: 2000,
+    };
+    const data = facts(build(nutrition));
+    expect(data).toContain("Калорії: середнього немає");
+    expect(data).toContain("Днів із записами їжі: 2 з 7");
+    expect(data).not.toContain("0 ккал");
   });
 
   it("старий і новий клієнт дають той самий рядок", () => {

@@ -46,6 +46,24 @@ describe("WeeklyDigestStories (integration smoke)", () => {
     ).not.toThrow();
   });
 
+  it("обговорення доступне на останньому слайді лише за явним натисканням", () => {
+    const discuss = vi.fn();
+    render(
+      <WeeklyDigestStories
+        digest={{ overallRecommendations: ["Звір категорії"] }}
+        weekKey="2026-03-16"
+        onDiscuss={discuss}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /Обговорити/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Далі" }));
+    expect(discuss).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Обговорити із Сержантом" }),
+    );
+    expect(discuss).toHaveBeenCalledTimes(1);
+  });
+
   it("locks body scroll while mounted and restores on unmount", () => {
     document.body.style.overflow = "auto";
     const { unmount } = render(
