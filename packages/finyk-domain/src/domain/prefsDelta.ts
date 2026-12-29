@@ -651,6 +651,16 @@ function rulesOf(prefs: Json): Json[] {
     : [];
 }
 
+function firstRulesById(prefs: Json): Map<string, Json> {
+  const byId = new Map<string, Json>();
+  // Злиття замінює перший запис з цим id, тому порівнюємо ті самі записи.
+  for (const rule of rulesOf(prefs)) {
+    const id = rule["id"] as string;
+    if (!byId.has(id)) byId.set(id, rule);
+  }
+  return byId;
+}
+
 /** Що змінилось між `prev` і `next`; `{ v: 2 }`, якщо нічого. */
 export function computePrefsDelta(
   prev: PrefsLike,
@@ -689,15 +699,15 @@ export function computePrefsDelta(
 
   const p = prefsObj(prev.prefsJson);
   const n = prefsObj(next.prefsJson);
-  const prevRules = rulesOf(p);
-  const nextRules = rulesOf(n);
-  const prevById = new Map(prevRules.map((r) => [r["id"] as string, r]));
-  const nextIds = new Set(nextRules.map((r) => r["id"] as string));
-  const upsert = nextRules.filter((r) => {
-    const old = prevById.get(r["id"] as string);
-    return !old || stableStringify(old) !== stableStringify(r);
-  });
-  const remove = [...prevById.keys()].filter((id) => !nextIds.has(id));
+  const prevById = firstRulesById(p);
+  const nextById = firstRulesById(n);
+  const upsert: Json[] = [];
+  for (const [id, rule] of nextById) {
+    const old = prevById.get(id);
+    if (!old || stableStringify(old) !== stableStringify(rule))
+      upsert.push(rule);
+  }
+  const remove = [...prevById.keys()].filter((id) => !nextById.has(id));
   if (upsert.length || remove.length) out.rules = { upsert, remove };
 
   const topExtra = extraDelta(p, n, PREFS_KNOWN_KEYS);
