@@ -2,6 +2,7 @@
  * Last validated: 2026-12-23
  * Status: Active
  */
+import { WeeklyGoalTicks } from "./WeeklyGoalTicks";
 import { useMemo } from "react";
 import { Card } from "@shared/components/ui/Card";
 import { messages } from "@shared/i18n/uk";
@@ -109,9 +110,15 @@ export function HabitStatsSection({
             {T.longest} {bestStreak} · {total}
           </p>
           {isFlex && (
-            <p className="mt-1 text-style-label text-muted tabular-nums">
-              {T.thisWeek} {weeklyStreak.currentWeekWorkouts} з{" "}
-              {weeklyStreak.targetPerWeek}
+            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-style-label text-muted tabular-nums">
+              <span>
+                {T.thisWeek} {weeklyStreak.currentWeekWorkouts} з{" "}
+                {weeklyStreak.targetPerWeek}
+              </span>
+              <WeeklyGoalTicks
+                done={weeklyStreak.currentWeekWorkouts}
+                target={weeklyStreak.targetPerWeek}
+              />
             </p>
           )}
           {grace && (

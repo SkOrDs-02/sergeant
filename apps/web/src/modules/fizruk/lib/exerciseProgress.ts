@@ -58,13 +58,23 @@ export function buildStrengthProgressData(history: ExerciseHistoryEntry[]): {
     .sort(([a], [b]) => a.localeCompare(b))
     .slice(-12);
 
+  const weekLabel = (date: Date) => {
+    if (sorted.length !== 1) return formatProgressDate(date);
+    const end = new Date(date);
+    // eslint-disable-next-line sergeant-design/prefer-kyiv-time -- ADR-0078: межі тижня за календарем пристрою
+    end.setDate(date.getDate() + 6);
+    return new Intl.DateTimeFormat("uk-UA", {
+      day: "numeric",
+      month: "long",
+    }).formatRange(date, end);
+  };
   const rmPoints = sorted.map(([, v]) => ({
     value: Math.round(v.maxRm),
-    dateLabel: formatProgressDate(v.date),
+    dateLabel: weekLabel(v.date),
   }));
   const volPoints = sorted.map(([, v]) => ({
     value: Math.round(v.vol),
-    dateLabel: formatProgressDate(v.date),
+    dateLabel: weekLabel(v.date),
   }));
   return { rmPoints, volPoints };
 }

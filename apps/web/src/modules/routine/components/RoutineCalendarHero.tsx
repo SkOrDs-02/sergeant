@@ -13,7 +13,7 @@ import {
   ANALYTICS_EVENTS,
   trackEvent,
 } from "../../../core/observability/analytics";
-import { DayProgress } from "./DayProgress";
+import { DayProgress, pluralSkips } from "./DayProgress";
 import { RoutineMomentLine } from "./RoutineMomentLine";
 import { DAY_TARGET } from "../../../core/insights/moments/moments";
 import type { RoutineTimeMode } from "../context/RoutineCalendarContext";
@@ -52,9 +52,7 @@ const DAY_PROGRESS_EMPTY_LABEL: Record<RoutineTimeMode, string> = {
   today: "На сьогодні немає запланованих звичок",
   tomorrow: "На завтра немає запланованих звичок",
   day: "На цей день немає запланованих звичок",
-  // Тиждень/місяць: `progressDayKey` лишається сьогоднішнім, тож текст тут
-  // і далі правдивий.
-  week: "На сьогодні немає запланованих звичок",
+  week: "На цей тиждень немає запланованих звичок",
   month: "На сьогодні немає запланованих звичок",
 };
 
@@ -67,7 +65,7 @@ export interface RoutineCalendarHeroProps {
   activeHabitsCount: number;
   completionRate: { rate: number; completed: number; scheduled: number };
   currentStreak: number;
-  /** Скільки звичок цього дня позначено «Не зміг». */
+  /** Скільки разів за показаний період позначено «Не зміг». */
   skippedCount?: number;
   onOpenDayReport: () => void;
 }
@@ -93,6 +91,7 @@ export function RoutineCalendarHero({
       : "";
   // Тиждень і місяць показують свій підсумок, а не сьогоднішній день під
   // назвою «за місяць». Окремий день (і порожній список) лишається лічильником.
+  const weekSkips = timeMode === "week" && skippedCount > 0;
   const periodSummary =
     (timeMode === "week" || timeMode === "month") &&
     completionRate.scheduled > 0;
@@ -167,18 +166,29 @@ export function RoutineCalendarHero({
       >
         {SLICE_LABEL[timeMode]}
       </p>
-      {periodSummary ? (
+      {periodSummary || weekSkips ? (
         <>
           <div className="flex min-h-11 flex-wrap items-baseline justify-between gap-2">
-            <p className="text-style-display text-text tabular-nums">
-              <Measure value={Math.round(completionRate.rate * 100)} unit="%" />
-            </p>
+            {periodSummary && (
+              <p className="text-style-display text-text tabular-nums">
+                <Measure
+                  value={Math.round(completionRate.rate * 100)}
+                  unit="%"
+                />
+              </p>
+            )}
+            {weekSkips && (
+              <p className="text-style-body text-text tabular-nums">
+                {skippedCount} {pluralSkips(skippedCount)}
+              </p>
+            )}
             <Button variant="text" onClick={onOpenDayReport}>
               {messages.routine.dayReport}
             </Button>
           </div>
           {/* Гнучкі звички дають дробові частки: тоді говорить лише відсоток. */}
-          {Number.isInteger(completionRate.completed) &&
+          {periodSummary &&
+            Number.isInteger(completionRate.completed) &&
             Number.isInteger(completionRate.scheduled) && (
               <p className="mt-2 text-style-label text-muted tabular-nums">
                 {routinePagesMessages.stats.counts

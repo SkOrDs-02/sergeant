@@ -2,7 +2,6 @@ import type { InternalTransferSuggestion } from "@sergeant/finyk-domain/domain/t
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
 import type { TxAccount } from "./Transactions";
-import { Money } from "@shared/components/ui/Money";
 import { messages } from "@shared/i18n/uk";
 import {
   describeTransferSuggestion,
@@ -38,30 +37,16 @@ export function TransferSuggestionCard({
 
   return (
     <Card tone="finyk" prominence="panel" className="space-y-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-style-label text-text">
-            {credit ? copy.creditRepaymentTitle : copy.title}
-          </p>
-          <p className="text-style-caption text-muted mt-0.5 truncate">
-            {view.fromLabel} → {view.toLabel}
-            {credit ? ` · ${copy.creditAccountTag}` : ""}
-          </p>
-          <TransferLegs
-            suggestion={suggestion}
-            view={view}
-            accounts={accounts}
-            showBalance={showBalance}
-          />
-        </div>
-        <span className="text-style-label tabular-nums text-text shrink-0">
-          {showBalance ? (
-            <Money amount={view.amountUah} tone="inherit" />
-          ) : (
-            "••••"
-          )}
-        </span>
-      </div>
+      <p className="text-style-label text-text">
+        {credit ? copy.creditRepaymentTitle : copy.title}
+      </p>
+      <TransferLegs
+        suggestion={suggestion}
+        view={view}
+        accounts={accounts}
+        showBalance={showBalance}
+        detailed
+      />
       <p className="text-style-caption text-muted leading-snug">
         {credit ? copy.creditRepaymentHint : copy.hint}
       </p>

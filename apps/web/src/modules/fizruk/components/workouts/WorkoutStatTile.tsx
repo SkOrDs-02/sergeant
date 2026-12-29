@@ -27,12 +27,15 @@ export interface WorkoutStatTileProps {
    */
   size?: "sm" | "lg";
   className?: string;
+  /** Лише підсумок тренування масштабує значення разом із текстом. */
+  scaleWithText?: boolean;
 }
 
 export function WorkoutStatTile({
   label,
   value,
   size = "sm",
+  scaleWithText = false,
   className,
 }: WorkoutStatTileProps) {
   return (
@@ -41,7 +44,11 @@ export function WorkoutStatTile({
       <div
         className={cn(
           "font-medium text-text tabular-nums",
-          size === "lg" ? "text-lg" : "text-sm mt-0.5",
+          scaleWithText
+            ? "text-[1.125rem] min-w-0 max-w-full [overflow-wrap:anywhere]"
+            : size === "lg"
+              ? "text-lg"
+              : "text-sm mt-0.5",
         )}
       >
         {value}

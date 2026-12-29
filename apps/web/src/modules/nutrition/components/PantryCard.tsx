@@ -8,6 +8,7 @@ import { Card } from "@shared/components/ui/Card";
 import { Input, Textarea } from "@shared/components/ui/Input";
 import { Button } from "@shared/components/ui/Button";
 import { Icon } from "@shared/components/ui/Icon";
+import { PantryShelf } from "./PantryShelf";
 import { EmptyState } from "@shared/components/ui/EmptyState";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Sheet } from "@shared/components/ui/Sheet";
@@ -212,7 +213,12 @@ function InventoryList({
   }, [effectiveItems, placeFilter, needle, decide]);
 
   if (effectiveItems.length === 0) {
-    return <EmptyState compact title={messages.nutrition.pantryEmpty.title} />;
+    return (
+      <div>
+        <PantryShelf />
+        <EmptyState compact title={messages.nutrition.pantryEmpty.title} />
+      </div>
+    );
   }
 
   const visibleCount = groups.reduce((sum, g) => sum + g.items.length, 0);

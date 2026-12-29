@@ -8,6 +8,7 @@
  * (`TransferSuggestionList`).
  */
 import type { InternalTransferSuggestion } from "@sergeant/finyk-domain/domain/transferMatching";
+import { messages } from "@shared/i18n/uk";
 import { Money } from "@shared/components/ui/Money";
 import { formatDateShort, KYIV_TIME_ZONE } from "@shared/lib/time/formatDate";
 import type { TxAccount } from "./Transactions";
@@ -91,6 +92,7 @@ interface TransferLegsProps {
   view: TransferSuggestionView;
   accounts: ReadonlyArray<TxAccount> | undefined;
   showBalance: boolean;
+  detailed?: boolean;
 }
 
 /**
@@ -102,15 +104,14 @@ interface TransferLegsProps {
  * читались «−11 вер. · Переказ на картку»: мінус прилипав до числа дня й
  * читався як «мінус одинадцяте», а сама сума стояла без знака в куті й не
  * належала жодній нозі (звіт власника про картку погашення кредитки).
- * Банківського опису в рядках немає навмисно: напрямок уже сказала стрілка
- * над ними, і повтор словами банку («Переказ на картку», «З Білої картки»)
- * був би третім переказом того самого факту.
+ * Напрямок уже вказано підписами окремих рядків або стрілкою в списку.
  */
 export function TransferLegs({
   suggestion,
   view,
   accounts,
   showBalance,
+  detailed = false,
 }: TransferLegsProps) {
   const legs = [
     {
@@ -126,6 +127,61 @@ export function TransferLegs({
       sign: 1,
     },
   ] as const;
+  if (detailed)
+    return (
+      <div className="space-y-2">
+        {legs.map((leg) => {
+          const incoming = leg.key === "incoming";
+          const date = transferLegDate(leg.tx);
+          const credit = incoming && view.isCreditCardRepayment;
+          return (
+            <div
+              key={leg.key}
+              className="relative flex flex-wrap items-baseline justify-between gap-x-3 pl-5 text-style-label text-text"
+            >
+              <span
+                aria-hidden="true"
+                className={
+                  incoming
+                    ? "absolute left-0 top-1.5 size-2.5 rounded-full bg-current"
+                    : "absolute left-0 top-1.5 size-2.5 rounded-full border border-current"
+                }
+              />
+              {!incoming && (
+                <span
+                  aria-hidden="true"
+                  className="absolute left-1 top-5 -bottom-2 border-l border-muted"
+                />
+              )}
+              <div className="min-w-0 flex-1 basis-28 [overflow-wrap:anywhere]">
+                <p>
+                  {accountLabel(leg.accountId, accounts)}
+                  {credit
+                    ? " · " + messages.finyk.transferSuggestion.creditAccountTag
+                    : ""}
+                </p>
+                <p className="text-style-caption text-muted">
+                  {incoming ? "Куди" : "Звідки"}
+                  {date && " · " + date}
+                </p>
+              </div>
+              <span className="min-w-0 max-w-full tabular-nums">
+                {showBalance ? (
+                  <Money
+                    amount={leg.sign * view.amountUah}
+                    signed
+                    tone="inherit"
+                    className="whitespace-normal [overflow-wrap:anywhere]"
+                  />
+                ) : (
+                  "••••"
+                )}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    );
   return (
     <div className="mt-1 space-y-0.5">
       {legs.map((leg) => (

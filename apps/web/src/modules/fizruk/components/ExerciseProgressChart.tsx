@@ -1,3 +1,4 @@
+import { WeeklyDumbbell } from "./WeeklyDumbbell";
 import { cn } from "@shared/lib/ui/cn";
 import {
   seriesExtent,
@@ -16,6 +17,7 @@ export interface ProgressPoint {
 
 interface ExerciseProgressChartProps {
   points: ProgressPoint[];
+  weeklyMetric?: "strength" | "volume";
   label: string;
   unit: string;
   color: string;
@@ -28,6 +30,7 @@ interface ExerciseProgressChartProps {
 
 export function ExerciseProgressChart({
   points,
+  weeklyMetric,
   label,
   unit,
   color,
@@ -38,6 +41,27 @@ export function ExerciseProgressChart({
     formatValue
       ? `${d > 0 ? "+" : "−"}${formatValue(Math.abs(d))}`
       : `${d > 0 ? "+" : ""}${fmt(d, 1)}`;
+  const single = points?.length === 1 ? points[0] : undefined;
+  if (weeklyMetric && single) {
+    return (
+      <>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 [overflow-wrap:anywhere]">
+            <p className="text-style-title text-text tabular-nums">
+              {fmt(single.value, 0)} {unit}
+            </p>
+            <p className="text-style-label text-muted">{single.dateLabel}</p>
+          </div>
+          {weeklyMetric === "strength" && <WeeklyDumbbell />}
+        </div>
+        {weeklyMetric === "volume" && (
+          <p className="mt-3 text-style-caption text-muted">
+            Графік зʼявиться після другого тижня із записами.
+          </p>
+        )}
+      </>
+    );
+  }
   if (!points || points.length < 2) {
     return (
       <div className="rounded-panel border border-dashed border-line bg-panelHi/50 py-6 text-center text-style-caption text-muted">
