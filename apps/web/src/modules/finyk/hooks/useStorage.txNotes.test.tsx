@@ -43,6 +43,7 @@ import {
   createTestSqlite,
   type TestSqliteHandle,
 } from "../lib/sqliteWriter/__tests__/testSqlite.js";
+import { useSubscriptionRemoval } from "./useSubscriptionRemoval";
 import { useStorage } from "./useStorage";
 
 const USER = "u-notes";
@@ -450,3 +451,72 @@ describe("повернення ручного запису з тоста піс�
     ).toEqual(group.map((e) => e.id).sort());
   });
 });
+
+it.each(["restore", "changed", "owner"] as const)(
+  "повернення підписки після виходу в хаб (%s)",
+  async (mode) => {
+    await warmCache();
+    const sub = {
+      id: "sub",
+      name: "Хмара",
+      keyword: "cloud",
+      currency: "UAH",
+      billingDay: 15,
+      period: "quarterly",
+      billingMonth: 3,
+    };
+    const first = renderHook(
+      () => {
+        const storage = useStorage();
+        const remove = useSubscriptionRemoval(storage.setSubscriptions);
+        return { storage, remove };
+      },
+      { wrapper },
+    );
+    await waitFor(() =>
+      expect(first.result.current.storage.storageReady).toBe(true),
+    );
+    act(() => first.result.current.storage.setSubscriptions([sub]));
+    await waitFor(() =>
+      expect(getCachedFinykSqliteState().subscriptions).toMatchObject([sub]),
+    );
+    let undo!: () => void;
+    act(() => {
+      undo = first.result.current.remove(sub, 0);
+    });
+    if (mode === "changed") {
+      act(() =>
+        first.result.current.storage.setSubscriptions([
+          { ...sub, name: "Нова" },
+        ]),
+      );
+    }
+    first.unmount();
+    const unregister =
+      mode === "owner"
+        ? registerFinykDualWriteContext({
+            getUserId: () => "u-other",
+            getMigrationClient: async () => handle.client,
+            getNow: () => "2026-10-12T00:00:00Z",
+          })
+        : undefined;
+    try {
+      undo();
+      await afterFinykWrites(() => {});
+      await afterFinykWrites(() => {});
+      clearFinykSqliteCache();
+      await warmCache();
+      expect(getCachedFinykSqliteState().subscriptions).toMatchObject(
+        mode === "owner"
+          ? []
+          : [{ ...sub, name: mode === "changed" ? "Нова" : "Хмара" }],
+      );
+      if (mode === "owner") {
+        await refreshFinykSqliteState(handle.client, "u-other");
+        expect(getCachedFinykSqliteState().subscriptions).toEqual([]);
+      }
+    } finally {
+      unregister?.();
+    }
+  },
+);
