@@ -224,7 +224,7 @@ export function WorkoutSummaryView({
           {workout.endedAt && onUpdateTimes ? <WorkoutSummaryArt /> : null}
         </div>
 
-        <div className="mt-4 grid gap-2 @min-[17rem]:grid-cols-3 @max-[17rem]:*:flex-row @max-[17rem]:*:items-center @max-[17rem]:*:justify-between">
+        <div className="mt-4 grid gap-2 @min-[17rem]:grid-cols-[1fr_1fr_1fr] @max-[17rem]:*:flex-row @max-[17rem]:*:items-center @max-[17rem]:*:justify-between">
           <WorkoutStatTile
             label={copy.itemsLabel}
             value={
