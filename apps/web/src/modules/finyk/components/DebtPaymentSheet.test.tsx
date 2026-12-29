@@ -139,6 +139,46 @@ describe("DebtPaymentSheet: карткою", () => {
     );
   });
 
+  it("відхиляє платіж поза нижньою межею та зберігає суму і нотатку після виправлення", () => {
+    const { onSubmit } = setup({ hasBank: false, kind: "debt" });
+    const date = screen.getByLabelText<HTMLInputElement>("Дата");
+    const amount = screen.getByLabelText(/Сума/);
+    const save = screen.getByRole("button", { name: /^Внести$/ });
+    typeAmount("52,75");
+    fireEvent.change(screen.getByLabelText(/Нотатка/), {
+      target: { value: "Повернення" },
+    });
+    fireEvent.change(date, { target: { value: "1969-12-31" } });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Дата поза допустимим діапазоном.",
+    );
+    fireEvent.click(save);
+    fireEvent.keyDown(amount, { key: "Enter" });
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(save).toBeDisabled();
+
+    const tomorrow = new Date(`${date.max}T12:00:00Z`);
+    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+    fireEvent.change(date, {
+      target: { value: tomorrow.toISOString().slice(0, 10) },
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Дата в майбутньому.");
+    expect(save).toBeDisabled();
+    fireEvent.keyDown(amount, { key: "Enter" });
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    fireEvent.change(date, { target: { value: "1970-01-01" } });
+    expect(save).toBeEnabled();
+    fireEvent.keyDown(amount, { key: "Enter" });
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({
+      account: null,
+      amount: 52.75,
+      dayKey: "1970-01-01",
+      note: "Повернення",
+    });
+  });
+
   it("у прихованому режимі сум немає", () => {
     setup({ transactions: [SALARY], showBalance: false });
     click("radio", /Зарплата/);
