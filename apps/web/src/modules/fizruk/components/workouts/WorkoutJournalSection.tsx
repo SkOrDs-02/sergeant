@@ -28,6 +28,7 @@ import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
 import { SessionView } from "../session/SessionView";
 import { WorkoutSummaryView } from "../workouts/WorkoutSummaryView";
 import { SectionErrorBoundary } from "@shared/components/ui/SectionErrorBoundary";
+import { checkWorkoutClock } from "../../lib/workoutClock";
 import { useToast } from "@shared/hooks/useToast";
 import { hapticSuccess } from "@shared/lib/adapters/haptic";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
@@ -294,6 +295,11 @@ export function WorkoutJournalSection({
     // defensive guard.
     if (finishingRef.current) return;
     if (!activeWorkout || activeWorkout.endedAt) return;
+    if (!checkWorkoutClock(activeWorkout.id, toast, "finish")) {
+      setLongSessionEnd(null);
+      setConfirmOpen(false);
+      return;
+    }
     // data-37: забута (або з опискою в кінці) сесія не закривається мовчки.
     const plannedEnd =
       opts?.endIso ??

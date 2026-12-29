@@ -1,6 +1,6 @@
 # Playbook: додавання кроку web-онбордингу
 
-> **Last touched:** 2026-12-28 by @dimastahov16012003. **Next review:** 2027-02-15.
+> **Last touched:** 2026-12-29 by @dimastahov16012003. **Next review:** 2027-04-27.
 > **Status:** Active
 > **Runtime-specific:** no
 

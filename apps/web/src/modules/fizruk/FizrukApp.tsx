@@ -26,7 +26,6 @@ import { Button } from "@shared/components/ui/Button";
 import { useActiveFizrukWorkout } from "@shared/hooks/useActiveFizrukWorkout";
 import { messages } from "@shared/i18n/uk";
 import { useModuleFirstRun } from "../../core/onboarding/useModuleFirstRun";
-import { findActiveWorkout } from "./lib/findActiveWorkout";
 import { useResolveActiveWorkout } from "./hooks/useResolveActiveWorkout";
 import { useFizrukRoute } from "./hooks/useFizrukRoute";
 import { usePwaAction } from "@shared/hooks/usePwaAction";
@@ -160,9 +159,10 @@ function FizrukAppBody({
     isApplyingInjuries,
   );
   const conflictCopy = messages.fizruk.activeWorkoutConflict;
-  const [pendingProgramStart, setPendingProgramStart] = useState<
-    (() => void) | null
-  >(null);
+  const [pendingProgramStart, setPendingProgramStart] = useState<{
+    id: string;
+    start: () => void;
+  } | null>(null);
   // Старт програми проходить ту саму перевірку відновлення й травми, що й
   // старт шаблону (ADR-0083; аудит 2026-11-17, §3.4).
   const rec = useRecovery();
@@ -176,7 +176,7 @@ function FizrukAppBody({
     addItem,
     exercises,
     navigate,
-    onConflict: (start) => setPendingProgramStart(() => start),
+    onConflict: (start, id) => setPendingProgramStart({ id, start }),
     recoveryBy: rec.by,
     injurySites: rec.injurySites,
     injuryMarks,
@@ -189,12 +189,16 @@ function FizrukAppBody({
   const activeWorkoutId = useActiveFizrukWorkout();
   const { resolve: resolveStaleWorkout, longSessionDialog } =
     useResolveActiveWorkout({ endWorkout, deleteWorkout, workouts });
+  // Після синхронізації порядок сесій і вказівник можуть змінитися.
+  const current =
+    pendingProgramStart &&
+    workouts.find((w) => w.id === pendingProgramStart.id && !w.endedAt);
+  if (pendingProgramStart && !current) setPendingProgramStart(null);
   const resolveProgramStartConflict = (resolution: "finish" | "discard") => {
-    const current = findActiveWorkout(workouts, activeWorkoutId);
-    const start = pendingProgramStart;
-    if (!current || !start) return;
+    const pending = pendingProgramStart;
+    if (!current || !pending) return;
     setPendingProgramStart(null);
-    resolveStaleWorkout(current, resolution, start);
+    resolveStaleWorkout(current, resolution, pending.start);
   };
 
   // `start_workout` (PWA-ярлик, чекліст, `N` на клавіатурі) і кнопка

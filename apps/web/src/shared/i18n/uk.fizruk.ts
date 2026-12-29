@@ -844,6 +844,8 @@ export const fizrukPageMessages = {
      */
     lightBadge: "легке",
     deletedToast: "Тренування видалено",
+    finishClockWarning:
+      "Тренування не завершено. Перевір дату й час на пристрої та спробуй ще раз.",
     deleteClockWarning:
       "Тренування не видалено. Перевір дату й час на пристрої та спробуй ще раз.",
   },
