@@ -122,6 +122,15 @@ describe("parseExpenseSpeech", () => {
   it("falls back to bare number when no currency unit", () => {
     expect(parseExpenseSpeech("кава 60")?.amount).toBe(60);
   });
+
+  it("підставляє опис витрати без суми, якщо суму не продиктовано", () => {
+    const spoken = "кава з молоком";
+    expect(parseExpenseSpeech(spoken)).toEqual({
+      name: "Кава з молоком",
+      amount: null,
+      raw: spoken,
+    });
+  });
 });
 
 describe("parseWorkoutSetSpeech", () => {
@@ -528,6 +537,17 @@ describe("розмовні форми тренування", () => {
     expect(r?.reps).toBe(8);
   });
 
+  it.each(["жим 80 кг на вісім", "жим вісімдесят на вісім повторів"])(
+    "доповнює показник без одиниці в команді «%s»",
+    (spoken) => {
+      expect(parseWorkoutSetSpeech(spoken)).toMatchObject({
+        exerciseName: "Жим",
+        weight: 80,
+        reps: 8,
+      });
+    },
+  );
+
   it("«кіло» це кілограми", () => {
     expect(
       parseWorkoutSetSpeech("присідання сто кіло пʼять разів")?.weight,
@@ -563,6 +583,15 @@ describe("розмовні форми їжі", () => {
     const r = parseMealSpeech("протеїн тридцять грамів білка");
     expect(r?.protein).toBe(30);
     expect(r?.grams).toBeNull();
+  });
+
+  it("зберігає вагу порції, якщо кількість білка сказано першою", () => {
+    const spoken = "омлет тридцять грамів білка двісті пʼятдесят грамів";
+    expect(parseMealSpeech(spoken)).toMatchObject({
+      name: "Омлет",
+      protein: 30,
+      grams: 250,
+    });
   });
 
   it("«мілілітрів» розпізнається як обʼєм", () => {
