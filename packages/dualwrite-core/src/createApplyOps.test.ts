@@ -54,20 +54,39 @@ describe("createApplyOps — best-effort", () => {
     expect(result).toEqual({ applied: 2, errored: 0, skipped: 1 });
   });
 
-  it("continues after a throwing op and logs it", async () => {
-    const logger = vi.fn();
+  it("continues after a failed op without an injected logger", async () => {
     const apply = createApplyOps<Op>({ handlers });
     const { client } = makeClient();
     const result = await apply(
       client,
       [{ kind: "boom" }, { kind: "add", n: 1 }],
-      { ...OPTS, logger },
+      OPTS,
     );
     expect(result).toEqual({ applied: 1, errored: 1, skipped: 0 });
-    expect(logger).toHaveBeenCalledWith(
-      "warn",
-      "dual-write op failed",
-      expect.objectContaining({ op: "boom", error: "boom" }),
-    );
   });
+
+  it.each([
+    { failure: new Error("boom"), message: "boom" },
+    { failure: "driver refused", message: "driver refused" },
+  ])(
+    "logs $message and applies the remaining operations",
+    async ({ failure, message }) => {
+      const logger = vi.fn();
+      const apply = createApplyOps<Op>({
+        handlers: { ...handlers, boom: vi.fn().mockRejectedValue(failure) },
+      });
+      const { client } = makeClient();
+      const result = await apply(
+        client,
+        [{ kind: "boom" }, { kind: "add", n: 1 }],
+        { ...OPTS, logger },
+      );
+      expect(result).toEqual({ applied: 1, errored: 1, skipped: 0 });
+      expect(logger).toHaveBeenCalledTimes(1);
+      expect(logger).toHaveBeenCalledWith("warn", "dual-write op failed", {
+        op: "boom",
+        error: message,
+      });
+    },
+  );
 });
