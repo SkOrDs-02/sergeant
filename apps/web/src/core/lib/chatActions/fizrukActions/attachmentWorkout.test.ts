@@ -180,6 +180,77 @@ describe("дублі", () => {
     ).toBeNull();
   });
 
+  /** Те саме тренування, записане раніше тим самим шляхом. */
+  const logged = (w = gymup()): Workout => {
+    recordAttachmentWorkout(w, "new", NOW);
+    const saved = (persist.mock.calls.at(-1)![0] as Workout[])[0]!;
+    read.mockReturnValue([saved]);
+    return saved;
+  };
+
+  it("ті самі скріни вдруге: тренування вже внесене", () => {
+    const saved = logged();
+    expect(findAttachmentWorkoutDuplicate(gymup(), NOW)).toMatchObject({
+      workoutId: saved.id,
+      logged: true,
+      missing: 0,
+      otherDay: false,
+    });
+  });
+
+  it("ті самі вправи, інша вага: не копія, але доповнювати нічим", () => {
+    logged();
+    const w = gymup();
+    w.exercises[1]!.sets[1] = set(45, 14, 6);
+    expect(findAttachmentWorkoutDuplicate(w, NOW)).toMatchObject({
+      logged: false,
+      missing: 0,
+    });
+  });
+
+  it("власна вправа збігається за назвою, коли каталог її не знає", () => {
+    const own = {
+      ...gymup(),
+      exercises: [
+        {
+          ...gymup().exercises[0]!,
+          nameSource: "Мій рух на балконі",
+          catalogId: null,
+        },
+      ],
+    };
+    logged(own);
+    expect(findAttachmentWorkoutDuplicate(own, NOW)?.logged).toBe(true);
+  });
+
+  it("без дати точна копія знаходиться за інший день", () => {
+    const saved = logged();
+    const undated = { ...gymup(), date: null };
+    expect(findAttachmentWorkoutDuplicate(undated, NOW)).toMatchObject({
+      workoutId: saved.id,
+      logged: true,
+      otherDay: true,
+    });
+    // Доповнювати тренування іншого дня не можна.
+    expect(() => recordAttachmentWorkout(undated, "merge", NOW)).toThrow(
+      AttachmentWorkoutError,
+    );
+  });
+
+  it("без дати частковий збіг за інший день не вважається копією", () => {
+    logged();
+    const part = { ...gymup(), date: null };
+    part.exercises = part.exercises.slice(0, 1);
+    expect(findAttachmentWorkoutDuplicate(part, NOW)).toBeNull();
+  });
+
+  it("та сама програма іншого дня з датою: не дубль", () => {
+    logged();
+    expect(
+      findAttachmentWorkoutDuplicate({ ...gymup(), date: "2026-12-07" }, NOW),
+    ).toBeNull();
+  });
+
   it("доповнити наявне додає лише вправи, яких у ньому немає", () => {
     read.mockReturnValue([existing("leg_press")]);
     const out = recordAttachmentWorkout(gymup(), "merge", NOW);

@@ -133,7 +133,9 @@ export function AttachmentDraftCard({
             </p>
           )}
           {canWrite && duplicate && (
-            <p className="mt-1 text-style-caption text-text">{duplicate}</p>
+            <p className="mt-1 text-style-caption text-text">
+              {duplicate.text}
+            </p>
           )}
           {notice && (
             <p className="mt-1 text-style-caption text-text">{notice}</p>
@@ -147,7 +149,7 @@ export function AttachmentDraftCard({
             </p>
           )}
           <div className="mt-2 flex flex-wrap gap-2">
-            {canWrite && duplicate && (
+            {canWrite && duplicate?.canMerge && (
               <Button
                 size="sm"
                 disabled={blocked || saving}
@@ -187,7 +189,7 @@ export function AttachmentDraftCard({
             </Button>
             <Button
               size="sm"
-              variant="text"
+              variant={duplicate?.logged ? "solid" : "text"}
               onClick={() => onChange({ state: "dismissed" })}
             >
               {COPY.dismiss}

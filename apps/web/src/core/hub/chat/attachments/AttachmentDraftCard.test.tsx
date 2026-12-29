@@ -174,7 +174,11 @@ describe("AttachmentDraftCard", () => {
         spec={{
           ...ATTACHMENT_KIND_SPECS.workout,
           write,
-          duplicate: () => "За 30.11 уже є тренування з цими вправами.",
+          duplicate: () => ({
+            text: "За 30.11 уже є тренування з цими вправами.",
+            canMerge: true,
+            logged: false,
+          }),
         }}
         record={{ ...RECORD, checks: [] }}
       />,
@@ -190,6 +194,34 @@ describe("AttachmentDraftCard", () => {
         "merge",
       ),
     );
+  });
+
+  it("точна копія: доповнення немає, «Не записувати» закриває картку", () => {
+    const write = vi.fn();
+    render(
+      <Harness
+        spec={{
+          ...ATTACHMENT_KIND_SPECS.workout,
+          write,
+          duplicate: () => ({
+            text: "Це тренування за 30.11 уже внесено.",
+            canMerge: false,
+            logged: true,
+          }),
+        }}
+        record={{ ...RECORD, checks: [] }}
+      />,
+    );
+    expect(screen.getByText(/уже внесено/)).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Доповнити наявне" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Записати окремо" }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Не записувати" }));
+    expect(screen.getByText("Не записано")).toBeTruthy();
+    expect(write).not.toHaveBeenCalled();
   });
 
   it("правка важкості в аркуші їде в записувач", async () => {

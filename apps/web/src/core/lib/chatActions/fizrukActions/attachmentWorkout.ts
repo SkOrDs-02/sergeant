@@ -10,7 +10,8 @@
  *
  * Дублі: за ту саму дату вже є тренування з тією самою вправою. Картка
  * питає «доповнити наявне» (додаються лише вправи, яких у ньому ще немає),
- * «записати окремо» або «не записувати».
+ * «записати окремо» або «не записувати». Усі підходи збіглись: тренування
+ * вже внесене. Без дати у файлі точну копію шукаємо за всі дні.
  */
 import { deviceDayKey, type AttachmentWorkout } from "@sergeant/shared";
 import {
@@ -150,9 +151,75 @@ export interface AttachmentDuplicate {
   startedAt: string;
   /** Скільки вправ розпізнаного тренування вже є в наявному. */
   overlap: number;
+  /** Скільки вправ доповнення додало б у наявне. */
+  missing: number;
+  /** Усі розпізнані вправи й підходи вже є в наявному. */
+  logged: boolean;
+  /** Копія за інший день: у файлі дати немає, збіг лише за вмістом. */
+  otherDay: boolean;
 }
 
-/** Тренування за ту саму дату з хоч однією спільною вправою. */
+const nameKey = (name: string | null | undefined): string =>
+  (name ?? "").trim().toLowerCase();
+
+const SET_FIELDS = [
+  ["weightKg", "weight"],
+  ["reps", "reps"],
+  ["durationSec", "durationSec"],
+  ["distanceM", "distanceM"],
+] as const;
+
+/**
+ * Той самий підхід. Поля, яких не міряє тип вправи, запис обнуляє
+ * (`withMeasure`), тож порівнюємо лише те, що збереглось.
+ */
+function sameSet(stored: WorkoutSet, read: AttachmentSet): boolean {
+  const kept = SET_FIELDS.filter(([f]) => stored[f]);
+  return kept.length === 0
+    ? SET_FIELDS.every(([, f]) => !read[f])
+    : kept.every(
+        ([f, r]) => Math.abs((stored[f] ?? 0) - (read[r] ?? 0)) < 0.01,
+      );
+}
+
+function sameSets(item: WorkoutItem, sets: readonly AttachmentSet[]): boolean {
+  const stored = item.sets ?? [];
+  return (
+    stored.length === sets.length &&
+    sets.every((read, i) => {
+      const kept = stored[i];
+      return kept !== undefined && sameSet(kept, read);
+    })
+  );
+}
+
+type ReadExercise = Pick<
+  AttachmentExercise,
+  "catalogId" | "nameSource" | "sets"
+>;
+
+/** Вправи з підходами; та сама вправа двічі стає однією, як у записі. */
+function readExercises(w: AttachmentWorkout): ReadExercise[] {
+  const out = new Map<string, ReadExercise>();
+  for (const { catalogId, nameSource, sets } of w.exercises) {
+    if (sets.length === 0) continue;
+    const key = catalogId ?? nameKey(nameSource);
+    const prev = out.get(key);
+    out.set(key, {
+      catalogId,
+      nameSource,
+      sets: prev ? [...prev.sets, ...sets] : sets,
+    });
+  }
+  return [...out.values()];
+}
+
+/**
+ * Наявне тренування, з яким перетинається розпізнане: за ту саму дату з хоч
+ * однією спільною вправою. Коли дати у файлі немає, запис ліг би на сьогодні,
+ * тож точну копію шукаємо й за інші дні. З датою цього не робимо: однакові
+ * тренування в різні дні це звичайна програма, а не дубль.
+ */
 export function findAttachmentWorkoutDuplicate(
   w: AttachmentWorkout,
   now: number = Date.now(),
@@ -163,27 +230,44 @@ export function findAttachmentWorkoutDuplicate(
   } catch {
     return null;
   }
-  const ids = new Set(
-    w.exercises.map((e) => e.catalogId).filter((id): id is string => !!id),
-  );
-  const names = new Set(w.exercises.map((e) => e.nameSource.toLowerCase()));
-  let best: AttachmentDuplicate | null = null;
+  const exercises = readExercises(w);
+  let sameDay: AttachmentDuplicate | null = null;
+  let copy: AttachmentDuplicate | null = null;
   for (const existing of readFizrukWorkouts()) {
-    if (
-      existing["planned"] ||
-      deviceDayKey(new Date(existing.startedAt)) !== day
+    if (existing["planned"]) continue;
+    const otherDay = deviceDayKey(new Date(existing.startedAt)) !== day;
+    if (otherDay && w.date) continue;
+    const items = existing.items ?? [];
+    const matches = exercises.map((ex) => ({
+      ex,
+      item: items.find(
+        (it) =>
+          it.exerciseId === ex.catalogId ||
+          nameKey(it.nameUk) === nameKey(ex.nameSource),
+      ),
+    }));
+    const overlap = matches.filter((m) => m.item).length;
+    if (overlap === 0) continue;
+    const found: AttachmentDuplicate = {
+      workoutId: existing.id,
+      startedAt: existing.startedAt,
+      overlap,
+      missing: exercises.length - overlap,
+      logged: matches.every((m) => m.item && sameSets(m.item, m.ex.sets)),
+      otherDay,
+    };
+    if (otherDay) {
+      const exact = found.logged && items.length === exercises.length;
+      if (exact && (!copy || found.startedAt > copy.startedAt)) copy = found;
+    } else if (
+      !sameDay ||
+      (found.logged && !sameDay.logged) ||
+      (found.logged === sameDay.logged && overlap > sameDay.overlap)
     ) {
-      continue;
-    }
-    const overlap = (existing.items ?? []).filter(
-      (it) =>
-        ids.has(it.exerciseId) || names.has((it.nameUk ?? "").toLowerCase()),
-    ).length;
-    if (overlap > 0 && (!best || overlap > best.overlap)) {
-      best = { workoutId: existing.id, startedAt: existing.startedAt, overlap };
+      sameDay = found;
     }
   }
-  return best;
+  return sameDay?.logged ? sameDay : (copy ?? sameDay);
 }
 
 export type AttachmentWriteMode = "new" | "merge";
@@ -257,7 +341,8 @@ export function recordAttachmentWorkout(
   const all = readFizrukWorkouts();
   if (mode === "merge") {
     const dup = findAttachmentWorkoutDuplicate(w, now);
-    const target = dup ? all.find((x) => x.id === dup.workoutId) : null;
+    const target =
+      dup && !dup.otherDay ? all.find((x) => x.id === dup.workoutId) : null;
     if (!target)
       throw new AttachmentWorkoutError("Наявне тренування не знайдено.");
     const have = new Set((target.items ?? []).map((it) => it.exerciseId));
