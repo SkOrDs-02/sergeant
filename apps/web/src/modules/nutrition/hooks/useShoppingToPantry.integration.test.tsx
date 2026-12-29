@@ -117,7 +117,7 @@ function setup(
     { wrapper: wrapper() },
   );
   act(() => {
-    hook.result.current.shopping.setGeneratedList(list);
+    expect(hook.result.current.shopping.setGeneratedList(list)).toBe(true);
   });
   return { ...hook, toast };
 }
@@ -192,7 +192,9 @@ describe("покласти в комору і повернути (справжн
     ).toMatchObject({ qty: 1, unit: "л" });
 
     // Поки тост живий, людина додає своє.
-    act(() => result.current.shopping.addItem({ name: "Хліб" }));
+    act(() => {
+      expect(result.current.shopping.addItem({ name: "Хліб" })).toBe(true);
+    });
     const action = (
       toast.show.mock.calls[0] as unknown as [
         string,
@@ -355,9 +357,17 @@ describe("покласти в комору і повернути (справжн
 
   it("ручні позиції з числом у назві: «Сир 300 г» лягає 300 г, «Нутелла 350» чекає питання, після відповіді лягає", () => {
     const { result, toast } = setup();
-    act(() => result.current.shopping.addItem({ name: "Сир 300 г" }));
-    act(() => result.current.shopping.addItem({ name: "Нутелла 350" }));
-    act(() => result.current.shopping.addItem({ name: "Йогурт 2" }));
+    act(() => {
+      expect(result.current.shopping.addItem({ name: "Сир 300 г" })).toBe(true);
+    });
+    act(() => {
+      expect(result.current.shopping.addItem({ name: "Нутелла 350" })).toBe(
+        true,
+      );
+    });
+    act(() => {
+      expect(result.current.shopping.addItem({ name: "Йогурт 2" })).toBe(true);
+    });
     const ids = Object.fromEntries(
       result.current.shopping.shoppingList.categories.flatMap((c) =>
         c.items.map((i) => [i.name, { cat: c.name, id: i.id }]),
@@ -564,7 +574,11 @@ describe("replenish/revert за рядком і в одиницях рядка (
 
   it("D-A: ручна «яйця 30 шт» при «яйця 10 шт» лишається в списку, «Покласти» → 40 шт", () => {
     const { result } = setup([seed("E", "яйця", 10, "шт")], []);
-    act(() => result.current.shopping.addItem({ name: "яйця 30 шт" }));
+    act(() => {
+      expect(result.current.shopping.addItem({ name: "яйця 30 шт" })).toBe(
+        true,
+      );
+    });
     const item = result.current.shopping.shoppingList.categories.flatMap(
       (c) => c.items,
     )[0]!;

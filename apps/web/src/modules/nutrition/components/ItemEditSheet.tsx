@@ -13,6 +13,7 @@ import { normalizeUnit } from "../lib/pantryTextParser";
 import { normalizeAmountInput } from "@shared/lib/format/amount";
 import { keepFieldFocusProps } from "@shared/lib/ui/keepFieldFocus";
 import { NAME_MAX_LEN } from "@shared/lib/text/limits";
+import { failedCopy } from "@shared/i18n/failedCopy";
 import { nutritionPagesMessages } from "@shared/i18n/uk.nutritionPages";
 import { SelectRow } from "./SelectRow";
 import type { Pantry } from "@sergeant/nutrition-domain";
@@ -71,8 +72,8 @@ interface ItemEditSheetProps {
    * покупки. Повертає відкат або `null`, якщо прибирати вже нічого.
    */
   onFinish: () => (() => void) | null;
-  /** Додати назву в список покупок; без нього пропозиції немає. */
-  onAddToShopping?: ((name: string) => void) | undefined;
+  /** Додати назву в список покупок; false лишає аркуш відкритим. */
+  onAddToShopping?: ((name: string) => boolean | void) | undefined;
   /** Збережено половину: власник показує тост із відкатом. */
   onHalved: (left: string) => void;
   /** Місця зберігання — для перемикача нижче. */
@@ -93,9 +94,11 @@ export function ItemEditSheet({
   const [detailsOpen, setDetailsOpen] = useState(false);
   // Після «Закінчилось»: відкат уже прибраної позиції.
   const [finished, setFinished] = useState<{ undo: () => void } | null>(null);
+  const [shoppingRejected, setShoppingRejected] = useState(false);
 
   const close = () => {
     setFinished(null);
+    setShoppingRejected(false);
     setDetailsOpen(false);
     onClose();
   };
@@ -154,7 +157,10 @@ export function ItemEditSheet({
               <Button
                 className="w-full"
                 onClick={() => {
-                  onAddToShopping(itemEdit.name);
+                  if (onAddToShopping(itemEdit.name) === false) {
+                    setShoppingRejected(true);
+                    return;
+                  }
                   close();
                 }}
               >
@@ -180,6 +186,11 @@ export function ItemEditSheet({
         <p role="status" className="text-style-body text-text">
           {t.gone}
         </p>
+        {shoppingRejected && (
+          <p role="alert" className="mt-2 text-style-label text-danger-strong">
+            {failedCopy("додати в покупки")}
+          </p>
+        )}
       </Sheet>
     );
   }

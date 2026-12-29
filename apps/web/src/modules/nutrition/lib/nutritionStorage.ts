@@ -337,16 +337,25 @@ function isPantrySnapshotWritable(): boolean {
   return isInitialSyncSettled();
 }
 
+let pendingPantrySnapshot: {
+  userId: string | null;
+  pantries: NutritionDualWriteState["pantries"];
+} | null = null;
+
 export function persistPantries(
   _key: string = NUTRITION_PANTRIES_KEY,
   _activeKey: string = NUTRITION_ACTIVE_PANTRY_KEY,
   pantries?: Pantry[] | null,
   activeId?: string | null,
-  queuedPantries?: readonly Pantry[] | null,
 ): boolean {
   if (!isPantrySnapshotWritable()) return false;
-  const prev = peekNutritionDualWriteState();
-  if (prev === null) return true;
+  const cached = peekNutritionDualWriteState();
+  if (cached === null) return true;
+  const userId = getNutritionDualWriteUserId();
+  const prev =
+    pendingPantrySnapshot?.userId === userId
+      ? { ...cached, pantries: pendingPantrySnapshot.pantries }
+      : cached;
   const nextPantries: Pantry[] = Array.isArray(pantries) ? pantries : [];
   const nextActive: string | null = activeId ? String(activeId) : null;
   const next: NutritionDualWriteState = {
@@ -358,12 +367,11 @@ export function persistPantries(
       activePantryId: nextActive ?? prev.prefs?.activePantryId ?? null,
     },
   };
-  triggerNutritionDualWrite(
-    queuedPantries
-      ? { ...prev, pantries: extractPantrySnapshots(queuedPantries) }
-      : prev,
-    next,
-  );
+  const queued = { userId, pantries: next.pantries };
+  pendingPantrySnapshot = queued;
+  triggerNutritionDualWrite(prev, next, () => {
+    if (pendingPantrySnapshot === queued) pendingPantrySnapshot = null;
+  });
   return true;
 }
 
@@ -568,6 +576,11 @@ export function removeNutritionRecipe(recipeId: string): boolean {
   );
 }
 
+let pendingShoppingSnapshot: {
+  userId: string | null;
+  shoppingList: NonNullable<NutritionDualWriteState["shoppingList"]>;
+} | null = null;
+
 function isShoppingListWritable(): boolean {
   return isNutritionSingletonWritable(
     getCachedNutritionSqliteState().shoppingList != null,
@@ -593,14 +606,25 @@ export function persistNutritionShoppingList(
   // data-04: прогрітий кеш без власного рядка списку (новий пристрій) теж не
   // годиться — чекаємо початкового pull.
   if (!isShoppingListWritable()) return false;
-  const prev = peekNutritionDualWriteState();
-  if (prev === null) return true;
+  const cached = peekNutritionDualWriteState();
+  if (cached === null) return true;
+  const userId = getNutritionDualWriteUserId();
+  const prev =
+    pendingShoppingSnapshot?.userId === userId
+      ? { ...cached, shoppingList: pendingShoppingSnapshot.shoppingList }
+      : cached;
   const normalized = normalizeShoppingList(shoppingList ?? null);
+  const snapshot = { dataJson: JSON.stringify(normalized) };
   const next: NutritionDualWriteState = {
     ...prev,
-    shoppingList: { dataJson: JSON.stringify(normalized) },
+    shoppingList: snapshot,
   };
-  triggerNutritionDualWrite(prev, next);
+  const queued = { userId, shoppingList: snapshot };
+  pendingShoppingSnapshot = queued;
+  triggerNutritionDualWrite(prev, next, () => {
+    // Пізніша правка може бути ще в черзі, коли завершується цей запис.
+    if (pendingShoppingSnapshot === queued) pendingShoppingSnapshot = null;
+  });
   return true;
 }
 

@@ -88,6 +88,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  for (const [, , onSettled] of triggerSpy.mock.calls) {
+    if (typeof onSettled === "function") onSettled();
+  }
   clearNutritionSqliteCache();
   __resetInitialPullStateForTests();
   __resetActiveSqliteVfsForTests();
@@ -619,6 +622,26 @@ describe("persistNutritionWaterLog — dual-write only", () => {
 });
 
 describe("persistNutritionShoppingList — dual-write only", () => {
+  it("diffs a shopping undo against the queued removal", () => {
+    const list = {
+      categories: [
+        {
+          name: "Інше",
+          items: [
+            { id: "i1", name: "Молоко", quantity: "", note: "", checked: true },
+          ],
+        },
+      ],
+    };
+    __setNutritionSqliteCacheForTests({ shoppingList: list });
+    persistNutritionShoppingList({ categories: [] });
+    persistNutritionShoppingList(list);
+
+    const [prev, next] = triggerSpy.mock.calls[1]!;
+    expect(JSON.parse(prev.shoppingList.dataJson)).toEqual({ categories: [] });
+    expect(JSON.parse(next.shoppingList.dataJson)).toMatchObject(list);
+  });
+
   it("data-03: на непрогрітому кеші (refreshedAt === null) — no-op", () => {
     expect(
       persistNutritionShoppingList({

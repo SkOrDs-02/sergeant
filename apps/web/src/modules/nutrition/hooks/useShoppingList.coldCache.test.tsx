@@ -22,6 +22,7 @@ vi.mock("../lib/sqliteWriter/index", async () => {
 });
 
 import { diffNutritionDualWriteOps } from "../lib/sqliteWriter/diff";
+import { notifyNutritionSqliteCacheRefresh } from "../lib/sqliteReadGate";
 import {
   __setNutritionSqliteCacheForTests,
   clearNutritionSqliteCache,
@@ -58,7 +59,9 @@ describe("useShoppingList — холодний кеш (data-03)", () => {
 
   it("правка до прогріву не пишеться", () => {
     const { result } = renderHook(() => useShoppingList());
-    act(() => result.current.addItem({ name: "Молоко" }));
+    act(() => {
+      result.current.addItem({ name: "Молоко" });
+    });
     expect(triggerSpy).not.toHaveBeenCalled();
   });
 
@@ -68,12 +71,42 @@ describe("useShoppingList — холодний кеш (data-03)", () => {
     expect(emittedOps()).toEqual([]);
   });
 
+  it("показує список із нового SQLite-знімка без повторного запису", () => {
+    const { result } = renderHook(() => useShoppingList());
+    act(() => {
+      __setNutritionSqliteCacheForTests({
+        shoppingList: {
+          categories: [
+            {
+              name: "Інше",
+              items: [
+                {
+                  id: "rice",
+                  name: "Рис",
+                  quantity: "1 кг",
+                  note: "",
+                  checked: true,
+                },
+              ],
+            },
+          ],
+        },
+      });
+      notifyNutritionSqliteCacheRefresh();
+    });
+
+    expect(result.current.checkedItems).toMatchObject([{ id: "rice" }]);
+    expect(triggerSpy).not.toHaveBeenCalled();
+  });
+
   it("data-04: кеш прогрітий, але початковий pull ще не завершено — правка не пишеться", () => {
     // `refreshedAt !== null` лише означає, що ЛОКАЛЬНИЙ бут завершився (на
     // новому пристрої — з порожньою базою). Справжній список ще в дорозі.
     __setNutritionSqliteCacheForTests({ shoppingList: null });
     const { result } = renderHook(() => useShoppingList());
-    act(() => result.current.addItem({ name: "Молоко" }));
+    act(() => {
+      result.current.addItem({ name: "Молоко" });
+    });
     expect(triggerSpy).not.toHaveBeenCalled();
   });
 
@@ -81,7 +114,9 @@ describe("useShoppingList — холодний кеш (data-03)", () => {
     __setNutritionSqliteCacheForTests({ shoppingList: null });
     markInitialPullComplete("user-1", {});
     const { result } = renderHook(() => useShoppingList());
-    act(() => result.current.addItem({ name: "Молоко" }));
+    act(() => {
+      result.current.addItem({ name: "Молоко" });
+    });
     const ops = emittedOps() as { kind: string }[];
     expect(ops.map((o) => o.kind)).toEqual(["shopping-list-set"]);
   });
