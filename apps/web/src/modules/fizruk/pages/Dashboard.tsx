@@ -41,6 +41,7 @@ import { HeroCard, type HeroCardState } from "../components/dashboard/HeroCard";
 import { DashboardFacts } from "../components/dashboard/DashboardFacts";
 import { workoutHistoryTitle } from "../lib/workoutHistoryRow";
 import { useGuardedWorkoutStart } from "../hooks/useGuardedWorkoutStart";
+import { pickFresherTemplate } from "@sergeant/fizruk-domain";
 import { deviceDayKey } from "@sergeant/shared";
 import { ACTIVE_WORKOUT_KEY } from "@sergeant/fizruk-domain";
 import type { RawExerciseDef } from "@sergeant/fizruk-domain/data";
@@ -158,63 +159,6 @@ export function Dashboard({
     [activeWorkoutId, workouts],
   );
 
-  const [startConflict, setStartConflict] = useState<{
-    workoutId: string;
-    resume: () => void;
-  } | null>(null);
-  const executeWorkoutFromPlan = (
-    picks: RawExerciseDef[],
-    templateId?: string | null,
-  ) => {
-    // Одним записом (вправи + групи шаблону), як в оркестраторі «Тренувань»:
-    // серія create/addItem губила суперсети.
-    const tpl = templateId ? templates.find((t) => t.id === templateId) : null;
-    const w = buildTemplateWorkout(tpl, picks);
-    restoreWorkout(w);
-    if (templateId) markTemplateUsed(templateId);
-    trackFizrukWorkoutStarted(w.id, templateId ? "template" : "quick_start");
-    safeWriteLS(ACTIVE_WORKOUT_KEY, w.id);
-    onNavigate(buildFizrukPath("workout", w.id));
-  };
-
-  const {
-    request,
-    riskyStartConfirm,
-    setRiskyStartConfirm,
-    handleRiskyStartConfirm,
-    applying,
-  } = useGuardedWorkoutStart<{
-    picks: RawExerciseDef[];
-    templateId: string | null;
-  }>({
-    rec,
-    conflictingWorkout: activeWorkout,
-    getPicks: (plan) => plan.picks,
-    execute: (plan) => executeWorkoutFromPlan(plan.picks, plan.templateId),
-    requestWorkoutStart: (resume) => {
-      if (activeWorkout)
-        setStartConflict({ workoutId: activeWorkout.id, resume });
-    },
-  });
-  const closePlanConfirm = () => setRiskyStartConfirm(null);
-  const { resolve: resolveStaleWorkout, longSessionDialog } =
-    useResolveActiveWorkout({ endWorkout, deleteWorkout, workouts });
-  if (startConflict && activeWorkout?.id !== startConflict.workoutId)
-    setStartConflict(null);
-  const resolveStartConflict = (resolution: "finish" | "discard") => {
-    if (!startConflict || activeWorkout?.id !== startConflict.workoutId) return;
-    const pending = startConflict;
-    setStartConflict(null);
-
-    resolveStaleWorkout(activeWorkout, resolution, pending.resume);
-  };
-  const tryStartPlan = (
-    picks: RawExerciseDef[],
-    templateId?: string | null,
-  ) => {
-    if (picks?.length) request({ picks, templateId: templateId ?? null });
-  };
-
   // П-11 (Б), рішення власника 2026-11-18: активна програма без сесії
   // сьогодні і без плану місяця на сьогодні — день відпочинку. Hero каже
   // це і називає наступну сесію курсора (П-10), а шаблон-фолбек головною
@@ -285,6 +229,106 @@ export function Dashboard({
     templates,
     exercises,
   ]);
+
+  // Лише для шаблону, який Огляд запропонував сам: сесію програми й день із
+  // місячного плану людина вже обрала. Під час тренування картка про нього, тож
+  // пропозиції немає, а шаблон лишається в швидкому списку.
+  const fresherTemplate = useMemo(() => {
+    if (
+      activeWorkout?.startedAt ||
+      primaryAction?.kind !== "template" ||
+      monthlyPlan.todayTemplateId
+    )
+      return null;
+    const candidates = templates
+      .filter((tpl) => tpl.id !== primaryAction.templateId)
+      .map((tpl) => ({
+        id: tpl.id,
+        name: tpl.name,
+        lastUsedAt: tpl.lastUsedAt,
+        picks: (tpl.exerciseIds || [])
+          .map((id) => exercises.find((e) => e.id === id))
+          .filter((e): e is RawExerciseDef => Boolean(e)),
+      }));
+    return pickFresherTemplate(
+      primaryAction.picks,
+      candidates,
+      rec.by,
+      rec.injurySites,
+    );
+  }, [
+    activeWorkout?.startedAt,
+    primaryAction,
+    monthlyPlan.todayTemplateId,
+    templates,
+    exercises,
+    rec.by,
+    rec.injurySites,
+  ]);
+
+  const [startConflict, setStartConflict] = useState<{
+    workoutId: string;
+    resume: () => void;
+  } | null>(null);
+  const executeWorkoutFromPlan = (
+    picks: RawExerciseDef[],
+    templateId?: string | null,
+  ) => {
+    // Одним записом (вправи + групи шаблону), як в оркестраторі «Тренувань»:
+    // серія create/addItem губила суперсети.
+    const tpl = templateId ? templates.find((t) => t.id === templateId) : null;
+    const w = buildTemplateWorkout(tpl, picks);
+    restoreWorkout(w);
+    if (templateId) markTemplateUsed(templateId);
+    const source = templateId ? "template" : "quick_start";
+    trackFizrukWorkoutStarted(
+      w.id,
+      fresherTemplate && templateId === fresherTemplate.id
+        ? "template_fresher"
+        : source,
+      { fresherOffered: fresherTemplate !== null },
+    );
+    safeWriteLS(ACTIVE_WORKOUT_KEY, w.id);
+    onNavigate(buildFizrukPath("workout", w.id));
+  };
+
+  const {
+    request,
+    riskyStartConfirm,
+    setRiskyStartConfirm,
+    handleRiskyStartConfirm,
+    applying,
+  } = useGuardedWorkoutStart<{
+    picks: RawExerciseDef[];
+    templateId: string | null;
+  }>({
+    rec,
+    conflictingWorkout: activeWorkout,
+    getPicks: (plan) => plan.picks,
+    execute: (plan) => executeWorkoutFromPlan(plan.picks, plan.templateId),
+    requestWorkoutStart: (resume) => {
+      if (activeWorkout)
+        setStartConflict({ workoutId: activeWorkout.id, resume });
+    },
+  });
+  const closePlanConfirm = () => setRiskyStartConfirm(null);
+  const { resolve: resolveStaleWorkout, longSessionDialog } =
+    useResolveActiveWorkout({ endWorkout, deleteWorkout, workouts });
+  if (startConflict && activeWorkout?.id !== startConflict.workoutId)
+    setStartConflict(null);
+  const resolveStartConflict = (resolution: "finish" | "discard") => {
+    if (!startConflict || activeWorkout?.id !== startConflict.workoutId) return;
+    const pending = startConflict;
+    setStartConflict(null);
+
+    resolveStaleWorkout(activeWorkout, resolution, pending.resume);
+  };
+  const tryStartPlan = (
+    picks: RawExerciseDef[],
+    templateId?: string | null,
+  ) => {
+    if (picks?.length) request({ picks, templateId: templateId ?? null });
+  };
 
   const estimatedDurationMin = useMemo(
     () =>
@@ -386,6 +430,7 @@ export function Dashboard({
         estimatedMin: estimatedDurationMin,
         hint: primaryAction.hint,
         recovering: recoveringMusclesLine(primaryAction.picks, rec.by),
+        fresherLabel: fresherTemplate?.name ?? null,
       };
     }
     if (restNext) {
@@ -410,6 +455,7 @@ export function Dashboard({
   }, [
     activeWorkout,
     primaryAction,
+    fresherTemplate,
     restNext,
     nextPlanSession,
     templates,
@@ -426,7 +472,9 @@ export function Dashboard({
         ? primaryAction.templateId
         : null;
     return (recentlyUsed.length > 0 ? recentlyUsed : templates.slice(0, 3))
-      .filter((tpl) => tpl.id !== heroTemplateId)
+      .filter(
+        (tpl) => tpl.id !== heroTemplateId && tpl.id !== fresherTemplate?.id,
+      )
       .map((tpl) => {
         const picks = (tpl.exerciseIds || [])
           .map((id) => exercises.find((e) => e.id === id))
@@ -438,7 +486,15 @@ export function Dashboard({
           recoveringCount: recoveringMuscles(picks, rec.by).length,
         };
       });
-  }, [heroState, primaryAction, recentlyUsed, templates, exercises, rec.by]);
+  }, [
+    heroState,
+    primaryAction,
+    fresherTemplate,
+    recentlyUsed,
+    templates,
+    exercises,
+    rec.by,
+  ]);
 
   // Рядок називає конкретне тренування, тож і відкриває саме його, навіть
   // коли триває інше (до активної сесії веде кнопка «Продовжити»).
@@ -527,6 +583,10 @@ export function Dashboard({
           recoverByDate={heroRecoverByDate}
           onOpenAtlas={openAtlas}
           onStartToday={handleStartPrimary}
+          onStartFresher={() => {
+            if (fresherTemplate)
+              tryStartPlan(fresherTemplate.picks, fresherTemplate.id);
+          }}
           onStartNext={
             restNext && activeProgram && onStartProgramWorkout
               ? () =>

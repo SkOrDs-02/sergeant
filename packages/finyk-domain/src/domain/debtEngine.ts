@@ -85,7 +85,8 @@ export interface Debt {
    */
   autoLinkKeyword?: string;
   /**
-   * Id транзакцій, які людина ВІДВʼЯЗАЛА від авто-створеної привʼязки.
+   * Id транзакцій, які людина ВІДВʼЯЗАЛА від авто-створеної привʼязки або
+   * відхилила в пропозиції «Це платіж за боргом?» (`debtPaymentCandidates.ts`).
    * Без цього списку матчер того самого правила прив'язав би їх назад
    * на наступному проході — той самий клас бага, що tombstone-
    * resurrection у звичках routine.
@@ -105,6 +106,8 @@ export interface Receivable {
   emoji?: string;
   dueDate?: string | null;
   currency?: string;
+  /** Операції, про які людина сказала «це не повернення» (див. `Debt`). */
+  autoLinkDismissedTxIds?: string[];
   /** День переносу погашеної дебіторки в архів (`YYYY-MM-DD`); немає = активна. */
   archivedAt?: string | undefined;
   [extra: string]: unknown;

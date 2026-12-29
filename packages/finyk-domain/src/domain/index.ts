@@ -5,6 +5,7 @@ export * from "./manualExpenseFx.js";
 export * from "./budget.js";
 export * from "./debtEngine.js";
 export * from "./debtAutoLink.js";
+export * from "./debtPaymentCandidates.js";
 export * from "./debtLinkKeys.js";
 export * from "./debtSplitSync.js";
 export * from "./personalization.js";

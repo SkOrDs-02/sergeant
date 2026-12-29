@@ -81,6 +81,8 @@ export type HeroCardState =
       readonly hint?: string | null;
       /** Мʼязи цього тренування, які ще відновлюються (`recoveringMusclesLine`). */
       readonly recovering?: string | null;
+      /** Свіжіший шаблон, коли мʼязи цього ще відновлюються (`pickFresherTemplate`). */
+      readonly fresherLabel?: string | null;
     }
   | {
       readonly kind: "upcoming";
@@ -130,6 +132,7 @@ export interface HeroCardProps {
   readonly onOpenAtlas: (atlasId: string) => void;
   /** Invoked for the primary CTA on the `today` state. */
   readonly onStartToday: () => void;
+  readonly onStartFresher?: (() => void) | undefined;
   /**
    * Стан `rest`: стартувати наступну сесію програми просто зараз. Опційний —
    * без нього стан лише називає наступну сесію.
@@ -162,7 +165,13 @@ export function HeroCard(props: HeroCardProps) {
     case "active":
       return <ActiveState state={state} kicker={kicker} />;
     case "today":
-      return <TodayState state={state} onStartToday={props.onStartToday} />;
+      return (
+        <TodayState
+          state={state}
+          onStartToday={props.onStartToday}
+          onStartFresher={props.onStartFresher}
+        />
+      );
     case "upcoming":
       return (
         <UpcomingState

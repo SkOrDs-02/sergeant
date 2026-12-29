@@ -28,6 +28,7 @@ import {
   hardenSessionBefore,
   stripSessionTokenAfter,
 } from "./auth/sessionHardeningHooks.js";
+import { serverSessionLookupQuery } from "./auth/serverSessionLookup.js";
 import { detectFingerprintDrift, ipPrefix } from "./auth/sessionFingerprint.js";
 import {
   revokePushSubscriptionsForSession,
@@ -503,6 +504,8 @@ export const auth = betterAuth({
    * 7-day hard expiry + 1-day rolling refresh. Active користувачі
    * (≥1 запит/день) ніколи не бачать logout — `updateAge` подовжує сесію
    * на чергові 7 днів. Холодні сесії після 7 днів простою — re-login.
+   * Подовжує лише `/api/auth/get-session`, серверні lookup-и ні: див.
+   * `auth/serverSessionLookup.ts`.
    *
    * Вибір 7d (а не 30/90 typical для consumer SaaS) — security trade-off
    * для daily-habit app: ризик украденого cookie обмежений тижнем, а
@@ -875,9 +878,7 @@ export async function getSessionUser(
   try {
     const session = await auth.api.getSession({
       headers: fromNodeHeaders(req.headers),
-      ...(opts?.disableCookieCache
-        ? { query: { disableCookieCache: true } }
-        : {}),
+      query: serverSessionLookupQuery(opts),
     });
     const user = (session?.user ?? null) as SessionUser | null;
     if (user?.id) {

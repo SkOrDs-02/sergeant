@@ -219,6 +219,47 @@ describe("повернення ручного запису з тоста піс�
       expect(ops).toEqual(["insert", "delete"]);
     },
   );
+  it.each(["manualDebts", "receivables"] as const)(
+    "скасування привʼязки з хаба знімає її з %s і лишає інші правки",
+    async (field) => {
+      await warmCache();
+      const type = field === "manualDebts" ? "debt" : "receivable";
+      const first = renderHook(() => useStorage(), { wrapper });
+      await waitFor(() => expect(first.result.current.storageReady).toBe(true));
+      const storage = first.result.current;
+      act(() => {
+        const set =
+          field === "manualDebts"
+            ? storage.setManualDebts
+            : storage.setReceivables;
+        set([{ id: "loan", amount: 100, name: "Саша" }]);
+      });
+      act(() => {
+        storage.dismissDebtPaymentSuggestion("loan", "other", type);
+        storage.dismissDebtPaymentSuggestion("loan", "other", type);
+        storage.setLinkedTxRole("loan", "bank1", type, "payment", 40);
+      });
+      await waitFor(() =>
+        expect(getCachedFinykSqliteState()[field][0]?.txLinks).toEqual({
+          bank1: { role: "payment", amount: 40 },
+        }),
+      );
+      first.unmount();
+      storage.setLinkedTxRole("loan", "bank1", type, null);
+      await waitFor(() =>
+        expect(getCachedFinykSqliteState()[field][0]?.linkedTxIds).toEqual([]),
+      );
+      clearFinykSqliteCache();
+      await warmCache();
+      expect(getCachedFinykSqliteState()[field][0]).toMatchObject({
+        name: "Саша",
+        amount: 100,
+        linkedTxIds: [],
+        txLinks: {},
+        autoLinkDismissedTxIds: ["other"],
+      });
+    },
+  );
   it.each(["early", "owner", "changed"] as const)(
     "враховує чергу, власника і новішу версію під час скасування (%s)",
     async (mode) => {

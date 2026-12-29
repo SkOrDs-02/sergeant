@@ -195,6 +195,7 @@ describe("стенд моделей подає продові промпти", (
       "recommend-recipes",
       "parse-pantry",
       "finyk-merchant",
+      "attachments-exercises",
     ];
     expect(PIPELINES.map((p) => p.key).sort()).toEqual([...expected].sort());
   });
