@@ -272,6 +272,18 @@ export async function clearAppCaches(
   const toDelete = selectCachesToClear(names, scope);
   // Спершу скидаємо ключ у памʼяті: поки йде видалення, нічий кеш не активний.
   resetActiveUserKeyInMemory();
-  await Promise.allSettled(toDelete.map((n) => caches.delete(n)));
-  return { ok: true, deleted: toDelete };
+  const results = await Promise.allSettled(
+    toDelete.map(async (name) => ((await caches.delete(name)) ? name : null)),
+  );
+  const deleted: string[] = [];
+  for (const result of results) {
+    if (result.status === "rejected") {
+      throw new Error("Failed to delete service worker caches", {
+        cause: result.reason,
+      });
+    }
+    // CacheStorage.delete resolves false when the cache is already absent.
+    if (result.value !== null) deleted.push(result.value);
+  }
+  return { ok: true, deleted };
 }
