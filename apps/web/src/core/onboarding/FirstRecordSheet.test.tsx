@@ -107,4 +107,37 @@ describe("FirstRecordSheet", () => {
     expect(save.mock.calls[1]?.[3]).toBe(id);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+
+  it("страву без калорій зберігає як невідому, нуль як нуль, хибне число ні", async () => {
+    vi.mocked(saveFirstRecord).mockResolvedValue(false);
+    render(
+      <FirstRecordSheet
+        moduleId="nutrition"
+        initialName="Омлет"
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    );
+    const name = screen.getByLabelText(messages.firstAction.name);
+    const kcal = screen.getByLabelText(messages.firstAction.calories);
+    const submit = screen.getByRole("button", {
+      name: messages.firstAction.actions.nutrition.submit,
+    });
+    const savedWith = async (value: number | null, call: number) => {
+      fireEvent.click(submit);
+      await waitFor(() => expect(submit).toBeEnabled());
+      expect(vi.mocked(saveFirstRecord).mock.calls[call]?.[2]).toBe(value);
+    };
+    await savedWith(null, 0);
+    fireEvent.change(kcal, { target: { value: "0" } });
+    await savedWith(0, 1);
+    fireEvent.change(kcal, { target: { value: "багато" } });
+    expect(submit).toBeDisabled();
+    expect(
+      screen.getByText(messages.firstAction.caloriesError),
+    ).toBeInTheDocument();
+    fireEvent.change(kcal, { target: { value: "" } });
+    fireEvent.change(name, { target: { value: " " } });
+    expect(submit).toBeDisabled();
+  });
 });
