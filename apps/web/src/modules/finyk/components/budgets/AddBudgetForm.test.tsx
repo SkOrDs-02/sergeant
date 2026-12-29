@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
+  act,
   render,
   screen,
   fireEvent,
@@ -352,6 +353,40 @@ describe("AddBudgetForm — useApiForm + zod (Item #8 round-13)", () => {
         targetDate: "2026-12-31",
         linkedJarId: undefined,
       } satisfies NewBudgetDraft);
+    });
+  });
+
+  it("blocks a goal date beyond the hard limit and accepts the upper boundary", async () => {
+    const { onSubmit } = setup();
+    fireEvent.click(screen.getByRole("radio", { name: /Ціль/ }));
+    fireEvent.change(screen.getByLabelText("Назва цілі"), {
+      target: { value: "Подорож" },
+    });
+    fireEvent.change(screen.getByLabelText("Сума цілі"), {
+      target: { value: "20000" },
+    });
+
+    const form = screen.getByRole("form", { name: "Нова ціль бюджету" });
+    const date = screen.getByLabelText("Дата завершення");
+    const submit = screen.getByRole("button", { name: "Додати" });
+    fireEvent.change(date, { target: { value: "2100-01-02" } });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Дата поза допустимим діапазоном.",
+    );
+    await act(async () => {
+      fireEvent.submit(form);
+    });
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(submit).toBeDisabled();
+
+    fireEvent.change(date, { target: { value: "2100-01-01" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ targetDate: "2100-01-01" }),
+      );
     });
   });
 
