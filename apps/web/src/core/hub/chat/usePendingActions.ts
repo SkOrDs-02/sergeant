@@ -30,7 +30,11 @@ interface PendingActionsDeps {
   activeId?: string | undefined;
   /** Запис у бесіду, де стоїть картка, навіть коли вже відкрито іншу. */
   updateSessionMessages?:
-    | ((sessionId: string, updater: SetStateAction<ChatMessage[]>) => void)
+    | ((
+        sessionId: string,
+        updater: SetStateAction<ChatMessage[]>,
+        options?: { immediate: boolean },
+      ) => void)
     | undefined;
 }
 
@@ -57,7 +61,7 @@ export function usePendingActions({
         const updater = (list: ChatMessage[]) =>
           list.map((m) => (m.id === messageId ? fn(m) : m));
         if (updateSessionMessages && activeId)
-          updateSessionMessages(activeId, updater);
+          updateSessionMessages(activeId, updater, { immediate: true });
         else setMessages(updater);
       };
       if (
