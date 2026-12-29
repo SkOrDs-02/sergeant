@@ -40,7 +40,7 @@ function shortSubtitle(
   time: number,
   hidden: boolean,
 ): string {
-  const amount = (Number.isFinite(amountMinor) ? amountMinor : 0) / 100;
+  const minor = Number.isFinite(amountMinor) ? amountMinor : 0;
   // `time` у секундах (банк, ручні записи); мілісекунди лишились у старих
   // знімках дзеркала.
   const date =
@@ -48,7 +48,11 @@ function shortSubtitle(
       ? localDateKey(new Date(time))
       : localDateKey(new Date(time * 1000));
   const money = maskAmount(
-    formatMoney(amount, { signed: true, maxFractionDigits: 2 }),
+    formatMoney(minor / 100, {
+      signed: true,
+      minFractionDigits: minor % 100 !== 0 ? 2 : 0,
+      maxFractionDigits: 2,
+    }),
     hidden,
   );
   return `${money} · ${date}`;

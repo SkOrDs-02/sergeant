@@ -45,6 +45,7 @@ it("порожня історія не створює рядка, заплано
   expect(read()).toMatchObject([
     {
       name: "Кава",
+      detail: "-68,50 ₴",
       day: "2026-12-25",
       path: expect.stringContaining("manual_x"),
     },

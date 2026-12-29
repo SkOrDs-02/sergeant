@@ -94,30 +94,38 @@ describe("searchSources.performSearch (audit 03 F22 — scoring)", () => {
     ).toBe(true);
   });
 
-  it("matches a Finyk transaction by description token", () => {
-    __setFinykMonoMirrorCacheForTests({
-      transactions: [
-        {
-          id: "tx-coffee",
-          amount: -4500,
-          time: 1_700_000_000_000,
-          description: "Кава на районі",
-        },
-        {
-          id: "tx-rent",
-          amount: -1_200_000,
-          time: 1_700_000_100_000,
-          description: "Оренда квартири",
-        },
-      ] as never[],
-    });
-    const results = performSearch("кава");
-    const hit = finykHit(results);
-    expect(hit).toBeDefined();
-    expect(hit!.title).toBe("Кава на районі");
-    // The non-matching transaction must be filtered out (score < 0).
-    expect(results.some((r) => r.title === "Оренда квартири")).toBe(false);
-  });
+  it.each([
+    [-4500, "-45 ₴"],
+    [-6850, "-68,50 ₴"],
+    [6805, "+68,05 ₴"],
+  ] as const)(
+    "matches a Finyk transaction by description and formats %i",
+    (amount, expected) => {
+      __setFinykMonoMirrorCacheForTests({
+        transactions: [
+          {
+            id: `tx-coffee-${amount}`,
+            amount,
+            time: 1_700_000_000_000,
+            description: "Кава на районі",
+          },
+          {
+            id: "tx-rent",
+            amount: -1_200_000,
+            time: 1_700_000_100_000,
+            description: "Оренда квартири",
+          },
+        ] as never[],
+      });
+      const results = performSearch("кава");
+      const hit = finykHit(results);
+      expect(hit).toBeDefined();
+      expect(hit!.title).toBe("Кава на районі");
+      expect(hit!.subtitle).toContain(expected + " · ");
+      // The non-matching transaction must be filtered out (score < 0).
+      expect(results.some((r) => r.title === "Оренда квартири")).toBe(false);
+    },
+  );
 
   it("Ф-2 (а): знаходить ручний запис Фініка за описом і тегом, веде на операцію", () => {
     __setFinykSqliteStateCacheForTests({

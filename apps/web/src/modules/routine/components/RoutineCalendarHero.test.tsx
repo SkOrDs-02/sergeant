@@ -132,9 +132,11 @@ describe("RoutineCalendarHero", () => {
         onOpenDayReport={vi.fn()}
       />,
     );
-    expect(screen.getByText("Звичок на завтра ще немає")).toBeInTheDocument();
     expect(
-      screen.queryByText("Звичок на сьогодні ще немає"),
+      screen.getByText("На завтра немає запланованих звичок"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("На сьогодні немає запланованих звичок"),
     ).not.toBeInTheDocument();
   });
 

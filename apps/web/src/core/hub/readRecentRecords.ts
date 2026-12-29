@@ -120,6 +120,7 @@ export function recentRecords(
                 ? "¤"
                 : (CURRENCY_SYMBOL[currencyCode] ?? "¤"),
             signed: true,
+            minFractionDigits: minor % 100 !== 0 ? 2 : 0,
             maxFractionDigits: 2,
           }),
           path: finykTransactionPath(tx.id),

@@ -49,13 +49,13 @@ const SLICE_LABEL: Record<RoutineTimeMode, string> = {
  * завтрашній день (аудит 2026-09, PR-R6).
  */
 const DAY_PROGRESS_EMPTY_LABEL: Record<RoutineTimeMode, string> = {
-  today: "Звичок на сьогодні ще немає",
-  tomorrow: "Звичок на завтра ще немає",
-  day: "Звичок на цей день ще немає",
+  today: "На сьогодні немає запланованих звичок",
+  tomorrow: "На завтра немає запланованих звичок",
+  day: "На цей день немає запланованих звичок",
   // Тиждень/місяць: `progressDayKey` лишається сьогоднішнім, тож текст тут
   // і далі правдивий.
-  week: "Звичок на сьогодні ще немає",
-  month: "Звичок на сьогодні ще немає",
+  week: "На сьогодні немає запланованих звичок",
+  month: "На сьогодні немає запланованих звичок",
 };
 
 export interface RoutineCalendarHeroProps {
