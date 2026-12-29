@@ -1024,6 +1024,69 @@ describe("Dashboard — starting a plan while another workout is active", () => 
     return { restoreWorkout, endWorkout, deleteWorkout, view };
   }
 
+  it.each(["edit", "delete"])(
+    "зберігає суперсет обраного шаблону після зміни під час діалогу (%s)",
+    (change) => {
+      const { view, restoreWorkout } = renderConflict();
+      const catalog = vi.mocked(useExerciseCatalog)();
+      const first = catalog.exercises[0]!;
+      vi.mocked(useExerciseCatalog).mockReturnValue({
+        ...catalog,
+        exercises: [
+          first,
+          { ...first, id: "lunge", name: { ...first.name, uk: "Випад" } },
+        ],
+      });
+      const current = vi.mocked(useWorkoutTemplates)();
+      const template = current.templates[0]!;
+      const exerciseIds = [first.id, "lunge"];
+      vi.mocked(useWorkoutTemplates).mockReturnValue({
+        ...current,
+        templates: [
+          {
+            ...template,
+            exerciseIds,
+            groups: [{ id: "g", type: "superset", exerciseIds, restSec: 45 }],
+          },
+        ],
+      });
+      const refresh = () =>
+        view.rerender(
+          <ToastProvider>
+            <ToastProbe />
+            <Dashboard {...defaultProps} />
+          </ToastProvider>,
+        );
+      refresh();
+      fireEvent.click(screen.getByTestId("hero-start-today"));
+      expect(screen.getByText("Уже є активне тренування")).toBeInTheDocument();
+      vi.mocked(useWorkoutTemplates).mockReturnValue({
+        ...current,
+        templates: change === "delete" ? [] : [template],
+      });
+      refresh();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Викинути старе й почати нове" }),
+      );
+      expect(restoreWorkout).toHaveBeenCalledOnce();
+      if (change === "delete")
+        expect(current.markTemplateUsed).not.toHaveBeenCalled();
+      else expect(current.markTemplateUsed).toHaveBeenCalledWith(template.id);
+      const started = restoreWorkout.mock.calls[0]![0];
+      expect(started.items).toMatchObject([
+        { exerciseId: first.id },
+        { exerciseId: "lunge" },
+      ]);
+      expect(started.groups).toMatchObject([
+        {
+          type: "superset",
+          restSec: 45,
+          itemIds: [started.items[0].id, started.items[1].id],
+        },
+      ]);
+    },
+  );
+
   it("під час застосування позначок дозволяє скасувати конфлікт без запуску", async () => {
     const { beginInjuryPull } =
       await import("../../../core/syncEngine/injuryPullState");
