@@ -42,6 +42,7 @@ export interface UseChatSessionsResult {
   updateSessionMessages: (
     sessionId: string,
     updater: React.SetStateAction<ChatMessage[]>,
+    options?: { immediate: boolean },
   ) => void;
   historyOpen: boolean;
   setHistoryOpen: (open: boolean) => void;
@@ -167,12 +168,14 @@ export function useChatSessions(): UseChatSessionsResult {
     };
   }, [boot.storedActiveId, switchActive]);
 
+  // Відповідь на картку згоди має пережити закриття чату до таймера історії.
+  const immediateSession = useRef<string | null>(null);
   // Debounced session write. Title is re-derived on every flush so a
   // freshly-typed first user message renames the session in the
   // drawer without a manual rename.
   useEffect(() => {
     const m = perfMark("hubchat:historyWrite(schedule)");
-    const id = setTimeout(() => {
+    const flush = () => {
       const mm = perfMark("hubchat:historyWrite");
       const current = lastMessagesRef.current;
       setSessions((prev) => {
@@ -201,7 +204,15 @@ export function useChatSessions(): UseChatSessionsResult {
         return updated;
       });
       perfEnd(mm);
-    }, CHAT_HISTORY_WRITE_DEBOUNCE_MS);
+    };
+    const immediate = immediateSession.current === activeId;
+    immediateSession.current = null;
+    if (immediate) {
+      flush();
+      perfEnd(m);
+      return;
+    }
+    const id = setTimeout(flush, CHAT_HISTORY_WRITE_DEBOUNCE_MS);
     perfEnd(m);
     return () => clearTimeout(id);
   }, [messages, activeId]);
@@ -245,8 +256,13 @@ export function useChatSessions(): UseChatSessionsResult {
   }, [activeId]);
 
   const updateSessionMessages = useCallback(
-    (sessionId: string, updater: React.SetStateAction<ChatMessage[]>) => {
+    (
+      sessionId: string,
+      updater: React.SetStateAction<ChatMessage[]>,
+      options?: { immediate: boolean },
+    ) => {
       if (activeIdRef.current === sessionId) {
+        if (options?.immediate) immediateSession.current = sessionId;
         setMessages(updater);
         return;
       }
