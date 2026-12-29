@@ -65,9 +65,7 @@ describe("useFinykWeekReport", () => {
     state.statTransactions = [tx("f1", -80_000, 1, 5411)];
     __setFinykSqliteStateCacheForTests({ showBalance: false });
     const { result } = renderHook(() => useFinykWeekReport());
-    expect(result.current[0]).toBe(
-      "За тиждень витрачено ••••, за ті самі дні минулого тижня витрат не було",
-    );
+    expect(result.current[0]).toBe("За тиждень витрачено ••••");
     expect(result.current[1]).toBe("Найбільше за тиждень: Продукти, ••••");
     expect(result.current.join("")).not.toContain("₴");
   });
@@ -126,8 +124,22 @@ describe("useFinykWeekReport", () => {
     expect(result.current[0]).toMatch(/на 50.%.менше, ніж за ті самі дні/);
   });
 
+  it("не порівнює з днями минулого тижня, за які немає жодного запису", () => {
+    // Субота минулого тижня: облік почали вже після порівнюваних пн–чт.
+    state.statTransactions = [
+      tx("now", -50_000, 1, 5411),
+      tx("saturday", -20_000, 5, 5411),
+    ];
+    const { result } = renderHook(() => useFinykWeekReport());
+    expect(result.current[0]).toMatch(/^За тиждень витрачено 500.₴$/);
+  });
+
   it("підсумок чесно каже, коли минулого тижня за ті дні витрат не було", () => {
-    state.statTransactions = [tx("now", -50_000, 1, 5411)];
+    // Надходження тих днів доводить, що облік уже вели.
+    state.statTransactions = [
+      tx("now", -50_000, 1, 5411),
+      tx("income", 90_000, 8),
+    ];
     const { result } = renderHook(() => useFinykWeekReport());
     expect(result.current[0]).toMatch(
       /^За тиждень витрачено 500.₴, за ті самі дні минулого тижня витрат не було$/,
