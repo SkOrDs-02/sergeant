@@ -84,7 +84,7 @@ describe("canonicalNumberString", () => {
  * `makeXlsx` не вміє (formula-string, boolean, error, ISO-дата). */
 function xlsxWithSheet(
   sheetInner: string,
-  extra?: { styles?: string; sharedStrings?: string },
+  extra?: { styles?: string; sharedStrings?: string; worksheetXml?: string },
 ): Buffer {
   const parts = [
     {
@@ -104,7 +104,8 @@ function xlsxWithSheet(
     {
       name: "xl/worksheets/sheet1.xml",
       data: Buffer.from(
-        `<worksheet><sheetData>${sheetInner}</sheetData></worksheet>`,
+        extra?.worksheetXml ??
+          `<worksheet><sheetData>${sheetInner}</sheetData></worksheet>`,
         "utf8",
       ),
     },
@@ -193,6 +194,33 @@ describe("xlsxToGrid — типи клітинок", () => {
       ),
     );
     expect(grid[0]).toEqual(["", "Сільпо", "", "формула"]);
+  });
+
+  it.each([
+    { scope: "простором імен за замовчуванням", prefix: "", mixed: false },
+    { scope: "префіксом x", prefix: "x:", mixed: false },
+    { scope: "змішаними тегами", prefix: "x:", mixed: true },
+  ])("зберігає колонки аркуша з $scope", ({ prefix, mixed }) => {
+    const namespace =
+      "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    const declaration = prefix
+      ? `xmlns:x="${namespace}"`
+      : `xmlns="${namespace}"`;
+    const defaultDeclaration = mixed ? ` xmlns="${namespace}"` : "";
+    const cellPrefix = mixed ? "" : prefix;
+    const worksheetXml =
+      `<${prefix}worksheet ${declaration}${defaultDeclaration}>` +
+      `<${prefix}sheetData>` +
+      `<${prefix}row r="1"><${prefix}c r="B1" t="inlineStr">` +
+      `<${prefix}is><${cellPrefix}t>Комісія &amp; послуги</${cellPrefix}t></${prefix}is></${prefix}c>` +
+      `<${prefix}c r="C1"/><${cellPrefix}c r="E1"><${prefix}v>-42.5</${prefix}v></${cellPrefix}c></${prefix}row>` +
+      `<${cellPrefix}row r="2"><${cellPrefix}c r="A2"><${cellPrefix}v>7</${cellPrefix}v></${cellPrefix}c></${cellPrefix}row>` +
+      `</${prefix}sheetData></${prefix}worksheet>`;
+
+    expect(xlsxToGrid(xlsxWithSheet("", { worksheetXml }))).toEqual([
+      ["", "Комісія & послуги", "", "", "-42.5"],
+      ["7"],
+    ]);
   });
 
   it("клітинки без атрибута `r` йдуть по порядку", () => {
