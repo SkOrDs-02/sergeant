@@ -23,6 +23,7 @@ import { CornerAction } from "@shared/components/ui/CornerAction";
 import { Modal } from "@shared/components/ui/Modal";
 import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
 import { Button } from "@shared/components/ui/Button";
+import { findActiveWorkout } from "./lib/findActiveWorkout";
 import { useActiveFizrukWorkout } from "@shared/hooks/useActiveFizrukWorkout";
 import { messages } from "@shared/i18n/uk";
 import { useModuleFirstRun } from "../../core/onboarding/useModuleFirstRun";
@@ -186,7 +187,8 @@ function FizrukAppBody({
   // Активне тренування (указівник сесії), а не перше незавершене в списку:
   // інакше «Завершити» могло закрити не те. Без указівника (стерся) беремо
   // перше незавершене, як і детектор конфлікту.
-  const activeWorkoutId = useActiveFizrukWorkout();
+  const pointer = useActiveFizrukWorkout();
+  const activeWorkoutId = findActiveWorkout(workouts, pointer)?.id ?? pointer;
   const { resolve: resolveStaleWorkout, longSessionDialog } =
     useResolveActiveWorkout({ endWorkout, deleteWorkout, workouts });
   // Після синхронізації порядок сесій і вказівник можуть змінитися.

@@ -152,12 +152,13 @@ export function Dashboard({
   // Declared before the start-flow handlers below because they close over
   // `activeWorkout` to detect a start conflict. Leaving the memo further
   // down makes React Compiler drop the memoization it cannot order.
-  const activeWorkoutId = useActiveFizrukWorkout();
+  const pointer = useActiveFizrukWorkout();
   const fontScale = useRootFontScale();
   const activeWorkout = useMemo(
-    () => findActiveWorkout(workouts, activeWorkoutId),
-    [activeWorkoutId, workouts],
+    () => findActiveWorkout(workouts, pointer),
+    [pointer, workouts],
   );
+  const activeWorkoutId = activeWorkout?.id ?? pointer;
 
   // П-11 (Б), рішення власника 2026-11-18: активна програма без сесії
   // сьогодні і без плану місяця на сьогодні — день відпочинку. Hero каже

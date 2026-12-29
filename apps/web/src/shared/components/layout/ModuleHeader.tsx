@@ -137,7 +137,7 @@ export function ModuleHeader({
       <div
         ref={noticeSlotRef}
         data-module-notice-slot
-        className="not-empty:pb-2"
+        className="max-h-[35dvh] overflow-y-auto not-empty:pb-2"
       />
       {switcher ? (
         <ModuleSwitcherSheet
