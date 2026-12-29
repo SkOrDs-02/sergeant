@@ -365,8 +365,11 @@ function homeNote(
     return `вдома є: ${summary.displayName} ${stockList(totals)}`;
   }
   const rep = summary.representative;
-  const have = rep ? ` ${formatQty(rep.value, rep.unit)}` : "";
-  return `вдома є: ${summary.displayName}${have}`;
+  if (!rep) return `вдома є: ${summary.displayName}`;
+  const dimension = unitDimension(rep.unit);
+  const total = dimension == null ? undefined : totals[dimension];
+  const value = total == null ? rep.value : fromBaseToUnit(total, rep.unit);
+  return `вдома є: ${summary.displayName} ${formatQty(value, rep.unit)}`;
 }
 
 function resolveItem(

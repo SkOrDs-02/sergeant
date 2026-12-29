@@ -258,3 +258,45 @@ describe("WorkoutItemCard voice set entry", () => {
     });
   });
 });
+
+describe("Голосовий ввід зі справжнім розбором тексту", () => {
+  it.each(["жим три підходи по 82,5 кг", "жим три підходи по 80 фунтів"])(
+    "не записує вагу як повтори та не запускає відпочинок: %s",
+    async (spoken) => {
+      const shared =
+        await vi.importActual<typeof import("@sergeant/shared")>(
+          "@sergeant/shared",
+        );
+      parseWorkoutSetSpeech.mockImplementationOnce(() =>
+        shared.parseWorkoutSetSpeech(spoken),
+      );
+      renderCard();
+      fireEvent.click(screen.getByText("voice-valid"));
+      expect(updateItem).not.toHaveBeenCalled();
+      expect(setRestTimer).not.toHaveBeenCalled();
+      expect(screen.getByRole("alert").textContent).toContain("Не розчув");
+    },
+  );
+  it("записує три підходи по 82,5 кг на 8 та один раз запускає відпочинок", async () => {
+    const shared =
+      await vi.importActual<typeof import("@sergeant/shared")>(
+        "@sergeant/shared",
+      );
+    parseWorkoutSetSpeech.mockImplementationOnce(() =>
+      shared.parseWorkoutSetSpeech("жим три підходи по 82,5 кг на 8"),
+    );
+    renderCard({
+      it: makeItem({ sets: [{ weightKg: 0, reps: 0, done: false }] }),
+    });
+    fireEvent.click(screen.getByText("voice-valid"));
+    expect(updateItem).toHaveBeenCalledTimes(1);
+    expect(updateItem).toHaveBeenCalledWith("w1", "it-1", {
+      sets: Array.from({ length: 3 }, () => ({
+        weightKg: 82.5,
+        reps: 8,
+        done: true,
+      })),
+    });
+    expect(setRestTimer).toHaveBeenCalledTimes(1);
+  });
+});

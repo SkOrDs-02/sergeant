@@ -14,6 +14,27 @@ const listOf = (items: ReturnType<typeof row>[]): ShoppingList => ({
 });
 
 describe("примітки ручної позиції", () => {
+  it.each([
+    [400, "г", 0.6, "кг", "1000 г"],
+    [0.6, "кг", 400, "г", "1 кг"],
+  ])(
+    "показує весь запас одного виміру: %s %s і %s %s",
+    (firstQty, firstUnit, secondQty, secondUnit, total) => {
+      const manual = row("m", "Цукор", "2 кг", "manual");
+      const result = applyPantryToShoppingList(listOf([manual]), [
+        { name: "цукор", qty: firstQty, unit: firstUnit },
+        { name: "цукру", qty: secondQty, unit: secondUnit },
+      ]);
+
+      expect(result.categories[0]?.items[0]).toMatchObject({
+        id: manual.id,
+        quantity: manual.quantity,
+        calcNote: `вдома є: цукор ${total}`,
+      });
+      expect(result.athome).toEqual([]);
+    },
+  );
+
   it("залишає ручну покупку в списку, коли вдома є продукт без кількості", () => {
     const manual = row("m", "Гречка", "700 г", "manual");
     const result = applyPantryToShoppingList(listOf([manual]), [

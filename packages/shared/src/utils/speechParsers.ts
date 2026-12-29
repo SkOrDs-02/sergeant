@@ -615,6 +615,14 @@ export function parseWorkoutSetSpeech(text: string): ParsedWorkoutSet | null {
   let sets: number | null = null;
   if (setsMatch) sets = parseInt(setsMatch[1] ?? setsMatch[2] ?? "", 10);
 
+  // `\\p{L}*` після кириличного кореня з`їдає відмінкове закінчення
+  // («кілограм» + «ів»), якого ASCII-`\\w*` не бачить.
+  const WEIGHT_UNIT =
+    "(?:кілограм\\p{L}*|килограм\\p{L}*|кіло(?!калор)\\p{L}*|фунт\\p{L}*" +
+    "|кг|kg|lbs|lb)";
+  // Число з дробовою частиною або одиницею ваги не може бути лічильником.
+  const bareReps = `${INT}(?![.,]\\d|\\s*${WEIGHT_UNIT})`;
+
   // «вісімдесят на вісім» — найпоширеніша форма в залі, і доти вона давала
   // ТРИ `null`, тобто `WorkoutItemCard` мовчки викидав фразу цілком (див.
   // guard у docstring вище). Одиниця в ній не звучить узагалі: «на» і Є
@@ -625,7 +633,7 @@ export function parseWorkoutSetSpeech(text: string): ParsedWorkoutSet | null {
   // Тому кожне поле береться, тільки якщо лишилось порожнім.
   if (weight == null || reps == null) {
     const byPreposition = lower.match(
-      new RegExp(`${NUM}\\s*(?:кг|kg|кіло\\p{L}*)?\\s*на\\s+${INT}`, "iu"),
+      new RegExp(`${NUM}\\s*${WEIGHT_UNIT}?\\s*на\\s+${bareReps}`, "iu"),
     );
     if (byPreposition?.[1] && byPreposition[2]) {
       if (weight == null)
@@ -643,19 +651,11 @@ export function parseWorkoutSetSpeech(text: string): ParsedWorkoutSet | null {
   // тихим no-op — саме той різновид збою, який цей файл уже ловив двічі.
   if (reps == null) {
     const byPo = lower.match(
-      new RegExp(
-        `(?<![\\p{L}\\p{N}])по\\s+${INT}(?!\\s*(?:кг|kg|кіло|lb))`,
-        "iu",
-      ),
+      new RegExp(`(?<![\\p{L}\\p{N}])по\\s+${bareReps}`, "iu"),
     );
     if (byPo?.[1]) reps = parseInt(byPo[1], 10);
   }
 
-  // `\\p{L}*` після кириличного кореня з`їдає відмінкове закінчення
-  // («кілограм» + «ів»), якого ASCII-`\\w*` не бачить.
-  const WEIGHT_UNIT =
-    "(?:кілограм\\p{L}*|килограм\\p{L}*|кіло(?!калор)\\p{L}*|фунт\\p{L}*" +
-    "|кг|kg|lbs|lb)";
   // `підх[іо]д` — не друкарська помилка: в українській корінь чергує
   // і↔о («підхід» → «підходи»), тож самого `підхід\\p{L}*` мало.
   const COUNT_UNIT =
@@ -683,6 +683,11 @@ export function parseWorkoutSetSpeech(text: string): ParsedWorkoutSet | null {
     // множник 4.0 на кожне подвоєння), а вхід тут — сирий транскрипт,
     // тобто дані користувача. Після `\s+`→` ` і `trim()` пробільних
     // хвостів не лишається, тож літерального пробілу і `$` досить.
+    // Без розпізнаної ваги картка потребує слова «вагою», щоб відхилити запис.
+    .replace(/(?:^| )по (?:,|і?з вагою)$/iu, (tail) =>
+      weight == null ? tail : "",
+    )
+    .replace(/(?:^| )по на$/iu, "")
     .replace(/ (?:по|на|за|в|у|із|з)$/iu, "")
     // Прийменник, що лишився САМ — «три підходи по десять» давало назву
     // «По». Попередній крок його не бере: він вимагає пробіл ліворуч, а тут
