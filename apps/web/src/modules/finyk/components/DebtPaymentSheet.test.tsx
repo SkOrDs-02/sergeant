@@ -143,7 +143,7 @@ describe("DebtPaymentSheet: карткою", () => {
     const { onSubmit } = setup({ hasBank: false, kind: "debt" });
     const date = screen.getByLabelText<HTMLInputElement>("Дата");
     const amount = screen.getByLabelText(/Сума/);
-    const save = screen.getByRole("button", { name: "Внести", exact: true });
+    const save = screen.getByRole("button", { name: /^Внести$/ });
     typeAmount("52,75");
     fireEvent.change(screen.getByLabelText(/Нотатка/), {
       target: { value: "Повернення" },
