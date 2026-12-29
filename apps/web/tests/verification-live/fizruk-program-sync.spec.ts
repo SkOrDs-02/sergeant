@@ -86,6 +86,9 @@ for (const template of [false, true]) {
       await page.clock.install({ time: monday });
       await seedFTUX(page, "post-ftux");
       await page.goto("/fizruk/workouts");
+      await expect(button(page, "Почати тренування")).toBeVisible({
+        timeout: 60000,
+      });
       await startWorkoutWithFirstExercise(page);
       const old = page.url();
       if (long)
@@ -95,6 +98,9 @@ for (const template of [false, true]) {
       await button(page, "Згорнути").click();
       if (template) {
         await page.goto("/fizruk/templates");
+        await expect(button(page, "Новий шаблон")).toBeVisible({
+          timeout: 60000,
+        });
         await button(page, "Новий шаблон").click();
         await page.getByLabel("Назва шаблону").fill("QA");
         await page
@@ -141,6 +147,9 @@ for (const template of [false, true]) {
         expect(login.status()).toBe(200);
         if (scenario === "remote" || lag || long) {
           await second.goto("/fizruk/history");
+          await expect(
+            second.getByRole("button", { name: /Жим штанги лежачи/ }).first(),
+          ).toBeVisible({ timeout: 60000 });
           await second
             .getByRole("button", { name: /Жим штанги лежачи/ })
             .click();
@@ -182,6 +191,9 @@ for (const template of [false, true]) {
           await expect(page).toHaveURL(route);
           await second.goto("/fizruk/history");
           await expect(
+            second.getByRole("button", { name: /Жим штанги лежачи/ }).first(),
+          ).toBeVisible({ timeout: 60000 });
+          await expect(
             second.getByRole("button", { name: /Жим штанги лежачи/ }),
           ).toHaveCount(1, { timeout: 25000 });
           await expect(
@@ -190,6 +202,9 @@ for (const template of [false, true]) {
           return;
         }
         await second.goto("/fizruk/atlas");
+        await expect(button(second, "Позначити на «Моє тіло»")).toBeVisible({
+          timeout: 60000,
+        });
         await button(second, "Позначити на «Моє тіло»").click();
         await second.getByRole("button", { name: /^Щось болить/ }).click();
         await second.getByRole("button", { name: /^Мʼязи/ }).click();
@@ -229,6 +244,9 @@ for (const template of [false, true]) {
         }
         await second.bringToFront();
         await second.goto("/fizruk/history");
+        await expect(
+          second.getByRole("button", { name: /Жим штанги лежачи/ }).first(),
+        ).toBeVisible({ timeout: 60000 });
         const first = second
           .getByRole("button", { name: /Жим штанги лежачи/ })
           .filter({ hasNotText: "Активне" });
