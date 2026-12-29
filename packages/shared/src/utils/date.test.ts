@@ -1,5 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
+  deviceDayKey,
+  deviceMondayStart,
   kyivCalendarDaysBetween,
   kyivDayEndMs,
   kyivDayStartMs,
@@ -7,6 +9,34 @@ import {
   kyivMondayStartMs,
   toKyivISODate,
 } from "./date";
+
+describe("календар пристрою", () => {
+  it("зберігає локальну дату опівночі й на початку року", () => {
+    const midnight = new Date(2027, 0, 1, 0, 5);
+    expect(deviceDayKey(midnight)).toBe("2027-01-01");
+    expect(deviceDayKey(midnight.getTime() - 6 * 60_000)).toBe("2026-12-31");
+  });
+
+  it("відносить неділю до попереднього понеділка незалежно від року", () => {
+    const start = new Date(2026, 11, 28, 0).getTime();
+    expect(deviceMondayStart("2027-01-03T23:59:59")).toBe(start);
+    expect(deviceMondayStart(start)).toBe(start);
+    expect(deviceMondayStart(new Date("invalid date"))).toBeNaN();
+  });
+
+  it("використовує поточний час, якщо виклик не передав дату", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2027, 0, 4, 12));
+    try {
+      expect(deviceDayKey()).toBe("2027-01-04");
+      expect(deviceMondayStart()).toBe(new Date(2027, 0, 4, 0).getTime());
+      expect(kyivHour()).toBe(kyivHour(Date.now()));
+      expect(kyivMondayStartMs()).toBe(kyivMondayStartMs(Date.now()));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 // Входи — ЯВНІ UTC-моменти опівдні, а не `new Date(рік, місяць, день)`.
 // Останнє дає локальну північ хоста, і на машині східніше за Київ (UTC+5 і
@@ -70,6 +100,14 @@ describe("shared/lib/date – kyivMondayStartMs", () => {
 
   it("Mon 00:30 Kyiv opens the new week", () => {
     expect(kyivMondayStartMs("2026-06-07T21:30:00Z")).toBe(MON_JUN_8);
+  });
+
+  it("перемикає тиждень фінансового звіту на київській півночі для входу Date", () => {
+    const previousWeek = Date.parse("2026-12-27T22:00:00Z");
+    const nextWeek = Date.parse("2027-01-03T22:00:00Z");
+
+    expect(kyivMondayStartMs(new Date(nextWeek - 1))).toBe(previousWeek);
+    expect(kyivMondayStartMs(new Date(nextWeek))).toBe(nextWeek);
   });
 
   it("is idempotent and Monday maps to itself", () => {
