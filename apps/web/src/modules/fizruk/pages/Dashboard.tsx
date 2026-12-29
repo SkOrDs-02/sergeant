@@ -233,9 +233,14 @@ export function Dashboard({
   ]);
 
   // Лише для шаблону, який Огляд запропонував сам: сесію програми й день із
-  // місячного плану людина вже обрала.
+  // місячного плану людина вже обрала. Під час тренування картка про нього, тож
+  // пропозиції немає, а шаблон лишається в швидкому списку.
   const fresherTemplate = useMemo(() => {
-    if (primaryAction?.kind !== "template" || monthlyPlan.todayTemplateId)
+    if (
+      activeWorkout?.startedAt ||
+      primaryAction?.kind !== "template" ||
+      monthlyPlan.todayTemplateId
+    )
       return null;
     const candidates = templates
       .filter((tpl) => tpl.id !== primaryAction.templateId)
@@ -254,6 +259,7 @@ export function Dashboard({
       rec.injurySites,
     );
   }, [
+    activeWorkout?.startedAt,
     primaryAction,
     monthlyPlan.todayTemplateId,
     templates,

@@ -645,7 +645,7 @@ describe("Dashboard — свіжіший шаблон", () => {
     vi.mocked(useWorkoutTemplates).mockReturnValueOnce({
       templates,
       loaded: true,
-      recentlyUsed: [templates[0]],
+      recentlyUsed: templates,
       markTemplateUsed: vi.fn(),
     } as unknown as ReturnType<typeof useWorkoutTemplates>);
     vi.mocked(useRecovery).mockReturnValueOnce({
@@ -671,6 +671,26 @@ describe("Dashboard — свіжіший шаблон", () => {
     expect(
       events.find((e) => e.eventName === "fizruk_workout_started")?.payload,
     ).toMatchObject({ source: "template_fresher", fresher_offered: true });
+  });
+
+  it("під час тренування не ховає шаблон зі швидкого списку", () => {
+    vi.mocked(useActiveFizrukWorkout).mockReturnValueOnce("w-active");
+    vi.mocked(useWorkouts).mockReturnValueOnce({
+      workouts: [
+        {
+          id: "w-active",
+          startedAt: "2026-06-04T08:00:00Z",
+          endedAt: null,
+          items: [],
+          groups: [],
+        },
+      ],
+      loaded: true,
+      restoreWorkout: vi.fn(),
+    } as unknown as ReturnType<typeof useWorkouts>);
+    renderTired();
+    expect(screen.queryByTestId("hero-start-fresher")).toBeNull();
+    expect(screen.getByText("Спина")).toBeInTheDocument();
   });
 
   it("не чіпає день із місячного плану", () => {
