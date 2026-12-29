@@ -165,6 +165,36 @@ describe("routine-domain/drafts", () => {
       draft.weekdays = [];
       expect(validateHabitDraft(draft)).toEqual({});
     });
+
+    it("після виправлення дати кінця рахує відмітку лише за день у розкладі", () => {
+      const before = "2026-11-24";
+      const scheduledDay = "2026-11-25";
+      const after = "2026-11-26";
+      const draft = {
+        ...emptyHabitDraft(),
+        name: "Читати",
+        startDate: scheduledDay,
+        endDate: before,
+      };
+      expect(isHabitDraftValid(draft)).toBe(false);
+
+      const corrected = { ...draft, endDate: scheduledDay };
+      expect(isHabitDraftValid(corrected)).toBe(true);
+      const habit: Habit = {
+        ...habitDraftToPatch(corrected),
+        id: "reading",
+        name: corrected.name,
+      };
+      const completions = [before, scheduledDay, after];
+      expect(
+        completions.map((day) => habitScheduledOnDate(habit, day)),
+      ).toEqual([false, true, false]);
+      expect(habitCompletionRate(habit, completions, before, after)).toEqual({
+        completed: 1,
+        scheduled: 1,
+        rate: 1,
+      });
+    });
   });
 
   it("reminderPartOf відносить час до найближчої частини доби", () => {
