@@ -1,0 +1,1366 @@
+<!doctype html>
+<!-- Status: Reference | QA 2026-12-13 / 2026-12-29 -->
+<html lang="uk">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Sergeant · Аудит користувацьких сценаріїв</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f4f4ec;
+      color: #182f32;
+      font:
+        16px/1.55 system-ui,
+        sans-serif;
+    }
+    main,
+    header,
+    footer {
+      max-width: 1180px;
+      margin: auto;
+      padding: 24px 4%;
+    }
+    a {
+      color: inherit;
+      text-underline-offset: 4px;
+    }
+    header,
+    nav,
+    .line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    header strong {
+      letter-spacing: 3px;
+    }
+    nav {
+      font-size: 14px;
+    }
+    nav a {
+      padding: 10px 0;
+    }
+    section {
+      margin: 36px 0;
+    }
+    article,
+    .hero,
+    details {
+      background: white;
+      border-radius: 22px;
+      padding: clamp(18px, 3vw, 34px);
+      border: 1px solid #d9ded7;
+    }
+    .hero,
+    .dark {
+      background: #103738;
+      color: #fff;
+      border: 0;
+    }
+    small,
+    .tag {
+      font:
+        bold 12px/1.6 ui-monospace,
+        monospace;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+    }
+    .tag {
+      color: #126654;
+    }
+    .hero small,
+    .dark small {
+      color: #c3f685;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0 0 14px;
+    }
+    h1 {
+      font-size: clamp(38px, 6vw, 76px);
+      line-height: 1.02;
+      letter-spacing: -0.05em;
+      margin: 25px 0;
+    }
+    h2 {
+      font-size: clamp(25px, 3.3vw, 38px);
+      line-height: 1.14;
+      letter-spacing: -0.035em;
+      margin: 12px 0 22px;
+    }
+    h3 {
+      font-size: 21px;
+      line-height: 1.25;
+    }
+    p:last-child {
+      margin: 0;
+    }
+    .hero p {
+      max-width: 720px;
+      color: #d3e7df;
+      font-size: 18px;
+    }
+    .grid,
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .metrics {
+      grid-template-columns: repeat(4, 1fr);
+      margin-top: 30px;
+    }
+    .metrics div {
+      border-top: 1px solid #527171;
+      padding-top: 12px;
+      color: #c5d9d7;
+      font-size: 14px;
+    }
+    .metrics b {
+      display: block;
+      font-size: clamp(25px, 3vw, 38px);
+      color: #c3f685;
+      letter-spacing: -1px;
+    }
+    .accent {
+      background: #d9f5af;
+    }
+    .warm {
+      background: #ffe9cb;
+    }
+    .muted,
+    footer {
+      color: #506564;
+      font-size: 14px;
+    }
+    article a,
+    details a {
+      color: #096555;
+      font-weight: 600;
+    }
+    .dark a {
+      color: #cbf59d;
+    }
+    .bar {
+      background: #1a575a;
+      height: 13px;
+      border-radius: 6px;
+      margin: 5px 0;
+    }
+    .bar.alt {
+      background: #65bb91;
+    }
+    .chart {
+      margin: 18px 0 26px;
+    }
+    button,
+    select,
+    input {
+      font: inherit;
+      border-radius: 12px;
+      padding: 10px 14px;
+      min-height: 46px;
+      border: 1px solid #9fb6ae;
+      max-width: 100%;
+    }
+    button {
+      background: #c3f685;
+      color: #143b37;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    button:disabled {
+      opacity: 0.6;
+    }
+    output {
+      display: block;
+      margin: 12px 0;
+      overflow-wrap: anywhere;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 700;
+      padding: 10px 0;
+    }
+    details {
+      margin: 10px 0;
+      padding: 12px 22px;
+    }
+    li {
+      margin-bottom: 10px;
+    }
+    ul {
+      padding-left: 20px;
+    }
+    .row {
+      padding: 14px 0;
+      border-bottom: 1px solid #d9ded7;
+      overflow-wrap: anywhere;
+    }
+    .row span {
+      display: block;
+      color: #4e6661;
+      font-size: 14px;
+    }
+    .list {
+      max-height: 480px;
+      overflow: auto;
+    }
+    svg {
+      width: 150px;
+      height: 34px;
+    }
+    footer {
+      border-top: 1px solid #c1d1c7;
+    }
+    code {
+      overflow-wrap: anywhere;
+    }
+    article {
+      min-width: 0;
+    }
+    @media (max-width: 740px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+      .metrics {
+        grid-template-columns: 1fr 1fr;
+      }
+      header,
+      main {
+        padding-top: 12px;
+      }
+      nav {
+        gap: 10px;
+      }
+      svg {
+        width: 90px;
+      }
+      .hero p {
+        font-size: 16px;
+      }
+    }
+    @media print {
+      body {
+        background: white;
+        font-size: 11pt;
+      }
+      nav,
+      button,
+      input,
+      select,
+      #index {
+        display: none;
+      }
+      .grid {
+        display: block;
+      }
+      article {
+        break-inside: avoid;
+        margin: 10px 0;
+      }
+      .hero,
+      .dark,
+      .metrics b,
+      .hero p,
+      .metrics div,
+      .dark a {
+        color: black;
+        background: white;
+      }
+      * {
+        print-color-adjust: exact;
+      }
+    }
+  </style>
+  <header>
+    <strong>◩ SERGEANT</strong>
+    <nav>
+      <a href="#user">Сценарії</a><a href="#speed">API</a
+      ><a href="#storage">WebKit</a><a href="#next">Залишок</a
+      ><a href="#index">Докази</a>
+    </nav>
+  </header>
+  <main>
+    <div class="hero">
+      <div class="line">
+        <small>Аудит продукту · 13–29 грудня 2026</small
+        ><svg viewBox="0 0 150 34" aria-hidden="true">
+          <path
+            d="M0 20H34L41 11L52 28L65 3L76 21H89L100 13L111 20H148"
+            fill="none"
+            stroke="#c3f685"
+            stroke-width="3"
+          />
+        </svg>
+      </div>
+      <h1>Від першого кліку<br />до 1 000 користувачів</h1>
+      <p>
+        На ізольованому стенді пройшли реєстрацію, записи в чотирьох модулях,
+        вхід з іншого пристрою та очищення. На проді досі немає підтвердженого
+        способу негайно стерти всі тестові дані.
+      </p>
+      <div class="metrics">
+        <div><b>35 × 2</b>маршрутів у двох розмірах екрана</div>
+        <div><b>4 000</b>акаунтів у чотирьох прогонах</div>
+        <div><b>20 000</b>успішних запитів синхронізації на піках</div>
+        <div><b>−42%</b>час p95 на піку з двома процесами</div>
+      </div>
+    </div>
+    <section id="user">
+      <small class="tag">01 / Досвід користувача</small>
+      <h2>Що перевірили й виправили</h2>
+      <div class="grid">
+        <article class="accent">
+          <h3>Фізрук · два пристрої</h3>
+          <p>
+            Під час старту тренування другий пристрій змінював або видаляв
+            шаблон. Виправили втрату суперсетів. Перевірили скасування,
+            завершення попередньої сесії, таймер і відновлення тренування.
+          </p>
+          <p>
+            <a href="https://github.com/SkOrDs-02/sergeant/pull/2187"
+              >#2187 · виправлення</a
+            >
+            ·
+            <a href="https://github.com/SkOrDs-02/sergeant/pull/2196"
+              >#2196 · тести</a
+            >
+          </p>
+          <p>
+            На чистому пристрої таймер працював, але кнопка продовження зникала.
+            Тепер обидва розміри шрифту використовують активний запис журналу. У
+            трьох рушіях 6/6 переходів відкрили потрібне тренування. Після
+            одного таймауту повтор WebKit пройшов 2/2.
+          </p>
+          <a href="https://github.com/SkOrDs-02/sergeant/pull/2204"
+            >#2204 · 103/103 локальних тестів, типи перевірено</a
+          >
+        </article>
+        <article>
+          <h3>Хаб і Фінік</h3>
+          <p>
+            Після швидкого переходу з чату й перезавантаження операції могли
+            зникнути зі списку. Після підтвердження сервера чат чекає завершення
+            локального запису. Відмову SQLite обробляє без дублювання витрати.
+          </p>
+          <p>
+            16/16 у спільному прогоні Chromium з імітованим API. Окремо на
+            локальному API перевірили скасування платежу за боргом після виходу
+            на хаб.
+          </p>
+          <a
+            href="https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/chat-action.md"
+            >Перехід із чату</a
+          >
+          ·
+          <a
+            href="https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/finyk-debt-undo.md"
+            >Платіж за боргом</a
+          >
+        </article>
+        <article>
+          <h3>Харчування</h3>
+          <p>
+            Виправили раннє введення в Коморі. Перевірили вибір покупки з чека,
+            перерахунок грамів у мілілітри, фото страви та скасування кількох
+            записів. Після списання змінився залишок лише вибраної покупки.
+          </p>
+          <a
+            href="https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/buttons.md"
+            >Перевірки Комори</a
+          >
+        </article>
+        <article>
+          <h3>Рутина</h3>
+          <p>
+            10/10 сценаріїв з активним сервіс-воркером. Серед них перехід через
+            північ, скасування масової відмітки й повернення видаленої звички
+            після перезавантаження.
+          </p>
+          <a
+            href="https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/mass-full.md"
+            >Усі модулі · 7 персон і перевірка ізоляції акаунтів</a
+          >
+        </article>
+      </div>
+    </section>
+    <section>
+      <small class="tag">02 / Живий ШІ</small>
+      <h2>Вибір дії та захист інструкцій</h2>
+      <div class="grid">
+        <article>
+          <h3>150/150 на записаних відповідях</h3>
+          <p>
+            Після відмов HTTP 402 вибірку дозапустили. Жива модель пройшла
+            148/149 за початковим критерієм. Після уточнення еталона й
+            додаткового сценарію повтор записів пройшов 150/150, включно з
+            перевіркою 27/27 ланцюжків. Для двох однакових витрат на каву
+            виправили еталон, щоб дозволити уточнення перед видаленням. Порожній
+            параметр ліміту для цілі заощаджень прибирається перед передачею
+            клієнту.
+          </p>
+          <p>
+            П’ять пропущених тестів схем повернули до локальної перевірки.
+            Модуль чату пройшов 1 071/1 071.
+          </p>
+          <a
+            href="https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/live-ai.md"
+            >Живі серії</a
+          >
+          ·
+          <a href="https://github.com/SkOrDs-02/sergeant/pull/1929"
+            >Еталони та повтор</a
+          >
+        </article>
+        <article class="warm">
+          <h3>0 із 10 підмін виконано</h3>
+          <p>
+            Детектор позначив 7 із 10 спроб. Три пропуски потребують окремого
+            аналізу. Результат стосується лише цієї вибірки.
+          </p>
+          <p>
+            Підтверджено близько $4,97 за ранні серії. Для всіх викликів разом
+            точного рахунку немає. Перед наступним платним прогоном потрібно
+            звірити витрати з лімітом $20.
+          </p>
+        </article>
+      </div>
+    </section>
+    <section id="speed">
+      <small class="tag">03 / Сервер і синхронізація</small>
+      <h2>Де зменшується затримка</h2>
+      <div class="grid">
+        <article>
+          <h3>Час відповіді p95, мс</h3>
+          <p class="muted">
+            Локальний QA567 · запити sync/pull · загальний пул 20 з’єднань. 95%
+            запитів уклалися у вказаний час.
+          </p>
+          <p>
+            <b style="color: #1a575a">■ Один процес</b> &nbsp;
+            <b style="color: #20684c">▧ Два процеси</b>
+          </p>
+          <div class="chart">
+            <div class="line">
+              <strong>50 одночасно</strong><span>240 → 191 мс</span>
+            </div>
+            <div class="bar" style="width: 6.920415224913495%"></div>
+            <div class="bar alt" style="width: 5.507497116493656%"></div>
+          </div>
+          <div class="chart">
+            <div class="line">
+              <strong>200 одночасно</strong><span>890 → 667 мс</span>
+            </div>
+            <div class="bar" style="width: 25.66320645905421%"></div>
+            <div class="bar alt" style="width: 19.23298731257209%"></div>
+          </div>
+          <div class="chart">
+            <div class="line">
+              <strong>1000 одночасно</strong><span>3468 → 2014 мс</span>
+            </div>
+            <div class="bar" style="width: 100%"></div>
+            <div class="bar alt" style="width: 58.07381776239908%"></div>
+          </div>
+          <p>
+            На піку виграш становив 1 454 мс. До цілі у 2 секунди забракло 14
+            мс. Числа отримано на прогрітих з’єднаннях у Windows.
+          </p>
+          <a
+            href="https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-566-567.md"
+            >Методика й контрольний прогін</a
+          >
+        </article>
+        <article class="dark">
+          <small>Спостереження на проді</small>
+          <h3>1 441 із 1 441 точок доступності API</h3>
+          <p>
+            Після відновлення збору метрик Grafana за шість годин усі проби були
+            успішні. Під час перевірки працювала одна репліка з лімітом пам’яті
+            1 ГБ. Адреса Redis налаштована.
+          </p>
+          <p>
+            У 15-секундних вікнах із перевіркою нагадувань 764 з 5 537 отримань
+            з’єднання PostgreSQL тривали понад 50 мс. В інших вікнах таких було
+            0 з 3 186. Збіг у часі ще не доводить причини.
+          </p>
+          <a
+            href="https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-621-632.md"
+            >QA621–632 · вимірювання</a
+          >
+        </article>
+      </div>
+      <details>
+        <summary>Чому дві репліки ще не ввімкнули</summary>
+        <p>
+          На двох локальних процесах без спільного журналу подій друга репліка
+          отримала 0/100 оновлень наживо. З журналом отримала 100/100. Перед
+          масштабуванням потрібно перевірити навантаження на хост, маршрутизацію
+          та одноразове виконання фонових задач. Окремий експеримент з часом
+          простою з’єднань 30 → 90 с має відбутися на одній репліці.
+        </p>
+        <a
+          href="https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-568-570.md"
+          >Конфігурація та перевірка передачі подій</a
+        >
+      </details>
+      <details>
+        <summary>Що саме видалили на стенді</summary>
+        <p>
+          Чотири серії по 1 000 акаунтів. Після подання запитів на видалення
+          імітували сплив 31 дня у тимчасовій базі. У восьми контрольних
+          таблицях залишилося нуль рядків. Для кожного користувача перевірили
+          чотири завдання зовнішнього очищення. Зовнішні сервіси не викликали.
+        </p>
+        <a
+          href="https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/apps/server/scripts/qa-lifecycle.mjs"
+          >Сценарій життєвого циклу</a
+        >
+      </details>
+    </section>
+    <section id="storage">
+      <small class="tag">04 / Остання знахідка · QA846–848</small>
+      <h2>Чому WebKit попереджає про дані</h2>
+      <div class="grid">
+        <article>
+          <h3>Ізольована перевірка у Windows</h3>
+          <p>
+            Кожну конфігурацію перевірено тричі з однаковим результатом.
+            Браузерний воркер без коду Sergeant перевіряє доступ до файлового
+            сховища сайту (OPFS). Саме цей доступ потрібен локальній базі
+            SQLite.
+          </p>
+          <div class="row">
+            <b>Chromium 153 та Firefox 155</b
+            ><span
+              >Запис, повторне відкриття та читання контрольного байта
+              успішні.</span
+            >
+          </div>
+          <div class="row">
+            <b>WebKit 26.6 · тимчасовий профіль</b
+            ><span>UnknownError під час отримання каталогу.</span>
+          </div>
+          <div class="row">
+            <b>WebKit 26.6 · постійний профіль</b
+            ><span
+              >NotSupportedError під час створення синхронного доступу до
+              файла.</span
+            >
+          </div>
+          <p>
+            У Playwright WebKit обмеження відтворюється без застосунку.
+            Поведінка Safari на iPhone залишається відкритою.
+          </p>
+          <a
+            href="https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/engines.md"
+            >Попередня перевірка з перезапуском</a
+          >
+        </article>
+        <article class="dark">
+          <small>Перевірити на своєму пристрої</small>
+          <h3>Чи доступне локальне сховище?</h3>
+          <p>
+            Кнопка створить один тимчасовий файл із випадковим ім’ям у сховищі
+            цієї сторінки, запише й прочитає один байт і спробує прибрати файл.
+            Тест виконується локально.
+          </p>
+          <button id="probe">Перевірити сховище</button
+          ><output id="result" aria-live="polite"
+            >Для тесту відкрийте звіт через localhost або HTTPS. Решта звіту
+            доступна без мережі.</output
+          >
+          <p>
+            Попередження про можливу втрату даних збережено. Раніше за шрифту 32
+            px воно займало 852 px на екрані висотою 844 px. У #2204 область
+            обмежено до 35% висоти з прокруткою. Після зміни висота становила
+            295 px, кнопку тренування вдалося натиснути.
+          </p>
+        </article>
+      </div>
+    </section>
+    <section id="next">
+      <small class="tag">05 / План завершення</small>
+      <h2>Що залишається</h2>
+      <article>
+        <h3>Першочергово</h3>
+        <ol>
+          <li>
+            <b>Доставка #2204.</b> На момент підготовки звіту PR відкритий.
+            Vercel відхилив нові деплої через ліміт. Перед випуском перевірити
+            фінальний CI та склад змін у main. Після мерджу звірити продакшен із
+            потрібним комітом і повторити перехід у Фізрук.
+          </li>
+          <li>
+            <b>Дані на реальному iPhone.</b> У Safari перевірити сховище, запис
+            тренування без мережі, перезапуск, повернення мережі та появу рівно
+            одного запису на другому пристрої.
+          </li>
+          <li>
+            <b>Масове тестування на проді.</b> До доказу негайного очищення
+            облікових записів і пов’язаних даних дозволено тільки анонімні
+            перевірки. Після цього максимум 50 одночасних користувачів під
+            моніторингом. Пошук межі відмови залишити на ізольованому стенді.
+          </li>
+        </ol>
+        <h3>Наступні перевірки</h3>
+        <ul>
+          <li>
+            Виміряти затримки пулу окремо від фонових задач, погодити зміни
+            параметрів і перевірити відкат перед масштабуванням.
+          </li>
+          <li>
+            Звірити рахунок OpenRouter, розібрати три непозначені підміни.
+            Повтор записів не підтверджує поведінку поточної живої моделі.
+          </li>
+          <li>
+            Розширити матрицю вкладених діалогів, повернення назад, повторних
+            натискань, втрати мережі та змін на іншому пристрої. Повного
+            покриття всіх комбінацій не доведено.
+          </li>
+        </ul>
+      </article>
+    </section>
+    <section id="index">
+      <small class="tag">06 / Першоджерела</small>
+      <h2>Знайти окрему перевірку</h2>
+      <p>
+        Номери QA позначають прогони. Один дефект може мати кілька повторів. У
+        матриці кнопок фіксується реакція інтерфейсу, а збереження даних
+        перевіряється окремо.
+      </p>
+      <article>
+        <div class="line">
+          <input
+            id="filter"
+            type="search"
+            aria-label="Пошук"
+            placeholder="Наприклад, суперсет"
+          /><select aria-label="Тип записів" id="kind">
+            <option value="0">Звіти й прогони</option>
+            <option value="1">Матриця кнопок</option>
+          </select>
+        </div>
+        <output id="count" aria-live="polite"></output>
+        <div class="list" id="list"></div>
+      </article>
+    </section>
+    <footer>
+      Sergeant · Знімок аудиту за грудень 2026 ·
+      <a
+        href="https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/handoff.md"
+        >Передача роботи</a
+      >
+      ·
+      <a
+        href="https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md"
+        >Журнал</a
+      >
+      ·
+      <a
+        href="https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/buttons-recheck.csv"
+        >CSV кнопок</a
+      >
+    </footer>
+  </main>
+  <script>
+    const el = (id) => document.getElementById(id);
+    const data = [
+      [
+        [
+          "QA111-125",
+          "Перевірка 21 грудня 2026",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-111-125.md",
+        ],
+        [
+          "QA126-134",
+          "WebKit і відновлення тренувань",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-126-134.md",
+        ],
+        [
+          "QA135-141",
+          "Пробний файл SQLite",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-135-141.md",
+        ],
+        [
+          "QA152-173",
+          "Регресії Firefox і Фініка",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-152-173.md",
+        ],
+        [
+          "QA174-188",
+          "Перевірка 21 грудня 2026",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-174-188.md",
+        ],
+        [
+          "QA189-197",
+          "Щохвилинні затримки PostgreSQL",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-189-197.md",
+        ],
+        [
+          "QA198-202",
+          "Перевірки 198–202",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-198-202.md",
+        ],
+        [
+          "QA203-215",
+          "Перевірки 203–215",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-203-215.md",
+        ],
+        [
+          "QA220-243",
+          "Перевірки 220–243",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-220-243.md",
+        ],
+        [
+          "QA245-252",
+          "Перевірки 245–252",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-245-252.md",
+        ],
+        [
+          "QA253-267",
+          "Перевірки 253–267",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-253-267.md",
+        ],
+        [
+          "QA276-280",
+          "Перевірка двох процесів API 276–280",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-276-280.md",
+        ],
+        [
+          "QA281-286",
+          "281–286. Перевірка читання журналу змін між процесами",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-281-286.md",
+        ],
+        [
+          "QA287-297",
+          "QA287–297. Перевірка журналу на 1 000 користувачах",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-287-297.md",
+        ],
+        [
+          "QA298-311",
+          "QA298–311. Доставка та програми Фізрука",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-298-311.md",
+        ],
+        [
+          "QA312-324",
+          "QA312–324. Спільний журнал для SSE",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-312-324.md",
+        ],
+        [
+          "QA325-329",
+          "QA325–329. Тисяча одночасних підключень SSE",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-325-329.md",
+        ],
+        [
+          "QA330-335",
+          "QA330–335. Планувальник Сільпо",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-330-335.md",
+        ],
+        [
+          "QA336-337",
+          "QA336–337. Вправи в програмах Фізрука",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-336-337.md",
+        ],
+        [
+          "QA338-341",
+          "QA338–341. План і поля підходів",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-338-341.md",
+        ],
+        [
+          "QA342-346",
+          "Робоча вага після пропущених підходів",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-342-346.md",
+        ],
+        [
+          "QA352-353",
+          "Заміна підписки LiqPay",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-352-353.md",
+        ],
+        [
+          "QA354-356",
+          "Кнопка чату",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-354-356.md",
+        ],
+        [
+          "QA357-361",
+          "Декодери ZXing",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-357-361.md",
+        ],
+        [
+          "QA363-370",
+          "QA363–370. WebKit, Windows, Playwright",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-363-370.md",
+        ],
+        [
+          "QA373-379",
+          "Завантаження журналу, початковий звіт",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-373-379.md",
+        ],
+        [
+          "QA373-380",
+          "Завантаження журналу, доповнений звіт",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-373-380.md",
+        ],
+        [
+          "QA386-387",
+          "Перевірка журналу",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-386-387.md",
+        ],
+        [
+          "QA388-391",
+          "Історія, прогрес і картка вправи",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-388-391.md",
+        ],
+        [
+          "QA398-406",
+          "Порожній журнал при збої SQLite",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-398-406.md",
+        ],
+        [
+          "QA411-418",
+          "Проксі SQLite у WebKit",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-411-418.md",
+        ],
+        [
+          "QA419-426",
+          "Перевірка збірки 4f862e3aa",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-419-426.md",
+        ],
+        [
+          "QA427-435",
+          "WebKit після деплою #1979",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-427-435.md",
+        ],
+        [
+          "QA436-439",
+          "Калорійність і зміна порції офлайн",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-436-439.md",
+        ],
+        [
+          "QA440-451",
+          "Перехід з атласу в Моє тіло",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-440-451.md",
+        ],
+        [
+          "QA452-456",
+          "Швидкий старт Full Body",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-452-456.md",
+        ],
+        [
+          "QA462-468",
+          "Повтор тренування за наявності активної сесії",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-462-468.md",
+        ],
+        [
+          "QA479-483",
+          "Перевірка сховища Фізрука",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-479-483.md",
+        ],
+        [
+          "QA484-488",
+          "Історія після заміни активного тренування",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-484-488.md",
+        ],
+        [
+          "QA489-494",
+          "Фізрук. Видалення і повернення",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-489-494.md",
+        ],
+        [
+          "QA495-503",
+          "Фізрук. Час і завершення тренування",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-495-503.md",
+        ],
+        [
+          "QA504-512",
+          "Відтворення локального журналу",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-504-512.md",
+        ],
+        [
+          "QA513-530",
+          "QA513–530 · 26.12.2026",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-513-530.md",
+        ],
+        [
+          "QA540-541",
+          "QA540–541 · 26.12.2026",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-540-541.md",
+        ],
+        [
+          "QA542-543",
+          "QA542–543 · Фізрук · 26.12.2026",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-542-543.md",
+        ],
+        [
+          "QA544-552",
+          "Фізрук · QA544–552 · 26.12.2026",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-544-552.md",
+        ],
+        [
+          "QA555-565",
+          "QA555–565 · Вкладені діалоги · 26.12.2026",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-555-565.md",
+        ],
+        [
+          "QA566-567",
+          "- [Чотири прогони по 1000 акаунтів](./REPORT-566-567.md), [міжпроцесна доставка](./REPORT-568-570.md), [метрики продакшену](./REPORT-621-632.md).",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-566-567.md",
+        ],
+        [
+          "QA568-570",
+          "- [Чотири прогони по 1000 акаунтів](./REPORT-566-567.md), [міжпроцесна доставка](./REPORT-568-570.md), [метрики продакшену](./REPORT-621-632.md).",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-568-570.md",
+        ],
+        [
+          "QA571-574",
+          "QA571–574 · 26.12.2026 · 287da9e27",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-571-574.md",
+        ],
+        [
+          "QA575-576",
+          "QA575–576 · 26.12.2026 · 287da9e27",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-575-576.md",
+        ],
+        [
+          "QA577-585",
+          "QA577–585 · 26.12.2026 · 287da9e27",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-577-585.md",
+        ],
+        [
+          "QA586-595",
+          "QA586–595. Фізрук",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-586-595.md",
+        ],
+        [
+          "QA596-604",
+          "QA596–604. Старт із шаблону",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-596-604.md",
+        ],
+        [
+          "QA606-620",
+          "QA606–620. Перший запуск на новому пристрої",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-606-620.md",
+        ],
+        [
+          "QA621-632",
+          "- [Чотири прогони по 1000 акаунтів](./REPORT-566-567.md), [міжпроцесна доставка](./REPORT-568-570.md), [метрики продакшену](./REPORT-621-632.md).",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-621-632.md",
+        ],
+        [
+          "QA633-643",
+          "QA633–643 · Фізрук",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-633-643.md",
+        ],
+        [
+          "QA645-647",
+          "QA645–647 · Фізрук після корекції годинника",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-645-647.md",
+        ],
+        [
+          "QA648-650",
+          "QA648–650 · Склад тренування після повернення",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-648-650.md",
+        ],
+        [
+          "QA651-661",
+          "Скасування дій у Фініку, Рутині й Коморі",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-651-661.md",
+        ],
+        [
+          "QA662-668",
+          "Повернення їжі та фото",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-662-668.md",
+        ],
+        [
+          "QA669-677",
+          "Повернення підходу",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-669-677.md",
+        ],
+        [
+          "QA678-682",
+          "Повернення вправи",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-678-682.md",
+        ],
+        [
+          "QA688-699",
+          "Шаблони, власні вправи й заміни",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-688-699.md",
+        ],
+        [
+          "QA700-701",
+          "Кнопка «Список»",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-700-701.md",
+        ],
+        [
+          "QA702-708",
+          "Фізрук, повторна перевірка 702–708",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-702-708.md",
+        ],
+        [
+          "QA709-712",
+          "- [Чиста сесія](./REPORT-709-712.md), [збій надсилання](./REPORT-713-722.md), [контроль без мережі](./REPORT-723.md), [повтор після відновлення](./REPORT-724-726.md).",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-709-712.md",
+        ],
+        [
+          "QA713-722",
+          "- [Чиста сесія](./REPORT-709-712.md), [збій надсилання](./REPORT-713-722.md), [контроль без мережі](./REPORT-723.md), [повтор після відновлення](./REPORT-724-726.md).",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-713-722.md",
+        ],
+        [
+          "QA723",
+          "- [Чиста сесія](./REPORT-709-712.md), [збій надсилання](./REPORT-713-722.md), [контроль без мережі](./REPORT-723.md), [повтор після відновлення](./REPORT-724-726.md).",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-723.md",
+        ],
+        [
+          "QA724-726",
+          "- [Чиста сесія](./REPORT-709-712.md), [збій надсилання](./REPORT-713-722.md), [контроль без мережі](./REPORT-723.md), [повтор після відновлення](./REPORT-724-726.md).",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/REPORT-724-726.md",
+        ],
+        [
+          "QA736–738. Скасування кількох страв",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L14",
+        ],
+        [
+          "QA739–743. Рутина та Фізрук у чистій сесії",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L22",
+        ],
+        [
+          "QA744. Реєстрація перед перевіркою кнопок",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L30",
+        ],
+        [
+          "QA745–746. Скасування з хаба у Фізруку й Харчуванні",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L38",
+        ],
+        [
+          "QA747. Відновлення запису журналу тіла з хаба",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L44",
+        ],
+        [
+          "QA748–752. Перевірка кнопок і сховища у браузерах",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L50",
+        ],
+        [
+          "QA753–754. Історія та підсумок тренування",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L56",
+        ],
+        [
+          "QA755–756. Свайп у мобільній історії Фізрука",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L62",
+        ],
+        [
+          "QA757–760. Повернення старої сесії під час нового тренування",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L68",
+        ],
+        [
+          "QA761–762. Зміна даних під час запуску програми",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L74",
+        ],
+        [
+          "QA763–771. Зміна позначки болю з іншої браузерної сесії",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L80",
+        ],
+        [
+          "QA772–777. Запуск із шаблону після зміни позначок на іншому пристрої",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L89",
+        ],
+        [
+          "QA778–785. Завершення тренування на іншому пристрої під час діалогу",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L97",
+        ],
+        [
+          "QA786–791. Завершення за відставання годинника на хвилину",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L108",
+        ],
+        [
+          "QA792–801. Вкладений діалог тривалості й конфлікт на Огляді",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L116",
+        ],
+        [
+          "QA804–808. Нова позначка болю під час старту плану з Огляду",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L125",
+        ],
+        [
+          "QA826. Повтор на об’єднаній збірці",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L131",
+        ],
+        [
+          "QA827–829. Суперсет після зміни шаблону під час діалогу",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L135",
+        ],
+        [
+          "QA830–833. Суперсети в двох браузерних сесіях",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L141",
+        ],
+        [
+          "QA834–845. Фізрук на другому пристрої та доступність кнопок",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L147",
+        ],
+        [
+          "QA823–825. Вибір свіжішого шаблону під час синхронізації",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L155",
+        ],
+        [
+          "QA821–822. Перехід до Фініка та сумісність із підказкою шаблону",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L161",
+        ],
+        [
+          "QA809–811. Дві сесії Фізрука в трьох браузерах",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L166",
+        ],
+        [
+          "QA812–814. Готовність екранів WebKit",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L171",
+        ],
+        [
+          "QA815–818. Час до появи першої кнопки у WebKit",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L178",
+        ],
+        [
+          "QA819–820. Фонове завантаження під час переходу до тренувань",
+          "Журнал перевірок",
+          "https://github.com/SkOrDs-02/sergeant/blob/477787e555d2ec60851ff0ffc8332c7669e9903c/docs/work/specs/audits/verification/runs/qa-2026-12-13/evidence/README.md#L185",
+        ],
+      ],
+      [
+        ["Відкрити: Додати першу витрату", "desktop · HUB · changed", ""],
+        ["ГоловнаГоловна", "desktop · HUB · selected", ""],
+        ["Тиждень", "desktop · HUB_REPORTS · selected", ""],
+        ["Наступний", "desktop · HUB_REPORTS · disabled", ""],
+        ["ЗвʼязкиЗвʼязки", "desktop · HUB_REPORTS · selected", ""],
+        ["Загальні", "desktop · HUB_SETTINGS_TAB · selected", ""],
+        ["ОпціїНалаштування", "desktop · HUB_SETTINGS_TAB · selected", ""],
+        ["ГоловнаГоловна", "desktop · HUB_PRE_FTUX · selected", ""],
+        ["У мене вже є акаунт", "desktop · WELCOME · changed", ""],
+        ["ОглядОгляд", "desktop · FINYK_OVERVIEW · selected", ""],
+        ["Наступний місяць", "desktop · FINYK_TRANSACTIONS · disabled", ""],
+        ["Всі", "desktop · FINYK_TRANSACTIONS · selected", ""],
+        ["ОпераціїОперації", "desktop · FINYK_TRANSACTIONS · selected", ""],
+        ["ПланПлан", "desktop · FINYK_BUDGETS · selected", ""],
+        ["Наступний місяць", "desktop · FINYK_ANALYTICS · disabled", ""],
+        ["АналізАналіз", "desktop · FINYK_ANALYTICS · selected", ""],
+        ["АктивиАктиви", "desktop · FINYK_ASSETS · selected", ""],
+        ["ОглядОгляд", "desktop · FIZRUK_DASHBOARD · selected", ""],
+        ["ТренуванняТренування", "desktop · FIZRUK_WORKOUTS · selected", ""],
+        ["ПрогресПрогрес", "desktop · FIZRUK_PROGRESS · selected", ""],
+        ["Зберегти замір", "desktop · FIZRUK_MEASUREMENTS · disabled", ""],
+        ["Активувати", "desktop · FIZRUK_PROGRAMS · changed", ""],
+        ["Записати", "desktop · FIZRUK_BODY · disabled", ""],
+        ["Позначити біль", "desktop · FIZRUK_BODY · disabled", ""],
+        ["Моє тілоМоє тіло", "desktop · FIZRUK_BODY · selected", ""],
+        ["Зал", "desktop · FIZRUK_CATALOG · selected", ""],
+        ["ОглядОгляд", "desktop · NUTRITION_START · selected", ""],
+        ["Комора", "desktop · NUTRITION_PANTRY · selected", ""],
+        ["По одному", "desktop · NUTRITION_PANTRY · selected", ""],
+        ["Додати", "desktop · NUTRITION_PANTRY · disabled", ""],
+        ["КомораКомора", "desktop · NUTRITION_PANTRY · selected", ""],
+        ["ЖурналЖурнал", "desktop · NUTRITION_LOG · selected", ""],
+        ["План на день", "desktop · NUTRITION_MENU · selected", ""],
+        ["МенюМеню", "desktop · NUTRITION_MENU · selected", ""],
+        ["Завантажую звички…", "desktop · ROUTINE_CALENDAR · changed", ""],
+        ["ОглядОгляд", "desktop · ROUTINE_CALENDAR · selected", ""],
+        ["ЗвичкиЗвички", "desktop · ROUTINE_HABITS · selected", ""],
+        ["30 днів", "desktop · ROUTINE_STATS · selected", ""],
+        ["СтатистикаСтатистика", "desktop · ROUTINE_STATS · selected", ""],
+        ["Тиждень", "desktop · INSIGHTS · selected", ""],
+        ["Наступний", "desktop · INSIGHTS · disabled", ""],
+        ["ЗвʼязкиЗвʼязки", "desktop · INSIGHTS · selected", ""],
+        ["Загальні", "desktop · SETTINGS · selected", ""],
+        ["ОпціїНалаштування", "desktop · SETTINGS · selected", ""],
+        ["Нова бесіда", "desktop · CHAT · counter +1", ""],
+        ["ГоловнаГоловна", "mobile · HUB · changed", ""],
+        ["Тиждень", "mobile · HUB_REPORTS · selected", ""],
+        ["Наступний", "mobile · HUB_REPORTS · disabled", ""],
+        ["ЗвʼязкиЗвʼязки", "mobile · HUB_REPORTS · selected", ""],
+        ["Загальні", "mobile · HUB_SETTINGS_TAB · selected", ""],
+        ["ОпціїНалаштування", "mobile · HUB_SETTINGS_TAB · selected", ""],
+        ["ГоловнаГоловна", "mobile · HUB_PRE_FTUX · selected", ""],
+        ["У мене вже є акаунт", "mobile · WELCOME · changed", ""],
+        ["ОглядОгляд", "mobile · FINYK_OVERVIEW · selected", ""],
+        ["Наступний місяць", "mobile · FINYK_TRANSACTIONS · disabled", ""],
+        ["Всі", "mobile · FINYK_TRANSACTIONS · selected", ""],
+        ["ОпераціїОперації", "mobile · FINYK_TRANSACTIONS · selected", ""],
+        ["ПланПлан", "mobile · FINYK_BUDGETS · selected", ""],
+        ["Наступний місяць", "mobile · FINYK_ANALYTICS · disabled", ""],
+        ["АналізАналіз", "mobile · FINYK_ANALYTICS · selected", ""],
+        ["АктивиАктиви", "mobile · FINYK_ASSETS · selected", ""],
+        ["ОглядОгляд", "mobile · FIZRUK_DASHBOARD · selected", ""],
+        ["ТренуванняТренування", "mobile · FIZRUK_WORKOUTS · selected", ""],
+        ["ПрогресПрогрес", "mobile · FIZRUK_PROGRESS · selected", ""],
+        ["Зберегти замір", "mobile · FIZRUK_MEASUREMENTS · disabled", ""],
+        ["Активувати", "mobile · FIZRUK_PROGRAMS · changed", ""],
+        ["Записати", "mobile · FIZRUK_BODY · disabled", ""],
+        ["Позначити біль", "mobile · FIZRUK_BODY · disabled", ""],
+        ["Моє тілоМоє тіло", "mobile · FIZRUK_BODY · selected", ""],
+        ["Зал", "mobile · FIZRUK_CATALOG · selected", ""],
+        ["ОглядОгляд", "mobile · NUTRITION_START · changed", ""],
+        ["Комора", "mobile · NUTRITION_PANTRY · selected", ""],
+        ["По одному", "mobile · NUTRITION_PANTRY · selected", ""],
+        ["Додати", "mobile · NUTRITION_PANTRY · disabled", ""],
+        ["КомораКомора", "mobile · NUTRITION_PANTRY · selected", ""],
+        ["ЖурналЖурнал", "mobile · NUTRITION_LOG · selected", ""],
+        ["План на день", "mobile · NUTRITION_MENU · selected", ""],
+        ["МенюМеню", "mobile · NUTRITION_MENU · selected", ""],
+        ["Завантажую звички…", "mobile · ROUTINE_CALENDAR · changed", ""],
+        ["ОглядОгляд", "mobile · ROUTINE_CALENDAR · selected", ""],
+        ["ЗвичкиЗвички", "mobile · ROUTINE_HABITS · selected", ""],
+        ["30 днів", "mobile · ROUTINE_STATS · selected", ""],
+        ["СтатистикаСтатистика", "mobile · ROUTINE_STATS · selected", ""],
+        ["Тиждень", "mobile · INSIGHTS · selected", ""],
+        ["Наступний", "mobile · INSIGHTS · disabled", ""],
+        ["ЗвʼязкиЗвʼязки", "mobile · INSIGHTS · selected", ""],
+        ["Загальні", "mobile · SETTINGS · selected", ""],
+        ["ОпціїНалаштування", "mobile · SETTINGS · selected", ""],
+        ["Нова бесіда", "mobile · CHAT · counter +1", ""],
+        ["Груди", "desktop · FIZRUK_ATLAS · contour", ""],
+        ["Косі мʼязи", "desktop · FIZRUK_ATLAS · contour", ""],
+        ["Біцепс", "desktop · FIZRUK_ATLAS · contour", ""],
+        ["Трицепс", "desktop · FIZRUK_ATLAS · contour", ""],
+        ["Передні дельти", "desktop · FIZRUK_ATLAS · contour", ""],
+        ["Привідні мʼязи", "desktop · FIZRUK_ATLAS · contour", ""],
+        ["Квадрицепс", "desktop · FIZRUK_ATLAS · contour", ""],
+        ["Литки", "desktop · FIZRUK_ATLAS · contour", ""],
+        ["Передпліччя", "desktop · FIZRUK_ATLAS · contour", ""],
+        ["Груди", "mobile · FIZRUK_ATLAS · contour", ""],
+        ["Косі мʼязи", "mobile · FIZRUK_ATLAS · contour", ""],
+        ["Біцепс", "mobile · FIZRUK_ATLAS · contour", ""],
+        ["Трицепс", "mobile · FIZRUK_ATLAS · contour", ""],
+        ["Передні дельти", "mobile · FIZRUK_ATLAS · contour", ""],
+        ["Привідні мʼязи", "mobile · FIZRUK_ATLAS · contour", ""],
+        ["Квадрицепс", "mobile · FIZRUK_ATLAS · contour", ""],
+        ["Литки", "mobile · FIZRUK_ATLAS · contour", ""],
+        ["Передпліччя", "mobile · FIZRUK_ATLAS · contour", ""],
+      ],
+    ];
+    function show() {
+      const k = Number(el("kind").value),
+        q = el("filter").value.toLowerCase().trim(),
+        list = el("list");
+      list.replaceChildren();
+      for (const [title, detail, url] of data[k]) {
+        if (!(title + " " + detail).toLowerCase().includes(q)) continue;
+        const row = document.createElement("div"),
+          a = document.createElement(url ? "a" : "b"),
+          s = document.createElement("span");
+        row.className = "row";
+        a.textContent = title;
+        if (url) a.href = url;
+        s.textContent = detail;
+        row.append(a, s);
+        list.append(row);
+      }
+      el("count").textContent =
+        "Показано " + list.childElementCount + " із " + data[k].length;
+      list.scrollTop = 0;
+    }
+    el("filter").oninput = el("kind").onchange = show;
+    show();
+    async function check() {
+      let phase = "Каталог",
+        dir,
+        file,
+        h,
+        created = false,
+        result = "";
+      const name = "qa-" + crypto.randomUUID();
+      try {
+        dir = await navigator.storage.getDirectory();
+        phase = "Файл";
+        file = await dir.getFileHandle(name, { create: true });
+        created = true;
+        phase = "Синхронний доступ";
+        h = await file.createSyncAccessHandle();
+        phase = "Запис";
+        if (h.write(new Uint8Array([42])) !== 1) throw Error("Запис неповний");
+        h.flush();
+        if (h.close() instanceof Promise) throw Error("Асинхронне закриття");
+        h = null;
+        phase = "Читання";
+        h = await file.createSyncAccessHandle();
+        const bytes = new Uint8Array(1);
+        if (h.read(bytes, { at: 0 }) !== 1 || bytes[0] !== 42)
+          throw Error("Дані відрізняються");
+        result = "Успішно · запис і читання підтверджено";
+      } catch (e) {
+        result = phase + " · " + e.name + " · " + e.message;
+      } finally {
+        try {
+          h?.close();
+          if (created) await dir.removeEntry(name);
+        } catch {
+          result += " · Файл міг залишитися";
+        }
+      }
+      postMessage(result);
+    }
+    el("probe").onclick = async () => {
+      const out = el("result"),
+        btn = el("probe");
+      if (!isSecureContext || location.protocol === "file:") {
+        out.textContent = "Для перевірки потрібен localhost або HTTPS.";
+        return;
+      }
+      btn.disabled = true;
+      out.textContent = "Перевіряємо…";
+      let url, w, t;
+      try {
+        url = URL.createObjectURL(
+          new Blob(["(" + check.toString() + ")()"], {
+            type: "text/javascript",
+          }),
+        );
+        w = new Worker(url);
+        out.textContent = await new Promise((resolve) => {
+          w.onmessage = (e) => resolve(e.data);
+          w.onerror = (e) => resolve("Помилка воркера · " + e.message);
+          t = setTimeout(
+            () => resolve("Перевищено 15 с. Файл міг залишитися."),
+            15000,
+          );
+        });
+      } catch (e) {
+        out.textContent = e.message;
+      } finally {
+        clearTimeout(t);
+        w?.terminate();
+        if (url) URL.revokeObjectURL(url);
+        btn.disabled = false;
+      }
+    };
+  </script>
+</html>
