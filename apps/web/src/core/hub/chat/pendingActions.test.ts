@@ -10,6 +10,7 @@ import {
   executeTurn,
   isPendingExpired,
   isUndoTargetChanged,
+  mergePending,
   readPendingActions,
 } from "./pendingActions";
 
@@ -114,6 +115,21 @@ describe("executeTurn", () => {
     ] as const) {
       expect((await executeTurn([c], cards)).pending).not.toBeNull();
     }
+  });
+
+  it("дії обох раундів ходу лишаються на одній картці", async () => {
+    const water = call("log_water", { amount_ml: 200 }, "a");
+    const injury = call("mark_injury", { action: "mark", site: "knee" }, "b");
+    const first = (await executeTurn([water], [])).pending;
+    const second = (await executeTurn([injury], [])).pending;
+    const both = mergePending(first, second);
+    expect(both?.calls.map((c) => c.id)).toEqual(["a", "b"]);
+    expect(both?.items.map((i) => i.name)).toEqual([
+      "log_water",
+      "mark_injury",
+    ]);
+    expect(mergePending(first, null)).toBe(first);
+    expect(mergePending(null, second)).toBe(second);
   });
 
   it("чек і страва з картки теж не дублюються", async () => {

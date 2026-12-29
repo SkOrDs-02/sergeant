@@ -165,6 +165,19 @@ function draftCardAnswer(
   return card.state === "saved" ? ALREADY_SAVED : ON_DRAFT_CARD;
 }
 
+/** Обидва раунди ходу чекають однією карткою: другий не затирає перший. */
+export function mergePending(
+  first: PendingActions | null,
+  second: PendingActions | null,
+): PendingActions | null {
+  if (!first || !second) return first ?? second;
+  return {
+    ...first,
+    calls: [...first.calls, ...second.calls],
+    items: [...first.items, ...second.items],
+  };
+}
+
 export interface TurnExecution {
   /** Виклики, які справді виконались, і їхні результати (той самий порядок). */
   calls: ToolCallEnvelope[];

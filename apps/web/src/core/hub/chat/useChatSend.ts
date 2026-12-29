@@ -46,7 +46,7 @@ import { firstTurnEcho } from "./replayableToolBlocks";
 import { requestSynthesis } from "./synthesisRequest";
 import { destructiveConfirmItems } from "./destructiveConfirmItems";
 import { reportExecutedTools, runSecondToolRound } from "./secondToolRound";
-import { executeTurn } from "./pendingActions";
+import { executeTurn, mergePending } from "./pendingActions";
 import { buildTurnCards, markCardsAfterFailedSynthesis } from "./turnCards";
 import { historyForServer, turnRefsField, withTurnRefs } from "./turnRefs";
 import { fileTurnCards } from "./fileTurn";
@@ -634,6 +634,7 @@ export function useChatSend({
               } else {
                 setStep(SYNTHESIS_STEP_LABEL);
                 reportExecutedTools(second.results, toast);
+                const waiting = mergePending(pending, second.pending);
                 const more = buildTurnCards(second.calls, second.results);
                 cards = [...cards, ...more.cards];
                 uncardedText = [uncardedText, more.uncardedText]
@@ -643,7 +644,7 @@ export function useChatSend({
                 patchTurn({
                   text: prefix,
                   ...(cards.length > 0 ? { cards } : {}),
-                  ...(second.pending ? { pendingActions: second.pending } : {}),
+                  ...(waiting ? { pendingActions: waiting } : {}),
                   ...turnRefsField(
                     [...executed, ...second.calls],
                     [...handlerResults, ...second.results],
