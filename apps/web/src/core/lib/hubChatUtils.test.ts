@@ -241,7 +241,9 @@ describe("consumeHubChatSse", () => {
       sseResponse([
         'data: {"t":"Hello"}\n',
         'data: {"t":" world"}\n',
-        "data: [DONE]\n",
+        "data: [DO",
+        "NE]",
+        "\n\n",
         'data: {"t":"ignored"}\n',
       ]),
       (d) => deltas.push(d),
@@ -249,18 +251,21 @@ describe("consumeHubChatSse", () => {
     expect(deltas).toEqual(["Hello", " world"]);
   });
 
-  it("returns immediately when no body", async () => {
-    const r = new Response(null);
-    Object.defineProperty(r, "body", { value: null });
-    const deltas: string[] = [];
-    await consumeHubChatSse(r, (d) => deltas.push(d));
-    expect(deltas).toEqual([]);
+  it("reports interruption when the stream has no body", async () => {
+    await expect(
+      consumeHubChatSse(new Response(null), vi.fn()),
+    ).rejects.toThrow("Відповідь обірвалась");
   });
 
   it("skips non-data lines and malformed JSON", async () => {
     const deltas: string[] = [];
     await consumeHubChatSse(
-      sseResponse([": comment\n", "data: not-json\n", 'data: {"t":"ok"}\n']),
+      sseResponse([
+        ": comment\n",
+        "data: not-json\n",
+        'data: {"t":"ok"}\n',
+        "data: [DONE]\n\n",
+      ]),
       (d) => deltas.push(d),
     );
     expect(deltas).toEqual(["ok"]);
