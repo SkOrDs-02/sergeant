@@ -14,7 +14,7 @@ import { SkeletonText } from "@shared/components/ui/Skeleton";
 import { Tooltip } from "@shared/components/ui/Tooltip";
 import { Badge } from "@shared/components/ui/Badge";
 import { messages } from "@shared/i18n/uk";
-import { deviceDayKey, STORAGE_KEYS } from "@sergeant/shared";
+import { STORAGE_KEYS } from "@sergeant/shared";
 import { safeReadStringLS, safeWriteLS } from "@shared/lib/storage/storage";
 import {
   useWeeklyDigest,
@@ -23,7 +23,9 @@ import {
   getWeekKey,
   aggregateNutrition,
 } from "./useWeeklyDigest";
-import { WeeklyDigestStories } from "./WeeklyDigestStories";
+import { useHubStorageBump } from "../hub/useHubStorageBump";
+import { DigestStoryButton } from "./DigestStoryButton";
+import { discussDigest, reportTime } from "./digestDiscussion";
 import { hideMoneyText } from "./hideMoneyText";
 import { useBalanceHidden } from "@finyk/lib/balanceVisibility";
 import { AdviceFeedback } from "./AdviceFeedback";
@@ -33,7 +35,7 @@ import {
   trackAdviceReaction,
   type AdviceSurface,
 } from "../observability/adviceTelemetry";
-import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
+
 import {
   ModuleBlock,
   coverageBadge,
@@ -142,7 +144,8 @@ interface DigestContentProps {
   autoDigestPending?: boolean | undefined;
   onGenerate: () => void;
   onUpdate: () => void;
-  onPlayStories: () => void;
+  weekKey: string;
+  weekRange: string;
   /** `advice_id` цього дайджесту; `null` доки тіла звіту немає. */
   adviceId: string | null;
   /** Поверхня показу — property `surface` події `ai_advice_shown`. */
@@ -165,7 +168,8 @@ function DigestContent({
   autoDigestPending = false,
   onGenerate,
   onUpdate,
-  onPlayStories,
+  weekKey,
+  weekRange,
   adviceId,
   surface,
   sectionOpen,
@@ -174,6 +178,9 @@ function DigestContent({
 }: DigestContentProps) {
   const [expanded, setExpanded] = useState(false);
   const amountsHidden = useBalanceHidden();
+  const discuss = () => {
+    if (digest) discussDigest(digest, weekRange, adviceId);
+  };
 
   // Impression дайджесту. Тіло звіту живе ВСЕРЕДИНІ `expanded`-регіону
   // (`grid-rows-[0fr]` доки згорнуто), тож «картка змонтована» ≠ «пораду
@@ -300,16 +307,17 @@ function DigestContent({
     >
       {(d) => (
         <>
-          <div className="px-4 pb-3 pt-1">
-            <button
-              type="button"
-              onClick={onPlayStories}
-              className="w-full h-11 rounded-lg border border-line bg-panel text-style-label font-semibold text-text hover:bg-panelHi transition-colors focus-ring"
-            >
-              Переглянути як сторіс
-            </button>
-          </div>
+          <DigestStoryButton
+            key={weekKey}
+            weekKey={weekKey}
+            weekRange={weekRange}
+            onDiscuss={discuss}
+          />
           <div
+            aria-hidden={!expanded}
+            ref={(el) => {
+              el?.toggleAttribute("inert", !expanded);
+            }}
             className={cn(
               "grid transition-[grid-template-rows] duration-base ease-standard",
               expanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
@@ -333,11 +341,12 @@ function DigestContent({
                     ) : null,
                 )}
                 {d &&
+                  !(amountsHidden && d.finyk) &&
                   Array.isArray(d.overallRecommendations) &&
                   d.overallRecommendations.length > 0 && (
                     <div className="border-y border-line px-3 py-2.5 space-y-1.5">
                       <p className="text-style-caption font-semibold text-text">
-                        Загальні рекомендації
+                        Що далі
                       </p>
                       {d.overallRecommendations.map(
                         (rec: string, i: number) => (
@@ -364,15 +373,13 @@ function DigestContent({
                     <AdviceFeedback adviceId={adviceId} />
                   </div>
                 )}
-                {canGenerate && (
-                  <button
-                    type="button"
-                    onClick={handleRegenerate(onUpdate)}
-                    className="w-full h-9 min-h-[44px] rounded-lg border border-line text-style-label text-muted hover:text-text hover:bg-panelHi transition-colors"
-                  >
-                    Оновити звіт
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="w-full min-h-[44px] rounded-lg bg-panelHi px-3 py-2 text-style-label font-semibold text-text hover:bg-panel focus-ring"
+                  onClick={discuss}
+                >
+                  {messages.sergeant.weeklyDigestDiscuss}
+                </button>
               </div>
             </div>
           </div>
@@ -380,7 +387,10 @@ function DigestContent({
           {/* Тиха дія з шевроном, як «Поточний тиждень»: сіра обведена
               кнопка читалась вимкненою (зйомка 2026-11-18). */}
           <div
-            className={cn("px-4 pb-3", expanded && "border-t border-line pt-2")}
+            className={cn(
+              "flex flex-wrap items-center justify-between gap-x-2 px-4 pb-3",
+              expanded && "border-t border-line pt-2",
+            )}
           >
             <Button
               variant="text"
@@ -397,6 +407,15 @@ function DigestContent({
                 aria-hidden
               />
             </Button>
+            {expanded && canGenerate && (
+              <button
+                type="button"
+                onClick={handleRegenerate(onUpdate)}
+                className="focus-ring min-h-[44px] rounded-lg px-2 py-2 text-style-label text-muted hover:text-text hover:bg-panelHi transition-colors"
+              >
+                {messages.sergeant.weeklyDigestRefresh}
+              </button>
+            )}
           </div>
         </>
       )}
@@ -449,7 +468,6 @@ export function WeeklyDigestCard({
       ? previousWeekKey
       : currentWeekKey);
   const [showHistory, setShowHistory] = useState(false);
-  const [storiesOpen, setStoriesOpen] = useState(false);
 
   const {
     digest,
@@ -487,18 +505,22 @@ export function WeeklyDigestCard({
   // сигнатурою змісту. Id стабільний у межах завантаження сторінки — цього
   // достатньо для пари «показ → реакція»; для підрахунку УНІКАЛЬНИХ порад він
   // непридатний (це роль серверного id, стадія 3).
+  const generatedLabel = reportTime(digest?.generatedAt);
   const adviceId = digest?.generatedAt
     ? adviceIdForScope(`weekly_digest:${selectedWeekKey}:${digest.generatedAt}`)
     : null;
 
-  // Coverage рахується з локального логу, а не з тіла звіту: `digest` —
-  // це AI-текст, і саме тому число має приїхати повз нього. Агрегат
-  // повертає `null`, коли не залоговано жодного дня, — тоді й самого
-  // nutrition-блоку в звіті немає, тож бейджу нема на чому висіти.
+  // Кількість днів у журналі може змінитися після складання звіту.
+  const bump = useHubStorageBump();
+  const hasNutrition = Boolean(digest?.["nutrition"]);
   const nutritionCoverage = useMemo(() => {
-    const agg = aggregateNutrition(selectedWeekKey);
+    void bump;
+    if (!hasNutrition) return null;
+    const agg = aggregateNutrition(selectedWeekKey, {
+      includeUncountedMeals: true,
+    });
     return agg ? { logged: agg.daysWithMeals, total: agg.daysInPeriod } : null;
-  }, [selectedWeekKey]);
+  }, [selectedWeekKey, bump, hasNutrition]);
 
   const isPast = selectedWeekKey !== currentWeekKey;
 
@@ -529,13 +551,8 @@ export function WeeklyDigestCard({
             >
               <span>
                 {loading ? messages.sergeant.weeklyDigestPreparing : weekRange}
-                {/* Той самий форматер місяця, що й діапазон тижня
-                    (`getWeekRange` → `formatDayRangeUk`). */}
-                {!loading && digest?.generatedAt
-                  ? ` · ${formatDayKeyUk(
-                      deviceDayKey(new Date(digest.generatedAt)),
-                      { relative: false, todayKey: deviceDayKey() },
-                    )}`
+                {!loading && generatedLabel
+                  ? " · складено " + generatedLabel
                   : null}
               </span>
               {/* Градація впевненості (Хвиля 4, hub-coach § G2): тіло звіту —
@@ -644,6 +661,7 @@ export function WeeklyDigestCard({
         )}
 
         <DigestContent
+          key={selectedWeekKey}
           digest={digest}
           loading={loading}
           error={error}
@@ -653,22 +671,14 @@ export function WeeklyDigestCard({
           autoDigestPending={autoDigestPending}
           onGenerate={handleGenerate}
           onUpdate={handleGenerate}
-          onPlayStories={() => setStoriesOpen(true)}
+          weekKey={selectedWeekKey}
+          weekRange={weekRange}
           adviceId={adviceId}
           surface={surface}
           sectionOpen={sectionOpen}
           nutritionCoverage={nutritionCoverage}
           onOpened={markDigestSeen}
         />
-
-        {storiesOpen && digest && (
-          <WeeklyDigestStories
-            digest={digest}
-            weekKey={selectedWeekKey}
-            weekRange={weekRange}
-            onClose={() => setStoriesOpen(false)}
-          />
-        )}
       </div>
     </div>
   );

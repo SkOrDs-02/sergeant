@@ -69,6 +69,10 @@ export const sergeantMessages = {
   weeklyDigestUnread: "Новий звіт",
   // Дія розгортання тіла звіту (зйомка 2026-11-18: сіра кнопка читалась
   // вимкненою). Тиха дія з шевроном, стан несе `aria-expanded`.
+  weeklyDigestStories: "Переглянути як сторіс",
+  weeklyDigestStoriesNote: "У сторіс показано поточні записи за цей тиждень.",
+  weeklyDigestDiscuss: "Обговорити із Сержантом",
+  weeklyDigestRefresh: "Оновити звіт",
   weeklyDigestViewReport: "Переглянути звіт",
   weeklyDigestHideReport: "Сховати звіт",
   // Підпис під згенерованим тілом звіту — розкриття авторства AI

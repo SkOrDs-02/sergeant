@@ -24,6 +24,9 @@ vi.mock("./useWeeklyDigest", () => ({
   }),
   useDigestHistory: () => ({ data: [] }),
   getWeekKey: () => "2026-11-16",
+  aggregateFinyk: () => ({ txCount: 1 }),
+  aggregateFizruk: () => null,
+  aggregateRoutine: () => null,
   aggregateNutrition: () => null,
 }));
 
@@ -56,7 +59,9 @@ describe("WeeklyDigestCard — шапка", () => {
   it("дата генерації тим самим форматом місяця, що й діапазон тижня", () => {
     render(<WeeklyDigestCard />);
     // Діапазон і дата тепер в одному рядку метаданих (тест нижче).
-    expect(screen.getByText("9–15 лис 2026 · 16 лис")).toBeInTheDocument();
+    expect(
+      screen.getByText(/9–15 лис 2026 · складено 16 лис( 2026)?, 11:00/),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/лист\./)).toBeNull();
   });
 
@@ -64,7 +69,7 @@ describe("WeeklyDigestCard — шапка", () => {
     render(<WeeklyDigestCard />);
     const meta = document.querySelector("[data-digest-meta]");
     expect(meta).not.toBeNull();
-    expect(meta?.textContent).toMatch(/9–15 лис 2026 · 16 лис/);
+    expect(meta?.textContent).toMatch(/9–15 лис 2026 · складено 16 лис/);
     expect(meta).toContainElement(screen.getByText("Припущення"));
     // У рядку заголовка лишається лише стан «Новий звіт».
     const titleRow = screen.getByText("Звіт тижня").parentElement;

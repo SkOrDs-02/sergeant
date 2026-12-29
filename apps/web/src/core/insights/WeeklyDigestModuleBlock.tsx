@@ -44,7 +44,7 @@ export interface DigestPayload {
 }
 
 /**
- * «записано 2/7» біля назви модуля Харчування.
+ * «у журналі зараз 2/7» біля назви модуля Харчування.
  *
  * Для ПОТОЧНОГО тижня знаменник не проговорюється: «2/7» у середу читалось
  * би як провал там, де минуло лише три дні — тобто фікс проти хибного
@@ -57,8 +57,8 @@ export function coverageBadge(
 ): string | undefined {
   if (!coverage || coverage.total <= 0) return undefined;
   return isCurrentWeek
-    ? `· записано днів: ${coverage.logged}`
-    : `· записано ${coverage.logged}/${coverage.total}`;
+    ? `· у журналі зараз днів: ${coverage.logged}`
+    : `· у журналі зараз ${coverage.logged}/${coverage.total}`;
 }
 
 interface ModuleBlockProps {
@@ -117,7 +117,9 @@ export function ModuleBlock({
       <div className="min-h-11 border-b border-line px-3 py-2.5">
         {title}
         {data.summary && (
-          <p className="text-style-caption text-muted mt-0.5">{data.summary}</p>
+          <p className="text-style-caption text-muted mt-0.5 break-words">
+            {data.summary}
+          </p>
         )}
       </div>
     );
@@ -130,17 +132,12 @@ export function ModuleBlock({
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-controls={bodyId}
-        className="min-h-11 w-full px-3 py-2.5 flex items-center gap-2.5 hover:bg-panelHi/50 transition-colors"
+        className="focus-ring min-h-11 w-full px-3 py-2.5 flex items-center gap-2.5 hover:bg-panelHi/50 transition-colors"
       >
         <div className="flex-1 min-w-0 text-left">
           {title}
           {data.summary && (
-            <p
-              className={cn(
-                "text-style-caption text-muted mt-0.5",
-                !open && "truncate",
-              )}
-            >
+            <p className="text-style-caption text-muted mt-0.5 break-words">
               {data.summary}
             </p>
           )}

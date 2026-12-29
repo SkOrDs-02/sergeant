@@ -106,6 +106,23 @@ afterEach(() => {
 });
 
 describe("ChatInput", () => {
+  it("зберігає абзаци дайджесту та дає дописати питання до відправлення", () => {
+    const draft = "Мій звіт за 21–27 гру.\nФінанси: 12 000 ₴.\nЩо далі?";
+    const onSend = vi.fn();
+    render(<TestWrapper input={draft} onSend={onSend} />);
+    const field = screen.getByRole("textbox", {
+      name: "Повідомлення Сержанту",
+    });
+    expect(field).toHaveValue(draft);
+    expect(fireEvent.keyDown(field, { key: "Enter", shiftKey: true })).toBe(
+      true,
+    );
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+    expect(onSend).not.toHaveBeenCalled();
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onSend).toHaveBeenCalledOnce();
+  });
+
   it("renders the input and send button", () => {
     render(<TestWrapper />);
     expect(

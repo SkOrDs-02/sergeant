@@ -73,7 +73,7 @@ function isEditableTarget(target: EventTarget | null) {
 }
 
 /** Поле вводу `ChatInput` (`core/components/ChatInput.tsx`). */
-const CHAT_INPUT_SELECTOR = 'input[aria-label="Повідомлення Сержанту"]';
+const CHAT_INPUT_SELECTOR = 'textarea[aria-label="Повідомлення Сержанту"]';
 
 /**
  * Returns the nearest ancestor `<form>` element (or the element itself if it
@@ -152,7 +152,7 @@ export function useHubKeyboardShortcuts({
         event.preventDefault();
         if (assistantPageActive) {
           document
-            .querySelector<HTMLInputElement>(CHAT_INPUT_SELECTOR)
+            .querySelector<HTMLTextAreaElement>(CHAT_INPUT_SELECTOR)
             ?.focus();
           return;
         }

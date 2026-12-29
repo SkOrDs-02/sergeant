@@ -36,7 +36,9 @@ import {
 import { resolveHealthConsent } from "../../lib/healthConsent.js";
 import { abortOnClientClose } from "../../http/clientAbort.js";
 
-export { buildWeeklyDigestPrompt };
+import { buildTemplateReport, shortGeneratedReport } from "./shortDigest.js";
+
+export { buildWeeklyDigestPrompt, buildTemplateReport };
 
 type WithAnthropicKey = Request & { anthropicKey?: string };
 type WithSessionUser = Request & { user?: { id: string } };
@@ -139,55 +141,6 @@ export function extractJsonObject(raw: unknown): unknown {
  */
 export function countDigestSignalModules(data: WeeklyDigestRequest): number {
   return countModuleSignals(data);
-}
-
-/**
- * PR-25: build template-based digest report з raw метрик (без LLM).
- * Використовується (а) як stub-response для `StubProvider`, і (б) як
- * автоматичний fallback коли Anthropic !ok і `LLM_DIGEST_FALLBACK_ON_ERROR=true`.
- *
- * Це не повноцінний AI-аналіз: лише числа й одна summary-строка на секцію,
- * без `comment`-розгортки і без `recommendations` (як просив PR-плану — "PostHog
- * raw metrics ... без рекомендацій"). Краще, ніж порожній звіт або 502, коли
- * Anthropic у incident-і.
- */
-export function buildTemplateReport(
-  data: WeeklyDigestRequest,
-): WeeklyDigestReport {
-  const { finyk, fizruk, nutrition, routine } = data;
-  return {
-    finyk: finyk
-      ? {
-          summary: `Витрати ${finyk.totalSpent ?? 0} грн, надходження ${finyk.totalIncome ?? 0} грн, ${finyk.txCount ?? 0} операцій.`,
-          comment: "Розбір поки недоступний, лише числа тижня.",
-          recommendations: [],
-        }
-      : null,
-    fizruk: fizruk
-      ? {
-          summary: `${fizruk.workoutsCount ?? 0} тренувань, обсяг ${fizruk.totalVolume ?? 0} кг${
-            fizruk.recoveryLabel ? `, стан: ${fizruk.recoveryLabel}` : ""
-          }.`,
-          comment: "Розбір поки недоступний, лише числа тижня.",
-          recommendations: [],
-        }
-      : null,
-    nutrition: nutrition
-      ? {
-          summary: `У середньому записано ${nutrition.avgKcal ?? 0} ккал за день, записи є за ${nutrition.daysWithMeals ?? nutrition.daysLogged ?? 0} з 7 днів.`,
-          comment: "Розбір поки недоступний, лише числа тижня.",
-          recommendations: [],
-        }
-      : null,
-    routine: routine
-      ? {
-          summary: `${routine.habitCount ?? 0} звичок, виконано ${routine.overallRate ?? 0}%.`,
-          comment: "Розбір поки недоступний, лише числа тижня.",
-          recommendations: [],
-        }
-      : null,
-    overallRecommendations: [],
-  };
 }
 
 /**
@@ -596,7 +549,11 @@ export function createWeeklyDigestHandler(
           report = templateReport;
           usedFallback = true;
         } else {
-          report = reportParse.data;
+          report = shortGeneratedReport(
+            reportParse.data,
+            templateReport,
+            parsed,
+          );
         }
       }
     }
