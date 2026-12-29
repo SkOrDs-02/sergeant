@@ -1635,9 +1635,8 @@ const SyncV2OpKindEnum = z.enum(["insert", "update", "delete", "increment"]);
 
 /**
  * Один запис op-log-а. `row` — JSON-payload (PK + поля); серверний
- * apply-шлях знає shape per-table і не валідує тут. Розмір payload-а
- * обмежено окремим refine-ом (256 KB), щоб не платити за safeParse-инг
- * мегабайтних обʼєктів.
+ * apply-шлях знає shape per-table і не валідує тут. Окрема перевірка
+ * обмежує серіалізований JSON до 256 КіБ у UTF-8.
  *
  * `client_ts` приймається як ISO-8601 рядок з offset-ом; пізніше
  * сервер відхилить значення з clock skew > 1 година.
@@ -1645,19 +1644,11 @@ const SyncV2OpKindEnum = z.enum(["insert", "update", "delete", "increment"]);
 const SyncV2OpSchema = z.object({
   table: z.string().trim().min(1).max(SYNC_V2_MAX_TABLE_NAME_LEN),
   op: SyncV2OpKindEnum,
-  row: z.record(z.string(), z.unknown()).refine(
-    (v) => {
-      // Обмежуємо розмір per-row payload-а на серверному boundary.
-      // 256 KB — щедро для UI-row-у і захищає від PG `data too large`
-      // помилок усередині транзакції.
-      try {
-        return JSON.stringify(v).length <= SYNC_V2_MAX_ROW_BYTES;
-      } catch {
-        return false;
-      }
-    },
-    { message: "row_too_large" },
-  ),
+  row: z
+    .record(z.string(), z.unknown())
+    .refine((v) => jsonByteSize(v) <= SYNC_V2_MAX_ROW_BYTES, {
+      message: "row_too_large",
+    }),
   client_ts: z.string().datetime({ offset: true }),
   idempotency_key: z
     .string()
