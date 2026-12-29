@@ -1,3 +1,4 @@
+// Status: Active.
 import { describe, it, expect } from "vitest";
 import { selectHeroRecoveryRows } from "./heroRecoveryRows";
 import type { MuscleState } from "../domain/types";
@@ -18,6 +19,33 @@ function muscle(id: string, over: Partial<MuscleState> = {}): MuscleState {
 }
 
 describe("selectHeroRecoveryRows", () => {
+  it.each(["green", "yellow"] as const)(
+    "вибирає стан %s для відомої групи",
+    (status) => {
+      const rows = selectHeroRecoveryRows(
+        {
+          pectoralis_major: muscle("pectoralis_major", {
+            fatigue: 2,
+            status: "green",
+          }),
+          pectoralis_minor: muscle("pectoralis_minor", { fatigue: 1, status }),
+          obsolete: muscle("unmapped_legacy_muscle", {
+            fatigue: 10,
+            status: "red",
+          }),
+        },
+        null,
+      );
+      expect(rows).toMatchObject([
+        {
+          atlasId: "chest",
+          status,
+          fatigue: 2,
+          domainMuscleId: "pectoralis_major",
+        },
+      ]);
+    },
+  );
   it("returns an empty array for a fresh user with no training and no injuries", () => {
     expect(selectHeroRecoveryRows({}, new Set())).toEqual([]);
     expect(selectHeroRecoveryRows(null, null)).toEqual([]);

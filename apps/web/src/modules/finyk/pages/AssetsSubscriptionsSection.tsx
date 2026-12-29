@@ -14,6 +14,7 @@ import { openHubModule } from "@shared/lib/modules/hubNav";
 import { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import { notifyFinykRoutineCalendarSync } from "../hubRoutineSync";
+import { useSubscriptionRemoval } from "../hooks/useSubscriptionRemoval";
 import { SubscriptionForm } from "./AssetsForm";
 import { SubscriptionsTotalsLine } from "./budgets/SubscriptionsTotalsLine";
 import type { useAssetsState } from "./useAssetsState";
@@ -46,6 +47,7 @@ export function AssetsSubscriptionsSection({
     showBalance,
   } = state;
   const toast = useToast();
+  const removeSubscription = useSubscriptionRemoval(setSubscriptions);
   // Підписки без місяця списання (квартал/рік): картка просить вказати його.
   const needsMonthIds = useMemo(
     () =>
@@ -132,20 +134,9 @@ export function AssetsSubscriptionsSection({
           }
           onEditSignalConsumed={onEditRequestConsumed}
           onDelete={() => {
-            const removed = sub;
-            const removedIdx = i;
-            setSubscriptions((ss) => ss.filter((_, j) => j !== removedIdx));
-            notifyFinykRoutineCalendarSync();
             showUndoToast(toast, {
-              msg: `Видалено підписку «${removed.name}»`,
-              onUndo: () => {
-                setSubscriptions((ss) => {
-                  const next = [...ss];
-                  next.splice(removedIdx, 0, removed);
-                  return next;
-                });
-                notifyFinykRoutineCalendarSync();
-              },
+              msg: `Видалено підписку «${sub.name}»`,
+              onUndo: removeSubscription(sub, i),
             });
           }}
           onEdit={(updated) => {
