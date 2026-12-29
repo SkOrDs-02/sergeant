@@ -39,6 +39,10 @@ import {
   clearNutritionSqliteCache,
 } from "../../modules/nutrition/lib/sqliteReader";
 import { switchSqliteUser } from "../db/sqlite";
+import {
+  __resetActiveSqliteVfsForTests,
+  noteActiveSqliteVfs,
+} from "../db/storageBackendState";
 import { createSyncEngineReaderRuntime } from "../syncEngine/syncEngineReader";
 import {
   __resetInitialPullStateForTests,
@@ -211,6 +215,39 @@ describe("useHubRestoreReady", () => {
   it("одразу true, коли все вже готове", () => {
     const { result } = renderHook(() => useHubRestoreReady());
     expect(result.current).toBe(true);
+  });
+});
+
+describe("готовність імпорту при тимчасовому сховищі", () => {
+  afterEach(__resetActiveSqliteVfsForTests);
+
+  it("блокує запис у кожний прогрітий модуль гостя, якщо SQLite лише в пам’яті", () => {
+    noteActiveSqliteVfs("memory");
+
+    for (const module of MODULES) {
+      expect(getHubRestoreModuleBlock(module)).toBe("storage");
+      expect(isHubRestoreModuleReady(module)).toBe(false);
+    }
+    expect(isHubRestoreReady()).toBe(false);
+  });
+
+  it("показує відмову сховища, якщо всі модулі прогріті до відкриття панелі", () => {
+    noteActiveSqliteVfs("memory");
+    const { result } = renderHook(() => useHubRestoreBlock());
+
+    expect(result.current).toBe("storage");
+  });
+
+  it("реагує на зміну сховища, поки панель відкрита", () => {
+    noteActiveSqliteVfs("opfs-sahpool");
+    const { result } = renderHook(() => useHubRestoreBlock());
+    expect(result.current).toBeNull();
+
+    act(() => noteActiveSqliteVfs("memory"));
+    expect(result.current).toBe("storage");
+
+    act(() => noteActiveSqliteVfs("opfs-sahpool"));
+    expect(result.current).toBeNull();
   });
 });
 

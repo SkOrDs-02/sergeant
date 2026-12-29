@@ -1,6 +1,7 @@
 /** Status: Active */
 import { Suspense, useEffect, useState } from "react";
 import { NavRow } from "@shared/components/ui/NavRow";
+import { BACKUP_RESTORE_STORAGE_UNAVAILABLE_MESSAGE } from "@shared/lib/backup/restoreMode";
 import { externalImportMessages as t } from "@shared/i18n/uk.externalImport";
 import { useHubRestoreBlock } from "../hub/useHubRestoreReady";
 import { lazyImport } from "../lib/lazyImport";
@@ -39,7 +40,9 @@ export function ExternalImportRows() {
             ? t.strongCaption
             : block === "sync"
               ? t.waitingSync
-              : t.waitingLoad
+              : block === "storage"
+                ? BACKUP_RESTORE_STORAGE_UNAVAILABLE_MESSAGE
+                : t.waitingLoad
         }
         disabled={block !== null}
         onClick={() => setOpen(true)}
