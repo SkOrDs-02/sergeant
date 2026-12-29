@@ -7,9 +7,17 @@ import {
   screen,
   within,
 } from "@testing-library/react";
+import {
+  __setFinykSqliteStateCacheForTests,
+  clearFinykSqliteCache,
+} from "@finyk/lib/sqliteReader";
 import { ModuleBlock } from "./WeeklyDigestModuleBlock";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  clearFinykSqliteCache();
+  localStorage.clear();
+});
 
 describe("WeeklyDigestModuleBlock", () => {
   it("текстовий рядок зберігає факт, coverage та всі рекомендації при розкритті", () => {
@@ -47,5 +55,46 @@ describe("WeeklyDigestModuleBlock", () => {
     expect(screen.getByText("Перевір ціль білка")).toBeInTheDocument();
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("без коментаря й порад показує весь підсумок без кнопки", () => {
+    render(
+      <ModuleBlock
+        moduleKey="fizruk"
+        data={{ summary: "Два тренування", comment: "", recommendations: [] }}
+      />,
+    );
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByText("Два тренування").className).not.toContain(
+      "truncate",
+    );
+  });
+
+  it("«Приховувати суми»: фінансовий текст ховає цілком, в інших блоках лише грошовий", () => {
+    __setFinykSqliteStateCacheForTests({ showBalance: false });
+    const { container } = render(
+      <>
+        <ModuleBlock
+          moduleKey="finyk"
+          data={{
+            summary: "Витрачено 12000",
+            comment: "Це 30% бюджету 40 000 грн.",
+            recommendations: ["Відклади 500 грн"],
+          }}
+        />
+        <ModuleBlock
+          moduleKey="routine"
+          data={{
+            summary: "Читання 5 із 7",
+            comment: "Кава коштувала 75 ₴.",
+            recommendations: ["Читай зранку"],
+          }}
+        />
+      </>,
+    );
+    expect(container.textContent).not.toMatch(/12000|30%|40 000|500|75/);
+    expect(screen.getAllByText("Суми приховано")).toHaveLength(2);
+    expect(screen.getByText("Читання 5 із 7")).toBeInTheDocument();
+    expect(screen.getByText("Читай зранку")).toBeInTheDocument();
   });
 });

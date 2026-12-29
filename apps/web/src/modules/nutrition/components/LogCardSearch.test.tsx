@@ -111,6 +111,36 @@ describe("LogCardSearch", () => {
     expect(added.time).toBe("");
   });
 
+  it("копіює старий запис без макроелементів зі значеннями null", () => {
+    const { macros: _macros, ...legacyMeal } = makeMeal();
+    searchMock.mockReturnValue([{ date: "2026-06-20", meal: legacyMeal }]);
+    const onAdd = vi.fn();
+    render(
+      <LogCardSearch
+        log={log}
+        setSelectedDate={vi.fn()}
+        onAddMealFromSearch={onAdd}
+      />,
+    );
+    const search = screen.getByLabelText("Пошук по журналу");
+    fireEvent.change(search, { target: { value: "борщ" } });
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    const add = screen.getByRole("button", {
+      name: "Додати Борщ до поточного дня",
+    });
+    expect(screen.queryByText(/ккал/)).not.toBeInTheDocument();
+    fireEvent.click(add);
+
+    expect(onAdd).toHaveBeenCalledExactlyOnceWith({
+      ...legacyMeal,
+      time: "",
+      macros: { kcal: null, protein_g: null, fat_g: null, carbs_g: null },
+    });
+    expect(search).toHaveValue("");
+  });
+
   // Regression PR-N1 (аудит 2026-09-13): кнопка жорстко ставила
   // `source: "manual", macroSource: "manual", foodId: null, amount_g: null`,
   // тож копія запису з фото або з бази продуктів ставала «ручною», а

@@ -90,6 +90,7 @@ export function createMerchantCategoryRefiner(
   let running = false;
   let rerun = false;
   let disposed = false;
+  let networkPaused = false;
   let failures = 0;
   let blockedUntil = 0;
   let pollAttempt = 0;
@@ -110,7 +111,12 @@ export function createMerchantCategoryRefiner(
   }
 
   function canSend(): boolean {
-    return !disposed && deps.isOnline() && deps.hasSession();
+    if (disposed || !deps.hasSession()) {
+      networkPaused = false;
+      return false;
+    }
+    networkPaused = !deps.isOnline();
+    return !networkPaused;
   }
 
   function apply(
@@ -303,7 +309,12 @@ export function createMerchantCategoryRefiner(
         });
         added = true;
       }
-      if (!added) return;
+      if (!added) {
+        // Хук передає ті самі ключі після повернення мережі. Їх уже має
+        // черга, але таймер міг спливти офлайн, залишивши її без запуску.
+        if (networkPaused && deps.isOnline() && deps.hasSession()) schedule(0);
+        return;
+      }
       failures = 0;
       if (timer !== null) {
         clearTimer(timer);

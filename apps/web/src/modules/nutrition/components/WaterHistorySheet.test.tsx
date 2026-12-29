@@ -158,8 +158,33 @@ describe("WaterHistorySheet", () => {
         "-5",
       );
       fireEvent.click(screen.getByRole("button", { name: "Зберегти" }));
-      expect(onSetDay).toHaveBeenCalledWith("2025-06-17", -5);
+      expect(onSetDay).not.toHaveBeenCalled();
       expect(screen.getByRole("alert")).toHaveTextContent("від 0 до 10000");
+    });
+
+    it("зберігає правку дня й показує помилку сховища після відмови", () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(FIXED_NOW);
+      const onSetDay = vi.fn(() => false);
+      render(
+        <WaterHistorySheet
+          open
+          onClose={() => {}}
+          log={LOG}
+          onSetDay={onSetDay}
+          storageErr="Воду не збережено"
+        />,
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Змінити воду за Вчора" }),
+      );
+      const input = screen.getByRole("textbox");
+      fireEvent.change(input, { target: { value: "1800" } });
+      fireEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+
+      expect(onSetDay).toHaveBeenCalledWith("2025-06-17", 1800);
+      expect(input).toHaveValue("1800");
+      expect(screen.getByRole("alert")).toHaveTextContent("Воду не збережено");
     });
 
     it("порожня історія: останні 7 днів із нулями й «Змінити»", () => {

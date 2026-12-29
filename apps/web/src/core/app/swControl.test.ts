@@ -94,6 +94,36 @@ describe("swControl", () => {
     await expect(p).resolves.toEqual(result);
   });
 
+  it.each([
+    [
+      { ok: false, error: "CacheStorage unavailable" },
+      "CacheStorage unavailable",
+    ],
+    [{ ok: false }, "SW cache cleanup was not confirmed"],
+    [undefined, "SW cache cleanup was not confirmed"],
+  ])(
+    "rejects when the worker does not confirm cache cleanup (%o)",
+    async (result, message) => {
+      const { sw, controller } = installServiceWorkerMock();
+      const request = swClearCaches("all");
+      await vi.waitFor(() =>
+        expect(controller.postMessage).toHaveBeenCalledTimes(1),
+      );
+      const sent = controller.postMessage.mock.calls[0]![0];
+      sw.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            type: "CLEAR_SW_CACHES_RESULT",
+            requestId: sent.data.requestId,
+            result,
+          },
+        }),
+      );
+
+      await expect(request).rejects.toThrow(message);
+    },
+  );
+
   it('swClearCaches("all") передає скоуп у повідомленні', async () => {
     const { controller } = installServiceWorkerMock();
 

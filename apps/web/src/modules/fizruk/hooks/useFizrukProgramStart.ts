@@ -71,7 +71,7 @@ export function useFizrukProgramStart({
 }: WorkoutsApi & {
   exercises: readonly Exercise[];
   navigate: (next: string) => void;
-  onConflict?: ((start: () => void) => void) | undefined;
+  onConflict?: ((start: () => void, id: string) => void) | undefined;
   /** `useRecovery().by` — карта втоми мʼязів. */
   recoveryBy: RecoveryBy;
   /** `useRecovery().injurySites` — активні позначки травми. */
@@ -188,7 +188,7 @@ export function useFizrukProgramStart({
           (w) => !w.endedAt && w.id !== resolvedId,
         );
         if (active && onConflict) {
-          onConflict(() => proceed(blocked, active.id));
+          onConflict(() => proceed(blocked, active.id), active.id);
           return;
         }
         start();

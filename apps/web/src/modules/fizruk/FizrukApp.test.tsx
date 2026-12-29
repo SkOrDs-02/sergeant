@@ -124,6 +124,7 @@ import {
   markFirstPullSettled,
 } from "../../core/syncEngine/initialPullState";
 import FizrukApp from "./FizrukApp";
+import { useWorkouts } from "./hooks/useWorkouts";
 import { useFizrukProgramStart } from "./hooks/useFizrukProgramStart";
 
 afterEach(() => {
@@ -188,6 +189,55 @@ describe("FizrukApp smoke tests", () => {
     ).not.toThrow();
   });
 
+  it("завершує саме обрану програмою сесію після зміни порядку двох активних", () => {
+    const api = vi.mocked(useWorkouts)();
+    const endWorkout = vi.fn();
+    const original = {
+      id: "old",
+      startedAt: new Date().toISOString(),
+      endedAt: null,
+      items: [],
+    };
+    const state = { ...api, endWorkout, workouts: [original] };
+    vi.mocked(useWorkouts).mockReturnValue(state as unknown as typeof api);
+    try {
+      const { rerender } = render(<FizrukApp />);
+      const args = vi.mocked(useFizrukProgramStart).mock.calls.at(-1)?.[0];
+      const start = vi.fn();
+      act(() => args?.onConflict?.(start, original.id));
+      state.workouts = [{ ...original, id: "new" }, original];
+      rerender(<FizrukApp />);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Завершити старе й почати нове" }),
+      );
+      expect(endWorkout).toHaveBeenCalledExactlyOnceWith(original.id);
+      expect(start).toHaveBeenCalledOnce();
+    } finally {
+      vi.mocked(useWorkouts).mockReset();
+    }
+  });
+  it.each([false, true])(
+    "закриває діалог програми після зміни активної сесії %j",
+    (replacement) => {
+      const api = vi.mocked(useWorkouts)();
+      const state = { ...api, workouts: [{ id: "old", endedAt: null }] };
+      vi.mocked(useWorkouts).mockReturnValue(state as unknown as typeof api);
+      try {
+        const { rerender } = render(<FizrukApp />);
+        const args = vi.mocked(useFizrukProgramStart).mock.calls.at(-1)?.[0];
+        const start = vi.fn();
+        act(() => args?.onConflict?.(start, "old"));
+        const label = "Завершити старе й почати нове";
+        expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
+        state.workouts = replacement ? [{ id: "new", endedAt: null }] : [];
+        rerender(<FizrukApp />);
+        expect(screen.queryByRole("button", { name: label })).toBeNull();
+        expect(start).not.toHaveBeenCalled();
+      } finally {
+        vi.mocked(useWorkouts).mockReset();
+      }
+    },
+  );
   it("позначка болю на старті програми питає підтвердження (ADR-0083)", () => {
     // Сам гейт тестується в `useFizrukProgramStart.test.tsx`; тут — що
     // оболонка справді показує діалог і продовжує старт лише після «так».

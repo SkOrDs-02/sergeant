@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-11-29
+ * Last validated: 2026-12-28
  * Status: Active
  *
  * «Внести платіж» по боргу / «Отримав платіж» по дебіторці (IW3 п.1): одна
@@ -14,17 +14,22 @@
  *
  * Один undo-тост: `removeManualExpense` знімає і запис, і його привʼязки з
  * усіх боргів та дебіторок.
+ *
+ * `link` привʼязує операцію, яка вже є (режим «Карткою» і пропозиції), і нової
+ * не створює; undo знімає лише привʼязку.
  */
 import { useCallback } from "react";
 import { manualLinkKey } from "@sergeant/finyk-domain/domain/debtLinkKeys";
 import type { SetLinkedTxRole } from "@sergeant/finyk-domain/domain/debtEngine";
+import type { DebtKind } from "@sergeant/finyk-domain/domain/debtPaymentCandidates";
+import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 import { messages } from "@shared/i18n";
 import { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import { toExpenseInstant } from "../components/manualExpenseForm";
-import { formatRest } from "../components/DebtPaymentSheet";
 import type { DebtPaymentInput } from "../components/DebtPaymentSheet";
 import { HIDDEN_AMOUNT_MASK } from "../lib/balanceVisibility";
+import { debtTxAmount, formatRest } from "../lib/debtPaymentText";
 import type { ManualExpense } from "./useStorage.types";
 
 const t = messages.finyk.debtAssets;
@@ -48,7 +53,7 @@ export function useDebtPayment({
 
   const submit = useCallback(
     (
-      kind: "debt" | "receivable",
+      kind: DebtKind,
       item: { id: string; name?: string | undefined },
       input: DebtPaymentInput,
     ) => {
@@ -96,5 +101,31 @@ export function useDebtPayment({
     ],
   );
 
-  return { available, submit };
+  const link = useCallback(
+    (
+      kind: DebtKind,
+      item: { id: string; name?: string | undefined },
+      tx: Transaction,
+    ) => {
+      setLinkedTxRole(
+        item.id,
+        tx.id,
+        kind,
+        "payment",
+        Math.abs(tx.amount) / 100,
+      );
+      showUndoToast(toast, {
+        msg: t.linkedToast
+          .replace(
+            "{amount}",
+            showBalance ? debtTxAmount(tx) : HIDDEN_AMOUNT_MASK,
+          )
+          .replace("{name}", item.name ?? ""),
+        onUndo: () => setLinkedTxRole(item.id, tx.id, kind, null),
+      });
+    },
+    [setLinkedTxRole, showBalance, toast],
+  );
+
+  return { available, submit, link };
 }

@@ -17,6 +17,7 @@ import type { IncomingHttpHeaders } from "http";
 import { fromNodeHeaders } from "better-auth/node";
 import { auth } from "../../auth.js";
 import { CHANGE_EMAIL_FRESH_MAX_AGE_MS } from "../../auth/changeEmailGuard.js";
+import { serverSessionLookupQuery } from "../../auth/serverSessionLookup.js";
 import { verifyAccountPassword } from "./verifyAccountPassword.js";
 
 /** Та сама межа, що й у guard-а change-email (10 хв): одне правило свіжості. */
@@ -49,7 +50,7 @@ export async function sessionCreatedAtOf(
 ): Promise<unknown> {
   const session = await auth.api.getSession({
     headers: fromNodeHeaders(headers),
-    query: { disableCookieCache: true },
+    query: serverSessionLookupQuery({ disableCookieCache: true }),
   });
   return session?.session?.createdAt;
 }

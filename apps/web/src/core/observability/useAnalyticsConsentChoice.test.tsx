@@ -28,6 +28,21 @@ beforeEach(() => {
 });
 
 describe("useAnalyticsConsentChoice — позначка «ще не на сервері»", () => {
+  it("два натискання поспіль зберігають лише першу відповідь", async () => {
+    mockUseAuth.mockReturnValue({ user: { id: "u1" } });
+    mockUpdatePreferences.mockResolvedValue({});
+    const { result } = renderHook(() => useAnalyticsConsentChoice());
+
+    await act(async () => {
+      result.current.choose(false);
+      result.current.choose(true);
+    });
+
+    expect(getAnalyticsDecision()).toBe("denied");
+    expect(mockUpdatePreferences).toHaveBeenCalledTimes(1);
+    expect(mockUpdatePreferences).toHaveBeenCalledWith({ analytics: false });
+  });
+
   it("гість: рішення чекає синку, на сервер нічого не йде", () => {
     mockUseAuth.mockReturnValue({ user: null });
     const { result } = renderHook(() => useAnalyticsConsentChoice());

@@ -1,4 +1,15 @@
 /** @status Active */
+import { formatNumberUk } from "@sergeant/shared";
+
+/** Слово до оцінки RPE; краї як `rpeLowAnchor` / `rpeHighAnchor` в `uk.fizruk.ts`. */
+function rpeWord(n: number): string {
+  if (n >= 10) return "Межа";
+  if (n >= 9) return "Дуже важко";
+  if (n >= 8) return "Важко";
+  if (n >= 7) return "Помірно";
+  if (n >= 5) return "Легко";
+  return "Дуже легко";
+}
 
 /**
  * Копія вкладень у HubChat (спека `docs/work/specs/hubchat-attachments.md`).
@@ -53,10 +64,17 @@ export const hubChatAttachmentsMessages = {
   exerciseLabel: (name: string) => `Вправа для «${name}»`,
   createExercise: (name: string) => `Створити нову: ${name}`,
   checkExercise: "Перевір вправу",
+  pickerTitle: "Обери вправу",
+  pickerSource: (name: string) => `У файлі: ${name}`,
+  pickerSearch: "Пошук вправи",
+  pickerSearchClear: "Очистити пошук",
+  pickerSimilar: "Схожі за назвою",
+  pickerAll: "Усі вправи",
+  pickerEmpty: "Такої вправи не знайшов. Зміни запит або створи нову.",
   effortLabel: (n: number) => `Важкість підходу ${n}`,
   effortNone: "Без позначки",
   effortWarmup: "Розминка",
-  rpe: (n: number) => `RPE ${n}`,
+  rpe: (n: number) => `${rpeWord(n)} (RPE ${formatNumberUk(n)})`,
   receiptExists: "Цей чек уже був у Фініку, вдруге не записав.",
   receiptSaved: "Записав чек у Фінік.",
   receiptNoTotal: "На чеку не видно суми: впиши її в «Переглянути».",

@@ -21,6 +21,11 @@ import type { Meal } from "@sergeant/nutrition-domain";
 import { todayISODate } from "@sergeant/nutrition-domain";
 
 // ─── Storage chain ─────────────────────────────────────────────────────────
+vi.mock("./lib/nutritionStorage", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./lib/nutritionStorage")>()),
+  canTransferShoppingToPantry: () => true,
+}));
+
 vi.mock("@shared/lib/storage/storage", () => ({
   safeReadLS: vi.fn(() => null),
   safeWriteLS: vi.fn(() => true),

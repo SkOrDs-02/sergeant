@@ -1,15 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Request, Response } from "express";
 
-const { visionMock, precheckMock, chargeMock, refundMock, logInfo, logWarn } =
-  vi.hoisted(() => ({
-    visionMock: vi.fn(),
-    precheckMock: vi.fn(),
-    chargeMock: vi.fn(),
-    refundMock: vi.fn(),
-    logInfo: vi.fn(),
-    logWarn: vi.fn(),
-  }));
+const {
+  visionMock,
+  matchMock,
+  precheckMock,
+  chargeMock,
+  refundMock,
+  logInfo,
+  logWarn,
+} = vi.hoisted(() => ({
+  visionMock: vi.fn(),
+  matchMock: vi.fn(),
+  precheckMock: vi.fn(),
+  chargeMock: vi.fn(),
+  refundMock: vi.fn(),
+  logInfo: vi.fn(),
+  logWarn: vi.fn(),
+}));
 
 vi.mock("../../env.js", () => ({
   env: {
@@ -20,6 +28,7 @@ vi.mock("../../env.js", () => ({
 }));
 vi.mock("./visionClient.js", () => ({
   callAttachmentsVision: visionMock,
+  callAttachmentsText: matchMock,
   attachmentsViaOpenRouter: () => false,
 }));
 vi.mock("./quota.js", async (orig) => ({
@@ -88,8 +97,6 @@ const WORKOUT = {
     exercises: [
       {
         nameSource: "Жим штанги лежа",
-        catalogId: "bench_press_barbell",
-        matchConfidence: 0.95,
         sets: [
           { weight: 20, reps: 12, setType: "warmup", rpe: null, file: 0 },
           { weight: 30, reps: 10, rpe: 7 },
@@ -128,6 +135,14 @@ beforeEach(() => {
     plan: { mode: "free", userId: "u1" },
   });
   chargeMock.mockResolvedValue(new Set());
+  matchMock.mockResolvedValue({
+    text: JSON.stringify({
+      matches: [
+        { i: 0, catalogId: "bench_press_barbell", matchConfidence: 0.95 },
+      ],
+    }),
+    model: "m",
+  });
   visionMock.mockResolvedValue({
     text: JSON.stringify({ records: [WORKOUT, RECEIPT] }),
     model: "google/gemini-3.1-flash-lite",
@@ -188,6 +203,74 @@ describe("recognize", () => {
       quotaCode: "AI_FINYK_VISION_QUOTA",
       data: null,
     });
+  });
+
+  it("вправи зіставляє окремий виклик з назвами з файлу", async () => {
+    const res = makeRes();
+    await recognize(req({ files: [file(), file(), file()] }), res);
+    const { records } = res.body as { records: LooseRecord[] };
+    expect(records[0]!.data.exercises[0]).toMatchObject({
+      catalogId: "bench_press_barbell",
+      matchConfidence: 0.95,
+    });
+    expect(matchMock).toHaveBeenCalledTimes(1);
+    expect(matchMock.mock.calls[0]![0].prompt).toBe('0: "Жим штанги лежа"');
+  });
+
+  it("план тренувань зіставляється, однакова назва питається раз", async () => {
+    const exercise = { nameSource: "Bench Press", sets: 3 };
+    visionMock.mockResolvedValue({
+      text: JSON.stringify({
+        records: [
+          {
+            kind: "training_plan",
+            files: [0],
+            data: {
+              days: [
+                { label: "A", exercises: [exercise] },
+                { label: "B", exercises: [exercise] },
+              ],
+            },
+          },
+        ],
+      }),
+      model: "m",
+    });
+    const res = makeRes();
+    await recognize(req({ files: [file()] }), res);
+    const { records } = res.body as { records: LooseRecord[] };
+    expect(
+      records[0]!.data.days.map((d: LooseRecord) => d.exercises[0].catalogId),
+    ).toEqual(["bench_press_barbell", "bench_press_barbell"]);
+    expect(matchMock.mock.calls[0]![0].prompt).toBe('0: "Bench Press"');
+  });
+
+  it("чек без тренування і тренування з вичерпаним відром не коштують другого виклику", async () => {
+    visionMock.mockResolvedValue({
+      text: JSON.stringify({ records: [RECEIPT] }),
+      model: "m",
+    });
+    await recognize(req({ files: [file(), file(), file()] }), makeRes());
+    visionMock.mockResolvedValue({
+      text: JSON.stringify({ records: [WORKOUT] }),
+      model: "m",
+    });
+    chargeMock.mockResolvedValue(new Set(["attachments"]));
+    await recognize(req({ files: [file(), file()] }), makeRes());
+    expect(matchMock).not.toHaveBeenCalled();
+  });
+
+  it("збій зіставлення не губить розпізнані підходи", async () => {
+    matchMock.mockRejectedValue(new Error("upstream"));
+    const res = makeRes();
+    await recognize(req({ files: [file(), file(), file()] }), res);
+    expect(res.statusCode).toBe(200);
+    const { records } = res.body as { records: LooseRecord[] };
+    expect(records[0]!.data.exercises[0]).toMatchObject({
+      catalogId: null,
+      matchConfidence: 0,
+    });
+    expect(records[0]!.data.exercises[0].sets).toHaveLength(4);
   });
 
   it("передперевірка квоти 429: модель не викликається", async () => {

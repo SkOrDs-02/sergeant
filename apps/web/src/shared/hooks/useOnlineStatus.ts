@@ -98,6 +98,7 @@ export function useOnlineStatus(): boolean {
 
   useEffect(() => {
     let cancelled = false;
+    let connectivityRevision = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const clearTimer = () => {
@@ -113,16 +114,17 @@ export function useOnlineStatus(): boolean {
      */
     const verify = async () => {
       if (cancelled) return;
+      const revision = ++connectivityRevision;
+      clearTimer();
       if (typeof navigator !== "undefined" && navigator.onLine) {
         // The platform corrected itself — no probe needed.
-        clearTimer();
         setOnline(true);
         return;
       }
       const reachable = await probeReachable();
-      if (cancelled) return;
+      // A newer probe or an online/offline event supersedes this result.
+      if (cancelled || revision !== connectivityRevision) return;
       setOnline(reachable);
-      clearTimer();
       // Keep watching: `navigator.onLine` is still `false`, so no `online`
       // event will tell us when the truth changes in either direction. Pause
       // while the tab is hidden — nothing is rendered there.
@@ -132,11 +134,13 @@ export function useOnlineStatus(): boolean {
     };
 
     const handleOnline = () => {
+      connectivityRevision += 1;
       clearTimer();
       setOnline(true);
     };
 
     const handleOffline = () => {
+      connectivityRevision += 1;
       // Flip immediately — a genuine disconnect must surface without waiting
       // on a probe that is about to time out anyway. Confirmation comes a beat
       // later; if the platform was wrong, `verify` flips us back.

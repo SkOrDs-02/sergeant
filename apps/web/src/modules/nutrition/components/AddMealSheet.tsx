@@ -613,6 +613,8 @@ export function AddMealSheet({
           step === "source" ? undefined : (
             <MealSaveButtons
               editing={Boolean(initialMeal?.id)}
+              date={date}
+              initialDate={initialDate}
               onSave={handleSave}
               onCancel={onClose}
             />

@@ -9,6 +9,7 @@
  * живуть в окремому стенді `pnpm eval:vision`: інший вхід, інші кандидати.
  */
 
+import { attachmentsExercisesPipeline } from "./pipelines.attachments.js";
 import { FINANCE_PIPELINES } from "./pipelines.finance.js";
 import { finykMerchantPipeline } from "./pipelines.finykMerchant.js";
 import { NUTRITION_PIPELINES } from "./pipelines.nutrition.js";
@@ -18,6 +19,7 @@ import type { Pipeline } from "./types.js";
 export const PIPELINES: Pipeline[] = [
   ...FINANCE_PIPELINES,
   finykMerchantPipeline,
+  attachmentsExercisesPipeline,
   ...NUTRITION_PIPELINES,
   synthesisProdPipeline,
 ];

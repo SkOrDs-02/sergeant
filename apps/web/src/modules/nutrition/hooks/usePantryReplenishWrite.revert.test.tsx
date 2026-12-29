@@ -151,6 +151,46 @@ describe("відкат поповнення - хвости", () => {
     expect(appendMock).not.toHaveBeenCalled();
   });
 
+  it("записує та відкочує одну штуку для покупки без кількості", () => {
+    seed([{ id: "r1", name: "яйця", qty: 2, unit: "шт", notes: null }]);
+    const result = render();
+    let lines: ReturnType<typeof result.current.upsertItemForAutoImport> = [];
+
+    act(() => {
+      lines = result.current.upsertItemForAutoImport([
+        { name: "яйця", qty: null, unit: null, notes: null },
+      ]);
+    });
+
+    expect(result.current.pantryItems[0]?.qty).toBe(3);
+    expect(lines).toEqual([
+      expect.objectContaining({ rowId: "r1", addedQty: 1, unit: "шт" }),
+    ]);
+    expect(appendMock).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        itemId: "r1",
+        kind: "replenish",
+        deltaQty: 1,
+        unit: "шт",
+      }),
+    );
+
+    act(() => {
+      result.current.revertReplenish(lines);
+    });
+
+    expect(result.current.pantryItems[0]?.qty).toBe(2);
+    expect(appendMock).toHaveBeenCalledTimes(2);
+    expect(appendMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        itemId: "r1",
+        kind: "replenish",
+        deltaQty: -1,
+        unit: "шт",
+      }),
+    );
+  });
+
   it("A4: відкат віднімає від актуальної кількості, а не від застарілого знімка", () => {
     seed([{ id: "r1", name: "рис", qty: 200, unit: "г", notes: null }]);
     const result = render();

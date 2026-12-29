@@ -50,9 +50,10 @@ vi.mock("./hubBackup", () => ({
 
 // Готовність і акаунт керуються тестом. Реальний хук тягнув би storage-модулі
 // чотирьох доменів, яких решта моків цього файлу свідомо уникає.
-const readyState: { value: "loading" | "failed" | "sync" | null } = {
-  value: null,
-};
+const readyState: { value: "loading" | "failed" | "storage" | "sync" | null } =
+  {
+    value: null,
+  };
 vi.mock("./useHubRestoreReady", () => ({
   useHubRestoreBlock: () => readyState.value,
 }));
@@ -87,6 +88,10 @@ vi.mock("@shared/hooks/useToast", () => ({
 }));
 
 import { trackOutboxWrite } from "../syncEngine/outboxCheckpoint";
+import {
+  __resetActiveSqliteVfsForTests,
+  noteActiveSqliteVfs,
+} from "../db/storageBackendState";
 import { createZip } from "@shared/lib/files/zip";
 import { HubBackupPanel } from "./HubBackupPanel";
 
@@ -117,6 +122,7 @@ describe("HubBackupPanel", () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+    __resetActiveSqliteVfsForTests();
     // Adversarial review (backup group) #6: раніше це жило в кінці кожного
     // окремого тіла тесту. Якщо раніший `expect` у тесті кидав виняток
     // (саме це стається на L-5-регресії — див. коментар до
@@ -700,6 +706,63 @@ describe("HubBackupPanel", () => {
     expect(screen.getByRole("status").textContent).toContain(
       "Дані ще завантажуються",
     );
+  });
+
+  it("коли сховище не відкрилось, пояснює відмову імпорту й лишає експорт доступним", () => {
+    readyState.value = "storage";
+    const save = vi.fn();
+    render(
+      <HubBackupPanel>
+        <button type="button" onClick={save}>
+          Зберегти все
+        </button>
+      </HubBackupPanel>,
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Сховище браузера не відкрилось",
+    );
+    expect(
+      screen.getByRole("button", { name: "Відновити з файлу" }),
+    ).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти все" }));
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it("відкладає вже вибраний файл, якщо під час підтвердження сховище стало тимчасовим", async () => {
+    const { rerender } = render(<HubBackupPanel />);
+    await selectBackupFile(FULL_BACKUP_PAYLOAD);
+    await screen.findByRole("alertdialog");
+
+    readyState.value = "storage";
+    rerender(<HubBackupPanel />);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(applyPayloadMock).not.toHaveBeenCalled();
+    expect(downloadJsonMock).not.toHaveBeenCalled();
+
+    readyState.value = null;
+    rerender(<HubBackupPanel />);
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(applyPayloadMock).not.toHaveBeenCalled();
+  });
+
+  it("не перезавантажує сторінку, якщо сховище стало тимчасовим після запису", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { reload });
+    applyPayloadMock.mockImplementationOnce(async () => {
+      readyState.value = "storage";
+      noteActiveSqliteVfs("memory");
+    });
+    render(<HubBackupPanel />);
+    await selectBackupFile(FULL_BACKUP_PAYLOAD);
+    await screen.findByRole("alertdialog");
+    fireEvent.click(screen.getByRole("button", { name: "Додати відсутнє" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Сховище браузера не відкрилось",
+    );
+    expect(toastErrorMock).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it("читання диска Рутини не вдалося: кнопка неактивна, текст чесний і з дією, без «скоро»", () => {

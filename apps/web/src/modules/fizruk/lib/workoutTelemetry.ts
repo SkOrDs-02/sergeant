@@ -17,6 +17,8 @@ import {
 export type FizrukWorkoutStartSource =
   | "quick_start"
   | "template"
+  /** Свіжіший шаблон із картки Огляду замість запропонованого. */
+  | "template_fresher"
   | "resume"
   | "repeat"
   /** «Внести проведене заняття» — жива сесія з мітками часу заднім числом. */
@@ -35,12 +37,16 @@ const NEW_ROUTE_WINDOW_MS = 15_000;
 export function trackFizrukWorkoutStarted(
   workoutId: string,
   source: Exclude<FizrukWorkoutStartSource, "resume">,
+  { fresherOffered = false }: { fresherOffered?: boolean } = {},
 ): void {
   safeWriteSS(
     NEW_ROUTE_MARKER,
     JSON.stringify({ workoutId, markedAt: Date.now() }),
   );
-  trackEvent(ANALYTICS_EVENTS.FIZRUK_WORKOUT_STARTED, { source });
+  trackEvent(ANALYTICS_EVENTS.FIZRUK_WORKOUT_STARTED, {
+    source,
+    ...(fresherOffered && { fresher_offered: true }),
+  });
 }
 
 /** Emits resume unless this route mount is the immediate result of creation. */

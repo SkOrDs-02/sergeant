@@ -14,6 +14,11 @@ import { setShoppingPantryMathEnabled } from "../lib/shoppingPantryMathToggle";
 import { nutritionStorage } from "../lib/nutritionStorageInstance";
 import { NUTRITION_PANTRY_AMBIGUOUS_UNIT_MEMORY_KEY } from "../lib/pantryAmbiguousUnitMemory";
 
+vi.mock("../lib/nutritionStorage", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/nutritionStorage")>()),
+  canTransferShoppingToPantry: () => true,
+}));
+
 const item = (id: string, name: string, quantity: string) => ({
   id,
   name,

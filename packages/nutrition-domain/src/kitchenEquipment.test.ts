@@ -5,6 +5,7 @@ import {
   KITCHEN_EQUIPMENT_LABELS,
   KITCHEN_EQUIPMENT_MISSING_LABELS,
   applyDefaultStove,
+  customEquipmentMissingLabel,
   equipmentSignature,
   isEquipmentMissing,
   normalizeCustomEquipment,
@@ -23,6 +24,11 @@ describe("kitchenEquipment tables", () => {
     }
     expect(KITCHEN_EQUIPMENT_MISSING_LABELS.oven).toBe("Потрібна духовка");
     expect(KITCHEN_EQUIPMENT_MISSING_LABELS.blender).toBe("Потрібен блендер");
+  });
+  it("names the user's own appliance in the missing-equipment chip", () => {
+    expect(customEquipmentMissingLabel("вафельниця для горішків")).toBe(
+      "Потрібно: вафельниця для горішків",
+    );
   });
 });
 

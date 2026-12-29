@@ -405,6 +405,37 @@ describe("AssetForm", () => {
 });
 
 describe("ReceivableForm", () => {
+  it("creates a receivable only after the optional return date is corrected", () => {
+    const setReceivables = vi.fn();
+    const form = (dueDate: string) => (
+      <ReceivableForm
+        newRecv={{
+          name: "Позика",
+          emoji: "",
+          amount: "100",
+          note: "",
+          dueDate,
+        }}
+        setNewRecv={vi.fn()}
+        setReceivables={setReceivables}
+        setShowRecvForm={vi.fn()}
+      />
+    );
+    const { rerender } = render(form("2100-01-02"));
+    const submit = screen.getByRole("button", { name: "Додати" });
+    expect(screen.getByText("Дата поза допустимим діапазоном.")).toBeVisible();
+    fireEvent.click(submit);
+    expect(setReceivables).not.toHaveBeenCalled();
+    expect(submit).toBeDisabled();
+
+    rerender(form("2100-01-01"));
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+    expect(setReceivables.mock.calls[0]![0]([])).toEqual([
+      expect.objectContaining({ dueDate: "2100-01-01", amount: 100 }),
+    ]);
+  });
+
   it("renders the receivable inputs", () => {
     render(
       <ReceivableForm
@@ -545,6 +576,40 @@ describe("ReceivableForm", () => {
 });
 
 describe("DebtForm", () => {
+  it("updates a debt only after the optional repayment date is corrected", () => {
+    const onUpdate = vi.fn();
+    const form = (dueDate: string) => (
+      <DebtForm
+        newDebt={{
+          name: "Позика",
+          emoji: "",
+          totalAmount: "100",
+          dueDate,
+          autoLinkKeyword: "",
+        }}
+        editingId="debt-repair"
+        setNewDebt={vi.fn()}
+        setManualDebts={vi.fn()}
+        setShowDebtForm={vi.fn()}
+        onUpdate={onUpdate}
+      />
+    );
+    const { rerender } = render(form("1969-12-31"));
+    const submit = screen.getByRole("button", { name: "Зберегти" });
+    expect(screen.getByText("Дата поза допустимим діапазоном.")).toBeVisible();
+    fireEvent.click(submit);
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(submit).toBeDisabled();
+
+    rerender(form(""));
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+    expect(onUpdate).toHaveBeenCalledExactlyOnceWith(
+      "debt-repair",
+      expect.objectContaining({ dueDate: "", totalAmount: 100 }),
+    );
+  });
+
   it("renders the debt form title and inputs", () => {
     render(
       <DebtForm
