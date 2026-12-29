@@ -743,14 +743,26 @@ export function parseMealSpeech(text: string): ParsedMeal | null {
   const gramsRe = new RegExp(
     `${NUM}\\s*(?:грам\\p{L}*|мілілітр\\p{L}*|гр(?!${CYR})|г(?!${CYR})` +
       `|g\\b|ml|мл)`,
-    "iu",
+    "giu",
   );
-  const gramsMatch =
-    lower.match(gramsRe) || lower.match(/(?:грам|гр)\s*(\d+(?:[.,]\d+)?)/iu);
+  const proteinMatches = [
+    ...lower.matchAll(new RegExp(`${NUM}\\s*${PROTEIN_UNIT}`, "giu")),
+  ];
+  const proteinMatch = proteinMatches[0];
 
-  const proteinMatch = lower.match(
-    new RegExp(`${NUM}\\s*${PROTEIN_UNIT}`, "iu"),
-  );
+  // Вага страви і вага білка — РІЗНІ числа. Грамовий регекс бачить і
+  // «30 грамів білка», тож пропускаємо цей збіг і шукаємо вагу самої порції.
+  //
+  // AI-DANGER: розводиться ПОЗИЦІЄЮ збігу, а не лукахедом на одиниці. Форма
+  // `грам\p{L}*(?!\s*білка)` виглядає правильною і НЕ працює: `\p{L}*`
+  // жадібний, лукахед падає, рушій вкорочує його до «грамі» — і тоді
+  // праворуч стоїть «в білка», лукахед проходить. Збіг той самий, захисту
+  // немає. Порівняння індексів бектрекінгу не має взагалі.
+  const proteinPositions = new Set(proteinMatches.map(({ index }) => index));
+  const gramsMatch =
+    [...lower.matchAll(gramsRe)].find(
+      ({ index }) => !proteinPositions.has(index),
+    ) || lower.match(/(?:грам|гр)\s*(\d+(?:[.,]\d+)?)/iu);
 
   let kcal: number | null = null;
   if (kcalMatch)
@@ -762,24 +774,6 @@ export function parseMealSpeech(text: string): ParsedMeal | null {
   let protein: number | null = null;
   if (proteinMatch?.[1])
     protein = parseFloat(proteinMatch[1].replace(",", "."));
-
-  // Вага страви і вага білка — РІЗНІ числа, а грамовий регекс бачить у
-  // «тридцять грамів білка» свої «30 грам» і повертає страву вагою 30 г,
-  // хоча про вагу страви не сказано нічого.
-  //
-  // AI-DANGER: розводиться ПОЗИЦІЄЮ збігу, а не лукахедом на одиниці. Форма
-  // `грам\p{L}*(?!\s*білка)` виглядає правильною і НЕ працює: `\p{L}*`
-  // жадібний, лукахед падає, рушій вкорочує його до «грамі» — і тоді
-  // праворуч стоїть «в білка», лукахед проходить. Збіг той самий, захисту
-  // немає. Порівняння індексів бектрекінгу не має взагалі.
-  if (
-    grams != null &&
-    protein != null &&
-    gramsMatch?.index != null &&
-    gramsMatch.index === proteinMatch?.index
-  ) {
-    grams = null;
-  }
 
   // Strip recognized number-units from the name. Same Cyrillic-aware
   // lookahead trick for "гр"/"г" so we don't munch food-name prefixes.
