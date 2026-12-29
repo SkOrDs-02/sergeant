@@ -50,7 +50,10 @@ interface Reference {
   scope: string;
 }
 
-function collect(): { labels: Map<string, Set<string>>; refs: Reference[] } {
+async function collect(): Promise<{
+  labels: Map<string, Set<string>>;
+  refs: Reference[];
+}> {
   const labels = new Map<string, Set<string>>();
   const refs: Reference[] = [];
   const add = (raw: string | undefined, scope: string) => {
@@ -60,10 +63,14 @@ function collect(): { labels: Map<string, Set<string>>; refs: Reference[] } {
     if (!scopes) labels.set(label, (scopes = new Set()));
     scopes.add(scope);
   };
-  for (const { clean } of copySources(SHARED_PKG_SRC)) {
+  const [shared, web] = await Promise.all([
+    copySources(SHARED_PKG_SRC),
+    webCopySources(),
+  ]);
+  for (const { clean } of shared) {
     for (const { value } of literalsIn(clean)) add(value, SHARED);
   }
-  for (const { rel, clean } of webCopySources()) {
+  for (const { rel, clean } of web) {
     const scope = scopeOf(rel);
     for (const { value } of literalsIn(clean)) add(value, scope);
     for (const m of clean.matchAll(JSX_TEXT)) add(m[1], scope);
@@ -88,8 +95,8 @@ function exists(
   return scope === SHARED || scopes.has(scope) || scopes.has(SHARED);
 }
 
-describe("інструкція «кнопка «X»» посилається на наявний підпис (аудит 2026-09-23 §2.13)", () => {
-  const { labels, refs } = collect();
+describe("інструкція «кнопка «X»» посилається на наявний підпис (аудит 2026-09-23 §2.13)", async () => {
+  const { labels, refs } = await collect();
 
   it("сканер знаходить інструкції, інакше перевірка порожня", () => {
     expect(refs.length).toBeGreaterThanOrEqual(3);

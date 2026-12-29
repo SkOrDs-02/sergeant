@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** Status: Active */
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import * as storage from "@shared/lib/storage/storage";
 import {
   type Meal,
   type NutritionLog,
@@ -26,6 +27,13 @@ function meal(kcal: number): Meal {
     foodId: null,
   };
 }
+const storageKey = "nutrition_day_confirmation_v1";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.removeItem(storageKey);
+});
+
 describe("добровільні позначки дня", () => {
   it("залишає разом два знаменники й скидає підтвердження після виправлення", () => {
     const log: NutritionLog = {
@@ -61,5 +69,45 @@ describe("добровільні позначки дня", () => {
     saveConfirmation(date, [meal(0)], true);
     expect(isConfirmed(readConfirmations(), date, [meal(0)])).toBe(true);
     expect(isConfirmed(readConfirmations(), date, [])).toBe(false);
+  });
+
+  it.each(["null", "[]", "3", "{"])(
+    "ігнорує некоректний локальний запис %s і приймає нову відмітку",
+    (raw) => {
+      localStorage.setItem(storageKey, raw);
+      expect(readConfirmations()).toEqual({});
+
+      const date = "2026-12-07";
+      const meals = [meal(200)];
+      expect(saveConfirmation(date, meals, true)).not.toBeNull();
+      expect(isConfirmed(readConfirmations(), date, meals)).toBe(true);
+    },
+  );
+
+  it("зберігає позначку після перестановки страв і знімає її для порожнього списку", () => {
+    const date = "2026-12-08";
+    const breakfast = meal(350);
+    const snack = { ...meal(150), mealType: "snack" as const };
+    const meals = [breakfast, snack];
+    expect(saveConfirmation(date, meals, true)).not.toBeNull();
+    expect(isConfirmed(readConfirmations(), date, [snack, breakfast])).toBe(
+      true,
+    );
+
+    expect(saveConfirmation(date, [], true)).not.toBeNull();
+    expect(isConfirmed(readConfirmations(), date, meals)).toBe(false);
+  });
+
+  it("не підтверджує запис, якщо сховище не повернуло щойно записану відмітку", () => {
+    const date = "2026-12-09";
+    const meals = [meal(200)];
+    const write = vi.spyOn(storage, "safeWriteLSDurable").mockReturnValue(true);
+
+    expect(saveConfirmation(date, meals, true)).toBeNull();
+    expect(write).toHaveBeenCalledWith(
+      storageKey,
+      expect.objectContaining({ [date]: expect.any(String) }),
+    );
+    expect(isConfirmed(readConfirmations(), date, meals)).toBe(false);
   });
 });

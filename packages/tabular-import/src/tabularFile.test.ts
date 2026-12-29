@@ -163,6 +163,48 @@ describe("gridFromTabularFile", () => {
     );
   });
 
+  const worksheet = {
+    name: "xl/worksheets/sheet1.xml",
+    data: Buffer.from(
+      `<worksheet><sheetData><row><c><v>42</v></c></row></sheetData></worksheet>`,
+    ),
+  };
+
+  it.each([
+    [worksheet.name, [worksheet]],
+    [
+      "xl/styles.xml",
+      [
+        { name: "xl/styles.xml", data: Buffer.from(`<styleSheet/>`) },
+        worksheet,
+      ],
+    ],
+    [
+      "xl/sharedStrings.xml",
+      [
+        {
+          name: "xl/sharedStrings.xml",
+          data: Buffer.from(`<sst><si><t>Кава</t></si></sst>`),
+        },
+        worksheet,
+      ],
+    ],
+  ])(
+    "розпізнає нечитабельну XLSX-книгу з обірваною частиною %s",
+    (_, parts) => {
+      const xlsx = makeZip(parts);
+      const endOfCentralDirectory = xlsx.length - 22;
+      const centralDirectory = xlsx.readUInt32LE(endOfCentralDirectory + 16);
+      // У кожному архіві першу частину записано не до кінця.
+      xlsx.writeUInt32LE(1, centralDirectory + 20);
+
+      expectTabularCode(
+        () => gridFromTabularFile(xlsx, HEADER_HINTS),
+        "unreadable_workbook",
+      );
+    },
+  );
+
   it("повертає код для нечитабельної HTML-таблиці", () => {
     const html =
       "<table><tr><td>" +

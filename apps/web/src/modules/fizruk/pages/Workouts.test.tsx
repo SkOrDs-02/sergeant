@@ -169,12 +169,14 @@ vi.mock("../components/workouts/WorkoutJournalSection", () => ({
     onAddExercise,
     onOpenExerciseInfo,
     onOpenExerciseStats,
+    onBrowseCatalogForReplace,
     onClose,
   }: {
     onOpenItem: (itemId?: string) => void;
     onAddExercise: () => void;
     onOpenExerciseInfo: (exerciseId: string) => void;
     onOpenExerciseStats: (exerciseId: string) => void;
+    onBrowseCatalogForReplace: (itemId: string) => void;
     onClose: () => void;
   }) => (
     <div data-testid="workout-journal-section">
@@ -186,6 +188,9 @@ vi.mock("../components/workouts/WorkoutJournalSection", () => ({
       </button>
       <button data-testid="journal-add-exercise" onClick={onAddExercise}>
         Додати вправу
+      </button>
+      <button type="button" onClick={() => onBrowseCatalogForReplace("i1")}>
+        Вибрати заміну з каталогу
       </button>
       <button
         data-testid="journal-exercise-info"
@@ -369,6 +374,7 @@ vi.mock("@shared/components/ui/DataState", () => ({
 import { useWorkoutsOrchestrator } from "../hooks/useWorkoutsOrchestrator";
 import { ToastProvider } from "@shared/hooks/useToast";
 import { ToastContainer } from "@shared/components/ui/Toast";
+import { ActiveWorkout } from "./ActiveWorkout";
 import { Workouts } from "./Workouts";
 
 // `StrongImportReview` НЕ мокаємо: замість стаба дитини сьют дає сторінці
@@ -674,6 +680,46 @@ describe("Workouts page — log view", () => {
         .getAllByRole("dialog")
         .some((dialog) => dialog.textContent?.includes("Додати вправу")),
     ).toBe(true);
+  });
+
+  it("закриває каталог заміни лише після переходу до іншого тренування", async () => {
+    mockedOrchestrator.mockImplementation(({ requestedWorkoutId } = {}) => {
+      const activeWorkout = {
+        id: requestedWorkoutId,
+        endedAt: null,
+        items: [{ id: requestedWorkoutId === "w1" ? "i1" : "i2" }],
+      };
+      return makeOrchestrator("log", {
+        activeWorkout,
+      }) as unknown as ReturnType<typeof useWorkoutsOrchestrator>;
+    });
+    const onNavigate = vi.fn();
+    const route = (workoutId: string, focusItemId?: string) => (
+      <ToastProvider>
+        <ActiveWorkout
+          workoutId={workoutId}
+          focusItemId={focusItemId}
+          onNavigate={onNavigate}
+        />
+      </ToastProvider>
+    );
+    const view = render(route("w1"));
+    const replacementCatalog = () =>
+      screen.queryByRole("dialog", { name: "Замінити вправу" });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Вибрати заміну з каталогу" }),
+    );
+    expect(replacementCatalog()).toBeVisible();
+
+    view.rerender(route("w1", "i1"));
+    expect(replacementCatalog()).toBeVisible();
+
+    view.rerender(route("w2"));
+    await waitFor(() => expect(replacementCatalog()).toBeNull());
+
+    view.rerender(route("w1"));
+    expect(replacementCatalog()).toBeNull();
   });
 
   it("аркуш самопочуття не відкривається сам, лише з кнопки (v3.2, 15)", () => {

@@ -5,6 +5,7 @@ import { recordPasswordCheckFailure } from "../auth/passwordCheckFailures.js";
 import { CHANGE_EMAIL_USER_RATE_LIMIT } from "../config/rateLimit.js";
 import { env } from "../env.js";
 import { MAX_USER_EMAIL_LENGTH } from "../auth/sanitizeUserName.js";
+import { serverSessionLookupQuery } from "../auth/serverSessionLookup.js";
 import { reauthenticate } from "../modules/me/reauth.js";
 import { AppError, ValidationError } from "../obs/errors.js";
 import { rateLimitExpress } from "./rateLimit.js";
@@ -79,7 +80,7 @@ export async function changeEmailReauth(
   try {
     const session = await auth.api.getSession({
       headers: fromNodeHeaders(req.headers),
-      query: { disableCookieCache: true },
+      query: serverSessionLookupQuery({ disableCookieCache: true }),
     });
     const userId = session?.user?.id;
     if (typeof userId !== "string" || !userId) {

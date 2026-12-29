@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { beginInjuryPull } from "../../../../core/syncEngine/injuryPullState";
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  cleanup,
+} from "@testing-library/react";
 import { WorkoutsConfirmDialogs } from "./WorkoutsConfirmDialogs";
 
 function baseProps(
@@ -73,6 +80,23 @@ describe("WorkoutsConfirmDialogs", () => {
     expect(onRiskyStartCancel).toHaveBeenCalledTimes(1);
   });
 
+  it("під час синхронізації позначок можна скасувати конфлікт", () => {
+    const props = baseProps({ activeWorkoutConflictOpen: true });
+    const finish = beginInjuryPull();
+    try {
+      render(<WorkoutsConfirmDialogs {...props} />);
+      fireEvent.click(screen.getByText("Завершити старе й почати нове"));
+      fireEvent.click(screen.getByText("Викинути старе й почати нове"));
+      fireEvent.click(screen.getByText("Скасувати"));
+      expect(props.onFinishActiveAndContinue).not.toHaveBeenCalled();
+      expect(props.onDiscardActiveAndContinue).not.toHaveBeenCalled();
+      expect(props.onCancelActiveConflict).toHaveBeenCalledTimes(1);
+    } finally {
+      act(() => finish());
+    }
+    fireEvent.click(screen.getByText("Завершити старе й почати нове"));
+    expect(props.onFinishActiveAndContinue).toHaveBeenCalledTimes(1);
+  });
   it("offers all three resolutions when another workout is active", () => {
     const onFinishActiveAndContinue = vi.fn();
     const onDiscardActiveAndContinue = vi.fn();

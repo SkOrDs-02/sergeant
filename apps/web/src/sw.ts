@@ -127,7 +127,7 @@ self.addEventListener("notificationclick", (event) => {
 
 self.addEventListener("notificationclose", (event) => {
   const tag = event.notification.tag;
-  if (tag) recordNotified(tag);
+  if (tag) event.waitUntil(recordNotified(tag));
 });
 
 self.addEventListener("activate", (event) => {

@@ -641,6 +641,10 @@ function habitChanged(prev: Habit, next: Habit): boolean {
     // рядка заявлена пауза не породжувала б `habit-upsert` взагалі й
     // лишалась би тільки в локальному стані.
     prev.pauseIntervals !== next.pauseIntervals ||
+    // Скасування в чаті може змінити лише історію цілі.
+    (prev.weeklyTargetHistory !== next.weeklyTargetHistory &&
+      JSON.stringify(prev.weeklyTargetHistory ?? []) !==
+        JSON.stringify(next.weeklyTargetHistory ?? [])) ||
     // Міграція 170: лічильник і автовідмітка — скаляри, тож за значенням.
     (prev.countTarget ?? null) !== (next.countTarget ?? null) ||
     (prev.countUnit ?? null) !== (next.countUnit ?? null) ||

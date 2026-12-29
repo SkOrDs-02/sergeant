@@ -181,10 +181,20 @@ export function Workouts({
   // Каталог у сесії — аркуш із «+ Вправа», а не хвіст сторінки (спека
   // `fizruk-active-session.md`, рішення 4).
   const [catalogSheetOpen, setCatalogSheetOpen] = useState(false);
-  // Вправа сесії, яку замінюємо вибором із каталогу (одиночний вибір).
-  const [replaceTargetId, setReplaceTargetId] = useState<string | null>(null);
+  const activeWorkoutId = o.activeWorkout?.id;
+  const [replacement, setReplacement] = useState<{
+    workoutId: string;
+    itemId: string;
+  } | null>(null);
+  // Маршрут може змінити тренування без повторного монтування сторінки.
+  const activeReplacement =
+    o.view === "log" && replacement?.workoutId === activeWorkoutId
+      ? replacement
+      : null;
+  if (replacement && !activeReplacement) setReplacement(null);
+  const replaceTargetId = activeReplacement?.itemId ?? null;
   const { replaceItem } = useSessionItemEditing({
-    workoutId: o.activeWorkout?.id ?? "",
+    workoutId: activeWorkoutId ?? "",
     items: o.activeWorkout?.items ?? [],
     recBy: o.rec.by,
     injurySites: o.rec.injurySites,
@@ -193,12 +203,8 @@ export function Workouts({
   });
   const pickReplacement = (ex: Parameters<typeof replaceItem>[1]) => {
     if (replaceTargetId) replaceItem(replaceTargetId, ex);
-    setReplaceTargetId(null);
+    setReplacement(null);
   };
-  // Пікер заміни живе лише в журналі; з виду пішли чи тренування змінилось —
-  // ціль заміни скидається (інакше при поверненні каталог відкрився б сам).
-  const replaceViewOk = o.view === "log" && Boolean(o.activeWorkout);
-  if (replaceTargetId !== null && !replaceViewOk) setReplaceTargetId(null);
   const [readinessOpen, setReadinessOpen] = useState(false);
   const sessionCopy = messages.fizruk.session;
   // Годинник тривалості — листовий компонент із власним тіком: корінь
@@ -425,7 +431,10 @@ export function Workouts({
                     }
                   }}
                   onAddExercise={() => setCatalogSheetOpen(true)}
-                  onBrowseCatalogForReplace={setReplaceTargetId}
+                  onBrowseCatalogForReplace={(itemId) => {
+                    if (activeWorkoutId)
+                      setReplacement({ workoutId: activeWorkoutId, itemId });
+                  }}
                   onOpenExerciseInfo={(exerciseId) => {
                     const ex = o.exercises.find((e) => e.id === exerciseId);
                     if (ex) o.setSelected(ex);
@@ -550,7 +559,7 @@ export function Workouts({
               Boolean(o.activeWorkout) &&
               !o.activeWorkout?.endedAt
             }
-            onClose={() => setReplaceTargetId(null)}
+            onClose={() => setReplacement(null)}
             onPick={pickReplacement}
             catalog={{
               q: o.q,

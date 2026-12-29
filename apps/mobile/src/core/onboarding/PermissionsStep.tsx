@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import * as Notifications from "expo-notifications";
 import { useCameraPermissions } from "expo-camera";
@@ -54,6 +54,7 @@ export function PermissionsStep({
 }) {
   const wantsCamera = picks.includes("nutrition");
   const [, requestCameraPermission] = useCameraPermissions();
+  const requested = useRef({ push: false, camera: false });
   const [pushState, setPushState] = useState<PermissionPromptResult | null>(
     null,
   );
@@ -62,7 +63,8 @@ export function PermissionsStep({
   );
 
   const askPush = useCallback(async () => {
-    if (pushState !== null) return;
+    if (requested.current.push) return;
+    requested.current.push = true;
     hapticTap();
     try {
       const current = await Notifications.getPermissionsAsync();
@@ -91,10 +93,11 @@ export function PermissionsStep({
       setPushState("denied");
       onPushResult("denied");
     }
-  }, [pushState, onPushResult]);
+  }, [onPushResult]);
 
   const askCamera = useCallback(async () => {
-    if (cameraState !== null) return;
+    if (requested.current.camera) return;
+    requested.current.camera = true;
     hapticTap();
     try {
       const next = await requestCameraPermission();
@@ -107,7 +110,7 @@ export function PermissionsStep({
       setCameraState("denied");
       onCameraResult("denied");
     }
-  }, [cameraState, requestCameraPermission, onCameraResult]);
+  }, [requestCameraPermission, onCameraResult]);
 
   return (
     <View className="items-center gap-4">

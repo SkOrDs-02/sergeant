@@ -12,10 +12,11 @@
  * Знімок береться ДО `deleteWorkout`: після нього запису в списку вже немає,
  * а `restoreWorkout` повертає саме його (з тим самим id).
  */
+import { checkWorkoutClock } from "./workoutClock";
 import { getFizrukWriteOwner } from "./sqliteWriter/index";
 import type { ToastApi } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
-import { getCachedFizrukSqliteState } from "./sqliteReader";
+
 import { messages } from "@shared/i18n/uk";
 import type { Workout } from "@sergeant/fizruk-domain";
 
@@ -28,12 +29,7 @@ export interface DeleteWorkoutWithUndoArgs {
 }
 
 export function canDeleteWorkout(id: string, toast: ToastApi): boolean {
-  const version = getCachedFizrukSqliteState().workoutVersions?.get(id);
-  if (version && Date.parse(version) > Date.now()) {
-    toast.warning(messages.fizruk.workoutHistory.deleteClockWarning);
-    return false;
-  }
-  return true;
+  return checkWorkoutClock(id, toast, "delete");
 }
 
 export function deleteWorkoutWithUndo({

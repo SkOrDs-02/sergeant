@@ -26,7 +26,7 @@
  * Fizruk/Finyk events (added with their module ports).
  */
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { dateKeyFromDate, todayDate } from "@sergeant/routine-domain";
@@ -55,8 +55,8 @@ export interface CalendarProps {
 export function Calendar({ testID }: CalendarProps = {}) {
   const { routine, toggleHabit, bulkMarkDay } = useRoutineStore();
 
-  const today = useMemo(() => todayDate(), []);
-  const todayKey = useMemo(() => dateKeyFromDate(today), [today]);
+  const [today, setToday] = useState(todayDate);
+  const todayKey = dateKeyFromDate(today);
 
   const [timeMode, setTimeMode] = useState<TimeMode>("today");
   const [monthCursor, setMonthCursor] = useState<MonthCursor>(() => ({
@@ -99,6 +99,7 @@ export function Calendar({ testID }: CalendarProps = {}) {
 
   const goToToday = useCallback(() => {
     const t = todayDate();
+    setToday(t);
     setMonthCursor({ y: t.getFullYear(), m: t.getMonth() });
     setSelectedDay(dateKeyFromDate(t));
     setTimeMode("today");

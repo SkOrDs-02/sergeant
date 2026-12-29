@@ -8,7 +8,11 @@ const dbMocks = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock("../../../db.js", () => ({ default: { query: dbMocks.query } }));
 
 import statementPreviewHandler from "./statementPreview.js";
-import { makeXlsx } from "@sergeant/tabular-import/__fixtures__/makeXlsx";
+import {
+  makeXlsx,
+  makeZip,
+} from "@sergeant/tabular-import/__fixtures__/makeXlsx";
+import { readZip } from "@sergeant/tabular-import/zipReader";
 
 interface TestRes {
   statusCode: number;
@@ -841,50 +845,71 @@ describe("statement/preview — файл замість тексту", () => {
     expect(body.headers).toEqual(["When", "What", "How much"]);
   });
 
-  it("mapping користувача на XLSX читає канонічні дату й суму", async () => {
-    const unknownXlsx = makeXlsx({
-      sharedStrings: ["When", "What", "How much", "Coffee"],
-      rows: [
-        [
-          { kind: "shared", index: 0 },
-          { kind: "shared", index: 1 },
-          { kind: "shared", index: 2 },
+  it.each([
+    { variant: "зі звичайними стилями", emptyGeneralStyle: false },
+    { variant: "із порожнім <xf/> перед стилем дати", emptyGeneralStyle: true },
+  ])(
+    "mapping користувача на XLSX читає дату й суму $variant",
+    async ({ emptyGeneralStyle }) => {
+      let unknownXlsx = makeXlsx({
+        sharedStrings: ["When", "What", "How much", "Coffee"],
+        rows: [
+          [
+            { kind: "shared", index: 0 },
+            { kind: "shared", index: 1 },
+            { kind: "shared", index: 2 },
+          ],
+          [
+            { kind: "date", serial: SERIAL_2026_08_16 },
+            { kind: "shared", index: 3 },
+            { kind: "number", value: -75.5 },
+          ],
         ],
-        [
-          { kind: "date", serial: SERIAL_2026_08_16 },
-          { kind: "shared", index: 3 },
-          { kind: "number", value: -75.5 },
-        ],
-      ],
-    });
-    const res = makeRes();
-    await statementPreviewHandler(
-      makeReq({
-        file_base64: unknownXlsx.toString("base64"),
-        mapping: {
-          dateCol: "When",
-          amountCol: "How much",
-          descriptionCol: "What",
+      });
+      if (emptyGeneralStyle) {
+        const zip = readZip(unknownXlsx);
+        const styles = Buffer.from(
+          `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+            `<cellXfs count="2"><xf/><xf numFmtId="14" applyNumberFormat="1"/></cellXfs>` +
+            `</styleSheet>`,
+        );
+        unknownXlsx = makeZip(
+          zip.names().map((name) => ({
+            name,
+            data: name === "xl/styles.xml" ? styles : zip.get(name)!,
+          })),
+        );
+      }
+      const res = makeRes();
+      await statementPreviewHandler(
+        makeReq({
+          file_base64: unknownXlsx.toString("base64"),
+          mapping: {
+            dateCol: "When",
+            amountCol: "How much",
+            descriptionCol: "What",
+          },
+        }),
+        res,
+      );
+      expect(res.statusCode).toBe(200);
+      const body = res.body as {
+        profile: string;
+        rows: Array<{ date: string; amountKopiykas: number }>;
+      };
+      expect(body.profile).toBe("custom");
+      expect(body.rows).toEqual([
+        {
+          date: "2026-08-16",
+          amountKopiykas: 7550,
+          direction: "expense",
+          description: "Coffee",
+          occurrenceIndex: 0,
+          categoryHint: "cafe",
         },
-      }),
-      res,
-    );
-    const body = res.body as {
-      profile: string;
-      rows: Array<{ date: string; amountKopiykas: number }>;
-    };
-    expect(body.profile).toBe("custom");
-    expect(body.rows).toEqual([
-      {
-        date: "2026-08-16",
-        amountKopiykas: 7550,
-        direction: "expense",
-        description: "Coffee",
-        occurrenceIndex: 0,
-        categoryHint: "cafe",
-      },
-    ]);
-  });
+      ]);
+    },
+  );
 
   it("PDF відхиляється зрозумілою відмовою, а не порожнім результатом", async () => {
     const res = makeRes();
