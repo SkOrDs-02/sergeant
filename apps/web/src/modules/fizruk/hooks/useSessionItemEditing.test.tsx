@@ -4,7 +4,7 @@ import { renderHook, act } from "@testing-library/react";
 import type { WorkoutItem } from "@sergeant/fizruk-domain";
 import { useSessionItemEditing } from "./useSessionItemEditing";
 
-const toast = { warning: vi.fn(), success: vi.fn() };
+const toast = { dismiss: vi.fn(), warning: vi.fn(), success: vi.fn() };
 vi.mock("@shared/hooks/useToast", () => ({ useToast: () => toast }));
 const undo = vi.hoisted(() => ({
   last: null as null | { msg: string; onUndo: () => void },
@@ -120,6 +120,42 @@ describe("useSessionItemEditing", () => {
     expect(next.items).toEqual([items[2], items[1], edited]);
   });
 
+  it("прибирає кнопку лише після зміни самої заміни", () => {
+    const updateWorkout = vi.fn();
+    const { result, rerender } = renderHook(
+      (rows: WorkoutItem[]) =>
+        useSessionItemEditing({
+          workoutId: "w1",
+          items: rows,
+          recBy: {},
+          injurySites: new Set(),
+          updateWorkout,
+        }),
+      { initialProps: items },
+    );
+    act(() => result.current.replaceItem("b", fly));
+    const replacement = updateWorkout.mock.calls[0]![1].items[1];
+    rerender([structuredClone(replacement), items[0]!]);
+    expect(toast.dismiss).not.toHaveBeenCalled();
+    rerender([
+      { ...replacement, sets: [{ weightKg: 42, reps: 8, done: true }] },
+    ]);
+    expect(toast.dismiss).toHaveBeenCalledWith(1);
+  });
+  it.each([
+    { sets: [{ weightKg: 42, reps: 8, done: true }] },
+    { sets: [{ weightKg: 42, reps: 0, done: false }] },
+    { durationSec: 15 },
+  ])("застаріле скасування не стирає правки заміни %j", (changes) => {
+    const { result, updateWorkout } = setup();
+    act(() => result.current.replaceItem("b", fly));
+    const replaced = updateWorkout.mock.calls[0]![1].items[1];
+    act(() => undo.last!.onUndo());
+    const restore = updateWorkout.mock.calls[1]![1];
+    expect(
+      restore({ items: [{ ...replaced, ...changes }], endedAt: null }),
+    ).toBeNull();
+  });
   it("«Повернути» нічого не пише, коли тренування вже завершено", () => {
     const { result, updateWorkout } = setup(false, "2026-11-29T10:00:00Z");
     act(() => result.current.replaceItem("b", fly));
