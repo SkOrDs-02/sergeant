@@ -29,6 +29,17 @@ vi.mock("../../hooks/useExerciseCatalog", () => ({
         primaryGroup: "chest",
         muscles: { primary: ["pec"], secondary: [] },
       },
+      ...["ex-a", "ex-b", "ex-c"].map((id) => ({
+        id,
+        primaryGroup: "chest",
+        muscles: { primary: ["pec"], secondary: [] },
+      })),
+      {
+        id: "upper",
+        name: { uk: "Жим під кутом" },
+        primaryGroup: "chest",
+        muscles: { primary: ["upper_pec"], secondary: [] },
+      },
     ],
     musclesUk: { pec: "Груди" },
   }),
@@ -65,7 +76,10 @@ const w: Workout = {
 const updateWorkout = vi.fn();
 const onBrowse = vi.fn();
 
-function renderView(focusItemId?: string) {
+function renderView(
+  focusItemId?: string,
+  overrides: Partial<React.ComponentProps<typeof SessionView>> = {},
+) {
   const setRestTimer = vi.fn() as unknown as Dispatch<
     SetStateAction<RestTimerState | null>
   >;
@@ -88,6 +102,7 @@ function renderView(focusItemId?: string) {
           onOpenItem={vi.fn()}
           onAddExercise={vi.fn()}
           onBrowseCatalogForReplace={onBrowse}
+          {...overrides}
         />
       </RestTimerContext.Provider>
     </ToastProvider>,
@@ -198,5 +213,35 @@ describe("SessionView — порядок і заміна", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Замінити вправу" }));
     fireEvent.click(screen.getByRole("button", { name: "Обрати з каталогу" }));
     expect(onBrowse).toHaveBeenCalledWith("b");
+  });
+
+  describe("свіжа заміна втомленої вправи", () => {
+    const program = { programId: "ppl", slot: 0 };
+    const tired = { pec: { status: "red", label: "Груди" } };
+    const offer = "Замінити «Жим гантелей» на «Жим під кутом»";
+    const offers = () => screen.queryAllByText("Свіжіша заміна:");
+
+    it("у сесії програми ставить свіжу вправу на місце втомленої", () => {
+      renderView(undefined, {
+        activeWorkout: { ...w, programRef: program },
+        recBy: tired,
+      });
+      // «Жим лежачи» має зарахований підхід, для «Тяги» вільної вправи нема.
+      expect(offers()).toHaveLength(1);
+      fireEvent.click(screen.getByRole("button", { name: offer }));
+      const items = updateWorkout.mock.calls[0]![1].items as WorkoutItem[];
+      expect(items.map((x) => x.id)).toEqual(["a", "b", "c"]);
+      expect(items[1]).toMatchObject({ id: "b", exerciseId: "upper" });
+    });
+
+    it("поза програмою пропозиції немає", () => {
+      renderView(undefined, { recBy: tired });
+      expect(offers()).toHaveLength(0);
+    });
+
+    it("без втоми пропозиції немає", () => {
+      renderView(undefined, { activeWorkout: { ...w, programRef: program } });
+      expect(offers()).toHaveLength(0);
+    });
   });
 });
