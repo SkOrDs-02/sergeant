@@ -272,20 +272,21 @@ export function Dashboard({
   } | null>(null);
   type PlanStart = {
     picks: RawExerciseDef[];
-    templateId: string | null;
+    template: (typeof templates)[number] | undefined;
     offeredTemplateId: string | null;
   };
   const executeWorkoutFromPlan = ({
     picks,
-    templateId,
+    template,
     offeredTemplateId,
   }: PlanStart) => {
     // Одним записом (вправи + групи шаблону), як в оркестраторі «Тренувань»:
     // серія create/addItem губила суперсети.
-    const tpl = templateId ? templates.find((t) => t.id === templateId) : null;
-    const w = buildTemplateWorkout(tpl, picks);
+    const templateId = template?.id;
+    const w = buildTemplateWorkout(template, picks);
     restoreWorkout(w);
-    if (templateId) markTemplateUsed(templateId);
+    if (templateId && templates.some((t) => t.id === templateId))
+      markTemplateUsed(templateId);
     const source = templateId ? "template" : "quick_start";
     trackFizrukWorkoutStarted(
       w.id,
@@ -333,7 +334,7 @@ export function Dashboard({
     if (picks?.length)
       request({
         picks,
-        templateId: templateId ?? null,
+        template: templates.find((t) => t.id === templateId),
         offeredTemplateId: fresherTemplate?.id ?? null,
       });
   };
