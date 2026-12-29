@@ -35,6 +35,7 @@ const handledRuns = new WeakMap<QueryClient, string>();
  *  - invalidates `finykKeys.monoSyncState` (so `lastBackfillAt` refreshes),
  *  - invalidates `finykKeys.monoWebhookTransactionsPrefix` so the freshly
  *    upserted rows show up without a manual refresh,
+ *  - invalidates `finykKeys.monoWebhookAccounts` (card balances),
  *  - bumps `hubKeys.preview("finyk")` for the dashboard tile.
  */
 export function useMonoBackfillProgress({
@@ -77,6 +78,8 @@ export function useMonoBackfillProgress({
     queryClient.invalidateQueries({
       queryKey: finykKeys.monoWebhookTransactionsPrefix,
     });
+    // Бекфіл оновлює й залишки карток (`mono/accountBalance.ts` на сервері).
+    queryClient.invalidateQueries({ queryKey: finykKeys.monoWebhookAccounts });
     queryClient.invalidateQueries({ queryKey: hubKeys.preview("finyk") });
     // Історичні діапазони читаються `fetchQuery` без підписників: інвалідація
     // їх не перезавантажує, тож споживачі історії слухають епоху.
