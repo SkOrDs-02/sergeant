@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Measure } from "@shared/components/ui/Measure";
+import { EmptyDayArt } from "./EmptyDayArt";
 import { HabitStateButton } from "./HabitStateButton";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Sheet } from "@shared/components/ui/Sheet";
@@ -73,9 +74,12 @@ export function DayReportSheet({
         </p>
       )}
       {scheduledHabits.length === 0 && (
-        <p className="text-style-label-lg font-semibold text-text text-center py-6">
-          На цей день немає запланованих звичок
-        </p>
+        <div className="@container">
+          <p className="text-style-label-lg text-text flex min-h-[calc(3rem+1lh)] items-center justify-center gap-2 py-6 text-center font-semibold @min-[16rem]:py-0 @min-[16rem]:text-left">
+            <EmptyDayArt />
+            <span>На цей день немає запланованих звичок</span>
+          </p>
+        </div>
       )}
 
       {done.length > 0 && (

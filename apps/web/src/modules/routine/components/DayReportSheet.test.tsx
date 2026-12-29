@@ -35,9 +35,12 @@ describe("DayReportSheet", () => {
       />,
     );
 
-    expect(
-      screen.getByText("На цей день немає запланованих звичок"),
-    ).toBeInTheDocument();
+    const message = screen.getByText("На цей день немає запланованих звичок");
+    expect(message).toBeInTheDocument();
+    expect(screen.getByTestId("empty-day-art")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
   });
 
   it("lists done and missed habits and toggles completion", () => {
@@ -53,6 +56,7 @@ describe("DayReportSheet", () => {
       />,
     );
 
+    expect(screen.queryByTestId("empty-day-art")).toBeNull();
     expect(screen.getByText(/Виконано \(1\)/)).toBeInTheDocument();
     expect(screen.getByText(/Пропущено \(1\)/)).toBeInTheDocument();
     expect(screen.getByText(/1 з 2 виконано/)).toBeInTheDocument();
