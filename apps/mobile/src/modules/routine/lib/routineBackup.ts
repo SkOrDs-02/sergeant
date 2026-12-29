@@ -14,6 +14,7 @@
 import {
   ROUTINE_SCHEMA_VERSION,
   ensureHabitOrder,
+  isValidDateKey,
   normalizeRoutineState,
   type RoutineState,
 } from "@sergeant/routine-domain";
@@ -59,7 +60,22 @@ export function applyRoutineBackupPayload(parsed: unknown): void {
   ) {
     throw new Error("Некоректний файл резервної копії Рутини.");
   }
-  const d = (parsed as { data: unknown }).data;
+  const d = (parsed as { data: { completions?: unknown } }).data;
+  const completions = d.completions;
+  if (
+    completions &&
+    typeof completions === "object" &&
+    !Array.isArray(completions) &&
+    Object.values(completions).some(
+      (days: unknown) =>
+        Array.isArray(days) &&
+        days.some(
+          (day: unknown) => typeof day === "string" && !isValidDateKey(day),
+        ),
+    )
+  ) {
+    throw new Error("Пошкоджено журнал відміток у резервній копії Рутини.");
+  }
   const merged = normalizeRoutineState(d);
   const { state } = ensureHabitOrder(merged);
   if (!saveRoutineState(state)) {
