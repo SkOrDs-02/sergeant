@@ -7,6 +7,7 @@
  * й не пише.
  */
 import {
+  isValidDateKey,
   normalizeRoutineState,
   type RoutineState,
 } from "@sergeant/routine-domain";
@@ -51,6 +52,20 @@ export function parseRoutineBackupPayload(parsed: unknown): RoutineState {
         `Пошкоджений файл: розділ Рутини містить ${label} без ідентифікатора. Експортуй копію ще раз.`,
       );
     }
+  }
+  const completions = d["completions"];
+  if (
+    completions !== undefined &&
+    (!completions ||
+      typeof completions !== "object" ||
+      Array.isArray(completions) ||
+      !Object.values(completions).every(
+        (dates: unknown) => Array.isArray(dates) && dates.every(isValidDateKey),
+      ))
+  ) {
+    throw new Error(
+      "Пошкоджений файл: розділ Рутини містить некоректний журнал відміток. Експортуй копію ще раз.",
+    );
   }
   const notes = d["completionNotes"];
   if (
