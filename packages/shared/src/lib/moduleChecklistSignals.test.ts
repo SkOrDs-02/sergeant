@@ -3,6 +3,20 @@ import { createMemoryKVStore } from "../test-utils";
 import { deriveChecklistSignals } from "./moduleChecklistSignals";
 import { STORAGE_KEYS } from "./storageKeys";
 
+it.each([
+  ["finyk", "add_expense"],
+  ["routine", "create_habit"],
+  ["fizruk", "start_workout"],
+  ["nutrition", "log_meal"],
+] as const)(
+  "зараховує наявний запис %s без знімка швидкої статистики",
+  (moduleId, step) => {
+    expect(
+      deriveChecklistSignals(createMemoryKVStore(), moduleId, () => 1)[step],
+    ).toBe(true);
+  },
+);
+
 describe("deriveChecklistSignals — finyk", () => {
   let store: ReturnType<typeof createMemoryKVStore>;
 
@@ -92,6 +106,18 @@ describe("deriveChecklistSignals — routine", () => {
     expect(deriveChecklistSignals(store, "routine")["three_day_streak"]).toBe(
       false,
     );
+  });
+
+  it("зараховує рівно три дні серії до першої відмітки сьогодні", () => {
+    store.setString(
+      STORAGE_KEYS.ROUTINE_QUICK_STATS,
+      JSON.stringify({ todayDone: 0, todayTotal: 1, streak: 3 }),
+    );
+    expect(deriveChecklistSignals(store, "routine")).toEqual({
+      create_habit: true,
+      complete_habit: true,
+      three_day_streak: true,
+    });
   });
 
   it("still proves habits exist on a day with nothing done yet", () => {
