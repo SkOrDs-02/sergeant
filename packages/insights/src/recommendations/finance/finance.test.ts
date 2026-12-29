@@ -10,6 +10,12 @@ import { frequentNoBudgetRule } from "./frequentNoBudget.js";
 import { goalProgressRule } from "./goalProgress.js";
 import { noTxRecentRule } from "./noTxRecent.js";
 import { dailyVsWeeklyPaceRule } from "./dailyVsWeeklyPace.js";
+import {
+  budgetCategoryIds,
+  manualExpenseTxId,
+  refundNetOptions,
+  txTimeMs,
+} from "../financeContext.js";
 
 function baseCtx(overrides = {}) {
   return {
@@ -56,7 +62,45 @@ function usage(
   };
 }
 
+describe("нормалізація фінансового контексту", () => {
+  it("читає набір категорій, навіть якщо стара основна категорія відсутня", () => {
+    expect(
+      budgetCategoryIds({ type: "limit", categoryIds: ["food", "transport"] }),
+    ).toEqual(["food", "transport"]);
+  });
+
+  it("підтримує транзакції в секундах і мілісекундах", () => {
+    const time = Date.parse("2025-06-15T12:00:00Z");
+    expect(txTimeMs({ id: "ms", amount: 0, time })).toBe(time);
+    expect(txTimeMs({ id: "seconds", amount: 0, time: time / 1000 })).toBe(
+      time,
+    );
+  });
+
+  it("обробляє старі ручні витрати без id і порожній список повернень", () => {
+    expect(manualExpenseTxId({})).toBeNull();
+    expect(
+      refundNetOptions({
+        refundCredits: [],
+        txCategories: {},
+        customCategories: [],
+      }),
+    ).toEqual({});
+  });
+});
+
 describe("budgetLimitsRule", () => {
+  it("не пропонує ліміт, у якого відсутні категорії", () => {
+    const limit = usage({ id: "removed", categoryId: "", limit: 500 }, 900);
+    expect(
+      budgetLimitsRule.evaluate(
+        baseCtx({
+          limitUsage: [{ ...limit, categoryIds: [] }],
+        }),
+      ),
+    ).toEqual([]);
+  });
+
   it("генерує over при >=100% ліміту", () => {
     const ctx = baseCtx({
       limitUsage: [usage({ id: "b", categoryId: "food", limit: 500 }, 900)],
@@ -249,13 +293,21 @@ describe("frequentNoBudgetRule", () => {
     expect(frequentNoBudgetRule.evaluate(ctx)).toEqual([]);
   });
 
-  it("підхоплює кастомний label", () => {
+  it("вибирає найчастішу категорію без ліміту й показує її власну назву", () => {
     const ctx = baseCtx({
-      canonicalTotalCount: new Map([["myId", 7]]),
-      customCategories: [{ id: "myId", label: "Собача їжа" }],
+      canonicalTotalCount: new Map([
+        ["food", 6],
+        ["custom", 9],
+        ["transport", 7],
+      ]),
+      customCategories: [{ id: "custom", label: "Велосипед" }],
     });
-    const rec = frequentNoBudgetRule.evaluate(ctx)[0];
-    expect(rec?.title).toContain("Собача їжа");
+    expect(frequentNoBudgetRule.evaluate(ctx)).toMatchObject([
+      {
+        id: "finyk_frequent_no_budget_custom",
+        title: expect.stringContaining("Велосипед"),
+      },
+    ]);
   });
 
   // Короткий `BUILTIN` знав дев'ять категорій; решта (зокрема нові з
@@ -274,9 +326,60 @@ describe("frequentNoBudgetRule", () => {
       expect(rec?.title).not.toContain(id);
     },
   );
+  it("показує id старої категорії, коли її назви вже немає в каталозі", () => {
+    const ctx = baseCtx({
+      canonicalTotalCount: new Map([["legacy-category", 5]]),
+    });
+    expect(frequentNoBudgetRule.evaluate(ctx)[0]?.title).toContain(
+      "legacy-category",
+    );
+  });
 });
 
 describe("goalProgressRule", () => {
+  it("враховує копійки на точній межі 80% без застарілого залишку", () => {
+    const ctx = baseCtx({
+      budgets: [
+        {
+          type: "goal",
+          name: "Резерв",
+          targetAmount: 1,
+          savedAmount: 0.25,
+          contributions: [
+            { id: "a", date: "2025-06-01", amountUah: 0.1 },
+            { id: "b", date: "2025-06-03", amountUah: 0.7 },
+          ],
+        },
+      ],
+    });
+    expect(goalProgressRule.evaluate(ctx)).toMatchObject([
+      { id: "goal_almost_Резерв", body: expect.stringContaining("(80%)") },
+    ]);
+  });
+
+  it.each([
+    { targetAmount: 100, savedAmount: 79 },
+    { targetAmount: 0, savedAmount: 100 },
+    { targetAmount: 100, savedAmount: 0 },
+    { targetAmount: Infinity, savedAmount: Infinity },
+    { targetAmount: 100, savedAmount: Number.NaN },
+  ])("пропускає незавершену або пошкоджену ціль %o", (amounts) => {
+    expect(
+      goalProgressRule.evaluate(
+        baseCtx({ budgets: [{ type: "goal", ...amounts }] }),
+      ),
+    ).toEqual([]);
+  });
+
+  it("підтримує старий безіменний запис з порожньою історією", () => {
+    const ctx = baseCtx({
+      budgets: [
+        { type: "goal", targetAmount: 100, savedAmount: 80, contributions: [] },
+      ],
+    });
+    expect(goalProgressRule.evaluate(ctx)[0]?.id).toBe("goal_almost_unnamed");
+  });
+
   it("тригериться при 80..99%", () => {
     const ctx = baseCtx({
       budgets: [
@@ -337,6 +440,53 @@ describe("noTxRecentRule", () => {
   const mkManual = (daysAgo: number) => ({
     date: new Date(now.getTime() - daysAgo * DAY).toISOString(),
     amount: 120,
+  });
+
+  it.each([
+    ["виключена банківська витрата", { transactions: [mkTx("ignored", 0)] }],
+    ["виключена ручна витрата", { manual: { ...mkManual(0), id: "ignored" } }],
+    ["майбутня банківська витрата", { transactions: [mkTx("future", -2)] }],
+    ["майбутня ручна витрата", { manual: mkManual(-1) }],
+  ] as const)("%s не приховує нагадування", (_name, ignored) => {
+    const ctx = baseCtx({
+      now,
+      transactions: "transactions" in ignored ? [...ignored.transactions] : [],
+      manualExpenses: [
+        ...[5, 6, 7, 8, 9].map(mkManual),
+        ...("manual" in ignored ? [ignored.manual] : []),
+      ],
+      excludedTxIds: new Set(["ignored", "manual_ignored"]),
+    });
+    expect(noTxRecentRule.evaluate(ctx)[0]?.title).toBe(
+      "5 днів без запису витрат",
+    );
+  });
+
+  it("не додає надходження чи пошкоджені дати до історії витрат", () => {
+    const ctx = baseCtx({
+      now,
+      manualExpenses: [
+        ...[3, 4, 5, 6].map(mkManual),
+        { amount: 1, date: "invalid" },
+      ],
+      transactions: [
+        { ...mkTx("income", 3), amount: 10 },
+        { ...mkTx("invalid-date", 3), time: Number.NaN },
+      ],
+    });
+    expect(noTxRecentRule.evaluate(ctx)).toEqual([]);
+  });
+
+  it("зараховує введену вранці ручну витрату з позначкою дня на 12:00 UTC", () => {
+    const morning = new Date("2025-06-15T07:00:00Z");
+    const ctx = baseCtx({
+      now: morning,
+      manualExpenses: [
+        ...[5, 6, 7, 8, 9].map(mkManual),
+        { date: "2025-06-15T12:00:00Z", amount: 100 },
+      ],
+    });
+    expect(noTxRecentRule.evaluate(ctx)).toEqual([]);
   });
 
   it("тригериться, якщо ≥5 записів і останній ≥3 дні тому (5 днів → many)", () => {
@@ -484,6 +634,22 @@ describe("dailyVsWeeklyPaceRule", () => {
     expect(rec?.id).toBe("finyk_daily_vs_weekly_pace");
     expect(rec?.title).toMatch(/250.*₴/);
   });
+
+  it.each([100, Infinity])(
+    "не показує денний темп з нескінченною витратою сьогодні й попередньою сумою %s",
+    (previousAmount) => {
+      const ctx = baseCtx({
+        now,
+        manualExpenses: [
+          ...[1, 2, 3, 4, 5, 6, 7].map((days) =>
+            mkManual(days, previousAmount),
+          ),
+          mkManual(0, Infinity),
+        ],
+      });
+      expect(dailyVsWeeklyPaceRule.evaluate(ctx)).toEqual([]);
+    },
+  );
 
   it("мовчить до 14:00", () => {
     const early = new Date("2025-06-15T09:00:00Z"); // 12:00 за Києвом

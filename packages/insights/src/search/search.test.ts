@@ -1,5 +1,12 @@
 import { describe, it, expect, vi } from "vitest";
-import { normalize, tokenize, scoreMatch, scoreAndSort } from "./index.js";
+import {
+  normalize,
+  normalizeScorable,
+  scoreMatch,
+  scoreMatchNormalized,
+  scoreAndSort,
+  tokenize,
+} from "./index.js";
 
 describe("normalize", () => {
   it("lowercases та прибирає діакритику", () => {
@@ -42,6 +49,20 @@ describe("tokenize", () => {
 });
 
 describe("scoreMatch", () => {
+  it("зараховує збіг фрази на межі назви й підзаголовка", () => {
+    const item = normalizeScorable({ title: "Кава", subtitle: "чорна" });
+    expect(scoreMatchNormalized(item, ["кава чорна"])).toBe(4);
+  });
+
+  it("розрізняє збіг усередині назви та в самому підзаголовку", () => {
+    const title = normalizeScorable({ title: "Свіжа кава" });
+    const subtitle = normalizeScorable({ subtitle: "Свіжа кава" });
+    expect(title.subtitle).toBe("");
+    expect(subtitle.title).toBe("");
+    expect(scoreMatchNormalized(title, ["кава"])).toBe(10);
+    expect(scoreMatchNormalized(subtitle, ["кава"])).toBe(6);
+  });
+
   it("0 на пустих tokens", () => {
     expect(scoreMatch({ title: "будь-що" }, [])).toBe(0);
   });

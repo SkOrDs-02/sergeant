@@ -107,7 +107,7 @@ export function txTimeMs(tx: Transaction): number {
   return tx.time > 1e10 ? tx.time : tx.time * 1000;
 }
 
-// ponytail: alias for existing callers (noTxRecent.ts, apps/web) — rename them to txTimeMs when next touched.
+// Сумісність із викликами у web, що ще використовують стару назву.
 export const txTimestamp = txTimeMs;
 
 /**

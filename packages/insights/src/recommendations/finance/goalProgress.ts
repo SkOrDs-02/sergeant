@@ -4,33 +4,26 @@
 import type { Rec, Rule } from "../types.js";
 import type { FinanceContext } from "../financeContext.js";
 import { formatNumberUk } from "@sergeant/shared";
-import { isGoalArchived } from "@sergeant/finyk-domain/domain/budget";
-
-interface GoalContribution {
-  amountUah?: number;
-}
+import {
+  isGoalArchived,
+  sumGoalContributions,
+} from "@sergeant/finyk-domain/domain/budget";
+import type { GoalContribution } from "@sergeant/finyk-domain/domain/types";
 
 interface Goal {
   id?: string;
   name?: string;
   type: string;
   targetAmount?: number;
-  /** @deprecated лишено для старих снапшотів — не читається, лог поповнень зараз в `contributions`. */
+  /** Залишок у старих знімках до появи журналу поповнень. */
   savedAmount?: number;
-  contributions?: GoalContribution[];
+  contributions?: readonly GoalContribution[];
 }
 
 // ponytail: FinanceContext не має балансу привʼязаної банки (goal-progress-
 // auto-sync), тож тут рахуємо лише ручну частину прогресу (contributions).
 // Ціль з привʼязаною банкою покаже трохи занижений прогрес у цій пораді,
 // доки jar-баланс не протягнуть у FinanceContext — апгрейд, коли знадобиться.
-function sumContributions(
-  contributions: readonly GoalContribution[] | undefined,
-): number {
-  if (!Array.isArray(contributions)) return 0;
-  return contributions.reduce((s, c) => s + (Number(c?.amountUah) || 0), 0);
-}
-
 export const goalProgressRule: Rule<FinanceContext> = {
   id: "finyk.goal_progress",
   module: "finyk",
@@ -41,12 +34,13 @@ export const goalProgressRule: Rule<FinanceContext> = {
     ) as Goal[];
     const recs: Rec[] = [];
     for (const g of goals) {
-      const target = Number(g.targetAmount) || 0;
+      const target = Number(g.targetAmount);
+      if (!Number.isFinite(target) || target <= 0) continue;
       const saved =
         Array.isArray(g.contributions) && g.contributions.length > 0
-          ? sumContributions(g.contributions)
-          : Number(g.savedAmount) || 0;
-      if (target <= 0 || saved <= 0) continue;
+          ? sumGoalContributions(g.contributions)
+          : Number(g.savedAmount);
+      if (!Number.isFinite(saved) || saved <= 0) continue;
       const p = saved / target;
       if (p < 0.8 || p >= 1) continue;
       const remaining = target - saved;
