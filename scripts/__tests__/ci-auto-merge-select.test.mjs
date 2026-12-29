@@ -10,7 +10,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +21,11 @@ const workflow = readFileSync(
   "utf-8",
 );
 const REPO = "owner/repo";
+// У CI jq має бути завжди, тож там його відсутність валить тест.
+const skip =
+  !process.env.CI && spawnSync("jq", ["--version"]).error
+    ? "немає jq у PATH; постав jq, щоб перевірити фільтр автомержу локально"
+    : false;
 
 const pr = (number, ref, extra = {}) => ({
   number,
@@ -42,18 +47,22 @@ function selected(prs) {
   return JSON.parse(out);
 }
 
-test("бере готові PR з гілок claude/ і codex/, відкати першими", () => {
-  assert.deepEqual(
-    selected([
-      pr(1, "codex/fix"),
-      pr(2, "claude/fix"),
-      pr(3, "claude/revert-9"),
-    ]),
-    [3, 1, 2],
-  );
-});
+test(
+  "бере готові PR з гілок claude/ і codex/, відкати першими",
+  { skip },
+  () => {
+    assert.deepEqual(
+      selected([
+        pr(1, "codex/fix"),
+        pr(2, "claude/fix"),
+        pr(3, "claude/revert-9"),
+      ]),
+      [3, 1, 2],
+    );
+  },
+);
 
-test("не бере draft, форки, інші гілки і PR не в main", () => {
+test("не бере draft, форки, інші гілки і PR не в main", { skip }, () => {
   assert.deepEqual(
     selected([
       pr(1, "codex/fix", { draft: true }),
