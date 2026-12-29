@@ -1,9 +1,11 @@
 /**
  * Привʼязані операції й «Відкладено за місяць» (спека
  * `docs/work/specs/finyk-savings-assets.md`).
+ * Status: Active.
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { normalizeFinykBackup } from "../../backup.js";
 
 import { buildFinykExcludedTxIds } from "../../lib/metrics.js";
 import {
@@ -11,6 +13,7 @@ import {
   assetLinkByTxId,
   assetTransferTxIds,
   computeMonthlySaved,
+  contributionMerchantIndex,
   fxRateFromAmounts,
   jarNetMinor,
 } from "./savings.js";
@@ -89,6 +92,68 @@ describe("привʼязані операції", () => {
     expect(excluded.has("tx-out")).toBe(true);
     expect(excluded.has("tx-coupon")).toBe(false);
   });
+});
+
+describe("підказки про внески за отримувачем", () => {
+  function assetWithContribution(id: string, date: string): ManualAsset {
+    return {
+      ...deposit,
+      id,
+      events: [
+        {
+          id: `event-${id}`,
+          type: "contribution",
+          date,
+          amountMinor: 100,
+          merchantKey: "broker",
+        },
+      ],
+    };
+  }
+
+  it("вибирає найсвіжіший внесок незалежно від порядку активів", () => {
+    const previous = assetWithContribution("previous", "2026-03-03");
+    const newest = assetWithContribution("newest", "2026-03-13");
+    const closed = {
+      ...assetWithContribution("closed", "2026-03-23"),
+      status: "closed" as const,
+    };
+    expect([
+      ...contributionMerchantIndex([newest, closed, deposit, previous]),
+    ]).toEqual([["broker", "newest"]]);
+    expect([...contributionMerchantIndex([previous, newest])]).toEqual([
+      ["broker", "newest"],
+    ]);
+  });
+
+  it("пропускає пошкоджені події зі старих знімків", () => {
+    const corrupt = {
+      ...deposit,
+      events: [null, {}, { id: "t", date: "2026-03-23", type: "pending" }],
+    };
+    const stored = [null, { ...deposit, events: {} }, corrupt, deposit];
+    expect([...assetTransferTxIds(stored)]).toEqual(["tx-in", "tx-out"]);
+    expect([...contributionMerchantIndex(stored)]).toEqual([]);
+  });
+
+  it.each(["not-a-day", "2026-09-31"])(
+    "після відновлення обирає останній внесок попри некоректну дату %s",
+    (date) => {
+      const previous = assetWithContribution("previous", "2026-03-03");
+      const newest = assetWithContribution("newest", "2026-03-13");
+      const invalid = assetWithContribution("invalid", date);
+      const fromBackup = normalizeFinykBackup(
+        JSON.parse(
+          JSON.stringify({ manualAssets: [previous, newest, invalid] }),
+        ),
+      ).manualAssets;
+
+      expect(fromBackup).toEqual([previous, newest, invalid]);
+      expect([
+        ...contributionMerchantIndex(fromBackup as ManualAsset[]),
+      ]).toEqual([["broker", "newest"]]);
+    },
+  );
 });
 
 describe("«Відкладено за місяць»", () => {

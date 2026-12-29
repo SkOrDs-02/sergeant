@@ -1,6 +1,7 @@
 /**
  * Звʼязок рахунків-активів з операціями й «Відкладено за місяць»
  * (спека `docs/work/specs/finyk-savings-assets.md`).
+ * Status: Active.
  *
  * - Операція, привʼязана до активу як `contribution` чи `withdrawal`, — це
  *   переказ у відкладення: вона виходить зі статистики витрат і доходів
@@ -12,7 +13,7 @@
  *   поповнення власних банок Monobank.
  */
 import type { AssetEvent, AssetFxRate, ManualAsset } from "./types.js";
-import { dayNumber, toUahMinor } from "./valuation.js";
+import { dateKeyFromDay, dayNumber, toUahMinor } from "./valuation.js";
 
 /**
  * Сирі записи активів: доменні `ManualAsset` або рядки сховища, де поля
@@ -224,6 +225,8 @@ export function contributionMerchantIndex(
   eachEvent(assets, (asset, e) => {
     if (e.type !== "contribution" || !e.merchantKey) return;
     if ((asset as { status?: unknown }).status === "closed") return;
+    const eventDay = dayNumber(e.date);
+    if (eventDay === null || dateKeyFromDay(eventDay) !== e.date) return;
     const prev = latest.get(e.merchantKey);
     if (!prev || e.date >= prev.date) {
       latest.set(e.merchantKey, { assetId: asset.id, date: e.date });
