@@ -40,7 +40,7 @@ import { useMonthlyPlan } from "../hooks/useMonthlyPlan";
 import { HeroCard, type HeroCardState } from "../components/dashboard/HeroCard";
 import { DashboardFacts } from "../components/dashboard/DashboardFacts";
 import { workoutHistoryTitle } from "../lib/workoutHistoryRow";
-import { recoveryConflictsForExercise } from "@sergeant/fizruk-domain";
+import { useGuardedWorkoutStart } from "../hooks/useGuardedWorkoutStart";
 import { deviceDayKey } from "@sergeant/shared";
 import { ACTIVE_WORKOUT_KEY } from "@sergeant/fizruk-domain";
 import type { RawExerciseDef } from "@sergeant/fizruk-domain/data";
@@ -158,25 +158,10 @@ export function Dashboard({
     [activeWorkoutId, workouts],
   );
 
-  const [planConfirmOpen, setPlanConfirmOpen] = useState(false);
-  const [pendingPicks, setPendingPicks] = useState<RawExerciseDef[] | null>(
-    null,
-  );
-  const [pendingTemplateId, setPendingTemplateId] = useState<string | null>(
-    null,
-  );
   const [startConflict, setStartConflict] = useState<{
     workoutId: string;
-    picks: RawExerciseDef[];
-    templateId: string | null;
+    resume: () => void;
   } | null>(null);
-
-  const closePlanConfirm = () => {
-    setPlanConfirmOpen(false);
-    setPendingPicks(null);
-    setPendingTemplateId(null);
-  };
-
   const executeWorkoutFromPlan = (
     picks: RawExerciseDef[],
     templateId?: string | null,
@@ -192,21 +177,26 @@ export function Dashboard({
     onNavigate(buildFizrukPath("workout", w.id));
   };
 
-  const requestWorkoutFromPlan = (
-    picks: RawExerciseDef[],
-    templateId?: string | null,
-  ) => {
-    if (activeWorkout) {
-      setStartConflict({
-        workoutId: activeWorkout.id,
-        picks,
-        templateId: templateId ?? null,
-      });
-      return;
-    }
-    executeWorkoutFromPlan(picks, templateId);
-  };
-
+  const {
+    request,
+    riskyStartConfirm,
+    setRiskyStartConfirm,
+    handleRiskyStartConfirm,
+    applying,
+  } = useGuardedWorkoutStart<{
+    picks: RawExerciseDef[];
+    templateId: string | null;
+  }>({
+    rec,
+    conflictingWorkout: activeWorkout,
+    getPicks: (plan) => plan.picks,
+    execute: (plan) => executeWorkoutFromPlan(plan.picks, plan.templateId),
+    requestWorkoutStart: (resume) => {
+      if (activeWorkout)
+        setStartConflict({ workoutId: activeWorkout.id, resume });
+    },
+  });
+  const closePlanConfirm = () => setRiskyStartConfirm(null);
   const { resolve: resolveStaleWorkout, longSessionDialog } =
     useResolveActiveWorkout({ endWorkout, deleteWorkout, workouts });
   if (startConflict && activeWorkout?.id !== startConflict.workoutId)
@@ -215,33 +205,14 @@ export function Dashboard({
     if (!startConflict || activeWorkout?.id !== startConflict.workoutId) return;
     const pending = startConflict;
     setStartConflict(null);
-    resolveStaleWorkout(activeWorkout, resolution, () =>
-      executeWorkoutFromPlan(pending.picks, pending.templateId),
-    );
-  };
 
+    resolveStaleWorkout(activeWorkout, resolution, pending.resume);
+  };
   const tryStartPlan = (
     picks: RawExerciseDef[],
     templateId?: string | null,
   ) => {
-    if (!picks?.length) return;
-    // Травма входить у ту саму перевірку (ADR-0083): без `injurySites`
-    // домен вважав, що позначок немає, і план стартував без підтвердження.
-    // Втома старту не зупиняє: її перелік уже стоїть на картці.
-    const painful = picks.some(
-      (ex) =>
-        recoveryConflictsForExercise(ex, rec.by, rec.injurySites).injury
-          .blocked,
-    );
-    if (painful) {
-      setPendingPicks(picks);
-      setPendingTemplateId(templateId || null);
-      setPlanConfirmOpen(true);
-      return;
-    }
-    setPendingPicks(null);
-    setPendingTemplateId(null);
-    requestWorkoutFromPlan(picks, templateId);
+    if (picks?.length) request({ picks, templateId: templateId ?? null });
   };
 
   // П-11 (Б), рішення власника 2026-11-18: активна програма без сесії
@@ -621,7 +592,7 @@ export function Dashboard({
       </div>
 
       <Sheet
-        open={planConfirmOpen}
+        open={!!riskyStartConfirm}
         onClose={closePlanConfirm}
         title={PAIN_START_COPY.title}
         panelClassName="fizruk-sheet max-w-md"
@@ -640,12 +611,7 @@ export function Dashboard({
               tone="neutral"
 
               className="flex-1 h-12 min-h-[44px]"
-              onClick={() => {
-                const picks = pendingPicks ?? [];
-                const templateId = pendingTemplateId;
-                closePlanConfirm();
-                requestWorkoutFromPlan(picks, templateId);
-              }}
+              onClick={handleRiskyStartConfirm}
             >
               {PAIN_START_COPY.confirmLabel}
             </Button>
@@ -661,6 +627,7 @@ export function Dashboard({
         open={startConflict !== null}
         onClose={() => setStartConflict(null)}
         onResolve={resolveStartConflict}
+        applying={applying}
       />
       {longSessionDialog}
     </div>

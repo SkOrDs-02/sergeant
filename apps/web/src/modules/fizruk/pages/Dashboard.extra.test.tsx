@@ -845,7 +845,7 @@ describe("Dashboard — program primaryAction hero state", () => {
 });
 
 describe("Dashboard — starting a plan while another workout is active", () => {
-  function renderConflict() {
+  function renderConflict(exerciseId = "squat") {
     const restoreWorkout = vi.fn();
     const endWorkout = vi.fn();
     const deleteWorkout = vi.fn();
@@ -868,7 +868,7 @@ describe("Dashboard — starting a plan while another workout is active", () => 
     vi.mocked(useExerciseCatalog).mockReturnValue({
       exercises: [
         {
-          id: "squat",
+          id: exerciseId,
           name: { uk: "Присідання" },
           primaryGroup: "legs",
           muscles: { primary: ["quad"], secondary: [] },
@@ -877,7 +877,7 @@ describe("Dashboard — starting a plan while another workout is active", () => 
       musclesUk: {},
     } as unknown as ReturnType<typeof useExerciseCatalog>);
     vi.mocked(useWorkoutTemplates).mockReturnValue({
-      templates: [{ id: "tpl", name: "Ноги", exerciseIds: ["squat"] }],
+      templates: [{ id: "tpl", name: "Ноги", exerciseIds: [exerciseId] }],
       loaded: true,
       recentlyUsed: [],
       markTemplateUsed: vi.fn(),
@@ -886,6 +886,75 @@ describe("Dashboard — starting a plan while another workout is active", () => 
     return { restoreWorkout, endWorkout, deleteWorkout, view };
   }
 
+  it("під час застосування позначок дозволяє скасувати конфлікт без запуску", async () => {
+    const { beginInjuryPull } =
+      await import("../../../core/syncEngine/injuryPullState");
+    const { act } = await import("@testing-library/react");
+    const { restoreWorkout, deleteWorkout, endWorkout } = renderConflict();
+    fireEvent.click(screen.getByTestId("hero-start-today"));
+    let release: () => void;
+    act(() => {
+      release = beginInjuryPull();
+    });
+    try {
+      expect(
+        screen.getByRole("button", { name: "Завершити старе й почати нове" }),
+      ).toBeDisabled();
+      expect(
+        screen.getByRole("button", { name: "Викинути старе й почати нове" }),
+      ).toBeDisabled();
+      fireEvent.click(screen.getByRole("button", { name: "Скасувати" }));
+    } finally {
+      act(() => release!());
+    }
+    expect(screen.queryByText("Уже є активне тренування")).toBeNull();
+    expect(restoreWorkout).not.toHaveBeenCalled();
+    expect(deleteWorkout).not.toHaveBeenCalled();
+    expect(endWorkout).not.toHaveBeenCalled();
+  });
+  it.each(["finish", "discard"])(
+    "перевіряє коліно після конфлікту на Огляді (%s)",
+    (action) => {
+      const original = vi.mocked(useRecovery).getMockImplementation()!;
+      const { view, restoreWorkout } = renderConflict("squat_barbell");
+      try {
+        fireEvent.click(screen.getByTestId("hero-start-today"));
+        expect(
+          screen.getByText("Уже є активне тренування"),
+        ).toBeInTheDocument();
+        if (action === "finish")
+          fireEvent.click(
+            screen.getByRole("button", {
+              name: "Завершити старе й почати нове",
+            }),
+          );
+        vi.mocked(useRecovery).mockImplementation(() => ({
+          ...original(),
+          injurySites: new Set<InjurySiteId>(["knee"]),
+        }));
+        view.rerender(
+          <ToastProvider>
+            <ToastProbe />
+            <Dashboard {...defaultProps} />
+          </ToastProvider>,
+        );
+        fireEvent.click(
+          screen.getByRole("button", {
+            name:
+              action === "finish"
+                ? "Лишити як є"
+                : "Викинути старе й почати нове",
+          }),
+        );
+        expect(restoreWorkout).not.toHaveBeenCalled();
+        expect(screen.getByText("Є позначка болю")).toBeInTheDocument();
+        fireEvent.click(screen.getByText("Почати все одно"));
+        expect(restoreWorkout).toHaveBeenCalledOnce();
+      } finally {
+        vi.mocked(useRecovery).mockImplementation(original);
+      }
+    },
+  );
   it.each([false, true])(
     "закриває конфлікт Огляду при зміні сесії (%s)",
     (replace) => {
