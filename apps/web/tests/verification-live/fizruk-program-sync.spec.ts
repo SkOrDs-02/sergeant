@@ -1,0 +1,135 @@
+// Status: Active. Лише одноразовий локальний стенд з API та вебом на одному origin.
+// Запуск створює два акаунти. Стенд видаляє тестову БД після завершення.
+import { randomUUID } from "node:crypto";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { startWorkoutWithFirstExercise } from "../smoke/smokeHelpers";
+import { seedFTUX } from "../utils/seedFTUX";
+
+test.use({
+  serviceWorkers: "block",
+  trace: "off",
+  timezoneId: "UTC",
+  viewport: { width: 390, height: 844 },
+  hasTouch: true,
+});
+
+async function localOnly(context: BrowserContext, origin: string) {
+  await context.route("**/*", (route) =>
+    new URL(route.request().url()).origin === origin
+      ? route.continue()
+      : route.abort(),
+  );
+}
+
+function button(page: Page, name: string) {
+  return page.getByRole("button", { name, exact: true });
+}
+
+for (const accept of [false, true]) {
+  test(`Фізрук: позначка плеча з іншої сесії, ${accept ? "підтвердити" : "скасувати"}`, async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    const origin = new URL(baseURL!).origin;
+    expect(origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+    await localOnly(page.context(), origin);
+    const email = `qa-${randomUUID()}@example.com`;
+    const password = randomUUID();
+    const signup = await page.request.post(origin + "/api/auth/sign-up/email", {
+      data: { email, password, name: "QA" },
+      headers: { Origin: origin },
+      maxRedirects: 0,
+    });
+    expect(signup.status()).toBe(200);
+    // Full Body має сесію в понеділок. Обидва профілі бачать той самий день.
+    const monday = new Date();
+    monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+    monday.setUTCHours(12, 0, 0, 0);
+    await page.clock.install({ time: monday });
+    await seedFTUX(page, "post-ftux");
+    await page.goto("/fizruk/workouts");
+    await startWorkoutWithFirstExercise(page);
+    const old = page.url();
+    await button(page, "Згорнути").click();
+    await button(page, "Програми").click();
+    await page.getByRole("button", { name: /^Full Body/ }).click();
+    await button(page, "Активувати").click();
+    await button(page, "Розпочати сьогодні").click();
+    const finish = button(page, "Завершити старе й почати нове");
+    await expect(finish).toBeVisible();
+
+    const other = await browser.newContext({
+      baseURL: origin,
+      timezoneId: "UTC",
+      viewport: { width: 390, height: 844 },
+      serviceWorkers: "block",
+    });
+    try {
+      await localOnly(other, origin);
+      const second = await other.newPage();
+      await second.clock.install({ time: monday });
+      await seedFTUX(second, "post-ftux");
+      const login = await second.request.post(
+        origin + "/api/auth/sign-in/email",
+        {
+          data: { email, password },
+          headers: { Origin: origin },
+          maxRedirects: 0,
+        },
+      );
+      expect(login.status()).toBe(200);
+      await second.goto("/fizruk/atlas");
+      await button(second, "Позначити на «Моє тіло»").click();
+      await second.getByRole("button", { name: /^Щось болить/ }).click();
+      await second.getByRole("button", { name: /^Мʼязи/ }).click();
+      await button(second, "Плечовий суглоб").click();
+      const [sync] = await Promise.all([
+        page.waitForResponse(
+          async (r) =>
+            r.url().includes("/sync/pull") &&
+            r.ok() &&
+            /fizruk_injuries/.test(await r.text().catch(() => "")) &&
+            /shoulder/.test(await r.text()),
+          { timeout: 30000 },
+        ),
+        button(second, "Позначити біль")
+          .click()
+          .then(() => page.bringToFront()),
+      ]);
+      await sync.finished();
+      await finish.click();
+      const dialog = page
+        .getByRole("alertdialog")
+        .filter({ hasText: /позначив біль/ });
+      await expect(dialog).toBeVisible({ timeout: 10000 });
+      await expect(page).toHaveURL(/\/fizruk\/programs/);
+      await dialog
+        .getByRole("button", {
+          name: accept ? "Почати все одно" : "Скасувати",
+          exact: true,
+        })
+        .click();
+      await expect(dialog).toBeHidden();
+      if (accept) {
+        await expect(page).toHaveURL(/\/fizruk\/workout\/[^/]+$/);
+        expect(page.url()).not.toBe(old);
+      } else {
+        await expect(page).toHaveURL(/\/fizruk\/programs/);
+      }
+      await second.bringToFront();
+      await second.goto("/fizruk/history");
+      const first = second.getByRole("button", { name: /Жим штанги лежачи/ });
+      await expect(first).toHaveCount(1, { timeout: 25000 });
+      await expect(first).not.toContainText("Активне");
+      await expect(second.getByText("Активне", { exact: true })).toHaveCount(
+        accept ? 1 : 0,
+        { timeout: 25000 },
+      );
+      await first.click();
+      await expect(second).toHaveURL(old);
+    } finally {
+      await other.close();
+    }
+  });
+}

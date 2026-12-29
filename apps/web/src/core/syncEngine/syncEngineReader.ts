@@ -5,6 +5,7 @@ import type {
   SyncV2SnapshotResponse,
 } from "@sergeant/api-client";
 import { isSyncCursorExpiredError } from "@sergeant/api-client";
+import { beginInjuryPull } from "./injuryPullState.js";
 import { restoreFromSnapshot } from "./snapshotRestore.js";
 import {
   markReplicaBootstrapDone,
@@ -332,6 +333,7 @@ export function createSyncEngineReaderRuntime(
       return { pulled: 0, applied: 0, skipped: 0, rejected: 0, lastOpId: 0 };
     }
 
+    let finishInjuries: (() => void) | undefined;
     inflight = (async () => {
       const userId = await deps.resolveUserId();
       if (!userId) {
@@ -500,6 +502,12 @@ export function createSyncEngineReaderRuntime(
           continue;
         }
 
+        if (
+          !finishInjuries &&
+          page.ops.some((op) => op.table === "fizruk_injuries")
+        ) {
+          finishInjuries = beginInjuryPull();
+        }
         for (const op of page.ops) {
           pulled += 1;
           maxOpId = Math.max(maxOpId, op.id);
@@ -600,6 +608,7 @@ export function createSyncEngineReaderRuntime(
       })
       .finally(() => {
         inflight = null;
+        finishInjuries?.();
       });
 
     return inflight;
