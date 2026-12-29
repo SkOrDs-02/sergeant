@@ -82,4 +82,36 @@ describe("середні журналу харчування", () => {
       "Усе записано",
     );
   });
+
+  it("залишає пояснення записів без додатних ккал під час зміни періоду", () => {
+    const log: NutritionLog = {
+      "2026-06-10": { meals: [meal("older", 1200)] },
+      [zeroDate]: { meals: [meal("zero", 0)] },
+      [missingDate]: { meals: [meal("missing", null)] },
+    };
+    render(<LogCardAnalytics log={log} selectedDate={missingDate} />);
+
+    expect(screen.getByText("Середні ккал").parentElement).toHaveTextContent(
+      /1 ?200 ккал/,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "7 днів" }));
+    expect(screen.getByText("Ще немає трендів")).toBeVisible();
+    expect(screen.queryByText("Середні ккал")).toBeNull();
+
+    fireEvent.click(screen.getByText("Які дні враховано"));
+    expect(screen.getByText(/^2026-06-19 ·/)).toBeVisible();
+    expect(screen.getByText(/^2026-06-19 ·/)).toHaveTextContent(
+      "0 ккал · поза середнім",
+    );
+    expect(screen.getByText(/^2026-06-20 ·/)).toHaveTextContent(
+      "Калорійність невідома",
+    );
+    expect(screen.queryByText(/^2026-06-10 ·/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "30 днів" }));
+    expect(screen.queryByText("Ще немає трендів")).toBeNull();
+    expect(screen.getByText("Середні ккал").parentElement).toHaveTextContent(
+      /1 ?200 ккал/,
+    );
+  });
 });
