@@ -270,10 +270,16 @@ export function Dashboard({
     workoutId: string;
     resume: () => void;
   } | null>(null);
-  const executeWorkoutFromPlan = (
-    picks: RawExerciseDef[],
-    templateId?: string | null,
-  ) => {
+  type PlanStart = {
+    picks: RawExerciseDef[];
+    templateId: string | null;
+    offeredTemplateId: string | null;
+  };
+  const executeWorkoutFromPlan = ({
+    picks,
+    templateId,
+    offeredTemplateId,
+  }: PlanStart) => {
     // Одним записом (вправи + групи шаблону), як в оркестраторі «Тренувань»:
     // серія create/addItem губила суперсети.
     const tpl = templateId ? templates.find((t) => t.id === templateId) : null;
@@ -283,10 +289,10 @@ export function Dashboard({
     const source = templateId ? "template" : "quick_start";
     trackFizrukWorkoutStarted(
       w.id,
-      fresherTemplate && templateId === fresherTemplate.id
+      offeredTemplateId !== null && templateId === offeredTemplateId
         ? "template_fresher"
         : source,
-      { fresherOffered: fresherTemplate !== null },
+      { fresherOffered: offeredTemplateId !== null },
     );
     safeWriteLS(ACTIVE_WORKOUT_KEY, w.id);
     onNavigate(buildFizrukPath("workout", w.id));
@@ -298,14 +304,11 @@ export function Dashboard({
     setRiskyStartConfirm,
     handleRiskyStartConfirm,
     applying,
-  } = useGuardedWorkoutStart<{
-    picks: RawExerciseDef[];
-    templateId: string | null;
-  }>({
+  } = useGuardedWorkoutStart<PlanStart>({
     rec,
     conflictingWorkout: activeWorkout,
     getPicks: (plan) => plan.picks,
-    execute: (plan) => executeWorkoutFromPlan(plan.picks, plan.templateId),
+    execute: executeWorkoutFromPlan,
     requestWorkoutStart: (resume) => {
       if (activeWorkout)
         setStartConflict({ workoutId: activeWorkout.id, resume });
@@ -327,7 +330,12 @@ export function Dashboard({
     picks: RawExerciseDef[],
     templateId?: string | null,
   ) => {
-    if (picks?.length) request({ picks, templateId: templateId ?? null });
+    if (picks?.length)
+      request({
+        picks,
+        templateId: templateId ?? null,
+        offeredTemplateId: fresherTemplate?.id ?? null,
+      });
   };
 
   const estimatedDurationMin = useMemo(

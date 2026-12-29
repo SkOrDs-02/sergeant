@@ -655,14 +655,7 @@ describe("Dashboard — свіжіший шаблон", () => {
     render(<Dashboard {...defaultProps} {...props} />);
   }
 
-  it("пропонує свіжіший шаблон і стартує саме його", () => {
-    renderTired();
-    const row = screen.getByTestId("hero-start-fresher");
-    expect(row).toHaveTextContent("Спина");
-    fireEvent.click(row);
-    expect(mockNavigate).toHaveBeenCalledWith(
-      expect.stringMatching(/^workout\//),
-    );
+  function expectFresherStart() {
     const events = (
       window as unknown as {
         __hubAnalytics: { eventName: string; payload: unknown }[];
@@ -671,6 +664,43 @@ describe("Dashboard — свіжіший шаблон", () => {
     expect(
       events.find((e) => e.eventName === "fizruk_workout_started")?.payload,
     ).toMatchObject({ source: "template_fresher", fresher_offered: true });
+  }
+
+  it("чекає на позначки болю перед стартом свіжішого шаблону", async () => {
+    const { beginInjuryPull } =
+      await import("../../../core/syncEngine/injuryPullState");
+    const { act } = await import("@testing-library/react");
+    const release = beginInjuryPull();
+    try {
+      renderTired();
+      fireEvent.click(screen.getByTestId("hero-start-fresher"));
+      expect(mockNavigate).not.toHaveBeenCalled();
+      vi.mocked(useRecovery).mockReturnValueOnce({
+        ...vi.mocked(useRecovery)(),
+        injurySites: new Set<InjurySiteId>(["upper-back"]),
+      });
+    } finally {
+      act(() => release());
+    }
+    expect(screen.getByText("Є позначка болю")).toBeInTheDocument();
+    expect(mockNavigate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Почати все одно"));
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
+    expect(mockNavigate).toHaveBeenCalledWith(
+      expect.stringMatching(/^workout\//),
+    );
+    expectFresherStart();
+  });
+
+  it("пропонує свіжіший шаблон і стартує саме його", () => {
+    renderTired();
+    const row = screen.getByTestId("hero-start-fresher");
+    expect(row).toHaveTextContent("Спина");
+    fireEvent.click(row);
+    expect(mockNavigate).toHaveBeenCalledWith(
+      expect.stringMatching(/^workout\//),
+    );
+    expectFresherStart();
   });
 
   it("під час тренування не ховає шаблон зі швидкого списку", () => {
