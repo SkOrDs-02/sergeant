@@ -102,6 +102,15 @@ describe("useRecovery", () => {
       expect(result.current.ready.map((m) => m.id)).toContain("quadriceps");
     });
 
+    it("matches an atlas mark against the domain muscle id", () => {
+      mockCatalog.mockReturnValue({
+        musclesUk: { pectoralis_major: "Груди", quadriceps: "Квадрицепс" },
+      } as never);
+      withInjuries(["chest"]);
+      const { result } = renderHook(() => useRecovery());
+      expect(result.current.ready.map((m) => m.id)).toEqual(["quadriceps"]);
+    });
+
     it("surfaces a joint mark in `avoid` even though it is not a muscle", () => {
       // `knee` has no row in `computeRecoveryBy` output at all — without the
       // synthesized row it would be invisible on every recovery surface.
