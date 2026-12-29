@@ -10,8 +10,9 @@
  * те, що побачить користувач, а не сирий текст моделі.
  *
  * Допуски:
- *   * GymUp: підходи 1:1 (вага, повтори, тип, RPE), дата, тривалість, id
- *     каталогу і всі `checks` ок;
+ *   * GymUp: підходи 1:1 (вага, повтори, тип, RPE), дата, тривалість і всі
+ *     `checks` ок. Зіставлення з каталогом це окремий текстовий виклик, його
+ *     міряє `pnpm eval:models` (пайплайн `attachments-exercises`);
  *   * синтетика: кількість вправ і підходів точно, вага точно після
  *     переведення фунтів (±0,05 кг), дата;
  *   * чек: підсумок у мінімальних одиницях точно, дата за Києвом, якщо
@@ -70,7 +71,6 @@ interface Expected {
       date: string;
       durationSec: number;
       exercises: Array<{
-        catalogId: string;
         sets: Array<[number, number, number | "warmup" | null]>;
       }>;
       checks: { sets: number; exercises: number };
@@ -146,8 +146,6 @@ function judgeGymup(text: string): JudgeVerdict {
   let rpeMiss = 0;
   for (const [i, exp] of GYMUP.exercises.entries()) {
     const got = w.exercises[i]!;
-    if (got.catalogId !== exp.catalogId)
-      return `вправа ${i}: catalogId ${got.catalogId}`;
     if (got.sets.length !== exp.sets.length)
       return `вправа ${i}: підходів ${got.sets.length}`;
     for (const [j, [weight, reps, mark]] of exp.sets.entries()) {

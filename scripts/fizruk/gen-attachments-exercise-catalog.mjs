@@ -24,36 +24,22 @@ const OUT = resolve(
   "apps/server/src/modules/attachments/exerciseCatalog.generated.ts",
 );
 
-// Каталог вставляється в системний промпт кожного розпізнавання вкладення,
-// включно з фото їжі. Повний каталог додає близько 8,5 тис. токенів на запит,
-// тож розширення цього переліку це рішення про вартість, а не синхронізація.
-const PROMPT_IDS = JSON.parse(
-  readFileSync(
-    resolve(root, "scripts/fizruk/attachments-prompt-ids.json"),
-    "utf8",
-  ),
-);
+// AI-CONTEXT: каталог іде в системний промпт кожного розпізнавання, включно з
+// фото їжі. Повний замість 199 вправ це рішення власника 2026-12-28: приблизно
+// +8 тис. вхідних токенів і +$0.002 за виклик.
 
 /** Рядок каталогу: `id | uk | en | alias, alias`. Без `|` і бектиків у назвах. */
 export function catalogLines(json) {
-  const byId = new Map(json.exercises.map((e) => [e.id, e]));
-  const missing = PROMPT_IDS.filter((id) => !byId.has(id));
-  if (missing.length > 0) {
-    throw new Error(`Немає в каталозі: ${missing.join(", ")}`);
-  }
-  const promptIds = new Set(PROMPT_IDS);
-  return json.exercises
-    .filter((e) => promptIds.has(e.id))
-    .map((e) => {
-      const aliases = (e.aliases ?? []).slice(0, 4).join(", ");
-      return [e.id, e.name.uk, e.name.en ?? "", aliases]
-        .map((v) =>
-          String(v)
-            .replace(/[|`$\\]/g, " ")
-            .trim(),
-        )
-        .join(" | ");
-    });
+  return json.exercises.map((e) => {
+    const aliases = (e.aliases ?? []).slice(0, 4).join(", ");
+    return [e.id, e.name.uk, e.name.en ?? "", aliases]
+      .map((v) =>
+        String(v)
+          .replace(/[|`$\\]/g, " ")
+          .trim(),
+      )
+      .join(" | ");
+  });
 }
 
 export function buildCatalogSource(json) {
@@ -61,7 +47,7 @@ export function buildCatalogSource(json) {
     "/**",
     " * Каталог вправ Фізрука для промпту розпізнавання, рядок на вправу:",
     " * `id | uk | en | aliases`. Шаблонний рядок, а не масив: prettier",
-    " * розтягнув би 199 записів за межу 600 рядків модуля.",
+    " * розтягнув би кожен запис за межу 600 рядків модуля.",
     " *",
     " * AI-GENERATED: scripts/fizruk/gen-attachments-exercise-catalog.mjs",
     " */",
