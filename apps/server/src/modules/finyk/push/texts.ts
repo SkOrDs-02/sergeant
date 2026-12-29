@@ -3,7 +3,8 @@
  *
  * Тон за `docs/product/copy/style-guide.uk.md`: без крапки в заголовку,
  * лапки «…», без довгого тире, ₴ після числа. Суми є, бо їх показує й
- * сусідній push Monobank (спека § Уже вирішено, «Тексти»). Заголовок
+ * сусідній push Monobank (спека § Уже вирішено, «Тексти»). Коли людина
+ * ввімкнула «Приховувати суми», їх тут немає (`amountsHidden`). Заголовок
  * дзеркалить рядок «Зараз» на хабі («Завтра спишеться «…»»), щоб push і
  * рядок читались однаково.
  *
@@ -50,14 +51,20 @@ export interface FinykLimitPushInput {
   periodKey: string;
 }
 
-export function buildFinykLimitPush(input: FinykLimitPushInput): PushPayload {
+export function buildFinykLimitPush(
+  input: FinykLimitPushInput,
+  amountsHidden: boolean,
+): PushPayload {
   const title =
     input.threshold === 100
       ? `Ліміт «${input.label}» перевищено`
       : `Ліміт «${input.label}» майже вичерпано`;
-  const body = `${formatMoneyFromKopecks(input.spentMinor)} з ${formatMoneyFromKopecks(
-    input.limitMinor,
-  )}, ${formatLimitUsedLabel(input.pctRaw)}`;
+  const used = formatLimitUsedLabel(input.pctRaw);
+  const body = amountsHidden
+    ? used
+    : `${formatMoneyFromKopecks(input.spentMinor)} з ${formatMoneyFromKopecks(
+        input.limitMinor,
+      )}, ${used}`;
   return {
     title,
     body,
@@ -101,6 +108,7 @@ function dueAmount(charge: FinykDueCharge): string | null {
 export function buildFinykDuePush(
   charges: readonly FinykDueCharge[],
   dueDayKey: string,
+  amountsHidden: boolean,
 ): PushPayload {
   const [first] = charges;
   const common = {
@@ -110,14 +118,15 @@ export function buildFinykDuePush(
   };
   if (charges.length === 1 && first) {
     const amount = dueAmount(first);
+    const amountLine = amount ? `Сума ${amount}` : "Сума поки невідома";
     return {
       ...common,
       title: `Завтра спишеться «${dueName(first)}»`,
-      body: amount ? `Сума ${amount}` : "Сума поки невідома",
+      body: amountsHidden ? "Суму приховано" : amountLine,
     };
   }
   const named = charges.slice(0, DUE_NAMES_MAX).map((c) => {
-    const amount = dueAmount(c);
+    const amount = amountsHidden ? null : dueAmount(c);
     return amount ? `«${dueName(c)}» ${amount}` : `«${dueName(c)}»`;
   });
   const rest = charges.length - named.length;

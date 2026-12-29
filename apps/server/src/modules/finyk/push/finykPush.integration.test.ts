@@ -168,6 +168,20 @@ describe("push ліміту Фініка", () => {
     ]);
   });
 
+  it("«Приховувати суми»: push без сум, відсоток лишається", async () => {
+    await seedUser(USER_A);
+    await seedLimit(USER_A, 1000);
+    await spend(USER_A, 850);
+    await pool.query(
+      `INSERT INTO finyk_prefs (user_id, show_balance) VALUES ($1, FALSE)`,
+      [USER_A],
+    );
+
+    await runFinykLimitPush(db, USER_A, NOON, "mono_webhook");
+    const [, payload] = sendToUserQuietly.mock.calls[0]!;
+    expect(payload.body).toBe("85% використано");
+  });
+
   // Рішення 2026-12-16: вебхук не чекає на НБУ, тож нова операція валютної
   // картки ще без `amount_uah`. У ліміт вона йде одразу за останнім курсом
   // із кешу `nbu_fx_rate`, а точна сума з читання не дає другого push.
@@ -463,6 +477,20 @@ describe("push «завтра спишеться»", () => {
     expect(
       (await logKeys(USER_A)).filter((k) => k.startsWith("finyk_due_")),
     ).toHaveLength(1);
+  });
+
+  it("«Приховувати суми»: назва є, суми немає", async () => {
+    await seedUser(USER_A);
+    await seedSubscription(USER_A);
+    await pool.query(
+      `INSERT INTO finyk_prefs (user_id, show_balance) VALUES ($1, FALSE)`,
+      [USER_A],
+    );
+
+    await runFinykPushSweep(pool, NINE, new Date(NINE.getTime() - 60_000));
+    const [, payload] = sendToUserQuietly.mock.calls[0]!;
+    expect(payload.title).toBe("Завтра спишеться «Netflix»");
+    expect(payload.body).toBe("Суму приховано");
   });
 
   it("не о 09:00 і не напередодні нічого не шле", async () => {
