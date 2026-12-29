@@ -1,5 +1,5 @@
 // Status: Active. Лише одноразовий локальний стенд з API та вебом на одному origin.
-// Запуск створює десять акаунтів. Стенд видаляє тестову БД після завершення.
+// Запуск створює дванадцять акаунтів. Стенд видаляє тестову БД після завершення.
 import { randomUUID } from "node:crypto";
 import {
   expect,
@@ -49,18 +49,24 @@ for (const template of [false, true]) {
     "lag",
     "accept",
     "cancel",
+    ...(template ? (["edit", "delete"] as const) : []),
   ] as const) {
     const accept = scenario === "accept";
     const lag = scenario === "lag";
     const long = scenario === "long";
-    const label = long
-      ? "тривале тренування завершили на іншому пристрої"
-      : lag
-        ? "годинник відстає, виправлення часу й повтор"
-        : scenario === "remote"
-          ? "завершення на іншому пристрої"
-          : "позначка плеча з іншої сесії, " +
-            (accept ? "підтвердити" : "скасувати");
+    const superset = scenario === "edit" || scenario === "delete";
+    const label = superset
+      ? "суперсет після " +
+        (scenario === "edit" ? "редагування" : "видалення") +
+        " на іншому пристрої"
+      : long
+        ? "тривале тренування завершили на іншому пристрої"
+        : lag
+          ? "годинник відстає, виправлення часу й повтор"
+          : scenario === "remote"
+            ? "завершення на іншому пристрої"
+            : "позначка плеча з іншої сесії, " +
+              (accept ? "підтвердити" : "скасувати");
     test(`${template ? "Шаблон" : "Програма"}: ${label}`, async ({
       page,
       browser,
@@ -107,8 +113,27 @@ for (const template of [false, true]) {
           .getByLabel("Пошук вправи для шаблону")
           .fill("Жим штанги лежачи");
         await button(page, "Жим штанги лежачи").click();
+        if (superset) {
+          await page.getByLabel("Пошук вправи для шаблону").fill("Присідання");
+          const squat = page
+            .getByRole("button", { name: /^Присідання/ })
+            .first();
+          await squat.click();
+          await button(page, "Суперсет").click();
+          const choices = page.getByRole("checkbox");
+          await expect(choices).toHaveCount(2);
+          await choices.nth(0).click();
+          await choices.nth(1).click();
+          await button(page, "Суперсет (2/3)").click();
+        }
         await button(page, "Зберегти").click();
-        await button(page, "Почати: QA").click();
+        if (superset) {
+          await expect(button(page, "Почати: QA")).toBeVisible();
+          await page.goto("/fizruk");
+          await page
+            .getByRole("button", { name: /Почати тренування за шаблоном «QA»/ })
+            .click({ timeout: 60000 });
+        } else await button(page, "Почати: QA").click();
       } else {
         await button(page, "Програми").click();
         await page.getByRole("button", { name: /^Full Body/ }).click();
@@ -122,6 +147,8 @@ for (const template of [false, true]) {
         await expect(button(page, "Лишити як є")).toBeVisible();
       }
 
+      const pending = page.locator('button[aria-label*="QA"]');
+      if (superset) await expect(pending).toHaveCount(1);
       const other = await browser.newContext({
         baseURL: origin,
         timezoneId: "UTC",
@@ -145,6 +172,39 @@ for (const template of [false, true]) {
           }),
         );
         expect(login.status()).toBe(200);
+        if (superset) {
+          await second.goto("/fizruk/templates");
+          await expect(button(second, "Почати: QA")).toBeVisible({
+            timeout: 60000,
+          });
+          await second
+            .getByRole("button", { name: /QA/ })
+            .filter({ hasText: "QA" })
+            .first()
+            .click();
+          if (scenario === "delete") {
+            await button(second, "Видалити шаблон QA").click();
+            await button(second, "Видалити").click();
+            await expect(second.getByText("Поки немає шаблонів")).toBeVisible();
+          } else {
+            await button(second, "Змінити").click();
+            await second.getByLabel("Назва шаблону").fill("Оновлено");
+            await button(second, "Розпустити групу").first().click();
+            await button(second, "Прибрати з шаблону").last().click();
+            await button(second, "Зберегти").click();
+            await expect(button(second, "Почати: Оновлено")).toBeVisible();
+            await expect(
+              page.locator('button[aria-label*="Оновлено"]'),
+            ).toHaveCount(1, { timeout: 30000 });
+          }
+          await expect(pending).toHaveCount(0, { timeout: 30000 });
+          await button(page, "Викинути старе й почати нове").click();
+          await expect(page.getByText("A1", { exact: true })).toBeVisible({
+            timeout: 30000,
+          });
+          await expect(page.getByText("A2", { exact: true })).toBeVisible();
+          return;
+        }
         if (scenario === "remote" || lag || long) {
           await second.goto("/fizruk/history");
           await expect(
