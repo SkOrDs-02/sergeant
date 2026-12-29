@@ -730,6 +730,64 @@ describe("statement/preview — файл замість тексту", () => {
   /** 2026-08-16 у serial-нумерації Excel (епоха 1899-12-30). */
   const SERIAL_2026_08_16 = 46250;
 
+  it.each([
+    { calendar: "1900", serial: 40729.5, workbookProperties: "" },
+    {
+      calendar: "1904",
+      serial: 39267.5,
+      workbookProperties: '<workbookPr date1904="true"/>',
+    },
+  ])(
+    "повертає однакову дату і суму для XLSX із календарем $calendar",
+    async ({ serial, workbookProperties }) => {
+      const workbook = makeXlsx({
+        workbookProperties,
+        sharedStrings: [
+          "Дата",
+          "Опис операції",
+          "Сума в валюті рахунку",
+          "Валюта рахунку",
+          "Кава в дорозі",
+          "UAH",
+        ],
+        rows: [
+          [
+            { kind: "shared", index: 0 },
+            { kind: "shared", index: 1 },
+            { kind: "shared", index: 2 },
+            { kind: "shared", index: 3 },
+          ],
+          [
+            { kind: "date", serial },
+            { kind: "shared", index: 4 },
+            { kind: "number", value: -123.45 },
+            { kind: "shared", index: 5 },
+          ],
+        ],
+      });
+      const res = makeRes();
+      await statementPreviewHandler(
+        makeReq({ file_base64: workbook.toString("base64") }),
+        res,
+      );
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toMatchObject({
+        profile: "privat24",
+        needsMapping: false,
+        rows: [
+          {
+            date: "2011-07-05",
+            amountKopiykas: 12345,
+            direction: "expense",
+            description: "Кава в дорозі",
+          },
+        ],
+        skipped: [],
+      });
+    },
+  );
+
   const privat24Xlsx = makeXlsx({
     sharedStrings: [
       "Виписка з рахунку за період 01.08.2026 — 25.08.2026",
