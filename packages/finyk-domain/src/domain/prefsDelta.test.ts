@@ -1,12 +1,16 @@
+/** Status: Active. */
 import { describe, expect, it } from "vitest";
 
 import type { CashOnHandState } from "./cashOnHand.js";
 import {
   applyPrefsDeltaToColumns,
   CASH_KNOWN_KEYS,
+  columnsFromRow,
   columnsToLike,
   computePrefsDelta,
+  deltaOfRow,
   emptyPrefsColumns,
+  isEmptyPrefsDelta,
   isPrefsDelta,
   legacyFullToDelta,
   parsePrefsDelta,
@@ -22,6 +26,65 @@ const cols = (
   ...emptyPrefsColumns(),
   prefsJson: JSON.stringify(prefs),
   ...over,
+});
+
+describe("рядки синхронізації налаштувань", () => {
+  const prefs = { _sync: { revision: 7 }, futureField: { enabled: true } };
+  const plan = { income: 1_000, expense: 500 };
+
+  it.each([
+    {
+      prefs_json: prefs,
+      monthly_plan_json: plan,
+      show_balance: false,
+      excluded_stat_tx_ids: ["tx1", "tx2"],
+      dismissed_recurring: ["subscription"],
+    },
+    {
+      prefs_json: JSON.stringify(prefs),
+      monthly_plan_json: JSON.stringify(plan),
+      show_balance: 0,
+      excluded_stat_tx_ids_json: '["tx1","tx2"]',
+      dismissed_recurring_json: '["subscription"]',
+    },
+  ])("однаково читає серверний і локальний формати %#", (row) => {
+    const columns = columnsFromRow(row);
+    expect(columns).toEqual({
+      prefsJson: '{"futureField":{"enabled":true}}',
+      monthlyPlanJson: '{"income":1000,"expense":500}',
+      showBalance: false,
+      excluded: ["tx1", "tx2"],
+      dismissed: ["subscription"],
+    });
+  });
+
+  it("читає неповний запис зі значеннями за замовчуванням", () => {
+    expect(
+      columnsFromRow({ prefs_json: null, excluded_stat_tx_ids_json: "?" }),
+    ).toEqual({ ...emptyPrefsColumns(), prefsJson: "{}" });
+  });
+
+  it("віддає перевагу явній дельті й розпізнає операцію без змін", () => {
+    const delta = deltaOfRow({ prefs_delta: '{"v":2}', show_balance: false });
+    expect(delta).toEqual({ v: 2 });
+    expect(isEmptyPrefsDelta(delta)).toBe(true);
+  });
+
+  it("відновлює зміни з повного знімка старого клієнта", () => {
+    const delta = deltaOfRow({
+      prefs_delta: { v: 1 },
+      prefs_json: prefs,
+      monthly_plan_json: plan,
+      show_balance: 0,
+    });
+    expect(isEmptyPrefsDelta(delta)).toBe(false);
+    expect(applyPrefsDeltaToColumns(emptyPrefsColumns(), delta)).toEqual({
+      ...emptyPrefsColumns(),
+      prefsJson: '{"merchantRules":[],"futureField":{"enabled":true}}',
+      monthlyPlanJson: '{"income":1000,"expense":500}',
+      showBalance: false,
+    });
+  });
 });
 
 it("зміна витрат і видалення накопичень не відкочують дохід", () => {
