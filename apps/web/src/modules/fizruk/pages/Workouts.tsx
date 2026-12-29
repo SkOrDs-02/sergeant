@@ -17,6 +17,8 @@ import { WorkoutFinishSheets } from "../components/workouts/WorkoutFinishSheets"
 import { AddExerciseSheet } from "../components/workouts/AddExerciseSheet";
 import { ExerciseDetailSheet } from "../components/workouts/ExerciseDetailSheet";
 import { WorkoutJournalSection } from "../components/workouts/WorkoutJournalSection";
+import { SaveWorkoutAsTemplate } from "../components/workouts/SaveWorkoutAsTemplate";
+import { repeatableWorkouts } from "../lib/repeatableWorkouts";
 import { WorkoutCatalogSection } from "../components/workouts/WorkoutCatalogSection";
 import { WorkoutsHome } from "../components/workouts/WorkoutsHome";
 import { LogPastWorkoutSheet } from "../components/workouts/LogPastWorkoutSheet";
@@ -115,6 +117,10 @@ export function Workouts({
       ? (id) => onNavigate(buildFizrukPath("workout", id))
       : undefined,
   });
+  const repeatable = useMemo(
+    () => repeatableWorkouts(o.workouts),
+    [o.workouts],
+  );
   const cloudPullPending = useCloudPullPending();
   // Провал хмарного пулу (`requestCloudPull` відхиляється) — тост із
   // «Повторити», а не тихий «успіх» жесту (PR-X3, хвиля 8).
@@ -336,6 +342,11 @@ export function Workouts({
             primaryGroupsUk={o.primaryGroupsUk}
             // Шаблони мають власну адресу (`/fizruk/templates`) — це навігація.
             onPickTemplate={() => onNavigate?.("templates")}
+            repeat={{
+              workouts: repeatable,
+              onRepeat: o.repeatWorkout,
+              onOpenHistory: () => onNavigate?.("history"),
+            }}
             onConfirmExercises={(picks) => {
               setQuickStartOpen(false);
               // Разовий набір — той самий шлях, що й шаблон (перевірка
@@ -456,6 +467,20 @@ export function Workouts({
                   summarizeWorkoutForFinish={o.summarizeWorkoutForFinish}
                   deleteWorkout={o.deleteWorkout}
                   onRepeatWorkout={o.repeatWorkout}
+                  templateAction={
+                    o.activeWorkout?.endedAt ? (
+                      <SaveWorkoutAsTemplate
+                        key={o.activeWorkout.id}
+                        workout={o.activeWorkout}
+                        exercises={o.exercises}
+                        templates={o.templateApi.templates}
+                        addTemplate={o.templateApi.addTemplate}
+                        onOpenTemplates={
+                          onNavigate && (() => onNavigate("templates"))
+                        }
+                      />
+                    ) : null
+                  }
                   onClose={() => onNavigate?.("workouts")}
                 />
               )}

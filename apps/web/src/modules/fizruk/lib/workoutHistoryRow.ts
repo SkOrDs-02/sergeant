@@ -15,10 +15,12 @@ import { pluralUa } from "@sergeant/shared";
 import {
   computeWorkoutHistoryStats,
   deriveWorkoutTitle,
+  isWorkingSet,
   type WorkoutHistoryStats,
 } from "@sergeant/fizruk-domain/domain";
 import type { Workout } from "@sergeant/fizruk-domain";
 import { messages } from "@shared/i18n/uk";
+import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
 import { fmtVolume } from "./numberFmt";
 import { formatDistanceHuman } from "./measureFormat";
 import { formatPaceMinKm } from "./paceFormat";
@@ -46,6 +48,23 @@ export function workoutHistoryTitle(w: Workout): string {
   const copy = messages.fizruk.workoutHistoryRow;
   if (isQuickLogWorkout(w)) return copy.quickLogTitle;
   return deriveWorkoutTitle(w)?.title ?? copy.fallbackTitle;
+}
+
+/** Коротка назва рядка: «Жим штанги та ще 3» замість «Жим штанги, Тяга +2». */
+export function workoutRowTitle(w: Workout): string {
+  const title = workoutHistoryTitle(w);
+  if (deriveWorkoutTitle(w)?.source !== "exercises") return title;
+  const completed = w.items.filter((item) =>
+    item.sets?.some((set) => isWorkingSet(set, item)),
+  );
+  const named = (completed.length ? completed : w.items)
+    .map((item) => item.nameUk?.trim())
+    .filter(Boolean);
+  const first = named[0];
+  // Одна повторена назва нічого не додає, як і в `deriveWorkoutTitle`.
+  return first && new Set(named).size > 1 && title.startsWith(first)
+    ? `${first} ${fizrukPagesMessages.workouts.more} ${named.length - 1}`
+    : title;
 }
 
 /** «45 хв», «1 год 20 хв», «менше хвилини». */

@@ -6,7 +6,13 @@ import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { EmptyState } from "@shared/components/ui/EmptyState";
 import { cn } from "@shared/lib/ui/cn";
-import { PRIMARY_GROUP_ORDER, type FizrukData } from "@sergeant/fizruk-domain";
+import {
+  PRIMARY_GROUP_ORDER,
+  type FizrukData,
+  type Workout,
+} from "@sergeant/fizruk-domain";
+import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
+import { RepeatPastStep } from "./RepeatPastStep";
 
 type RawExerciseDef = FizrukData.RawExerciseDef;
 
@@ -32,9 +38,20 @@ interface QuickStartSheetProps {
    * «одне активне» — там.
    */
   programTile?: { label: string; onStart: () => void } | undefined;
+  /**
+   * Завершені тренування, які можна повторити. Без них плитки «Повторити
+   * минуле» немає.
+   */
+  repeat?:
+    | {
+        workouts: readonly Workout[];
+        onRepeat: (workout: Workout) => void;
+        onOpenHistory: () => void;
+      }
+    | undefined;
 }
 
-type Step = "choose" | "pick";
+type Step = "choose" | "pick" | "repeat";
 
 /**
  * Two-step launcher for a new workout. Replaces the old standalone
@@ -43,6 +60,7 @@ type Step = "choose" | "pick";
  *
  *   step "choose" — user picks the path:
  *     • "За шаблоном"     → caller routes to the templates view.
+ *     • "Повторити минуле" → step "repeat" (`RepeatPastStep`).
  *     • "Підібрати вправи" → switches to step "pick".
  *
  *   step "pick"   — user multi-selects from the catalogue and confirms.
@@ -69,6 +87,7 @@ export function QuickStartSheet({
   onPickTemplate,
   onConfirmExercises,
   programTile,
+  repeat,
 }: QuickStartSheetProps) {
   const [step, setStep] = useState<Step>("choose");
   const [q, setQ] = useState("");
@@ -147,7 +166,26 @@ export function QuickStartSheet({
     onConfirmExercises(picks);
   };
 
-  if (step === "choose") {
+  if (step === "repeat" && repeat) {
+    return (
+      <RepeatPastStep
+        open={open}
+        workouts={repeat.workouts}
+        onClose={onClose}
+        onBack={() => setStep("choose")}
+        onRepeat={(w) => {
+          onClose();
+          repeat.onRepeat(w);
+        }}
+        onOpenHistory={() => {
+          onClose();
+          repeat.onOpenHistory();
+        }}
+      />
+    );
+  }
+
+  if (step !== "pick") {
     return (
       <Sheet
         open={open}
@@ -196,6 +234,25 @@ export function QuickStartSheet({
               </div>
             </div>
           </button>
+
+          {repeat && repeat.workouts.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setStep("repeat")}
+              className="rounded-lg border border-line bg-panelHi p-4 text-left hover:border-muted transition"
+            >
+              <div className="flex items-center gap-3">
+                <div className="flex-1 min-w-0">
+                  <div className="text-style-label text-text">
+                    {fizrukPagesMessages.repeatPast.tile}
+                  </div>
+                  <div className="text-style-caption text-subtle mt-0.5">
+                    {fizrukPagesMessages.repeatPast.tileCaption}
+                  </div>
+                </div>
+              </div>
+            </button>
+          ) : null}
 
           <button
             type="button"

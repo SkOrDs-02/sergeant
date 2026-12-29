@@ -132,6 +132,8 @@ interface WorkoutJournalSectionProps {
   deleteWorkout: (id: string) => void;
   /** 02-A item 4 — starts a new session from the read-only summary. */
   onRepeatWorkout: (workout: Workout) => void;
+  /** «Зберегти як шаблон» для завершеного тренування. */
+  templateAction?: ReactNode;
   /** Navigates back to `/fizruk/workouts` (used by every exit path here). */
   onClose: () => void;
 }
@@ -159,6 +161,7 @@ export function WorkoutJournalSection({
   summarizeWorkoutForFinish,
   deleteWorkout,
   onRepeatWorkout,
+  templateAction,
   onClose,
 }: WorkoutJournalSectionProps) {
   const toast = useToast();
@@ -226,6 +229,7 @@ export function WorkoutJournalSection({
           dismissFinishUndo(activeWorkout.id);
           onRepeatWorkout(activeWorkout);
         }}
+        templateAction={templateAction}
         onClose={onClose}
         onUpdateTimes={(patch) => updateWorkout(activeWorkout.id, patch)}
         // Фз-2 (б): правка підходів завершеного тренування — той самий

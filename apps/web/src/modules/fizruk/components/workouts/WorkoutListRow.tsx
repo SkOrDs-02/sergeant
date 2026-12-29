@@ -5,11 +5,7 @@
  * праворуч тривалість. Один на «Останні» й «Історію», щоб той самий запис
  * читався однаково. Обʼєм «кг×повт» лишається в самому записі.
  */
-import {
-  type Workout,
-  deriveWorkoutTitle,
-  isWorkingSet,
-} from "@sergeant/fizruk-domain";
+import type { Workout } from "@sergeant/fizruk-domain";
 import {
   computeWorkoutSummary,
   isLightWorkout,
@@ -17,15 +13,12 @@ import {
 import { useMemo } from "react";
 import { NavRow } from "@shared/components/ui/NavRow";
 import { messages } from "@shared/i18n/uk";
-import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
 import { formatShortDate } from "../../lib/dateFmt";
 import {
   joinMetaParts,
   workoutHistoryMetaLines,
-  workoutHistoryTitle,
+  workoutRowTitle,
 } from "../../lib/workoutHistoryRow";
-
-const t = fizrukPagesMessages.workouts;
 
 type WorkoutItem = ReadonlyArray<unknown>;
 
@@ -58,21 +51,6 @@ export function WorkoutListRow({
     [workout],
   );
   const lines = useMemo(() => workoutHistoryMetaLines(full as never), [full]);
-  const saved = full as Workout;
-  const title = workoutHistoryTitle(saved);
-  const completed = saved.items.filter((item) =>
-    item.sets?.some((set) => isWorkingSet(set, item)),
-  );
-  const named = (completed.length ? completed : saved.items)
-    .map((item) => item.nameUk?.trim())
-    .filter(Boolean);
-  const first =
-    deriveWorkoutTitle(saved)?.source === "exercises" ? named[0] : null;
-  // Одна повторена назва нічого не додає, як і в `deriveWorkoutTitle`.
-  const rest =
-    first && new Set(named).size > 1 && title.startsWith(first)
-      ? named.length - 1
-      : 0;
   // Обʼєм лишається в самому записі: тут рядок відповідає на «що й коли».
   const meta = [
     formatShortDate(workout.startedAt),
@@ -94,7 +72,7 @@ export function WorkoutListRow({
       onClick={onOpen}
       title={
         <>
-          {rest > 0 ? `${first} ${t.more} ${rest}` : title}
+          {workoutRowTitle(full as Workout)}
           {badge && (
             <span className="ml-2 inline-block rounded-lg bg-panelHi px-2 py-0.5 text-style-caption font-semibold text-text">
               {badge}

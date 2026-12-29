@@ -39,7 +39,7 @@
  */
 import { isWorkoutSetType } from "@sergeant/shared";
 import { setNumberLabel } from "./WorkoutSetTypeMenu";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { formatDateTimeShort } from "@shared/lib/time/formatDate";
 import { useEdgeSwipeBack } from "@shared/hooks/useEdgeSwipeBack";
 import { Button } from "@shared/components/ui/Button";
@@ -72,8 +72,10 @@ import { WorkoutSummaryItemEditor } from "./WorkoutSummaryItemEditor";
 
 export interface WorkoutSummaryViewProps {
   workout: Workout;
-  /** 02-A item 4 — starts a new session with the same exercises, no sets. */
+  /** 02-A item 4 — starts a new session with the same exercises and plan. */
   onRepeat: () => void;
+  /** «Зберегти як шаблон» (`SaveWorkoutAsTemplate`) під «Повторити». */
+  templateAction?: ReactNode;
   /** PR-Z1 — the only non-"start a new workout" way out of this screen. */
   onClose: () => void;
   /**
@@ -151,6 +153,7 @@ function formatItemDetail(item: WorkoutItem, rpeLabel: string): string {
 export function WorkoutSummaryView({
   workout,
   onRepeat,
+  templateAction,
   onClose,
   onDelete,
   onUpdateTimes,
@@ -361,6 +364,7 @@ export function WorkoutSummaryView({
         >
           {copy.repeatCta}
         </Button>
+        {templateAction}
 
         {/* ux-11: свайп в історії — touch-only жест (WCAG 2.1.1 / 2.5.1), тож
             завершене тренування видаляється ще й цією кнопкою. Захист від
