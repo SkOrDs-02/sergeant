@@ -6,6 +6,7 @@ import { useId, useState } from "react";
 import { cn } from "@shared/lib/ui/cn";
 import { Button } from "@shared/components/ui/Button";
 import { DateField } from "@shared/components/ui/DateField";
+import { classifyDateBound } from "@shared/lib/time/dateBounds";
 import { ChoiceGroup } from "@shared/components/ui/Choice";
 import { FIELD_LABEL, Input } from "@shared/components/ui/Input";
 import { Sheet } from "@shared/components/ui/Sheet";
@@ -91,7 +92,7 @@ export function CopyMealSheet({
         <Button
           type="button"
           className="h-12 min-h-[44px]"
-          disabled={!date}
+          disabled={!date || classifyDateBound(date) === "invalid"}
           onClick={() =>
             time ? onCopy(date, chosen, time) : onCopy(date, chosen)
           }

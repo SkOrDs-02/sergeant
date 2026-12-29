@@ -11,6 +11,7 @@ import { FIELD_LABEL } from "@shared/components/ui/Input";
 import { Button } from "@shared/components/ui/Button";
 import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
 import { DateField } from "@shared/components/ui/DateField";
+import { classifyDateBound } from "@shared/lib/time/dateBounds";
 import { messages } from "@shared/i18n/uk";
 
 const copy = messages.nutrition.addMeal;
@@ -37,20 +38,35 @@ export function EditDateField({
 
 export function MealSaveButtons({
   editing,
+  date,
+  initialDate,
   onSave,
   onCancel,
 }: {
   editing: boolean;
+  date: string;
+  initialDate: string | undefined;
   onSave: () => void;
   onCancel: () => void;
 }) {
+  const invalidMoveDate =
+    date !== "" &&
+    date !== initialDate &&
+    classifyDateBound(date) === "invalid";
+
+  function handleSave() {
+    if (invalidMoveDate) return;
+    onSave();
+  }
+
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
       <Button
         type="button"
         variant="solid"
         className="h-12 min-h-[44px]"
-        onClick={onSave}
+        disabled={invalidMoveDate}
+        onClick={handleSave}
       >
         {editing ? copy.saveEdit : copy.save}
       </Button>
