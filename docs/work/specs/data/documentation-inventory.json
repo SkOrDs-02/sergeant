@@ -4715,6 +4715,13 @@
       "canonical_owner": "docs/work/specs/audits/verification/runs/prod-2026-12-01/run.json"
     },
     {
+      "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/audit.html",
+      "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/audit.html",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/audits/verification/runs/qa-2026-12-13/audit.html"
+    },
+    {
       "old_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/body.md",
       "new_path": "docs/work/specs/audits/verification/runs/qa-2026-12-13/body.md",
       "action": "keep",
