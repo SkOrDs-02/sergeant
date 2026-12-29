@@ -8,6 +8,7 @@ import {
   renderHook,
   screen,
 } from "@testing-library/react";
+import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 import { ToastProvider } from "@shared/hooks/useToast";
 
 const undo = vi.hoisted(() => ({ last: null as null | (() => void) }));
@@ -86,6 +87,33 @@ describe("useDebtPayment", () => {
       "payment",
       70,
     );
+  });
+
+  it("link: привʼязує наявну операцію, нової не створює, undo знімає привʼязку", () => {
+    const { view, addManualExpense, removeManualExpense, setLinkedTxRole } =
+      setup();
+    act(() =>
+      view.result.current.link("receivable", { id: "r1", name: "Петро" }, {
+        id: "bank1",
+        amount: 1_000_050,
+      } as Transaction),
+    );
+    expect(setLinkedTxRole).toHaveBeenCalledWith(
+      "r1",
+      "bank1",
+      "receivable",
+      "payment",
+      10_000.5,
+    );
+    act(() => undo.last?.());
+    expect(setLinkedTxRole).toHaveBeenLastCalledWith(
+      "r1",
+      "bank1",
+      "receivable",
+      null,
+    );
+    expect(addManualExpense).not.toHaveBeenCalled();
+    expect(removeManualExpense).not.toHaveBeenCalled();
   });
 
   it("один undo-тост знімає операцію разом з привʼязкою", () => {

@@ -33,6 +33,7 @@ import {
   type RemovedManualExpense,
 } from "./manualExpenseLifecycle";
 import type { ManualExpenseLinkSnapshot } from "./manualExpenseDebtLinks";
+import type { DebtLinkItem } from "./debtLinkEdits";
 import type { FinykStorageSlots } from "./useFinykStorageSlots";
 import type {
   ManualExpense,
@@ -46,10 +47,12 @@ export function useManualExpenseRemovalStash(slots: FinykStorageSlots) {
   // Тост переживає вихід із Фініка. Після розмонтування React уже не
   // запустить useFinykDualWriteSync, тому зберігаємо останній стан екрана.
   const detached = useRef<FinykStorageSlots | null>(null);
+  const detachedOwner = useRef<string | null | undefined>(null);
   useLayoutEffect(() => {
     detached.current = null;
     return () => {
       detached.current = slots;
+      detachedOwner.current = getFinykDualWriteRuntime()?.userId;
     };
   }, [slots]);
 
@@ -182,6 +185,43 @@ export function useManualExpenseRemovalStash(slots: FinykStorageSlots) {
     });
     return true;
   };
+
+  /**
+   * Правка одного боргу чи дебіторки після виходу з Фініка (undo привʼязки з
+   * тоста). Чекаємо на SQLite, щоб правити актуальний запис. `false`, поки
+   * Фінік відкритий: тоді пише звичайний сетер.
+   */
+  const editDebtsAfterUnmount = (
+    type: "debt" | "receivable",
+    apply: <T extends DebtLinkItem>(item: T) => T,
+  ): boolean => {
+    if (!detached.current) return false;
+    const owner = detachedOwner.current;
+    void afterFinykWrites(() => {
+      let prev = detached.current;
+      if (!prev || !owner || owner !== getFinykDualWriteRuntime()?.userId)
+        return;
+      const cache = getCachedFinykSqliteState();
+      if (lastCache.current !== cache) {
+        prev = {
+          ...prev,
+          manualDebts: cache.manualDebts,
+          receivables: cache.receivables,
+        };
+      }
+      const next =
+        type === "debt"
+          ? { ...prev, manualDebts: prev.manualDebts.map(apply) }
+          : { ...prev, receivables: prev.receivables.map(apply) };
+      triggerFinykDualWrite(
+        extractFinykDualWriteState(prev, prev.showBalance),
+        extractFinykDualWriteState(next, next.showBalance),
+      );
+      lastCache.current = cache;
+      detached.current = next;
+    });
+    return true;
+  };
   useEffect(() => {
     const stash = removalStash.current;
     return () => {
@@ -287,6 +327,7 @@ export function useManualExpenseRemovalStash(slots: FinykStorageSlots) {
     addedThisSession,
     rememberAddition,
     undoAdditionAfterUnmount,
+    editDebtsAfterUnmount,
     purgeOrphans,
     restoreAfterUnmount,
     restoreOrphans,

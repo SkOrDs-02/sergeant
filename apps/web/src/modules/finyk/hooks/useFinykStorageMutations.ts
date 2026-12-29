@@ -36,11 +36,7 @@ import type {
   TxSplitsMap,
 } from "./useStorage.types";
 import type { FinykStorageSlots } from "./useFinykStorageSlots";
-import type {
-  LinkedTxMeta,
-  LinkedTxRole,
-} from "@sergeant/finyk-domain/domain/debtEngine";
-import { linkKeyAliases } from "@sergeant/finyk-domain/domain/debtLinkKeys";
+import type { LinkedTxRole } from "@sergeant/finyk-domain/domain/debtEngine";
 import {
   encodeRefundCategory,
   parseRefundCategory,
@@ -58,6 +54,7 @@ import {
   stripManualExpenseLinks,
   type ManualExpenseLinkSnapshot,
 } from "./manualExpenseDebtLinks";
+import { withLinkedTxRole, type DebtLinkItem } from "./debtLinkEdits";
 
 /**
  * Усі мутаційні методи Finyk-storage. Чисті по відношенню до React-стану:
@@ -116,6 +113,7 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
     addedThisSession,
     rememberAddition,
     undoAdditionAfterUnmount,
+    editDebtsAfterUnmount,
     purgeOrphans,
     restoreAfterUnmount,
     restoreOrphans,
@@ -392,52 +390,12 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
     amountUAH = 0,
     meta?: { auto?: boolean },
   ) => {
-    const apply = <T extends { id: string } & Record<string, unknown>>(
-      item: T,
-    ): T => {
-      if (item.id !== id) return item;
-      const linked = (item["linkedTxIds"] as string[] | undefined) || [];
-      const txLinks = {
-        ...((item["txLinks"] as Record<string, LinkedTxMeta> | undefined) ??
-          {}),
-      };
-      // Ручний запис має дві форми ключа (`X` / `manual_X`, `debtLinkKeys`):
-      // відвʼязування знімає обидві, привʼязування лишає одну (`data-24`).
-      const aliases = linkKeyAliases(txId);
-      if (role === null) {
-        const autoKey = aliases.find((k) => txLinks[k]?.auto === true);
-        for (const k of aliases) delete txLinks[k];
-        const next: T = {
-          ...item,
-          linkedTxIds: linked.filter((x) => !aliases.includes(x)),
-          txLinks,
-        };
-        if (type === "debt" && autoKey !== undefined) {
-          const dismissed =
-            (item["autoLinkDismissedTxIds"] as string[] | undefined) || [];
-          if (!dismissed.includes(autoKey)) {
-            (next as Record<string, unknown>)["autoLinkDismissedTxIds"] = [
-              ...dismissed,
-              autoKey,
-            ];
-          }
-        }
-        return next;
-      }
-      for (const k of aliases) if (k !== txId) delete txLinks[k];
-      txLinks[txId] = {
-        role,
-        amount: Math.abs(amountUAH),
-        ...(meta?.auto ? { auto: true } : {}),
-      };
-      const others = linked.filter((x) => x === txId || !aliases.includes(x));
-      return {
-        ...item,
-        linkedTxIds: others.includes(txId) ? others : [...others, txId],
-        txLinks,
-      };
-    };
-
+    const apply = <T extends DebtLinkItem>(item: T): T =>
+      item.id === id
+        ? withLinkedTxRole(item, txId, type, role, amountUAH, meta)
+        : item;
+    // «Повернути» з тоста, коли Фінік уже закрито: сетери стану не спрацюють.
+    if (editDebtsAfterUnmount(type, apply)) return;
     if (type === "debt") {
       setManualDebts((items) => items.map(apply));
     } else {
