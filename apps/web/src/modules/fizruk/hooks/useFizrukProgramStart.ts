@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { currentExerciseMeasurePrefs } from "../lib/exerciseMeasurePrefsCache";
 import {
   ACTIVE_WORKOUT_KEY,
@@ -71,7 +71,7 @@ export function useFizrukProgramStart({
 }: WorkoutsApi & {
   exercises: readonly Exercise[];
   navigate: (next: string) => void;
-  onConflict?: ((start: () => void) => void) | undefined;
+  onConflict?: ((start: () => void, id: string) => void) | undefined;
   /** `useRecovery().by` — карта втоми мʼязів. */
   recoveryBy: RecoveryBy;
   /** `useRecovery().injurySites` — активні позначки травми. */
@@ -81,6 +81,11 @@ export function useFizrukProgramStart({
   /** Показати підтвердження позначки болю; `start` — продовжити. */
   onRecoveryConflict: (start: () => void) => void;
 }) {
+  // Діалоги можуть пережити синхронізацію іншого пристрою.
+  const latest = useRef({ workouts, recoveryBy, injurySites, injuryMarks });
+  useLayoutEffect(() => {
+    latest.current = { workouts, recoveryBy, injurySites, injuryMarks };
+  }, [workouts, recoveryBy, injurySites, injuryMarks]);
   return useCallback(
     (
       session: Session | undefined | null,
@@ -119,7 +124,12 @@ export function useFizrukProgramStart({
           const isStrength = type === "strength";
           const plan = programExercisePlan(session, catalogEx, measure);
           const suggestedWeight = isStrength
-            ? programStartWeightKg(ex, workouts, progressionKg, injuryMarks)
+            ? programStartWeightKg(
+                ex,
+                latest.current.workouts,
+                progressionKg,
+                latest.current.injuryMarks,
+              )
             : 0;
           addItem(w.id, {
             exerciseId: ex.id,
@@ -153,34 +163,44 @@ export function useFizrukProgramStart({
         trackFizrukWorkoutStarted(w.id, "template");
         navigate(buildFizrukPath("workout", w.id));
       };
-      const proceed = () => {
-        if (workouts.some((workout) => !workout.endedAt) && onConflict) {
-          onConflict(start);
+      const proceed = (
+        confirmed: ReadonlySet<InjurySiteId>,
+        resolvedId: string | null,
+      ): void => {
+        const current = latest.current;
+        const blocked = new Set<InjurySiteId>();
+        for (const ex of picks) {
+          const { injury } = recoveryConflictsForExercise(
+            ex,
+            current.recoveryBy,
+            current.injurySites,
+          );
+          for (const site of [...injury.viaMuscles, ...injury.viaZones])
+            blocked.add(site);
+        }
+        if ([...blocked].some((site) => !confirmed.has(site))) {
+          onRecoveryConflict(() => proceed(blocked, resolvedId));
+          return;
+        }
+        // Після завершення попередньої сесії React може ще показувати її.
+        // Виняток діє лише для цього id, а не для іншого активного запису.
+        const active = current.workouts.find(
+          (w) => !w.endedAt && w.id !== resolvedId,
+        );
+        if (active && onConflict) {
+          onConflict(() => proceed(blocked, active.id), active.id);
           return;
         }
         start();
       };
-      const risky = picks.some(
-        (ex) =>
-          recoveryConflictsForExercise(ex, recoveryBy, injurySites).injury
-            .blocked,
-      );
-      if (risky) {
-        onRecoveryConflict(proceed);
-        return;
-      }
-      proceed();
+      proceed(new Set(), null);
     },
     [
-      workouts,
       createWorkout,
       addItem,
       exercises,
       navigate,
       onConflict,
-      recoveryBy,
-      injurySites,
-      injuryMarks,
       onRecoveryConflict,
     ],
   );

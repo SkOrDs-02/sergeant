@@ -429,9 +429,9 @@ export function isNutritionSingletonWritable(hasLocalRow: boolean): boolean {
 
 /**
  * Підказки наміру «додав / відняв N мл» між діями людини і наступним
- * `persistNutritionWaterLog` (його викликає ефект хука після рендера, тож кілька
- * швидких дій можуть злитись в один запис). Накопичуються сумою за днем і
- * споживаються (скидаються) одним записом. Без підказки зміна дня їде як
+ * `persistNutritionWaterLog`. До цього виклику підказки підсумовуються за
+ * днем. Один прийнятий запис споживає їх і очищає буфер.
+ * Без підказки зміна дня їде як
  * абсолютний `set` (скидання, «Змінити» в історії, відновлення з бекапу).
  */
 let pendingWaterDeltas: Record<string, number> = {};
@@ -500,9 +500,9 @@ export function persistNutritionWaterLog(
     return false;
   }
   // Підказки споживаються лише записом, який пройшов гейт. Відкинута гейтом
-  // склянка лишає підказку: хук тримає абсолютний підсумок з нею, і наступний
-  // запис несе обидві дії, тож підказка (сума) збігається з диффом кешу. Якщо
-  // не збігається, diff шле звичайний `set` без `delta_ml`.
+  // склянка лишає підказку викликачу. Якщо він відкидає зміну в інтерфейсі,
+  // він знімає свою підказку протилежною дельтою. Якщо підказка не збігається
+  // зі зміною відносно кешу, diff шле звичайний `set` без `delta_ml`.
   const waterDeltas = takePendingWaterDeltas();
   const peeked = peekNutritionDualWriteState();
   if (peeked === null) return true;
@@ -573,6 +573,17 @@ let pendingShoppingSnapshot: {
   shoppingList: NonNullable<NutritionDualWriteState["shoppingList"]>;
 } | null = null;
 
+function isShoppingListWritable(): boolean {
+  return isNutritionSingletonWritable(
+    getCachedNutritionSqliteState().shoppingList != null,
+  );
+}
+
+/** Перенесення змінює одразу комору й список покупок. */
+export function canTransferShoppingToPantry(): boolean {
+  return isPantrySnapshotWritable() && isShoppingListWritable();
+}
+
 /**
  * Persist the shopping-list singleton. The whole document is sent as
  * one `shopping-list-set` op carrying `dataJson` for `data_json`.
@@ -586,13 +597,7 @@ export function persistNutritionShoppingList(
   // прогріву свідомо відкидається, а не буферизується.
   // data-04: прогрітий кеш без власного рядка списку (новий пристрій) теж не
   // годиться — чекаємо початкового pull.
-  if (
-    !isNutritionSingletonWritable(
-      getCachedNutritionSqliteState().shoppingList != null,
-    )
-  ) {
-    return false;
-  }
+  if (!isShoppingListWritable()) return false;
   const cached = peekNutritionDualWriteState();
   if (cached === null) return true;
   const userId = getNutritionDualWriteUserId();

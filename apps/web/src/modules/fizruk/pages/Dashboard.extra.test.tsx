@@ -138,14 +138,16 @@ vi.mock("../components/dashboard/HeroCard", () => ({
     today,
     onOpenAtlas,
     onStartToday,
+    onStartFresher,
     onOpenPlan,
     onOpenTemplates,
     onOpenPrograms,
   }: {
-    state: { kind: string };
+    state: { kind: string; fresherLabel?: string | null };
     today: string;
     onOpenAtlas: (atlasId: string) => void;
     onStartToday: () => void;
+    onStartFresher: () => void;
     onOpenPlan: () => void;
     onOpenTemplates: () => void;
     onOpenPrograms: () => void;
@@ -159,6 +161,15 @@ vi.mock("../components/dashboard/HeroCard", () => ({
       >
         Start
       </button>
+      {state.fresherLabel && (
+        <button
+          type="button"
+          data-testid="hero-start-fresher"
+          onClick={onStartFresher}
+        >
+          {state.fresherLabel}
+        </button>
+      )}
       <button type="button" data-testid="hero-open-plan" onClick={onOpenPlan}>
         Plan
       </button>
@@ -195,6 +206,7 @@ import { useWorkoutTemplates } from "../hooks/useWorkoutTemplates";
 import { usePrPendingInsight } from "../hooks/usePrPendingInsight";
 import { useActiveFizrukWorkout } from "@shared/hooks/useActiveFizrukWorkout";
 import { useRecovery } from "../hooks/useRecovery";
+import { useMonthlyPlan } from "../hooks/useMonthlyPlan";
 import type { InjurySiteId } from "@sergeant/fizruk-domain/data";
 import { useExerciseCatalog } from "../hooks/useExerciseCatalog";
 
@@ -609,6 +621,132 @@ describe("Dashboard extended coverage", () => {
   });
 });
 
+describe("Dashboard — свіжіший шаблон", () => {
+  const exercise = (id: string, muscle: string) => ({
+    id,
+    name: { uk: id, en: id },
+    primaryGroup: "x",
+    muscles: { primary: [muscle], secondary: [] },
+  });
+  const templates = [
+    { id: "chest", name: "Груди", exerciseIds: ["bench"] },
+    { id: "back", name: "Спина", exerciseIds: ["row"] },
+  ];
+
+  function renderTired(props: Partial<Parameters<typeof Dashboard>[0]> = {}) {
+    const recovery = vi.mocked(useRecovery)();
+    vi.mocked(useExerciseCatalog).mockReturnValueOnce({
+      exercises: [
+        exercise("bench", "pectoralis_major"),
+        exercise("row", "latissimus_dorsi"),
+      ],
+      musclesUk: {},
+    } as unknown as ReturnType<typeof useExerciseCatalog>);
+    vi.mocked(useWorkoutTemplates).mockReturnValueOnce({
+      templates,
+      loaded: true,
+      recentlyUsed: templates,
+      markTemplateUsed: vi.fn(),
+    } as unknown as ReturnType<typeof useWorkoutTemplates>);
+    vi.mocked(useRecovery).mockReturnValueOnce({
+      ...recovery,
+      by: { pectoralis_major: { status: "red" } },
+    } as unknown as ReturnType<typeof useRecovery>);
+    render(<Dashboard {...defaultProps} {...props} />);
+  }
+
+  function expectFresherStart() {
+    const events = (
+      window as unknown as {
+        __hubAnalytics: { eventName: string; payload: unknown }[];
+      }
+    ).__hubAnalytics.slice(analyticsBase);
+    expect(
+      events.find((e) => e.eventName === "fizruk_workout_started")?.payload,
+    ).toMatchObject({ source: "template_fresher", fresher_offered: true });
+  }
+
+  it("чекає на позначки болю перед стартом свіжішого шаблону", async () => {
+    const { beginInjuryPull } =
+      await import("../../../core/syncEngine/injuryPullState");
+    const { act } = await import("@testing-library/react");
+    const release = beginInjuryPull();
+    try {
+      renderTired();
+      fireEvent.click(screen.getByTestId("hero-start-fresher"));
+      expect(mockNavigate).not.toHaveBeenCalled();
+      vi.mocked(useRecovery).mockReturnValueOnce({
+        ...vi.mocked(useRecovery)(),
+        injurySites: new Set<InjurySiteId>(["upper-back"]),
+      });
+    } finally {
+      act(() => release());
+    }
+    expect(screen.getByText("Є позначка болю")).toBeInTheDocument();
+    expect(mockNavigate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Почати все одно"));
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
+    expect(mockNavigate).toHaveBeenCalledWith(
+      expect.stringMatching(/^workout\//),
+    );
+    expectFresherStart();
+  });
+
+  it("пропонує свіжіший шаблон і стартує саме його", () => {
+    renderTired();
+    const row = screen.getByTestId("hero-start-fresher");
+    expect(row).toHaveTextContent("Спина");
+    fireEvent.click(row);
+    expect(mockNavigate).toHaveBeenCalledWith(
+      expect.stringMatching(/^workout\//),
+    );
+    expectFresherStart();
+  });
+
+  it("під час тренування не ховає шаблон зі швидкого списку", () => {
+    vi.mocked(useActiveFizrukWorkout).mockReturnValueOnce("w-active");
+    vi.mocked(useWorkouts).mockReturnValueOnce({
+      workouts: [
+        {
+          id: "w-active",
+          startedAt: "2026-06-04T08:00:00Z",
+          endedAt: null,
+          items: [],
+          groups: [],
+        },
+      ],
+      loaded: true,
+      restoreWorkout: vi.fn(),
+    } as unknown as ReturnType<typeof useWorkouts>);
+    renderTired();
+    expect(screen.queryByTestId("hero-start-fresher")).toBeNull();
+    expect(screen.getByText("Спина")).toBeInTheDocument();
+  });
+
+  it("не чіпає день із місячного плану", () => {
+    vi.mocked(useMonthlyPlan).mockReturnValueOnce({
+      days: [],
+      todayTemplateId: "chest",
+    } as unknown as ReturnType<typeof useMonthlyPlan>);
+    renderTired();
+    expect(screen.queryByTestId("hero-start-fresher")).toBeNull();
+  });
+
+  it("не чіпає сесію активної програми", () => {
+    renderTired({
+      activeProgram: {
+        id: "p",
+        name: "Програма",
+        sessions: { a: { name: "A", exerciseIds: ["bench"] } },
+      } as unknown as NonNullable<
+        Parameters<typeof Dashboard>[0]["activeProgram"]
+      >,
+      todaySession: { sessionKey: "a", name: "A", slot: 0 },
+    });
+    expect(screen.queryByTestId("hero-start-fresher")).toBeNull();
+  });
+});
+
 describe("Dashboard — navigation callbacks", () => {
   // `openBody`/`onOpenProgress` were call sites owned only by that old
   // strip; the readiness row's navigation target became `onOpenAtlas`
@@ -845,7 +983,7 @@ describe("Dashboard — program primaryAction hero state", () => {
 });
 
 describe("Dashboard — starting a plan while another workout is active", () => {
-  function renderConflict() {
+  function renderConflict(exerciseId = "squat") {
     const restoreWorkout = vi.fn();
     const endWorkout = vi.fn();
     const deleteWorkout = vi.fn();
@@ -868,7 +1006,7 @@ describe("Dashboard — starting a plan while another workout is active", () => 
     vi.mocked(useExerciseCatalog).mockReturnValue({
       exercises: [
         {
-          id: "squat",
+          id: exerciseId,
           name: { uk: "Присідання" },
           primaryGroup: "legs",
           muscles: { primary: ["quad"], secondary: [] },
@@ -877,15 +1015,172 @@ describe("Dashboard — starting a plan while another workout is active", () => 
       musclesUk: {},
     } as unknown as ReturnType<typeof useExerciseCatalog>);
     vi.mocked(useWorkoutTemplates).mockReturnValue({
-      templates: [{ id: "tpl", name: "Ноги", exerciseIds: ["squat"] }],
+      templates: [{ id: "tpl", name: "Ноги", exerciseIds: [exerciseId] }],
       loaded: true,
       recentlyUsed: [],
       markTemplateUsed: vi.fn(),
     } as unknown as ReturnType<typeof useWorkoutTemplates>);
-    render(<Dashboard {...defaultProps} />);
-    return { restoreWorkout, endWorkout, deleteWorkout };
+    const view = render(<Dashboard {...defaultProps} />);
+    return { restoreWorkout, endWorkout, deleteWorkout, view };
   }
 
+  it.each(["edit", "delete"])(
+    "зберігає суперсет обраного шаблону після зміни під час діалогу (%s)",
+    (change) => {
+      const { view, restoreWorkout } = renderConflict();
+      const catalog = vi.mocked(useExerciseCatalog)();
+      const first = catalog.exercises[0]!;
+      vi.mocked(useExerciseCatalog).mockReturnValue({
+        ...catalog,
+        exercises: [
+          first,
+          { ...first, id: "lunge", name: { ...first.name, uk: "Випад" } },
+        ],
+      });
+      const current = vi.mocked(useWorkoutTemplates)();
+      const template = current.templates[0]!;
+      const exerciseIds = [first.id, "lunge"];
+      vi.mocked(useWorkoutTemplates).mockReturnValue({
+        ...current,
+        templates: [
+          {
+            ...template,
+            exerciseIds,
+            groups: [{ id: "g", type: "superset", exerciseIds, restSec: 45 }],
+          },
+        ],
+      });
+      const refresh = () =>
+        view.rerender(
+          <ToastProvider>
+            <ToastProbe />
+            <Dashboard {...defaultProps} />
+          </ToastProvider>,
+        );
+      refresh();
+      fireEvent.click(screen.getByTestId("hero-start-today"));
+      expect(screen.getByText("Уже є активне тренування")).toBeInTheDocument();
+      vi.mocked(useWorkoutTemplates).mockReturnValue({
+        ...current,
+        templates: change === "delete" ? [] : [template],
+      });
+      refresh();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Викинути старе й почати нове" }),
+      );
+      expect(restoreWorkout).toHaveBeenCalledOnce();
+      if (change === "delete")
+        expect(current.markTemplateUsed).not.toHaveBeenCalled();
+      else expect(current.markTemplateUsed).toHaveBeenCalledWith(template.id);
+      const started = restoreWorkout.mock.calls[0]![0];
+      expect(started.items).toMatchObject([
+        { exerciseId: first.id },
+        { exerciseId: "lunge" },
+      ]);
+      expect(started.groups).toMatchObject([
+        {
+          type: "superset",
+          restSec: 45,
+          itemIds: [started.items[0].id, started.items[1].id],
+        },
+      ]);
+    },
+  );
+
+  it("під час застосування позначок дозволяє скасувати конфлікт без запуску", async () => {
+    const { beginInjuryPull } =
+      await import("../../../core/syncEngine/injuryPullState");
+    const { act } = await import("@testing-library/react");
+    const { restoreWorkout, deleteWorkout, endWorkout } = renderConflict();
+    fireEvent.click(screen.getByTestId("hero-start-today"));
+    let release: () => void;
+    act(() => {
+      release = beginInjuryPull();
+    });
+    try {
+      expect(
+        screen.getByRole("button", { name: "Завершити старе й почати нове" }),
+      ).toBeDisabled();
+      expect(
+        screen.getByRole("button", { name: "Викинути старе й почати нове" }),
+      ).toBeDisabled();
+      fireEvent.click(screen.getByRole("button", { name: "Скасувати" }));
+    } finally {
+      act(() => release!());
+    }
+    expect(screen.queryByText("Уже є активне тренування")).toBeNull();
+    expect(restoreWorkout).not.toHaveBeenCalled();
+    expect(deleteWorkout).not.toHaveBeenCalled();
+    expect(endWorkout).not.toHaveBeenCalled();
+  });
+  it.each(["finish", "discard"])(
+    "перевіряє коліно після конфлікту на Огляді (%s)",
+    (action) => {
+      const original = vi.mocked(useRecovery).getMockImplementation()!;
+      const { view, restoreWorkout } = renderConflict("squat_barbell");
+      try {
+        fireEvent.click(screen.getByTestId("hero-start-today"));
+        expect(
+          screen.getByText("Уже є активне тренування"),
+        ).toBeInTheDocument();
+        if (action === "finish")
+          fireEvent.click(
+            screen.getByRole("button", {
+              name: "Завершити старе й почати нове",
+            }),
+          );
+        vi.mocked(useRecovery).mockImplementation(() => ({
+          ...original(),
+          injurySites: new Set<InjurySiteId>(["knee"]),
+        }));
+        view.rerender(
+          <ToastProvider>
+            <ToastProbe />
+            <Dashboard {...defaultProps} />
+          </ToastProvider>,
+        );
+        fireEvent.click(
+          screen.getByRole("button", {
+            name:
+              action === "finish"
+                ? "Лишити як є"
+                : "Викинути старе й почати нове",
+          }),
+        );
+        expect(restoreWorkout).not.toHaveBeenCalled();
+        expect(screen.getByText("Є позначка болю")).toBeInTheDocument();
+        fireEvent.click(screen.getByText("Почати все одно"));
+        expect(restoreWorkout).toHaveBeenCalledOnce();
+      } finally {
+        vi.mocked(useRecovery).mockImplementation(original);
+      }
+    },
+  );
+  it.each([false, true])(
+    "закриває конфлікт Огляду при зміні сесії (%s)",
+    (replace) => {
+      const { view, restoreWorkout, endWorkout, deleteWorkout } =
+        renderConflict();
+      fireEvent.click(screen.getByTestId("hero-start-today"));
+      expect(screen.getByText("Уже є активне тренування")).toBeInTheDocument();
+      const previous = vi.mocked(useWorkouts).mock.results.at(-1)!.value;
+      vi.mocked(useActiveFizrukWorkout).mockReturnValue(replace ? "new" : null);
+      vi.mocked(useWorkouts).mockReturnValue({
+        ...previous,
+        workouts: replace ? [{ ...previous.workouts[0], id: "new" }] : [],
+      });
+      view.rerender(
+        <ToastProvider>
+          <ToastProbe />
+          <Dashboard {...defaultProps} />
+        </ToastProvider>,
+      );
+      expect(screen.queryByText("Уже є активне тренування")).toBeNull();
+      expect(deleteWorkout).not.toHaveBeenCalled();
+      expect(endWorkout).not.toHaveBeenCalled();
+      expect(restoreWorkout).not.toHaveBeenCalled();
+    },
+  );
   it("finishes the active workout, then starts the selected plan", () => {
     const { restoreWorkout, endWorkout, deleteWorkout } = renderConflict();
     fireEvent.click(screen.getByTestId("hero-start-today"));

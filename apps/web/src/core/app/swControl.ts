@@ -177,7 +177,15 @@ export async function swClearCaches(scope: SwClearScope = "user") {
     requestId,
     6000,
   );
-  return res.result;
+  const { result } = res;
+  const reply = result && typeof result === "object" ? result : null;
+  if (reply && "ok" in reply && reply.ok === true) return result;
+  const error = reply && "error" in reply ? reply.error : null;
+  throw new Error(
+    typeof error === "string" && error
+      ? error
+      : "SW cache cleanup was not confirmed",
+  );
 }
 
 /**

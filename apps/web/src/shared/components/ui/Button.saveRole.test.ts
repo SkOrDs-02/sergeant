@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
@@ -101,7 +101,7 @@ function collectSaveButtons(): SaveButton[] {
         .slice(end + 1, close)
         .replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
       if (!SAVE_LABEL.test(children)) continue;
-      const rel = relative(WEB_SRC, file);
+      const rel = relative(WEB_SRC, file).split(sep).join("/");
       out.push({
         site: `${rel}:${src.slice(0, start).split("\n").length}`,
         file: rel,

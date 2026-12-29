@@ -71,6 +71,53 @@ describe("loadDigest", () => {
     expect(res).toEqual({ generatedAt: 123, finyk: { x: 1 } });
   });
 
+  it("keeps readable fields and drops malformed presentation data in an older digest", () => {
+    const store = new MemoryStore();
+    seedDigest(store, "2026-04-20", {
+      generatedAt: "broken",
+      weekKey: ["2026-04-20"],
+      weekRange: "20–26 квітня",
+      overallRecommendations: [
+        "Заплануй витрати",
+        { text: "старий формат" },
+        null,
+        " ",
+      ],
+      finyk: {
+        summary: "Витрати за тиждень",
+        comment: { legacy: true },
+        recommendations: ["Переглянь ліміти", 7, ""],
+        extra: { total: 700 },
+      },
+      fizruk: { summary: "Тренування", recommendations: "старий формат" },
+      nutrition: null,
+      routine: ["не розділ звіту"],
+    });
+    expect(loadDigest("2026-04-20", store)).toEqual({
+      weekRange: "20–26 квітня",
+      overallRecommendations: ["Заплануй витрати"],
+      finyk: {
+        summary: "Витрати за тиждень",
+        recommendations: ["Переглянь ліміти"],
+        extra: { total: 700 },
+      },
+      fizruk: { summary: "Тренування" },
+      nutrition: null,
+    });
+  });
+
+  it("ignores a non-array recommendation field and an object masquerading as a timestamp", () => {
+    const store = new MemoryStore();
+    seedDigest(store, "2026-04-20", {
+      generatedAt: { toString: null, valueOf: null },
+      overallRecommendations: 42,
+      routine: { summary: "Дві звички" },
+    });
+    expect(loadDigest("2026-04-20", store)).toEqual({
+      routine: { summary: "Дві звички" },
+    });
+  });
+
   it("returns null for malformed JSON", () => {
     const store = new MemoryStore();
     store.set(digestStorageKey("2026-04-20"), "{not json");

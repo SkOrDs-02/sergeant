@@ -47,6 +47,11 @@ export interface WeekTotalFact {
 export interface WeekReport {
   /** На цьому календарному тижні (від понеділка до сьогодні) є хоч один запис. */
   hasRecords: boolean;
+  /**
+   * За ті самі дні минулого тижня є хоч один запис. Без нього про витрати тих
+   * днів нічого не відомо: людина могла почати облік пізніше.
+   */
+  prevHasRecords: boolean;
   /** Підсумок тижня проти того самого відрізка минулого; `null`, коли витрат за тиждень ще немає. */
   total: WeekTotalFact | null;
   top: WeekCategoryFact | null;
@@ -162,6 +167,7 @@ export function buildWeekReport(
   const prevMinor = Math.round(prevIndex.totalSpent * 100);
   return {
     hasRecords,
+    prevHasRecords: prev.length > 0,
     total:
       spentMinor > 0
         ? {

@@ -2,10 +2,12 @@
  * Last validated: 2026-06-05
  * Status: Active
  */
+import { requestStrongImport } from "../../../core/settings/strongImportRequest";
 import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
 import { WorkoutReadError } from "../components/workouts/WorkoutReadError";
 import { PullToRefresh } from "@shared/components/ui/PullToRefresh";
 import { useEffect, useMemo, useState } from "react";
+import { openHubSettingsSection } from "@shared/lib/modules/hubNav";
 import { Skeleton } from "@shared/components/ui/Skeleton";
 import { Button } from "@shared/components/ui/Button";
 import { DataState } from "@shared/components/ui/DataState";
@@ -24,7 +26,6 @@ import { WorkoutsConfirmDialogs } from "../components/workouts/WorkoutsConfirmDi
 import { Sheet } from "@shared/components/ui/Sheet";
 import { ReplaceCatalogSheet } from "../components/session/ReplaceCatalogSheet";
 import { useSessionItemEditing } from "../hooks/useSessionItemEditing";
-import { StrongImportReview } from "../components/StrongImportReview";
 import type { FizrukNavigateOptions } from "../hooks/useFizrukRoute";
 import { ActiveDurationClock } from "../components/ActiveDurationClock";
 import { estimateWorkoutMinutes } from "../lib/estimateWorkoutMinutes";
@@ -147,7 +148,6 @@ export function Workouts({
   // `activateProgram`/`deactivateProgram`, so there is nothing to keep in
   // sync beyond what a fresh mount already re-reads from `localStorage`.
   const { activeProgram } = useTrainingProgram();
-  const [strongImportOpen, setStrongImportOpen] = useState(false);
   /**
    * Аркуш «Почати тренування» (рішення власника 2026-09-16). Одна кнопка на
    * домашній замість «Швидкий старт» + «або із шаблону →»: спосіб обирають
@@ -299,7 +299,10 @@ export function Workouts({
             // сесія (аудит 2026-09-16, WF-7).
             onOpenWorkout={(id) => onNavigate?.(buildFizrukPath("workout", id))}
             onOpenPrograms={() => onNavigate?.("programs")}
-            onOpenStrongImport={() => setStrongImportOpen(true)}
+            onOpenStrongImport={() => {
+              requestStrongImport();
+              openHubSettingsSection("privacy");
+            }}
             onRequestStart={() => setQuickStartOpen(true)}
             planned={
               programStart && {
@@ -640,11 +643,6 @@ export function Workouts({
           updateWorkout={o.updateWorkout}
           onDone={activeOnly ? () => onNavigate?.("workouts") : undefined}
           docked={activeOnly}
-        />
-        <StrongImportReview
-          open={strongImportOpen}
-          onClose={() => setStrongImportOpen(false)}
-          exercises={o.exercises}
         />
       </div>
 

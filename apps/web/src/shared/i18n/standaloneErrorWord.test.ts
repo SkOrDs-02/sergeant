@@ -98,9 +98,9 @@ interface Offender {
   text: string;
 }
 
-function findOffenders(): Offender[] {
+async function findOffenders(): Promise<Offender[]> {
   const offenders: Offender[] = [];
-  for (const { rel, clean } of webCopySources()) {
+  for (const { rel, clean } of await webCopySources()) {
     if (ALLOWED.has(rel)) continue;
     for (const { value, index } of literalsIn(clean)) {
       const standalone = EXACT.test(value) || PREFIX.test(value);
@@ -131,9 +131,9 @@ describe("«Помилка» як standalone (§7 гайду копірайти�
     expect(collectSourceFiles().length).toBeGreaterThan(500);
   });
 
-  it("не вживається ні голим словом, ні префіксом «Помилка: », ні як «Помилка <що саме>» без дії в повідомленні", () => {
-    expect(findOffenders().map((o) => `${o.file}:${o.line} ${o.text}`)).toEqual(
-      [],
-    );
+  it("не вживається ні голим словом, ні префіксом «Помилка: », ні як «Помилка <що саме>» без дії в повідомленні", async () => {
+    expect(
+      (await findOffenders()).map((o) => `${o.file}:${o.line} ${o.text}`),
+    ).toEqual([]);
   });
 });

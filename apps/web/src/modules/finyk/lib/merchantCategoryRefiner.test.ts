@@ -155,13 +155,127 @@ describe("фоновий refiner мерчантів", () => {
     expect(sizes[1]).toBe(5);
   });
 
-  it("pending перепитується після паузи, а не одразу", async () => {
+  it("повторне додавання наявного мерчанта не скорочує паузу pending", async () => {
     const { refiner, resolve } = setup();
-    refiner.enqueue([item("тов лотос")]);
+    const merchant = item("тов лотос");
+    refiner.enqueue([merchant]);
     await vi.advanceTimersByTimeAsync(0);
     expect(resolve).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(MERCHANT_REFINER_BACKOFF_BASE_MS + 1);
+
+    refiner.enqueue([merchant]);
+    await vi.advanceTimersByTimeAsync(MERCHANT_REFINER_BACKOFF_BASE_MS - 1);
+    refiner.enqueue([merchant]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resolve).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(1);
     expect(resolve).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["503", "pending"] as const)(
+    "після відновлення мережі повторює запит для тієї самої операції (%s)",
+    async (firstAnswer) => {
+      let online = true;
+      const merchant = item("тов лотос");
+      const { refiner, resolve } = setup(
+        () => [
+          {
+            status: "resolved",
+            merchantKey: merchant.merchantKey,
+            categoryId: "food",
+            confidence: 0.9,
+          },
+        ],
+        { isOnline: () => online },
+      );
+      if (firstAnswer === "503") {
+        resolve.mockRejectedValueOnce(
+          Object.assign(new Error("Unavailable"), { status: 503 }),
+        );
+      } else {
+        resolve.mockResolvedValueOnce({
+          catalogVersion: MERCHANT_MODEL_CATALOG_VERSION,
+          entries: [{ status: "pending", merchantKey: merchant.merchantKey }],
+        });
+      }
+
+      refiner.enqueue([merchant]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(resolve).toHaveBeenCalledTimes(1);
+
+      online = false;
+      await vi.runOnlyPendingTimersAsync();
+      expect(resolve).toHaveBeenCalledTimes(1);
+      expect(readMerchantModelDecisions()).toEqual({});
+
+      online = true;
+      refiner.enqueue([merchant]);
+      await vi.runOnlyPendingTimersAsync();
+      expect(resolve).toHaveBeenCalledTimes(2);
+      expect(readMerchantModelDecisions()[merchant.merchantKey]).toMatchObject({
+        categoryId: "food",
+        confidence: 0.9,
+      });
+    },
+  );
+
+  it("новий мерчант не скорочує паузу 429 і йде після попереднього запиту", async () => {
+    const wait = 7_500;
+    const first = item("тов лотос");
+    const second = item("фоп світанок");
+    const { refiner, resolve } = setup((body) =>
+      body.merchants.map((m, index) => ({
+        status: "resolved",
+        merchantKey: m.description.toLowerCase(),
+        categoryId: index === 0 ? "food" : "beauty",
+        confidence: 0.9,
+      })),
+    );
+    resolve.mockRejectedValueOnce(
+      Object.assign(new Error("Rate limited"), {
+        status: 429,
+        retryAfterMs: wait,
+      }),
+    );
+
+    refiner.enqueue([first]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(readAskedAt()).toEqual({});
+
+    refiner.enqueue([second]);
+    await vi.advanceTimersByTimeAsync(wait - 1);
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(readMerchantModelDecisions()).toEqual({});
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(resolve).toHaveBeenCalledTimes(2);
+    expect(resolve).toHaveBeenLastCalledWith({
+      merchants: [
+        { description: first.description, mcc: null },
+        { description: second.description, mcc: null },
+      ],
+    });
+    expect(readMerchantModelDecisions()).toMatchObject({
+      [first.merchantKey]: { categoryId: "food" },
+      [second.merchantKey]: { categoryId: "beauty" },
+    });
+  });
+
+  it("повторне додавання того самого мерчанта не скидає ліміт спроб 503", async () => {
+    const merchant = item("тов лотос");
+    const { refiner, resolve } = setup();
+    resolve.mockRejectedValue(
+      Object.assign(new Error("Unavailable"), { status: 503 }),
+    );
+
+    refiner.enqueue([merchant]);
+    await vi.runAllTimersAsync();
+    expect(resolve).toHaveBeenCalledTimes(3);
+
+    refiner.enqueue([merchant]);
+    await vi.runAllTimersAsync();
+    expect(resolve).toHaveBeenCalledTimes(3);
+    expect(readAskedAt()).toEqual({});
   });
 
   it("спитаний нещодавно ключ не шлеться вдруге, після паузи шлеться", async () => {

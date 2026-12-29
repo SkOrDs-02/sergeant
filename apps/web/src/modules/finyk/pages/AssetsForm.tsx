@@ -41,6 +41,7 @@ import type { TxRowTx } from "../components/TxRow";
 import { parseAmountToMinor } from "@shared/lib/format/amount";
 import { amountStringToHryvnia } from "@shared/lib/format/amountSchema";
 import { NAME_MAX_LEN } from "@shared/lib/text/limits";
+import { classifyDateBound } from "@shared/lib/time/dateBounds";
 import { searchFieldProps } from "@shared/lib/ui/searchFieldProps";
 
 // Спільні межі сум (спека beta-input-boundaries): додає верхню стелю й
@@ -51,6 +52,8 @@ const isValidBillingDay = (value: string | number) => {
 };
 
 const isPositiveFinite = (value: string) => parseAmountToMinor(value).ok;
+const isOptionalDueDateValid = (value: string) =>
+  value === "" || classifyDateBound(value) !== "invalid";
 
 // ---------------------------------------------------------------------------
 // Subscription form
@@ -198,6 +201,10 @@ export function ReceivableForm({
 }) {
   // Назва запису на момент відкриття: під час набору заголовок не міняється.
   const [recordName] = useState(newRecv.name);
+  const canSubmit =
+    newRecv.name.trim() !== "" &&
+    isPositiveFinite(newRecv.amount) &&
+    isOptionalDueDateValid(newRecv.dueDate);
   return (
     <Sheet
       open
@@ -208,9 +215,9 @@ export function ReceivableForm({
       footer={
         <FormActions
           label={editingId ? "Зберегти" : "Додати"}
-          disabled={!newRecv.name.trim() || !isPositiveFinite(newRecv.amount)}
+          disabled={!canSubmit}
           onSubmit={() => {
-            if (!newRecv.name || !newRecv.amount) return;
+            if (!canSubmit) return;
             // <input type="number"> accepts negatives + arbitrary precision;
             // a Receivable («мені винні») must be strictly positive — a
             // negative receivable corrupts net-worth aggregation and renders
@@ -472,6 +479,10 @@ export function DebtForm({
   const remaining = Math.max(0, effectiveTotal - paid);
 
   const [recordName] = useState(newDebt.name);
+  const canSubmit =
+    newDebt.name.trim() !== "" &&
+    isPositiveFinite(newDebt.totalAmount) &&
+    isOptionalDueDateValid(newDebt.dueDate);
 
   return (
     <Sheet
@@ -486,11 +497,9 @@ export function DebtForm({
       footer={
         <FormActions
           label={editingId ? "Зберегти" : "Додати"}
-          disabled={
-            !newDebt.name.trim() || !isPositiveFinite(newDebt.totalAmount)
-          }
+          disabled={!canSubmit}
           onSubmit={() => {
-            if (newDebt.name && newDebt.totalAmount) {
+            if (canSubmit) {
               const next = {
                 ...newDebt,
                 id: crypto.randomUUID(),

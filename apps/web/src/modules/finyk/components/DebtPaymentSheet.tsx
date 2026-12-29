@@ -1,14 +1,13 @@
 /**
- * Last validated: 2026-11-29
+ * Last validated: 2026-12-28
  * Status: Active
  *
- * Коротка форма «Внести платіж» (борг) / «Отримав платіж» (дебіторка), IW3 п.1.
- * Сама нічого не пише: збирає суму, день, рахунок і нотатку й віддає їх
- * батькові, який створює ручну операцію й привʼязує її роллю «погашення».
- * Переплата не блокує запис, лише попереджає.
+ * Форма «Внести платіж» (борг) / «Отримав платіж» (дебіторка). Спершу питає,
+ * як пройшли гроші (рішення власника 2026-12-28): «Карткою» привʼязує операцію,
+ * яка вже є в списку, «Готівкою» створює нову. Сама нічого не пише, віддає
+ * результат батькові. Переплата не блокує запис, лише попереджає.
  */
 import { useId, useState } from "react";
-import { formatNumberUk } from "@sergeant/shared";
 import { localTodayKey } from "@sergeant/finyk-domain/domain/assets";
 import { Button } from "@shared/components/ui/Button";
 import { ChoiceGroup } from "@shared/components/ui/Choice";
@@ -20,7 +19,15 @@ import { messages } from "@shared/i18n";
 import { cn } from "@shared/lib/ui/cn";
 import { keepFieldFocusProps } from "@shared/lib/ui/keepFieldFocus";
 import { NAME_MAX_LEN } from "@shared/lib/text/limits";
+import type { Transaction } from "@sergeant/finyk-domain/domain/types";
+import {
+  useDebtPaymentOperations,
+  type DebtPaymentOperationsSource,
+} from "../hooks/useDebtPaymentOperations";
 import { HIDDEN_AMOUNT_MASK } from "../lib/balanceVisibility";
+import { formatRest } from "../lib/debtPaymentText";
+import { DebtPaymentOperationPicker } from "./DebtPaymentOperationPicker";
+import { OverRestNotice } from "./OverRestNotice";
 
 const t = messages.finyk.debtAssets;
 
@@ -33,78 +40,140 @@ export interface DebtPaymentInput {
   note: string;
 }
 
-export function formatRest(rest: number): string {
-  const fraction = Number.isInteger(rest) ? 0 : 2;
-  return `${formatNumberUk(rest, {
-    minimumFractionDigits: fraction,
-    maximumFractionDigits: 2,
-  })} ₴`;
-}
+type Method = "card" | "cash";
 
-export function DebtPaymentSheet({
-  open,
-  isReceivable,
-  name,
-  remaining,
-  cashExists,
-  showBalance,
-  onSubmit,
-  onClose,
-}: {
-  open: boolean;
-  isReceivable: boolean;
-  name: string;
+interface DebtPaymentSheetProps {
+  /** `null`: аркуш закрито. */
+  source: DebtPaymentOperationsSource | null;
   /** Залишок боргу в гривнях (для попередження про переплату). */
   remaining: number;
   cashExists: boolean;
   showBalance: boolean;
   onSubmit: (input: DebtPaymentInput) => void;
+  onLink: (tx: Transaction) => void;
+  /** Повний список операцій із пошуком і ролями. */
+  onBrowseAll: () => void;
   onClose: () => void;
-}) {
+}
+
+export function DebtPaymentSheet({ source, ...rest }: DebtPaymentSheetProps) {
+  const isReceivable = source?.target.kind === "receivable";
   // Стан живе в тілі, яке монтується разом з відкриттям, тож форма щоразу чиста.
   return (
     <Sheet
-      open={open}
-      onClose={onClose}
+      open={source !== null}
+      onClose={rest.onClose}
       title={isReceivable ? t.receiptTitle : t.paymentTitle}
-      description={t.paymentDescription.replace("{name}", name)}
+      description={t.paymentDescription
+        .replace("{name}", source?.target.item.name ?? "")
+        .replace(
+          "{rest}",
+          rest.showBalance ? formatRest(rest.remaining) : HIDDEN_AMOUNT_MASK,
+        )}
     >
-      {open && (
+      {source && <PaymentBody source={source} {...rest} />}
+    </Sheet>
+  );
+}
+
+function PaymentBody({
+  source,
+  remaining,
+  cashExists,
+  showBalance,
+  onSubmit,
+  onLink,
+  onBrowseAll,
+  onClose,
+}: DebtPaymentSheetProps & { source: DebtPaymentOperationsSource }) {
+  const legendId = useId();
+  const [method, setMethod] = useState<Method>("card");
+  const [manual, setManual] = useState(false);
+  const operations = useDebtPaymentOperations(source, remaining);
+  const isReceivable = source.target.kind === "receivable";
+  // Без банку й без ручних операцій обирати нема з чого: одразу форма.
+  const nothingToPick = !source.hasBank && operations.candidates.length === 0;
+  const picking = method === "card" && !manual && !nothingToPick;
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <p id={legendId} className={cn(FIELD_LABEL, "mb-1")}>
+          {t.methodLegend}
+        </p>
+        <ChoiceGroup<Method>
+          items={[
+            { value: "card", label: t.methodCard },
+            { value: "cash", label: t.methodCash },
+          ]}
+          value={method}
+          onChange={setMethod}
+          ariaLabelledBy={legendId}
+          className="grid grid-cols-2"
+        />
+      </div>
+      {picking ? (
+        <DebtPaymentOperationPicker
+          operations={operations}
+          isReceivable={isReceivable}
+          remaining={remaining}
+          showBalance={showBalance}
+          onLink={onLink}
+          onBrowseAll={onBrowseAll}
+          onManual={() => setManual(true)}
+        />
+      ) : (
         <PaymentForm
           isReceivable={isReceivable}
           remaining={remaining}
-          cashExists={cashExists}
+          account={method === "cash" && cashExists ? "cash" : null}
+          hint={
+            method === "card" && source.hasBank
+              ? t.newCardOperationHint
+              : t.newOperationHint
+          }
           showBalance={showBalance}
           onSubmit={onSubmit}
           onClose={onClose}
+          onBack={
+            method === "card" && !nothingToPick
+              ? () => setManual(false)
+              : undefined
+          }
         />
       )}
-    </Sheet>
+    </div>
   );
 }
 
 function PaymentForm({
   isReceivable,
   remaining,
-  cashExists,
+  account,
+  hint,
   showBalance,
   onSubmit,
   onClose,
-}: Omit<Parameters<typeof DebtPaymentSheet>[0], "open" | "name">) {
+  onBack,
+}: Pick<
+  DebtPaymentSheetProps,
+  "remaining" | "showBalance" | "onSubmit" | "onClose"
+> & {
+  isReceivable: boolean;
+  account: "cash" | null;
+  hint: string;
+  /** Назад до вибору операції; немає, коли обирати нема з чого. */
+  onBack: (() => void) | undefined;
+}) {
   const today = localTodayKey();
   const amountId = useId();
   const noteId = useId();
-  const legendId = useId();
   const [amount, setAmount] = useState<number | null>(null);
   const [touched, setTouched] = useState(false);
   const [day, setDay] = useState(today);
-  const [account, setAccount] = useState<"cash" | null>(null);
   const [note, setNote] = useState("");
 
   const invalid = touched && (amount === null || amount <= 0);
-  const over =
-    amount !== null && amount > 0 && amount > Math.round(remaining * 100) / 100;
-
   const submit = () => {
     setTouched(true);
     if (amount === null || amount <= 0 || !day || day > today) return;
@@ -113,6 +182,7 @@ function PaymentForm({
 
   return (
     <div className="space-y-3">
+      <p className="text-style-caption text-muted">{hint}</p>
       <MoneyInput
         id={amountId}
         label={t.amountLabel}
@@ -127,40 +197,17 @@ function PaymentForm({
           }
         }}
       />
-      {over && (
-        <p
-          role="status"
-          className="text-style-caption text-warning-strong dark:text-warning"
-        >
-          {t.overRest.replace(
-            "{rest}",
-            showBalance ? formatRest(remaining) : HIDDEN_AMOUNT_MASK,
-          )}
-        </p>
-      )}
+      <OverRestNotice
+        amount={amount}
+        remaining={remaining}
+        showBalance={showBalance}
+      />
       <DateField
         label={t.dateLabel}
         value={day}
         max={today}
         onChange={(e) => setDay(e.target.value)}
       />
-      {cashExists && (
-        <div>
-          <p id={legendId} className={cn(FIELD_LABEL, "mb-1")}>
-            {t.accountLegend}
-          </p>
-          <ChoiceGroup<"cash" | "none">
-            items={[
-              { value: "none", label: t.accountNone },
-              { value: "cash", label: t.accountCash },
-            ]}
-            value={account === "cash" ? "cash" : "none"}
-            onChange={(value) => setAccount(value === "cash" ? "cash" : null)}
-            ariaLabelledBy={legendId}
-            className="grid grid-cols-2"
-          />
-        </div>
-      )}
       <Input
         id={noteId}
         label={t.noteLabel}
@@ -185,6 +232,17 @@ function PaymentForm({
           {t.cancel}
         </Button>
       </div>
+      {onBack && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="w-full"
+          onClick={onBack}
+        >
+          {t.backToOperations}
+        </Button>
+      )}
     </div>
   );
 }

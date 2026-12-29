@@ -19,12 +19,24 @@
 import { useEffect, useRef } from "react";
 
 const MARKER = "sergeantDialog";
+const documentId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 /**
- * Лічильник екземплярів: кожен діалог позначає свій запис історії власним id
- * і на закритті відкочує його ЛИШЕ якщо той і досі верхній.
+ * Ідентифікатори діалогів лишаються в історії після reload. Префікс
+ * документа не дає новому діалогу успадкувати чужий запис.
  */
 let instanceCounter = 0;
+
+function readDialogStack(state: unknown): string[] {
+  const stack: unknown = (state as Record<string, unknown> | null)?.[MARKER];
+  return Array.isArray(stack)
+    ? stack.filter((id): id is string => typeof id === "string")
+    : [];
+}
+
+function activeDialogId(): string | undefined {
+  return readDialogStack(window.history.state).at(-1);
+}
 
 /**
  * Заплановані, але ще не виконані відкати.
@@ -38,13 +50,13 @@ let instanceCounter = 0;
  * збереження. Тому будь-який НОВИЙ екземпляр гасить усі заплановані відкати:
  * якщо зверху ліг чужий діалог, наш запис уже не наша справа.
  */
-const pendingRollbacks = new Map<number, ReturnType<typeof setTimeout>>();
+const pendingRollbacks = new Map<string, ReturnType<typeof setTimeout>>();
 
 // Після history.back() таймер уже не скасувати. Дочекаймося POP,
 // щоб він не перервав перехід, який ще вантажить модуль.
 let returning:
   | {
-      id: number;
+      id: string;
       afterBack: (attach: () => void) => void;
       schedule: (navigate: () => void) => void;
       cancel: () => void;
@@ -52,13 +64,12 @@ let returning:
   | undefined;
 
 export function navigateAfterDialogBack(navigate: () => void): boolean {
-  if (!returning || window.history.state?.[MARKER] !== returning.id)
-    return false;
+  if (!returning || activeDialogId() !== returning.id) return false;
   returning.schedule(navigate);
   return true;
 }
 
-function returnFromDialog(id: number, href: string) {
+function returnFromDialog(id: string, href: string) {
   returning?.cancel();
   const dialogs: Array<() => void> = [];
   let navigate: (() => void) | undefined;
@@ -97,8 +108,8 @@ function returnFromDialog(id: number, href: string) {
 /** Перехід замінить верхній запис закритого діалогу. Відкладений Back
  * інакше скасує завантаження лінивого маршруту до зміни адреси. */
 export function takeDismissedEntryForNavigation(): boolean {
-  const id: unknown = window.history.state?.[MARKER];
-  if (typeof id !== "number") return false;
+  const id = activeDialogId();
+  if (!id) return false;
   const timer = pendingRollbacks.get(id);
   if (timer === undefined) return false;
   clearTimeout(timer);
@@ -141,7 +152,7 @@ export function useHistoryDismiss(open: boolean, onClose: () => void): void {
     const attach = () => {
       if (!disposed) release = attachDialogEntry(() => onCloseRef.current());
     };
-    if (returning && window.history.state?.[MARKER] === returning.id)
+    if (returning && activeDialogId() === returning.id)
       returning.afterBack(attach);
     else attach();
     return () => {
@@ -160,16 +171,19 @@ function attachDialogEntry(close: () => void) {
   cancelPendingRollbacks();
 
   let ownsEntry = true;
-  instanceCounter += 1;
-  const entryId = instanceCounter;
+  const entryId = `${documentId}:${++instanceCounter}`;
   // Адреса на момент push-у: якщо до відкату вона змінилась, застосунок
   // кудись перейшов, і чіпати історію вже не можна.
   const hrefAtPush = window.location.href;
   // Router рахує наступний idx з поточного запису. Втрата idx
   // у діалозі дає NaN під час переходу прямо з пошуку.
-  const idx: unknown = window.history.state?.idx;
+  const { idx, ...routeState } =
+    (window.history.state as Record<string, unknown> | null) ?? {};
+  const previousStack = readDialogStack(routeState);
+  if (replaceDismissed) previousStack.pop();
   const state = {
-    [MARKER]: entryId,
+    ...routeState,
+    [MARKER]: [...previousStack, entryId],
     ...(typeof idx === "number" && Number.isFinite(idx)
       ? { idx: replaceDismissed ? idx : idx + 1 }
       : {}),
@@ -178,13 +192,9 @@ function attachDialogEntry(close: () => void) {
   else window.history.pushState(state, "");
 
   const handlePopState = (event: PopStateEvent) => {
-    // Стос діалогів: `popstate` летить УСІМ відкритим. Коли вкладений аркуш
-    // (пікер заняття над формою запису) закривається і відкочує свій
-    // запис, верхнім стає запис зовнішнього — і той не повинен закритись
-    // разом із вкладеним. Свій запис ще зверху = це не наш Back. Читаємо
-    // `event.state`, а не `history.state`: тести диспатчать подію вручну.
-    const state = event.state as Record<string, unknown> | null;
-    if (state && state[MARKER] === entryId) return;
+    // `popstate` отримують усі відкриті діалоги. Запис призначення містить
+    // увесь стос, тож батьківські діалоги лишаються відкритими.
+    if (readDialogStack(event.state).includes(entryId)) return;
     // The entry is already gone — don't try to pop it on cleanup.
     ownsEntry = false;
     close();
@@ -225,9 +235,7 @@ function attachDialogEntry(close: () => void) {
       // Адреса змінилась — діалог закрився ЧЕРЕЗ навігацію, і його запис
       // уже не верхній у жодному корисному сенсі.
       if (window.location.href !== hrefAtPush) return;
-      const state = window.history.state as Record<string, unknown> | null;
-      if (state && state[MARKER] === entryId)
-        returnFromDialog(entryId, hrefAtPush);
+      if (activeDialogId() === entryId) returnFromDialog(entryId, hrefAtPush);
     }, ROLLBACK_DEFER_MS);
     pendingRollbacks.set(entryId, timer);
   };

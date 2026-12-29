@@ -2,7 +2,7 @@
 
 # Дизайн-контракт: онбординг
 
-> **Last touched:** 2026-12-28 by @dimastahov16012003. **Next review:** 2027-05-19.
+> **Last touched:** 2026-12-29 by @claude. **Next review:** 2027-07-29.
 > **Status:** Active
 
 ## Перший запис на Головній

@@ -15,6 +15,7 @@ import { useLocalStorageState } from "@shared/hooks/useLocalStorageState";
 import { toKyivISODate } from "@sergeant/shared";
 import { readFinykStatsContext } from "@finyk/utils";
 import { compareAmounts } from "@sergeant/finyk-domain/domain/selectors";
+import { txTimeMs } from "@sergeant/finyk-domain/utils";
 import { useFinykMonoMirrorTick } from "@finyk/lib/monoMirrorGate";
 import {
   HIDDEN_AMOUNT_MASK,
@@ -220,7 +221,7 @@ export default function ExpensesCard({ period, offset }: ExpensesCardProps) {
   const sqliteCacheTick = useFinykSqliteReadTick();
   const hidden = isFinykBalanceHidden();
 
-  const { cur, prev, prevAny, dates, partial } = useMemo(() => {
+  const { cur, prev, prevAny, recorded, dates, partial } = useMemo(() => {
     void kyivNow;
     void dayKey;
     void bump; // storage-write tick
@@ -252,10 +253,16 @@ export default function ExpensesCard({ period, offset }: ExpensesCardProps) {
     // Гроші ріжуться за Києвом (f6): вікна «до сьогодні» — `w.money`, не
     // `w.cur`, а день транзакції `aggregateSpending` бере київський.
     const w = reportWindows(period, offset);
+    const days = new Set(w.money.cur);
     return {
       cur: aggregateSpending(inputs, w.money.cur),
       prev: aggregateSpending(inputs, w.money.prev),
       prevAny: aggregateSpending(inputs, w.prevAll).total > 0,
+      // Без жодної операції нуль означає «не записували», а не «витратили
+      // менше»: зелене «−100%» хвалило б за покинутий облік.
+      recorded: txs.some((tx) =>
+        days.has(toKyivISODate(new Date(txTimeMs(tx.time)))),
+      ),
       dates: w.dates,
       partial: w.money.partial,
     };
@@ -293,11 +300,13 @@ export default function ExpensesCard({ period, offset }: ExpensesCardProps) {
                     className="text-style-body font-bold text-text"
                   />
                 )}
-                <SpendingDelta
-                  cur={cur.total}
-                  prev={prev.total}
-                  hidden={hidden}
-                />
+                {recorded && (
+                  <SpendingDelta
+                    cur={cur.total}
+                    prev={prev.total}
+                    hidden={hidden}
+                  />
+                )}
               </>
             )}
           </span>
@@ -321,7 +330,13 @@ export default function ExpensesCard({ period, offset }: ExpensesCardProps) {
                 className="text-style-headline text-text"
               />
             )}
-            <SpendingDelta cur={cur.total} prev={prev.total} hidden={hidden} />
+            {recorded && (
+              <SpendingDelta
+                cur={cur.total}
+                prev={prev.total}
+                hidden={hidden}
+              />
+            )}
           </div>
           <ReportPreviousLine partial={partial} period={period}>
             {hidden ? HIDDEN_AMOUNT_MASK : <Money amount={prev.total} />}

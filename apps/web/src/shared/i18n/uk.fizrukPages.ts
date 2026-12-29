@@ -36,6 +36,7 @@ export const fizrukPagesMessages = {
   },
   /** «Тренування»: план дня, останні записи, довідники рядками. */
   workouts: {
+    fromStrong: "Перенести зі Strong",
     planned: "У плані",
     minutes: "близько {n} хв",
     start: "Почати тренування",
@@ -89,7 +90,7 @@ export const fizrukPagesMessages = {
     recoverySlower: "Мало сну чи низька енергія: відновлення повільніше.",
     recoveryMuchSlower:
       "Поганий сон чи дуже низька енергія: відновлення значно повільніше.",
-    showOnBody: "Показати на тілі",
+    openAtlas: "Атлас мʼязів",
     pain: "Щось болить?",
     painCaption: "Позначене не пропонуватиму в тренуваннях",
     painMarked: "Позначено:",

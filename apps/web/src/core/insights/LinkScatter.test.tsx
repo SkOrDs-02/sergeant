@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { LinkScatter, axisTicks } from "./LinkScatter";
+import { LinkScatter, axisTicks, groupDots } from "./LinkScatter";
 
 describe("axisTicks", () => {
   it("круглі поділки накривають дані", () => {
@@ -17,6 +17,39 @@ describe("axisTicks", () => {
       expect(ticks.length).toBeGreaterThan(1);
       expect(ticks.every(Number.isFinite)).toBe(true);
     }
+  });
+});
+
+describe("groupDots", () => {
+  const day = (left: number, bottom = 50, isToday = false) => ({
+    point: { key: `${left}-${bottom}`, x: left, y: bottom },
+    left,
+    bottom,
+    isToday,
+  });
+  const shape = (days: ReturnType<typeof day>[]) =>
+    groupDots(days, false)
+      .map(({ left, count, isToday }) => ({ left, count, isToday }))
+      .sort((a, b) => a.left - b.left);
+
+  it("порядок днів не змінює групи, а сьогодні лишається на своєму місці", () => {
+    const days = [day(35), day(30), day(30), day(40, 50, true), day(80)];
+    const result = shape(days);
+    expect(shape([...days].reverse())).toEqual(result);
+    expect(shape([days[3]!, days[0]!, days[4]!, days[2]!, days[1]!])).toEqual(
+      result,
+    );
+    expect(result.find((d) => d.isToday)?.left).toBe(40);
+    expect(result.reduce((sum, d) => sum + d.count, 0)).toBe(5);
+  });
+
+  it("кола з числами не накривають одне одного", () => {
+    expect(shape([day(30), day(30), day(36), day(36)])).toHaveLength(1);
+    expect(shape([day(30), day(30), day(38), day(38)])).toHaveLength(2);
+  });
+
+  it("поодинокі різні дні не зʼєднуються лише через близькість", () => {
+    expect(shape([day(30), day(35)])).toHaveLength(2);
   });
 });
 
@@ -51,6 +84,84 @@ describe("LinkScatter", () => {
     expect(screen.getByText("сьогодні, ще триває")).toBeInTheDocument();
     expect(screen.getByText(/^14 /)).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Три дні" })).toBeInTheDocument();
+  });
+
+  it("дні з однаковими й близькими значеннями дають одну точку з числом, разом із сьогодні", () => {
+    render(
+      <LinkScatter
+        points={[
+          { key: "2026-12-21", x: 100, y: 4 },
+          { key: "2026-12-20", x: 100, y: 4 },
+          { key: "2026-12-19", x: 100, y: 4 },
+          { key: "2026-12-18", x: 100, y: 2 },
+          { key: "2026-12-17", x: 34, y: 3 },
+          { key: "2026-12-16", x: 33, y: 3 },
+        ]}
+        axisX={{ unit: "% звичок за день", hidden: false }}
+        axisY={{ unit: "самопочуття, 1–5", hidden: false }}
+        label="Шість днів"
+      />,
+    );
+    const dots = screen.getAllByTestId("link-day");
+    expect(dots.map((d) => d.dataset["count"])).toEqual(["3", "2", "1"]);
+    expect(dots[0]).toHaveTextContent(/^3/);
+    expect(dots[0]?.dataset["today"]).toBe("true");
+    expect(screen.getByText(/скільки днів мають однакові/)).toBeInTheDocument();
+  });
+
+  it("багато розсипаних днів лишаються окремими точками без чисел", () => {
+    render(
+      <LinkScatter
+        points={Array.from({ length: 30 }, (_, i) => ({
+          key: `2026-11-${String(i + 1).padStart(2, "0")}`,
+          x: i < 2 ? 0 : i * 50,
+          y: i < 2 ? 1800 : 1400 + ((i * 370) % 1200),
+        }))}
+        axisX={{ unit: "₴ за день", hidden: false }}
+        axisY={{ unit: "ккал за день", hidden: false }}
+        label="Тридцять днів"
+      />,
+    );
+    expect(screen.getAllByTestId("link-day")).toHaveLength(30);
+    expect(screen.queryByText(/скільки днів мають однакові/)).toBeNull();
+  });
+
+  it("підпис про сьогодні стоїть під графіком, а не біля точки", () => {
+    render(
+      <LinkScatter
+        points={points}
+        axisX={{ unit: "₴ за день", hidden: false }}
+        axisY={{ unit: "ккал за день", hidden: false }}
+        label="Три дні"
+      />,
+    );
+    const note = screen.getByText("сьогодні, ще триває");
+    expect(screen.getByRole("img")).not.toContainElement(note);
+  });
+
+  it("дату крайньої точки не друкуємо поверх сусіднього дня", () => {
+    render(
+      <LinkScatter
+        points={[...points, { key: "2026-12-15", x: 1100, y: 2280 }]}
+        axisX={{ unit: "₴ за день", hidden: false }}
+        axisY={{ unit: "ккал за день", hidden: false }}
+        label="Чотири дні"
+      />,
+    );
+    expect(screen.getAllByTestId("link-day")).toHaveLength(4);
+    expect(screen.queryByText(/^14 /)).toBeNull();
+  });
+
+  it("без збігів пояснення числа не показуємо", () => {
+    render(
+      <LinkScatter
+        points={points}
+        axisX={{ unit: "₴ за день", hidden: false }}
+        axisY={{ unit: "ккал за день", hidden: false }}
+        label="Три дні"
+      />,
+    );
+    expect(screen.queryByText(/скільки днів мають однакові/)).toBeNull();
   });
 
   it("сховані суми не друкуються на осі", () => {

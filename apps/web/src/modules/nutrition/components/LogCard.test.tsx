@@ -31,6 +31,7 @@ vi.mock("../lib/nutritionStorage", async () => {
 import { estimateLogBytes } from "../lib/nutritionStorage";
 import { HISTORY_FROM_DAYS, LogCard } from "./LogCard";
 import { addDaysISODate, todayISODate } from "@sergeant/nutrition-domain";
+import * as storage from "@shared/lib/storage/storage";
 
 // ADR-0078: LogCard's "Сьогодні" is the device-local day key.
 const today = todayISODate();
@@ -150,6 +151,38 @@ describe("LogCard", () => {
       } as never,
     });
     expect(screen.getByRole("button", { name: /^Борщ/ })).toBeVisible();
+  });
+
+  it("показує збій відмітки лише за той день, який не вдалося підтвердити", () => {
+    const yesterday = addDaysISODate(today, -1);
+    const log = weekOfMeals();
+    const setSelectedDate = vi.fn();
+    const checkbox = () =>
+      screen.getByRole("checkbox", { name: "Усе за день записано" });
+    const write = vi.spyOn(storage, "safeWriteLSDurable");
+    write.mockReturnValueOnce(false);
+    try {
+      const props = { log, setSelectedDate };
+      const { rerender } = render(<LogCard {...props} selectedDate={today} />);
+      fireEvent.click(checkbox());
+      expect(screen.getByRole("alert")).toBeVisible();
+      expect(checkbox()).not.toBeChecked();
+
+      rerender(<LogCard {...props} selectedDate={yesterday} />);
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(checkbox()).not.toBeChecked();
+      fireEvent.click(checkbox());
+      expect(checkbox()).toBeChecked();
+
+      rerender(<LogCard {...props} selectedDate={today} />);
+      expect(screen.getByRole("alert")).toBeVisible();
+      fireEvent.click(checkbox());
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(checkbox()).toBeChecked();
+    } finally {
+      write.mockRestore();
+      localStorage.removeItem("nutrition_day_confirmation_v1");
+    }
   });
 
   it("ховає «Скопіювати з попереднього дня», коли в дні вже є записи", () => {

@@ -206,6 +206,9 @@ NativeWind + RN-core. Поверх — додаткові примітиви в 
     (`kind: 'online'` — `document.visibilityState` у RN відсутній).
     `useSyncStatus` бридж-ить `runtime.getStatus()` (pending / rejected /
     dead_letter counts) на існуючий `SyncStatusIndicator`/`SyncStatusOverlay`.
+    Запізніла відповідь опитування не перезаписує лічильники, якщо індикатор
+    уже прийняв новіше успішне читання. Помилка читання зберігає показані
+    лічильники до наступної успішної відповіді.
     Документація патерну й web-counterpart-у —
     [`docs/work/specs/superpowers/plans/2026-05-06-sync-engine-writer-wiring.md`](https://github.com/Skords-01/Sergeant/blob/d1a37e0bed4e403477376eae9ee9a078e4179da8/docs/90-work/superpowers/plans/archive/2026-05-06-sync-engine-writer-wiring.md)
   - storage-roadmap §Stage 5. ESLint `sergeant-design/no-raw-tracked-storage`

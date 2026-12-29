@@ -23,13 +23,6 @@ vi.mock("../onboarding/FirstActionSheet", () => ({
     </button>
   ),
 }));
-vi.mock("../onboarding/ReEngagementCard", () => ({
-  ReEngagementCard: ({ onContinue }: { onContinue: () => void }) => (
-    <button type="button" onClick={onContinue}>
-      reengagement
-    </button>
-  ),
-}));
 vi.mock("./BankHistoryFactsCard", () => ({
   BankHistoryFactsCard: ({ enabled }: { enabled: boolean }) =>
     enabled ? <div>bank facts</div> : null,
@@ -78,7 +71,7 @@ describe("HubHeroBlock", () => {
       nowPile: <div>Зараз і новини</div>,
     });
     expect(screen.getByText("Зараз і новини")).toBeInTheDocument();
-    expect(screen.queryByText("reengagement")).not.toBeInTheDocument();
+    expect(screen.queryByText("first action")).not.toBeInTheDocument();
   });
 
   it("до першого запису показує лише перші справи", () => {

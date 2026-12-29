@@ -34,6 +34,7 @@ import {
   type Workout,
 } from "@sergeant/fizruk-domain";
 import { computeWorkoutSetCount } from "@sergeant/fizruk-domain/domain";
+import { checkWorkoutClock } from "../lib/workoutClock";
 import { useToast } from "@shared/hooks/useToast";
 import { messages } from "@shared/i18n/uk";
 import {
@@ -103,11 +104,20 @@ export function useResolveActiveWorkout({
   useEffect(() => {
     workoutsRef.current = workouts;
   });
-  const lastResolved = useRef<{ id: string; at: number } | null>(null);
+  const lastResolved = useRef<{
+    id: string;
+    startedAt: string;
+    at: number;
+  } | null>(null);
 
   /** Усе, що робить звичайний фініш, крім кроку самопочуття/болю. */
   const finish = useCallback(
-    (workout: Workout, onResolved: () => void) => {
+    (workout: Workout, onResolved: () => void, endIso?: string) => {
+      if (!checkWorkoutClock(workout.id, toast, "finish")) {
+        lastResolved.current = null;
+        return;
+      }
+      if (endIso) setPendingRetroEnd(workout.id, endIso);
       const sum = summarizeWorkoutForFinish({
         ...workout,
         endedAt: peekPendingRetroEnd(workout.id),
@@ -133,7 +143,7 @@ export function useResolveActiveWorkout({
       setRestTimer?.(null);
       onResolved();
     },
-    [endWorkout, setRestTimer],
+    [endWorkout, setRestTimer, toast],
   );
 
   const resolve = useCallback(
@@ -144,9 +154,18 @@ export function useResolveActiveWorkout({
     ) => {
       const now = Date.now();
       const last = lastResolved.current;
-      if (last && last.id === workout.id && now - last.at < DUPLICATE_WINDOW_MS)
+      if (
+        last &&
+        last.id === workout.id &&
+        last.startedAt === workout.startedAt &&
+        now - last.at < DUPLICATE_WINDOW_MS
+      )
         return;
-      lastResolved.current = { id: workout.id, at: now };
+      lastResolved.current = {
+        id: workout.id,
+        startedAt: workout.startedAt,
+        at: now,
+      };
       if (resolution === "discard") {
         const discardedAt = new Date(now).toISOString();
         const deleted = deleteWorkoutWithUndo({
@@ -158,7 +177,13 @@ export function useResolveActiveWorkout({
               (x) => x.id !== w.id && !x.endedAt,
             );
             if (!otherActive) {
-              restoreWorkoutDetached(w);
+              restoreWorkoutDetached(w, {
+                discardedAt: now,
+                onFinished: () =>
+                  toast.info(
+                    messages.fizruk.activeWorkoutConflict.restoredFinished,
+                  ),
+              });
               return;
             }
             // Нове вже активне: старе вертається завершеним (момент
@@ -198,26 +223,36 @@ export function useResolveActiveWorkout({
     setPending(null);
   };
 
-  const longSessionDialog = pending ? (
-    <LongSessionDialog
-      open
-      startedAt={pending.workout.startedAt}
-      plannedEndedAt={pending.plannedEnd}
-      onConfirm={(endIso) => {
-        const { workout, onResolved } = pending;
-        // `endWorkout` бере відкладений кінець замість «зараз».
-        setPendingRetroEnd(workout.id, endIso);
-        setPending(null);
-        finish(workout, onResolved);
-      }}
-      onKeepAsIs={() => {
-        const { workout, onResolved } = pending;
-        setPending(null);
-        finish(workout, onResolved);
-      }}
-      onClose={cancelPending}
-    />
-  ) : null;
+  // Поки людина уточнює тривалість, інший пристрій може змінити сесію.
+  const active =
+    pending &&
+    workouts.find(
+      (w) =>
+        w.id === pending.workout.id &&
+        !w.endedAt &&
+        w.startedAt === pending.workout.startedAt,
+    );
+  if (pending && !active) setPending(null);
+  const longSessionDialog =
+    pending && active ? (
+      <LongSessionDialog
+        open
+        startedAt={pending.workout.startedAt}
+        plannedEndedAt={pending.plannedEnd}
+        onConfirm={(endIso) => {
+          const { onResolved } = pending;
+          // `endWorkout` бере відкладений кінець замість «зараз».
+          setPending(null);
+          finish(active, onResolved, endIso);
+        }}
+        onKeepAsIs={() => {
+          const { onResolved } = pending;
+          setPending(null);
+          finish(active, onResolved);
+        }}
+        onClose={cancelPending}
+      />
+    ) : null;
 
   return { resolve, longSessionDialog };
 }

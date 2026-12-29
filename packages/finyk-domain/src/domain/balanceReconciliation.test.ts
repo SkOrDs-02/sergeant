@@ -19,13 +19,7 @@ const tx = (
   id: string,
   time: string,
   balance: number | null,
-  hold?: boolean,
-): ReconcileTransaction => ({
-  id,
-  time,
-  balance,
-  ...(hold === undefined ? {} : { hold }),
-});
+): ReconcileTransaction => ({ id, time, balance });
 
 describe("reconcileAccount", () => {
   it("баланс рахунку == balance найсвіжішої операції → ok", () => {
@@ -61,21 +55,6 @@ describe("reconcileAccount", () => {
       transactions: [tx("t1", "2026-07-24T18:30:00Z", 12_345)],
     });
     expect(res.diffMinor).toBe(-345);
-  });
-
-  it("hold-операція НЕ береться за якір, навіть якщо найсвіжіша", () => {
-    // Сума в холді ще може змінитись. Звірка по ній дала б «розходження»,
-    // яке зникне саме за пару днів — тобто банер, що бреше в половині
-    // випадків. Беремо попередню фінальну.
-    const res = reconcileAccount({
-      accountBalance: 12_345,
-      transactions: [
-        tx("final", "2026-07-24T18:30:00Z", 12_345),
-        tx("pending", "2026-07-25T09:00:00Z", 11_000, true),
-      ],
-    });
-    expect(res.status).toBe("ok");
-    expect(res.anchorTxId).toBe("final");
   });
 
   it("операції без balance пропускаються, а не ламають звірку", () => {

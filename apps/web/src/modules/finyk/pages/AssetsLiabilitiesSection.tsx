@@ -28,7 +28,7 @@ const p = finykPagesMessages.assets;
 
 export function AssetsLiabilitiesSection({ state }: { state: State }) {
   const toast = useToast();
-  const payment = useDebtPaymentFlow(state);
+  const payment = useDebtPaymentFlow(state, "debt");
   const [archivedOpen, setArchivedOpen] = useState(false);
   const {
     transactions,
@@ -160,6 +160,7 @@ export function AssetsLiabilitiesSection({ state }: { state: State }) {
           }}
         />
       )}
+      {payment.suggestions}
       {monoDebtAccounts.map((a) => {
         const linkedIds = (a.id ? monoDebtLinkedTxIds[a.id] : []) || [];
         // Правило погашення — канонічне в `@sergeant/finyk-domain`; раніше

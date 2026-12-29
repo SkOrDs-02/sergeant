@@ -71,6 +71,8 @@ describe("synthesizeSpeech", () => {
     expect(e.outcome).toBe(outcome);
     // Тіло відмови може повторювати текст людини: у повідомлення воно не йде.
     expect(e.message).not.toContain("1 250");
+    expect(e.upstreamStatus).toBe(upstream);
+    expect(e.detail).toBeUndefined();
   });
 
   it("порожнє аудіо це parse_error", async () => {

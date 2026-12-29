@@ -146,7 +146,7 @@ export function StrongImportReview({
       exercises,
     );
     toast.success(
-      `${copy.savedPrefix} ${result.importedWorkoutCount} ${copy.workoutsShort}, ${result.importedSetCount} ${copy.setsShort}.`,
+      `${copy.savedPrefix} ${result.importedWorkoutCount} ${copy.workoutsShort}, ${result.importedSetCount} ${copy.setsShort}`,
     );
     onClose();
   };

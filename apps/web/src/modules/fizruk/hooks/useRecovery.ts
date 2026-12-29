@@ -7,6 +7,7 @@ import { useInjuries } from "./useInjuries";
 import {
   computeRecoveryBy,
   computeWellbeingSignal,
+  isMuscleInjured,
   type MuscleState,
 } from "@sergeant/fizruk-domain";
 import { injurySiteLabelUk } from "@sergeant/fizruk-domain/data";
@@ -72,7 +73,7 @@ export function useRecovery(options: UseRecoveryOptions = {}) {
       .filter((x) => x.lastAt == null || x.status === "green")
       // A rested-but-injured muscle is the exact case the old model got
       // wrong: it looked green and got recommended.
-      .filter((x) => !injurySites.has(x.id as never))
+      .filter((x) => !isMuscleInjured(x.id, injurySites))
       .slice(0, 4);
 
     // Injured zones lead `avoid`: "не можна" outranks "втомлений". Joint and
@@ -88,10 +89,11 @@ export function useRecovery(options: UseRecoveryOptions = {}) {
       fatigue: 0,
       status: "red" as const,
     }));
-    const injuredIds = new Set(injuredRows.map((r) => r.id));
     const avoid = [
       ...injuredRows,
-      ...list.filter((x) => x.status === "red" && !injuredIds.has(x.id)),
+      ...list.filter(
+        (x) => x.status === "red" && !isMuscleInjured(x.id, injurySites),
+      ),
     ].slice(0, 4);
 
     return {

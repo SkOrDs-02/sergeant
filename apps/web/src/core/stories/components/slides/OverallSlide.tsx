@@ -1,6 +1,7 @@
 /** Статус — Active. */
 import { useBalanceHidden } from "@finyk/lib/balanceVisibility";
-import { StoryShell, storyText } from "./StoryShell";
+import { hideMoneyText } from "../../../insights/hideMoneyText";
+import { StoryShell } from "./StoryShell";
 import type { Slide } from "../../types";
 export function OverallSlide({ slide }: { slide: Slide }) {
   const hidden = useBalanceHidden();
@@ -9,7 +10,7 @@ export function OverallSlide({ slide }: { slide: Slide }) {
       <h2>Що робити далі</h2>
       <ol className="digest-advice">
         {slide.recommendations?.map((rec, i) => (
-          <li key={i}>{storyText(rec, hidden)}</li>
+          <li key={i}>{hideMoneyText(rec, hidden)}</li>
         ))}
       </ol>
     </StoryShell>
