@@ -43,6 +43,8 @@ export function useSyncStatus(): SyncStatusState {
 
   useEffect(() => {
     let cancelled = false;
+    let readSequence = 0;
+    let latestSuccessfulRead = 0;
 
     const readStatus = async (): Promise<void> => {
       const runtime = getSyncEngineWriter();
@@ -51,9 +53,11 @@ export function useSyncStatus(): SyncStatusState {
         // interval below will pick it up on the next tick.
         return;
       }
+      const sequence = ++readSequence;
       try {
         const counts = await runtime.getStatus();
-        if (cancelled) return;
+        if (cancelled || sequence < latestSuccessfulRead) return;
+        latestSuccessfulRead = sequence;
         setState((prev) => ({
           ...prev,
           queuedCount: counts.pending,
