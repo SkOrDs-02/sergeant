@@ -98,8 +98,25 @@ function docSavedAt(doc: Record<string, unknown>): number {
 function readLegacyDoc(
   kind: NutritionPlanKind,
 ): Record<string, unknown> | null {
-  const raw = nutritionStorage.readJSON<unknown>(LEGACY_KEYS[kind], null);
-  return isRecord(raw) ? raw : null;
+  const key = LEGACY_KEYS[kind];
+  const value = nutritionStorage.readJSON<unknown>(key, null);
+  const routed = isRecord(value) ? value : null;
+  // Перед першим pull запис іде у фізичний localStorage, тоді як читання
+  // модуля вже може дивитися в прогрітий SQLite KV.
+  const raw = resolveLsStore()?.getString(key);
+  if (raw == null) return routed;
+  try {
+    const local: unknown = JSON.parse(raw);
+    if (
+      isRecord(local) &&
+      (!routed || docSavedAt(local) > docSavedAt(routed))
+    ) {
+      return local;
+    }
+  } catch {
+    // Пошкоджена фізична копія не заважає читати документ із KV.
+  }
+  return routed;
 }
 
 /**

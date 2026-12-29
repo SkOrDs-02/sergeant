@@ -5,6 +5,7 @@
  * перенесення. Без SQLite: `triggerNutritionDualWrite` - шпигун, кеш - тестовий.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createSqliteKVStore } from "@sergeant/shared";
 
 const triggerSpy = vi.fn();
 
@@ -37,6 +38,7 @@ import {
   __resetInitialPullStateForTests,
   markInitialPullComplete,
 } from "../../../core/syncEngine/initialPullState";
+import * as kvStoreBoot from "../../../core/db/kvStoreBoot";
 import type { NutritionDualWriteState } from "./sqliteWriter/diff";
 
 const PLAN = {
@@ -309,6 +311,91 @@ describe("плани: гейт закритий і легасі-слот", () =>
       JSON.stringify({ plan: newer, savedAt: 2000 }),
     );
     expect(loadDayPlan()?.plan).toEqual(newer);
+  });
+});
+
+describe("плани: фізичний легасі-слот після запуску SQLite KV", () => {
+  function activateSqliteKv() {
+    const sqlite = createSqliteKVStore({
+      boot: { loaded: true, warmCache: new Map() },
+      sqlite: { upsert: vi.fn(), remove: vi.fn() },
+    });
+    vi.spyOn(kvStoreBoot, "getActiveSqliteKvStore").mockReturnValue(sqlite);
+    return sqlite;
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("одразу читає записаний до першого pull план за активного SQLite KV", () => {
+    const sqlite = activateSqliteKv();
+    __setNutritionSqliteCacheForTests({});
+
+    const savedAt = saveDayPlan(PLAN);
+
+    expect(savedAt).toBe(Date.now());
+    expect(triggerSpy).not.toHaveBeenCalled();
+    expect(sqlite.getString(NUTRITION_DAY_PLAN_KEY)).toBeNull();
+    expect(JSON.parse(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)!)).toEqual({
+      plan: PLAN,
+      savedAt,
+    });
+    expect(loadDayPlan()).toEqual({ plan: PLAN, savedAt, dayKey: null });
+  });
+
+  it.each([
+    { rawAt: 20, routedAt: 10, expected: "raw" },
+    { rawAt: 10, routedAt: 20, expected: "routed" },
+    { rawAt: 20, routedAt: 20, expected: "routed" },
+  ])(
+    "зіставляє дату фізичної копії $rawAt з датою KV $routedAt",
+    ({ rawAt, routedAt, expected }) => {
+      const sqlite = activateSqliteKv();
+      const raw = { plan: { ...PLAN, note: "raw" }, savedAt: rawAt };
+      const routed = { plan: { ...PLAN, note: "routed" }, savedAt: routedAt };
+      localStorage.setItem(NUTRITION_DAY_PLAN_KEY, JSON.stringify(raw));
+      sqlite.setString(NUTRITION_DAY_PLAN_KEY, JSON.stringify(routed));
+
+      expect(loadDayPlan()?.plan.note).toBe(expected);
+    },
+  );
+
+  it("читає валідну копію KV, якщо фізичний слот пошкоджено", () => {
+    const sqlite = activateSqliteKv();
+    localStorage.setItem(NUTRITION_DAY_PLAN_KEY, "{");
+    sqlite.setString(
+      NUTRITION_DAY_PLAN_KEY,
+      JSON.stringify({ plan: PLAN, savedAt: 10 }),
+    );
+
+    expect(loadDayPlan()?.plan).toEqual(PLAN);
+  });
+
+  it("застосовує новішу фізичну мітку очищення та прибирає обидві копії після підтвердження", () => {
+    const sqlite = activateSqliteKv();
+    __setNutritionSqliteCacheForTests({});
+    const cleared = { plan: null, savedAt: Date.now() };
+    const dataJson = JSON.stringify(cleared);
+    localStorage.setItem(NUTRITION_DAY_PLAN_KEY, dataJson);
+    sqlite.setString(
+      NUTRITION_DAY_PLAN_KEY,
+      JSON.stringify({ plan: PLAN, savedAt: 10 }),
+    );
+
+    expect(loadDayPlan()).toBeNull();
+    markInitialPullComplete("user-1", {});
+    migrateLegacyPlans();
+    const saved = lastNext().plans?.find((plan) => plan.kind === "day");
+    expect(saved?.dataJson).toBe(dataJson);
+    expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).toBe(dataJson);
+
+    __setNutritionSqliteCacheForTests({
+      plans: { day: { planKey: null, dataJson }, week: null },
+    });
+    migrateLegacyPlans();
+
+    expect(localStorage.getItem(NUTRITION_DAY_PLAN_KEY)).toBeNull();
+    expect(sqlite.getString(NUTRITION_DAY_PLAN_KEY)).toBeNull();
+    expect(loadDayPlan()).toBeNull();
   });
 });
 
