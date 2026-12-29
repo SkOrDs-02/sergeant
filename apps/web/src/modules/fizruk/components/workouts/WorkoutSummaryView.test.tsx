@@ -35,6 +35,7 @@ describe("WorkoutSummaryView", () => {
       />,
     );
     expect(screen.getByText("Тренування завершено")).toBeInTheDocument();
+    expect(screen.queryByTestId("workout-summary-art")).toBeNull();
     expect(screen.getByText("Вправ")).toBeInTheDocument();
     expect(screen.getByText("Підходів")).toBeInTheDocument();
     expect(screen.getByText("Обʼєм")).toBeInTheDocument();
@@ -373,6 +374,9 @@ describe("WorkoutSummaryView", () => {
         onUpdateTimes={onUpdateTimes}
       />,
     );
+    const artwork = screen.getByTestId("workout-summary-art");
+    expect(artwork).toHaveAttribute("aria-hidden", "true");
+    expect(artwork).toHaveAttribute("focusable", "false");
     await userEvent.click(screen.getByText("Змінити час"));
     expect(screen.getByRole("button", { name: "Зберегти час" })).toBeEnabled();
     const end = screen.getByLabelText<HTMLInputElement>("Завершення");

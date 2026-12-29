@@ -66,6 +66,7 @@ import {
   formatMeasureSets,
   formatSetSeconds,
 } from "../../lib/measureFormat";
+import { WorkoutSummaryArt } from "./WorkoutSummaryArt";
 import { WorkoutMomentLine } from "./WorkoutMomentLine";
 import { WorkoutSummaryTimeEditor } from "./WorkoutSummaryTimeEditor";
 import { WorkoutSummaryItemEditor } from "./WorkoutSummaryItemEditor";
@@ -199,24 +200,31 @@ export function WorkoutSummaryView({
         </div>
       </div>
 
-      <div className="mx-auto max-w-xl px-4 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className="@container mx-auto max-w-xl px-4 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         <h1 className="text-style-title text-text">{copy.title}</h1>
-        <div className="text-style-caption text-subtle mt-0.5">
-          {formatDateTimeShort(new Date(workout.startedAt))}
-          {/* Один « · » без відступу: `ml-2` разом із пробілом давав
-              подвійний проміжок «19:40  · 10 с» (зйомка 2026-11-18). */}
-          {summary ? ` · ${formatHistoryDuration(summary.durationSec)}` : null}
+        <div className="group/summary flex items-center">
+          <div className="min-w-0 flex-1">
+            <div className="text-style-caption text-subtle mt-0.5">
+              {formatDateTimeShort(new Date(workout.startedAt))}
+              {/* Один « · » без відступу: `ml-2` разом із пробілом давав
+                подвійний проміжок «19:40  · 10 с» (зйомка 2026-11-18). */}
+              {summary
+                ? ` · ${formatHistoryDuration(summary.durationSec)}`
+                : null}
+            </div>
+            <WorkoutMomentLine workoutId={workout.id} />
+            {onUpdateTimes ? (
+              <WorkoutSummaryTimeEditor
+                key={`${workout.startedAt}|${workout.endedAt}`}
+                workout={workout}
+                onUpdateTimes={onUpdateTimes}
+              />
+            ) : null}
+          </div>
+          {workout.endedAt && onUpdateTimes ? <WorkoutSummaryArt /> : null}
         </div>
-        <WorkoutMomentLine workoutId={workout.id} />
-        {onUpdateTimes ? (
-          <WorkoutSummaryTimeEditor
-            key={`${workout.startedAt}|${workout.endedAt}`}
-            workout={workout}
-            onUpdateTimes={onUpdateTimes}
-          />
-        ) : null}
 
-        <div className="grid grid-cols-3 gap-2 mt-4">
+        <div className="mt-4 grid gap-2 @min-[17rem]:grid-cols-[1fr_1fr_1fr] @max-[17rem]:*:flex-row @max-[17rem]:*:items-center @max-[17rem]:*:justify-between">
           <WorkoutStatTile
             label={copy.itemsLabel}
             value={
