@@ -140,6 +140,9 @@ export const fizrukSessionMessages = {
     position: "позиція",
     of: "з",
     replacedToast: "Вправу замінено",
+    freshOffer: "Свіжіша заміна:",
+    freshOfferAction: "Замінити",
+    freshOfferAria: "Замінити «{from}» на «{to}»",
     injuryReplaceWarning:
       "Ти позначив біль у цій групі. Вправу замінив, але навантажувати не раджу.",
   },

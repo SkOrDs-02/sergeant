@@ -38,6 +38,7 @@ import { SessionExtrasRow } from "./SessionExtrasRow";
 import { SessionExerciseList } from "./SessionExerciseList";
 import { SessionExerciseFocus } from "./SessionExerciseFocus";
 import { ReplaceExerciseSheet } from "./ReplaceExerciseSheet";
+import { useFreshReplacements } from "../../hooks/useFreshReplacements";
 import { useSessionItemEditing } from "../../hooks/useSessionItemEditing";
 import {
   hasCountedProgress,
@@ -186,6 +187,13 @@ export function SessionView({
     () => Object.keys(lastByExerciseId),
     [lastByExerciseId],
   );
+
+  const freshReplacements = useFreshReplacements({
+    workout: activeWorkout,
+    recBy,
+    injurySites,
+    doneExerciseIds,
+  });
 
   const handleToggleGroupSelect = useCallback((itemId: string) => {
     setGroupSelected((prev) => {
@@ -441,6 +449,7 @@ export function SessionView({
               onToggleSelect={handleToggleGroupSelect}
               onMoveItem={moveItem}
               onReplaceItem={replaceItem}
+              freshReplacements={freshReplacements}
               onBrowseCatalogForReplace={onBrowseCatalogForReplace}
             />
             {/* Дубля «Завершити тренування» внизу немає: верхня смуга

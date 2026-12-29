@@ -28,6 +28,22 @@ export const PROGRAM_EQUIPMENT_UK: Readonly<Record<ProgramEquipment, string>> =
   };
 
 /**
+ * Обладнання вправи в каталозі це перелік варіантів («штанга або гантелі»),
+ * тож вправа підходить мітці, коли хоч один варіант з дозволених: та сама
+ * логіка, що й у `getExerciseLocations`. Лави тут немає навмисно: вона
+ * опора, а не снаряд, тож «штанга або лава» мітку гантелей не проходить.
+ * Турніка й брусів окремим ключем у словнику немає, вони під `bodyweight`.
+ */
+export const PROGRAM_EQUIPMENT_ALLOWED: Readonly<
+  Record<Exclude<ProgramEquipment, "gym">, readonly string[]>
+> = {
+  dumbbells: ["dumbbell", "bodyweight"],
+  kettlebell: ["kettlebell", "bodyweight"],
+  bands: ["band", "bodyweight"],
+  bodyweight: ["bodyweight"],
+};
+
+/**
  * Ukrainian plural category for a non-negative integer.
  * `one` → 1, 21, 31 …
  * `few` → 2–4, 22–24 …
