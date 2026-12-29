@@ -97,6 +97,24 @@ describe("pickFreshReplacements", () => {
     expect(new Set([...picked, ...ids]).size).toBe(4);
   });
 
+  it("тримає тип виміру рядка з урахуванням памʼяті людини", () => {
+    const first = pick([SQUAT], tiredGlutes).get(`row-${SQUAT}`)?.id ?? "";
+    expect(
+      pick([SQUAT], tiredGlutes, { measurePrefs: { [first]: "time" } }).get(
+        `row-${SQUAT}`,
+      )?.id,
+    ).not.toBe(first);
+    const timed = { ...item(SQUAT), type: "time" as const, measure: "time" };
+    expect(
+      pickFreshReplacements([timed], EXERCISES, {
+        by: tiredGlutes,
+        injurySites: none,
+        canReplace: () => true,
+        measurePrefs: { [first]: "time" },
+      }).get(timed.id)?.id,
+    ).toBe(first);
+  });
+
   it("тримається обладнання програми", () => {
     const fresh = pick([SQUAT], tiredGlutes, {
       allowedEquipment: PROGRAM_EQUIPMENT_ALLOWED.bands,

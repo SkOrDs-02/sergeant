@@ -7,7 +7,11 @@
 import { MOBILITY_GROUP } from "../constants.js";
 import type { RawExerciseDef } from "../data/index.js";
 import type { WorkoutItem } from "../domain/types.js";
-import { resolveExerciseMeasure } from "../domain/workouts/measure.js";
+import {
+  itemMeasure,
+  resolveExerciseMeasure,
+  type ExerciseMeasurePrefs,
+} from "../domain/workouts/measure.js";
 import {
   recoveryConflictsForExercise,
   recoveryConflictsForWorkoutItem,
@@ -22,6 +26,8 @@ export interface FreshReplacementOptions {
   readonly canReplace: (item: WorkoutItem) => boolean;
   /** `exerciseId` з історії людини: за рівності виграє знайома вправа. */
   readonly doneExerciseIds?: Iterable<string> | undefined;
+  /** Памʼять типів виміру: з нею ж вправа ляже в рядок після заміни. */
+  readonly measurePrefs?: ExerciseMeasurePrefs | null | undefined;
   /** Обладнання програми; `null` означає зал, тобто будь-яке. */
   readonly allowedEquipment?: readonly string[] | null | undefined;
 }
@@ -41,7 +47,7 @@ export function pickFreshReplacements(
   catalog: readonly RawExerciseDef[],
   options: FreshReplacementOptions,
 ): Map<string, RawExerciseDef> {
-  const { by, injurySites, allowedEquipment } = options;
+  const { by, injurySites, allowedEquipment, measurePrefs } = options;
   const done = new Set(options.doneExerciseIds ?? []);
   const taken = new Set(items.map((it) => it.exerciseId));
   const result = new Map<string, RawExerciseDef>();
@@ -56,7 +62,7 @@ export function pickFreshReplacements(
 
     const original = catalog.find((ex) => ex.id === item.exerciseId);
     if (!original) continue;
-    const measure = resolveExerciseMeasure(original);
+    const measure = itemMeasure(item);
 
     const ranked = catalog
       .filter(
@@ -65,7 +71,7 @@ export function pickFreshReplacements(
           !taken.has(ex.id) &&
           // Без мʼязів свіжість не перевірити (власна вправа людини).
           (ex.muscles?.primary?.length ?? 0) > 0 &&
-          resolveExerciseMeasure(ex) === measure &&
+          resolveExerciseMeasure(ex, measurePrefs) === measure &&
           (!allowedEquipment || overlap(ex.equipment, allowedEquipment) > 0) &&
           !recoveryConflictsForExercise(ex, by, injurySites).hasHardBlock,
       )

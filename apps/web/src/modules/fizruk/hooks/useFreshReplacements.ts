@@ -16,6 +16,7 @@ import {
 import { isSetDone } from "../components/workouts/WorkoutSetRow";
 import { hasCountedProgress } from "../lib/sessionItemOps";
 import { useExerciseCatalog } from "./useExerciseCatalog";
+import { useExerciseMeasurePrefs } from "./useExerciseMeasurePrefs";
 
 const NONE: ReadonlyMap<string, RawExerciseDef> = new Map();
 
@@ -36,6 +37,7 @@ export function useFreshReplacements({
   doneExerciseIds: readonly string[];
 }): ReadonlyMap<string, RawExerciseDef> {
   const { exercises } = useExerciseCatalog();
+  const { prefs: measurePrefs } = useExerciseMeasurePrefs();
   const { items, endedAt } = workout;
   const program = findProgramById(workout.programRef?.programId);
   return useMemo(() => {
@@ -44,6 +46,7 @@ export function useFreshReplacements({
       by: recBy as Parameters<typeof pickFreshReplacements>[2]["by"],
       injurySites,
       doneExerciseIds,
+      measurePrefs,
       allowedEquipment:
         program.equipment === "gym"
           ? null
@@ -55,5 +58,14 @@ export function useFreshReplacements({
           itemUsesSetRows(item),
         ),
     });
-  }, [program, endedAt, items, exercises, recBy, injurySites, doneExerciseIds]);
+  }, [
+    program,
+    endedAt,
+    items,
+    exercises,
+    recBy,
+    injurySites,
+    doneExerciseIds,
+    measurePrefs,
+  ]);
 }
