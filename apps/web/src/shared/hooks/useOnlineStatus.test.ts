@@ -103,6 +103,67 @@ describe("useOnlineStatus", () => {
       expect(result.current).toBe(false);
     });
 
+    it("ignores an older failure after a newer reachability probe succeeds", async () => {
+      setNavigatorOnLine(false);
+      const earlier = Promise.withResolvers<Response>();
+      const fetchMock = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(new Response(null, { status: 503 }))
+        .mockImplementationOnce(() => earlier.promise);
+      const { result } = renderHook(() => useOnlineStatus());
+      expect(result.current).toBe(false);
+
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await waitFor(() => expect(result.current).toBe(true));
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      await act(async () => {
+        earlier.reject(new TypeError("Earlier network request failed"));
+      });
+      expect(result.current).toBe(true);
+    });
+
+    it("ignores a pending probe failure after the browser reports online", async () => {
+      setNavigatorOnLine(false);
+      const earlier = Promise.withResolvers<Response>();
+      vi.spyOn(globalThis, "fetch").mockImplementationOnce(
+        () => earlier.promise,
+      );
+      const { result } = renderHook(() => useOnlineStatus());
+      expect(result.current).toBe(false);
+
+      setNavigatorOnLine(true);
+      act(() => {
+        window.dispatchEvent(new Event("online"));
+      });
+      expect(result.current).toBe(true);
+
+      await act(async () => {
+        earlier.reject(new TypeError("Earlier network request failed"));
+      });
+      expect(result.current).toBe(true);
+    });
+
+    it("ignores a pending probe success after the browser reports offline", async () => {
+      setNavigatorOnLine(false);
+      const earlier = Promise.withResolvers<Response>();
+      vi.spyOn(globalThis, "fetch").mockImplementationOnce(
+        () => earlier.promise,
+      );
+      const { result } = renderHook(() => useOnlineStatus());
+
+      act(() => {
+        window.dispatchEvent(new Event("offline"));
+      });
+      await act(async () => {
+        earlier.resolve(new Response(null, { status: 200 }));
+      });
+
+      expect(result.current).toBe(false);
+    });
+
     it("does not probe at all while navigator.onLine is true", async () => {
       const fetchMock = vi.spyOn(globalThis, "fetch");
       renderHook(() => useOnlineStatus());
