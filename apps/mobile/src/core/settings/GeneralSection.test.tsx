@@ -16,19 +16,25 @@
  *  - export / import backup buttons are rendered and wired.
  */
 
-import { fireEvent, render } from "@testing-library/react-native";
-import { downloadJson, STORAGE_KEYS } from "@sergeant/shared";
+import { act, fireEvent, render } from "@testing-library/react-native";
+import { downloadJson, pickJson, STORAGE_KEYS } from "@sergeant/shared";
 
-import { buildHubBackupPayload } from "@/core/hub/hubBackup";
+import {
+  applyHubBackupPayload,
+  buildHubBackupPayload,
+  type ApplyHubBackupResult,
+} from "@/core/hub/hubBackup";
 import { _getMMKVInstance } from "@/lib/storage";
 
 import { GeneralSection } from "./GeneralSection";
 
 // Mock the Toast context so `useToast()` works in tests.
+const mockToastSuccess = jest.fn();
+const mockToastError = jest.fn();
 jest.mock("@/components/ui/Toast", () => ({
   useToast: () => ({
-    success: jest.fn(),
-    error: jest.fn(),
+    success: mockToastSuccess,
+    error: mockToastError,
     info: jest.fn(),
   }),
 }));
@@ -159,5 +165,49 @@ describe("GeneralSection", () => {
       expect.stringMatching(/^hub-backup-\d{4}-\d{2}-\d{2}\.json$/),
       expect.objectContaining({ kind: "hub-backup" }),
     );
+  });
+
+  it("blocks backup controls during restore and reports a failed Finyk section", async () => {
+    const data = { kind: "hub-backup", schemaVersion: 1 };
+    jest
+      .mocked(pickJson)
+      .mockResolvedValueOnce({ data, filename: "backup.json" });
+    let finishRestore!: (value: ApplyHubBackupResult) => void;
+    const pending = new Promise<ApplyHubBackupResult>((resolve) => {
+      finishRestore = resolve;
+    });
+    jest.mocked(applyHubBackupPayload).mockReturnValueOnce(pending);
+    const { getByText, getByTestId } = render(<GeneralSection />);
+    fireEvent.press(getByText("Загальні"));
+    fireEvent.press(getByTestId("general-import-backup"));
+    await act(async () => {
+      fireEvent.press(getByTestId("confirm-dialog-confirm"));
+    });
+
+    expect(applyHubBackupPayload).toHaveBeenCalledWith(data);
+    expect(getByTestId("general-import-backup")).toBeBusy();
+    expect(getByTestId("general-export-backup")).toBeDisabled();
+    expect(mockToastSuccess).not.toHaveBeenCalled();
+    fireEvent.press(getByTestId("general-export-backup"));
+    expect(downloadJson).not.toHaveBeenCalled();
+
+    await act(async () => finishRestore({ finykFailed: true }));
+
+    expect(mockToastError).toHaveBeenCalledWith(
+      "Не вдалося відновити всі дані Фініка.",
+      undefined,
+      expect.objectContaining({
+        label: "Обрати файл",
+        onPress: expect.any(Function),
+      }),
+    );
+    expect(mockToastSuccess).not.toHaveBeenCalled();
+    expect(getByTestId("general-import-backup")).not.toBeBusy();
+    expect(getByTestId("general-export-backup")).toBeEnabled();
+    const recovery = mockToastError.mock.calls[0]?.[2] as {
+      onPress: () => void;
+    };
+    act(() => recovery.onPress());
+    expect(getByTestId("confirm-dialog-confirm")).toBeTruthy();
   });
 });

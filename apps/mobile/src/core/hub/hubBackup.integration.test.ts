@@ -50,10 +50,10 @@ jest.mock("@/modules/fizruk/lib/sqliteWriter", () => ({
     mockTriggerFizrukDualWrite(...args),
 }));
 
-const mockTriggerFinykDualWrite = jest.fn();
+const mockDualWriteFinykState = jest.fn();
 jest.mock("@/modules/finyk/lib/sqliteWriter", () => ({
-  triggerFinykDualWrite: (...args: unknown[]) =>
-    mockTriggerFinykDualWrite(...args),
+  dualWriteFinykState: (...args: unknown[]) => mockDualWriteFinykState(...args),
+  getFinykDualWriteUserId: () => null,
 }));
 
 import { defaultRoutineState, type Habit } from "@sergeant/routine-domain";
@@ -87,7 +87,10 @@ beforeEach(() => {
   mockNutritionRegistered.mockReset().mockReturnValue(true);
   mockTriggerRoutineDualWrite.mockReset();
   mockTriggerFizrukDualWrite.mockReset();
-  mockTriggerFinykDualWrite.mockReset();
+  mockDualWriteFinykState.mockReset().mockResolvedValue({
+    status: "applied",
+    result: { errored: 0, skipped: 0 },
+  });
   clearSqliteRoutineStateCache();
   clearNutritionSqliteCache();
   clearFizrukSqliteCache();
@@ -209,7 +212,7 @@ describe("buildHubBackupPayload — reads from SQLite warm cache", () => {
 });
 
 describe("applyHubBackupPayload — routes data into SQLite dual-write", () => {
-  it("викликає дуал-врайт тригери для кожного модуля", () => {
+  it("викликає дуал-врайт для кожного модуля", async () => {
     const habit: Habit = {
       id: "h2",
       name: "Прокинутись о 7",
@@ -286,7 +289,7 @@ describe("applyHubBackupPayload — routes data into SQLite dual-write", () => {
       hub: { lastModule: "routine" },
     };
 
-    applyHubBackupPayload(payload);
+    await applyHubBackupPayload(payload);
 
     expect(mockTriggerRoutineDualWrite).toHaveBeenCalledTimes(1);
     const [, routineNext] = mockTriggerRoutineDualWrite.mock.calls[0]!;
@@ -302,8 +305,8 @@ describe("applyHubBackupPayload — routes data into SQLite dual-write", () => {
     // fired at least once with a non-empty pantry slice.
     expect(mockTriggerNutritionDualWrite.mock.calls.length).toBeGreaterThan(0);
 
-    expect(mockTriggerFinykDualWrite).toHaveBeenCalledTimes(1);
-    const [, finykNext] = mockTriggerFinykDualWrite.mock.calls[0]!;
+    expect(mockDualWriteFinykState).toHaveBeenCalledTimes(1);
+    const [, finykNext] = mockDualWriteFinykState.mock.calls[0]!;
     expect(finykNext.budgets.map((b: { id: string }) => b.id)).toEqual(["b1"]);
 
     // Hub-meta lastModule is still a regular MMKV slot — the only
@@ -314,8 +317,8 @@ describe("applyHubBackupPayload — routes data into SQLite dual-write", () => {
     );
   });
 
-  it("битий рядок Фініка не валить імпорт: решта відновлена, звіт повернено", () => {
-    const res = applyHubBackupPayload({
+  it("битий рядок Фініка не валить імпорт: решта відновлена, звіт повернено", async () => {
+    const res = await applyHubBackupPayload({
       kind: HUB_BACKUP_KIND,
       schemaVersion: HUB_BACKUP_SCHEMA_VERSION,
       exportedAt: "2026-05-10T00:00:00.000Z",
@@ -330,16 +333,68 @@ describe("applyHubBackupPayload — routes data into SQLite dual-write", () => {
       },
     });
     expect(res.finyk?.dropped["manualExpenses"]).toBe(1);
-    expect(mockTriggerFinykDualWrite).toHaveBeenCalledTimes(1);
-    const [, next] = mockTriggerFinykDualWrite.mock.calls[0]!;
+    expect(mockDualWriteFinykState).toHaveBeenCalledTimes(1);
+    const [, next] = mockDualWriteFinykState.mock.calls[0]!;
     expect(next.budgets.map((b: { id: string }) => b.id)).toEqual(["b1"]);
     expect(next.subscriptions.map((x: { id: string }) => x.id)).toEqual(["s1"]);
   });
 
-  it("кидає помилку для невалідного payload", () => {
-    expect(() => applyHubBackupPayload({})).toThrow(
+  it("чекає на Фінік, блокує одночасний бекап і повертає частковий результат", async () => {
+    let rejectWrite!: (reason: Error) => void;
+    const pending = new Promise<never>((_, reject) => {
+      rejectWrite = reject;
+    });
+    mockDualWriteFinykState.mockReturnValueOnce(pending);
+    const payload = {
+      kind: HUB_BACKUP_KIND,
+      schemaVersion: HUB_BACKUP_SCHEMA_VERSION,
+      finyk: { version: 2, budgets: [{ id: "b1", limit: 100 }] },
+      routine: {
+        kind: "hub-routine-backup",
+        schemaVersion: 3,
+        exportedAt: "2026-05-10T00:00:00.000Z",
+        data: {
+          ...defaultRoutineState(),
+          habits: [
+            {
+              id: "h-before-switch",
+              name: "Випити воду",
+              emoji: "💧",
+              recurrence: "daily",
+              tagIds: [],
+              categoryId: null,
+              createdAt: "2026-05-01T00:00:00.000Z",
+            },
+          ],
+          habitOrder: ["h-before-switch"],
+        },
+      },
+      hub: { lastModule: "routine" },
+    };
+    const restore = applyHubBackupPayload(payload);
+    try {
+      expect(mockDualWriteFinykState).toHaveBeenCalledTimes(1);
+      expect(mockTriggerRoutineDualWrite).toHaveBeenCalledTimes(1);
+      expect(mockSafeWriteLS).toHaveBeenCalledWith(
+        expect.stringContaining("last"),
+        "routine",
+      );
+      expect(() => buildHubBackupPayload()).toThrow(/ще триває/);
+      await expect(applyHubBackupPayload(payload)).rejects.toThrow(/ще триває/);
+      rejectWrite(new Error("SQLite unavailable"));
+      await expect(restore).resolves.toMatchObject({ finykFailed: true });
+      expect(mockTriggerRoutineDualWrite).toHaveBeenCalledTimes(1);
+      expect(() => buildHubBackupPayload()).not.toThrow();
+    } finally {
+      rejectWrite(new Error("Test finished"));
+      await restore;
+    }
+  });
+
+  it("кидає помилку для невалідного payload", async () => {
+    await expect(applyHubBackupPayload({})).rejects.toThrow(
       "Некоректний файл резервної копії Hub.",
     );
-    expect(() => applyHubBackupPayload(null)).toThrow();
+    await expect(applyHubBackupPayload(null)).rejects.toThrow();
   });
 });

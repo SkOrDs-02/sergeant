@@ -38,7 +38,7 @@
  *    `darkMode === false → "light"`, missing → `"system"` (follows OS).
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { DeviceEventEmitter, Pressable, Text, View } from "react-native";
 import { Sun, Moon, Smartphone } from "lucide-react-native";
 
@@ -222,6 +222,8 @@ function ModuleReorderList() {
 export function GeneralSection() {
   const [prefs, setPrefs] = useLocalStorage<HubPrefs>(HUB_PREFS_KEY, {});
   const [confirmImport, setConfirmImport] = useState(false);
+  const [restoringBackup, setRestoringBackup] = useState(false);
+  const restorePending = useRef(false);
   // Tour replay (S4.5 mobile parity): show the welcome wizard in
   // read-only mode so users can re-watch the FTUX without resetting
   // their state. Distinct from "Перезапустити онбординг", which wipes
@@ -269,7 +271,12 @@ export function GeneralSection() {
     setHideInactiveModules(mobileKVStore, next);
   };
 
+  const requestImport = () => {
+    if (!restorePending.current) setConfirmImport(true);
+  };
+
   const handleExport = async () => {
+    if (restorePending.current) return;
     try {
       const payload = buildHubBackupPayload();
       await downloadJson(
@@ -288,18 +295,23 @@ export function GeneralSection() {
   };
 
   const handleImportConfirmed = async () => {
+    if (restorePending.current) return;
+    restorePending.current = true;
+    setRestoringBackup(true);
     setConfirmImport(false);
     try {
       const result = await pickJson();
       if (!result) return;
-      applyHubBackupPayload(result.data);
+      const { finykFailed } = await applyHubBackupPayload(result.data);
+      if (finykFailed) {
+        toast.error("Не вдалося відновити всі дані Фініка.", undefined, {
+          label: "Обрати файл",
+          onPress: requestImport,
+        });
+        return;
+      }
       toast.success("Резервну копію відновлено");
     } catch (err) {
-      // «Обрати інший», а не «Повторити»: сюди долітає лише виняток
-      // валідації з `applyHubBackupPayload` (`hubBackup.ts:98-100`), яка
-      // стоїть ПЕРЕД будь-яким записом — тобто файл виявився не тим, а не
-      // імпорт зламався на півдорозі. Кожен модульний зріз усередині має
-      // власний try/catch, тож часткового застосування теж не буває.
       toast.error(
         err instanceof Error ? err.message : "Не вдалось імпортувати файл",
         undefined,
@@ -308,6 +320,9 @@ export function GeneralSection() {
           onPress: () => void handleImportConfirmed(),
         },
       );
+    } finally {
+      restorePending.current = false;
+      setRestoringBackup(false);
     }
   };
 
@@ -461,6 +476,7 @@ export function GeneralSection() {
               size="sm"
               variant="secondary"
               onPress={handleExport}
+              disabled={restoringBackup}
               testID="general-export-backup"
             >
               Експортувати
@@ -468,10 +484,15 @@ export function GeneralSection() {
             <Button
               size="sm"
               variant="secondary"
-              onPress={() => setConfirmImport(true)}
+              onPress={requestImport}
+              disabled={restoringBackup}
+              accessibilityState={{
+                disabled: restoringBackup,
+                busy: restoringBackup,
+              }}
               testID="general-import-backup"
             >
-              Імпортувати…
+              {restoringBackup ? "Відновлюю…" : "Імпортувати…"}
             </Button>
           </View>
         </Card>

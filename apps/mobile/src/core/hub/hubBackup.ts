@@ -60,12 +60,22 @@ interface HubBackupPayload {
   hub?: { lastModule?: string };
 }
 
+let restoreInProgress = false;
+
+function requireIdleBackup(): void {
+  if (restoreInProgress) {
+    throw new Error("Відновлення резервної копії ще триває.");
+  }
+}
+
 export function buildHubBackupPayload(): HubBackupPayload {
+  requireIdleBackup();
+  const cachedFinyk = readFinykBackupFromCache();
   let finyk: unknown;
   try {
-    finyk = normalizeFinykBackup(readFinykBackupFromCache());
+    finyk = normalizeFinykBackup(cachedFinyk);
   } catch {
-    finyk = readFinykBackupFromCache();
+    finyk = cachedFinyk;
   }
 
   const hub: Record<string, string> = {};
@@ -102,23 +112,44 @@ export function isHubBackupPayload(
  */
 export interface ApplyHubBackupResult {
   finyk?: FinykBackupReport | undefined;
+  /** Секція Фініка не підтвердила відновлення. */
+  finykFailed?: true;
 }
 
-export function applyHubBackupPayload(parsed: unknown): ApplyHubBackupResult {
-  const result: ApplyHubBackupResult = {};
+export async function applyHubBackupPayload(
+  parsed: unknown,
+): Promise<ApplyHubBackupResult> {
+  requireIdleBackup();
   if (!isHubBackupPayload(parsed)) {
     throw new Error("Некоректний файл резервної копії Hub.");
   }
+  restoreInProgress = true;
+  try {
+    return await applyHubBackupSections(parsed);
+  } finally {
+    restoreInProgress = false;
+  }
+}
+
+async function applyHubBackupSections(
+  parsed: HubBackupPayload,
+): Promise<ApplyHubBackupResult> {
+  const result: ApplyHubBackupResult = {};
+  let finykRestore: Promise<void> | undefined;
 
   // Finyk — normalize then dual-write through the canonical slice helpers.
   if (parsed.finyk && typeof parsed.finyk === "object") {
     try {
       const { backup, report } = normalizeFinykBackupWithReport(parsed.finyk);
       result.finyk = report;
-      persistFinykNormalizedToStorage(backup as FinykBackup);
+      // Починаємо всі секції в поточному акаунті, перш ніж чекати на SQLite.
+      finykRestore = persistFinykNormalizedToStorage(
+        backup as FinykBackup,
+      ).catch(() => {
+        result.finykFailed = true;
+      });
     } catch {
-      // Backup payload not parseable as Finyk shape — skip. Other
-      // modules still apply.
+      result.finykFailed = true;
     }
   }
 
@@ -176,5 +207,6 @@ export function applyHubBackupPayload(parsed: unknown): ApplyHubBackupResult {
       safeWriteLS(STORAGE_KEYS.LAST_MODULE, h.lastModule);
     }
   }
+  await finykRestore;
   return result;
 }
