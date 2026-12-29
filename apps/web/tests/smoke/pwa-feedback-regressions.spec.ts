@@ -2,6 +2,10 @@ import { expect, test } from "@playwright/test";
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
+// CI живе в UTC: після київської півночі день пристрою інший, і картка витрат
+// правильно називає дату замість «сьогодні».
+test.use({ timezoneId: "Europe/Kyiv" });
+
 test("@critical legal documents scroll inside the fixed PWA shell", async ({
   page,
 }) => {
