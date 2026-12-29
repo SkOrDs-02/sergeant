@@ -32,8 +32,13 @@ describe("один стандарт доказу на всіх поверхня�
 });
 
 describe("стан малих даних мовчить про звʼязки", () => {
-  const { smallDataTitle, smallDataBody, smallDataEmpty, smallDataDaysNote } =
-    messages.crossModuleLink;
+  const {
+    smallDataTitle,
+    smallDataBody,
+    smallDataEmpty,
+    smallDataDaysNote,
+    smallDataPlannedNote,
+  } = messages.crossModuleLink;
 
   it("жоден рядок стану малих даних не вимовляє слова «звʼязок»", () => {
     for (const line of [
@@ -41,6 +46,7 @@ describe("стан малих даних мовчить про звʼязки", 
       smallDataBody,
       smallDataEmpty,
       smallDataDaysNote,
+      smallDataPlannedNote,
     ]) {
       expect(line.toLowerCase()).not.toContain(LINK_WORD_STEM);
     }
@@ -51,6 +57,7 @@ describe("стан малих даних мовчить про звʼязки", 
     // «днів із записом» один день читався як «1 днів із записом»
     // (прогін full-2026-11-25).
     expect(smallDataDaysNote).not.toMatch(/^(день|дні|днів)/);
+    expect(smallDataPlannedNote).not.toMatch(/^(день|дні|днів)/);
   });
 
   it("стан мовчання при достатніх даних, навпаки, називає річ своїм імʼям", () => {

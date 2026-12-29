@@ -176,4 +176,40 @@ describe("LinkScatter", () => {
     expect(screen.queryByText("500")).toBeNull();
     expect(screen.getByText("менше")).toBeInTheDocument();
   });
+
+  it.each(["x", "y"] as const)(
+    "шкала оцінки на осі %s: усі пʼять значень, межі не залежать від даних",
+    (side) => {
+      const rating = {
+        unit: "самопочуття, 1–5",
+        hidden: false,
+        scale: [1, 2, 3, 4, 5],
+      };
+      const kcal = { unit: "ккал за день", hidden: false };
+      const days = [
+        { key: "2026-12-10", rate: 3, kcal: 1700 },
+        { key: "2026-12-11", rate: 4, kcal: 2300 },
+      ];
+      render(
+        <LinkScatter
+          points={days.map((d) =>
+            side === "x"
+              ? { key: d.key, x: d.rate, y: d.kcal }
+              : { key: d.key, x: d.kcal, y: d.rate },
+          )}
+          axisX={side === "x" ? rating : kcal}
+          axisY={side === "y" ? rating : kcal}
+          label="Два дні"
+        />,
+      );
+      for (const n of ["1", "2", "3", "4", "5"]) {
+        expect(screen.getByText(n).className).not.toContain("hidden");
+      }
+      expect(screen.queryByText("6")).toBeNull();
+      const at = side === "x" ? "left" : "bottom";
+      expect(
+        screen.getAllByTestId("link-day").map((dot) => dot.style[at]),
+      ).toEqual(["50%", "75%"]);
+    },
+  );
 });

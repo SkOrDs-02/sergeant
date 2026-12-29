@@ -29,6 +29,8 @@ export interface ScatterAxis {
   unit: string;
   /** Значення осі сховані разом із сумами Фініка. */
   hidden: boolean;
+  /** Усі можливі значення, коли їх кілька: оцінка 1–5 не має поділок 0 і 6. */
+  scale?: readonly number[] | undefined;
 }
 
 /** Круглі поділки, що накривають дані; вісь від нуля, коли він поруч. */
@@ -121,8 +123,8 @@ export function LinkScatter({
 }) {
   const copy = messages.crossModuleLink;
   const today = deviceDayKey();
-  const ticksX = axisTicks(points.map((p) => p.x));
-  const ticksY = axisTicks(points.map((p) => p.y));
+  const ticksX = axisX.scale ?? axisTicks(points.map((p) => p.x));
+  const ticksY = axisY.scale ?? axisTicks(points.map((p) => p.y));
   const at = (value: number, ticks: readonly number[]) => {
     const lo = ticks[0] ?? 0;
     const hi = ticks[ticks.length - 1] ?? 1;
@@ -234,8 +236,13 @@ export function LinkScatter({
                   "absolute",
                   i === ticksX.length - 1
                     ? "-translate-x-full"
-                    : // Вузький графік або великий текст: лишаються крайні поділки.
-                      i > 0 && "hidden -translate-x-1/2 @min-[12rem]:block",
+                    : i > 0 && "-translate-x-1/2",
+                  // Вузький графік або великий текст: лишаються крайні поділки.
+                  // Однозначні оцінки шкали вміщаються й там.
+                  !axisX.scale &&
+                    i > 0 &&
+                    i < ticksX.length - 1 &&
+                    "hidden @min-[12rem]:block",
                 )}
                 style={{ left: `${at(tick, ticksX)}%` }}
               >

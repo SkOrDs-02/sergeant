@@ -51,6 +51,8 @@ import {
   WINDOW_DAYS,
 } from "./crossModuleLinkTiers";
 
+const WELLBEING_SCALE = [1, 2, 3, 4, 5];
+
 export type CrossModuleLinkModule =
   "finyk" | "fizruk" | "routine" | "nutrition";
 
@@ -378,6 +380,7 @@ export function CrossModuleLinkCard({
   const axis = (pole: CrossModuleLinkPole) => ({
     unit: pole.unit,
     hidden: amountsHidden && pole.module === "finyk",
+    scale: pole.metric === "wellbeing" ? WELLBEING_SCALE : undefined,
   });
   const points = (days ?? []).flatMap((d) =>
     d.a === undefined || d.b === undefined
