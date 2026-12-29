@@ -512,14 +512,15 @@ export function WeeklyDigestCard({
 
   // Кількість днів у журналі може змінитися після складання звіту.
   const bump = useHubStorageBump();
+  const hasNutrition = Boolean(digest?.["nutrition"]);
   const nutritionCoverage = useMemo(() => {
     void bump;
-    if (!digest?.nutrition) return null;
+    if (!hasNutrition) return null;
     const agg = aggregateNutrition(selectedWeekKey, {
       includeUncountedMeals: true,
     });
     return agg ? { logged: agg.daysWithMeals, total: agg.daysInPeriod } : null;
-  }, [selectedWeekKey, bump, digest?.nutrition]);
+  }, [selectedWeekKey, bump, hasNutrition]);
 
   const isPast = selectedWeekKey !== currentWeekKey;
 
