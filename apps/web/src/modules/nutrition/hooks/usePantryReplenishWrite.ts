@@ -225,8 +225,8 @@ export function usePantryReplenishWrite({
     );
 
     // W1-PANTRY-APPEND стадія 2: одна 'replenish'-подія на кожну позицію, що
-    // справді додала кількість. Гола назва (без qty) дельти не несе; `noop`
-    // (дубль покупки, гола назва поверх наявної) не пише ні події, ні лінії.
+    // справді додала кількість. Після злиття гола назва теж може дати +1
+    // до вже порахованого поштучного залишку. Дублі без змін подій не дають.
     const lines: PantryReplenishLine[] = [];
     // Рядки, створені САМЕ цим пакетом: наступна позиція пакета може влитись у
     // щойно створений рядок («сіль» без кількості + «сіль 1 кг» → `created`
@@ -246,8 +246,8 @@ export function usePantryReplenishWrite({
     items.forEach((item, i) => {
       const r = resultOf(i);
       if (!r || r.outcome === "noop") return;
-      if (item.qty == null || !Number.isFinite(item.qty)) return;
-      if (r.addedInRowUnit == null) return;
+      if (r.addedInRowUnit == null || !Number.isFinite(r.addedInRowUnit))
+        return;
       const pantryId =
         r.pantryId ?? placements[i]?.pantryId ?? placeOf(item.name);
       appendNutritionPantryEvent({
