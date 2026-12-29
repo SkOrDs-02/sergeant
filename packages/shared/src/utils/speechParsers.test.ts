@@ -580,13 +580,25 @@ describe("розмовні форми тренування", () => {
     });
   });
 
-  it("залишає повтори перед вагою з десятковою комою", () => {
-    expect(
-      parseWorkoutSetSpeech("жим три підходи по 8, 82,5 кг"),
-    ).toMatchObject({
+  it.each([
+    "жим три підходи по 8, 82,5 кг",
+    "жим три підходи по 8 з вагою 82,5 кг",
+    "жим три підходи по 8 із вагою 82,5 кг",
+  ])("зберігає назву й повтори перед вагою: %s", (spoken) => {
+    expect(parseWorkoutSetSpeech(spoken)).toMatchObject({
+      exerciseName: "Жим",
       sets: 3,
       weight: 82.5,
       reps: 8,
+    });
+  });
+
+  it("зберігає ознаку нерозпізнаної ваги для перевірки карткою", () => {
+    expect(
+      parseWorkoutSetSpeech("жим три підходи по 8 з вагою 60"),
+    ).toMatchObject({
+      weight: null,
+      exerciseName: expect.stringContaining("вагою"),
     });
   });
   it.each(["80 кг", "82,5 кг"])(
