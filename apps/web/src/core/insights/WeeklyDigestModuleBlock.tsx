@@ -135,7 +135,12 @@ export function ModuleBlock({
         <div className="flex-1 min-w-0 text-left">
           {title}
           {data.summary && (
-            <p className="text-style-caption text-muted truncate mt-0.5">
+            <p
+              className={cn(
+                "text-style-caption text-muted mt-0.5",
+                !open && "truncate",
+              )}
+            >
               {data.summary}
             </p>
           )}
