@@ -1,9 +1,18 @@
 /** @vitest-environment jsdom */
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import type { AttachmentCardRecord, AttachmentRecord } from "@sergeant/shared";
+import type {
+  AttachmentCardRecord,
+  AttachmentMealPlan,
+  AttachmentRecord,
+} from "@sergeant/shared";
+import {
+  loadDayPlan,
+  loadWeekPlan,
+} from "../../../../modules/nutrition/lib/planStorage";
+import * as fizrukWriter from "../../../../modules/fizruk/lib/sqliteWriter";
 import { AttachmentDraftCard } from "./AttachmentDraftCard";
 import {
   ATTACHMENT_KIND_SPECS,
@@ -101,6 +110,233 @@ function Harness({
   );
 }
 
+function mealPlan(days: AttachmentMealPlan["days"]): AttachmentCardRecord {
+  return {
+    id: "meal-plan",
+    kind: "meal_plan",
+    sourceApp: null,
+    files: [0],
+    confidence: 0.9,
+    status: "ok",
+    checks: [],
+    data: { title: null, days },
+  };
+}
+
+function planDay(label: string, name: string, kcal: number) {
+  return { label, meals: [{ name, time: "08:00", kcal, notes: null }] };
+}
+
+describe("збереження плану з картки", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    gate.open = false;
+  });
+
+  it("день із прийомами та день відпочинку стають денним планом без тижневого доступу", async () => {
+    const spec = ATTACHMENT_KIND_SPECS.meal_plan;
+    const { unmount } = render(
+      <Harness
+        spec={spec}
+        record={mealPlan([
+          { label: "Пн", meals: [] },
+          planDay("Вт", "Вівсянка", 350),
+        ])}
+      />,
+    );
+    expect(screen.queryByText(/Запис замінить/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Записати" }));
+    expect(
+      await screen.findByText(/Записав раціон як план на день/),
+    ).toBeVisible();
+    expect(loadDayPlan()?.plan).toMatchObject({
+      meals: [{ name: "Вівсянка", type: "breakfast", kcal: 350 }],
+      totalKcal: 350,
+    });
+    expect(loadWeekPlan()).toBeNull();
+    unmount();
+
+    render(
+      <Harness spec={spec} record={mealPlan([planDay("Ср", "Омлет", 280)])} />,
+    );
+    expect(
+      screen.getByText(/Запис замінить поточний план харчування на день/),
+    ).toBeVisible();
+    expect(loadDayPlan()?.plan.meals[0]?.name).toBe("Вівсянка");
+    fireEvent.click(screen.getByRole("button", { name: "Записати" }));
+    expect(
+      await screen.findByText(/Записав раціон як план на день/),
+    ).toBeVisible();
+    expect(loadDayPlan()?.plan.meals[0]?.name).toBe("Омлет");
+  });
+
+  it("без доступу не замінює тижневий план, а після підтвердження зберігає новий", async () => {
+    const spec = ATTACHMENT_KIND_SPECS.meal_plan;
+    gate.open = true;
+    const { unmount } = render(
+      <Harness
+        spec={spec}
+        record={mealPlan([
+          planDay("Пн", "Вівсянка", 350),
+          planDay("Вт", "Омлет", 280),
+        ])}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Записати" }));
+    expect(
+      await screen.findByText(/Записав раціон як план на тиждень/),
+    ).toBeVisible();
+    unmount();
+    const existing = loadWeekPlan();
+    expect(existing?.plan?.days[0]?.meals).toEqual([
+      "08:00 Вівсянка, 350 ккал",
+    ]);
+
+    const replacement = mealPlan([
+      planDay("Пн", "Гречка", 310),
+      planDay("Вт", "Сирники", 290),
+    ]);
+    gate.open = false;
+    const denied = render(<Harness spec={spec} record={replacement} />);
+    expect(
+      screen.getByText(/Запис замінить поточний план харчування на тиждень/),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Записати" }));
+    expect(loadWeekPlan()).toEqual(existing);
+    denied.unmount();
+
+    gate.open = true;
+    render(<Harness spec={spec} record={replacement} />);
+    fireEvent.click(screen.getByRole("button", { name: "Записати" }));
+    expect(
+      await screen.findByText(/Записав раціон як план на тиждень/),
+    ).toBeVisible();
+    expect(loadWeekPlan()?.plan?.days[1]?.meals).toEqual([
+      "08:00 Сирники, 290 ккал",
+    ]);
+    expect(loadDayPlan()).toBeNull();
+  });
+
+  it("порожній раціон лишає пояснення й не пропонує запис", () => {
+    render(
+      <Harness
+        spec={ATTACHMENT_KIND_SPECS.meal_plan}
+        record={mealPlan([{ label: "Пн", meals: [] }])}
+      />,
+    );
+    expect(
+      screen.getByText(/у плані не знайшов жодного пункту/i),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Записати" })).toBeNull();
+    expect(loadDayPlan()).toBeNull();
+    expect(loadWeekPlan()).toBeNull();
+  });
+
+  it.each(["training_plan", "meal_plan"] as const)(
+    "реєстр %s не записує відсутній або сторонній результат розпізнавання",
+    async (kind) => {
+      const spec = ATTACHMENT_KIND_SPECS[kind];
+      const noData: AttachmentCardRecord = {
+        id: "no-plan",
+        kind,
+        sourceApp: null,
+        files: [0],
+        confidence: 0,
+        status: "quota_exceeded",
+        checks: [],
+        data: null,
+      };
+      for (const record of [noData, MEAL]) {
+        const card: AttachmentCardState = {
+          record,
+          state: "pending",
+          reviewed: false,
+        };
+        expect(spec.writeBlocked?.(record)).toBeNull();
+        expect(spec.warnings?.(card) ?? []).toEqual([]);
+        expect(spec.gate?.(record) ?? null).toBeNull();
+        expect(spec.notice?.(record) ?? null).toBeNull();
+        await expect(spec.write?.(card)).rejects.toThrow();
+      }
+    },
+  );
+
+  it("план тренувань із непевною вправою пише шаблон після перегляду", async () => {
+    const record: AttachmentCardRecord = {
+      id: "training-plan",
+      kind: "training_plan",
+      sourceApp: null,
+      files: [0],
+      confidence: 0.9,
+      status: "ok",
+      checks: [],
+      data: {
+        title: "Силові",
+        days: [
+          {
+            label: "День 1",
+            exercises: [
+              {
+                nameSource: "Жим лежачи",
+                catalogId: "bench_press_barbell",
+                matchConfidence: 0.4,
+                sets: 3,
+                reps: "8",
+                weight: null,
+                notes: null,
+              },
+            ],
+          },
+          { label: "Відпочинок", exercises: [] },
+        ],
+      },
+    };
+    const write = vi
+      .spyOn(fizrukWriter, "triggerFizrukDualWrite")
+      .mockImplementation(() => {});
+    try {
+      const { unmount } = render(
+        <Harness
+          spec={ATTACHMENT_KIND_SPECS.training_plan}
+          record={{
+            ...record,
+            data: {
+              title: null,
+              days: [{ label: "Відпочинок", exercises: [] }],
+            },
+          }}
+        />,
+      );
+      expect(
+        screen.getByText(/у плані не знайшов жодного пункту/i),
+      ).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Записати" })).toBeNull();
+      unmount();
+
+      render(
+        <Harness spec={ATTACHMENT_KIND_SPECS.training_plan} record={record} />,
+      );
+      expect(screen.getByText("1 вправу перевір")).toBeVisible();
+      expect(screen.getByRole("button", { name: "Записати" })).toBeDisabled();
+      expect(write).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Переглянути" }));
+      expect(await screen.findByText("Жим лежачи: 3 × 8")).toBeVisible();
+      fireEvent.click(
+        screen.getAllByRole("button", { name: "Закрити" }).at(-1)!,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Записати" }));
+      expect(
+        await screen.findByText("Записав план як шаблон у Фізрук."),
+      ).toBeVisible();
+      expect(write.mock.calls.at(-1)?.[1].workoutTemplates).toMatchObject([
+        { name: "Силові: День 1", exerciseIds: ["bench_press_barbell"] },
+      ]);
+    } finally {
+      write.mockRestore();
+    }
+  });
+});
+
 describe("картки чека й їжі", () => {
   it("чек без суми: причина замість «Записати»", () => {
     const record = {
@@ -121,7 +357,12 @@ describe("картки чека й їжі", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Переглянути" }));
-    const select = await screen.findByLabelText("Категорія");
+    // Аркуш чека ліниво завантажує форму Фініка.
+    const select = await screen.findByLabelText(
+      "Категорія",
+      {},
+      { timeout: 10_000 },
+    );
     fireEvent.change(select, { target: { value: "food" } });
     fireEvent.click(screen.getAllByRole("button", { name: "Закрити" }).at(-1)!);
     fireEvent.click(screen.getByRole("button", { name: "Записати" }));
