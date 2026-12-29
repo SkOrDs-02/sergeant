@@ -26,7 +26,6 @@ import { Button } from "@shared/components/ui/Button";
 import { useActiveFizrukWorkout } from "@shared/hooks/useActiveFizrukWorkout";
 import { messages } from "@shared/i18n/uk";
 import { useModuleFirstRun } from "../../core/onboarding/useModuleFirstRun";
-import { findActiveWorkout } from "./lib/findActiveWorkout";
 import { useResolveActiveWorkout } from "./hooks/useResolveActiveWorkout";
 import { useFizrukRoute } from "./hooks/useFizrukRoute";
 import { usePwaAction } from "@shared/hooks/usePwaAction";
@@ -190,12 +189,14 @@ function FizrukAppBody({
   const activeWorkoutId = useActiveFizrukWorkout();
   const { resolve: resolveStaleWorkout, longSessionDialog } =
     useResolveActiveWorkout({ endWorkout, deleteWorkout, workouts });
-  const current = findActiveWorkout(workouts, activeWorkoutId);
-  if (pendingProgramStart && pendingProgramStart.id !== current?.id)
-    setPendingProgramStart(null);
+  // Після синхронізації порядок сесій і вказівник можуть змінитися.
+  const current =
+    pendingProgramStart &&
+    workouts.find((w) => w.id === pendingProgramStart.id && !w.endedAt);
+  if (pendingProgramStart && !current) setPendingProgramStart(null);
   const resolveProgramStartConflict = (resolution: "finish" | "discard") => {
     const pending = pendingProgramStart;
-    if (!current || !pending || current.id !== pending.id) return;
+    if (!current || !pending) return;
     setPendingProgramStart(null);
     resolveStaleWorkout(current, resolution, pending.start);
   };
