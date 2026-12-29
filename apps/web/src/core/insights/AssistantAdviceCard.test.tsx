@@ -15,6 +15,10 @@ vi.mock("../billing/usePlan", () => ({
   }),
 }));
 
+import {
+  __setFinykSqliteStateCacheForTests,
+  clearFinykSqliteCache,
+} from "@finyk/lib/sqliteReader";
 import { AssistantAdviceCard } from "./AssistantAdviceCard";
 import { publishAiTier, __resetAiTierForTests } from "@shared/api/aiTierBus";
 import { onHubBus, __resetHubBusForTests } from "@shared/lib/modules/hubBus";
@@ -45,6 +49,35 @@ describe("AssistantAdviceCard — loading vs loaded", () => {
     expect(
       screen.getByText("Витрати за тиждень: 250 грн."),
     ).toBeInTheDocument();
+  });
+
+  it("«Приховувати суми»: порада із сумою схована разом із кнопкою в чат", () => {
+    const card = (insight: string) => (
+      <AssistantAdviceCard
+        insight={insight}
+        loading={false}
+        error={null}
+        onRefresh={vi.fn()}
+      />
+    );
+    const ask = () =>
+      screen.queryByRole("button", { name: /запитати сержанта про це/i });
+    __setFinykSqliteStateCacheForTests({ showBalance: false });
+    const { rerender } = render(card("Витрати за тиждень: 250 грн."));
+    expect(screen.queryByText(/250/)).toBeNull();
+    expect(screen.getByText("Суми приховано")).toBeInTheDocument();
+    expect(ask()).toBeNull();
+
+    rerender(card("Лягай раніше."));
+    expect(screen.getByText("Лягай раніше.")).toBeInTheDocument();
+    expect(ask()).not.toBeNull();
+
+    clearFinykSqliteCache();
+    __setFinykSqliteStateCacheForTests({ showBalance: true });
+    rerender(card("Витрати за тиждень: 250 грн."));
+    expect(screen.getByText(/250 грн/)).toBeInTheDocument();
+    expect(ask()).not.toBeNull();
+    clearFinykSqliteCache();
   });
 
   it("renders a skeleton stand-in (no plain-text fallback) while loading without a cached insight", () => {

@@ -19,6 +19,8 @@ import {
   trackAdviceReaction,
 } from "../observability/adviceTelemetry";
 import { AdviceFeedback } from "./AdviceFeedback";
+import { hideMoneyText } from "./hideMoneyText";
+import { useBalanceHidden } from "@finyk/lib/balanceVisibility";
 
 // Pro tiered model degradation (premium → standard → floor). `premium` is
 // the expected default and stays invisible — only degraded tiers get a
@@ -82,6 +84,8 @@ export function AssistantAdviceCard({
   const bodyId = useId();
   const aiTier = useAiTier();
   const { isPro } = usePlan();
+  const amountsHidden = useBalanceHidden();
+  const shownInsight = insight && hideMoneyText(insight, amountsHidden);
   const degradedLabel =
     isPro && (aiTier === "standard" || aiTier === "floor")
       ? DEGRADED_TIER_LABEL[aiTier]
@@ -196,7 +200,7 @@ export function AssistantAdviceCard({
                 key={insight}
                 className="text-style-body text-text leading-relaxed motion-safe:animate-fade-in motion-safe:duration-base"
               >
-                {insight}
+                {shownInsight}
               </p>
             )}
 
@@ -219,7 +223,9 @@ export function AssistantAdviceCard({
                     дію. «Запитати Сержанта про це» відкриває його із
                     засіяним контекстом поради (autoSend: false, щоб юзер
                     міг відредагувати питання перед відправкою). */}
-                {insight && (
+                {/* Приховану пораду не передаємо в чат: її текст із сумою
+                    зʼявився б у полі вводу. */}
+                {insight && shownInsight === insight && (
                   <button
                     type="button"
                     onClick={(e) => {
