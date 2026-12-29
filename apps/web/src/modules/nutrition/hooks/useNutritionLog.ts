@@ -14,6 +14,7 @@ import {
   type SetStateAction,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { toIntOrNull } from "@sergeant/dualwrite-core";
 import { useToast } from "@shared/hooks/useToast";
 import { digestKeys } from "@shared/lib/api/queryKeys";
 import {
@@ -268,8 +269,47 @@ export function useNutritionLog() {
     meal: Partial<Meal> & { id?: string },
   ) => {
     if (!meal?.id) return;
+    const owner = getNutritionDualWriteUserId();
+    const [moved] = extractMealSnapshots(addLogEntry({}, toDate, meal));
     setNutritionLog((log) => moveLogEntry(log, fromDate, toDate, meal));
     setAddMealSheetOpen(false);
+    if (!owner || !moved) return;
+
+    // Порівнюємо з тим, що записує адаптер: БЖВ лишаються дробовими,
+    // але калорійність у nutrition_meals зберігається цілим числом.
+    const expected = {
+      ...moved,
+      macros: moved.macros && {
+        ...moved.macros,
+        kcal: toIntOrNull(moved.macros.kcal),
+      },
+    };
+    return () => {
+      // Тост лишається на хабі. Чекаємо запису перенесення й звіряємо
+      // актуальний рядок, щоб скасування не затерло новішу правку.
+      void nutritionDualWriteIdle().then(() => {
+        if (getNutritionDualWriteUserId() !== owner) return;
+        const state = peekNutritionDualWriteState();
+        if (!state) return;
+        const current = state.meals.find(({ id }) => id === moved.id);
+        if (
+          !current ||
+          diffNutritionDualWriteOps(
+            { ...state, meals: [expected] },
+            { ...state, meals: [current] },
+          ).length > 0
+        )
+          return;
+        triggerNutritionDualWrite(state, {
+          ...state,
+          meals: state.meals.map((row) =>
+            row === current ? { ...row, dateKey: fromDate } : row,
+          ),
+        });
+        if (detached.current)
+          void queryClient.invalidateQueries({ queryKey: digestKeys.history });
+      });
+    };
   };
 
   /**

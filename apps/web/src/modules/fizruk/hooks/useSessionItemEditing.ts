@@ -2,6 +2,7 @@
  * Last validated: 2026-11-29
  * Status: Active
  */
+import { replaceEqualDeep } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import {
   recoveryConflictsForExercise,
@@ -53,6 +54,18 @@ export function useSessionItemEditing({
     endedRef.current = endedAt;
   }, [endedAt]);
   const toast = useToast();
+  const replacements = useRef(
+    new Map<string, { item: WorkoutItem; toastId: number }>(),
+  );
+  useEffect(() => {
+    for (const [id, pending] of replacements.current) {
+      const current = items.find((item) => item.id === id);
+      if (!endedAt && replaceEqualDeep(pending.item, current) === pending.item)
+        continue;
+      replacements.current.delete(id);
+      toast.dismiss(pending.toastId);
+    }
+  }, [items, endedAt, toast]);
   const { announce } = useAnnounce();
 
   const moveItem = useCallback(
@@ -95,31 +108,37 @@ export function useSessionItemEditing({
         recBy as Parameters<typeof recoveryConflictsForExercise>[1],
         injurySites,
       );
-      updateWorkout(workoutId, {
-        items: replaceSessionItem(
-          items,
-          itemId,
-          exercise,
-          currentExerciseMeasurePrefs(),
-        ),
-      });
+      const next = replaceSessionItem(
+        items,
+        itemId,
+        exercise,
+        currentExerciseMeasurePrefs(),
+      );
+      const replacement = next.find((item) => item.id === itemId);
+      if (!replacement) return;
+      updateWorkout(workoutId, { items: next });
       if (cf.injury.blocked) toast.warning(copy.injuryReplaceWarning);
       const original = items.find((item) => item.id === itemId);
       const restore = workoutItemUndo((current) => {
         if (!original || current.endedAt) return null;
         const index = current.items.findIndex((item) => item.id === itemId);
-        if (current.items[index]?.exerciseId !== exercise.id) return null;
+        // Після виходу на хаб дані можуть прийти з SQLite з іншими посиланнями.
+        if (replaceEqualDeep(replacement, current.items[index]) !== replacement)
+          return null;
         const restored = [...current.items];
         restored[index] = original;
         return { items: restored };
       });
-      showUndoToast(toast, {
+      const previous = replacements.current.get(itemId);
+      if (previous) toast.dismiss(previous.toastId);
+      const toastId = showUndoToast(toast, {
         msg: copy.replacedToast,
         onUndo: () => {
           if (endedRef.current || !original) return;
           updateWorkout(workoutId, restore);
         },
       });
+      replacements.current.set(itemId, { item: replacement, toastId });
     },
     [injurySites, items, recBy, toast, updateWorkout, workoutId],
   );

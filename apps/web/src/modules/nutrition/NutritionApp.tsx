@@ -414,13 +414,13 @@ export default function NutritionApp({
         if (newDate && newDate !== fromDate) {
           // Спершу правки в самому записі, потім переїзд на інший день.
           log.handleEditMeal(fromDate, meal);
-          log.handleMoveMeal(fromDate, newDate, meal);
+          const undo = log.handleMoveMeal(fromDate, newDate, meal);
           const [y, m, d] = newDate.split("-");
-          toast.success(`Страву перенесено на ${d}.${m}.${y}.`, undefined, {
-            label: "Скасувати",
-            kind: "undo",
-            onClick: () => log.handleMoveMeal(newDate, fromDate, meal),
-          });
+          toast.success(
+            `Страву перенесено на ${d}.${m}.${y}.`,
+            undefined,
+            undo && { label: "Скасувати", kind: "undo", onClick: undo },
+          );
         } else {
           log.handleEditMeal(fromDate, meal);
           toast.success("Страву оновлено.");
