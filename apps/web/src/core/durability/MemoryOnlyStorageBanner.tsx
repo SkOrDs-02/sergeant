@@ -19,6 +19,7 @@ import { useSyncExternalStore } from "react";
 
 import { Button } from "@shared/components/ui/Button";
 import { Notice } from "@shared/components/ui/Notice";
+import { cn } from "@shared/lib/ui/cn";
 import { useLocale } from "@shared/i18n/useLocale";
 
 import {
@@ -28,7 +29,12 @@ import {
   subscribeActiveSqliteVfs,
 } from "../db/storageBackendState";
 
-export function MemoryOnlyStorageBanner() {
+export function MemoryOnlyStorageBanner({
+  className,
+}: {
+  /** Поля під сітку екрана; за замовчуванням сітка модуля. */
+  className?: string;
+}) {
   const { messages } = useLocale();
   const m = messages.durability.memoryOnly;
   const vfs = useSyncExternalStore(
@@ -40,7 +46,11 @@ export function MemoryOnlyStorageBanner() {
   const reason = readSqliteVfsFallbackReason();
   if (reason === "unsupported") {
     return (
-      <Notice tone="danger" role="alert" className="mx-4 mt-2 shrink-0">
+      <Notice
+        tone="danger"
+        role="alert"
+        className={cn("mx-4 mt-2 shrink-0", className)}
+      >
         <p>{m.title}</p>
         <p className="mt-0.5 font-normal text-muted">
           {m.bodyUnsupported}
@@ -55,7 +65,7 @@ export function MemoryOnlyStorageBanner() {
     <Notice
       tone="danger"
       role="alert"
-      className="mx-4 mt-2 shrink-0"
+      className={cn("mx-4 mt-2 shrink-0", className)}
       action={
         <Button
           type="button"

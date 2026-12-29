@@ -1,6 +1,7 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { fromNodeHeaders } from "better-auth/node";
 import { auth } from "../auth.js";
+import { serverSessionLookupQuery } from "../auth/serverSessionLookup.js";
 import {
   PASSWORD_CHECK_IP_RATE_LIMIT,
   PASSWORD_CHECK_USER_RATE_LIMIT,
@@ -112,6 +113,7 @@ export const authPasswordCheckRateLimit: RequestHandler = async (
   try {
     const session = await auth.api.getSession({
       headers: fromNodeHeaders(req.headers),
+      query: serverSessionLookupQuery(),
     });
     const id = session?.user?.id;
     if (typeof id === "string" && id) resolvedUserId.set(req, id);

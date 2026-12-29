@@ -146,7 +146,8 @@ export function HubHomeView(props: HubHomeViewProps) {
         activeTab={ui.hubView}
       />
 
-      <MemoryOnlyStorageBanner />
+      {/* Та сама колонка, що в HubHeader і HubMainContent. */}
+      <MemoryOnlyStorageBanner className="mx-auto mb-3 w-full max-w-lg px-5 md:max-w-2xl lg:max-w-3xl" />
 
       {/* Ручний Premium (спека manual-premium-request.md): рядок після видачі
           і попередження перед кінцем; без гранту не рендерить нічого. */}
