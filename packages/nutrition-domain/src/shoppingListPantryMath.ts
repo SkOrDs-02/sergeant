@@ -477,9 +477,12 @@ function resolveWithSummary(
     }
   }
 
-  // (в) кількість позиції непарсибельна («за смаком», «щіпка») — скільки
-  // треба, невідомо, але продукт удома є: «Вже вдома» з приміткою звірити.
+  // (в) кількість позиції непарсибельна («за смаком», «щіпка»).
+  // Переносимо у «Вже вдома», якщо є залишок або запас без заміру.
   if (!needed) {
+    if (!verify.calcNote && !summary.unquantified) {
+      return { item: base, covered: false };
+    }
     return {
       item: verify.calcNote
         ? verify
