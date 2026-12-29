@@ -1,7 +1,19 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { ToastProvider } from "@shared/hooks/useToast";
 import HubChat from "./HubChat";
+
+function Providers({ children }: { children: ReactNode }) {
+  const [client] = useState(() => new QueryClient());
+  return (
+    <QueryClientProvider client={client}>
+      <ToastProvider>{children}</ToastProvider>
+    </QueryClientProvider>
+  );
+}
 
 const storageBootMock = vi.fn();
 const setHistoryOpenMock = vi.fn();
@@ -45,11 +57,6 @@ vi.mock("./chat/useChatSessions", () => ({
     handleSelectSession: selectSessionMock,
     handleDeleteSession: deleteSessionMock,
   }),
-}));
-
-// Виконання після згоди покрите в `chat/usePendingActions.test.tsx`.
-vi.mock("./chat/usePendingActions", () => ({
-  usePendingActions: () => vi.fn(),
 }));
 
 vi.mock("./chat/useChatSend", () => ({
@@ -236,6 +243,7 @@ describe("HubChat", () => {
         autoSendInitial
         onOpenCatalogue={vi.fn()}
       />,
+      { wrapper: Providers },
     );
 
     expect(storageBootMock).toHaveBeenCalledTimes(1);
@@ -295,7 +303,7 @@ describe("HubChat", () => {
   // як є; змінюється те, що бачить гість ДО того, як щось вкладе.
   it("замінює поле вводу на вхід в акаунт для незалогіненого гостя", () => {
     authStatus = "unauthenticated";
-    render(<HubChat onClose={vi.fn()} />);
+    render(<HubChat onClose={vi.fn()} />, { wrapper: Providers });
 
     expect(screen.queryByTestId("chat-composer")).toBeNull();
     const gate = screen.getByTestId("chat-auth-gate");
@@ -313,7 +321,7 @@ describe("HubChat", () => {
 
   it("не блимає гейтом, поки сесія ще резолвиться", () => {
     authStatus = "loading";
-    render(<HubChat onClose={vi.fn()} />);
+    render(<HubChat onClose={vi.fn()} />, { wrapper: Providers });
 
     expect(screen.getByTestId("chat-composer")).toBeInTheDocument();
     expect(screen.queryByTestId("chat-auth-gate")).toBeNull();
