@@ -162,12 +162,14 @@ describe("збереження плану з картки", () => {
     expect(
       screen.getByText(/Запис замінить поточний план харчування на день/),
     ).toBeVisible();
-    expect(loadDayPlan()?.plan.meals[0]?.name).toBe("Вівсянка");
+    expect(loadDayPlan()?.plan).toMatchObject({
+      meals: [{ name: "Вівсянка" }],
+    });
     fireEvent.click(screen.getByRole("button", { name: "Записати" }));
     expect(
       await screen.findByText(/Записав раціон як план на день/),
     ).toBeVisible();
-    expect(loadDayPlan()?.plan.meals[0]?.name).toBe("Омлет");
+    expect(loadDayPlan()?.plan).toMatchObject({ meals: [{ name: "Омлет" }] });
   });
 
   it("без доступу не замінює тижневий план, а після підтвердження зберігає новий", async () => {
@@ -188,9 +190,12 @@ describe("збереження плану з картки", () => {
     ).toBeVisible();
     unmount();
     const existing = loadWeekPlan();
-    expect(existing?.plan?.days[0]?.meals).toEqual([
-      "08:00 Вівсянка, 350 ккал",
-    ]);
+    expect(existing?.plan).toMatchObject({
+      days: [
+        { meals: ["08:00 Вівсянка, 350 ккал"] },
+        { meals: ["08:00 Омлет, 280 ккал"] },
+      ],
+    });
 
     const replacement = mealPlan([
       planDay("Пн", "Гречка", 310),
@@ -211,9 +216,12 @@ describe("збереження плану з картки", () => {
     expect(
       await screen.findByText(/Записав раціон як план на тиждень/),
     ).toBeVisible();
-    expect(loadWeekPlan()?.plan?.days[1]?.meals).toEqual([
-      "08:00 Сирники, 290 ккал",
-    ]);
+    expect(loadWeekPlan()?.plan).toMatchObject({
+      days: [
+        { meals: ["08:00 Гречка, 310 ккал"] },
+        { meals: ["08:00 Сирники, 290 ккал"] },
+      ],
+    });
     expect(loadDayPlan()).toBeNull();
   });
 
@@ -256,7 +264,7 @@ describe("збереження плану з картки", () => {
         expect(spec.warnings?.(card) ?? []).toEqual([]);
         expect(spec.gate?.(record) ?? null).toBeNull();
         expect(spec.notice?.(record) ?? null).toBeNull();
-        await expect(spec.write?.(card)).rejects.toThrow();
+        await expect(spec.write?.(card, "new")).rejects.toThrow();
       }
     },
   );
