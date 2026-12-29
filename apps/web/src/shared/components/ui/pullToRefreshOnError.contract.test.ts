@@ -20,6 +20,10 @@ import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB_SRC = resolve(HERE, "../../..");
+const PULL_TO_REFRESH = resolve(
+  WEB_SRC,
+  "shared/components/ui/PullToRefresh.tsx",
+);
 
 function collectTsxFiles(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
@@ -46,7 +50,7 @@ function collectUsages(): Usage[] {
   const usages: Usage[] = [];
   for (const file of collectTsxFiles(WEB_SRC)) {
     // Сам примітив: у докстрінгу приклади без `onError`, і це не call-site.
-    if (file.endsWith("/shared/components/ui/PullToRefresh.tsx")) continue;
+    if (file === PULL_TO_REFRESH) continue;
     const src = readFileSync(file, "utf8");
     for (const match of src.matchAll(/<PullToRefresh\b(?!Indicator)/g)) {
       const start = match.index;
