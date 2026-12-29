@@ -104,6 +104,63 @@ describe("mobile Finyk backup SQLite restore", () => {
     expect(readFinykBackupFromCache().excludedStatTxIds).toEqual(["tx-old"]);
   });
 
+  it.each([
+    {
+      slice: "excluded transaction IDs",
+      input: { excludedStatTxIds: ["tx-from-backup"] },
+      storedPlan: "{}",
+      storedExcluded: '["tx-from-backup"]',
+      exportedPlan: {},
+      exportedExcluded: ["tx-from-backup"],
+    },
+    {
+      slice: "a zero monthly plan",
+      input: { monthlyPlan: { expense: 0 } },
+      storedPlan: '{"expense":0}',
+      storedExcluded: "[]",
+      exportedPlan: { expense: 0 },
+      exportedExcluded: [],
+    },
+  ])(
+    "creates absent prefs when a backup carries $slice",
+    async ({
+      input,
+      storedPlan,
+      storedExcluded,
+      exportedPlan,
+      exportedExcluded,
+    }) => {
+      const freshUserId = "finyk-backup-fresh-user";
+      const prefs = db.prepare(
+        `SELECT monthly_plan_json, show_balance, excluded_stat_tx_ids_json,
+              dismissed_recurring_json
+       FROM finyk_prefs WHERE user_id = ?`,
+      );
+      expect(prefs.get(freshUserId)).toBeUndefined();
+      registerFinykDualWriteContext({
+        getUserId: () => freshUserId,
+        getMigrationClient: async () => client,
+        getNow: () => importedAt,
+        logger: () => {},
+      });
+
+      await persistFinykNormalizedToStorage(
+        normalizeFinykBackup({ version: 2, ...input }),
+      );
+
+      expect(prefs.get(freshUserId)).toEqual({
+        monthly_plan_json: storedPlan,
+        show_balance: 1,
+        excluded_stat_tx_ids_json: storedExcluded,
+        dismissed_recurring_json: "[]",
+      });
+      const exported = readFinykBackupFromCache();
+      expect(exported.monthlyPlan).toEqual(exportedPlan);
+      expect(exported.excludedStatTxIds).toEqual(exportedExcluded);
+      expect(exported.dismissedRecurring).toEqual([]);
+    },
+  );
+
   it("waits for SQLite and rejects the restore if the database is unavailable", async () => {
     let release!: (value: SqliteMigrationClient | null) => void;
     const ready = new Promise<SqliteMigrationClient | null>((resolve) => {
