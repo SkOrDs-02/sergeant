@@ -8,7 +8,6 @@
  * таблиця, і її простіше поправити у файлі.
  */
 import { useMemo } from "react";
-import { FizrukData } from "@sergeant/fizruk-domain";
 import { Select } from "@shared/components/ui/Select";
 import { hubChatAttachmentsMessages as COPY } from "@shared/i18n/uk.hubChatAttachments";
 import {
@@ -16,38 +15,13 @@ import {
   needsExerciseReview,
 } from "../../../lib/chatActions/fizrukActions/attachmentWorkout";
 import type { AttachmentReviewEditorProps } from "./attachmentKinds";
+import { ExerciseMatchField } from "./ExerciseMatchField";
 import {
   TABLE_LB_FACTOR,
   rescaleTableWeights,
   setTableExercise,
   tableExerciseNames,
 } from "./tableAttachment";
-
-const NEW_EXERCISE = "__new__";
-const CANDIDATES = 6;
-
-function exerciseName(d: FizrukData.RawExerciseDef): string {
-  return d.name?.uk || d.name?.en || d.id;
-}
-
-/** Обрана вправа, найближчі за назвою, далі весь каталог. */
-function exerciseOptions(
-  name: string,
-  catalogId: string | null,
-  pool: FizrukData.RawExerciseDef[],
-): FizrukData.RawExerciseDef[] {
-  const seen = new Set<string>();
-  const out: FizrukData.RawExerciseDef[] = [];
-  const push = (d: FizrukData.RawExerciseDef | undefined) => {
-    if (!d || seen.has(d.id)) return;
-    seen.add(d.id);
-    out.push(d);
-  };
-  push(pool.find((d) => d.id === catalogId));
-  FizrukData.searchExercises(name, pool).slice(0, CANDIDATES).forEach(push);
-  pool.forEach(push);
-  return out;
-}
 
 export default function TableReviewEditor({
   card,
@@ -93,30 +67,19 @@ export default function TableReviewEditor({
               {COPY.checkExercise}
             </p>
           )}
-          <Select
-            aria-label={COPY.exerciseLabel(name)}
-            value={exercise.catalogId ?? NEW_EXERCISE}
-            onChange={(e) => {
-              const v = e.target.value;
+          <ExerciseMatchField
+            nameSource={name}
+            catalogId={exercise.catalogId}
+            pool={pool}
+            onChange={(catalogId) =>
               onChange({
                 record: {
                   ...record,
-                  data: setTableExercise(
-                    table,
-                    name,
-                    v === NEW_EXERCISE ? null : v,
-                  ),
+                  data: setTableExercise(table, name, catalogId),
                 },
-              });
-            }}
-          >
-            {exerciseOptions(name, exercise.catalogId, pool).map((d) => (
-              <option key={d.id} value={d.id}>
-                {exerciseName(d)}
-              </option>
-            ))}
-            <option value={NEW_EXERCISE}>{COPY.createExercise(name)}</option>
-          </Select>
+              })
+            }
+          />
         </section>
       ))}
     </div>

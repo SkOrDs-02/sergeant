@@ -20,7 +20,7 @@ import {
  * legacy 1280 mid-desktop kept for continuity with the previous
  * baseline. Themes — light + dark. Surfaces:
  *
- *   - welcome              → cold-start, `<WelcomeScreen />`
+ *   - welcome              → перехід із `/welcome` на Головну до першого запису
  *   - auth                 → `/sign-in`, `<AuthPage />`
  *   - hub-pre-ftux         → `/`, FTUX hero pending (one-tap card)
  *   - hub                  → `/`, post-FTUX dashboard

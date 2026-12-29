@@ -2,7 +2,7 @@
 
 > **Поточні статуси перенесених знахідок:** [єдиний реєстр верифікації](verification/findings.json). Цей документ зберігає історичні результати; нові спроби та виправлення ведуться в реєстрі.
 
-> **Last touched:** 2026-10-01 by @claude. **Next review:** 2027-11-14.
+> **Last touched:** 2026-12-29 by @dimastahov16012003. **Next review:** 2028-02-11.
 > **Status:** Active
 
 > **Питання, на яке відповідає документ:** якщо на репозиторій і продукт
@@ -140,7 +140,7 @@
 > **Оновлення 2026-10-01 (рішення власника): згода — крок онбордингу, а не
 > плаваючий банер над ним.** Банер перекривав картки модулів першого екрана
 > `/welcome` («З чого почати?»). Тепер після вибору модулів іде
-> [`OnboardingConsentStep`](../../../../apps/web/src/core/onboarding/OnboardingConsentStep.tsx)
+> [`OnboardingConsentStep`](https://github.com/SkOrDs-02/sergeant/blob/162bf3521292de2822657332fe84166795db4a94/apps/web/src/core/onboarding/OnboardingConsentStep.tsx)
 > (обидві відповіді однакового вигляду; «Про приватність» відкриває політику в
 > аркуші без втрати вибору). Запис — той самий `setAnalyticsConsent`
 > ([`useAnalyticsConsentChoice`](../../../../apps/web/src/core/observability/useAnalyticsConsentChoice.ts)),

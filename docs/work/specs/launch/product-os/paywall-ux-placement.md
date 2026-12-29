@@ -14,7 +14,7 @@
 
 ## 1. TL;DR
 
-Перший paywall-контакт нового юзера = **post-first-real-entry sheet** (sheet, не модал, не повноекранна wall) з offering **reverse trial 7 днів** (ADR-0068: автоматичний Pro → downgrade), з очевидним «Залишитись на free» secondary CTA. _(Historical sketch нижче згадував 14d opt-in trial — superseded by ADR-0068.)_ Тригер — той самий момент, який стріляє `first_real_entry` PostHog event ([`apps/web/src/core/onboarding/firstRealEntry.ts`](../../../../../apps/web/src/core/onboarding/firstRealEntry.ts)) і відкриває [`FirstEntryCelebrationModal`](../../../../../apps/web/src/core/onboarding/FirstEntryCelebrationModal.tsx). Sheet з'являється **після** celebration-анімації (4 sec delay), не замість. FF-gated за `paywall_post_ftux_v1`.
+Перший paywall-контакт нового юзера = **post-first-real-entry sheet** (sheet, не модал, не повноекранна wall) з offering **reverse trial 7 днів** (ADR-0068: автоматичний Pro → downgrade), з очевидним «Залишитись на free» secondary CTA. _(Historical sketch нижче згадував 14d opt-in trial — superseded by ADR-0068.)_ Тригер — той самий момент, який стріляє `first_real_entry` PostHog event ([`apps/web/src/core/onboarding/firstRealEntry.ts`](../../../../../apps/web/src/core/onboarding/firstRealEntry.ts)) і відкриває [`FirstEntryCelebrationModal`](https://github.com/SkOrDs-02/sergeant/blob/162bf3521292de2822657332fe84166795db4a94/apps/web/src/core/onboarding/FirstEntryCelebrationModal.tsx). Sheet з'являється **після** celebration-анімації (4 sec delay), не замість. FF-gated за `paywall_post_ftux_v1`.
 
 **Чому не «у момент signup»:** [audit-roast 2026-05-03 §B-1](https://github.com/Skords-01/Sergeant/blob/d068c73a2f21881d5c1305544fe99f3ea8be81f4/docs/90-work/audits/archive/2026-05-03-ftux-onboarding-roast.md) і вся `disciplined-helper` рамка PR-04 — paywall до першої цінності = бренд-самогубство. Чекаємо на `first_real_entry` як proof-of-fit signal.
 
@@ -279,7 +279,7 @@ PR-20 НЕ merge-ається без:
 - [FTUX master-tracker §7 Decisions log → «Paywall»](./ftux-master-tracker.md#7-decisions-log) — sketch-session decision.
 - [Audit roast 2026-05-03 §B-1](https://github.com/Skords-01/Sergeant/blob/d068c73a2f21881d5c1305544fe99f3ea8be81f4/docs/90-work/audits/archive/2026-05-03-ftux-onboarding-roast.md) — чому НЕ paywall у signup.
 - [`apps/web/src/core/onboarding/firstRealEntry.ts`](../../../../../apps/web/src/core/onboarding/firstRealEntry.ts) — trigger event source.
-- [`apps/web/src/core/onboarding/FirstEntryCelebrationModal.tsx`](../../../../../apps/web/src/core/onboarding/FirstEntryCelebrationModal.tsx) — hand-off modal перед sheet.
+- [`apps/web/src/core/onboarding/FirstEntryCelebrationModal.tsx`](https://github.com/SkOrDs-02/sergeant/blob/162bf3521292de2822657332fe84166795db4a94/apps/web/src/core/onboarding/FirstEntryCelebrationModal.tsx) — hand-off modal перед sheet.
 
 ---
 
