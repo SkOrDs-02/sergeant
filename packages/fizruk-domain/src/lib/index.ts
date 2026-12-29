@@ -14,3 +14,4 @@ export * from "./restSettings.js";
 export * from "./workoutStats.js";
 export * from "./workoutUi.js";
 export * from "./trainedMuscleGroups.js";
+export * from "./fresherTemplate.js";

@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-11-18
+ * Last validated: 2026-12-29
  * Status: Active
  *
  * Клієнт бази, що живе у воркері — стадія 1 спеки
@@ -118,7 +118,54 @@ export class SqliteWorkerError extends Error {
 type Pending = {
   resolve: (response: SqliteWorkerResponse) => void;
   reject: (err: unknown) => void;
+  /** Забути виклик без відповіді: сторінка йде в back/forward cache. */
+  abandon: () => void;
 };
+
+/**
+ * Відпускання OPFS-пулу, коли сторінка йде в back/forward cache.
+ *
+ * AI-CONTEXT: вхід через Google на iPhone (прод 2026-12-22 і 2026-12-29,
+ * `SERGEANT-WEB-1V`). Сторінка зі входом іде на accounts.google.com, але
+ * браузер її не знищує, а заморожує разом із воркером, який тримає
+ * sync-хендли на весь пул. Нова сторінка після повернення дістає
+ * `InvalidStateError` на кожній спробі, і довші паузи не рятують: лок живе,
+ * доки замороженій сторінці не прийде кінець, тож і перезавантаження не
+ * допомагало, лише повне закриття застосунку. Так само поводиться будь-який
+ * вихід на чужий сайт (оплата, Сільпо).
+ *
+ * Тому на `pagehide` з `persisted` воркер вбивається одразу. Синхронно:
+ * після обробника сторінка вже не виконує код, `close()` не дочекатись.
+ * Обірвану транзакцію SQLite відкотить сама, як при звичайному закритті.
+ *
+ * AI-DANGER: виклики до вбитого воркера НЕ відхиляються, а висять. Помилка
+ * тут порахувалась би журналу dual-write як невдала спроба запису
+ * (`recordDualWriteFailure`), хоча запис просто дограє наступний бут. Висіти
+ * їм недовго: повернення на цю сторінку (`pageshow` з `persisted`) одразу її
+ * перезавантажує.
+ */
+const poolHolders = new Set<() => void>();
+let pageCached = false;
+let reloadOnReturn = false;
+
+function onPageHide(event: PageTransitionEvent): void {
+  if (!event.persisted) return;
+  pageCached = true;
+  if (poolHolders.size > 0) reloadOnReturn = true;
+  for (const release of poolHolders) release();
+  poolHolders.clear();
+}
+
+function onPageShow(event: PageTransitionEvent): void {
+  if (!event.persisted) return;
+  pageCached = false;
+  if (reloadOnReturn) window.location.reload();
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", onPageHide);
+  window.addEventListener("pageshow", onPageShow);
+}
 
 function spawnWorker(): Worker {
   if (typeof Worker === "undefined") {
@@ -144,6 +191,12 @@ export function openSqliteInWorker(
   dbName: string,
   options: SqliteWorkerOpenOptions,
 ): Promise<SqliteWorkerConnection> {
+  if (pageCached) {
+    // Хтось із пізніших обробників `pagehide` просить базу: відкрити її
+    // означало б знову забрати пул у замерзлу сторінку.
+    reloadOnReturn = true;
+    return new Promise<never>(() => {});
+  }
   const importKvvfs = options.importKvvfs ?? undefined;
   return connect(
     dbName,
@@ -181,9 +234,20 @@ async function connect(
   const pending = new Map<number, Pending>();
   let nextId = 1;
   let dead: Error | null = null;
+  let cached = false;
+
+  const releasePool = () => {
+    cached = true;
+    for (const [, entry] of pending) entry.abandon();
+    pending.clear();
+    worker.terminate();
+  };
+  // `:memory:` пул не тримає, а вбити його воркер означало б стерти базу.
+  if (openRequest.kind === "open") poolHolders.add(releasePool);
 
   const killAll = (err: Error) => {
     dead = err;
+    poolHolders.delete(releasePool);
     for (const [, entry] of pending) entry.reject(err);
     pending.clear();
   };
@@ -204,6 +268,7 @@ async function connect(
     timeoutMs?: number,
     onTimeout?: () => Error,
   ): Promise<SqliteWorkerResponse> => {
+    if (cached) return new Promise<never>(() => {});
     if (dead) return Promise.reject(dead);
     const id = nextId++;
     return new Promise<SqliteWorkerResponse>((resolve, reject) => {
@@ -224,6 +289,9 @@ async function connect(
         reject: (err) => {
           if (timer) clearTimeout(timer);
           reject(err);
+        },
+        abandon: () => {
+          if (timer) clearTimeout(timer);
         },
       });
       worker.postMessage({ ...request, id } as SqliteWorkerRequest);
@@ -256,6 +324,7 @@ async function connect(
   } catch (err) {
     // Невдале відкриття — воркер більше ні для чого не потрібен. Лишити
     // його висіти означало б тримати потік і, можливо, OPFS-лок.
+    poolHolders.delete(releasePool);
     worker.terminate();
     throw err;
   }

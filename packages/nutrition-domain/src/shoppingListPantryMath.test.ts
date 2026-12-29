@@ -82,6 +82,25 @@ describe("parseQuantity", () => {
 });
 
 describe("applyPantryToShoppingList", () => {
+  it("does not match a unit-only or qualifier-only name against food in the pantry", () => {
+    const list = listOf([
+      {
+        name: "Різне",
+        items: [item("u", "500 грам", ""), item("q", "Домашнє", "500 г")],
+      },
+    ]);
+    const result = applyPantryToShoppingList(list, [
+      { name: "Домашній сир", qty: 1000, unit: "г" },
+      { name: "500 г цукру", qty: 1000, unit: "г" },
+    ]);
+
+    expect(result.categories[0]?.items).toMatchObject([
+      { id: "u", name: "500 грам", quantity: "", calcNote: "" },
+      { id: "q", name: "Домашнє", quantity: "500 г", calcNote: "" },
+    ]);
+    expect(result.athome).toEqual([]);
+  });
+
   it("(б) leaves a partial-coverage item with reduced quantity and a calcNote — same unit", () => {
     const list = listOf([
       { name: "Молочні продукти", items: [item("i1", "Молоко", "700 г")] },

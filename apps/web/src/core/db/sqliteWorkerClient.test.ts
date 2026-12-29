@@ -353,3 +353,83 @@ describe("openSqliteInWorker", () => {
     expect(live?.terminate).toHaveBeenCalled();
   });
 });
+
+/**
+ * Прод 2026-12-29 (iPhone, вхід через Google): сторінка входу лежала в
+ * back/forward cache і тримала OPFS-пул, тож нова йшла в памʼять.
+ */
+describe("сторінка йде в back/forward cache", () => {
+  const transition = (type: "pagehide" | "pageshow", persisted: boolean) => {
+    const event = new Event(type);
+    Object.defineProperty(event, "persisted", { value: persisted });
+    window.dispatchEvent(event);
+  };
+  const settled = async (promise: Promise<unknown>): Promise<boolean> => {
+    let done = false;
+    promise.then(
+      () => (done = true),
+      () => (done = true),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return done;
+  };
+
+  // Повернення на сторінку знімає стан «у кеші» для наступного тесту.
+  afterEach(() => transition("pageshow", true));
+
+  it("одразу вбиває воркер, що тримає пул, і не відхиляє його виклики", async () => {
+    installWorker((request) =>
+      request.kind === "run" ? null : happyResponder()(request),
+    );
+    const conn = await openSqliteInWorker("sergeant-anon.db", OPEN_OPTS);
+    const inFlight = conn.run("INSERT", []);
+
+    transition("pagehide", true);
+
+    expect(live?.terminate).toHaveBeenCalledTimes(1);
+    expect(await settled(inFlight)).toBe(false);
+    expect(await settled(conn.run("INSERT", []))).toBe(false);
+  });
+
+  it("вбиває і воркер, який ще відкриває базу", async () => {
+    installWorker(() => null);
+    const opening = openSqliteInWorker("sergeant-anon.db", OPEN_OPTS);
+
+    transition("pagehide", true);
+
+    expect(live?.terminate).toHaveBeenCalledTimes(1);
+    expect(await settled(opening)).toBe(false);
+  });
+
+  it("не забирає пул назад, поки сторінка в кеші", async () => {
+    installWorker(happyResponder());
+    transition("pagehide", true);
+
+    const opening = openSqliteInWorker("sergeant-anon.db", OPEN_OPTS);
+
+    expect(live).toBeNull();
+    expect(await settled(opening)).toBe(false);
+  });
+
+  it("не чіпає базу на звичайному закритті сторінки", async () => {
+    installWorker(happyResponder());
+    const conn = await openSqliteInWorker("sergeant-anon.db", OPEN_OPTS);
+
+    transition("pagehide", false);
+
+    expect(live?.terminate).not.toHaveBeenCalled();
+    await expect(conn.exec("SELECT 1")).resolves.toBeUndefined();
+    await conn.close();
+  });
+
+  it("не чіпає базу в памʼяті: пул вона не тримає, а дані загинули б", async () => {
+    installWorker(happyResponder());
+    const conn = await openSqliteMemoryInWorker();
+
+    transition("pagehide", true);
+
+    expect(live?.terminate).not.toHaveBeenCalled();
+    await expect(conn.exec("SELECT 1")).resolves.toBeUndefined();
+    await conn.close();
+  });
+});

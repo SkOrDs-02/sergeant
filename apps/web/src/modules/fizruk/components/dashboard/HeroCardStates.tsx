@@ -204,9 +204,11 @@ export function ActiveState({
 export function TodayState({
   state,
   onStartToday,
+  onStartFresher,
 }: {
   readonly state: Extract<HeroCardState, { kind: "today" }>;
   readonly onStartToday: () => void;
+  readonly onStartFresher?: (() => void) | undefined;
 }) {
   const metaParts = [
     `${state.exerciseCount} ${pluralExercises(state.exerciseCount)}`,
@@ -240,6 +242,26 @@ export function TodayState({
       >
         {messages.fizruk.hero.startWorkout}
       </Button>
+      {state.fresherLabel && onStartFresher && (
+        <div className="flex min-h-11 items-center gap-3">
+          <p className="min-w-0 flex-1 text-style-body text-text [overflow-wrap:anywhere]">
+            {messages.fizruk.hero.fresher}{" "}
+            <span className="font-semibold">{state.fresherLabel}</span>
+          </p>
+          <Button
+            variant="text"
+            size="sm"
+            className="min-h-[44px] min-w-[44px]"
+            aria-label={messages.fizruk.dashboardTemplateStart.aria.replace(
+              "{name}",
+              state.fresherLabel,
+            )}
+            onClick={onStartFresher}
+          >
+            {messages.fizruk.dashboardTemplateStart.label}
+          </Button>
+        </div>
+      )}
     </HeroShell>
   );
 }

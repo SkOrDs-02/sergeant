@@ -4,7 +4,8 @@ name: Auto-merge
 # зійшлись (REVIEW.md § 10). Рішення власника 2026-12-15: мерджать агенти,
 # людина лише просить відкат, якщо щось пройшло в прод.
 #
-# Умови для PR з гілки `claude/` (усі разом):
+# Умови для PR з гілок `claude/` і `codex/` у `main` (усі разом; `codex/` з
+# 2026-12-29, рішення власника):
 #   - не draft, без міток `no-automerge` і `needs-owner`;
 #   - є мітка смуги (`tier:*` від risk-tier.yml);
 #   - статус `AI review verdict` = success саме на поточному коміті;
@@ -118,7 +119,7 @@ jobs:
 
           # Відкати першими.
           prs=$(gh api "repos/${repo}/pulls?state=open&per_page=100" --jq \
-            "[.[] | select(.head.repo.full_name == \"${repo}\" and (.head.ref | startswith(\"claude/\")) and (.draft | not))]
+            "[.[] | select(.head.repo.full_name == \"${repo}\" and .base.ref == \"main\" and (.head.ref | test(\"^(claude|codex)/\")) and (.draft | not))]
              | sort_by(if (.head.ref | startswith(\"claude/revert-\")) then 0 else 1 end)")
           for n in $(jq -r '.[].number' <<< "$prs"); do
             pr=$(gh api "repos/${repo}/pulls/${n}")

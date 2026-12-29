@@ -99,7 +99,9 @@ describe("session resolution", () => {
 
     await expect(getFreshSessionUser(request())).resolves.toBeNull();
     expect(lookup).toHaveBeenCalledWith(
-      expect.objectContaining({ query: { disableCookieCache: true } }),
+      expect.objectContaining({
+        query: { disableRefresh: true, disableCookieCache: true },
+      }),
     );
     expect(incrementMock).toHaveBeenCalledWith({
       op: "session_check",

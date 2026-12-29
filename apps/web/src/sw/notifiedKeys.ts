@@ -110,21 +110,16 @@ export function loadNotifiedKeys(): Promise<void> {
 /** Matches the trailing `YYYY-MM-DD` day-key every notify-storageKey ends with. */
 const DAY_KEY_SUFFIX_RE = /(\d{4}-\d{2}-\d{2})$/;
 
-export function recordNotified(key: string): void {
+/** Оновлює dedup-set одразу, а подія чекає обох операцій IndexedDB у waitUntil. */
+export async function recordNotified(key: string): Promise<void> {
   if (!key) return;
   notifiedKeys.add(key);
-  idbPutKey(key).catch(() => {
+  const persistence = idbPutKey(key).catch(() => {
     /* best-effort persistence */
   });
-  // AI-CONTEXT: this is the only call site that ever adds to `notifiedKeys`
-  // (from `sw/messages.ts`'s `ROUTINE_NOTIFICATION_SENT` handler), so it is
-  // also the natural place to prune. Before this, `pruneOldNotifiedKeys` was
-  // defined but never invoked anywhere in the repo — the dedup set grew
-  // without bound for the entire SW lifetime, contradicting the doc-comment
-  // above. The just-recorded `key` already carries today's day-key as its
-  // trailing suffix, so no extra `Date`/Kyiv-time import is needed here.
+  // AI-CONTEXT: день уже в суфіксі ключа, тож додаткове перетворення часу не потрібне.
   const dk = DAY_KEY_SUFFIX_RE.exec(key)?.[1];
-  if (dk) pruneOldNotifiedKeys(dk);
+  await Promise.all([persistence, dk ? pruneOldNotifiedKeys(dk) : undefined]);
 }
 
 /**
@@ -134,7 +129,7 @@ export function recordNotified(key: string): void {
  * keep only entries ending in the current `dk`. Called from
  * {@link recordNotified} on every new key; exported for direct use by tests.
  */
-export function pruneOldNotifiedKeys(currentDk: string): void {
+export async function pruneOldNotifiedKeys(currentDk: string): Promise<void> {
   if (lastPrunedDk === currentDk) return;
   lastPrunedDk = currentDk;
   const suffix = `_${currentDk}`;
@@ -146,7 +141,7 @@ export function pruneOldNotifiedKeys(currentDk: string): void {
     }
   }
   if (toDelete.length) {
-    idbDeleteKeys(toDelete).catch(() => {
+    await idbDeleteKeys(toDelete).catch(() => {
       /* best-effort */
     });
   }

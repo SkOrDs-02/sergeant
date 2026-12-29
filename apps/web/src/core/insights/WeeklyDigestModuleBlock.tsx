@@ -9,6 +9,9 @@
 import { useId, useState } from "react";
 import { cn } from "@shared/lib/ui/cn";
 import { MorphChevron } from "@shared/components/ui/MorphChevron";
+import { messages } from "@shared/i18n/uk";
+import { useBalanceHidden } from "@finyk/lib/balanceVisibility";
+import { hideMoneyText } from "./hideMoneyText";
 
 const MODULE_CONFIG: Record<ModuleKey, { label: string }> = {
   finyk: { label: "Фінанси" },
@@ -71,11 +74,54 @@ interface ModuleBlockProps {
   badge?: string | undefined;
 }
 
-export function ModuleBlock({ moduleKey, data, badge }: ModuleBlockProps) {
+export function ModuleBlock({
+  moduleKey,
+  data: report,
+  badge,
+}: ModuleBlockProps) {
   const [open, setOpen] = useState(false);
+  const hidden = useBalanceHidden();
   const bodyId = useId();
   const cfg = MODULE_CONFIG[moduleKey];
-  if (!cfg || !data) return null;
+  if (!cfg || !report) return null;
+
+  // Як у сторіс: фінансовий текст ховаємо цілком, бо модель може назвати суму
+  // і без валюти.
+  const data: DigestModuleData =
+    hidden && moduleKey === "finyk"
+      ? { summary: messages.hub.digestHidden }
+      : {
+          summary: hideMoneyText(report.summary ?? "", hidden),
+          comment: hideMoneyText(report.comment ?? "", hidden),
+          recommendations: (report.recommendations ?? []).map((rec) =>
+            hideMoneyText(rec, hidden),
+          ),
+        };
+
+  const title = (
+    <>
+      <span className="text-style-label font-semibold text-text">
+        {cfg.label}
+      </span>
+      {badge && (
+        <span className="ml-1.5 text-style-caption text-muted font-normal">
+          {badge}
+        </span>
+      )}
+    </>
+  );
+
+  // Розгортати нічого: весь підсумок видно одразу, без кнопки.
+  if (!data.comment && !data.recommendations?.length) {
+    return (
+      <div className="min-h-11 border-b border-line px-3 py-2.5">
+        {title}
+        {data.summary && (
+          <p className="text-style-caption text-muted mt-0.5">{data.summary}</p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="border-b border-line overflow-hidden">
@@ -87,16 +133,14 @@ export function ModuleBlock({ moduleKey, data, badge }: ModuleBlockProps) {
         className="min-h-11 w-full px-3 py-2.5 flex items-center gap-2.5 hover:bg-panelHi/50 transition-colors"
       >
         <div className="flex-1 min-w-0 text-left">
-          <span className="text-style-label font-semibold text-text">
-            {cfg.label}
-          </span>
-          {badge && (
-            <span className="ml-1.5 text-style-caption text-muted font-normal">
-              {badge}
-            </span>
-          )}
+          {title}
           {data.summary && (
-            <p className="text-style-caption text-muted truncate mt-0.5">
+            <p
+              className={cn(
+                "text-style-caption text-muted mt-0.5",
+                !open && "truncate",
+              )}
+            >
               {data.summary}
             </p>
           )}

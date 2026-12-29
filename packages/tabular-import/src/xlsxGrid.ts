@@ -203,6 +203,7 @@ function parseDateStyleFlags(zip: ZipEntries): boolean[] {
 /** Днів між епохою Excel (1899-12-30, з урахуванням «1900-високосного» бага
  * Lotus, який Excel відтворює) і Unix-епохою. */
 const EXCEL_EPOCH_OFFSET_DAYS = 25569;
+const EXCEL_1904_TO_1900_DAYS = 1462;
 const MS_PER_DAY = 86_400_000;
 
 function pad2(n: number): string {
@@ -253,6 +254,7 @@ export function columnRefToIndex(ref: string): number {
 interface SheetReadContext {
   shared: string[];
   dateStyles: boolean[];
+  date1904: boolean;
 }
 
 function cellText(
@@ -288,7 +290,8 @@ function cellText(
       if (!Number.isFinite(n)) return rawValue.trim();
       const styleIdx = Number(attr(cellTag, "s") ?? "0");
       if (ctx.dateStyles[styleIdx] === true) {
-        return excelSerialToDateString(n) ?? canonicalNumberString(n);
+        const serial = ctx.date1904 && n >= 0 ? n + EXCEL_1904_TO_1900_DAYS : n;
+        return excelSerialToDateString(serial) ?? canonicalNumberString(n);
       }
       return canonicalNumberString(n);
     }
@@ -339,13 +342,69 @@ function parseSheet(
 
 // ───────────────────────────── Workbook entry ────────────────────────────
 
+const WORKBOOK_DATE_NAMESPACES = new Set([
+  "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+  "http://purl.oclc.org/ooxml/spreadsheetml/main",
+]);
+
+/** Читає лише метадані календаря до переліку аркушів книги. */
+function workbookUses1904Dates(xml: string): boolean {
+  const openingTag =
+    /<!--|<\?|<((?:[\w.-]+:)?)(workbook|workbookPr|sheets)(?=\s|\/?>)/g;
+  const attribute = /\s+([^\s=/"'<>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/y;
+  let rootAttrs: Map<string, string> | undefined;
+  let rootNamespace: string | undefined;
+
+  for (let tag = openingTag.exec(xml); tag; tag = openingTag.exec(xml)) {
+    if (tag[0] === "<!--" || tag[0] === "<?") {
+      const closingTag = tag[0] === "<!--" ? "-->" : "?>";
+      const end = xml.indexOf(closingTag, openingTag.lastIndex);
+      if (end < 0) return false;
+      openingTag.lastIndex = end + closingTag.length;
+      continue;
+    }
+
+    const [, prefix, name] = tag;
+    const attrs = new Map<string, string>();
+    attribute.lastIndex = openingTag.lastIndex;
+    for (let pair = attribute.exec(xml); pair; pair = attribute.exec(xml)) {
+      const [, key, doubleQuoted, singleQuoted] = pair;
+      if (key)
+        attrs.set(key, decodeXmlEntities(doubleQuoted ?? singleQuoted ?? ""));
+      openingTag.lastIndex = attribute.lastIndex;
+    }
+
+    const namespaceKey = prefix ? `xmlns:${prefix.slice(0, -1)}` : "xmlns";
+    const namespace = attrs.get(namespaceKey) ?? rootAttrs?.get(namespaceKey);
+    if (!rootAttrs) {
+      if (
+        name !== "workbook" ||
+        !namespace ||
+        !WORKBOOK_DATE_NAMESPACES.has(namespace)
+      )
+        return false;
+      rootAttrs = attrs;
+      rootNamespace = namespace;
+      continue;
+    }
+
+    if (namespace !== rootNamespace) continue;
+    if (name === "sheets") return false;
+    if (name !== "workbookPr") continue;
+    const compatibility = attrs.get("dateCompatibility")?.trim();
+    if (compatibility === "0" || compatibility === "false") return false;
+    const date1904 = attrs.get("date1904")?.trim();
+    return date1904 === "1" || date1904 === "true";
+  }
+  return false;
+}
+
 /** Шлях аркуша, на який показує ПЕРШИЙ `<sheet>` у `xl/workbook.xml`
  * (порядок вкладок = порядок у файлі), через `workbook.xml.rels`. */
-function firstSheetPath(zip: ZipEntries): string | null {
-  const wb = zip.get("xl/workbook.xml");
-  if (wb) {
+function firstSheetPath(zip: ZipEntries, workbook: string): string | null {
+  if (workbook) {
     let sheetTag: string | undefined;
-    for (const el of scanElements(wb.toString("utf8"), SHEET_OPEN_RE, {
+    for (const el of scanElements(workbook, SHEET_OPEN_RE, {
       selfClosing: true,
     })) {
       if (el.body !== null) continue;
@@ -414,7 +473,8 @@ export function xlsxToGrid(
   if (!isXlsxZip(zip))
     throw new XlsxFormatError("ZIP без частин xl/ — не XLSX");
 
-  const sheetPath = firstSheetPath(zip);
+  const workbook = zip.get("xl/workbook.xml")?.toString("utf8") ?? "";
+  const sheetPath = firstSheetPath(zip, workbook);
   if (!sheetPath) throw new XlsxFormatError("У книзі немає жодного аркуша");
   const sheetBytes = zip.get(sheetPath);
   if (!sheetBytes) throw new XlsxFormatError("Аркуш не читається");
@@ -424,6 +484,7 @@ export function xlsxToGrid(
     {
       shared: parseSharedStrings(zip),
       dateStyles: parseDateStyleFlags(zip),
+      date1904: workbookUses1904Dates(workbook),
     },
     maxRows,
   );

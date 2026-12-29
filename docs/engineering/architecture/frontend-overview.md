@@ -1,6 +1,6 @@
 # Огляд фронтенду (Sergeant-2)
 
-> **Last touched:** 2026-11-18 by @claude (kvvfs-фолбек прибрано, SQLite лише у воркері, PR-T1; раніше 2026-09-17: прибрано застарілий лічильник exhaustive-deps). **Next review:** 2026-12-16.
+> **Last touched:** 2026-12-29 by @codex (навігація історією вкладених діалогів). **Next review:** 2027-01-26.
 > **Status:** Active
 
 Короткий знімок поточного фронтенду монорепо: веб (Vite PWA), мобільний (Expo), спільні пакети та модулі продукту. Детальніший статус поверхонь — [platforms.md](./platforms.md). Навмисні винятки `react-hooks/exhaustive-deps`: web — [apps-web-exhaustive-deps.md](./apps-web-exhaustive-deps.md); mobile — [apps-mobile-exhaustive-deps.md](./apps-mobile-exhaustive-deps.md) (лічильники — в самих каталогах через `rg`).
@@ -63,6 +63,10 @@
 
 - ESLint + jsx-a11y; кастомний `packages/eslint-plugin-sergeant-design`
 - Веб: Vitest + Playwright (у т.ч. a11y)
+- Запис історії вебдіалогу зберігає стан маршруту та ідентифікатори
+  відкритих батьківських діалогів. Під час навігації історією
+  [`useHistoryDismiss`](../../../apps/web/src/shared/hooks/useHistoryDismiss.ts)
+  закриває діалоги, яких немає в записі призначення.
 
 ## Примітки для редизайну / UI work
 

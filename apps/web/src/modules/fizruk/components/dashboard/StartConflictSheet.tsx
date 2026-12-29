@@ -12,12 +12,14 @@ import { messages } from "@shared/i18n/uk";
 
 export interface StartConflictSheetProps {
   readonly open: boolean;
+  readonly applying?: boolean;
   readonly onClose: () => void;
   readonly onResolve: (resolution: "finish" | "discard") => void;
 }
 
 export function StartConflictSheet({
   open,
+  applying,
   onClose,
   onResolve,
 }: StartConflictSheetProps) {
@@ -36,6 +38,7 @@ export function StartConflictSheet({
             variant="solid"
             tone="neutral"
             className="w-full h-12"
+            disabled={applying}
             onClick={() => onResolve("finish")}
           >
             {copy.finish}
@@ -44,6 +47,7 @@ export function StartConflictSheet({
             variant="solid"
             tone="danger"
             className="w-full h-12"
+            disabled={applying}
             onClick={() => onResolve("discard")}
           >
             {copy.discard}

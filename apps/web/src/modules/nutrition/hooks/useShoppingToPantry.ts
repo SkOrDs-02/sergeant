@@ -29,6 +29,7 @@ import {
 } from "@sergeant/nutrition-domain";
 import { useShoppingPantryMathEnabled } from "../lib/shoppingPantryMathToggle";
 import type { useToast } from "@shared/hooks/useToast";
+import { messages } from "@shared/i18n/uk";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import {
   canonicalFoodKey,
@@ -38,6 +39,7 @@ import {
 import { rememberAmbiguousUnitChoice } from "../lib/pantryAmbiguousUnitMemory";
 import type { AmbiguousPantryUnit } from "../lib/pantryAmbiguousUnitMemory";
 import { shoppingItemToPantryItem } from "../lib/shoppingToPantry";
+import { canTransferShoppingToPantry } from "../lib/nutritionStorage";
 import { pickShoppingEntries } from "../lib/shoppingListRestore";
 import {
   joinToastSentences,
@@ -166,6 +168,10 @@ export function useShoppingToPantry({
   const commit = useCallback(
     (entries: ReadyEntry[]) => {
       if (entries.length === 0) return;
+      if (!canTransferShoppingToPantry()) {
+        toast.warning(messages.nutrition.shoppingPantryBar.transferUnavailable);
+        return;
+      }
       // Прибрані позиції (а не знімок усього списку): «Повернути» поверне
       // лише їх, нічого не стерши з того, що додали за цей час.
       const ids = new Set(entries.map((e) => e.shopId));

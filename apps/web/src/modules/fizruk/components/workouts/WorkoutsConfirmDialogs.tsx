@@ -1,3 +1,8 @@
+import { useSyncExternalStore } from "react";
+import {
+  isApplyingInjuries,
+  subscribeInjuryPull,
+} from "../../../../core/syncEngine/injuryPullState";
 import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
 import { Modal } from "@shared/components/ui/Modal";
 import { Button } from "@shared/components/ui/Button";
@@ -41,6 +46,11 @@ export function WorkoutsConfirmDialogs({
   onDiscardActiveAndContinue,
   onCancelActiveConflict,
 }: WorkoutsConfirmDialogsProps) {
+  const applying = useSyncExternalStore(
+    subscribeInjuryPull,
+    isApplyingInjuries,
+    isApplyingInjuries,
+  );
   const conflictCopy = messages.fizruk.activeWorkoutConflict;
   return (
     <>
@@ -77,6 +87,7 @@ export function WorkoutsConfirmDialogs({
               tone="neutral"
 
               className="w-full h-12"
+              disabled={applying}
               onClick={onFinishActiveAndContinue}
             >
               {conflictCopy.finish}
@@ -85,6 +96,7 @@ export function WorkoutsConfirmDialogs({
               variant="solid"
               tone="danger"
               className="w-full h-12"
+              disabled={applying}
               onClick={onDiscardActiveAndContinue}
             >
               {conflictCopy.discard}

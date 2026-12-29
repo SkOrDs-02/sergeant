@@ -24,6 +24,8 @@ import {
   aggregateNutrition,
 } from "./useWeeklyDigest";
 import { WeeklyDigestStories } from "./WeeklyDigestStories";
+import { hideMoneyText } from "./hideMoneyText";
+import { useBalanceHidden } from "@finyk/lib/balanceVisibility";
 import { AdviceFeedback } from "./AdviceFeedback";
 import {
   adviceIdForScope,
@@ -171,6 +173,7 @@ function DigestContent({
   onOpened,
 }: DigestContentProps) {
   const [expanded, setExpanded] = useState(false);
+  const amountsHidden = useBalanceHidden();
 
   // Impression дайджесту. Тіло звіту живе ВСЕРЕДИНІ `expanded`-регіону
   // (`grid-rows-[0fr]` доки згорнуто), тож «картка змонтована» ≠ «пораду
@@ -340,7 +343,7 @@ function DigestContent({
                         (rec: string, i: number) => (
                           <div key={i} className="border-t border-line py-2">
                             <span className="text-style-body text-text leading-snug">
-                              {rec}
+                              {hideMoneyText(rec, amountsHidden)}
                             </span>
                           </div>
                         ),

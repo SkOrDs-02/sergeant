@@ -3,12 +3,20 @@
  * Unit tests for useWaterTracker.
  *
  * The hook wraps the pure water-storage helpers with React state, so
- * testing it exercises both the hook wiring and the localStorage round-trip.
+ * testing it exercises the hook wiring with a warmed SQLite cache.
  * Fake timers pin "today" to a fixed date so all add/subtract/reset
  * operations land on the same known key.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { renderHook, act } from "@testing-library/react";
+import {
+  __resetInitialPullStateForTests,
+  markInitialPullComplete,
+} from "../../../core/syncEngine/initialPullState";
+import {
+  __setNutritionSqliteCacheForTests,
+  clearNutritionSqliteCache,
+} from "../lib/sqliteReader";
 // Гейт «до першого pull» не предмет цього файлу (покритий у
 // `useWaterTracker.setDay.test.tsx`): тут журнал працює як після pull.
 vi.mock("./usePantryFirstPullPending", () => ({
@@ -24,11 +32,15 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(FIXED_NOW);
   localStorage.clear();
+  __setNutritionSqliteCacheForTests({});
+  markInitialPullComplete("water-test-user", {});
 });
 
 afterEach(() => {
   vi.useRealTimers();
   localStorage.clear();
+  clearNutritionSqliteCache();
+  __resetInitialPullStateForTests();
 });
 
 describe("useWaterTracker", () => {

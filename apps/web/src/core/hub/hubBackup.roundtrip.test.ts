@@ -82,6 +82,10 @@ import {
   getCachedFinykSqliteState,
   refreshFinykSqliteState,
 } from "../../modules/finyk/lib/sqliteReader.js";
+import {
+  __resetActiveSqliteVfsForTests,
+  noteActiveSqliteVfs,
+} from "../db/storageBackendState";
 import { DUAL_WRITE_JOURNAL_KEY } from "../durability/dualWriteJournal";
 import { enqueueOutboxUpsert } from "../syncEngine/enqueueOutboxUpsert.js";
 import { applyHubBackupPayload, buildHubBackupPayload } from "./hubBackup";
@@ -142,6 +146,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   handle.close();
+  __resetActiveSqliteVfsForTests();
   __clearFinykDualWriteContextForTests();
   clearFinykSqliteCache();
   vi.clearAllMocks();
@@ -192,6 +197,35 @@ function cachedExpenseTotal(): number {
 }
 
 describe("Hub backup — коло експорт → очистка → імпорт (Фінік, справжній SQLite)", () => {
+  it.each(["merge", "replace"] as const)(
+    "%s відмовляє до запису, якщо прогріта SQLite працює лише в памʼяті",
+    async (mode) => {
+      await seedFinyk();
+      await refreshFinykSqliteState(handle.client, USER_ID);
+      expect(getCachedFinykSqliteState().manualExpenses).toEqual(EXPENSES);
+      vi.mocked(enqueueOutboxUpsert).mockClear();
+      noteActiveSqliteVfs("memory");
+
+      await expect(
+        applyHubBackupPayload(
+          {
+            kind: "hub-backup",
+            schemaVersion: 1,
+            finyk: {
+              version: 3,
+              manualExpenses: [{ ...EXPENSES[0], id: "from-backup" }],
+            },
+          },
+          { mode },
+        ),
+      ).rejects.toThrow(/Сховище браузера не відкрилось/);
+
+      await refreshFinykSqliteState(handle.client, USER_ID);
+      expect(getCachedFinykSqliteState().manualExpenses).toEqual(EXPENSES);
+      expect(enqueueOutboxUpsert).not.toHaveBeenCalled();
+    },
+  );
+
   it("повертає ручні операції, підписку й план після імпорту на очищений пристрій", async () => {
     await seedFinyk();
     await refreshFinykSqliteState(handle.client, USER_ID);
