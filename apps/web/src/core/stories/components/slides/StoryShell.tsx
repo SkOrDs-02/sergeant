@@ -2,20 +2,10 @@
 import { messages } from "@shared/i18n/uk";
 import type { ReactNode } from "react";
 import { useBalanceHidden } from "@finyk/lib/balanceVisibility";
+import { hideMoneyText } from "../../../insights/hideMoneyText";
 import type { Slide } from "../../types";
 import { getWeekSeason } from "../../weekSeason";
 import { StoryPrint } from "./StoryPrint";
-
-// Порада може містити скорочені суми, валюту перед числом або суму словами.
-// За грошовим маркером ховаємо весь фрагмент, щоб не залишити частину числа.
-export function storyText(text: string, hidden: boolean) {
-  return hidden &&
-    /[₴$€£₽¥]|грн|грив|долар|євро|(?:^|[^a-z])(?:uah|usd|eur)(?![a-z])/iu.test(
-      text,
-    )
-    ? messages.hub.digestHidden
-    : text;
-}
 
 export function StoryShell({
   slide,
@@ -56,8 +46,8 @@ export function StoryShell({
             <span className="text-style-caption text-white/85">
               {messages.hub.digestAsOf}
             </span>
-            {ai.summary && <p>{storyText(ai.summary, hidden)}</p>}
-            {ai.comment && <p>{storyText(ai.comment, hidden)}</p>}
+            {ai.summary && <p>{hideMoneyText(ai.summary, hidden)}</p>}
+            {ai.comment && <p>{hideMoneyText(ai.comment, hidden)}</p>}
           </div>
         )}
         {!children && !slide.ai?.summary && !slide.ai?.comment && (

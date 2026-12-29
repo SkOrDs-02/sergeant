@@ -60,30 +60,28 @@ export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
 
   const handleAdd = (ml: number) => {
     const n = Number(ml);
-    if (syncing || !Number.isFinite(n) || n <= 0) return;
+    if (syncing || !Number.isFinite(n) || n <= 0) return false;
     const clamped = Math.min(Math.floor(n), 5000);
-    add(clamped);
+    if (!add(clamped)) return false;
     setLastAction({ type: "add", amount: clamped });
+    return true;
   };
 
   // «Мінус склянка» (200 мл, як перша швидка сума): не нижче нуля, домен
   // сам прибирає порожній день. Окремо від «Відмінити», яке скасовує лише
   // останнє додавання.
   const handleMinusGlass = () => {
-    subtract(Math.min(QUICK_ML[0] ?? 200, todayMl));
-    setLastAction(null);
+    if (subtract(Math.min(QUICK_ML[0] ?? 200, todayMl))) setLastAction(null);
   };
 
   const handleUndo = () => {
     if (!lastAction) return;
-    subtract(lastAction.amount);
-    setLastAction(null);
+    if (subtract(lastAction.amount)) setLastAction(null);
   };
 
   const handleCustomAdd = () => {
     const n = Number(customMl);
-    if (!Number.isFinite(n) || n <= 0) return;
-    handleAdd(n);
+    if (!handleAdd(n)) return;
     setCustomMl("");
     setAddOpen(false);
   };
@@ -138,7 +136,8 @@ export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
         onClose={() => setHistoryOpen(false)}
         log={log}
         goalMl={goalMl}
-        onSetDay={setDay}
+        onSetDay={syncing ? undefined : setDay}
+        storageErr={storageErr}
       />
 
       {syncing && (
@@ -146,7 +145,7 @@ export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
           Підтягую воду з хмари. Записувати можна за кілька секунд.
         </Notice>
       )}
-      {storageErr && (
+      {storageErr && !addOpen && !historyOpen && (
         <Notice tone="danger" className="mt-2">
           {storageErr}
         </Notice>
@@ -189,7 +188,7 @@ export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
             variant="solid"
             className="h-12 w-full"
             onClick={handleCustomAdd}
-            disabled={!customMl || Number(customMl) <= 0}
+            disabled={syncing || !customMl || Number(customMl) <= 0}
           >
             {messages.nutrition.waterAdd.submit}
           </Button>
@@ -209,6 +208,11 @@ export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
             inputMode="numeric"
             aria-label="Свій обʼєм у мл"
           />
+          {storageErr && (
+            <Notice role="alert" tone="danger" className="mt-2">
+              {storageErr}
+            </Notice>
+          )}
         </div>
       </Sheet>
 
@@ -247,11 +251,11 @@ export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
             }
             onClick={() => {
               if (resetPending) {
+                if (!reset()) return;
                 if (resetTimerRef.current !== null) {
                   clearTimeout(resetTimerRef.current);
                   resetTimerRef.current = null;
                 }
-                reset();
                 setResetPending(false);
                 setLastAction(null);
               } else {

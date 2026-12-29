@@ -1,4 +1,5 @@
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -30,15 +31,20 @@ export function collectSourceFiles(
   out: string[] = [],
   dir: string = root,
 ): string[] {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) {
-      if (EXCLUDED_DIRS.has(entry)) continue;
+  // Dirent дає тип звичайних записів без окремого stat на кожен файл.
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const { name } = entry;
+    const full = join(dir, name);
+    if (
+      entry.isDirectory() ||
+      (entry.isSymbolicLink() && statSync(full).isDirectory())
+    ) {
+      if (EXCLUDED_DIRS.has(name)) continue;
       collectSourceFiles(root, out, full);
       continue;
     }
-    if (!/\.tsx?$/.test(entry)) continue;
-    if (entry.includes(".test.") || entry.includes(".stories.")) continue;
+    if (!/\.tsx?$/.test(name)) continue;
+    if (name.includes(".test.") || name.includes(".stories.")) continue;
     const rel = toPosix(relative(root, full));
     if (EXCLUDED_PREFIXES.some((p) => rel.startsWith(p))) continue;
     out.push(full);
@@ -69,16 +75,25 @@ export interface CopySource {
   clean: string;
 }
 
-export function* copySources(root: string): Generator<CopySource> {
-  for (const file of collectSourceFiles(root)) {
-    yield {
-      rel: toPosix(relative(root, file)),
-      clean: stripComments(readFileSync(file, "utf8")),
-    };
+export async function copySources(root: string): Promise<CopySource[]> {
+  const files = collectSourceFiles(root);
+  const sources: CopySource[] = [];
+  // Пакети перекривають затримки читання без черги на всі файли одразу.
+  const batchSize = 32;
+  for (let offset = 0; offset < files.length; offset += batchSize) {
+    const batch = files.slice(offset, offset + batchSize);
+    const contents = await Promise.all(
+      batch.map(async (file) => ({
+        rel: toPosix(relative(root, file)),
+        clean: stripComments(await readFile(file, "utf8")),
+      })),
+    );
+    sources.push(...contents);
   }
+  return sources;
 }
 
-export const webCopySources = (): Generator<CopySource> => copySources(WEB_SRC);
+export const webCopySources = (): Promise<CopySource[]> => copySources(WEB_SRC);
 
 /** Номер рядка (від 1) для зсуву в тексті. */
 export function lineOf(text: string, index: number): number {

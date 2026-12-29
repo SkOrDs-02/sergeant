@@ -1,8 +1,13 @@
+// Status: Active
+
 import { expect, test, type Page } from "@playwright/test";
 import { MERCHANT_MODEL_CATALOG_VERSION } from "@sergeant/finyk-domain/lib/merchantModelCategory";
+import { MerchantCategoryResolveSchema } from "@sergeant/shared";
 
 import { getWorld, type ScenarioWorld } from "../fixtures/worlds";
-import { applyScenario } from "../utils/scenario";
+import { gotoWithAbortRetry } from "../smoke/routineHelpers";
+import { collectPageErrors } from "../smoke/smokeHelpers";
+import { applyScenario, installWorld } from "../utils/scenario";
 import { seedFTUX } from "../utils/seedFTUX";
 
 /**
@@ -23,22 +28,20 @@ import { seedFTUX } from "../utils/seedFTUX";
 
 const RESOLVE = /\/api\/(v\d+\/)?finyk\/merchant-categories\/resolve/;
 const MERCHANT = "ТОВ Вектор Плюс";
+const OTHER_MERCHANT = {
+  daysAgo: 0,
+  amount: -57_300,
+  mcc: null,
+  description: MERCHANT,
+  categorySlug: null,
+};
 
 function worldWithOtherMerchant(): ScenarioWorld {
   const base = getWorld("finyk-month");
   return {
     ...base,
     mono: {
-      transactions: [
-        {
-          daysAgo: 0,
-          amount: -57300,
-          mcc: null,
-          description: MERCHANT,
-          categorySlug: null,
-        },
-        ...(base.mono?.transactions ?? []),
-      ],
+      transactions: [OTHER_MERCHANT, ...(base.mono?.transactions ?? [])],
     },
   };
 }
@@ -152,4 +155,97 @@ test("Фінік: «Не те» ховає підказку моделі для 
   await expect(
     page.getByRole("dialog").getByTestId("merchant-model-suggestion"),
   ).toHaveCount(0);
+});
+
+test.describe("Фінік: уточнення категорії після повернення онлайн", () => {
+  test.use({ serviceWorkers: "block" });
+
+  for (const first of ["pending", "503"] as const) {
+    test(`відновлює запит після ${first}`, async ({ page, context }) => {
+      test.setTimeout(90_000);
+      const errors = await collectPageErrors(page);
+      // Беремо сесію та банківську фікстуру світу. Один перехід замість
+      // applyScenario: reload створив би іншу чергу уточнень.
+      await installWorld(page, {
+        ...getWorld("finyk-month"),
+        mono: { transactions: [OTHER_MERCHANT] },
+      });
+      await seedFTUX(page, "post-ftux");
+
+      let connected = true;
+      const calls: string[][] = [];
+      await page.route(/\/livez$/, (route) =>
+        connected
+          ? route.fulfill({ status: 200 })
+          : route.abort("internetdisconnected"),
+      );
+      await page.route(RESOLVE, async (route) => {
+        const body = MerchantCategoryResolveSchema.parse(
+          route.request().postDataJSON(),
+        );
+        calls.push(body.merchants.map((item) => item.description));
+        if (!connected) {
+          await route.abort("internetdisconnected");
+          return;
+        }
+        if (calls.length === 1 && first === "503") {
+          await route.fulfill({
+            status: 503,
+            json: { message: "Unavailable" },
+          });
+          return;
+        }
+        const merchantKey = MERCHANT.toLowerCase();
+        await route.fulfill({
+          json: {
+            catalogVersion: MERCHANT_MODEL_CATALOG_VERSION,
+            entries: [
+              calls.length === 1
+                ? { status: "pending", merchantKey }
+                : {
+                    status: "resolved",
+                    merchantKey,
+                    categoryId: "home",
+                    confidence: 0.96,
+                  },
+            ],
+          },
+        });
+      });
+
+      await page.clock.install();
+      const [firstResponse] = await Promise.all([
+        page.waitForResponse((response) => RESOLVE.test(response.url()), {
+          timeout: 30_000,
+        }),
+        gotoWithAbortRetry(page, "/finyk/transactions"),
+      ]);
+      expect(firstResponse.status()).toBe(first === "503" ? 503 : 200);
+      let navigations = 0;
+      page.on("framenavigated", (frame) => {
+        if (frame === page.mainFrame()) navigations += 1;
+      });
+
+      connected = false;
+      await context.setOffline(true);
+      expect(await page.evaluate(() => navigator.onLine)).toBe(false);
+      // За 8 с офлайн спливают і 3 с опитування pending, і 6 с паузи 503.
+      await page.clock.runFor(8_000);
+      const row = page.getByRole("button").filter({ hasText: MERCHANT });
+      await expect(row).toContainText("без категорії");
+      expect(calls).toEqual([[MERCHANT]]);
+
+      const resumedResponse = page.waitForResponse(
+        (response) => RESOLVE.test(response.url()) && response.status() === 200,
+        { timeout: 15_000 },
+      );
+      connected = true;
+      await context.setOffline(false);
+      await resumedResponse;
+      await expect(row).toContainText("Дім і ремонт");
+      expect(calls).toEqual([[MERCHANT], [MERCHANT]]);
+      expect(navigations).toBe(0);
+      expect(errors).toEqual([]);
+    });
+  }
 });

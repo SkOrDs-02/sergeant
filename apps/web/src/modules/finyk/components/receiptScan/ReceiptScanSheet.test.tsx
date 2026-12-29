@@ -9,11 +9,26 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@shared/api";
+import { billingKeys } from "@shared/lib/api/queryKeys";
 import type { ReceiptDraft } from "@sergeant/api-client";
+import type { BillingAccess, BillingStatusResponse } from "@sergeant/shared";
+import { MemoryRouter } from "react-router-dom";
+import { accessFixture } from "../../../../test/helpers/billingAccess";
 
 const lookupReceiptMock = vi.fn();
 const analyzeReceiptMock = vi.fn();
 const saveReceiptMock = vi.fn();
+const qrGate = vi.hoisted(() => ({
+  enabled: undefined as boolean | undefined,
+}));
+vi.mock("./dpsQrGate", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./dpsQrGate")>();
+  return {
+    get DPS_QR_SCAN_ENABLED() {
+      return qrGate.enabled ?? actual.DPS_QR_SCAN_ENABLED;
+    },
+  };
+});
 vi.mock("@shared/api", async () => {
   const actual =
     await vi.importActual<typeof import("@shared/api")>("@shared/api");
@@ -91,6 +106,7 @@ const DPS_URL =
   "https://cabinet.tax.gov.ua/cashregs/check?id=1&date=17082026&time=1000&fn=4000123456&sm=5000";
 
 beforeEach(() => {
+  qrGate.enabled = undefined;
   lookupReceiptMock.mockReset();
   analyzeReceiptMock.mockReset();
   saveReceiptMock.mockReset();
@@ -103,6 +119,7 @@ beforeEach(() => {
 
 function renderSheet(
   overrides: Partial<Parameters<typeof ReceiptScanSheet>[0]> = {},
+  access?: BillingAccess,
 ) {
   const storage = makeStorage();
   const onClose = vi.fn();
@@ -111,16 +128,32 @@ function renderSheet(
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
+  if (access) {
+    client.setQueryData<BillingStatusResponse>(billingKeys.status, {
+      access,
+      subscription: {
+        id: null,
+        provider: null,
+        plan: null,
+        status: null,
+        active: false,
+        currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
+      },
+    });
+  }
   render(
     <QueryClientProvider client={client}>
-      <ReceiptScanSheet
-        open
-        onClose={onClose}
-        storage={storage}
-        onReceiptLinked={onReceiptLinked}
-        onSaved={onSaved}
-        {...overrides}
-      />
+      <MemoryRouter>
+        <ReceiptScanSheet
+          open
+          onClose={onClose}
+          storage={storage}
+          onReceiptLinked={onReceiptLinked}
+          onSaved={onSaved}
+          {...overrides}
+        />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
   return { storage, onClose, onSaved, onReceiptLinked };
@@ -215,6 +248,64 @@ describe("ReceiptScanSheet — photo upload path", () => {
     ) as HTMLInputElement;
     fireEvent.change(input, { target: { files: [file] } });
   }
+
+  it("після вичерпання ліміту фото залишає доступним пошук чека за QR", async () => {
+    const access = accessFixture();
+    const meter = access.meters.finykVision;
+    qrGate.enabled = true;
+    decodeQrFromImageFileMock
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(DPS_URL);
+    lookupReceiptMock.mockResolvedValue({ draft: draft() });
+    renderSheet(
+      {},
+      {
+        ...access,
+        meters: {
+          ...access.meters,
+          finykVision: { ...meter, used: meter.limit ?? 0 },
+        },
+      },
+    );
+
+    selectPhoto(new File(["receipt"], "first.jpg", { type: "image/jpeg" }));
+    const paywall = await screen.findByRole("dialog", {
+      name: /Скани чеків ШІ без ліміту/,
+    });
+    expect(paywall).toBeVisible();
+    expect(analyzeReceiptMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Не зараз" }));
+
+    selectPhoto(new File(["receipt"], "qr.jpg", { type: "image/jpeg" }));
+    expect(await screen.findByDisplayValue("АТБ")).toBeVisible();
+    expect(lookupReceiptMock).toHaveBeenCalledOnce();
+    expect(analyzeReceiptMock).not.toHaveBeenCalled();
+  });
+
+  it("показує ліміт після відповіді 429, коли локальний лічильник іще дозволяв фото", async () => {
+    qrGate.enabled = false;
+    analyzeReceiptMock.mockRejectedValue(
+      new ApiError({
+        kind: "http",
+        status: 429,
+        message: "HTTP 429",
+        url: "https://api.test/finyk/receipts/analyze",
+        body: { code: "AI_FINYK_VISION_QUOTA" },
+      }),
+    );
+    renderSheet({}, accessFixture());
+
+    selectPhoto(new File(["receipt"], "receipt.jpg", { type: "image/jpeg" }));
+    expect(
+      await screen.findByRole("dialog", { name: /Скани чеків ШІ без ліміту/ }),
+    ).toBeVisible();
+    expect(analyzeReceiptMock).toHaveBeenCalledOnce();
+    expect(lookupReceiptMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Не зараз" }));
+    expect(
+      screen.getByRole("button", { name: /Завантажити фото/ }),
+    ).toBeVisible();
+  });
 
   it.skipIf(!DPS_QR_SCAN_ENABLED)(
     "uses the QR-in-photo lookup path when zxing finds a DPS QR in the image",

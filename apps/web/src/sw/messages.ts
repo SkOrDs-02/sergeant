@@ -145,6 +145,6 @@ export function handleSwMessage(event: ExtendableMessageEvent): void {
   if (type === "ROUTINE_NOTIFICATION_SENT") {
     const storageKey = (data as { storageKey?: string } | undefined)
       ?.storageKey;
-    if (storageKey) recordNotified(storageKey);
+    if (storageKey) event.waitUntil(recordNotified(storageKey));
   }
 }

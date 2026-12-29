@@ -116,6 +116,8 @@ function cellXml(cell: XlsxCell, ref: string): string {
 export function makeXlsx(input: {
   sharedStrings: string[];
   rows: XlsxCell[][];
+  workbookProperties?: string;
+  workbookPrefix?: string;
 }): Buffer {
   const sst = `<?xml version="1.0" encoding="UTF-8"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${input.sharedStrings.length}" uniqueCount="${input.sharedStrings.length}">${input.sharedStrings
     .map((v) => `<si><t>${v}</t></si>`)
@@ -135,7 +137,11 @@ export function makeXlsx(input: {
 
   const styles = `<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" applyNumberFormat="1"/></cellXfs></styleSheet>`;
 
-  const workbook = `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>`;
+  const prefix = input.workbookPrefix ? `${input.workbookPrefix}:` : "";
+  const xmlns = input.workbookPrefix
+    ? `xmlns:${input.workbookPrefix}`
+    : "xmlns";
+  const workbook = `<?xml version="1.0" encoding="UTF-8"?><${prefix}workbook ${xmlns}="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${input.workbookProperties ?? ""}<${prefix}sheets><${prefix}sheet name="Sheet1" sheetId="1" r:id="rId1"/></${prefix}sheets></${prefix}workbook>`;
 
   const rels = `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`;
 

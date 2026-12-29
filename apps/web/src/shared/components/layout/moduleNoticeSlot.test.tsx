@@ -25,7 +25,10 @@ describe("moduleNoticeSlot", () => {
       </>,
     );
     const notice = screen.getByTestId("notice");
-    expect(notice.closest("[data-module-notice-slot]")).not.toBeNull();
+    expect(notice.closest("[data-module-notice-slot]")).toHaveClass(
+      "max-h-[35dvh]",
+      "overflow-y-auto",
+    );
     const title = screen.getByTestId("module-header-title");
     expect(
       title.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING,

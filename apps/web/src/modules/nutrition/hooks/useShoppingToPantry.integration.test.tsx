@@ -7,7 +7,15 @@
 import { act, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  __resetActiveSqliteVfsForTests,
+  noteActiveSqliteVfs,
+} from "../../../core/db/storageBackendState";
+import {
+  __resetInitialPullStateForTests,
+  markInitialPullComplete,
+} from "../../../core/syncEngine/initialPullState";
 
 vi.mock("@shared/api", async () => {
   const actual =
@@ -70,28 +78,26 @@ const LIST = [
 ];
 
 function setup(
-  pantryItems: {
-    id?: string;
-    name: string;
-    qty: number;
-    unit: string;
-    notes: null;
-  }[] = [{ name: "кава", qty: 2, unit: "уп", notes: null }],
+  pantryItems:
+    | {
+        id?: string;
+        name: string;
+        qty: number;
+        unit: string;
+        notes: null;
+      }[]
+    | null = [{ name: "кава", qty: 2, unit: "уп", notes: null }],
   list = LIST,
 ) {
   __setNutritionSqliteCacheForTests({
-    pantries: [
-      {
-        id: "home",
-        name: "Дім",
-        items: pantryItems,
-        text: "",
-      },
-    ],
+    shoppingList: { categories: [] },
+    pantries: pantryItems
+      ? [{ id: "home", name: "Дім", items: pantryItems, text: "" }]
+      : [],
     activePantryId: "home",
   });
   notifyNutritionSqliteCacheRefresh();
-  const toast = { show: vi.fn(() => 1) };
+  const toast = { show: vi.fn(() => 1), warning: vi.fn() };
   const hook = renderHook(
     () => {
       const pantry = useNutritionPantries({
@@ -110,7 +116,9 @@ function setup(
     },
     { wrapper: wrapper() },
   );
-  act(() => hook.result.current.shopping.setGeneratedList(list));
+  act(() => {
+    hook.result.current.shopping.setGeneratedList(list);
+  });
   return { ...hook, toast };
 }
 
@@ -126,6 +134,52 @@ describe("покласти в комору і повернути (справжн
     localStorage.clear();
     clearNutritionSqliteCache();
     appendMock.mockClear();
+  });
+  afterEach(() => {
+    __resetActiveSqliteVfsForTests();
+    __resetInitialPullStateForTests();
+  });
+
+  it("залишає відмічену покупку, доки холодна комора відхиляє запис", () => {
+    noteActiveSqliteVfs("memory");
+    const { result, toast } = setup(null);
+    act(() => result.current.shopping.toggle("Інше", "kef"));
+
+    act(() => result.current.toPantry.addCheckedToPantry());
+
+    expect(result.current.shopping.checkedItems).toMatchObject([{ id: "kef" }]);
+    expect(result.current.pantry.pantryItems).toEqual([]);
+    expect(appendMock).not.toHaveBeenCalled();
+    expect(toast.show).not.toHaveBeenCalled();
+    expect(toast.warning).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      markInitialPullComplete("qa-shopping-transfer", {});
+      result.current.toPantry.addCheckedToPantry();
+    });
+
+    expect(listNames(result)).toEqual(["Кава"]);
+    expect(result.current.pantry.pantryItems).toMatchObject([
+      { name: "Кефір", qty: 1, unit: "л" },
+    ]);
+    expect(appendMock).toHaveBeenCalledTimes(1);
+    expect(toast.show).toHaveBeenCalledTimes(1);
+  });
+
+  it("не додає товар до комори, якщо список утратив готовність до запису", () => {
+    const { result, toast } = setup();
+    act(() => result.current.shopping.toggle("Інше", "kef"));
+    __setNutritionSqliteCacheForTests({ shoppingList: null });
+
+    act(() => result.current.toPantry.addCheckedToPantry());
+
+    expect(result.current.shopping.checkedItems).toMatchObject([{ id: "kef" }]);
+    expect(result.current.pantry.pantryItems).not.toContainEqual(
+      expect.objectContaining({ name: "Кефір" }),
+    );
+    expect(appendMock).not.toHaveBeenCalled();
+    expect(toast.show).not.toHaveBeenCalled();
+    expect(toast.warning).toHaveBeenCalledTimes(1);
   });
 
   it("«Повернути» вертає лише прибране й не стирає позицію, додану за цей час", () => {
