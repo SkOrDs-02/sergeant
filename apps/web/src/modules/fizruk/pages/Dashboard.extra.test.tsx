@@ -1282,6 +1282,27 @@ describe("Dashboard · великий шрифт", () => {
     vi.mocked(useActiveFizrukWorkout).mockReturnValue(null);
   });
 
+  it("при великому шрифті дозволяє продовжити тренування з іншого пристрою", () => {
+    document.documentElement.style.fontSize = "32px";
+    vi.mocked(useActiveFizrukWorkout).mockReturnValue(null);
+    vi.mocked(useWorkouts).mockReturnValueOnce({
+      ...vi.mocked(useWorkouts)(),
+      workouts: [
+        {
+          id: "synced",
+          startedAt: "2026-06-03T08:00:00Z",
+          endedAt: null,
+          items: [],
+        },
+      ],
+    } as ReturnType<typeof useWorkouts>);
+    render(<Dashboard {...defaultProps} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Продовжити тренування" }),
+    );
+    expect(mockNavigate).toHaveBeenCalledWith("workout/synced");
+  });
+
   it("«Продовжити тренування» стоїть у потоці сторінки лише при великому шрифті", () => {
     vi.mocked(useActiveFizrukWorkout).mockReturnValue("w-active");
     const { unmount } = render(<Dashboard {...defaultProps} />);

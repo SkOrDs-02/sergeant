@@ -187,6 +187,7 @@ vi.mock("./shell/FizrukRouter", () => ({
 // ── Imports under test (must come after vi.mock declarations) ─────────────────
 
 import FizrukApp from "./FizrukApp";
+import { useWorkouts } from "./hooks/useWorkouts";
 import { useFizrukRoute } from "./hooks/useFizrukRoute";
 import { useTrainingProgram } from "./hooks/useTrainingProgram";
 import { useModuleFirstRun } from "../../core/onboarding/useModuleFirstRun";
@@ -282,6 +283,27 @@ describe("FizrukApp (extra) — first-run markSeen", () => {
 // ── Bottom nav visibility ─────────────────────────────────────────────────────
 
 describe("FizrukApp (extra) — bottom nav visibility", () => {
+  it("відкриває синхронізоване тренування без локального вказівника", () => {
+    const current = vi.mocked(useWorkouts)();
+    vi.mocked(useWorkouts).mockReturnValueOnce({
+      ...current,
+      workouts: [
+        { id: "closed", endedAt: "2026-12-28T09:00:00Z" },
+        {
+          id: "synced",
+          startedAt: "2026-12-28T10:00:00Z",
+          endedAt: null,
+          items: [],
+        },
+      ],
+    } as ReturnType<typeof useWorkouts>);
+    render(<FizrukApp />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Продовжити тренування" }),
+    );
+    expect(navigateMock).toHaveBeenCalledWith("workout/synced");
+  });
+
   it("shows bottom nav on dashboard", () => {
     vi.mocked(useFizrukRoute).mockReturnValueOnce({
       page: "dashboard",
