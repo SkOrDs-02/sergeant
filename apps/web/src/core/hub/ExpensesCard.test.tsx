@@ -254,6 +254,33 @@ describe("ExpensesCard", () => {
     });
   });
 
+  it("тиждень без жодної операції: нуль без «−100%», після операції порівняння є", () => {
+    const at = (iso: string) => Math.floor(new Date(iso).getTime() / 1000);
+    const last = {
+      id: "last",
+      amount: -7_500,
+      time: at("2026-07-28T09:00:00.000Z"),
+    };
+    const seedTxs = (txs: unknown[]) =>
+      localStorage.setItem("finyk_tx_cache", JSON.stringify({ txs }));
+    seedTxs([last]);
+    const { unmount } = render(<ExpensesCard period="week" offset={0} />);
+    expect(screen.getAllByText(/₴/).length).toBeGreaterThan(0);
+    expect(screen.queryByTestId("delta-chip")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Витрати/i }));
+    expect(screen.queryByTestId("delta-chip")).toBeNull();
+    unmount();
+
+    // Надходження доводить, що облік ведуть: тут нуль витрат справжній.
+    localStorage.clear();
+    seedTxs([
+      last,
+      { id: "in", amount: 100_000, time: at("2026-08-04T09:00:00.000Z") },
+    ]);
+    render(<ExpensesCard period="week" offset={0} />);
+    expect(screen.getByTestId("delta-chip")).toHaveTextContent("100%");
+  });
+
   it("не каже «ще не записано», коли минулого тижня витрати були пізніше ніж сьогодні", () => {
     // Середа: «ті ж дні» минулого тижня (пн-ср) порожні, але в пʼятницю
     // витрата була. Предмет звіту є, тож порожнього стану не має бути.

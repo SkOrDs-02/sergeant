@@ -60,6 +60,16 @@ describe("buildWeekReport", () => {
     expect(report.growth).toBeNull();
   });
 
+  it("prevWeekHasRecords: лише записи минулого календарного тижня", () => {
+    const at = (time: string) =>
+      buildWeekReport([tx("x", -45_000, time)], { now }).prevWeekHasRecords;
+    const day = (back: number) =>
+      new Date(now.getTime() - back * 86_400_000).toISOString();
+    expect(at(day(0))).toBe(false);
+    expect(at(day(7))).toBe(true);
+    expect(at(day(14))).toBe(false);
+  });
+
   it("порожній тиждень: hasRecords false, фактів немає", () => {
     const report = buildWeekReport(
       [tx("f0", -45_000, "2026-09-10T09:00:00Z")],

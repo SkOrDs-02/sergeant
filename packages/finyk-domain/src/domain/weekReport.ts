@@ -47,6 +47,11 @@ export interface WeekTotalFact {
 export interface WeekReport {
   /** На цьому календарному тижні (від понеділка до сьогодні) є хоч один запис. */
   hasRecords: boolean;
+  /**
+   * За минулий тиждень є хоч один запис. Без нього про витрати того тижня
+   * нічого не відомо: людина могла ще не вести облік.
+   */
+  prevWeekHasRecords: boolean;
   /** Підсумок тижня проти того самого відрізка минулого; `null`, коли витрат за тиждень ще немає. */
   total: WeekTotalFact | null;
   top: WeekCategoryFact | null;
@@ -87,11 +92,15 @@ export function buildWeekReport(
 
   const week: Transaction[] = [];
   const prev: Transaction[] = [];
+  let prevWeekHasRecords = false;
   for (const tx of transactions) {
     const ms = txTimeMs(tx.time);
     if (!Number.isFinite(ms) || ms <= 0) continue;
     if (ms >= current.startMs && ms < current.endMs) week.push(tx);
-    else if (ms >= previous.startMs && ms < previous.endMs) prev.push(tx);
+    else if (ms >= previous.startMs && ms < current.startMs) {
+      prevWeekHasRecords = true;
+      if (ms < previous.endMs) prev.push(tx);
+    }
   }
 
   const index = { txSplits, txCategories, customCategories };
@@ -162,6 +171,7 @@ export function buildWeekReport(
   const prevMinor = Math.round(prevIndex.totalSpent * 100);
   return {
     hasRecords,
+    prevWeekHasRecords,
     total:
       spentMinor > 0
         ? {
