@@ -9,6 +9,7 @@ import { Suspense } from "react";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { Button } from "@shared/components/ui/Button";
 import { formatNumberUk, type AttachmentCheck } from "@sergeant/shared";
+import { coreMessages } from "@shared/i18n/uk.core";
 import { hubChatAttachmentsMessages as COPY } from "@shared/i18n/uk.hubChatAttachments";
 import type { AttachmentKindSpec } from "./attachmentKinds";
 import type {
@@ -79,7 +80,13 @@ export function AttachmentReviewSheet({
         </ul>
       )}
       {Editor && (
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={
+            <p className="text-style-body text-muted" role="status">
+              {coreMessages.status.loading}
+            </p>
+          }
+        >
           <Editor card={card} onChange={onChange} />
         </Suspense>
       )}
