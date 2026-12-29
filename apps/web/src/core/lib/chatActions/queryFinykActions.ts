@@ -13,6 +13,7 @@ const finykRange = (from: string, to: string): string =>
   formatDayRangeUk(from, to, { todayKey: getKyivDayKey(), relative: false });
 import {
   buildFinykExcludedTxIds,
+  getCategory,
   getExpenseCategoryForTransaction,
   getIncomeCategoryForTransaction,
   getTxStatAmount,
@@ -385,6 +386,33 @@ function readRefundCreditsInRange(from: string, to: string): RefundCredit[] {
   });
 }
 
+/** Частки витрати за категоріями. Операція рахується в кожній категорії один раз. */
+function expenseCategoryPortions(
+  tx: FinykSearchTx,
+  txSplits: TxSplitsLike,
+  customCats: unknown[],
+): Map<string, { amount: number; label: string }> {
+  const parts =
+    txSource(tx) === "bank"
+      ? sanitizeTxSplitList(txSplitsFor(txSplits, tx.id))
+      : [];
+  if (parts.length === 0) {
+    const { id, label } = resolveTxCategory(tx, customCats);
+    return new Map([[id, { amount: txAmountGrn(tx), label: label || id }]]);
+  }
+  const portions = new Map<string, { amount: number; label: string }>();
+  for (const { categoryId, amount } of parts) {
+    if (!categoryId || categoryId === INTERNAL_TRANSFER_ID) continue;
+    const portion = portions.get(categoryId) ?? {
+      amount: 0,
+      label: getCategory("", 0, categoryId, customCats).label || categoryId,
+    };
+    portion.amount += amount ?? 0;
+    portions.set(categoryId, portion);
+  }
+  return portions;
+}
+
 /**
  * Скільки повернення реально знімає з витрат `rows` (канонічне правило:
  * по категорії, не нижче нуля), розкладено по id категорій, копійки.
@@ -398,19 +426,13 @@ function refundAppliedFor(
   if (credits.length === 0) return { appliedMinor: 0, byCategory: {} };
   const buckets: Record<string, number> = {};
   for (const tx of rows) {
-    const parts =
-      txSource(tx) === "bank"
-        ? sanitizeTxSplitList(txSplitsFor(txSplits, tx.id))
-        : [];
-    if (parts.length > 0) {
-      for (const p of parts) {
-        if (!p.categoryId || p.categoryId === INTERNAL_TRANSFER_ID) continue;
-        buckets[p.categoryId] = (buckets[p.categoryId] ?? 0) + (p.amount ?? 0);
-      }
-      continue;
+    for (const [id, { amount }] of expenseCategoryPortions(
+      tx,
+      txSplits,
+      customCats,
+    )) {
+      buckets[id] = (buckets[id] ?? 0) + amount;
     }
-    const id = resolveTxCategory(tx, customCats).id;
-    buckets[id] = (buckets[id] ?? 0) + txAmountGrn(tx, txSplits);
   }
   const net = applyRefundCreditsToUahBuckets(buckets, credits);
   return { appliedMinor: net.appliedMinor, byCategory: net.appliedMinorByKey };
@@ -535,16 +557,32 @@ export function aggregateSpending(
     return `Немає ${dirWord} за період ${finykRange(from, to)}.`;
   }
 
+  const expenseCategories = direction === "expense" && groupBy === "category";
   const groups = new Map<string, { sum: number; count: number }>();
+  const categoryLabels = new Map<string, string>();
   let total = 0;
   for (const tx of rows) {
-    const amount = txAmountGrn(tx, txSplits);
-    total += amount;
-    const key = groupKeyFor(tx, groupBy, customCats);
-    const acc = groups.get(key) ?? { sum: 0, count: 0 };
-    acc.sum += amount;
-    acc.count += 1;
-    groups.set(key, acc);
+    const portions = expenseCategories
+      ? expenseCategoryPortions(tx, txSplits, customCats)
+      : ([
+          [
+            groupKeyFor(tx, groupBy, customCats),
+            { amount: txAmountGrn(tx, txSplits), label: undefined },
+          ],
+        ] as const);
+    const countedLabels = new Set<string>();
+    for (const [key, portion] of portions) {
+      const label = categoryLabels.get(key) ?? portion.label ?? key;
+      if (expenseCategories) categoryLabels.set(key, label);
+      const group = groups.get(label) ?? { sum: 0, count: 0 };
+      total += portion.amount;
+      group.sum += portion.amount;
+      if (!countedLabels.has(label)) {
+        group.count += 1;
+        countedLabels.add(label);
+      }
+      groups.set(label, group);
+    }
   }
 
   const groupLabel: Record<GroupBy, string> = {
@@ -560,16 +598,9 @@ export function aggregateSpending(
     const applied = refundAppliedFor(rows, credits, txSplits, customCats);
     if (applied.appliedMinor > 0) {
       total -= applied.appliedMinor / 100;
-      if (groupBy === "category") {
-        const idToLabel = new Map<string, string>();
-        for (const tx of rows) {
-          idToLabel.set(
-            resolveTxCategory(tx, customCats).id,
-            categoryLabel(tx, customCats),
-          );
-        }
+      if (expenseCategories) {
         for (const [id, minor] of Object.entries(applied.byCategory)) {
-          const g = groups.get(idToLabel.get(id) ?? id);
+          const g = groups.get(categoryLabels.get(id) ?? id);
           if (g) g.sum = Math.max(0, g.sum - minor / 100);
         }
       } else {
@@ -597,13 +628,15 @@ export function aggregateSpending(
     .sort((a, b) => b[1].sum - a[1].sum)
     .slice(0, top)
     .map(
-      ([key, v]) =>
-        `${key}: ${formatNumberUk(roundGrn(v.sum))} грн (${v.count})`,
+      ([label, v]) =>
+        `${label}: ${formatNumberUk(roundGrn(v.sum))} грн (${v.count})`,
     );
 
   const dirTitle = direction === "income" ? "Дохід" : "Витрати";
   const more = groups.size > sorted.length ? ` з ${groups.size} груп` : "";
-  return `${dirTitle} за ${finykRange(from, to)}: ${formatNumberUk(roundGrn(total))} грн усього (${rows.length} операц.). Розбивка за ${groupLabel[groupBy]}${more}: ${sorted.join("; ")}`;
+  const summary = `${dirTitle} за ${finykRange(from, to)}: ${formatNumberUk(roundGrn(total))} грн усього (${rows.length} операц.).`;
+  if (sorted.length === 0) return summary;
+  return `${summary} Розбивка за ${groupLabel[groupBy]}${more}: ${sorted.join("; ")}`;
 }
 
 export function comparePeriods(action: ComparePeriodsAction): ChatActionResult {

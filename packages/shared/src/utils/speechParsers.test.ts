@@ -564,6 +564,72 @@ describe("розмовні форми тренування", () => {
     expect(r?.exerciseName).toBeNull();
   });
 
+  it.each([
+    ["по 82,5 кг", 82.5],
+    ["по 82.5 kg", 82.5],
+    ["по 80 фунтів", 36],
+    ["по 80 килограммов", 80],
+    ["на 82,5 кг", 82.5],
+    ["на 80 кг", 80],
+  ] as const)("не зараховує вагу як повтори у фразі «%s»", (phrase, weight) => {
+    expect(parseWorkoutSetSpeech("жим три підходи " + phrase)).toMatchObject({
+      exerciseName: "Жим",
+      sets: 3,
+      weight,
+      reps: null,
+    });
+  });
+
+  it.each([
+    "жим три підходи по 8, 82,5 кг",
+    "жим три підходи по 8 з вагою 82,5 кг",
+    "жим три підходи по 8 із вагою 82,5 кг",
+  ])("зберігає назву й повтори перед вагою: %s", (spoken) => {
+    expect(parseWorkoutSetSpeech(spoken)).toMatchObject({
+      exerciseName: "Жим",
+      sets: 3,
+      weight: 82.5,
+      reps: 8,
+    });
+  });
+
+  it("зберігає ознаку нерозпізнаної ваги для перевірки карткою", () => {
+    expect(
+      parseWorkoutSetSpeech("жим три підходи по 8 з вагою 60"),
+    ).toMatchObject({
+      weight: null,
+      exerciseName: expect.stringContaining("вагою"),
+    });
+  });
+  it.each(["80 кг", "82,5 кг"])(
+    "вага після «на» не дає повторів: %s",
+    (weight) => {
+      expect(parseWorkoutSetSpeech("жим 3 на " + weight)?.reps).toBeNull();
+    },
+  );
+
+  it("прибирає обидва прийменники після розбору ваги й повторів", () => {
+    expect(
+      parseWorkoutSetSpeech("жим на похилій лаві по 82,5 кг на 8"),
+    ).toMatchObject({
+      exerciseName: "Жим на похилій лаві",
+      weight: 82.5,
+      reps: 8,
+    });
+  });
+  it.each(["фунтів", "lb", "lbs"])(
+    "зберігає повтори після ваги у %s без слова «разів»",
+    (unit) => {
+      expect(
+        parseWorkoutSetSpeech("жим три підходи по 80 " + unit + " на 8"),
+      ).toMatchObject({
+        exerciseName: "Жим",
+        weight: 36,
+        reps: 8,
+        sets: 3,
+      });
+    },
+  );
   it("«по N кг» це вага, не повтори", () => {
     expect(parseWorkoutSetSpeech("жим по 80 кг")?.reps).toBeNull();
   });

@@ -706,6 +706,7 @@ describe("handleQueryFinykAction router", () => {
 // Підтверджене повернення (рішення власника 2026-11-29)
 // ---------------------------------------------------------------------------
 describe("повернення в тулзах чату", () => {
+  const APRIL = { date_from: "2026-04-01", date_to: "2026-04-30" };
   const sec = (iso: string) => Math.floor(Date.parse(iso) / 1000);
   function seedRefund(): void {
     __setFinykSqliteStateCacheForTests({
@@ -750,6 +751,116 @@ describe("повернення в тулзах чату", () => {
       input: { date_from: "2026-04-01", date_to: "2026-04-30" },
     });
     expect(out).toMatch(/2\s000 грн усього/);
+  });
+
+  function seedSplitRefund(
+    splits = [
+      { categoryId: "food", amount: 600 },
+      { categoryId: "shopping", amount: 250 },
+      { categoryId: "shopping", amount: 150 },
+      { categoryId: "internal_transfer", amount: 250 },
+    ],
+    refund = { categoryId: "shopping", amountMinor: 10_000 },
+  ): void {
+    __setFinykSqliteStateCacheForTests({
+      txCategories: {
+        b_march: refund.categoryId,
+        b_split: "food",
+        b_refund: `refund:${refund.categoryId}`,
+      },
+      txSplits: { b_split: splits },
+      excludedStatTxIds: ["b_refund"],
+    });
+    __setFinykMonoMirrorCacheForTests({
+      transactions: [
+        {
+          id: "b_march",
+          date: "2026-03-20",
+          time: sec("2026-03-20T12:00:00+02:00"),
+          description: "Покупки в березні",
+          amount: -refund.amountMinor,
+        },
+        {
+          id: "b_split",
+          date: "2026-04-12",
+          time: sec("2026-04-12T12:00:00+03:00"),
+          description: "Продукти й покупки",
+          amount: -100 * splits.reduce((sum, part) => sum + part.amount, 0),
+        },
+        {
+          id: "b_refund",
+          date: "2026-04-14",
+          time: sec("2026-04-14T12:00:00+03:00"),
+          description: "Повернення березневої покупки",
+          amount: refund.amountMinor,
+        },
+      ] as never[],
+    });
+  }
+
+  it("розподіляє розбиту покупку між категоріями і знімає повернення з покупок", () => {
+    seedSplitRefund();
+    const out = call({
+      name: "aggregate_spending",
+      input: { group_by: "category", ...APRIL },
+    });
+
+    expect(out).toContain("900 грн усього (1 операц.)");
+    expect(out).toMatch(
+      /Розбивка за категоріями: Продукти: 600 грн \(1\); Покупки: 300 грн \(1\)$/,
+    );
+  });
+
+  it("зберігає чисті витрати за днями та не зараховує повернення в доходи", () => {
+    seedSplitRefund();
+    const expenses = call({
+      name: "aggregate_spending",
+      input: { group_by: "day", ...APRIL },
+    });
+    const income = call({
+      name: "aggregate_spending",
+      input: { type: "income", ...APRIL },
+    });
+    const comparison = call({
+      name: "compare_periods",
+      input: {
+        period_a_from: APRIL.date_from,
+        period_a_to: APRIL.date_to,
+        period_b_from: "2026-03-01",
+        period_b_to: "2026-03-31",
+      },
+    });
+
+    expect(expenses).toContain("900 грн усього (1 операц.)");
+    expect(expenses).toContain("2026-04-12: 900 грн (1)");
+    expect(income).toContain("Немає доходів");
+    expect(comparison).toContain("= 900 грн");
+    expect(comparison).toContain("= 100 грн");
+  });
+
+  it("об’єднує осиротілі категорії в «Інше», застосовуючи кредит лише до своєї категорії", () => {
+    seedSplitRefund(
+      [
+        { categoryId: "food", amount: 600 },
+        { categoryId: "removed-a", amount: 100 },
+        { categoryId: "removed-b", amount: 400 },
+      ],
+      { categoryId: "removed-a", amountMinor: 20_000 },
+    );
+    const out = call({ name: "aggregate_spending", input: APRIL });
+
+    expect(out).toMatch(/1\s000 грн усього \(1 операц\.\)/);
+    expect(out).toMatch(
+      /Розбивка за категоріями: Продукти: 600 грн \(1\); Інше: 400 грн \(1\)$/,
+    );
+  });
+
+  it("не виводить порожню розбивку для операції лише з внутрішніх переказів", () => {
+    seedSplitRefund([{ categoryId: "internal_transfer", amount: 250 }]);
+    const out = call({ name: "aggregate_spending", input: APRIL });
+
+    expect(out).toContain("0 грн усього");
+    expect(out).not.toContain("Розбивка");
   });
 
   it("маркер повернення не потрапляє до відповіді пошуку", () => {
