@@ -110,7 +110,7 @@
     "@types/react": "^18.3.29",
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^6.0.3",
-    "@vitest/coverage-v8": "^4.1.10",
+    "@vitest/coverage-v8": "4.1.11",
     "cross-env": "^10.1.0",
     "fake-indexeddb": "^6.2.5",
     "fast-check": "^3.23.2",
