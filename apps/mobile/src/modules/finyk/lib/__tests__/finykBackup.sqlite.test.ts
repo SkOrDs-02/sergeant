@@ -368,6 +368,79 @@ describe("mobile Finyk backup SQLite restore", () => {
     expect(readFinykBackupFromCache().monthlyPlan).toBeUndefined();
   });
 
+  it("keeps the new account's export available when a previous restore finishes after switching", async () => {
+    const secondUserId = "finyk-backup-second-user";
+    const secondBudget = { id: "budget-second-user", limit: 750 };
+    await client.run(
+      `INSERT INTO finyk_budgets (id, user_id, data_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?)`,
+      [
+        secondBudget.id,
+        secondUserId,
+        JSON.stringify(secondBudget),
+        seededAt,
+        seededAt,
+      ],
+    );
+    await refreshFinykSqliteState(client, userId);
+
+    let activeUserId = userId;
+    let signalAcquisition!: () => void;
+    const acquiring = new Promise<void>((resolve) => {
+      signalAcquisition = resolve;
+    });
+    let releaseClient!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      releaseClient = resolve;
+    });
+    registerFinykDualWriteContext({
+      getUserId: () => activeUserId,
+      async getMigrationClient() {
+        signalAcquisition();
+        await ready;
+        return client;
+      },
+      getNow: () => importedAt,
+      logger: () => {},
+    });
+
+    const restore = persistFinykNormalizedToStorage(
+      normalizeFinykBackup({
+        version: 2,
+        budgets: [{ id: "budget-first-user-import", limit: 1000 }],
+      }),
+    );
+    try {
+      await acquiring;
+      activeUserId = secondUserId;
+      const secondCache = await refreshFinykSqliteState(client, secondUserId);
+      expect(readFinykBackupFromCache().budgets).toEqual([secondBudget]);
+
+      releaseClient();
+      await expect(restore).rejects.toThrow(/не вдалося оновити/i);
+      expect(getCachedFinykSqliteState()).toBe(secondCache);
+      expect(
+        db
+          .prepare(
+            "SELECT id, data_json FROM finyk_budgets WHERE user_id = ? AND deleted_at IS NULL",
+          )
+          .all(secondUserId),
+      ).toEqual([
+        {
+          id: "budget-second-user",
+          data_json: '{"id":"budget-second-user","limit":750}',
+        },
+      ]);
+      const exported = readFinykBackupFromCache();
+      expect(exported.budgets).toEqual([secondBudget]);
+      expect(exported.monthlyPlan).toBeUndefined();
+      expect(exported.excludedStatTxIds).toEqual([]);
+    } finally {
+      releaseClient();
+      await restore.catch(() => {});
+    }
+  });
+
   it("keeps existing rows when a legacy backup explicitly carries an empty row slice", async () => {
     register();
     await persistFinykNormalizedToStorage(
