@@ -13,6 +13,14 @@
  */
 import { todayISODate, type NutritionLog } from "@sergeant/nutrition-domain";
 
+/** У старих записах нуль і відсутня вага означають порцію без відомої маси. */
+export function knownPortionGrams(
+  value: number | null | undefined,
+): number | null {
+  const grams = Number(value);
+  return Number.isFinite(grams) && grams > 0 ? grams : null;
+}
+
 export interface LastFoodPortion {
   grams: number;
   /** День запису, `YYYY-MM-DD` (ADR-0078). */
@@ -33,8 +41,8 @@ export function lastFoodPortion(
     const meals = Array.isArray(day?.meals) ? day.meals : [];
     for (const meal of meals) {
       if (!meal || String(meal.foodId ?? "") !== id) continue;
-      const grams = Number(meal.amount_g);
-      if (!Number.isFinite(grams) || grams <= 0) continue;
+      const grams = knownPortionGrams(meal.amount_g);
+      if (grams === null) continue;
       const time = String(meal.time || "");
       // Пізніший день виграє; у межах дня пізніший час, а за рівного часу
       // пізніший рядок журналу.

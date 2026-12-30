@@ -1007,6 +1007,40 @@ describe("AddMealSheet — source step (with templates)", () => {
     });
   });
 
+  it("порція без ваги не дублює «Як учора» і не озвучує вигадані грами", () => {
+    const macros = { kcal: 350, protein_g: 19, fat_g: 14, carbs_g: 37 };
+    const quickChips = [
+      {
+        id: "r",
+        label: "Рис",
+        grams: null,
+        source: "recent-meal" as const,
+        lastUsedAt: "2026-12-29",
+        macros,
+      },
+    ];
+    const onQuickAddMeal = vi.fn();
+    const { unmount } = renderSheet(
+      {
+        quickChips,
+        onQuickAddMeal,
+        onCopyYesterday: vi.fn(),
+        yesterdayMeals: [
+          { id: "y", name: "Рис", amount_g: null, macros },
+        ] as never,
+      },
+      false,
+    );
+    expect(screen.getByRole("button", { name: /Як учора/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Додати Рис/ })).toBeNull();
+    unmount();
+    renderSheet({ quickChips, onQuickAddMeal }, false);
+    fireEvent.click(screen.getByRole("button", { name: "Додати Рис" }));
+    expect(onQuickAddMeal).toHaveBeenCalledWith(
+      expect.objectContaining({ grams: null, macros }),
+    );
+  });
+
   it("«Як учора» копіює вчорашній прийом одним тапом і не показується без записів", () => {
     const onCopyYesterday = vi.fn();
     const yesterdayMeals = [
