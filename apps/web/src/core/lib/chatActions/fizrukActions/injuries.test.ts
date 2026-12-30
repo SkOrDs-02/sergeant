@@ -139,3 +139,44 @@ describe("markInjury", () => {
     });
   });
 });
+
+describe("Бік травми у чаті", () => {
+  it("зберігає бік разом з уточненням", () => {
+    run({ action: "mark", site: "knee_l", note: "Після бігу" });
+    expect(persist.mock.calls[0]?.[0]?.[0]).toMatchObject({
+      note: "Лівий бік. Після бігу",
+    });
+  });
+  it.each([
+    "Лівий бік",
+    "Лівий бік. Після бігу",
+    "Болить ліве коліно",
+    "Обидва боки",
+  ])("не знімає позначку %s за запитом про праве коліно", (note) => {
+    read.mockReturnValue([{ ...knee, note }]);
+    const result = run({ action: "clear", site: "knee_r" });
+    expect(persist).not.toHaveBeenCalled();
+    expect(result).toContain("Не знайшов");
+  });
+  it("знімає позначку з тим самим боком", () => {
+    read.mockReturnValue([{ ...knee, note: "Лівий бік. Після бігу" }]);
+    run({ action: "clear", site: "ліве коліно" });
+    expect(persist).toHaveBeenCalledOnce();
+  });
+  it("не знімає праве плече за запитом про ліве навіть із id", () => {
+    read.mockReturnValue([{ ...knee, site: "shoulder", note: "Правий бік" }]);
+    const result = run({
+      action: "clear",
+      injury_id: knee.id,
+      site: "ліве плече",
+    });
+    expect(persist).not.toHaveBeenCalled();
+    expect(
+      buildActionCard({
+        name: "mark_injury",
+        input: {},
+        result: String(result),
+      }),
+    ).toMatchObject({ status: "failed" });
+  });
+});

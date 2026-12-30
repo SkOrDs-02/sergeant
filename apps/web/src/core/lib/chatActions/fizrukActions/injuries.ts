@@ -148,6 +148,15 @@ export function injuryStartNote(
   return `. Вправи на зони з активною травмою: ${hits.join("; ")}. (для моделі: скажи про це людині до початку тренування; прибрати тренування можна через undo_last_action)`;
 }
 
+function recordedSide(note: string, site: string): InjurySide | null {
+  for (const side of ["left", "right", "both"] as const) {
+    const label = SIDE_NOTE_UK[side];
+    if (note === label || note.startsWith(label + ". ")) return side;
+  }
+  // У вільній нотатці сторона може стосуватися іншої зони.
+  return resolveInjurySite(note) === site ? splitSide(note).side : null;
+}
+
 export function markInjury(action: MarkInjuryAction): ChatActionResult {
   const input = action.input ?? ({} as MarkInjuryAction["input"]);
   const mode = String(input.action ?? "mark")
@@ -170,6 +179,14 @@ export function markInjury(action: MarkInjuryAction): ChatActionResult {
     }
     if (target.clearedAt) {
       return `Позначку «${siteLabel(target.site)}» уже знято (id:${target.id}).`;
+    }
+
+    const requestedSide = splitSide(String(input.site ?? "")).side;
+    if (requestedSide) {
+      const savedSide = recordedSide(target.note, target.site);
+      if (savedSide && savedSide !== requestedSide) {
+        return "Не знайшов позначки саме для вказаного боку. Уточни, яку позначку зняти.";
+      }
     }
 
     const at = new Date().toISOString();
@@ -213,7 +230,10 @@ export function markInjury(action: MarkInjuryAction): ChatActionResult {
     startedAt: new Date().toISOString(),
     clearedAt: null,
     // Зона сторони не має, тож названа сторона лишається в нотатці.
-    note: (note || (side ? SIDE_NOTE_UK[side] : "")).slice(0, 200),
+    note: (side && recordedSide(note, site) !== side
+      ? [SIDE_NOTE_UK[side], note].filter(Boolean).join(". ")
+      : note
+    ).slice(0, 200),
   };
   persistFizrukInjuries([row, ...rows]);
   return {
