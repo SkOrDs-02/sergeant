@@ -319,3 +319,49 @@ describe("streamAnthropicToSse — empty synthesis retry", () => {
     expect(frames(res.writes)).toEqual([JSON.stringify({ t: "Ок" }), "[DONE]"]);
   });
 });
+
+describe("streamAnthropicToSse: виклик інструмента, написаний текстом", () => {
+  // Форма glm-5.2 зі скріна власника 2026-12-30, розрізана на дельти.
+  const LEAK: Ev[] = [
+    " <tool",
+    "_call>mark_injury<arg_key>site</arg_key>",
+    "<arg_value>Коліно</arg_value></tool_",
+    "call>",
+  ].map((text) => ({
+    type: "content_block_delta",
+    delta: { type: "text_delta", text },
+  }));
+
+  it("клієнт не бачить розмітки, порожня відповідь іде в перезапит", async () => {
+    streamMock
+      .mockResolvedValueOnce(stub([...LEAK, ...TEXT_ANSWER.slice(1)]))
+      .mockResolvedValueOnce(stub(TEXT_ANSWER));
+    const { refund, res } = await run();
+    expect(streamMock).toHaveBeenCalledTimes(2);
+    expect(frames(res.writes)).toEqual([JSON.stringify({ t: "Ок" }), "[DONE]"]);
+    expect(refund).not.toHaveBeenCalled();
+  });
+
+  it("розмітка і в перезапиті → детермінований текст із результату", async () => {
+    streamMock
+      .mockResolvedValueOnce(stub([...LEAK, ...TEXT_ANSWER.slice(1)]))
+      .mockResolvedValueOnce(stub([...LEAK, ...TEXT_ANSWER.slice(1)]));
+    const { res } = await run({ fallback: "Не впізнав зону" });
+    expect(frames(res.writes)).toEqual([
+      JSON.stringify({ t: "Не впізнав зону" }),
+      "[DONE]",
+    ]);
+  });
+
+  it("пробіл на початку відповіді не губиться", async () => {
+    const deltas = ["\n", "Ок"].map((text) => ({
+      type: "content_block_delta",
+      delta: { type: "text_delta", text },
+    }));
+    streamMock.mockResolvedValueOnce(
+      stub([...deltas, ...TEXT_ANSWER.slice(1)]),
+    );
+    const { res } = await run();
+    expect(frames(res.writes)[0]).toBe(JSON.stringify({ t: "\nОк" }));
+  });
+});
