@@ -85,6 +85,8 @@ const SITE_STEMS: ReadonlyArray<readonly [string, InjurySiteId]> = [
 /** Зона за id або українською назвою («коліно», «knee_l»); `null` — не знайдено. */
 export function resolveInjurySite(raw: string): InjurySiteId | null {
   const { words } = splitSide(raw);
+  // A negated side in a full sentence must never authorize a bilateral change.
+  if (/(?:^|[^\p{L}])(?:не|ні|not)(?!\p{L})/iu.test(raw)) return null;
   const q = words.join(" ");
   if (!q) return null;
   const id = words.join("-");

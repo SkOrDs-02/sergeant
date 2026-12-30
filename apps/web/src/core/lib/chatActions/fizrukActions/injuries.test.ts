@@ -305,3 +305,18 @@ it.each([
     { site: zone, note: expected },
   ]);
 });
+
+it.each([
+  "праве коліно, ліве не чіпай",
+  "ліве коліно а не праве",
+  "ліве коліно,не праве",
+  "left knee, not right",
+  "ліве коліно, праве — ні.",
+])("не трактує заперечення як згоду на обидва боки: %s", (site) => {
+  read.mockReturnValue([{ ...knee, note: "Обидва боки" }]);
+  run({ action: "clear", site });
+  expect(persist).not.toHaveBeenCalled();
+  read.mockReturnValue([]);
+  run({ action: "mark", site });
+  expect(persist).not.toHaveBeenCalled();
+});
