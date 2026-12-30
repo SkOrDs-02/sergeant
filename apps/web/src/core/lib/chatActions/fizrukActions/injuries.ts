@@ -199,12 +199,24 @@ export function markInjury(action: MarkInjuryAction): ChatActionResult {
     );
     return {
       result: `Позначку травми «${siteLabel(target.site)}» знято, історія лишилась (id:${target.id}). Вправи на цю зону знову доступні в порадах`,
-      undo: () =>
+      undo: () => {
+        const current = readFizrukInjuries();
+        const saved = current.find((r) => r.id === target.id);
+        if (
+          !saved ||
+          saved.site !== target.site ||
+          saved.startedAt !== target.startedAt ||
+          saved.clearedAt !== at ||
+          current.some((r) => r.site === target.site && r.clearedAt === null)
+        ) {
+          throw new Error("Позначка травми вже змінилася.");
+        }
         persistFizrukInjuries(
-          readFizrukInjuries().map((r) =>
+          current.map((r) =>
             r.id === target.id ? { ...r, clearedAt: null } : r,
           ),
-        ),
+        );
+      },
     };
   }
 
@@ -242,9 +254,19 @@ export function markInjury(action: MarkInjuryAction): ChatActionResult {
   persistFizrukInjuries([row, ...rows]);
   return {
     result: `Травму «${siteLabel(site)}» позначено (id:${row.id}): вправи на цю зону не радитиму, поки не знімеш позначку`,
-    undo: () =>
-      persistFizrukInjuries(
-        readFizrukInjuries().filter((r) => r.id !== row.id),
-      ),
+    undo: () => {
+      const current = readFizrukInjuries();
+      const saved = current.find((r) => r.id === row.id);
+      if (
+        !saved ||
+        saved.site !== row.site ||
+        saved.startedAt !== row.startedAt ||
+        saved.clearedAt !== null ||
+        saved.note !== row.note
+      ) {
+        throw new Error("Позначка травми вже змінилася.");
+      }
+      persistFizrukInjuries(current.filter((r) => r.id !== row.id));
+    },
   };
 }

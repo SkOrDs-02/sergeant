@@ -204,3 +204,51 @@ describe("Безпечне зняття позначки", () => {
     },
   );
 });
+
+describe("Скасування після змін у Фізруку", () => {
+  it("не видаляє відредаговану позначку", () => {
+    const out = run({
+      action: "mark",
+      site: "knee",
+    }) as ChatActionUndoableResult;
+    const saved = persist.mock.calls[0]![0][0]!;
+    read.mockReturnValue([{ ...saved, note: "Уточнення з іншого пристрою" }]);
+    expect(() => out.undo?.()).toThrow();
+    expect(persist).toHaveBeenCalledOnce();
+  });
+  it.each(["нова позначка", "новіше зняття", "видалено"])(
+    "не відновлює застарілий стан: %s",
+    (mode) => {
+      read.mockReturnValue([knee]);
+      const out = run({
+        action: "clear",
+        site: "knee",
+      }) as ChatActionUndoableResult;
+      const saved = persist.mock.calls[0]![0][0]!;
+      read.mockReturnValue(
+        mode === "нова позначка"
+          ? [saved, { ...knee, id: "new" }]
+          : mode === "видалено"
+            ? []
+            : [{ ...saved, clearedAt: "2030-01-01T10:00:00.000Z" }],
+      );
+      expect(() => out.undo?.()).toThrow();
+      expect(persist).toHaveBeenCalledOnce();
+    },
+  );
+  it("скасовує своє зняття, зберігає пізнішу нотатку й іншу зону", () => {
+    read.mockReturnValue([knee]);
+    const out = run({
+      action: "clear",
+      site: "knee",
+    }) as ChatActionUndoableResult;
+    const saved = persist.mock.calls[0]![0][0]!;
+    const other = { ...knee, id: "new", site: "shoulder" };
+    read.mockReturnValue([{ ...saved, note: "Змінено" }, other]);
+    out.undo?.();
+    expect(persist).toHaveBeenLastCalledWith([
+      { ...knee, note: "Змінено" },
+      other,
+    ]);
+  });
+});
