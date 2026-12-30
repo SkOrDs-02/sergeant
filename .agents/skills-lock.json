@@ -119,7 +119,7 @@
     "sergeant-module-sync": {
       "source": "local",
       "sourceType": "local",
-      "computedHash": "d75d4336ea78682a0be1e840d2d0d21643adfc2d5b5ac0f815b99e8003a5f1f1"
+      "computedHash": "2d7853d5841bc677dc35e7a1541c22271e50568c0c3cfa148ffa6070074a393d"
     },
     "sergeant-monorepo-boundaries": {
       "source": "local",

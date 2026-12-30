@@ -409,6 +409,7 @@ describe("pg/fizrukPrograms schema snapshot", () => {
     expect(config.columns.map((c) => c.name)).toEqual([
       "user_id",
       "active_program_id",
+      "program_run",
       "updated_at",
     ]);
   });
