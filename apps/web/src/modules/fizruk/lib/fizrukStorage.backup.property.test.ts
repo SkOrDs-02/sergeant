@@ -96,6 +96,11 @@ const cacheArb = fc.record({
   exercisePrefs: fc.dictionary(idArb, fc.constantFrom(...EXERCISE_MEASURES), {
     maxKeys: 4,
   }),
+  exerciseNotes: fc.dictionary(
+    idArb,
+    fc.constantFrom("Сидіння на 4", "Вузький хват"),
+    { maxKeys: 4 },
+  ),
   programs: fc.option(
     fc.record({ activeProgramId: fc.constantFrom("ppl", "full_body") }),
     { nil: null },
@@ -193,6 +198,7 @@ describe("повний бекап Фізрука на довільних дан�
           "fizruk_measurements_v1",
           "fizruk_injuries_v1",
           "fizruk_exercise_prefs_v1",
+          "fizruk_exercise_notes_v1",
           "fizruk_programs_v1",
         ]),
         async (current, incoming, carried) => {
