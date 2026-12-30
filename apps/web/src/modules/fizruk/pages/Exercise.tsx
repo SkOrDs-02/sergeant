@@ -57,19 +57,14 @@ import { chartSeries, chartStatusSeries } from "@shared/charts";
 interface ExerciseProps {
   exerciseId: string;
   /**
-   * Path-based navigation back to the journal. Used by the «Перейти до
-   * журналу» CTA at the bottom of the exercise card. We can’t hash-
-   * assign anymore (initiative 0006 §Phase 2.c migrated Fizruk to
-   * react-router; `window.location.hash = ...` only updates the URL
-   * hash and does not trigger a re-render).
+   * Вихід із битого посилання («До журналу») і зі збою читання. На звичайній
+   * сторінці вправи виходу немає: назад веде стрілка в шапці.
    */
   onNavigate: (page: FizrukPage) => void;
 }
 
-/** Set-history page size for the «Показати ще» affordance (defect #4 —
- * `history` is unbounded, the old `.slice(0, 20)` silently dropped the
- * rest with no counter or way to see more). */
-const HISTORY_PAGE_SIZE = 20;
+/** Скільки останніх записів видно одразу, решта за «Уся історія». */
+const RECENT_HISTORY_COUNT = 3;
 
 export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
   const { exercises, musclesUk } = useExerciseCatalog();
@@ -81,8 +76,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
   // instead of trusting an empty array as a final answer.
   const { workouts, readFailed, loaded } = useWorkouts();
   const { all: injuryMarks } = useInjuries();
-  const [visibleHistoryCount, setVisibleHistoryCount] =
-    useState(HISTORY_PAGE_SIZE);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const ex = useMemo(
     () => (exercises || []).find((x) => x?.id === exerciseId) || null,
@@ -182,6 +176,12 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
   const recordDim = measureCountsBy(measure);
   const recordCopy = messages.fizruk.exerciseRecord;
 
+  // Позначка виду потрібна лише там, де в історії вправи їх кілька.
+  const hasMixedTypes = new Set(history.map((h) => h.item.type)).size > 1;
+  const visibleHistory = historyOpen
+    ? history
+    : history.slice(0, RECENT_HISTORY_COUNT);
+
   const hasCardio = cardioData.pacePoints.length > 0;
   const hasStrength =
     progressData.rmPoints.length > 0 ||
@@ -199,7 +199,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
                 <Button
                   variant="solid"
                   tone="neutral"
-                  onClick={() => onNavigate("workouts")}
+                  onClick={() => onNavigate("history")}
                 >
                   До журналу
                 </Button>
@@ -259,7 +259,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
                   <Button
                     variant="solid"
                     tone="neutral"
-                    onClick={() => onNavigate("workouts")}
+                    onClick={() => onNavigate("history")}
                   >
                     До журналу
                   </Button>
@@ -525,7 +525,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
           />
         )}
 
-        <Card padding="lg">
+        <Card>
           <SectionHeading as="h2" size="lg" className="mb-3" variant="text">
             Історія підходів
           </SectionHeading>
@@ -538,29 +538,27 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
               />
             </FirstCloudPullGate>
           ) : (
-            <div className="space-y-2">
-              {history
-                .slice(0, visibleHistoryCount)
-                .map(({ workout, item }) => (
-                  <div
-                    key={`${workout.id}_${item.id}`}
-                    className="border border-line rounded-panel p-3 bg-bg"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="text-style-caption text-muted">
+            <>
+              <ul className="divide-y divide-line">
+                {visibleHistory.map(({ workout, item }) => (
+                  <li key={`${workout.id}_${item.id}`} className="py-3">
+                    <div className="flex items-center justify-between gap-2 text-style-caption text-muted">
+                      <span>
                         {workout?.startedAt
                           ? formatShortDate(workout.startedAt)
                           : "—"}
-                      </div>
-                      <div className="text-style-caption px-2 py-1 rounded-lg border border-line text-muted">
-                        {item.type === "strength"
-                          ? "силова"
-                          : item.type === "distance"
-                            ? "дистанція"
-                            : "час"}
-                      </div>
+                      </span>
+                      {hasMixedTypes && (
+                        <span>
+                          {item.type === "strength"
+                            ? "силова"
+                            : item.type === "distance"
+                              ? "дистанція"
+                              : "час"}
+                        </span>
+                      )}
                     </div>
-                    <div className="text-sm text-text mt-2">
+                    <div className="text-style-body text-text mt-1 tabular-nums">
                       {formatMeasureSets(item) ??
                         (item.type === "strength"
                           ? (item.sets || [])
@@ -590,44 +588,23 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
                               })()
                             : formatDurShort(item.durationSec ?? 0))}
                     </div>
-                  </div>
+                  </li>
                 ))}
-              {history.length > visibleHistoryCount && (
-                <div className="flex flex-col items-center gap-2 pt-1">
-                  <p className="text-style-caption text-muted">
-                    {messages.fizruk.exercise.historyShownPrefix}{" "}
-                    {visibleHistoryCount}{" "}
-                    {messages.fizruk.exercise.historyShownOfWord}{" "}
-                    {history.length}
-                  </p>
-                  <Button
-                    variant="outline"
-                    tone="neutral"
-                    size="sm"
-                    onClick={() =>
-                      setVisibleHistoryCount((prev) =>
-                        Math.min(prev + HISTORY_PAGE_SIZE, history.length),
-                      )
-                    }
-                  >
-                    {messages.fizruk.exercise.showMoreHistory}
-                  </Button>
-                </div>
+              </ul>
+              {history.length > RECENT_HISTORY_COUNT && (
+                <Button
+                  variant="text"
+                  className="w-full"
+                  aria-expanded={historyOpen}
+                  onClick={() => setHistoryOpen((open) => !open)}
+                >
+                  {historyOpen
+                    ? messages.fizruk.exercise.recentHistory
+                    : `${messages.fizruk.exercise.fullHistory} · ${history.length}`}
+                </Button>
               )}
-            </div>
+            </>
           )}
-
-          <div className="mt-3">
-            <Button
-              variant="solid"
-              tone="neutral"
-              size="lg"
-              className="w-full rounded-lg"
-              onClick={() => onNavigate("workouts")}
-            >
-              Перейти до журналу
-            </Button>
-          </div>
         </Card>
       </div>
     </div>

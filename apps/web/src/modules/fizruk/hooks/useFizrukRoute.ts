@@ -16,8 +16,7 @@ import { safeReadStringSS, safeWriteSS } from "@shared/lib/storage/storage";
 
 /**
  * Defect #1 (page-audit follow-up): the contextual back arrow in
- * `FizrukHeader` and the in-page «Перейти до журналу» / «До журналу» CTAs
- * all resolve to a hardcoded `navigate("workouts")` call (see
+ * `FizrukHeader` resolves to a hardcoded `workouts` target (see
  * `FizrukApp.contextualBackTarget`) — no matter whether the user actually
  * arrived from Progress, the journal, or an active workout session.
  *
@@ -179,15 +178,13 @@ export function useFizrukRoute(
         }
       };
 
-      // Defect #1: on the exercise page, a bare `workouts` target (no
-      // segment) is always a "back"-shaped call — the header's contextual
-      // back arrow, the invalid-id/not-found CTAs, and the «Перейти до
-      // журналу» footer CTA all resolve to exactly this. Redirect to the
-      // remembered source page instead, when we have one. Deep-links with
-      // no recorded source (fresh tab, no prior fizruk navigation this
-      // session) fall through to the normal `workouts` target below — the
-      // honest default the defect asks for.
+      // Defect #1: the header's back arrow on the exercise page asks for
+      // `workouts` with `back`. Redirect it to the remembered source page.
+      // Without `back` the target is literal: the «Тренування» tab must open
+      // its own page. Deep-links with no recorded source (fresh tab, no prior
+      // fizruk navigation this session) fall through to `workouts` below.
       if (
+        options?.back &&
         page === "exercise" &&
         result.page === "workouts" &&
         !result.segment
