@@ -65,13 +65,15 @@ export async function findBankMatchRows(
         AND ($3::bigint IS NULL OR r.id = $3::bigint)
         AND (p.only_tx IS NULL OR p.only_tx = t.mono_tx_id)
         AND COALESCE(e.data_json ->> 'kind', 'expense') = 'expense'
-        AND ABS(CASE
-              WHEN a.currency_code = 980 THEN t.amount
-              WHEN t.currency_code = 980 THEN t.operation_amount
-            END) = CASE
+        -- Суму витрати змінили: вона вже не та, що в чеку, пару не пропонуємо.
+        AND r.total_kopiykas = CASE
               WHEN jsonb_typeof(e.data_json -> 'amount') = 'number'
               THEN ROUND((e.data_json ->> 'amount')::numeric * 100)
             END
+        AND ABS(CASE
+              WHEN a.currency_code = 980 THEN t.amount
+              WHEN t.currency_code = 980 THEN t.operation_amount
+            END) = r.total_kopiykas
         AND ABS(
           (timezone('Europe/Kyiv', t.time))::date
           - (timezone('Europe/Kyiv', r.purchased_at))::date

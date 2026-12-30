@@ -78,7 +78,10 @@ export function writeReceiptLink(
 ): ReceiptLinkMap {
   const existing = readReceiptLinks();
   if (!isPositiveInt(receiptId)) return existing;
-  const current = { ...existing };
+  // Чек має одну операцію: після об'єднання чи поділу старий лінк зникає.
+  const current = Object.fromEntries(
+    Object.entries(existing).filter(([, id]) => id !== receiptId),
+  );
   current[txRef] = receiptId;
   const keys = Object.keys(current);
   // Прунимо найстаріші за `Object.keys()`-порядком вставки — навмисно БЕЗ

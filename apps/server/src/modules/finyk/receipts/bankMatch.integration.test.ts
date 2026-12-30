@@ -27,6 +27,7 @@ import {
   shutdownIntegrationHarness,
   truncateIntegrationTables,
 } from "../../../test/createIntegrationApp.js";
+import { NOTE_MAX_LEN } from "../../sync/syncV2-core.js";
 
 let db: pg.Pool;
 let saveReceipt: typeof import("./save.js").default;
@@ -429,6 +430,59 @@ describe("чек, потім банк", () => {
     expect(await extras("tx")).toMatchObject({ category: null, note: null });
     expect(await spent()).toBe(16_000);
     expect(await list()).toEqual([]);
+  });
+
+  pgIt(
+    "скасування після повторного об'єднання береже пізніші правки",
+    async () => {
+      const receipt = await scan();
+      await bank("tx");
+      await setExtra("finyk_tx_categories", "tx", "food");
+      const own = `manual_${receipt.link.txRef}`;
+      await setExtra("finyk_tx_notes", own, "з Олею");
+      await setExtra("finyk_tx_tags", own, JSON.stringify(["кава"]));
+      await decide((await list())[0]!, "same");
+      await setExtra("finyk_tx_categories", "tx", "travel");
+      await setExtra("finyk_tx_notes", "tx", "відрядження");
+      await db.query(
+        "UPDATE finyk_manual_expenses SET deleted_at = NULL, updated_at = NOW() + INTERVAL '1 second' WHERE id = $1",
+        [receipt.link.txRef],
+      );
+      await decide((await list())[0]!, "same");
+      expect(await spent()).toBe(8_000);
+      await undo(receipt.id, "tx");
+      expect(await spent()).toBe(16_000);
+      // Категорію й нотатку людина змінила сама, теги ні.
+      expect(await extras("tx")).toMatchObject({
+        category: "travel",
+        note: "відрядження",
+      });
+      expect((await extras("tx")).tags ?? []).toEqual([]);
+    },
+  );
+
+  pgIt("суму витрати змінили: пари немає навіть за новою сумою", async () => {
+    for (const amount of [90, 80.01]) {
+      const receipt = await scan();
+      await bank(`tx-${amount}`, { amount: -Math.round(amount * 100) });
+      await db.query(
+        "UPDATE finyk_manual_expenses SET data_json = jsonb_set(data_json, '{amount}', to_jsonb($2::numeric)) WHERE id = $1",
+        [receipt.link.txRef, amount],
+      );
+    }
+    expect(await list()).toEqual([]);
+  });
+
+  pgIt("спільна нотатка задовга: окрема причина, без змін", async () => {
+    const receipt = await scan();
+    await bank("tx");
+    await setExtra("finyk_tx_notes", "tx", "а".repeat(NOTE_MAX_LEN));
+    await setExtra("finyk_tx_notes", `manual_${receipt.link.txRef}`, "б");
+    await expect(decide((await list())[0]!, "same")).rejects.toMatchObject({
+      status: 409,
+      code: "RECEIPT_BANK_MATCH_NOTE_TOO_LONG",
+    });
+    expect(await spent()).toBe(16_000);
   });
 
   pgIt("холд: скасування дає 0, заміна новою операцією дає 80", async () => {

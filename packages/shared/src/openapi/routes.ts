@@ -1933,7 +1933,7 @@ export const paths: ZodOpenApiPathsObject = {
         },
         "409": {
           description:
-            "RECEIPT_BANK_MATCH_STALE: записи змінились. RECEIPT_BANK_MATCH_BLOCKED: на витраті є поділ чи борг. Жодних змін.",
+            "RECEIPT_BANK_MATCH_STALE: записи змінились. RECEIPT_BANK_MATCH_BLOCKED: на витраті є поділ чи борг. RECEIPT_BANK_MATCH_NOTE_TOO_LONG: спільна нотатка задовга. Жодних змін.",
           content: { "application/json": { schema: namedSchemas.ApiError } },
         },
       },

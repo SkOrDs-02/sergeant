@@ -35,6 +35,7 @@ function refusal(err: unknown): string | null {
   const code = (err.body as { code?: unknown } | null | undefined)?.code;
   if (code === "RECEIPT_BANK_MATCH_STALE") return copy.stale;
   if (code === "RECEIPT_BANK_MATCH_BLOCKED") return copy.blocked;
+  if (code === "RECEIPT_BANK_MATCH_NOTE_TOO_LONG") return copy.noteTooLong;
   return null;
 }
 
@@ -76,8 +77,9 @@ export function useReceiptBankMatches(
         });
       if (a.kind === "same") return send(a.monoTxId);
       // «Жодна»: кожну пару запамʼятовуємо окремо, чек лишається на витраті.
-      for (const c of candidates) await send(c.monoTxId);
-      return { link: null };
+      let link: Awaited<ReturnType<typeof send>>["link"] = null;
+      for (const c of candidates) ({ link } = await send(c.monoTxId));
+      return { link };
     },
     onSuccess: ({ link }, a) => {
       const receiptId = a.kind === "undo" ? a.receiptId : a.match.receiptId;

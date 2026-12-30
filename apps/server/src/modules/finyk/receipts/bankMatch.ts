@@ -67,6 +67,12 @@ const blocked = () =>
     { status: 409, code: RECEIPT_BANK_MATCH_BLOCKED_CODE },
   );
 
+const noteTooLong = () =>
+  new AppError("Нотатки разом задовгі, скороти одну з них", {
+    status: 409,
+    code: "RECEIPT_BANK_MATCH_NOTE_TOO_LONG",
+  });
+
 function sessionUserId(req: Request): string {
   return (req as WithSessionUser).user!.id;
 }
@@ -345,7 +351,7 @@ async function decide(
     ),
     tags: [...new Set([...bank.tags, ...own.tags])],
   };
-  if (!noteFits(merged.note)) throw blocked();
+  if (!noteFits(merged.note)) throw noteTooLong();
   await writeExtras(client, userId, monoTxId, bank, merged);
 
   await deleteExpense(client, userId, expenseId, expense.updated_at);
@@ -354,13 +360,31 @@ async function decide(
   await saveDecision(client, userId, receiptId, monoTxId, {
     decision: "same",
     merged_expense_id: expenseId,
-    // Після повторного об'єднання «до» лишається станом перед першим.
     previous_state: {
-      before: prior?.previous_state?.before ?? bank,
+      before: beforeMerge(bank, prior?.previous_state ?? null),
       after: merged,
     },
   });
   return link;
+}
+
+/**
+ * Стан операції, який поверне скасування. Після повторного об'єднання поле, що
+ * його людина не чіпала, повертається до стану перед першим, а змінене нею
+ * лишається зміненим.
+ */
+function beforeMerge(
+  bank: TxExtras,
+  prior: DecisionRow["previous_state"],
+): TxExtras {
+  if (!prior) return bank;
+  const untouched = (field: keyof TxExtras) =>
+    JSON.stringify(bank[field]) === JSON.stringify(prior.after[field]);
+  return {
+    category: untouched("category") ? prior.before.category : bank.category,
+    note: untouched("note") ? prior.before.note : bank.note,
+    tags: untouched("tags") ? prior.before.tags : bank.tags,
+  };
 }
 
 async function undo(
