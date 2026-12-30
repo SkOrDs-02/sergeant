@@ -365,6 +365,8 @@ export const fizrukPlanTemplates = sqliteTable("fizruk_plan_templates", {
 export const fizrukPrograms = sqliteTable("fizruk_programs", {
   userId: text("user_id").primaryKey(),
   activeProgramId: text("active_program_id"),
+  /** JSON проходження програми (серверна 193, клієнтська 015). */
+  programRun: text("program_run"),
   updatedAt: text("updated_at")
     .notNull()
     .default(sql`(datetime('now'))`),

@@ -379,6 +379,8 @@ export const fizrukPlanTemplates = pgTable("fizruk_plan_templates", {
 export const fizrukPrograms = pgTable("fizruk_programs", {
   userId: text("user_id").primaryKey(),
   activeProgramId: text("active_program_id"),
+  /** JSON проходження програми (міграція 193). */
+  programRun: text("program_run"),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
