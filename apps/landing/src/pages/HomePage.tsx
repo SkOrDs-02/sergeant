@@ -59,7 +59,7 @@ function HeroCollage() {
         />
       </div>
 
-      <figure className="paper-shadow-lg relative z-10 flex rotate-[1.5deg] flex-col gap-2.5 rounded-[var(--radius-card)] bg-note px-7 py-6 lg:absolute lg:bottom-0 lg:left-3 lg:min-h-[120px] lg:w-[400px]">
+      <figure className="paper-shadow-lg relative z-10 flex flex-col gap-2.5 rounded-[var(--radius-card)] bg-note px-7 py-6 lg:absolute lg:bottom-0 lg:left-3 lg:min-h-[120px] lg:w-[400px]">
         <blockquote className="text-lg font-medium leading-normal text-foreground sm:text-xl">
           «{HERO_NOTE}»
         </blockquote>

@@ -6,23 +6,6 @@ import { formatDateUk } from "../lib/dates";
 import { STATUS_UPDATED } from "../content/statusUpdated";
 import { AUTHOR_NAME } from "../content/author";
 
-/** Стрілка звʼязку між парою модулів. */
-function PairArrow() {
-  return (
-    <svg
-      width="26"
-      height="10"
-      viewBox="0 0 26 10"
-      fill="none"
-      aria-hidden="true"
-      className="stroke-subtle"
-      strokeWidth="1.6"
-    >
-      <path d="M1 5 h22 m-5 -4 5 4 -5 4" />
-    </svg>
-  );
-}
-
 /**
  * Модулі – чотири тонові блоки (тинт продукту, чорнило, кікер у hue модуля): акцент модуля тут
  * не заливка, а лише кікер і тінт (module-accent containment: колір живе лише
@@ -99,8 +82,7 @@ export function ModulesSection() {
 }
 
 /**
- * Звʼязки – білі нотатки під легким нахилом, ніби Sergeant лишив їх на столі. Третя
- * нотатка навмисно порожня формою (пунктир, без тіні): право мовчати,
+ * Звʼязки – білі нотатки. Третя нотатка навмисно порожня формою (пунктир, без тіні): право мовчати,
  * коли закономірності немає – це чесність продукту, показана версткою.
  */
 /**
@@ -113,34 +95,34 @@ export function ModulesSection() {
 export function ConnectionExamples() {
   return (
     <div className="mt-9 grid gap-6 lg:grid-cols-3">
-      <figure className="paper-shadow flex -rotate-1 flex-col gap-3.5 rounded-[var(--radius-card)] bg-note p-6">
+      <figure className="paper-shadow flex flex-col gap-3.5 rounded-[var(--radius-card)] bg-note p-6">
         <div
           aria-hidden="true"
           className="flex items-center gap-3 text-[13px] font-bold"
         >
           <span className="text-fizruk">Фізрук</span>
-          <PairArrow />
+          <span className="font-normal text-subtle">і</span>
           <span className="text-routine-strong">Рутина</span>
         </div>
         <blockquote className="text-lg font-medium leading-snug text-foreground">
-          «У дні з більшим обʼємом тренувань звички виконувалися частіше»
+          «Коли обсяг тренувань був більшим, звичок виконано більше»
         </blockquote>
         <figcaption className="mt-auto text-xs text-subtle">
           {CONFIDENCE.stable} · 34 спільні дні
         </figcaption>
       </figure>
 
-      <figure className="paper-shadow flex rotate-[0.8deg] flex-col gap-3.5 rounded-[var(--radius-card)] bg-note p-6">
+      <figure className="paper-shadow flex flex-col gap-3.5 rounded-[var(--radius-card)] bg-note p-6">
         <div
           aria-hidden="true"
           className="flex items-center gap-3 text-[13px] font-bold"
         >
           <span className="text-nutrition">Їжа</span>
-          <PairArrow />
+          <span className="font-normal text-subtle">і</span>
           <span className="text-routine-strong">Рутина</span>
         </div>
         <blockquote className="text-lg font-medium leading-snug text-foreground">
-          «У дні, коли виконано більше звичок, у журналі менше калорій»
+          «Коли звичок виконано більше, калорій записано менше»
         </blockquote>
         <figcaption className="mt-auto text-xs text-subtle">
           {CONFIDENCE.coincidence} · 12 спільних днів
@@ -157,13 +139,13 @@ export function ConnectionExamples() {
         </figcaption>
       </figure>
 
-      <figure className="flex -rotate-[0.5deg] flex-col gap-3.5 rounded-[var(--radius-card)] border-2 border-dashed border-cardline-strong p-6">
+      <figure className="flex flex-col gap-3.5 rounded-[var(--radius-card)] border-2 border-dashed border-cardline-strong p-6">
         <div
           aria-hidden="true"
           className="flex items-center gap-3 text-[13px] font-bold"
         >
           <span className="text-finyk">Фінік</span>
-          <PairArrow />
+          <span className="font-normal text-subtle">і</span>
           <span className="text-fizruk">Фізрук</span>
         </div>
         <blockquote className="text-lg font-medium leading-snug text-subtle">
