@@ -1,7 +1,9 @@
 import { finykPagesMessages } from "@shared/i18n/uk.finykPages";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import { FinykSectionAdd } from "../../components/FinykSectionAdd";
+import { messages as copy } from "@shared/i18n/uk";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
-import { EmptyState } from "@shared/components/ui/EmptyState";
+
 import { cn } from "@shared/lib/ui/cn";
 import {
   calcLimitPace,
@@ -28,6 +30,7 @@ import type { ProactiveItem } from "./budgetsLib";
 const t = finykPagesMessages.plan;
 
 export interface BudgetsLimitsSectionProps {
+  onAdd?: () => void;
   /** Той самий «зараз», що й у вікні лімітів: з нього рахується темп (Р8). */
   now: Date;
   limitBudgets: LimitBudget[];
@@ -61,6 +64,7 @@ export interface BudgetsLimitsSectionProps {
  * containing page can scroll into view first).
  */
 export function BudgetsLimitsSection({
+  onAdd,
   now,
   limitBudgets,
   budgets,
@@ -91,16 +95,22 @@ export function BudgetsLimitsSection({
         as="h2"
         size="lg"
         className="pb-1"
-        {...(limitBudgets.length > 0 ? { meta: t.left } : {})}
+        action={
+          onAdd && (
+            <FinykSectionAdd
+              label={copy.finyk.quickActions.addLimit}
+              onClick={onAdd}
+            />
+          )
+        }
       >
         {t.limits}
       </SectionHeading>
+      {limitBudgets.length > 0 && (
+        <p className="text-right text-style-label text-subtle">{t.left}</p>
+      )}
       {limitBudgets.length === 0 && (
-        <EmptyState
-          compact
-          title="Поки немає лімітів"
-          description="Встанови ліміт витрат на категорію."
-        />
+        <p className="text-style-caption text-muted">Поки немає лімітів</p>
       )}
       {ranked.map(({ b, usage }, i) => {
         const categoryId = b.categoryId ?? "";

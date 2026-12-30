@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Button } from "@shared/components/ui/Button";
 import { Money } from "@shared/components/ui/Money";
+import { FinykSectionAdd } from "../components/FinykSectionAdd";
+import { messages as copy } from "@shared/i18n/uk";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { useToast } from "@shared/hooks/useToast";
 import { messages } from "@shared/i18n";
@@ -107,14 +109,22 @@ export function AssetsAssetsSection({ state }: { state: State }) {
 
   return (
     <section>
-      <div className="flex items-baseline justify-between gap-3">
-        <SectionHeading as="h2" size="lg">
-          {t.have}
-        </SectionHeading>
-        {!sameAsNetworth && (
-          <span className="text-style-label text-muted tabular-nums">
-            {showBalance ? <Money amount={have} tone="inherit" /> : "••••"}
-          </span>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <SectionHeading as="h2" size="lg">
+            {t.have}
+          </SectionHeading>{" "}
+          {!sameAsNetworth && (
+            <span className="text-style-label text-muted tabular-nums">
+              {showBalance ? <Money amount={have} tone="inherit" /> : "••••"}
+            </span>
+          )}
+        </div>
+        {state.totalAssets + state.totalDebt !== 0 && !showAssetForm && (
+          <FinykSectionAdd
+            label={copy.finyk.quickActions.addAsset}
+            onClick={state.openAssetForm}
+          />
         )}
       </div>
       <div className="mt-1">

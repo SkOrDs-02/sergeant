@@ -3,7 +3,6 @@ import { useCallback, useMemo, useState } from "react";
 import { useRemoveUrlParam } from "../../hooks/useUrlStateSync";
 import { useToast } from "@shared/hooks/useToast";
 import { useTransactionsPullRefresh } from "./useTransactionsPullRefresh";
-import { getKyivDayKey } from "@shared/lib/time/kyivTime";
 import {
   TransactionsHeader,
   TransactionsListActions,
@@ -12,11 +11,15 @@ import {
 import { useTransactionsCsvExport } from "./useTransactionsCsvExport";
 import { useTransactionsSearchToggle } from "./useTransactionsSearchToggle";
 import { TransactionsBatchToolbar } from "./TransactionsBatchToolbar";
+import {
+  FinykQuickActions,
+  FinykDocuments,
+} from "../../components/FinykQuickActions";
 import { TransactionFilters } from "./TransactionFilters";
 import { CategoryTrend } from "./CategoryTrend";
 import { TransactionList } from "./TransactionList";
 import { TransactionSyncPill } from "./TransactionSyncPill";
-import { TransactionsFilterChip } from "./TransactionsFilterChip";
+import { TransactionDateFilters } from "./TransactionsFilterChip";
 import {
   TransactionsSearchEmpty,
   TransactionsSearchField,
@@ -27,9 +30,7 @@ import {
   TransactionsFiltersEmpty,
 } from "./TransactionsFiltersControl";
 import type { LabelledAccount } from "../../lib/accountLabel";
-import { formatAnalyticsPeriod } from "../../lib/analyticsPeriodLabel";
 import { useTransactionFilters } from "./useTransactionFilters";
-import { formatDayFilterDate, isDayFilterKey } from "./transactionsLib";
 import { useTransactionSelection } from "./useTransactionSelection";
 import { useFocusTransaction } from "./useFocusTransaction";
 import { BankTransactionDetailsSheet } from "../../components/BankTransactionDetailsSheet";
@@ -50,7 +51,6 @@ import { useAssetLinks } from "./useAssetLinks";
 import { useTransactionDebtSuggestions } from "./useTransactionDebtSuggestions";
 import { isCashWithdrawalCandidate } from "@sergeant/finyk-domain/domain/cashOnHand";
 import { DebtSplitUnlinkDialog } from "../../components/DebtSplitUnlinkDialog";
-import { messages } from "@shared/i18n/uk";
 import type { Transaction, TxSplit } from "@sergeant/finyk-domain/domain/types";
 import {
   toSyncPillState,
@@ -181,18 +181,6 @@ export function Transactions({
     () => (accounts ?? []) as readonly LabelledAccount[],
     [accounts],
   );
-
-  // Чіп дня — той самий візуальний блок для «сьогодні» (Overview, рядок
-  // «Операції за сьогодні») і для конкретної дати (тап по клітинці
-  // `MonthStrip`); різниться лише лівий текст, кнопка «Усі дні» спільна.
-  const isDayFilterValid =
-    dayFilter === "today" || (dayFilter != null && isDayFilterKey(dayFilter));
-  const dayFilterLabel =
-    dayFilter === "today"
-      ? messages.finyk.todayFilter.label
-      : dayFilter && isDayFilterValid
-        ? formatDayFilterDate(dayFilter)
-        : "";
 
   // Пропозиції «схоже на переказ» — усі разом і без повторів
   // (`useTransferSuggestions`, фідбек власника 2026-11-19).
@@ -486,25 +474,11 @@ export function Transactions({
               syncState={toSyncPillState(syncState)}
               lastUpdated={lastUpdated}
             />
-            {isDayFilterValid && (
-              <TransactionsFilterChip
-                label={dayFilterLabel}
-                clearLabel={messages.finyk.todayFilter.showAll}
-                clearAria={messages.finyk.todayFilter.showAllAria}
-                onClear={handleClearDayFilter}
-              />
-            )}
-            {filters.rangeFilter && (
-              <TransactionsFilterChip
-                label={formatAnalyticsPeriod(
-                  { kind: "range", ...filters.rangeFilter },
-                  getKyivDayKey(),
-                )}
-                clearLabel={messages.finyk.analyticsPage.rangeChipClear}
-                clearAria={messages.finyk.analyticsPage.rangeChipAria}
-                onClear={filters.clearRangeFilter}
-              />
-            )}
+            <TransactionDateFilters
+              dayFilter={dayFilter}
+              handleClearDayFilter={handleClearDayFilter}
+              filters={filters}
+            />
             <TransactionsSuggestionStack
               accounts={accounts}
               showBalance={showBalance}
@@ -529,7 +503,10 @@ export function Transactions({
               hasCreditAccounts={filters.creditAccIds.size > 0}
               activeCategoryLabel={filters.activeCategoryLabel}
             />
-            <ReviewToggle filters={filters} />
+            <div className="flex flex-wrap items-center justify-between gap-x-2">
+              <ReviewToggle filters={filters} />
+              {!selection.selectMode && <FinykDocuments />}
+            </div>
             {filters.activeCategoryLabel && (
               <CategoryTrend
                 categoryId={filters.filter}
@@ -594,6 +571,7 @@ export function Transactions({
         }
       />
 
+      {!selection.selectMode && <FinykQuickActions />}
       <ConfirmDialog
         open={batchManual.deleteConfirm}
         title={finykOpsMessages.batch.deleteTitle}

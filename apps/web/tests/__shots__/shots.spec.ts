@@ -24,6 +24,10 @@ const click =
     await page.getByRole("button", { name, exact }).first().click();
     await pause(page);
   };
+const openRecord = async (page: Page) => {
+  await page.getByRole("button", { name: "Запис", exact: true }).click();
+  await pause(page);
+};
 const addThen =
   (row: RegExp): Step =>
   async (page) => {
@@ -66,13 +70,13 @@ const ROUTES: Array<[string, World, string, Step?]> = [
   ["finyk-analytics-end", "finyk-month", "/finyk/analytics", scrollEnd],
   ["finyk-budgets", "finyk-month", "/finyk/budgets"],
   ["finyk-assets", "finyk-month", "/finyk/assets"],
-  ["finyk-expense-form", "finyk-month", "/finyk", addThen(/^Вручну/)],
+  ["finyk-expense-form", "finyk-month", "/finyk", openRecord],
   [
     "finyk-expense-form-end",
     "finyk-month",
     "/finyk",
     async (p) => {
-      await addThen(/^Вручну/)(p);
+      await openRecord(p);
       await scrollEnd(p);
     },
   ],

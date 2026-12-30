@@ -99,16 +99,9 @@ test("@critical anonymous: запис, створений без входу, з�
   ).toBe(401);
   await waitForInitialSqliteRefresh(page, "finyk");
 
-  // Створюємо витрату анонімно — той самий флоу «+» нижнього меню, що в
+  // Створюємо витрату анонімно — той самий запис через «Запис», що в
   // `anonymous-persistence.spec.ts`.
-  await page
-    .getByTestId("nav-action")
-    .getByRole("button", { name: "Додати" })
-    .click();
-  await page
-    .getByTestId("add-sources")
-    .getByRole("button", { name: /^Вручну/ })
-    .click();
+  await page.getByRole("button", { name: "Запис", exact: true }).click();
   const createDialog = page.getByRole("dialog", { name: "Додати витрату" });
   await expect(createDialog).toBeVisible();
   await page.getByLabel("Сума ₴").fill("88");

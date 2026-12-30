@@ -1,13 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { AssetsNetworthCard } from "./AssetsNetworthCard";
 import { AssetsTable } from "./AssetsTable";
 
@@ -23,24 +16,6 @@ vi.mock("./AssetsLiabilitiesSection", () => ({
 vi.mock("./AssetsReceivables", () => ({
   AssetsReceivables: () => <div data-testid="receivables-section" />,
 }));
-
-/** Кут «Додати» → рядок аркуша джерел (redesign v3.2, позиції 02-03). */
-function openAdd(row: RegExp) {
-  act(() => {
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Додати",
-      }),
-    );
-  });
-  act(() => {
-    fireEvent.click(
-      within(screen.getByTestId("add-sources")).getByRole("button", {
-        name: row,
-      }),
-    );
-  });
-}
 
 describe("AssetsNetworthCard", () => {
   it("renders networth header when showBalance is true", () => {
@@ -156,24 +131,11 @@ describe("AssetsTable", () => {
     expect(screen.getByTestId("receivables-section")).toBeInTheDocument();
   });
 
-  it("кут «Додати» пропонує актив і борг, «Мені винні» лишається типом у формі", () => {
-    const state = renderTable();
-    openAdd(/^Актив/);
+  it("перший актив додається з порожнього капіталу", () => {
+    const state = renderTable({ totalAssets: 0, totalDebt: 0, networth: 0 });
+    fireEvent.click(screen.getByRole("button", { name: "Додати актив" }));
     expect(state.openAssetForm).toHaveBeenCalledTimes(1);
-    openAdd(/^Мій борг/);
-    expect(state.openDebtForm).toHaveBeenCalledTimes(1);
-    act(() => {
-      fireEvent.click(
-        screen.getByRole("button", {
-          name: "Додати",
-        }),
-      );
-    });
-    expect(
-      within(screen.getByTestId("add-sources")).queryByRole("button", {
-        name: /Мені винні/,
-      }),
-    ).toBeNull();
+    expect(screen.queryByTestId("add-sources")).toBeNull();
   });
 
   it("без банку веде до підключення, з карткою рядка немає", () => {

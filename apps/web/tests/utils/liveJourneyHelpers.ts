@@ -377,18 +377,7 @@ export async function addExpense(
   amount: string,
 ): Promise<void> {
   await goto(page, "/finyk/transactions");
-  // «+» у нижньому меню відкриває аркуш джерел («Вручну» / «Чек» /
-  // «Документи»), а не фан-меню з menuitem-ами (PR #818): той селектор
-  // чекав 90 с і валив лейн профілів (прогін `full-2026-11-19`). Той самий
-  // шлях, що в smoke `deep-module-crud`.
-  await page
-    .getByTestId("nav-action")
-    .getByRole("button", { name: "Додати" })
-    .click();
-  await page
-    .getByTestId("add-sources")
-    .getByRole("button", { name: /^Вручну/ })
-    .click();
+  await page.getByRole("button", { name: "Запис", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Додати витрату" });
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("Сума ₴").fill(amount);

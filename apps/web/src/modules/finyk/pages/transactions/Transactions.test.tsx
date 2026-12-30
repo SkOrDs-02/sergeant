@@ -204,6 +204,8 @@ function openSearch() {
   if (button) fireEvent.click(button);
 }
 
+import { FinykActionsProvider } from "../../components/FinykQuickActions";
+const onImport = vi.fn();
 function renderTransactions(
   overrides: {
     mono?: Partial<TransactionsMonoSlice>;
@@ -222,11 +224,15 @@ function renderTransactions(
     // `useNavigate` (CTA «Звʼязати Сільпо») — хук кидає без роутер-контексту.
     <MemoryRouter>
       <QueryClientProvider client={client}>
-        <Transactions
-          mono={buildMono(mono)}
-          storage={buildStorage(storage)}
-          {...rest}
-        />
+        <FinykActionsProvider
+          value={{ onImport, onRecord: vi.fn(), onReceipt: vi.fn() }}
+        >
+          <Transactions
+            mono={buildMono(mono)}
+            storage={buildStorage(storage)}
+            {...rest}
+          />
+        </FinykActionsProvider>
       </QueryClientProvider>
     </MemoryRouter>,
   );
@@ -245,6 +251,20 @@ describe("Transactions page shell", () => {
     vi.useRealTimers();
   });
 
+  it("дає імпортувати документи в порожній місяць", () => {
+    renderTransactions({ mono: { realTx: [] } });
+    fireEvent.click(screen.getByRole("button", { name: "Документи" }));
+    expect(onImport).toHaveBeenCalledTimes(1);
+  });
+  it("прибирає дії при вході у вибір ще до першої позначки", () => {
+    renderTransactions({ mono: { realTx: [mkJuneTx("a", -300)] } });
+    const names = ["Запис", "Чек", "Документи"];
+    for (const name of names)
+      expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Вибрати кілька" }));
+    for (const name of names)
+      expect(screen.queryByRole("button", { name })).toBeNull();
+  });
   // PR-F4 (аудит 2026-09-13, хвиля 6; ревізія 2026-11-17): маркер у рядку
   // пінили чипи й список, але не те, що сторінка будує набір із
   // `storage.excludedStatTxIds`. Без цієї ланки пакетна дія знову міняла б

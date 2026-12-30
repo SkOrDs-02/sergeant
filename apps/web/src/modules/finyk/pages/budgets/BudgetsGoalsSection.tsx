@@ -20,6 +20,8 @@ import {
   maxWithdrawable,
   withArchivedAt,
 } from "../../lib/goalContributions";
+import { SectionHeading } from "@shared/components/ui/SectionHeading";
+import { FinykSectionAdd } from "../../components/FinykSectionAdd";
 import { messages } from "@shared/i18n";
 import { maskAmountsInText } from "../../lib/balanceVisibility";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
@@ -29,6 +31,7 @@ const tGoal = messages.finyk.goalPlan;
 const t = finykPagesMessages.plan;
 
 export interface BudgetsGoalsSectionProps {
+  onAdd?: () => void;
   goalBudgets: GoalBudget[];
   budgets: Budget[];
   setBudgets: Dispatch<SetStateAction<Budget[]>>;
@@ -48,7 +51,7 @@ export interface BudgetsGoalsSectionProps {
 
 /**
  * "Цілі накопичення": рядки без заголовка-акордеона, порожньої секції немає
- * (нова ціль у «+ Додати»). The list of {@link GoalBudgetCard}s with edit/save/delete handlers.
+ * (кнопка біля заголовка). The list of {@link GoalBudgetCard}s with edit/save/delete handlers.
  *
  * Прогрес кожної цілі (goal-progress-auto-sync) рахується тут:
  * `баланс привʼязаної банки + сума ручних поповнень`. Стара ціль з
@@ -63,6 +66,7 @@ export interface BudgetsGoalsSectionProps {
  * per-card handler wiring.
  */
 export function BudgetsGoalsSection({
+  onAdd,
   goalBudgets,
   budgets,
   setBudgets,
@@ -156,10 +160,23 @@ export function BudgetsGoalsSection({
     });
   };
 
-  if (goalBudgets.length === 0) return null;
+  if (!onAdd && goalBudgets.length === 0) return null;
   return (
     <section aria-label={t.goals}>
-      <h2 className="sr-only">{t.goals}</h2>
+      <SectionHeading
+        as="h2"
+        size="lg"
+        action={
+          onAdd && (
+            <FinykSectionAdd
+              label={messages.finyk.quickActions.addGoal}
+              onClick={onAdd}
+            />
+          )
+        }
+      >
+        {t.goals}
+      </SectionHeading>
       {activeGoals.map((b, i) => {
         // `b` is a `GoalBudget` (union narrowed by `getGoalBudgets`), so
         // goal fields are read type-safely — no more `(b as { … }).x`

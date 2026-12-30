@@ -19,14 +19,7 @@ async function openCreateGoal(page: Page) {
   await seedFTUX(page, "post-ftux", { extra: { finyk_manual_only_v1: "1" } });
   await page.goto("/finyk/budgets", { waitUntil: "domcontentloaded" });
   await waitForInitialSqliteRefresh(page, "finyk");
-  await page
-    .getByTestId("nav-action")
-    .getByRole("button", { name: "Додати", exact: true })
-    .click();
-  await page
-    .getByTestId("add-sources")
-    .getByRole("button", { name: /^Ціль/ })
-    .click();
+  await page.getByRole("button", { name: "Додати ціль", exact: true }).click();
   const form = page.getByRole("form", { name: "Нова ціль бюджету" });
   await form.getByLabel("Назва цілі", { exact: true }).fill(goalName);
   await form.getByLabel("Сума цілі", { exact: true }).fill("5000");

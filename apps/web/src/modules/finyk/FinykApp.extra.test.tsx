@@ -15,7 +15,6 @@ import {
   screen,
   cleanup,
   fireEvent,
-  within,
   waitFor,
 } from "@testing-library/react";
 
@@ -40,10 +39,8 @@ const navigateMock = vi.fn();
 // один спільний no-op замість `undefined`.
 const NOOP_AUTH = () => {};
 
-/** Кнопка «+ Додати» в куті, далі рядок «Вручну» в аркуші джерел. */
 function openManualExpense() {
-  fireEvent.click(screen.getByRole("button", { name: "Додати" }));
-  fireEvent.click(screen.getByRole("button", { name: /^Вручну/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Запис" }));
 }
 
 const storageMock: {
@@ -399,8 +396,8 @@ afterEach(() => {
 
 // ── FAB / expense sheet ───────────────────────────────────────────────────────
 
-describe("FinykApp (extra) — corner add button opens expense sheet", () => {
-  it("«Додати» → «Вручну» opens ManualExpenseSheet", () => {
+describe("FinykApp (extra) — quick actions", () => {
+  it("«Запис» opens ManualExpenseSheet", () => {
     render(<FinykApp onOpenAuth={NOOP_AUTH} />);
     expect(screen.queryByTestId("expense-sheet")).not.toBeInTheDocument();
     openManualExpense();
@@ -414,13 +411,15 @@ describe("FinykApp (extra) — corner add button opens expense sheet", () => {
     "analytics",
     "assets",
   ] as const)("module nav add button on %s", (page) => {
-    // На Плані й Активах «+» має свої джерела (redesign v3.2, позиція 03, його тестують
-    // Budgets.test і AssetsTable.test), тож модульна дія там не рендериться.
     vi.mocked(useFinykRoute).mockReturnValueOnce([page, navigateMock]);
     render(<FinykApp onOpenAuth={NOOP_AUTH} />);
-    const add = within(screen.getByTestId("nav-action")).queryByRole("button");
-    if (page === "budgets" || page === "assets") expect(add).toBeNull();
-    else expect(add).toBeInTheDocument();
+    expect(screen.queryByTestId("nav-action")).toBeNull();
+    // Операції тут замінені заглушкою. Рядок у списку перевіряється з його вибором.
+    for (const name of ["Запис", "Чек"]) {
+      const button = screen.queryByRole("button", { name });
+      if (page === "overview") expect(button).toBeInTheDocument();
+      else expect(button).toBeNull();
+    }
   });
 
   it("closing ManualExpenseSheet hides it", () => {

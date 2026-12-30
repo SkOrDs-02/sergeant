@@ -143,6 +143,9 @@ export const SESSION_DOCK_INSET_VAR = "--sgt-session-dock-inset";
  */
 export const FAB_INSET_VAR = "--sgt-fab-inset";
 
+/** Рядок швидких дій у потоці займає місце сам. Над ним посуваємо лише тости. */
+export const QUICK_ACTIONS_INSET_VAR = "--sgt-quick-actions-inset";
+
 /**
  * Ширина кутової кнопки з боковим полем і зазором: на стільки утиліта
  * `fab-clear-row` відсуває праву межу рядків.

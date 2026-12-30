@@ -2,7 +2,7 @@ import { Button } from "@shared/components/ui/Button";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { messages } from "@shared/i18n";
 import { finykPagesMessages } from "@shared/i18n/uk.finykPages";
-import { AddAction } from "@shared/components/ui/CornerAction";
+
 import { AssetsAssetsSection } from "./AssetsAssetsSection";
 import { AssetsLiabilitiesSection } from "./AssetsLiabilitiesSection";
 import { AssetsNetworthCard } from "./AssetsNetworthCard";
@@ -30,23 +30,6 @@ export function AssetsTable({
         showBalance={state.showBalance}
         excluded={state.excludedAssets}
         onAddAsset={state.openAssetForm}
-      />
-
-      <AddAction
-        sources={[
-          {
-            id: "asset",
-            label: t.sourceAsset,
-            hint: t.sourceAssetHint,
-            onSelect: state.openAssetForm,
-          },
-          {
-            id: "debt",
-            label: t.sourceDebt,
-            hint: t.sourceDebtHint,
-            onSelect: state.openDebtForm,
-          },
-        ]}
       />
 
       <AssetsAssetsSection state={state} />

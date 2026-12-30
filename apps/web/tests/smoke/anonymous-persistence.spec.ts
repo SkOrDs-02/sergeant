@@ -89,15 +89,7 @@ test("@critical anonymous: витрата, створена без входу, �
   ).toBe(401);
   await waitForInitialSqliteRefresh(page, "finyk");
 
-  // «+» у нижньому меню, далі рядок «Вручну» в аркуші джерел.
-  await page
-    .getByTestId("nav-action")
-    .getByRole("button", { name: "Додати" })
-    .click();
-  await page
-    .getByTestId("add-sources")
-    .getByRole("button", { name: /^Вручну/ })
-    .click();
+  await page.getByRole("button", { name: "Запис", exact: true }).click();
   const createDialog = page.getByRole("dialog", { name: "Додати витрату" });
   await expect(createDialog).toBeVisible();
   await page.getByLabel("Сума ₴").fill("77");

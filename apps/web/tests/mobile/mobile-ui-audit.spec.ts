@@ -79,11 +79,7 @@ test.describe("mobile coarse-pointer UI audit", () => {
     await seedFTUX(page, "post-ftux");
     await page.goto("/finyk", { waitUntil: "domcontentloaded" });
 
-    await page.getByTestId("nav-action").getByRole("button").click();
-    await page
-      .getByTestId("add-sources")
-      .getByRole("button", { name: /Вручну/ })
-      .click();
+    await page.getByRole("button", { name: "Запис", exact: true }).click();
 
     const dateField = page.getByLabel("Дата", { exact: true });
     await page.getByText("Інша дата").click();
