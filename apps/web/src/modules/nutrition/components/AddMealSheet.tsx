@@ -27,6 +27,7 @@
  */
 import { useRef, useState } from "react";
 import { Sheet } from "@shared/components/ui/Sheet";
+import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
 import { hapticSuccess } from "@shared/lib/adapters/haptic";
 import { clampText } from "@shared/lib/text/limits";
 import { parseDecimalInput } from "@shared/lib/format/numberInput";
@@ -118,6 +119,7 @@ export function AddMealSheet({
   initialMealType,
   initialMeal,
   initialDate,
+  recordDate,
   yesterdayMeals = [],
   onCopyYesterday,
   mealTemplates = [],
@@ -552,7 +554,6 @@ export function AddMealSheet({
 
   useStepFocusKeeper(open, step, stepAnchorRef);
 
-  const canBacktrack = step !== "source" && !initialMeal?.id;
   function handleBacktrack() {
     if (step === "fill" && !pickedFood && !fromPantryItem && !appliedPhoto)
       manualDraftRef.current = form;
@@ -571,14 +572,6 @@ export function AddMealSheet({
     setStep("source");
   }
 
-  const title = (
-    <AddMealSheetTitle
-      step={step}
-      editing={Boolean(initialMeal?.id)}
-      canBacktrack={canBacktrack}
-      onBacktrack={handleBacktrack}
-    />
-  );
   const photoItems = !initialMeal?.id ? appliedPhoto?.result.items : undefined;
   const hasPhotoItems = Boolean(photoItems?.length);
 
@@ -601,7 +594,14 @@ export function AddMealSheet({
       <Sheet
         open={open}
         onClose={onClose}
-        title={title}
+        title={
+          <AddMealSheetTitle
+            step={step}
+            editing={Boolean(initialMeal?.id)}
+            onBacktrack={handleBacktrack}
+          />
+        }
+        description={recordDate && formatDayKeyUk(recordDate)}
         panelClassName="nutrition-sheet"
         zIndex={120}
         // CTA живе у слоті footer: лише тоді Sheet публікує

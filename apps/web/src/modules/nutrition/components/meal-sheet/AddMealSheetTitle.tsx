@@ -26,16 +26,15 @@ interface AddMealSheetTitleProps {
   step: string;
   editing?: boolean;
   /** Стрілка «назад» показується лише там, де backtrack справді можливий. */
-  canBacktrack: boolean;
   onBacktrack: () => void;
 }
 
 export function AddMealSheetTitle({
   step,
   editing = false,
-  canBacktrack,
   onBacktrack,
 }: AddMealSheetTitleProps) {
+  const canBacktrack = step !== "source" && !editing;
   return (
     <div className="flex items-center gap-2 min-w-0">
       {canBacktrack && (

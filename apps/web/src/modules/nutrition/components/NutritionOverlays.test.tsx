@@ -80,14 +80,16 @@ vi.mock("./AddMealSheet", () => ({
     onClose,
     onQuickAddMeal,
     onPhotoSave,
+    recordDate,
   }: {
+    recordDate?: string;
     open: boolean;
     onClose: () => void;
     onQuickAddMeal?: (chip: { id: string }) => void;
     onPhotoSave?: (photo: unknown, file: null) => boolean;
   }) =>
     open ? (
-      <div data-testid="add-meal-sheet">
+      <div data-testid="add-meal-sheet" data-record-date={recordDate}>
         <button
           onClick={() =>
             onPhotoSave?.(
@@ -178,6 +180,7 @@ function makePantry(overrides: Record<string, unknown> = {}) {
 function makeLog(overrides: Record<string, unknown> = {}) {
   return {
     addMealSheetOpen: false,
+    getActiveDate: todayISODate,
     setAddMealSheetOpen: vi.fn(),
     ...overrides,
   } as never;
@@ -345,6 +348,24 @@ describe("NutritionOverlays", () => {
     fireEvent.click(screen.getByText("close-scanner"));
     expect(setPantryScannerOpen).toHaveBeenCalledWith(false);
   });
+
+  it.each([
+    { activeDate: todayISODate(), caption: null },
+    { activeDate: "2025-12-31", caption: "2025-12-31" },
+  ])(
+    "бере дату підпису з дня запису $activeDate, навіть якщо екран застарів",
+    ({ activeDate, caption }) => {
+      const log = makeLog({
+        addMealSheetOpen: true,
+        selectedDate: "2025-12-31",
+        getActiveDate: () => activeDate,
+      });
+      render(<NutritionOverlays {...baseProps({ log })} />);
+      expect(
+        screen.getByTestId("add-meal-sheet").getAttribute("data-record-date"),
+      ).toBe(caption);
+    },
+  );
 
   it("shows AddMealSheet when log.addMealSheetOpen is true", () => {
     render(

@@ -30,18 +30,21 @@ vi.mock("@shared/components/ui/Sheet", () => ({
     open,
     children,
     title,
+    description,
     onClose,
     footer,
   }: {
     open: boolean;
     children: React.ReactNode;
     title: React.ReactNode;
+    description?: React.ReactNode;
     onClose: () => void;
     footer?: React.ReactNode;
   }) =>
     open ? (
       <div role="dialog" data-testid="sheet">
         <div data-testid="sheet-title">{title}</div>
+        {description}
         <button onClick={onClose} aria-label="Закрити">
           ✕
         </button>
@@ -571,6 +574,13 @@ describe("AddMealSheet — closed state", () => {
 });
 
 describe("AddMealSheet — source step (with templates)", () => {
+  it("показує дату запису за інший день і після вибору способу", () => {
+    renderSheet({ recordDate: "2025-01-31" }, false);
+    expect(screen.getByText("31 січ 2025")).toBeVisible();
+    goToWholeMeal();
+    expect(screen.getByText("31 січ 2025")).toBeVisible();
+  });
+
   it("keeps recent meals in the add flow and closes after one-tap repeat", () => {
     const onQuickAddMeal = vi.fn();
     const onClose = vi.fn();
