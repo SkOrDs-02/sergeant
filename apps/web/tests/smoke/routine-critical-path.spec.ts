@@ -44,7 +44,9 @@ test("@critical routine: відмітка → reload → стан і серія 
   test.setTimeout(90_000);
   const { errors } = await prepareRoutinePage(page, kyivMorning(2));
   await page.goto("/routine", { waitUntil: "domcontentloaded" });
-  await addHabit(page, "Читати", { recurrence: "Щодня" });
+  // Створення з порожнього Огляду зберігає сценарій миттєвого reload
+  // без запису останньої вкладки «Звички» між діями.
+  await addHabit(page, "Читати", { recurrence: "Щодня", fromEmptyDay: true });
 
   await expectHero(page, 0, 1);
   const toggle = habitToggle(page, "Читати");
@@ -76,7 +78,7 @@ test("@critical routine: серія і заморозка через кільк�
   test.setTimeout(180_000);
   const { errors } = await prepareRoutinePage(page, kyivMorning(2));
   await page.goto("/routine", { waitUntil: "domcontentloaded" });
-  await addHabit(page, "Читати", { recurrence: "Щодня" });
+  await addHabit(page, "Читати", { recurrence: "Щодня", fromEmptyDay: true });
 
   // 2..9 листопада: 8 днів поспіль.
   for (let day = 2; day <= 9; day++) {

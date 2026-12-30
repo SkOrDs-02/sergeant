@@ -138,7 +138,14 @@ export function FinykScanEntryPoints({
       <ConfirmDialog
         open={requested !== null}
         returnFocusFallback={() =>
-          document.querySelector<HTMLElement>("[data-finyk-receipt]")
+          document.querySelector<HTMLElement>(
+            requested === "import"
+              ? "[data-finyk-import]"
+              : "[data-finyk-receipt]",
+          ) ??
+          document.querySelector<HTMLElement>(
+            `nav[aria-label="${messages.nav.finykSections}"] [aria-current="page"]`,
+          )
         }
         title={requested === "import" ? gate.importTitle : gate.title}
         description={gate.description}

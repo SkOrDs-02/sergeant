@@ -61,14 +61,15 @@ test("@critical routine: mobile habit dates stay contained and stacked", async (
   const dialog = page.getByRole("dialog", { name: "Нова звичка" });
   await expect(dialog).toBeVisible({ timeout: 10_000 });
   const advancedToggle = dialog.getByRole("button", { name: /Більше опцій/ });
+  // У перший запуск повідомлення про офлайн може накрити перемикач.
+  // Звичайне натискання чекає, поки кнопка справді прийматиме дотик.
+  await advancedToggle.click({ timeout: 15_000 });
+  await expect(advancedToggle).toHaveAttribute("aria-expanded", "true");
   const dateFields = dialog.locator('input[type="date"]');
 
   await expect
     .poll(
       async () => {
-        if ((await advancedToggle.getAttribute("aria-expanded")) !== "true") {
-          await advancedToggle.click({ force: true });
-        }
         return dateFields.evaluateAll((inputs) => {
           const dialogElement = inputs[0]?.closest('[role="dialog"]');
           if (!dialogElement || inputs.length !== 2) {

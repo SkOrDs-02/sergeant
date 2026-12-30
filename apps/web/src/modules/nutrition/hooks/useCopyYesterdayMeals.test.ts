@@ -43,12 +43,20 @@ it("копіює тільки обрану вечерю за попередні�
   };
   const toast = { show: vi.fn(), success: vi.fn() } as unknown as ToastApi;
   const { result } = renderHook(() => useCopyYesterdayMeals({ log, toast }));
-  result.current(yesterdayMealsOf(log, "dinner"), "dinner");
+  vi.useFakeTimers({ now: new Date(2027, 0, 2, 12) });
+  try {
+    result.current(yesterdayMealsOf(log, "dinner"), "dinner");
+  } finally {
+    vi.useRealTimers();
+  }
   expect(log.handleCopyMeals).toHaveBeenCalledWith(
     [expect.objectContaining({ id: "Лосось" })],
     "2027-01-01",
     "dinner",
   );
   expect(toast.show).toHaveBeenCalledOnce();
+  expect(vi.mocked(toast.show).mock.calls[0]?.[0]).toBe(
+    "Скопійовано з 31 гру 2026",
+  );
   expect(yesterdayMealsOf(log, "snack")).toEqual([]);
 });

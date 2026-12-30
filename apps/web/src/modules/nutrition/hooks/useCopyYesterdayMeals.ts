@@ -60,7 +60,7 @@ export function useCopyYesterdayMeals({
         msg:
           activeDate === todayISODate()
             ? "Скопійовано з учора"
-            : "Скопійовано за " +
+            : "Скопійовано з " +
               formatDayKeyUk(addDaysISODate(activeDate, -1), {
                 relative: false,
               }),

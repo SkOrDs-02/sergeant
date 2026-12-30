@@ -162,6 +162,18 @@ describe("FinykScanEntryPoints", () => {
   // передати — анонім тапав дію, яка виглядала робочою. `onOpenAuth`
   // тепер обовʼязковий пропс (TS не дає зібрати виклик без обробника);
   // цей тест підтверджує, що анонімний гейт справді його викликає.
+  it.each(["Чек", "Імпорт документів"])(
+    "повертає фокус до «%s», навіть якщо дотик не сфокусував кнопку",
+    (name) => {
+      useAuthOptionalMock.mockReturnValue({ user: null });
+      renderEntryPoints();
+      const trigger = screen.getByRole("button", { name });
+      fireEvent.click(trigger);
+      fireEvent.click(screen.getByRole("button", { name: "Не зараз" }));
+      expect(trigger).toHaveFocus();
+    },
+  );
+
   it("анонім, який тапає «Чек», отримує onOpenAuth — без мовчазного no-op", () => {
     useAuthOptionalMock.mockReturnValue({ user: null });
     const { onOpenAuth } = renderEntryPoints();

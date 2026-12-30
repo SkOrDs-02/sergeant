@@ -40,7 +40,17 @@ export function FinykQuickActions() {
   if (!actions) return null;
   const labels = messages.finyk.quickActions;
   return (
-    <div ref={row} hidden={keyboard} className="shrink-0 bg-bg">
+    // Поки клавіатура закривається, діалог уже повертає фокус на кнопку.
+    // hidden заблокував би focus() навіть на змонтованій кнопці.
+    <div
+      ref={row}
+      aria-hidden={keyboard || undefined}
+      className={
+        keyboard
+          ? "h-0 shrink-0 overflow-hidden pointer-events-none"
+          : "shrink-0 bg-bg"
+      }
+    >
       {/* Коли внизу йде тренування, резервуємо тільки простір над меню.
           Відступ у дочірньому блоці змінює висоту row і піднімає тост. */}
       <div
@@ -50,6 +60,7 @@ export function FinykQuickActions() {
         }}
       >
         <Button
+          tabIndex={keyboard ? -1 : undefined}
           className="min-h-11 min-w-0 px-2"
           variant="outline"
           onClick={actions.onRecord}
@@ -58,6 +69,7 @@ export function FinykQuickActions() {
           {labels.record}
         </Button>
         <Button
+          tabIndex={keyboard ? -1 : undefined}
           className="min-h-11 min-w-0 px-2"
           variant="outline"
           data-finyk-receipt=""
@@ -75,8 +87,13 @@ export function FinykDocuments() {
   const actions = useContext(EntryContext);
   if (!actions) return null;
   return (
-    <Button variant="outline" size="sm" onClick={actions.onImport}>
-      <Icon name="upload" size={16} aria-hidden />
+    <Button
+      variant="outline"
+      size="sm"
+      data-finyk-import=""
+      onClick={actions.onImport}
+    >
+      <Icon name="upload" size="md" aria-hidden />
       {messages.finyk.quickActions.documents}
     </Button>
   );

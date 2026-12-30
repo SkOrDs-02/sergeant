@@ -12,7 +12,7 @@ export function FinykSectionAdd({
 }) {
   return (
     <Button variant="text" size="sm" aria-label={label} onClick={onClick}>
-      <Icon name="plus" size={16} aria-hidden />
+      <Icon name="plus" size="md" aria-hidden />
       {messages.finyk.quickActions.add}
     </Button>
   );
