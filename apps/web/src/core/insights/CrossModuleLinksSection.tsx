@@ -44,7 +44,10 @@ import {
   bestSingleMetric,
   singleMetricPole,
 } from "./crossModuleLinkData";
-import { MODULE_TEXT_CLASS } from "./CrossModuleLinkCard";
+import {
+  MODULE_TEXT_CLASS,
+  type CrossModuleLinkPole,
+} from "./CrossModuleLinkCard";
 import { pairHistoryKey, recordAndCountChecks } from "./crossModuleLinkHistory";
 import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
 import { quietLinks, recordNotableLinks, type QuietLink } from "./quietLinks";
@@ -80,6 +83,20 @@ function quietLinkText(q: QuietLink): string {
   return base
     .replace("{phrase}", q.phrase)
     .replace("{module}", T.moduleLabel[q.module]);
+}
+
+/** Рядок спостереження про одну метрику: число й те, за які дні воно. */
+function smallDataLine(pole: CrossModuleLinkPole, n: number): string {
+  const T = messages.crossModuleLink;
+  if (pole.metric === "spending") {
+    return T.smallDataSpending
+      .replace("{value}", String(pole.value))
+      .replace("{n}", String(n))
+      .replace("{days}", pluralDays(n));
+  }
+  const note =
+    pole.metric === "habit_rate" ? T.smallDataPlannedNote : T.smallDataDaysNote;
+  return `${pole.value} ${pole.unit} · ${n} ${pluralDays(n)} ${note}`;
 }
 
 function linkKey(pair: NotablePair): string {
@@ -279,7 +296,7 @@ export default function CrossModuleLinksSection() {
               <span className={MODULE_TEXT_CLASS[smallData.pole.module]}>
                 {smallData.pole.label}
               </span>
-              {` · ${smallData.pole.value} ${smallData.pole.unit} · ${smallData.observations} ${pluralDays(smallData.observations)} ${smallData.pole.metric === "habit_rate" ? messages.crossModuleLink.smallDataPlannedNote : messages.crossModuleLink.smallDataDaysNote}`}
+              {` · ${smallDataLine(smallData.pole, smallData.observations)}`}
             </p>
           ) : null}
         </div>

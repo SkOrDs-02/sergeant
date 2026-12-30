@@ -4,7 +4,10 @@
  */
 import { useFinykSqliteReadTick } from "./sqliteReadGate";
 import { getCachedFinykSqliteState } from "./sqliteCacheState";
-import { readBalanceFirstPaintHidden } from "./balanceMirror";
+import {
+  readBalanceFirstPaintHidden,
+  readPendingBalance,
+} from "./balanceMirror";
 
 export { __resetBalanceFirstPaintMirrorForTests } from "./balanceMirror";
 
@@ -18,6 +21,9 @@ export const HIDDEN_AMOUNT_MASK = "••••";
  * «за замовчуванням», якщо дзеркало каже, що їх ховали.
  */
 export function isFinykBalanceHidden(): boolean {
+  // Вибір, який ще не ліг у prefs, новіший за кеш.
+  const pending = readPendingBalance();
+  if (pending !== null) return !pending.showBalance;
   const cached = getCachedFinykSqliteState().showBalance;
   if (cached !== null) return !cached;
   // Дзеркало пише `refreshFinykSqliteState`, не читач (див. `balanceMirror`).

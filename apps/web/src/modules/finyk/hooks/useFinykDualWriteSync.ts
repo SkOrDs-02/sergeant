@@ -56,8 +56,13 @@ import {
   deferFinykPrefsChange,
   hasDeferredFinykPrefs,
   isFinykPrefsWritable,
+  rememberPendingBalance,
 } from "../lib/prefsWriteGate";
-import { flushDeferredFinykPrefs } from "../lib/sqliteWriter/chatBridge.js";
+import {
+  flushDeferredFinykPrefs,
+  watchInitialPullForDeferred,
+} from "../lib/sqliteWriter/chatBridge.js";
+import { clearPendingBalance } from "../lib/balanceMirror";
 
 import {
   diffFinykDualWriteOps,
@@ -101,6 +106,16 @@ export function useFinykDualWriteSync(slots: FinykStorageSlots): void {
       // No context — keep prev snapshot in sync but skip the trigger
       // so that the first write after the user enables the flag still
       // produces a meaningful diff (against the actual current state).
+      // Виняток - «Приховати суми»: поки перенесення даних гостя відкладено,
+      // контексту немає зовсім, і вибір губився мовчки. Лишаємо його на диску,
+      // старт сховища поверне його в чергу. Зміна тіку = overlay, не людина.
+      if (
+        initialisedRef.current &&
+        sqliteCacheTick === prevTickRef.current &&
+        prevRef.current.prefs
+      ) {
+        rememberPendingBalance(prevRef.current.prefs.showBalance, showBalance);
+      }
       prevRef.current = extractFinykDualWriteState(slots, showBalance);
       initialisedRef.current = true;
       prevTickRef.current = sqliteCacheTick;
@@ -167,7 +182,11 @@ export function useFinykDualWriteSync(slots: FinykStorageSlots): void {
     if (!isFinykPrefsWritable()) {
       // Зміну не губимо: тримаємо `база -> нове значення` і накладаємо після
       // першого pull (див. `prefsWriteGate.ts`).
-      if (next.prefs) deferFinykPrefsChange(prevRef.current.prefs, next.prefs);
+      if (next.prefs) {
+        deferFinykPrefsChange(prevRef.current.prefs, next.prefs);
+        // Екран можуть закрити до кінця pull: злиття не чекає цього хука.
+        watchInitialPullForDeferred();
+      }
       const rowsOnly: FinykDualWriteState = {
         ...next,
         prefs: prevRef.current.prefs,
@@ -209,6 +228,10 @@ export function useFinykDualWriteSync(slots: FinykStorageSlots): void {
     if (diffFinykDualWriteOps(prevRef.current, next).length === 0) {
       prevRef.current = next;
       return;
+    }
+    // Новий вибір пішов звичайним шляхом: давніший незлитий його не перекриє.
+    if (prevRef.current.prefs?.showBalance !== next.prefs?.showBalance) {
+      clearPendingBalance();
     }
     triggerFinykDualWrite(prevRef.current, next);
     prevRef.current = next;

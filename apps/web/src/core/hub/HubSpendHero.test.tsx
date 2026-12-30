@@ -42,6 +42,29 @@ afterEach(() => {
   vi.mocked(isFinykBalanceHidden).mockReturnValue(false);
 });
 
+describe("HubSpendHero: чий день", () => {
+  const renderAt = (iso: string) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(iso));
+    vi.mocked(safeReadStringLS).mockReturnValue(
+      snap({ todaySpent: 50, dayPlan: null, todayPoints: [] }),
+    );
+    render(<HubSpendHero />);
+  };
+
+  it("дні збігаються: «Витрати сьогодні»", () => {
+    renderAt("2026-12-31T12:00:00Z");
+    expect(screen.getByText("Витрати сьогодні")).toBeInTheDocument();
+  });
+
+  it("на телефоні ще 31 грудня, у Києві 1 січня: день названо прямо", () => {
+    // Пояс тестів UTC: 23:30 на пристрої = 01:30 наступного дня в Києві.
+    renderAt("2026-12-31T23:30:00Z");
+    expect(screen.getByText("Витрати 1 січня за Києвом")).toBeInTheDocument();
+    expect(screen.queryByText("Витрати сьогодні")).toBeNull();
+  });
+});
+
 describe("HubSpendHero quick expense action", () => {
   it("кнопка «Додати витрату» поруч із числом викликає інтент add_expense", () => {
     vi.mocked(safeReadStringLS).mockReturnValue(

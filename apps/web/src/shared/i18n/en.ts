@@ -349,6 +349,7 @@ export const messagesEn: Partial<{
     },
     spendHero: {
       label: "Spent today",
+      labelKyivDay: "Spent {date}, Kyiv time",
       plan: "plan",
       left: "left",
       over: "over",
