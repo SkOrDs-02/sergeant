@@ -1,31 +1,34 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 import { flatMatch } from "@shared/testing/numberText";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { LoadCalculator } from "./LoadCalculator";
 
 afterEach(cleanup);
 
 describe("LoadCalculator", () => {
-  // Підпис шапки несе слово з каталогу (`oneRmAging.peakLabel`), а не
-  // акронім. Доти тут стояв літерал «1RM», і цей тест його ж і пінив — тобто
-  // ЗАКРІПЛЮВАВ розбіжність: `ReturnProtocolNotice` підписує ТЕ САМЕ число
-  // словом «рекорд», а калькулятор називав його «1RM».
-  //
-  // Перевіряємо саме ШАПКУ, а не всю картку. «1RM» лишається в підписах зон
-  // («85–95% від 1RM»), бо ті рядки приходять готовими з
-  // `@sergeant/fizruk-domain` (`exerciseDetail.ts:405,411,417`) і їх рендерить
-  // ще й мобайл. Зняти акронім там — крос-поверхнева зміна словника, і вона
-  // не має однієї правильної відповіді: на вебі база буває зниженою
-  // («орієнтир»), а мобайл рахує від сирого піка. Деталі — у знахідці PR-Z10.
-  it("renders the three training zones and the peak-labelled header", () => {
+  it("renders the three training zones and names the estimate it counts from", () => {
     render(<LoadCalculator oneRM={100} />);
     expect(screen.getByText("Калькулятор навантаження")).toBeInTheDocument();
-    expect(screen.getByText(flatMatch(/рекорд = 100 кг/))).toBeInTheDocument();
-    expect(screen.queryByText(flatMatch(/1RM = /))).not.toBeInTheDocument();
+    expect(
+      screen.getByText(flatMatch(/від оцінки максимуму 100 кг/)),
+    ).toBeInTheDocument();
     expect(screen.getByText("Сила")).toBeInTheDocument();
     expect(screen.getByText("Гіпертрофія")).toBeInTheDocument();
     expect(screen.getByText("Витривалість")).toBeInTheDocument();
+  });
+
+  it("згорнутий, доки не натиснуть, а база видна одразу", () => {
+    render(<LoadCalculator oneRM={90} reduced />);
+    const toggle = screen.getByRole("button", {
+      name: /Калькулятор навантаження/,
+    });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("Сила")).not.toBeVisible();
+    expect(screen.getByText(flatMatch(/знижен/))).toBeVisible();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Сила")).toBeVisible();
   });
 
   it("computes 2.5kg-rounded loads per percentage", () => {
@@ -53,8 +56,12 @@ describe("LoadCalculator", () => {
 
   it("labels the header as a reduced reference instead of the peak when reduced", () => {
     render(<LoadCalculator oneRM={90} reduced />);
-    expect(screen.getByText(flatMatch(/орієнтир = 90 кг/))).toBeInTheDocument();
-    expect(screen.queryByText(flatMatch(/рекорд =/))).not.toBeInTheDocument();
+    expect(
+      screen.getByText(flatMatch(/від зниженого орієнтира 90 кг/)),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(flatMatch(/оцінки максимуму/)),
+    ).not.toBeInTheDocument();
     // The zones still render — `reduced` only changes the caption, the
     // calculator keeps working off the (already-reduced) `oneRM` it got.
     expect(screen.getByText("Сила")).toBeInTheDocument();

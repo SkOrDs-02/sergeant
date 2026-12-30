@@ -83,7 +83,7 @@ describe("Exercise page — unknown exerciseId (no history)", () => {
     expect(screen.getByText("Вправу не знайдено")).toBeInTheDocument();
   });
 
-  it("renders a CTA button to navigate to workouts journal", () => {
+  it("renders a CTA button to the journal", () => {
     render(
       <Exercise exerciseId="unknown_exercise_xyz" onNavigate={mockNavigate} />,
     );
@@ -92,12 +92,12 @@ describe("Exercise page — unknown exerciseId (no history)", () => {
     ).toBeInTheDocument();
   });
 
-  it("clicking 'До журналу' calls onNavigate with 'workouts'", () => {
+  it("clicking 'До журналу' opens the history", () => {
     render(
       <Exercise exerciseId="unknown_exercise_xyz" onNavigate={mockNavigate} />,
     );
     screen.getByRole("button", { name: /До журналу/i }).click();
-    expect(mockNavigate).toHaveBeenCalledWith("workouts");
+    expect(mockNavigate).toHaveBeenCalledWith("history");
   });
 });
 
@@ -138,13 +138,11 @@ describe("Exercise page — known exerciseId, no history", () => {
     expect(screen.getByText("Наступного разу")).toBeInTheDocument();
   });
 
-  it("renders 'Перейти до журналу' CTA", () => {
+  it("не дублює стрілку «Назад» кнопкою внизу", () => {
     render(
       <Exercise exerciseId="bench_press_barbell" onNavigate={mockNavigate} />,
     );
-    expect(
-      screen.getByRole("button", { name: /Перейти до журналу/i }),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /журналу/i })).toBeNull();
   });
 
   it("renders the empty history state message", () => {

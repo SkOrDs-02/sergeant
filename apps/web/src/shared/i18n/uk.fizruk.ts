@@ -632,7 +632,7 @@ export const fizrukPageMessages = {
     // «Показати ще» affordance (defect #1 — the header badge used to claim
     // the full count while the list silently truncated to a fixed page).
     // Rendered as `${shownPrefix} ${visibleCount} ${shownOfWord} ${totalCount}`
-    // — plain-string catalogue, same convention as `exercise.historyShownPrefix`.
+    // — plain-string catalogue.
     shownPrefix: "Показано",
     shownOfWord: "з",
     showMore: "Показати ще",
@@ -735,7 +735,8 @@ export const fizrukPageMessages = {
       "Ти щойно зняв позначку. Перші тижні рахую від зниженого орієнтира.",
     referenceLabel: "орієнтир",
     kgUnit: "кг",
-    peakLabel: "рекорд",
+    calculatorFromReference: "від зниженого орієнтира",
+    calculatorFromPeak: "від оцінки максимуму",
     reducedSuffix: "від рекорду",
     lastSessionPrefix: "останній підхід",
     daysAgoSuffix: "дн. тому",
