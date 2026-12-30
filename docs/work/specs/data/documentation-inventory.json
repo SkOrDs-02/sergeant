@@ -5562,6 +5562,13 @@
       "canonical_owner": "docs/work/specs/finyk-operations-filters.md"
     },
     {
+      "old_path": "docs/work/specs/finyk-receipt-bank-duplicate.md",
+      "new_path": "docs/work/specs/finyk-receipt-bank-duplicate.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/finyk-receipt-bank-duplicate.md"
+    },
+    {
       "old_path": "docs/work/specs/finyk-receipt-total-not-visible.md",
       "new_path": "docs/work/specs/finyk-receipt-total-not-visible.md",
       "action": "keep",
