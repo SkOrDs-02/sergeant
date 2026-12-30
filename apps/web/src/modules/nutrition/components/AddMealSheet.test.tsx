@@ -30,18 +30,21 @@ vi.mock("@shared/components/ui/Sheet", () => ({
     open,
     children,
     title,
+    description,
     onClose,
     footer,
   }: {
     open: boolean;
     children: React.ReactNode;
     title: React.ReactNode;
+    description?: React.ReactNode;
     onClose: () => void;
     footer?: React.ReactNode;
   }) =>
     open ? (
       <div role="dialog" data-testid="sheet">
         <div data-testid="sheet-title">{title}</div>
+        {description}
         <button onClick={onClose} aria-label="Закрити">
           ✕
         </button>
@@ -571,6 +574,13 @@ describe("AddMealSheet — closed state", () => {
 });
 
 describe("AddMealSheet — source step (with templates)", () => {
+  it("показує дату запису за інший день і після вибору способу", () => {
+    renderSheet({ recordDate: "2025-01-31" }, false);
+    expect(screen.getByText("31 січ 2025")).toBeVisible();
+    goToWholeMeal();
+    expect(screen.getByText("31 січ 2025")).toBeVisible();
+  });
+
   it("keeps recent meals in the add flow and closes after one-tap repeat", () => {
     const onQuickAddMeal = vi.fn();
     const onClose = vi.fn();
@@ -1392,6 +1402,23 @@ describe("AddMealSheet — empty-macro confirm step", () => {
     });
     expect(screen.getByText("Зберегти без калорійності?")).toBeInTheDocument();
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("введений нуль калорій зберігається без питання про калорійність", async () => {
+    const onSave = vi.fn();
+    renderManualSheet({ mealTemplates: [], onSave });
+    fireEvent.change(screen.getByTestId("name-input"), {
+      target: { value: "Чай" },
+    });
+    fireEvent.change(screen.getByTestId("kcal-input"), {
+      target: { value: "0" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Додати прийом|Зберегти зміни/ }),
+    );
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0]![0].macros.kcal).toBe(0);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   it("proceeds with the save when the confirm dialog is confirmed", async () => {

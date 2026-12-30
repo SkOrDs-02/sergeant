@@ -10,6 +10,7 @@ import {
 import { sendToUserQuietly } from "../../push/send.js";
 import type { PushPayload } from "../../push/types.js";
 import { categorizeMcc } from "./mccCategories.js";
+import { loadAmountsHidden } from "../finyk/push/amountVisibility.js";
 import { loadMonoPushVerdict } from "./monoPushGate.js";
 import { finykPushDbFromQuery } from "../finyk/push/db.js";
 import { runFinykLimitPushQuietly } from "../finyk/push/limitPush.js";
@@ -177,6 +178,7 @@ export function buildMonoPushPayload(
   item: StatementItem,
   monoAccountId: string,
   accountCurrencyCode: number = stubAccountCurrencyCode(item),
+  amountsHidden = false,
 ): PushPayload {
   const baseAmountStr = formatMonoMoney(item.amount, accountCurrencyCode);
   const foreignOperation =
@@ -187,14 +189,14 @@ export function buildMonoPushPayload(
     : baseAmountStr;
   const description = (item.description || "Операція").trim().slice(0, 80);
   const balanceStr =
-    typeof item.balance === "number"
+    !amountsHidden && typeof item.balance === "number"
       ? formatMonoMoney(item.balance, accountCurrencyCode).replace(/^[+−]/, "")
       : null;
   const body = balanceStr
     ? `${description} · доступно ${balanceStr}`
     : description;
   return {
-    title: amountStr,
+    title: amountsHidden ? "Операція за карткою" : amountStr,
     body,
     data: {
       kind: "mono_tx",
@@ -628,9 +630,18 @@ export async function webhookHandler(
     });
     return;
   }
+  const amountsHidden = await loadAmountsHidden(
+    finykPushDbFromQuery(query),
+    userId,
+  );
   void sendToUserQuietly(
     userId,
-    buildMonoPushPayload(item, monoAccountId, accountCurrencyCode),
+    buildMonoPushPayload(
+      item,
+      monoAccountId,
+      accountCurrencyCode,
+      amountsHidden,
+    ),
     { module: "mono" },
   );
 }

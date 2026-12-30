@@ -506,7 +506,10 @@ describe("Transactions page shell", () => {
     });
 
     expect(screen.getByText("Схоже на внутрішній переказ")).toBeInTheDocument();
-    expect(screen.getByText(/Чорна.*Біла/)).toBeInTheDocument();
+    expect(screen.getByText(/^Звідки/).parentElement).toHaveTextContent(
+      "Чорна",
+    );
+    expect(screen.getByText(/^Куди/).parentElement).toHaveTextContent("Біла");
     fireEvent.click(screen.getByRole("button", { name: "Це переказ" }));
     expect(overrideCategory).toHaveBeenNthCalledWith(
       1,

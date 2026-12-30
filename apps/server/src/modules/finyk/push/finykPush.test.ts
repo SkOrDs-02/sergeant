@@ -11,6 +11,8 @@ vi.mock("../../../push/send.js", () => ({
 
 import { userClockFromRow } from "../../../lib/reminders/userClock.js";
 import { finykLimitPushNeeded } from "../../sync/finyk/limitPushTrigger.js";
+import { loadAmountsHidden } from "./amountVisibility.js";
+import type { FinykPushDb } from "./db.js";
 import { finykLimitGateOutcome, type FinykPushGate } from "./gate.js";
 import { finykDueAtHm, finykQuietEndHm, isDueThisMinute } from "./sweep.js";
 import {
@@ -86,15 +88,18 @@ describe("finykLimitGateOutcome", () => {
 
 describe("тексти push", () => {
   it("80 %: «майже вичерпано», суми й відсоток, Планування", () => {
-    const p = buildFinykLimitPush({
-      budgetId: "b1",
-      label: "Продукти",
-      threshold: 80,
-      spentMinor: 85_000,
-      limitMinor: 100_000,
-      pctRaw: 85,
-      periodKey: "2026-11",
-    });
+    const p = buildFinykLimitPush(
+      {
+        budgetId: "b1",
+        label: "Продукти",
+        threshold: 80,
+        spentMinor: 85_000,
+        limitMinor: 100_000,
+        pctRaw: 85,
+        periodKey: "2026-11",
+      },
+      false,
+    );
     expect(p.title).toBe("Ліміт «Продукти» майже вичерпано");
     expect(p.body).toBe("850 ₴ з 1 000 ₴, 85% використано");
     expect(p.url).toBe(FINYK_PLANNING_URL);
@@ -102,15 +107,18 @@ describe("тексти push", () => {
   });
 
   it("100 %: «перевищено», той самий тег, що й 80 %", () => {
-    const p = buildFinykLimitPush({
-      budgetId: "b1",
-      label: "Продукти",
-      threshold: 100,
-      spentMinor: 105_000,
-      limitMinor: 100_000,
-      pctRaw: 105,
-      periodKey: "2026-11",
-    });
+    const p = buildFinykLimitPush(
+      {
+        budgetId: "b1",
+        label: "Продукти",
+        threshold: 100,
+        spentMinor: 105_000,
+        limitMinor: 100_000,
+        pctRaw: 105,
+        periodKey: "2026-11",
+      },
+      false,
+    );
     expect(p.title).toBe("Ліміт «Продукти» перевищено");
     expect(p.tag).toBe("finyk-limit-b1-2026-11");
   });
@@ -128,6 +136,7 @@ describe("тексти push", () => {
         },
       ],
       "2026-11-20",
+      false,
     );
     expect(one.title).toBe("Завтра спишеться «Netflix»");
     expect(one.body).toBe("Сума 299 ₴");
@@ -145,6 +154,7 @@ describe("тексти push", () => {
         },
       ],
       "2026-11-20",
+      false,
     );
     expect(unknown.title).toBe("Завтра спишеться «Борг»");
     expect(unknown.body).toBe("Сума поки невідома");
@@ -159,13 +169,14 @@ describe("тексти push", () => {
       currency: "",
       dueDayKey: "2026-11-20",
     };
-    const one = buildFinykDuePush([charge], "2026-11-20");
+    const one = buildFinykDuePush([charge], "2026-11-20", false);
     expect(one.title).toBe("Завтра спишеться «Netflix»");
     expect(one.body).toBe("Сума поки невідома");
     expect(one.body).not.toContain("₴");
     const many = buildFinykDuePush(
       [charge, { ...charge, flowId: "sub-8", name: "Spotify", currency: "₴" }],
       "2026-11-20",
+      false,
     );
     expect(many.body).toBe("«Netflix», «Spotify» 10 ₴");
   });
@@ -179,12 +190,70 @@ describe("тексти push", () => {
       currency: "₴",
       dueDayKey: "2026-11-20",
     }));
-    const p = buildFinykDuePush(charges, "2026-11-20");
+    const p = buildFinykDuePush(charges, "2026-11-20", false);
     expect(p.title).toBe("Завтра спишеться 4 платежі");
     expect(p.body).toBe("«A» 100 ₴, «B» 100 ₴, «C» 100 ₴, ще 1");
-    expect(buildFinykDuePush(charges.slice(0, 2), "x").title).toBe(
+    expect(buildFinykDuePush(charges.slice(0, 2), "x", false).title).toBe(
       "Завтра спишеться 2 платежі",
     );
+  });
+
+  it("суми приховано: лишаються назви й відсоток, жодної суми", () => {
+    const limit = buildFinykLimitPush(
+      {
+        budgetId: "b1",
+        label: "Продукти",
+        threshold: 80,
+        spentMinor: 85_000,
+        limitMinor: 100_000,
+        pctRaw: 85,
+        periodKey: "2026-11",
+      },
+      true,
+    );
+    expect(limit.title).toBe("Ліміт «Продукти» майже вичерпано");
+    expect(limit.body).toBe("85% використано");
+
+    const charge = {
+      flowId: "sub-1",
+      kind: "subscription" as const,
+      name: "Netflix",
+      amountMinor: 29_900,
+      currency: "₴",
+      dueDayKey: "2026-11-20",
+    };
+    const one = buildFinykDuePush([charge], "2026-11-20", true);
+    expect(one.title).toBe("Завтра спишеться «Netflix»");
+    expect(one.body).toBe("Суму приховано");
+    const many = buildFinykDuePush(
+      [charge, { ...charge, flowId: "sub-2", name: "Spotify" }],
+      "2026-11-20",
+      true,
+    );
+    expect(many.body).toBe("«Netflix», «Spotify»");
+  });
+});
+
+describe("loadAmountsHidden", () => {
+  const dbWith = (query: FinykPushDb["query"]): FinykPushDb => ({ query });
+
+  it("рядка немає або суми видно: не ховаємо; вимкнено: ховаємо", async () => {
+    const rows = (r: unknown[]) =>
+      dbWith(
+        vi.fn().mockResolvedValue({ rows: r, rowCount: r.length }) as never,
+      );
+    expect(await loadAmountsHidden(rows([]), "u")).toBe(false);
+    expect(await loadAmountsHidden(rows([{ show_balance: true }]), "u")).toBe(
+      false,
+    );
+    expect(await loadAmountsHidden(rows([{ show_balance: false }]), "u")).toBe(
+      true,
+    );
+  });
+
+  it("збій читання: ховаємо", async () => {
+    const db = dbWith(vi.fn().mockRejectedValue(new Error("down")) as never);
+    expect(await loadAmountsHidden(db, "u")).toBe(true);
   });
 });
 

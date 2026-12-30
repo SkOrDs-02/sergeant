@@ -2254,6 +2254,7 @@ const RAW_STORAGE_KEY_LITERALS = new Set([
   "fizruk_active_program_id_v1",
   "fizruk_daily_log_v1",
   "fizruk_rest_settings_v1",
+  "fizruk_barbell_settings_v1",
   // Nutrition family
   "nutrition_pantries_v1",
   "nutrition_active_pantry_v1",

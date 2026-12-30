@@ -48,6 +48,41 @@ describe("useNutritionLog – перехід через північ (data-42)",
     vi.useRealTimers();
   });
 
+  it("Огляд записує на сьогодні й зберігає вибір при поверненні в Журнал", () => {
+    const { result, rerender } = renderHook<
+      ReturnType<typeof useNutritionLog>,
+      "today" | "selected"
+    >((scope) => useNutritionLog(scope), { wrapper, initialProps: "selected" });
+    act(() => result.current.setSelectedDate("2026-09-30"));
+    rerender("today");
+    act(() => {
+      result.current.handleAddMeal({ name: "Омлет", mealType: "breakfast" });
+    });
+    expect(result.current.nutritionLog["2026-10-01"]?.meals).toHaveLength(1);
+    expect(result.current.nutritionLog["2026-09-30"]).toBeUndefined();
+
+    rerender("selected");
+    expect(result.current.selectedDate).toBe("2026-09-30");
+    act(() => {
+      result.current.handleAddMeal({ name: "Суп", mealType: "lunch" });
+    });
+    expect(result.current.nutritionLog["2026-09-30"]?.meals[0]?.name).toBe(
+      "Суп",
+    );
+  });
+
+  it("Огляд навіть після вибору дня в Журналі звіряє дату в мить запису", () => {
+    const { result } = renderHook(() => useNutritionLog("today"), { wrapper });
+    act(() => result.current.setSelectedDate("2026-09-30"));
+    expect(result.current.getActiveDate()).toBe("2026-10-01");
+    vi.setSystemTime(new Date(AFTER_MIDNIGHT));
+    act(() => {
+      const date = result.current.handleAddMeal({ name: "Яблуко" });
+      expect(date).toBe("2026-10-02");
+    });
+    expect(result.current.nutritionLog["2026-10-02"]?.meals).toHaveLength(1);
+  });
+
   it("активний день за замовчуванням пересувається на новий сьогоднішній", () => {
     const { result } = renderHook(() => useNutritionLog(), { wrapper });
     expect(result.current.selectedDate).toBe("2026-10-01");

@@ -542,6 +542,19 @@ beforeEach(() => {
 
 // ─── Tests ─────────────────────────────────────────────────────────────────
 
+describe("NutritionApp — день нового запису", () => {
+  it.each([
+    ["log", "selected"],
+    ["start", "today"],
+    ["menu", "today"],
+    ["pantry", "today"],
+  ] as const)("на вкладці %s використовує режим %s", (page, scope) => {
+    vi.mocked(useNutritionRoute).mockReturnValue(mockRoute(page));
+    render(<NutritionApp />, { wrapper: QueryWrapper });
+    expect(useNutritionLog).toHaveBeenCalledWith(scope);
+  });
+});
+
 describe("NutritionApp — handleOpenMealPhoto", () => {
   /**
    * Хендлер більше не має UI-входу всередині модуля (CTA-картку «Огляду»

@@ -2,7 +2,7 @@ import { pluralUa } from "@sergeant/shared";
 import { messages } from "@shared/i18n/uk";
 import { ROUTINE_LOCAL_LOADING_TITLE } from "./RoutineEmptyGate";
 
-const pluralSkips = (n: number) =>
+export const pluralSkips = (n: number) =>
   pluralUa(n, { one: "пропуск", few: "пропуски", many: "пропусків" });
 
 export interface DayProgressProps {

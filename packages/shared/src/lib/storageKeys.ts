@@ -357,6 +357,8 @@ export const STORAGE_KEYS = {
    */
   FIZRUK_DAILY_LOG: "fizruk_daily_log_v1",
   FIZRUK_REST_SETTINGS: "fizruk_rest_settings_v1",
+  /** Гриф, диски в залі й памʼять розминкових підходів. Лише цей пристрій. */
+  FIZRUK_BARBELL_SETTINGS: "fizruk_barbell_settings_v1",
 
   // ─── Nutrition ────────────────────────────────────────────────────────
   // Stage 8 PR #057n-tombstone: the keys below are tombstoned. The

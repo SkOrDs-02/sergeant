@@ -44,7 +44,8 @@ import { coreMessages } from "./uk.core";
 export const messages = {
   collection: {
     finykCategoriesDescription: "Категорії для операцій, сплітів і лімітів.",
-    finykHideAmountsDescription: "Замість сум «••••», на Головній теж.",
+    finykHideAmountsDescription:
+      "Замість сум «••••», на Головній теж. У сповіщеннях сум і залишку не буде.",
     categoryKindLabel: "Тип категорій",
     categoryNameLabel: "Назва нової категорії",
     categoryDeleteLabel: "Видалити категорію: {name}",
@@ -458,16 +459,10 @@ export const messages = {
     hoursUnit: "год",
     secondsUnit: "с",
 
-    // Exercise detail page (`pages/Exercise.tsx`) — set-history pagination
-    // (defect #4: `history.slice(0, 20)` used to cut silently, no counter,
-    // no way to see the rest). Rendered as `${historyShownPrefix} ${shown}
-    // ${historyShownOfWord} ${total}` so the catalog stays plain-string
-    // (см. `MessageCatalog` constraint, той самий патерн, що
-    // `biometrics.ageLabel`).
+    // Сторінка вправи: рядок «Уся історія · 25» під трьома останніми.
     exercise: {
-      historyShownPrefix: "Показано",
-      historyShownOfWord: "з",
-      showMoreHistory: "Показати ще",
+      fullHistory: "Уся історія",
+      recentHistory: "Лише останні",
     },
 
     // Per-page Fizruk strings live in `uk.fizruk.ts` (split out for the

@@ -469,25 +469,6 @@ describe("Exercise page — рекорд: темп і повтори", () => {
   });
 });
 
-describe("Exercise page — footer navigation", () => {
-  it("'Перейти до журналу' navigates back to workouts", () => {
-    useExerciseCatalog.mockReturnValue(CATALOG);
-    useWorkouts.mockReturnValue({
-      loaded: true,
-      workouts: [
-        strengthWorkout("w1", "2026-06-10T08:00:00Z", [
-          { weightKg: 90, reps: 5 },
-        ]),
-      ],
-    });
-    render(<Exercise exerciseId="bench" onNavigate={onNavigate} />);
-    fireEvent.click(
-      screen.getByRole("button", { name: /Перейти до журналу/i }),
-    );
-    expect(onNavigate).toHaveBeenCalledWith("workouts");
-  });
-});
-
 // Defects #2/#3: the SQLite warm-cache flag (`useWorkouts().loaded`) gates
 // the whole page so a cold boot never flashes a FINAL empty state that then
 // gets replaced with real content once the cache warms up.
@@ -542,32 +523,31 @@ describe("Exercise page — loading state (defects #2, #3)", () => {
   });
 });
 
-// Defect #4: `history.slice(0, 20)` used to cut silently with no counter
-// and no way to see the rest.
-describe("Exercise page — set-history pagination (defect #4)", () => {
-  it("shows only the first page with a 'Показано X з Y' counter and a 'Показати ще' affordance when history exceeds the page size", () => {
+describe("Exercise page — історія підходів", () => {
+  function renderHistory(count: number) {
     useExerciseCatalog.mockReturnValue(CATALOG);
     useWorkouts.mockReturnValue({
       loaded: true,
-      workouts: manyStrengthWorkouts(25),
+      workouts: manyStrengthWorkouts(count),
     });
     render(<Exercise exerciseId="bench" onNavigate={onNavigate} />);
-    expect(screen.getByText(/Показано 20 з 25/)).toBeInTheDocument();
-    const showMore = screen.getByRole("button", { name: /Показати ще/i });
-    fireEvent.click(showMore);
-    expect(screen.queryByText(/Показано/)).toBeNull();
-    expect(screen.queryByRole("button", { name: /Показати ще/i })).toBeNull();
+  }
+
+  it("показує три останні записи, а решту за «Уся історія»", () => {
+    renderHistory(25);
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    const toggle = screen.getByRole("button", { name: "Уся історія · 25" });
+    fireEvent.click(toggle);
+    expect(screen.getAllByRole("listitem")).toHaveLength(25);
+    fireEvent.click(screen.getByRole("button", { name: "Лише останні" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
   });
 
-  it("does not show the pagination affordance when history fits within the page size", () => {
-    useExerciseCatalog.mockReturnValue(CATALOG);
-    useWorkouts.mockReturnValue({
-      loaded: true,
-      workouts: manyStrengthWorkouts(5),
-    });
-    render(<Exercise exerciseId="bench" onNavigate={onNavigate} />);
-    expect(screen.queryByText(/Показано/)).toBeNull();
-    expect(screen.queryByRole("button", { name: /Показати ще/i })).toBeNull();
+  it("без кнопки, коли записів не більше трьох, і без позначки виду", () => {
+    renderHistory(3);
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: /історія/i })).toBeNull();
+    expect(screen.queryByText("силова")).toBeNull();
   });
 });
 

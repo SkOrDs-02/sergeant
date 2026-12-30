@@ -27,6 +27,7 @@
  */
 import { useRef, useState } from "react";
 import { Sheet } from "@shared/components/ui/Sheet";
+import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
 import { hapticSuccess } from "@shared/lib/adapters/haptic";
 import { clampText } from "@shared/lib/text/limits";
 import { parseDecimalInput } from "@shared/lib/format/numberInput";
@@ -118,6 +119,7 @@ export function AddMealSheet({
   initialMealType,
   initialMeal,
   initialDate,
+  recordDate,
   yesterdayMeals = [],
   onCopyYesterday,
   mealTemplates = [],
@@ -386,11 +388,12 @@ export function AddMealSheet({
     // Founder decision: warn, don't block. A meal with all-empty/zero
     // macros (photo AI couldn't identify the food, or a manual entry with
     // nothing typed in) won't move the daily stats at all — surface a
-    // confirm step instead of silently saving a meaningless entry. Checked
-    // per-row against what's actually being saved, not the (possibly
-    // hand-edited) aggregate form fields.
+    // confirm step. Checked per-row against what's actually being saved, not
+    // the (possibly hand-edited) aggregate form fields.
     const template = { name, mealType: form.mealType, macros };
-    if (meals.every((m) => macrosAreAllEmpty(m.macros))) {
+    // Введений нуль - відповідь людини (вода, чай), питати про відсутнє число
+    // немає сенсу. Нулі з фото лишаються ознакою, що страву не впізнано.
+    if (meals.every((m) => macrosAreAllEmpty(m.macros, !appliedPhoto))) {
       setPendingMeal({ meals, template });
       return;
     }
@@ -551,7 +554,6 @@ export function AddMealSheet({
 
   useStepFocusKeeper(open, step, stepAnchorRef);
 
-  const canBacktrack = step !== "source" && !initialMeal?.id;
   function handleBacktrack() {
     if (step === "fill" && !pickedFood && !fromPantryItem && !appliedPhoto)
       manualDraftRef.current = form;
@@ -570,14 +572,6 @@ export function AddMealSheet({
     setStep("source");
   }
 
-  const title = (
-    <AddMealSheetTitle
-      step={step}
-      editing={Boolean(initialMeal?.id)}
-      canBacktrack={canBacktrack}
-      onBacktrack={handleBacktrack}
-    />
-  );
   const photoItems = !initialMeal?.id ? appliedPhoto?.result.items : undefined;
   const hasPhotoItems = Boolean(photoItems?.length);
 
@@ -600,7 +594,14 @@ export function AddMealSheet({
       <Sheet
         open={open}
         onClose={onClose}
-        title={title}
+        title={
+          <AddMealSheetTitle
+            step={step}
+            editing={Boolean(initialMeal?.id)}
+            onBacktrack={handleBacktrack}
+          />
+        }
+        description={recordDate && formatDayKeyUk(recordDate)}
         panelClassName="nutrition-sheet"
         zIndex={120}
         // CTA живе у слоті footer: лише тоді Sheet публікує

@@ -40,6 +40,8 @@ export interface AddMealSheetProps {
   ) => void;
   /** День редагованого запису; з ним у формі зʼявляється поле «Дата» (перенос). */
   initialDate?: string | undefined;
+  /** Явно обраний день нового запису, якщо це не сьогодні. */
+  recordDate?: string | undefined;
   /** Записи цього ж прийому за вчора: непорожньо = на кроці джерела є «Як учора». */
   yesterdayMeals?: readonly Meal[] | undefined;
   onCopyYesterday?: (() => void) | undefined;

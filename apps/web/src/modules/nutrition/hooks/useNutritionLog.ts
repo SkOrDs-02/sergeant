@@ -81,7 +81,7 @@ function collectMealIds(log: NutritionLog): Set<string> {
  * `persistNutritionLog`, which now triggers the dual-write
  * orchestrator instead of writing to LS.
  */
-export function useNutritionLog() {
+export function useNutritionLog(scope: "today" | "selected" = "selected") {
   const queryClient = useQueryClient();
   const toast = useToast();
   const sqliteCacheTick = useNutritionSqliteReadTick();
@@ -108,7 +108,10 @@ export function useNutritionLog() {
   // сьогодні", а не прибити вчорашню дату після півночі.
   const { dayKey: deviceDay, refresh: refreshDeviceDay } = useDeviceDay();
   const [pickedDate, setPickedDate] = useState<string | null>(null);
-  const selectedDate = pickedDate ?? deviceDay;
+  // Вибір дня діє лише в Журналі. Пам’ятаємо його для повернення,
+  // а на інших вкладках запис і «Як учора» спираються на день пристрою.
+  const activePick = scope === "today" ? null : pickedDate;
+  const selectedDate = activePick ?? deviceDay;
   const setSelectedDate: Dispatch<SetStateAction<string>> = useCallback(
     (next) => {
       setPickedDate((prev) => {
@@ -124,8 +127,8 @@ export function useNutritionLog() {
   // відставати від годинника; запис і «Скасувати» мусять іти з ОДНОГО
   // значення — цього. Без явного вибору це сьогодні за годинником.
   const getActiveDate = useCallback(
-    () => pickedDate ?? todayISODate(),
-    [pickedDate],
+    () => activePick ?? todayISODate(),
+    [activePick],
   );
   // Відкритий аркуш із недописаним прийомом переживає замок застосунку
   // (sec-13): чернетку лишив `useMealLockDraft`, аркуш його відновить.
