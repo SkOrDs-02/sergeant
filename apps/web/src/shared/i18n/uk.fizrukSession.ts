@@ -13,6 +13,7 @@
  * `fizrukPageMessages`, тож виклики лишаються `messages.fizruk.<ключ>`.
  * Ключі верхнього рівня не повинні збігатися з ключами `uk.fizruk.ts`.
  */
+import { fizrukExerciseNoteMessages } from "./uk.fizrukExerciseNote";
 import { fizrukMeasureMessages } from "./uk.fizrukMeasure";
 import { fizrukPlatesMessages } from "./uk.fizrukPlates";
 import { fizrukSetTypeMessages } from "./uk.fizrukSetType";
@@ -26,6 +27,8 @@ export const fizrukSessionMessages = {
   ...fizrukSetTypeMessages,
   // Диски на штангу й розминкові підходи.
   ...fizrukPlatesMessages,
+  // Постійна нотатка до вправи.
+  ...fizrukExerciseNoteMessages,
   duringWorkoutSettings: {
     title: "Під час тренування",
     keepScreenOnLabel: "Не гасити екран",

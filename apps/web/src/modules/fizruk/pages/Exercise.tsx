@@ -38,6 +38,7 @@ import { Card } from "@shared/components/ui/Card";
 import { messages } from "@shared/i18n/uk";
 import { LoadCalculator } from "../components/LoadCalculator";
 import { fmt, fmtLoose } from "../lib/numberFmt";
+import { ExerciseNoteBlock } from "../components/exercise/ExerciseNote";
 import { ReturnProtocolNotice } from "../components/exercise/ReturnProtocolNotice";
 import {
   ExerciseProgressChart,
@@ -272,15 +273,15 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
     );
   }
 
+  const exerciseName =
+    ex?.name?.uk || ex?.name?.en || history[0]?.item?.nameUk || "Вправа";
+
   return (
     <div className="flex-1 overflow-y-auto">
       <div className="max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7">
         <div>
           <h1 className="text-style-headline text-text leading-tight">
-            {ex?.name?.uk ||
-              ex?.name?.en ||
-              history?.[0]?.item?.nameUk ||
-              "Вправа"}
+            {exerciseName}
           </h1>
           {muscleLabels.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mt-2">
@@ -297,6 +298,11 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
           {muscleLabels.length === 0 && (
             <p className="text-style-caption text-muted mt-1">Профіль вправи</p>
           )}
+          <ExerciseNoteBlock
+            key={exerciseId}
+            exerciseId={exerciseId}
+            exerciseName={exerciseName}
+          />
         </div>
 
         {/*
@@ -452,7 +458,6 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
               Прогресія 1RM (за тижнями)
             </SectionHeading>
             <ExerciseProgressChart
-              weeklyMetric="strength"
               points={progressData.rmPoints}
               label="1RM"
               unit="кг"
@@ -464,15 +469,12 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
         {hasStrength && (
           <Card>
             <SectionHeading as="h2" size="lg" className="mb-3" variant="text">
-              {progressData.volPoints.length === 1
-                ? "Обʼєм за тиждень"
-                : "Обʼєм тренування (кг × повтори, за тижнями)"}
+              Обʼєм тренування (кг × повтори, за тижнями)
             </SectionHeading>
             {/* PR-Z3 (ревізія 2026-11-17): `volPoints` це сума вага × повтори
                 за тиждень, тож одиниця «кг×повт», як у підсумку тренування.
                 Із «кг» графік казав «Поточне значення: 4 000 кг». */}
             <ExerciseProgressChart
-              weeklyMetric="volume"
               points={progressData.volPoints}
               label="Обʼєм"
               unit={messages.fizruk.workoutSummary.kgUnit}
