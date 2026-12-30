@@ -201,4 +201,60 @@ describe("startWorkoutFromProgramDay", () => {
     if (typeof out === "string") throw new Error(`очікував undo: ${out}`);
     expect(out.result).not.toContain("травм");
   });
+
+  describe("тижні програми", () => {
+    const ss = BUILTIN_PROGRAMS.find((p) => p.id === "starting_strength")!;
+    const START = "2027-01-04T08:00:00.000Z";
+    const done = (n: number) =>
+      Array.from({ length: n }, (_, i) => {
+        const at = Date.parse(START) + i * 86_400_000;
+        return {
+          id: `w${i}`,
+          startedAt: new Date(at).toISOString(),
+          endedAt: new Date(at + 2_400_000).toISOString(),
+          items: ss.sessions["ss_a"]!.exerciseIds.map((exerciseId) => ({
+            exerciseId,
+            type: "strength",
+            sets: Array.from({ length: 3 }, () => ({
+              weightKg: 60,
+              reps: 5,
+              done: true,
+            })),
+          })),
+          programRef: { programId: ss.id, slot: i % ss.schedule.length },
+        };
+      });
+    const seed = (n: number, lighterWeeks = {}) => {
+      __setFizrukSqliteCacheForTests({
+        programs: {
+          activeProgramId: ss.id,
+          run: { programId: ss.id, startedAt: START, lighterWeeks },
+        },
+      } as never);
+      vi.mocked(readFizrukWorkouts).mockReturnValue(done(n) as never);
+    };
+
+    it("старт із чату в легший тиждень дає половину підходів і минулу вагу", () => {
+      const perWeek = ss.schedule.length;
+      seed(4 * perWeek, { "5": true });
+      expect(describePrograms()).toContain(
+        `тиждень 5 з ${ss.durationWeeks}, легший`,
+      );
+      start();
+      const saved = vi.mocked(persistFizrukWorkouts).mock.calls[0]?.[0][0];
+      const squat = saved?.items.find((i) => i.exerciseId === "squat_barbell");
+      expect(squat?.sets?.map((x) => x.weightKg)).toEqual([60, 60]);
+    });
+
+    it("пройдену програму не стартує, повторна активація починає спочатку", () => {
+      seed(ss.schedule.length * ss.durationWeeks);
+      expect(start()).toContain("пройдено");
+      expect(persistFizrukWorkouts).not.toHaveBeenCalled();
+      expect(set(ss.id)).toMatchObject({
+        result: expect.stringContaining(ss.name),
+      });
+      const [, next] = vi.mocked(triggerFizrukDualWrite).mock.calls[0] ?? [];
+      expect(next?.programs?.run?.startedAt).not.toBe(START);
+    });
+  });
 });

@@ -90,9 +90,18 @@ export function resolveProgramCursor(
   program: TrainingProgramDef | null | undefined,
   workouts: readonly ProgramCursorWorkout[],
   now: Date = new Date(),
+  /** Початок цього проходження: старіші тренування курсор не рухають. */
+  startedAt?: string | null,
 ): ProgramCursor | null {
   if (!program || program.schedule.length === 0) return null;
-  const last = lastFullProgramWorkout(program, workouts);
+  const last = lastFullProgramWorkout(
+    program,
+    startedAt
+      ? workouts.filter(
+          (w) => Date.parse(w.startedAt ?? "") >= Date.parse(startedAt),
+        )
+      : workouts,
+  );
   if (last?.programRef) {
     const next = (last.programRef.slot + 1) % program.schedule.length;
     const doneToday =
@@ -157,9 +166,10 @@ export function resolveProgramDay(
   program: TrainingProgramDef | null | undefined,
   workouts: readonly ProgramCursorWorkout[],
   now: Date = new Date(),
+  startedAt?: string | null,
 ): ProgramDay {
   const none: ProgramDay = { today: null, rest: null };
-  const cursor = resolveProgramCursor(program, workouts, now);
+  const cursor = resolveProgramCursor(program, workouts, now, startedAt);
   if (!program || !cursor) return none;
   const { doneToday, ...session } = cursor;
   const today = weekdayIndex(now);

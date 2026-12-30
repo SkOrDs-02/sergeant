@@ -6,11 +6,16 @@ import { useState } from "react";
 import { Button } from "@shared/components/ui/Button";
 import { DisclosureRow } from "@shared/components/ui/DisclosureRow";
 import { Select } from "@shared/components/ui/Select";
-import { pluralUa } from "@sergeant/shared";
+import { pluralUa, pluralWeeks } from "@sergeant/shared";
 import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
 import { messages } from "@shared/i18n/uk";
 import { cn } from "@shared/lib/ui/cn";
 import { captureException } from "../../../core/observability/sentry";
+import {
+  ActiveProgramWeekLine,
+  RestartProgramButton,
+} from "../components/programs/ActiveProgramWeek";
+import type { ProgramWeekView } from "../hooks/useTrainingProgram";
 import { fmtLoose } from "../lib/numberFmt";
 import { useExerciseCatalog } from "../hooks/useExerciseCatalog";
 import {
@@ -57,6 +62,7 @@ interface ProgramsProps {
   activeProgram: TrainingProgramDef | null;
   readFailed?: boolean;
   journalPending?: boolean;
+  programWeek?: ProgramWeekView | null;
   activateProgram: (id: string) => void;
   deactivateProgram: () => void;
 }
@@ -64,6 +70,7 @@ interface ProgramsProps {
 export function Programs({
   readFailed = false,
   journalPending = false,
+  programWeek = null,
   onStartWorkout,
   activeProgramId,
   activeProgram,
@@ -114,9 +121,10 @@ export function Programs({
     // Слот = запис розкладу, який стартуємо (П-10).
     onStartWorkout?.(session, prog, prog.schedule.indexOf(entry));
   };
-  const activeToday = activeProgram?.schedule.find(
-    (entry) => entry.day - 1 === todayDayIndex,
-  );
+  const finished = programWeek?.finished === true;
+  const activeToday = finished
+    ? undefined
+    : activeProgram?.schedule.find((entry) => entry.day - 1 === todayDayIndex);
 
   return (
     <div className="flex-1 overflow-y-auto">
@@ -136,7 +144,8 @@ export function Programs({
                 {messages.fizruk.programs.active}
               </p>
               <h2 className="text-style-title">{activeProgram.name}</h2>
-              {!activeToday && (
+              {programWeek && <ActiveProgramWeekLine week={programWeek} />}
+              {!activeToday && !finished && (
                 <p className="text-style-label">
                   {messages.fizruk.programs.restToday}
                 </p>
@@ -153,13 +162,12 @@ export function Programs({
                 {messages.fizruk.programs.startToday}
               </Button>
             )}
-            <Button
-              variant="text"
-              className="-ml-2"
-              onClick={deactivateProgram}
-            >
-              {messages.fizruk.programs.stop}
-            </Button>
+            <div className="-ml-2 flex flex-wrap gap-x-2">
+              <Button variant="text" onClick={deactivateProgram}>
+                {messages.fizruk.programs.stop}
+              </Button>
+              {programWeek && <RestartProgramButton week={programWeek} />}
+            </div>
           </section>
         )}
 
@@ -217,7 +225,7 @@ export function Programs({
                 <DisclosureRow
                   key={prog.id}
                   title={prog.name}
-                  caption={`${PROGRAM_EQUIPMENT_UK[prog.equipment]} · ${t[prog.level]}`}
+                  caption={`${PROGRAM_EQUIPMENT_UK[prog.equipment]} · ${t[prog.level]} · ${prog.durationWeeks} ${pluralWeeks(prog.durationWeeks)}`}
                   open={open}
                   onToggle={() => setExpandedProgram(open ? null : prog.id)}
                 >

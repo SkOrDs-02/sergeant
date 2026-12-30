@@ -38,7 +38,11 @@ import type {
   WorkoutGroup,
   WorkoutWellbeing,
 } from "@sergeant/fizruk-domain/domain";
-import type { FizrukData } from "@sergeant/fizruk-domain";
+import {
+  parseProgramRun,
+  type FizrukData,
+  type ProgramRun,
+} from "@sergeant/fizruk-domain";
 import {
   isExerciseMeasure,
   normalizeWorkoutProgramRef,
@@ -84,6 +88,8 @@ export interface CachedMonthlyPlanState {
  */
 export interface CachedProgramsState {
   activeProgramId: string | null;
+  /** Проходження програми (міграція 193); без нього тижні від релізу. */
+  run?: ProgramRun | null;
 }
 
 export interface CachedWorkoutTemplate {
@@ -396,6 +402,7 @@ interface MonthlyPlanRow {
 
 interface ProgramsRow {
   active_program_id: string | null;
+  program_run: string | null;
   [key: string]: unknown;
 }
 
@@ -457,12 +464,14 @@ function rowToPrograms(
   row: ProgramsRow | undefined,
 ): CachedProgramsState | null {
   if (!row) return null;
+  const run = parseProgramRun(row.program_run);
   return {
     activeProgramId:
       typeof row.active_program_id === "string" &&
       row.active_program_id.length > 0
         ? row.active_program_id
         : null,
+    ...(run ? { run } : {}),
   };
 }
 
@@ -570,7 +579,7 @@ export async function refreshFizrukSqliteState(
       [userId],
     ),
     client.all<ProgramsRow>(
-      `SELECT active_program_id FROM fizruk_programs WHERE user_id = ?`,
+      `SELECT active_program_id, program_run FROM fizruk_programs WHERE user_id = ?`,
       [userId],
     ),
     client.all<WorkoutTemplateRow>(

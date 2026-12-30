@@ -40,6 +40,11 @@
 
 import type { HeroRecoveryRow } from "@sergeant/fizruk-domain";
 import {
+  LighterWeekState,
+  ProgramFinishedState,
+  type ProgramWeekHeroState,
+} from "./HeroProgramStates";
+import {
   ActiveState,
   EmptyState,
   RestState,
@@ -56,6 +61,7 @@ import {
  * or `daysFromNow` on the empty state.
  */
 export type HeroCardState =
+  | ProgramWeekHeroState
   | {
       readonly kind: "active";
       /**
@@ -162,6 +168,15 @@ export function HeroCard(props: HeroCardProps) {
   const kicker: HeroKickerInfo = { today };
   const body: HeroBodyInfo = { recoveryRows, recoverByDate, onOpenAtlas };
   switch (state.kind) {
+    case "lighter-week":
+      return <LighterWeekState state={state} />;
+    case "program-finished":
+      return (
+        <ProgramFinishedState
+          state={state}
+          onOpenPrograms={props.onOpenPrograms}
+        />
+      );
     case "active":
       return <ActiveState state={state} kicker={kicker} />;
     case "today":

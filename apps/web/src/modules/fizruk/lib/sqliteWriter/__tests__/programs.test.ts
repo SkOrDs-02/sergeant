@@ -131,6 +131,33 @@ describe("fizruk_programs dual-write + read + pull", () => {
     });
   });
 
+  it("проходження програми пишеться, їде в outbox і читається; зміна відповіді дає новий op", async () => {
+    const run = {
+      programId: "ppl",
+      startedAt: "2026-10-01T10:00:00.000Z",
+      lighterWeeks: { "5": true },
+    };
+    await applyFizrukDualWriteOps(
+      handle.client,
+      [{ kind: "programs-set", programs: { activeProgramId: "ppl", run } }],
+      { userId: UID, clientTs: TS },
+    );
+    const [, input] = vi.mocked(enqueueOutboxUpsert).mock.calls[0]!;
+    expect(input.row).toMatchObject({ program_run: JSON.stringify(run) });
+    await refreshFizrukSqliteState(handle.client, UID);
+    const cached = getCachedFizrukSqliteState().programs;
+    expect(cached).toEqual({ activeProgramId: "ppl", run });
+    expect(diffProgramsOps(cached, { activeProgramId: "ppl", run })).toEqual(
+      [],
+    );
+    expect(
+      diffProgramsOps(cached, {
+        activeProgramId: "ppl",
+        run: { ...run, lighterWeeks: { "5": false } },
+      }),
+    ).toHaveLength(1);
+  });
+
   it("an empty table reads as programs === null", async () => {
     await refreshFizrukSqliteState(handle.client, UID);
     expect(getCachedFizrukSqliteState().programs).toBeNull();
