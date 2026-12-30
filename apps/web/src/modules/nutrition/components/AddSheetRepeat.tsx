@@ -15,6 +15,7 @@ import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
 import { addDaysISODate, type Meal } from "@sergeant/nutrition-domain";
 import { messages } from "@shared/i18n/uk";
 import type { QuickChip } from "../hooks/useNutritionQuickChips";
+import { knownPortionGrams } from "../lib/lastFoodPortion";
 import { QuickAddChips } from "./QuickAddChips";
 
 /** Скільки чипів уміщає аркуш над джерелами (кадр власника nut-3-a). */
@@ -46,7 +47,7 @@ export function AddSheetRepeat({
         !single ||
         chip.label !== single.name ||
         (chip.foodId ?? null) !== (single.foodId ?? null) ||
-        chip.grams !== single.amount_g ||
+        chip.grams !== knownPortionGrams(single.amount_g) ||
         (["kcal", "protein_g", "fat_g", "carbs_g"] as const).some(
           (k) => chip.macros[k] !== single.macros?.[k],
         ),

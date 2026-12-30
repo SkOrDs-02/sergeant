@@ -33,6 +33,7 @@ import {
   type PantryItem,
 } from "@sergeant/nutrition-domain";
 import { addDaysISODate } from "../lib/nutritionStorage";
+import { knownPortionGrams } from "../lib/lastFoodPortion";
 
 export interface QuickChipMacros {
   kcal: number;
@@ -118,8 +119,7 @@ function aggregateRecentMeals(
       if (!macrosUsable(meal.macros)) continue;
 
       const existing = out.get(norm);
-      const grams = Number(meal.amount_g);
-      const usableGrams = Number.isFinite(grams) && grams > 0 ? grams : null;
+      const usableGrams = knownPortionGrams(meal.amount_g);
 
       const byType = existing?.byType ?? {};
       const type = String(meal.mealType || "");
