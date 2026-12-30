@@ -14,6 +14,7 @@
  * Ключі верхнього рівня не повинні збігатися з ключами `uk.fizruk.ts`.
  */
 import { fizrukMeasureMessages } from "./uk.fizrukMeasure";
+import { fizrukPlatesMessages } from "./uk.fizrukPlates";
 import { fizrukSetTypeMessages } from "./uk.fizrukSetType";
 
 export const fizrukSessionMessages = {
@@ -23,6 +24,8 @@ export const fizrukSessionMessages = {
   // Прапорець «виконано» і тип підходу (спека
   // fizruk-set-done-flag-and-set-type), той самий прийом.
   ...fizrukSetTypeMessages,
+  // Диски на штангу й розминкові підходи.
+  ...fizrukPlatesMessages,
   duringWorkoutSettings: {
     title: "Під час тренування",
     keepScreenOnLabel: "Не гасити екран",

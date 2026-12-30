@@ -8,6 +8,7 @@ import { matchLastSessionSet } from "./lastSessionMatch";
 import type { WorkoutSet } from "@sergeant/fizruk-domain";
 import {
   isSetCompleted,
+  isWarmupSet,
   measureCountsBy,
   measureFields,
   type ExerciseMeasure,
@@ -59,7 +60,12 @@ export function seedLiveSet(
   let src: WorkoutSet | undefined;
   for (let i = sets.length - 1; i >= 0; i -= 1) {
     const s = sets[i];
-    if (s && isSetCompleted({ ...s, done: null }, { measure })) {
+    // Розминка робочому підходу не зразок.
+    if (
+      s &&
+      !isWarmupSet(s) &&
+      isSetCompleted({ ...s, done: null }, { measure })
+    ) {
       src = s;
       break;
     }
