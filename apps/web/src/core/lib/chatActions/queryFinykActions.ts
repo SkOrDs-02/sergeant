@@ -672,7 +672,7 @@ export function comparePeriods(action: ComparePeriodsAction): ChatActionResult {
   const a = Math.round(measure(aFrom, aTo) * scale);
   const b = Math.round(measure(bFrom, bTo) * scale);
   const delta = a - b;
-  const pct = b !== 0 ? (delta / b) * 100 : a !== 0 ? 100 : 0;
+  const pct = b === 0 ? null : (delta / b) * 100;
   const formatValue = (value: number) => fmtGrnExact(value / scale);
   const unit = metric === "count" ? "операц." : "грн";
   const metricTitle =
@@ -682,7 +682,11 @@ export function comparePeriods(action: ComparePeriodsAction): ChatActionResult {
         ? "Дохід"
         : "Витрати";
   const sign = (n: number): string => (n >= 0 ? "+" : "");
-  return `${metricTitle}: A (${aFrom} – ${aTo}) = ${formatValue(a)} ${unit}; B (${bFrom} – ${bTo}) = ${formatValue(b)} ${unit}. Різниця (A − B): ${sign(delta)}${formatValue(delta)} ${unit} (${sign(pct)}${formatNumberUk(pct, { maximumFractionDigits: 1 })}%).`;
+  const relative =
+    pct === null
+      ? ""
+      : ` (${sign(pct)}${formatNumberUk(pct, { maximumFractionDigits: 1 })}%)`;
+  return `${metricTitle}: A (${aFrom} – ${aTo}) = ${formatValue(a)} ${unit}; B (${bFrom} – ${bTo}) = ${formatValue(b)} ${unit}. Різниця (A − B): ${sign(delta)}${formatValue(delta)} ${unit}${relative}.`;
 }
 
 /**

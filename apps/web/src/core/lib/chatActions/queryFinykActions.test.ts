@@ -981,6 +981,36 @@ describe("Копійки у фінансових підсумках чату", (
     expect(out).toContain("12,75 грн усього (1 операц.)");
   });
 
+  it.each([
+    ["2026-04-01", "2026-02-01", "+0,49 грн"],
+    ["2026-02-01", "2026-02-02", "+0 грн"],
+  ])("не вигадує відсоток від нульової бази для %s", (a, b, difference) => {
+    const out = call({
+      name: "compare_periods",
+      input: {
+        period_a_from: a,
+        period_a_to: a,
+        period_b_from: b,
+        period_b_to: b,
+      },
+    });
+    expect(out).toContain(difference);
+    expect(out).not.toContain("%");
+  });
+
+  it("зберігає падіння до нуля від ненульової суми", () => {
+    const out = call({
+      name: "compare_periods",
+      input: {
+        period_a_from: "2026-02-01",
+        period_a_to: "2026-02-01",
+        period_b_from: "2026-04-01",
+        period_b_to: "2026-04-01",
+      },
+    });
+    expect(out).toContain("-0,49 грн (-100%)");
+  });
+
   it("порівнює 49 та 50 копійок без округлення до гривні", () => {
     const out = call({
       name: "compare_periods",
