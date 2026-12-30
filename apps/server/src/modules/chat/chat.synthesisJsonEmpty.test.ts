@@ -148,6 +148,29 @@ describe("JSON synthesis turn — empty model answer", () => {
     expect(await retryCount("recovered")).toBe(before + 1);
   });
 
+  it("виклик інструмента текстом не доходить до людини, іде перезапит", async () => {
+    anthropicMessages
+      .mockResolvedValueOnce({
+        response: { ok: true, status: 200 },
+        data: {
+          content: [
+            {
+              type: "text",
+              text: "<tool_call>mark_injury<arg_key>site</arg_key><arg_value>Коліно</arg_value></tool_call>",
+            },
+          ],
+        },
+      })
+      .mockResolvedValueOnce(TEXT_ANSWER);
+    const { req } = synthesisReq();
+    const res = makeRes();
+
+    await handler(req, res);
+
+    expect(anthropicMessages).toHaveBeenCalledTimes(2);
+    expect(res.body).toEqual({ text: "Видалив." });
+  });
+
   it("both attempts empty → deterministic text from the tool result, 200, quota kept, exactly one retry", async () => {
     const before = await retryCount("still_empty");
     anthropicMessages

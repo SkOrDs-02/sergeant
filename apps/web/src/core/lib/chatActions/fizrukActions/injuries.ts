@@ -22,21 +22,94 @@ function fold(s: string): string {
   return s.trim().toLowerCase().replace(/ʼ|’|'/g, "'");
 }
 
-/** Зона за id або українською назвою («коліно», «поперек»); `null` — не знайдено. */
+type InjurySide = "left" | "right" | "both";
+
+const SIDE_TOKENS: ReadonlyMap<string, InjurySide> = new Map([
+  ["l", "left"],
+  ["left", "left"],
+  ["r", "right"],
+  ["right", "right"],
+  ["both", "both"],
+]);
+// Відмінкові форми: «ліве», «лівого», «праву», «обидва», «обох».
+const SIDE_UK: ReadonlyArray<readonly [RegExp, InjurySide]> = [
+  [/^лів(ий|а|е|ого|ої|у|ому|ій|им|ою|і|их)$/, "left"],
+  [/^прав(ий|а|е|ого|ої|у|ому|ій|им|ою|і|их)$/, "right"],
+  [/^об(идва|идві|ох|оє)$/, "both"],
+];
+const SIDE_NOTE_UK: Record<InjurySide, string> = {
+  left: "Лівий бік",
+  right: "Правий бік",
+  both: "Обидва боки",
+};
+
+function sideOf(token: string): InjurySide | null {
+  return (
+    SIDE_TOKENS.get(token) ??
+    SIDE_UK.find(([re]) => re.test(token))?.[1] ??
+    null
+  );
+}
+
+/**
+ * Сторона тіла окремо від зони. Модель пише її прямо в `site` («knee_l»,
+ * «ліве коліно»), а зона травми сторони не має (ADR-0083), тож без цього
+ * правильно названа зона не впізнавалась (скрін власника 2026-12-30).
+ */
+function splitSide(raw: string): { words: string[]; side: InjurySide | null } {
+  let side: InjurySide | null = null;
+  const words = fold(raw)
+    .split(/[\s_()-]+/)
+    .filter((w) => {
+      const s = sideOf(w);
+      if (s) side = s;
+      return w !== "" && !s;
+    });
+  return { words, side };
+}
+
+/** Побутові назви, яких немає серед підписів зон. Звіряється початок слова. */
+const SITE_STEMS: ReadonlyArray<readonly [string, InjurySiteId]> = [
+  ["колін", "knee"],
+  ["плеч", "shoulder"],
+  ["лікт", "elbow"],
+  ["запʼяст", "wrist"],
+  ["щиколот", "ankle"],
+  ["гомілковостоп", "ankle"],
+  ["ахіл", "achilles"],
+  ["попере", "spine-lumbar"],
+  ["кульш", "hip"],
+  ["тазостегн", "hip"],
+];
+
+/** Зона за id або українською назвою («коліно», «knee_l»); `null` — не знайдено. */
 export function resolveInjurySite(raw: string): InjurySiteId | null {
-  const q = fold(raw);
+  const { words } = splitSide(raw);
+  const q = words.join(" ");
   if (!q) return null;
-  if (isInjurySiteId(q)) return q;
-  const labels = INJURY_SITE_IDS.map((id) => ({
-    id,
-    label: fold(INJURY_SITE_LABELS_UK[id]),
+  const id = words.join("-");
+  if (isInjurySiteId(id)) return id;
+  const labels = INJURY_SITE_IDS.map((site) => ({
+    id: site,
+    label: fold(INJURY_SITE_LABELS_UK[site]),
   }));
   const exact = labels.filter((l) => l.label === q);
   const [onlyExact] = exact;
   if (onlyExact && exact.length === 1) return onlyExact.id;
-  const part = labels.filter((l) => l.label.includes(q) || q.includes(l.label));
-  const [onlyPart] = part;
-  return onlyPart && part.length === 1 ? onlyPart.id : null;
+  // Часткові збіги й побутові назви разом: «плече і коліно» це дві зони, і
+  // записати мовчки лише одну не можна.
+  const found = new Set([
+    ...labels
+      .filter((l) => l.label.includes(q) || q.includes(l.label))
+      .map((l) => l.id),
+    ...words.flatMap((w) =>
+      SITE_STEMS.filter(([stem]) => w.startsWith(fold(stem))).map(
+        ([, site]) => site,
+      ),
+    ),
+  ]);
+  const [only] = found;
+  return only && found.size === 1 ? only : null;
 }
 
 export function siteLabel(site: string): string {
@@ -120,24 +193,27 @@ export function markInjury(action: MarkInjuryAction): ChatActionResult {
     return "Потрібна зона травми (site): коліно, поперек, плече, біцепс тощо.";
   const site = resolveInjurySite(rawSite);
   if (!site) {
-    const sample = INJURY_SITE_IDS.slice(0, 40)
-      .map((id) => INJURY_SITE_LABELS_UK[id])
-      .join(", ");
-    return `Не впізнав зону «${rawSite}». Доступні: ${sample}.`;
+    const sites = INJURY_SITE_IDS.map((id) => INJURY_SITE_LABELS_UK[id]).join(
+      ", ",
+    );
+    // Латиницею пише лише модель (вигаданий id), людині його не показуємо.
+    const named = /^[\w\s-]+$/.test(rawSite) ? "" : ` «${rawSite}»`;
+    return `Не впізнав зону${named}, травму не записано. (для моделі: доступні зони: ${sites})`;
   }
   const active = rows.find((r) => r.site === site && r.clearedAt === null);
   if (active) {
     return `Зона «${siteLabel(site)}» уже позначена як травмована (id:${active.id}).`;
   }
+  const note = String(input.note ?? "").trim();
+  const { side } = splitSide(rawSite);
   const row: CachedInjury = {
     id: `inj_${crypto.randomUUID()}`,
     site,
 
     startedAt: new Date().toISOString(),
     clearedAt: null,
-    note: String(input.note ?? "")
-      .trim()
-      .slice(0, 200),
+    // Зона сторони не має, тож названа сторона лишається в нотатці.
+    note: (note || (side ? SIDE_NOTE_UK[side] : "")).slice(0, 200),
   };
   persistFizrukInjuries([row, ...rows]);
   return {

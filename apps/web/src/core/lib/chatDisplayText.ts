@@ -40,6 +40,10 @@ export function stripTechnicalIds(text: string): string {
     .replace(TX_LIST_ID_RE, "$1");
 }
 
+// Виклик інструмента, який модель написала текстом. Сервер ріже його сам
+// (`toolCallMarkup.ts`); тут чистяться відповіді, збережені в історії раніше.
+const TOOL_CALL_MARKUP_RE = /\s*<tool_call>[\s\S]*?(?:<\/tool_call>|$)/g;
+
 /**
  * Страховка для ВІДПОВІДІ моделі: промпт забороняє id (`VOICE_RULE`, v21), але
  * модель інколи переписує `(id:…)` з результату інструмента в текст людині
@@ -48,7 +52,10 @@ export function stripTechnicalIds(text: string): string {
  * зачепила б звичайне «Кава: 2026-12-08 · 250 грн».
  */
 export function stripAssistantIdLeaks(text: string): string {
-  return text.replace(STANDALONE_ID_RE, "").replace(TRAILING_ID_RE, "");
+  return text
+    .replace(TOOL_CALL_MARKUP_RE, "")
+    .replace(STANDALONE_ID_RE, "")
+    .replace(TRAILING_ID_RE, "");
 }
 
 /** Чи несе результат виконавця технічний id бодай в одній із форм вище. */
