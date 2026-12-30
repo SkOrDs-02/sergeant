@@ -137,6 +137,7 @@ describe("Планування: тижневий ліміт на межі міс
     const text = limitCardText();
     expect(text).toContain("1850");
     expect(text).toMatch(/−850₴/);
+    expect(text).not.toContain("лишилося");
   });
 
   it("без дзеркала лишається лише мережевий жовтень (200 ₴)", () => {
@@ -144,5 +145,6 @@ describe("Планування: тижневий ліміт на межі міс
     const text = limitCardText();
     expect(text).toContain("200");
     expect(text).not.toContain("1850");
+    expect(text).toContain("лишилося800₴");
   });
 });

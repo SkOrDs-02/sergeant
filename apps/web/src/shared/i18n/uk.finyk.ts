@@ -21,7 +21,7 @@ export const finykPageMessages = {
     addAsset: "Додати актив",
     record: "Запис",
     receipt: "Чек",
-    documents: "Документи",
+    documents: "Імпорт документів",
   },
   // Підтвердження перед переходом на вхід з пунктів, що потребують акаунта.
   scanAccountGate: {

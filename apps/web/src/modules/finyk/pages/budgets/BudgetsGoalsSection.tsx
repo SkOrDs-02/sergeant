@@ -162,7 +162,7 @@ export function BudgetsGoalsSection({
 
   if (!onAdd && goalBudgets.length === 0) return null;
   return (
-    <section aria-label={t.goals}>
+    <section aria-label={t.goals} className="mt-7">
       <SectionHeading
         as="h2"
         size="lg"

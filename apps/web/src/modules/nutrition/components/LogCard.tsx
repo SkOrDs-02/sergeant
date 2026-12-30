@@ -22,6 +22,7 @@ import {
   type NutritionLog,
 } from "@sergeant/nutrition-domain";
 import { isMealTypeId, mealTypeFromLabel } from "../lib/mealTypes";
+import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
 import { formatDayMonth } from "@shared/lib/time/formatDate";
 import { formatLogDateSubline } from "../lib/formatLogDateSubline";
 import {
@@ -68,9 +69,9 @@ function formatDate(isoDate: string): string {
   if (isoDate === today) return "Сьогодні";
   if (isoDate === yesterday) return "Вчора";
   if (isoDate === tomorrow) return "Завтра";
-  const [y, m, d] = isoDate.split("-");
-  if (y === today.slice(0, 4)) return formatLogDateSubline(isoDate);
-  return `${d}.${m}.${y}`;
+  if (isoDate.slice(0, 4) === today.slice(0, 4))
+    return formatLogDateSubline(isoDate);
+  return formatDayKeyUk(isoDate);
 }
 
 function toDate(key: string): Date {
@@ -244,15 +245,13 @@ export function LogCard({
                 <button
                   type="button"
                   onClick={() => setDuplicateConfirm(true)}
-                  className="w-full h-11 touch-target rounded-lg border border-border-strong px-3 text-style-label font-semibold text-text hover:bg-line/40 focus-ring"
+                  className="w-full min-h-11 py-2 touch-target rounded-lg border border-border-strong px-3 text-style-label font-semibold text-text hover:bg-line/40 focus-ring"
                 >
-                  {/* Підпис бере той самий `formatDate`, що й заголовок вище:
-                він уміє «Вчора» / «Сьогодні» і лише для дальших дат падає
-                в `ДД.ММ.РРРР`. Раніше тут стояв сирий `previousDayIso`
-                (`2026-09-11`) — і це впадало в око саме тому, що поруч, за
-                60 рядків вище, та сама дата вже показана по-людськи
-                (знахідка PR-N6, аудит 2026-09-13). */}
-                  Скопіювати з попереднього дня ({formatDate(previousDayIso)})
+                  Скопіювати з попереднього дня (
+                  {selectedDate === todayISODate()
+                    ? "Вчора"
+                    : formatDayKeyUk(previousDayIso)}
+                  )
                 </button>
               )}
 

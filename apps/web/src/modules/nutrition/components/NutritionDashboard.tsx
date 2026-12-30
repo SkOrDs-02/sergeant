@@ -47,7 +47,6 @@ import { useAdaptiveNutritionGoal } from "../hooks/useAdaptiveNutritionGoal";
 import { AdaptiveGoalCard } from "./AdaptiveGoalCard";
 import { useTrainingDayProtein } from "../hooks/useTrainingDayProtein";
 import { Button } from "@shared/components/ui/Button";
-import { Icon } from "@shared/components/ui/Icon";
 import { quickMealType } from "../lib/quickMealType";
 import { TrainingDayProteinNote } from "./TrainingDayProteinNote";
 import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
@@ -228,6 +227,15 @@ export function NutritionDashboard({
     !protein.consumed &&
     !fat.consumed &&
     !carbs.consumed;
+  const firstMeal = isEmptyDay && (
+    <Button
+      variant="outline"
+      className="w-full whitespace-normal"
+      onClick={() => onPickMeal(quickMealType())}
+    >
+      {messages.nutrition.addMeal.save}
+    </Button>
+  );
   // Phase 5d — nutrition insight triggers.
   // Both hooks return null when their condition is not met; InsightCard
   // additionally checks the dismissal LS key so dismissed cards stay gone.
@@ -315,6 +323,7 @@ export function NutritionDashboard({
               {messages.nutrition.estimatedBadge.caption}
             </p>
           )}
+          {!hasGoal && firstMeal}
           <MealStrip
             totalKcal={kcalConsumed}
             goalKcal={hasGoal && !heroLoading ? kcalGoal : null}
@@ -344,16 +353,7 @@ export function NutritionDashboard({
               firstPullLoading ? undefined : (onGoToDailyPlan ?? onGoToLog)
             }
           />
-          {isEmptyDay && (
-            <Button
-              variant="outline"
-              className="w-full whitespace-normal"
-              onClick={() => onPickMeal(quickMealType())}
-            >
-              <Icon name="plus" size="sm" aria-hidden />
-              {messages.nutrition.addMeal.save}
-            </Button>
-          )}
+          {hasGoal && firstMeal}
           <TrainingDayProteinNote bonusG={trainingProtein.bonusG} />
         </div>
       </Card>

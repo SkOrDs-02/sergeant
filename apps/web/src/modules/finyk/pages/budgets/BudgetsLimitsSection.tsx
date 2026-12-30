@@ -106,9 +106,6 @@ export function BudgetsLimitsSection({
       >
         {t.limits}
       </SectionHeading>
-      {limitBudgets.length > 0 && (
-        <p className="text-right text-style-label text-subtle">{t.left}</p>
-      )}
       {limitBudgets.length === 0 && (
         <p className="text-style-caption text-muted">Поки немає лімітів</p>
       )}

@@ -127,8 +127,7 @@ for (const { calendar, serial, workbookProperties } of cases) {
     await expect(
       page.getByRole("heading", { name: "Операції", exact: true }),
     ).toBeVisible({ timeout: 25_000 });
-    await page.getByRole("button", { name: "Додати", exact: true }).click();
-    await page.getByRole("button", { name: /^Документи/ }).click();
+    await page.getByRole("button", { name: /^Імпорт документів/ }).click();
 
     const upload = page.getByRole("dialog", { name: "Додати документи" });
     const picker = upload.getByLabel("Завантажити виписку файлом");

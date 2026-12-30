@@ -253,12 +253,12 @@ describe("Transactions page shell", () => {
 
   it("дає імпортувати документи в порожній місяць", () => {
     renderTransactions({ mono: { realTx: [] } });
-    fireEvent.click(screen.getByRole("button", { name: "Документи" }));
+    fireEvent.click(screen.getByRole("button", { name: "Імпорт документів" }));
     expect(onImport).toHaveBeenCalledTimes(1);
   });
   it("прибирає дії при вході у вибір ще до першої позначки", () => {
     renderTransactions({ mono: { realTx: [mkJuneTx("a", -300)] } });
-    const names = ["Запис", "Чек", "Документи"];
+    const names = ["Запис", "Чек", "Імпорт документів"];
     for (const name of names)
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Вибрати кілька" }));

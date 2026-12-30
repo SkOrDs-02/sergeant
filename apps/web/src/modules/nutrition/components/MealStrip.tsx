@@ -125,7 +125,14 @@ export function MealStrip({
             </p>
           )}
           {onSetGoal && (
-            <Button variant="text" size="md" onClick={onSetGoal}>
+            <Button
+              variant="text"
+              size={emptyDay ? "sm" : "md"}
+              className={
+                emptyDay ? "min-h-11 w-full whitespace-normal" : undefined
+              }
+              onClick={onSetGoal}
+            >
               {messages.nutrition.heroStrip.ctaSetGoal}
             </Button>
           )}
