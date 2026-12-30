@@ -117,6 +117,9 @@ for (const mode of [
         await page.waitForTimeout(5500);
         await Promise.all([applied(false), button("Очистити").click()]);
         await expect(button("Гречка")).toHaveCount(0);
+        await page.getByLabel("Назва товару для списку покупок").fill("Рис");
+        await button("Додати").click();
+        await expect(button("Рис")).toBeVisible();
         await button("На хаб").click();
         await expect(page).toHaveURL(origin + "/");
         await expect(button("Очистити")).toHaveCount(0);
@@ -152,6 +155,9 @@ for (const mode of [
         await expect(
           p.getByRole("button", { name: "Гречка", exact: true }),
         ).toBeVisible({ timeout: 30000 });
+        await expect(
+          p.getByRole("button", { name: "Рис", exact: true }),
+        ).toBeVisible({ timeout: 10000 });
         return;
       }
       await p.goto(origin + "/nutrition/pantry");
