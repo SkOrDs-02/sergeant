@@ -184,9 +184,6 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
     : history.slice(0, RECENT_HISTORY_COUNT);
 
   const hasCardio = cardioData.pacePoints.length > 0;
-  const hasStrength =
-    progressData.rmPoints.length > 0 ||
-    history.some((h) => h.item?.type === "strength");
 
   if (!exerciseId) {
     return (
@@ -452,7 +449,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
           </Card>
         </div>
 
-        {hasStrength && (
+        {progressData.rmPoints.length > 0 && (
           <Card>
             <SectionHeading as="h2" size="lg" className="mb-3" variant="text">
               Прогресія 1RM (за тижнями)
@@ -467,7 +464,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
           </Card>
         )}
 
-        {hasStrength && (
+        {progressData.volPoints.length > 0 && (
           <Card>
             <SectionHeading as="h2" size="lg" className="mb-3" variant="text">
               {progressData.volPoints.length === 1

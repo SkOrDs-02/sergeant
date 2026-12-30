@@ -61,4 +61,36 @@ describe("exercise progress aggregation", () => {
     expect(progress.volPoints[0]!.value).toBe(800);
     expect(progress.rmPoints[0]!.value).toBe(107);
   });
+
+  it("тиждень без зробленого підходу не дає точки з нулем", () => {
+    const progress = buildStrengthProgressData([
+      {
+        workout: { startedAt: new Date(2026, 0, 13, 18, 0).toISOString() },
+        item: strengthItem([{ weightKg: 85, reps: 10, done: false }]),
+      },
+      {
+        workout: { startedAt: new Date(2026, 0, 6, 18, 0).toISOString() },
+        item: strengthItem([{ weightKg: 80, reps: 10, done: true }]),
+      },
+    ]);
+    expect(progress.rmPoints.map((p) => p.value)).toEqual([107]);
+    expect(progress.volPoints.map((p) => p.value)).toEqual([800]);
+    // Лишився один тиждень, тож підпис це його дати.
+    expect(progress.rmPoints[0]!.dateLabel).toMatch(/5\s*–\s*11 січня/);
+  });
+
+  it("підхід понад кеп Еплі рухає обʼєм, але не тягне 1RM до нуля", () => {
+    const progress = buildStrengthProgressData([
+      {
+        workout: { startedAt: new Date(2026, 0, 6, 18, 0).toISOString() },
+        item: strengthItem([{ weightKg: 80, reps: 10 }]),
+      },
+      {
+        workout: { startedAt: new Date(2026, 0, 13, 18, 0).toISOString() },
+        item: strengthItem([{ weightKg: 20, reps: 30 }]),
+      },
+    ]);
+    expect(progress.rmPoints.map((p) => p.value)).toEqual([107]);
+    expect(progress.volPoints.map((p) => p.value)).toEqual([800, 600]);
+  });
 });

@@ -29,7 +29,7 @@ function w(id: string, startedAt: string, items: WorkoutItem[]): Workout {
 function strength(
   id: string,
   exerciseId: string,
-  sets: Array<{ weightKg: number; reps: number }>,
+  sets: Array<{ weightKg: number; reps: number; done?: boolean }>,
 ): WorkoutItem {
   return {
     id,
@@ -384,6 +384,23 @@ describe("computeExerciseWeeklyTrend", () => {
     // Volume is sum of weight × reps inside the bucket.
     expect(volPoints[0]!.value).toBe(100 * 5 + 90 * 8 + 110 * 3);
     expect(volPoints[1]!.value).toBe(120 * 2);
+  });
+
+  it("тиждень без зробленого підходу не дає точки з нулем", () => {
+    const { rmPoints, volPoints } = computeExerciseWeeklyTrend([
+      {
+        workout: w("active", "2026-04-13T12:00:00Z", []),
+        item: strength("i2", "squat", [
+          { weightKg: 100, reps: 5, done: false },
+        ]),
+      },
+      {
+        workout: w("done", "2026-04-08T12:00:00Z", []),
+        item: strength("i1", "squat", [{ weightKg: 100, reps: 5, done: true }]),
+      },
+    ]);
+    expect(rmPoints.map((p) => p.weekKey)).toEqual(["2026-04-06"]);
+    expect(volPoints.map((p) => p.weekKey)).toEqual(["2026-04-06"]);
   });
 
   it("drops non-strength or malformed entries", () => {
