@@ -180,3 +180,27 @@ describe("Бік травми у чаті", () => {
     ).toMatchObject({ status: "failed" });
   });
 });
+
+describe("Безпечне зняття позначки", () => {
+  it.each(["праве плече", "коліно і плече", "невідома зона"])(
+    "id коліна і зона %s не узгоджені",
+    (site) => {
+      read.mockReturnValue([knee]);
+      const result = run({ action: "clear", site, injury_id: knee.id });
+      expect(persist).not.toHaveBeenCalled();
+      expect(result).toContain("Не знайшов");
+    },
+  );
+  it("узгоджені id й зона дозволяють зняти позначку", () => {
+    read.mockReturnValue([knee]);
+    run({ action: "clear", site: "коліно", injury_id: knee.id });
+    expect(persist).toHaveBeenCalledOnce();
+  });
+  it.each(["ліве і праве коліно", "праве та ліве коліно"])(
+    "зберігає обидва боки для %s",
+    (site) => {
+      run({ action: "mark", site });
+      expect(persist.mock.calls[0]?.[0]?.[0]?.note).toBe("Обидва боки");
+    },
+  );
+});

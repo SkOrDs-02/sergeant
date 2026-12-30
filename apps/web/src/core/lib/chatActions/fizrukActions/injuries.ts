@@ -62,7 +62,7 @@ function splitSide(raw: string): { words: string[]; side: InjurySide | null } {
     .split(/[\s_()-]+/)
     .filter((w) => {
       const s = sideOf(w);
-      if (s) side = s;
+      if (s) side = side && side !== s ? "both" : s;
       return w !== "" && !s;
     });
   return { words, side };
@@ -166,7 +166,8 @@ export function markInjury(action: MarkInjuryAction): ChatActionResult {
 
   if (mode === "clear") {
     const id = String(input.injury_id ?? "").trim();
-    const site = input.site ? resolveInjurySite(String(input.site)) : null;
+    const requestedSite = String(input.site ?? "").trim();
+    const site = requestedSite ? resolveInjurySite(requestedSite) : null;
     const target = id
       ? rows.find((r) => r.id === id)
       : site
@@ -177,11 +178,14 @@ export function markInjury(action: MarkInjuryAction): ChatActionResult {
         ? `Не знайшов активну позначку травми (${id ? `id:${id}` : String(input.site)}). (для моделі: перелічи їх через list_fizruk_items kind=injuries)`
         : "Потрібен injury_id (з list_fizruk_items kind=injuries) або site.";
     }
+    if (requestedSite && target.site !== site) {
+      return "Не знайшов позначки, що відповідає вказаній зоні. Уточни, яку позначку зняти.";
+    }
     if (target.clearedAt) {
       return `Позначку «${siteLabel(target.site)}» уже знято (id:${target.id}).`;
     }
 
-    const requestedSide = splitSide(String(input.site ?? "")).side;
+    const requestedSide = splitSide(requestedSite).side;
     if (requestedSide) {
       const savedSide = recordedSide(target.note, target.site);
       if (savedSide && savedSide !== requestedSide) {
