@@ -20,6 +20,7 @@ import {
   preflightAnonymousRows,
 } from "./anonymousPartitionPreflight.js";
 import * as anonState from "./anonPartitionState.js";
+import { describeStorage } from "./describeStorage.js";
 
 interface MigrationClaim extends Record<string, unknown> {
   readonly target_user_id: string;
@@ -38,6 +39,8 @@ export interface AnonymousMigrationResult {
   readonly migratedRows: number;
   /** Знайдені розвідкою анонімні рядки, і під чужим claim; для тіньового режиму. */
   readonly sourceRows: number;
+  /** `probeOnly` знайшов рядки: вони чекають переносу в анонімній партиції. */
+  readonly transferPending?: true;
 }
 
 export interface AnonymousMigrationOptions {
@@ -49,6 +52,11 @@ export interface AnonymousMigrationOptions {
    * `AnonymousDataMigrationProvider`).
    */
   readonly onTransferStart?: () => void;
+  /**
+   * Лише розвідка: чи є що переносити. Мережі не торкається, рядків не чіпає,
+   * партицію лишає за користувачем. Для старту після «Перенести пізніше».
+   */
+  readonly probeOnly?: boolean;
 }
 
 const MIGRATION_ORIGIN_DEVICE_ID = "anonymous-profile-migration";
@@ -744,48 +752,6 @@ export class AnonymousMigrationStepError extends Error {
   }
 }
 
-/**
- * Стан сховища одним рядком — для екрана збою і для Sentry.
- *
- * AI-CONTEXT: `SQLITE_IOERR` в sqlite один на ВСІ дискові біди, тож сам по
- * собі він не розрізняє переповнений SAH-пул, вичерпану квоту origin і
- * зайнятий іншим контекстом файл. Звіт власника 2026-09-14 приніс саме цю
- * помилку, і щоб не гадати втретє, наступний скріншот має принести числа,
- * якими ці випадки розводяться: заповненість пулу (`pool=зайнято/ємність`)
- * і використання сховища (`disk=використано/квота`).
- *
- * Ніколи не кидає і нічого не чекає довго: діагностика не має права стати
- * новим шляхом відмови в коді, який і так уже впав.
- */
-async function describeStorage(): Promise<string | undefined> {
-  const parts: string[] = [];
-  try {
-    const sqlite = await import("../db/sqlite.js");
-    // VFS називаємо ПРЯМО. Доти тут був лише `pool=`, і його відсутність
-    // доводилось тлумачити як «пул не встановився» — тлумачення виявилось
-    // правильним (база жила в localStorage), але покладатись на відсутність
-    // поля як на сигнал не можна.
-    const vfs = sqlite.readActiveSqliteVfs();
-    if (vfs) parts.push(`vfs=${vfs}`);
-    const pool = sqlite.readSqliteStorageDiagnostics();
-    if (pool) parts.push(`pool=${pool.fileCount}/${pool.capacity}`);
-  } catch {
-    // Пул міг не встановитись узагалі (kvvfs-фолбек) — тоді просто мовчимо.
-  }
-  try {
-    const estimate = await navigator.storage?.estimate?.();
-    const usage = estimate?.usage;
-    const quota = estimate?.quota;
-    if (typeof usage === "number" && typeof quota === "number") {
-      const mb = (bytes: number) => Math.round(bytes / 1_048_576);
-      parts.push(`disk=${mb(usage)}/${mb(quota)}MB`);
-    }
-  } catch {
-    // `estimate()` недоступний або відхилений — не біда.
-  }
-  return parts.length > 0 ? parts.join(" ") : undefined;
-}
-
 /** Run or resume the durable first-auth handoff. */
 export async function migrateAnonymousDataToProfile(
   targetUserId: string,
@@ -841,6 +807,15 @@ async function runMigration(
       targetUserId,
     );
     return { migratedRows: 0, sourceRows: 0 };
+  }
+  if (options.probeOnly) {
+    tracker.step = "probe-target-partition";
+    await sqlite.switchSqliteUser(targetUserId);
+    return {
+      migratedRows: 0,
+      sourceRows: snapshot.length,
+      transferPending: true,
+    };
   }
   tracker.step = "claim";
   const claim = await getOrCreateClaim(sourceClient, targetUserId);

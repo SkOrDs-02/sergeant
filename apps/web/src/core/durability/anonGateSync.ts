@@ -52,6 +52,17 @@ export async function bootSyncForUser(
   }
 }
 
+/**
+ * Відкриває партицію користувача перед тим, як гейт віддасть їй модулі після
+ * «Перенести пізніше»: перенос міг упасти, лишивши активною анонімну. На
+ * відміну від `bootSyncForUser` збій НЕ ковтається: без своєї партиції
+ * записи лягли б не туди.
+ */
+export async function openProfilePartition(userId: string): Promise<void> {
+  const sqlite = await import("../db/sqlite.js");
+  await sqlite.switchSqliteUser(userId);
+}
+
 const fastPathInFlight = new Map<string, Promise<void>>();
 
 /**

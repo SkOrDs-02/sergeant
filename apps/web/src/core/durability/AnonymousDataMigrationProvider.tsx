@@ -17,6 +17,7 @@ import { useToast } from "@shared/hooks/useToast";
 import { coreMessages as messages } from "@shared/i18n/uk.core";
 import {
   safeReadStringLSDurable,
+  safeRemoveLSDurable,
   safeWriteStringLSDurable,
 } from "@shared/lib/storage/storage";
 import { captureException } from "../observability/sentry";
@@ -37,13 +38,21 @@ import {
   type AnonymousMigrationResult,
 } from "./anonymousDataMigration.js";
 import { trackAnonymousHandoff } from "./anonymousLeftoversOnLogout";
-import { bootSyncForUser, runFastPath } from "./anonGateSync";
+import {
+  bootSyncForUser,
+  openProfilePartition,
+  runFastPath,
+} from "./anonGateSync";
 import {
   readAnonPartitionState,
   readAnonPartitionToken,
 } from "./anonPartitionState";
 import { PageLoader } from "../app/PageLoader";
-import { markSyncBootPending } from "../syncEngine/initialPullState";
+import {
+  hasCompletedInitialPull,
+  markSyncBootPending,
+  subscribeInitialPull,
+} from "../syncEngine/initialPullState";
 import {
   ANON_PEEK_DELAY_MS,
   markAnonGate,
@@ -162,13 +171,25 @@ function migrationFailureDetail(error: unknown): string {
   return `${safeStep}: ${safeDetail}`.slice(0, 240);
 }
 
-function readDeferred(userId: string): boolean {
-  return safeReadStringLSDurable(deferralKey(userId)) === "1";
+/**
+ * `"1"`: відкладено, звʼязку після того ще не було. `"retry"`: сервер уже
+ * відповідав, тож наступний старт пробує перенести.
+ *
+ * AI-DANGER: перенос НІКОЛИ не йде під живими модулями. Він перемикає
+ * партицію SQLite, тож модулям на цей час нема чого віддати як власника, і
+ * їхні записи мовчки нікуди не йшли: «Витрату додано», а після
+ * перезавантаження порожньо (2026-12-30). Тому або перенос і закритий екран,
+ * або партиція профілю і живий застосунок.
+ */
+function readDeferral(userId: string): "1" | "retry" | null {
+  const raw = safeReadStringLSDurable(deferralKey(userId));
+  return raw === "1" || raw === "retry" ? raw : null;
 }
 
 function runSingleFlight(
   userId: string,
   onTransferStart?: () => void,
+  probeOnly = false,
 ): Promise<AnonymousMigrationResult> {
   const existing = inFlightByUser.get(userId);
   if (existing) {
@@ -186,6 +207,7 @@ function runSingleFlight(
     listeners: new Set(onTransferStart ? [onTransferStart] : []),
   };
   run.promise = migrateAnonymousDataToProfile(userId, {
+    ...(probeOnly && { probeOnly }),
     onTransferStart: () => {
       run.transferring = true;
       for (const listener of run.listeners) listener();
@@ -197,7 +219,13 @@ function runSingleFlight(
   inFlightByUser.set(userId, run);
   // `data-46`: вихід не чіпає анонімну партицію посеред прогону, а після
   // успішного прогону й не дивиться в неї (див. `anonymousLeftoversOnLogout`).
-  trackAnonymousHandoff(userId, run.promise);
+  // Відкладений перенос не «завершений»: вихід мусить попередити про рядки.
+  trackAnonymousHandoff(
+    userId,
+    run.promise.then((result) => {
+      if (result.transferPending) throw new Error("transfer pending");
+    }),
+  );
   return run.promise;
 }
 
@@ -264,7 +292,9 @@ function AuthenticatedMigrationGate({
     if (clean) markAnonGate("anon-gate:authenticated");
     return clean;
   });
-  const [state, setState] = useState<"running" | "ready" | "failed">("running");
+  const [state, setState] = useState<
+    "running" | "ready" | "failed" | "deferred"
+  >("running");
   /**
    * `offline` — браузер сам сказав, що інтерфейсу немає, і текст помилки
    * транспортний. Це не той самий випадок, що «перенос зламався»: користувач
@@ -286,7 +316,6 @@ function AuthenticatedMigrationGate({
    * ідентифікаторів користувача тут немає й не має бути.
    */
   const [failureCode, setFailureCode] = useState<string | null>(null);
-  const [deferred, setDeferred] = useState(() => readDeferred(userId));
   const [transferring, setTransferring] = useState(false);
   const [probeGraceElapsed, setProbeGraceElapsed] = useState(false);
 
@@ -294,15 +323,32 @@ function AuthenticatedMigrationGate({
   // ловить каскадний ререндер на маунті. Початковий стан уже `"running"`, тож
   // ефекту досить просто запустити роботу; перехід у `"running"` потрібен лише
   // на повторі, і живе він у `retry`.
+  const enterDeferred = useCallback(async () => {
+    try {
+      await openProfilePartition(userId);
+    } catch {
+      setState("failed");
+      return;
+    }
+    safeWriteStringLSDurable(deferralKey(userId), "1");
+    setState("deferred");
+  }, [userId]);
+
   const kickoff = useCallback(() => {
+    const deferral = readDeferral(userId);
     // Синк для цього користувача вже вирішено стартувати: до першого рішення
     // reader-а модулі не малюють порожній стан (FULL-20261126-ROUTINE-1/6).
     markSyncBootPending();
     // Сирий токен ДО розвідки: `clean:` + знайдені рядки = сторож (M1).
     const tokenBefore = readAnonPartitionToken();
-    void runSingleFlight(userId, () => setTransferring(true))
+    void runSingleFlight(userId, () => setTransferring(true), deferral === "1")
       .then((result) => {
         reportStaleClean(tokenBefore, result.sourceRows);
+        if (result.transferPending) {
+          setState("deferred");
+          return;
+        }
+        safeRemoveLSDurable(deferralKey(userId));
         setState("ready");
         if (result.migratedRows > 0 && !successToastUsers.has(userId)) {
           successToastUsers.add(userId);
@@ -327,6 +373,8 @@ function AuthenticatedMigrationGate({
         if (verdict.report) {
           captureException(error, { extra: verdict.context });
         }
+        // Людина вже просила пустити її далі: удруге не питаємо.
+        if (deferral !== null) return enterDeferred();
         setState("failed");
       })
       // Синк піднімаємо в `finally`, а не в success-гілці: він потрібен і
@@ -337,7 +385,19 @@ function AuthenticatedMigrationGate({
       .finally(() => {
         void bootSyncForUser(userId);
       });
-  }, [success, userId]);
+  }, [enterDeferred, success, userId]);
+
+  // Сервер відповів: наступний старт спробує перенести. Не зараз: перенос під
+  // живими модулями губить їхні записи (див. `readDeferral`).
+  useEffect(() => {
+    if (state !== "deferred") return;
+    const arm = () => {
+      if (hasCompletedInitialPull(userId))
+        safeWriteStringLSDurable(deferralKey(userId), "retry");
+    };
+    arm();
+    return subscribeInitialPull(arm);
+  }, [state, userId]);
 
   useEffect(() => {
     if (fastPath) {
@@ -387,28 +447,31 @@ function AuthenticatedMigrationGate({
     setState("running");
     setFailureKind("generic");
     setFailureCode(null);
+    setTransferring(false);
     kickoff();
   }, [kickoff]);
 
   const defer = useCallback(() => {
-    safeWriteStringLSDurable(deferralKey(userId), "1");
-    setDeferred(true);
     warning(messages.sync.anonymousMigrationDeferredToast);
-  }, [userId, warning]);
+    void enterDeferred();
+  }, [enterDeferred, warning]);
 
   const retryNow = useCallback(() => {
-    setDeferred(false);
+    // Явне прохання перенести: повний прогін, а при збої знову вибір.
+    safeRemoveLSDurable(deferralKey(userId));
     retry();
-  }, [retry]);
+  }, [retry, userId]);
 
-  const isReady = state === "ready";
+  // Відкладено = працюємо в партиції профілю, гостьові рядки чекають окремо.
+  const isReady = state === "ready" || state === "deferred";
   const value = useMemo(() => ({ isReady }), [isReady]);
 
   // Перенос ще не завершено, але користувач попросив пустити його далі (або
   // маршрут узагалі не потребує профільних даних). Показуємо тонку смугу
   // замість повного екрана: застосунок працює, а факт «дані ще не в профілі»
   // лишається на очах, поки не зникне сам.
-  const showDeferredNotice = !isReady && !fastPath && (deferred || !blocking);
+  const showDeferredNotice =
+    state === "deferred" || (!isReady && !fastPath && !blocking);
 
   // Панель показуємо, лише коли є що сказати: почався справжній перенос, він
   // впав, або розвідка затягнулась понад {@link PROBE_GRACE_MS}. Доти рендер
@@ -428,7 +491,7 @@ function AuthenticatedMigrationGate({
     );
   }
 
-  if (!isReady && blocking && !deferred && !showProgressPanel) {
+  if (!isReady && blocking && !showProgressPanel) {
     return (
       <MigrationGateContext.Provider value={value}>
         <div className="min-h-screen bg-bg" aria-hidden="true" />
@@ -436,7 +499,7 @@ function AuthenticatedMigrationGate({
     );
   }
 
-  if (!isReady && blocking && !deferred) {
+  if (!isReady && blocking) {
     return (
       <MigrationGateContext.Provider value={value}>
         <main className="flex min-h-screen items-center justify-center bg-bg px-6 text-text">

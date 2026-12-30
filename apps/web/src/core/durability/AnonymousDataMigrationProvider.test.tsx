@@ -7,13 +7,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 interface MigrateOptions {
   onTransferStart?: () => void;
+  probeOnly?: boolean;
 }
 const migrate = vi.fn<
   (options?: MigrateOptions) => Promise<{
     migratedRows: number;
     sourceRows?: number;
+    transferPending?: true;
   }>
 >();
+const openProfilePartition = vi.hoisted(() =>
+  vi.fn<(userId: string) => Promise<void>>(),
+);
 const success = vi.fn();
 const warning = vi.fn();
 const runFastPath = vi.hoisted(() =>
@@ -38,13 +43,21 @@ vi.mock("./anonymousDataMigration.js", () => ({
 // Перемикання партиції, ремонт черги й boot синку живуть в `anonGateSync`
 // (його порядок і single-flight покриває `anonGateSync.test.ts`); тут лише
 // контракт гейта навколо них.
-vi.mock("./anonGateSync", () => ({ runFastPath, bootSyncForUser }));
+vi.mock("./anonGateSync", () => ({
+  runFastPath,
+  bootSyncForUser,
+  openProfilePartition,
+}));
 const captureException = vi.hoisted(() => vi.fn());
 vi.mock("../observability/sentry", () => ({ captureException }));
 vi.mock("@shared/hooks/useToast", () => ({
   useToast: () => ({ success, warning }),
 }));
 
+import {
+  __resetInitialPullStateForTests,
+  markInitialPullComplete,
+} from "../syncEngine/initialPullState";
 import {
   ANON_PARTITION_STATE_KEY,
   __resetAnonPartitionStateForTests,
@@ -77,6 +90,9 @@ describe("AnonymousDataMigrationProvider", () => {
     runFastPath.mockResolvedValue(undefined);
     bootSyncForUser.mockReset();
     bootSyncForUser.mockResolvedValue(undefined);
+    openProfilePartition.mockReset();
+    openProfilePartition.mockResolvedValue(undefined);
+    __resetInitialPullStateForTests();
     captureException.mockClear();
     localStorage.clear();
     // Виміри живуть окремо від позначок: без clearMeasures вимір
@@ -483,6 +499,82 @@ describe("AnonymousDataMigrationProvider", () => {
     ).not.toBeInTheDocument();
   });
 
+  describe("відкладений перенос: модулі мають куди писати", () => {
+    const KEY = "hub_anon_migration_deferred_v1:user-1";
+    function Ready() {
+      return <div>ready: {String(useAnonymousDataMigrationReady())}</div>;
+    }
+
+    it("після «Перенести пізніше» модулі отримують партицію профілю", async () => {
+      migrate.mockRejectedValue(new Error("offline"));
+      renderAt("/", <Ready />);
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Перенести пізніше" }),
+      );
+      expect(await screen.findByText("ready: true")).toBeInTheDocument();
+      expect(openProfilePartition).toHaveBeenCalledWith("user-1");
+      expect(
+        screen.getByText(/Дані ще не перенесено в профіль/),
+      ).toBeInTheDocument();
+    });
+
+    it("партиція не відкрилась: застосунок лишається закритим", async () => {
+      migrate.mockRejectedValue(new Error("offline"));
+      openProfilePartition.mockRejectedValue(new Error("no storage"));
+      renderAt("/", <Ready />);
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Перенести пізніше" }),
+      );
+      expect(
+        await screen.findByRole("button", { name: "Повторити" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/ready:/)).toBeNull();
+    });
+
+    it("наступний старт: лише розвідка, до її кінця модулів немає", async () => {
+      localStorage.setItem(KEY, "1");
+      let finish: (value: {
+        migratedRows: number;
+        sourceRows: number;
+        transferPending: true;
+      }) => void = () => {};
+      migrate.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+      renderAt("/", <Ready />);
+      await waitFor(() => expect(migrate).toHaveBeenCalledTimes(1));
+      expect(migrate.mock.calls[0]![0]?.probeOnly).toBe(true);
+      expect(screen.queryByText(/ready:/)).toBeNull();
+      await act(async () => {
+        finish({ migratedRows: 0, sourceRows: 2, transferPending: true });
+      });
+      expect(await screen.findByText("ready: true")).toBeInTheDocument();
+      expect(localStorage.getItem(KEY)).toBe("1");
+
+      // Сервер відповів: наступний старт переносить, цей не чіпає модулі.
+      act(() => markInitialPullComplete("user-1", {}));
+      expect(localStorage.getItem(KEY)).toBe("retry");
+      expect(migrate).toHaveBeenCalledTimes(1);
+    });
+
+    it("старт після звʼязку переносить і забуває відкладення", async () => {
+      localStorage.setItem(KEY, "retry");
+      migrate.mockResolvedValue({ migratedRows: 2, sourceRows: 2 });
+      renderAt("/", <Ready />);
+      expect(await screen.findByText("ready: true")).toBeInTheDocument();
+      expect(migrate.mock.calls[0]![0]?.probeOnly).toBeUndefined();
+      expect(localStorage.getItem(KEY)).toBeNull();
+      expect(screen.queryByText(/Дані ще не перенесено в профіль/)).toBeNull();
+    });
+
+    it("повторний збій на старті не питає вдруге", async () => {
+      localStorage.setItem(KEY, "retry");
+      migrate.mockRejectedValue(new Error("offline"));
+      renderAt("/", <Ready />);
+      expect(await screen.findByText("ready: true")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Повторити" })).toBeNull();
+      expect(localStorage.getItem(KEY)).toBe("1");
+    });
+  });
+
   // Регресія 2026-09-13 (звіт власника, PWA): плашка була простим сусідом
   // застосунку всередині `#root`, а той має фіксовану висоту й
   // `overflow: hidden`. Shell (`h-app-dvh` = `height: 100%` від рута)
@@ -518,7 +610,6 @@ describe("AnonymousDataMigrationProvider", () => {
   // завершується за ~1 с, і досі це перемонтовувало модуль (діти стояли в
   // іншій позиції дерева з плашкою і без неї), тож відкритий діалог зникав.
   it("не перемонтовує дітей, коли відкладений перенос завершується", async () => {
-    localStorage.setItem("hub_anon_migration_deferred_v1:user-1", "1");
     let finish: (value: { migratedRows: number }) => void = () => {};
     migrate.mockReturnValue(
       new Promise((resolve) => {
@@ -532,7 +623,8 @@ describe("AnonymousDataMigrationProvider", () => {
       }, []);
       return <div>module content</div>;
     }
-    renderAt("/", <Child />);
+    // Юридичний маршрут: єдиний, де діти живуть під час самого переносу.
+    renderAt("/legal/privacy", <Child />);
     await screen.findByText("module content");
     expect(screen.getByText(/Дані ще не перенесено в профіль/)).toBeVisible();
     expect(mounts).toBe(1);

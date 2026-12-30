@@ -106,6 +106,25 @@ describe("незавершений claim іншого акаунта (data-46)",
     expect(switchSqliteUser).toHaveBeenLastCalledWith("user-b");
   });
 
+  it("probeOnly: рядки знайдено, нічого не записано, синк не стартує, партиція профілю", async () => {
+    claim = null;
+    const onTransferStart = vi.fn();
+    await expect(
+      migrateAnonymousDataToProfile("user-a", {
+        onTransferStart,
+        probeOnly: true,
+      }),
+    ).resolves.toEqual({
+      migratedRows: 0,
+      sourceRows: 1,
+      transferPending: true,
+    });
+    expect(writes).toEqual([]);
+    expect(bootReader).not.toHaveBeenCalled();
+    expect(onTransferStart).not.toHaveBeenCalled();
+    expect(switchSqliteUser).toHaveBeenLastCalledWith("user-a");
+  });
+
   it("повернення A продовжує перенос для A з того самого claim", async () => {
     const onTransferStart = vi.fn();
 
