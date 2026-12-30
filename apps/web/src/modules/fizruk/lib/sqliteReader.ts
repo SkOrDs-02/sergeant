@@ -25,6 +25,11 @@ import {
   rowsToExerciseAliases,
   type ExerciseAliasRow,
 } from "./sqliteReader.exerciseAliases";
+import {
+  EXERCISE_NOTES_SELECT_SQL,
+  rowsToExerciseNotes,
+  type ExerciseNoteRow,
+} from "./sqliteReader.exerciseNotes";
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 import type {
   ChecklistItem,
@@ -142,6 +147,8 @@ export interface SqliteFizrukCache {
   exercisePrefs?: Record<string, ExerciseMeasure>;
   /** Памʼять зіставлень: нормалізована назва зі скріна → id вправи (міграція 185). */
   exerciseAliases?: Record<string, string>;
+  /** Нотатки людини: id вправи → текст (міграція 192). */
+  exerciseNotes?: Record<string, string>;
   /** ISO timestamp of the last successful refresh, or null. */
   refreshedAt: string | null;
 }
@@ -158,6 +165,7 @@ const EMPTY_CACHE: SqliteFizrukCache = {
   injuries: [],
   exercisePrefs: {},
   exerciseAliases: {},
+  exerciseNotes: {},
   refreshedAt: null,
 };
 
@@ -507,6 +515,7 @@ export async function refreshFizrukSqliteState(
     injuryRows,
     exercisePrefRows,
     exerciseAliasRows,
+    exerciseNoteRows,
   ] = await Promise.all([
     client.all<WorkoutRow>(
       `SELECT id, started_at, ended_at, note, groups_json,
@@ -581,6 +590,7 @@ export async function refreshFizrukSqliteState(
     ),
     client.all<ExercisePrefRow>(EXERCISE_PREFS_SELECT_SQL, [userId]),
     client.all<ExerciseAliasRow>(EXERCISE_ALIASES_SELECT_SQL, [userId]),
+    client.all<ExerciseNoteRow>(EXERCISE_NOTES_SELECT_SQL, [userId]),
   ]);
 
   // Операція видаляє все дерево. Враховуємо також незалежні зміни
@@ -646,6 +656,7 @@ export async function refreshFizrukSqliteState(
     injuries,
     exercisePrefs: rowsToExercisePrefs(exercisePrefRows),
     exerciseAliases: rowsToExerciseAliases(exerciseAliasRows),
+    exerciseNotes: rowsToExerciseNotes(exerciseNoteRows),
     // eslint-disable-next-line no-restricted-syntax -- cache-freshness stamp: UTC wall-clock instant, not a Kyiv day boundary
     refreshedAt: new Date().toISOString(),
   };

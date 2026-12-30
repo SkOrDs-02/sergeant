@@ -32,6 +32,7 @@ import {
 function seedCache() {
   __setFizrukSqliteCacheForTests({
     exercisePrefs: { "ex-run": "time", "ex-plank": "time" },
+    exerciseNotes: { "ex-run": "Старі кросівки" },
     programs: { activeProgramId: "prog-1" },
     measurements: [{ id: "m1", at: "2026-01-01T00:00:00.000Z", weightKg: 80 }],
     injuries: [
@@ -136,6 +137,45 @@ describe("імпорт повного бекапу не губить зрізи,
             fizruk_exercise_prefs_v1: JSON.stringify({ "ex-run": "bogus" }),
           },
         },
+        "replace",
+      ),
+    ).rejects.toThrow(/Пошкоджений файл/);
+    expect(writeSpy).not.toHaveBeenCalled();
+  });
+
+  it("нотатки: merge береже наявну, replace бере з файлу, без ключа не чіпає", async () => {
+    const file = {
+      data: {
+        fizruk_exercise_notes_v1: JSON.stringify({
+          "ex-run": "З файлу",
+          "ex-row": "Сидіння на 4",
+        }),
+      },
+    };
+    await applyFizrukFullBackupPayload(file, "merge");
+    await applyFizrukFullBackupPayload(file, "replace");
+    await applyFizrukFullBackupPayload({ data: {} }, "replace");
+    const [merged, replaced, untouched] = writeSpy.mock.calls.map(
+      ([, next]) => next.exerciseNotes,
+    );
+    expect(merged).toEqual(
+      expect.arrayContaining([
+        { id: "ex-run", note: "Старі кросівки" },
+        { id: "ex-row", note: "Сидіння на 4" },
+      ]),
+    );
+    expect(merged).toHaveLength(2);
+    expect(replaced).toEqual([
+      { id: "ex-row", note: "Сидіння на 4" },
+      { id: "ex-run", note: "З файлу" },
+    ]);
+    expect(untouched).toEqual([{ id: "ex-run", note: "Старі кросівки" }]);
+  });
+
+  it("нотатка не текстом відхиляє файл", async () => {
+    await expect(
+      applyFizrukFullBackupPayload(
+        { data: { fizruk_exercise_notes_v1: JSON.stringify({ a: 5 }) } },
         "replace",
       ),
     ).rejects.toThrow(/Пошкоджений файл/);

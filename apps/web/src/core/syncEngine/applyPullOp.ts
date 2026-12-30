@@ -46,6 +46,8 @@ export const CLIENT_PULL_SUPPORTED_TABLES = new Set<string>([
   "fizruk_exercise_prefs",
   // Міграція 185 (вкладення в чаті, PR-3): памʼять зіставлень назв вправ.
   "fizruk_exercise_aliases",
+  // Міграція 192: постійна нотатка до вправи.
+  "fizruk_exercise_notes",
   "nutrition_meals",
   "nutrition_pantries",
   "nutrition_pantry_items",
