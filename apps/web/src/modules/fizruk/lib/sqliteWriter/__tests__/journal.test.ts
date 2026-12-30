@@ -6,12 +6,18 @@ vi.mock("../../../../../core/syncEngine/enqueueOutboxUpsert.js", () => ({
 
 import {
   __clearFizrukDualWriteContextForTests,
+  afterFizrukWrites,
+  diffFizrukDualWriteOps,
   registerFizrukDualWriteContext,
   triggerFizrukDualWrite,
   type FizrukDualWriteContext,
   type FizrukDualWriteState,
 } from "../index.js";
-import { pendingDualWrites } from "../../../../../core/durability/dualWriteJournal.js";
+import * as reader from "../../sqliteReader.js";
+import {
+  journalDualWrite,
+  pendingDualWrites,
+} from "../../../../../core/durability/dualWriteJournal.js";
 import { installMemoryLocalStorage } from "../../../../../core/durability/__tests__/memoryLocalStorage.js";
 import { createTestSqlite, type TestSqliteHandle } from "./testSqlite.js";
 
@@ -52,6 +58,8 @@ beforeEach(async () => {
 
 afterEach(() => {
   __clearFizrukDualWriteContextForTests();
+  vi.restoreAllMocks();
+  reader.clearFizrukSqliteCache();
   handle.close();
 });
 
@@ -120,5 +128,83 @@ describe("Fizruk dual-write journal (аудит 2026-09-28, D1)", () => {
       () => expect(pendingDualWrites("fizruk", UID)).toEqual([]),
       { timeout: 10_000 },
     );
+  });
+});
+
+function seedJournal(weights: number[]) {
+  for (const [i, weightKg] of weights.entries()) {
+    const next = {
+      ...withLog,
+      dailyLog: withLog.dailyLog.map((row) => ({ ...row, weightKg })),
+    };
+    journalDualWrite("fizruk", UID, {
+      ops: diffFizrukDualWriteOps(EMPTY, next),
+      clientTs: new Date(1800000000000 + i).toISOString(),
+      atomic: true,
+    });
+  }
+}
+
+describe("Читання кешу після відтворення журналу Фізрука", () => {
+  it("читає один раз на весь журнал, наступний звичайний запис оновлює кеш самостійно", async () => {
+    seedJournal([70, 71, 72]);
+    const refresh = vi.spyOn(reader, "refreshFizrukSqliteState");
+    registerFizrukDualWriteContext(
+      ctx({ getNow: () => "2028-01-02T00:00:00Z" }),
+    );
+    await afterFizrukWrites(() => {});
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(reader.getCachedFizrukSqliteState().dailyLog).toMatchObject([
+      { weightKg: 72 },
+    ]);
+    expect(pendingDualWrites("fizruk", UID)).toHaveLength(0);
+    triggerFizrukDualWrite(EMPTY, withLog);
+    await afterFizrukWrites(() => {});
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(reader.getCachedFizrukSqliteState().dailyLog).toMatchObject([
+      { weightKg: 81.2 },
+    ]);
+  });
+
+  it("оновлює кеш попередніми записами навіть коли останній не дістав клієнта", async () => {
+    seedJournal([71, 72, 73]);
+    let calls = 0;
+    const refresh = vi.spyOn(reader, "refreshFizrukSqliteState");
+    registerFizrukDualWriteContext(
+      ctx({
+        getMigrationClient: async () => (++calls === 3 ? null : handle.client),
+      }),
+    );
+    await afterFizrukWrites(() => {});
+    expect(calls).toBe(3);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(reader.getCachedFizrukSqliteState().dailyLog).toMatchObject([
+      { weightKg: 72 },
+    ]);
+    expect(pendingDualWrites("fizruk", UID)).toHaveLength(1);
+    __clearFizrukDualWriteContextForTests();
+    registerFizrukDualWriteContext(ctx());
+    await afterFizrukWrites(() => {});
+    expect(reader.getCachedFizrukSqliteState().dailyLog).toMatchObject([
+      { weightKg: 73 },
+    ]);
+    expect(pendingDualWrites("fizruk", UID)).toHaveLength(0);
+  });
+
+  it("зміна власника перед виконанням не переносить записи в новий акаунт", async () => {
+    seedJournal([71, 72]);
+    let owner = UID;
+    registerFizrukDualWriteContext(ctx({ getUserId: () => owner }));
+    owner = "user-2";
+    await afterFizrukWrites(() => {});
+    expect(await logRows()).toEqual([]);
+    expect(pendingDualWrites("fizruk", UID)).toHaveLength(2);
+    owner = UID;
+    registerFizrukDualWriteContext(ctx());
+    await afterFizrukWrites(() => {});
+    expect(reader.getCachedFizrukSqliteState().dailyLog).toMatchObject([
+      { weightKg: 72 },
+    ]);
+    expect(pendingDualWrites("fizruk", UID)).toHaveLength(0);
   });
 });
