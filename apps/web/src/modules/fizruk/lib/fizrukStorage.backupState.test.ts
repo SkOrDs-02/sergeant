@@ -172,6 +172,19 @@ describe("імпорт повного бекапу не губить зрізи,
     expect(untouched).toEqual([{ id: "ex-run", note: "Старі кросівки" }]);
   });
 
+  it("нотатки: текст null лишає поточні, порожній обʼєкт очищає", async () => {
+    for (const raw of ["null", "{}"]) {
+      await applyFizrukFullBackupPayload(
+        { data: { fizruk_exercise_notes_v1: raw } },
+        "replace",
+      );
+    }
+    expect(writeSpy.mock.calls.map(([, next]) => next.exerciseNotes)).toEqual([
+      [{ id: "ex-run", note: "Старі кросівки" }],
+      [],
+    ]);
+  });
+
   it("нотатка не текстом відхиляє файл", async () => {
     await expect(
       applyFizrukFullBackupPayload(

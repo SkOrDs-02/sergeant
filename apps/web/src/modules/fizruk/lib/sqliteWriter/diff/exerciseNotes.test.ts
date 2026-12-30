@@ -17,13 +17,11 @@ describe("diffExerciseNotesOps", () => {
           { id: "d", note: "перша" },
         ],
       ),
-    ).toEqual(
-      expect.arrayContaining([
-        { kind: "exercise-note-upsert", note: { id: "b", note: "нова" } },
-        { kind: "exercise-note-upsert", note: { id: "d", note: "перша" } },
-        { kind: "exercise-note-delete", exerciseId: "c" },
-      ]),
-    );
+    ).toEqual([
+      { kind: "exercise-note-upsert", note: { id: "b", note: "нова" } },
+      { kind: "exercise-note-upsert", note: { id: "d", note: "перша" } },
+      { kind: "exercise-note-delete", exerciseId: "c" },
+    ]);
     expect(diffExerciseNotesOps(undefined, undefined)).toEqual([]);
   });
 });

@@ -7,6 +7,7 @@ import { Button } from "@shared/components/ui/Button";
 import { FIELD_LABEL, Textarea } from "@shared/components/ui/Input";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { messages } from "@shared/i18n/uk";
+import { keepFieldFocusProps } from "@shared/lib/ui/keepFieldFocus";
 import { useExerciseNotes } from "../../hooks/useExerciseNotes";
 import { EXERCISE_NOTE_MAX_LENGTH } from "../../lib/fizrukDualWriteState";
 
@@ -62,6 +63,7 @@ export function ExerciseNoteSheet({
           variant="solid"
           className="h-12 min-h-[44px] w-full"
           disabled={next === note}
+          {...keepFieldFocusProps}
           onClick={() => {
             onSave(next);
             onClose();

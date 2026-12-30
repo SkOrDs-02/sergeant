@@ -551,7 +551,10 @@ function backupOntoFizrukState(
   const injuries = sliceRaw(data, FIZRUK_BACKUP_SLICES.injuries);
   const monthlyPlan = sliceRaw(data, FIZRUK_BACKUP_SLICES.monthlyPlan);
   const exercisePrefs = sliceRaw(data, FIZRUK_BACKUP_SLICES.exercisePrefs);
-  const exerciseNotes = sliceRaw(data, FIZRUK_BACKUP_SLICES.exerciseNotes);
+  // Немає ключа або текст "null" = файл нотаток не везе; "{}" очищає.
+  const exerciseNotes = parseJsonObject(
+    sliceRaw(data, FIZRUK_BACKUP_SLICES.exerciseNotes) ?? "null",
+  );
   const programs = sliceRaw(data, FIZRUK_BACKUP_SLICES.programs);
 
   // Кожен ключ `FizrukDualWriteState` мусить бути тут: або з файлу, або
@@ -616,9 +619,9 @@ function backupOntoFizrukState(
             >,
           ),
     exerciseNotes:
-      exerciseNotes === undefined
+      exerciseNotes === null
         ? (prev.exerciseNotes ?? [])
-        : extractExerciseNoteSnapshots(parseJsonObject(exerciseNotes) ?? {}),
+        : extractExerciseNoteSnapshots(exerciseNotes),
     // Памʼять зіставлень назв зі скрінів бекап не везе: лишаємо поточну.
     exerciseAliases: prev.exerciseAliases ?? [],
     // `null` у файлі (відсутній рядок або текст "null") = «файл програми не
