@@ -16,7 +16,7 @@ export const finykReceiptBankMessages = {
       "Зараз враховано всі записи. Якщо покупка одна, витрати зменшаться.",
     same: "Та сама покупка",
     sameThis: "Ця",
-    sameThisAria: "Та сама покупка: {name}, {when}",
+    sameThisAria: "Ця, та сама покупка: {name}, {when}",
     different: "Дві покупки",
     differentMany: "Жодна",
     later: "Пізніше",

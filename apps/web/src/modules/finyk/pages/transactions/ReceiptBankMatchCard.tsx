@@ -76,7 +76,9 @@ export function ReceiptBankMatchCard({
                 {row.source} · {row.at}
               </p>
             </div>
-            <span className="tabular-nums">{amount}</span>
+            {row.monoTxId === null && (
+              <span className="tabular-nums">{amount}</span>
+            )}
             {!only && row.monoTxId !== null && (
               <Button
                 size="sm"

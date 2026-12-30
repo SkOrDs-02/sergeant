@@ -144,7 +144,7 @@ describe("«Схоже, це та сама покупка»", () => {
     expect(
       screen.queryByRole("button", { name: "Та сама покупка" }),
     ).toBeNull();
-    await press(/Та сама покупка: Zerno, .*12:02/);
+    await press(/Ця, та сама покупка: Zerno, .*12:02/);
     await waitFor(() =>
       expect(api.decideReceiptBankMatch.mock.calls[0]![1]).toMatchObject({
         monoTxId: "tx-2",
