@@ -13,7 +13,7 @@ import {
 } from "./recommendations/routineRecs";
 import { Recommendations } from "@sergeant/insights";
 import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
-import { BUILTIN_PROGRAMS } from "@sergeant/fizruk-domain";
+import { BUILTIN_PROGRAMS, resolveProgramWeek } from "@sergeant/fizruk-domain";
 import { getCachedFizrukSqliteState } from "@fizruk/lib/sqliteReader";
 import {
   loadNutritionGoalPeriods,
@@ -199,19 +199,20 @@ const MUSCLE_GROUP_FORMS = {
 
 /** Не пропонувати вільний старт поверх запланованого заняття. */
 function workoutPlan(today: string, before?: string): string | null {
-  const { programs, monthlyPlan, workoutTemplates } =
+  const { programs, monthlyPlan, workoutTemplates, workouts } =
     getCachedFizrukSqliteState();
-  const program = programs?.activeProgramId
-    ? BUILTIN_PROGRAMS.find((p) => p.id === programs.activeProgramId)
-    : undefined;
+  const program = BUILTIN_PROGRAMS.find(
+    (p) =>
+      p.id === programs?.activeProgramId &&
+      !resolveProgramWeek(p, workouts, programs.run)?.finished,
+  );
   const days = monthlyPlan?.days ?? {};
   for (const day of Object.keys(days)
     .filter((d) => d >= today && (!before || d < before))
     .sort()) {
     if (program && day > today) break;
-    const template = workoutTemplates.find(
-      (t) => t.id === days[day]?.templateId,
-    );
+    const id = days[day]?.templateId;
+    const template = workoutTemplates.find((t) => t.id === id);
     if (template)
       return `${template.name} · ${formatDayKeyUk(day, { todayKey: today })}`;
   }

@@ -388,6 +388,59 @@ describe("generateRecommendations", () => {
     },
   );
 
+  it("після паузи не видає пройдену програму за майбутнє заняття", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(localClock(2027, 4, 12, 9));
+    const programId = "strength_5x5";
+    const start = "2027-01-04T08:00:00.000Z";
+    // 12 тижнів по три повноцінні заняття. До повторного старту id лишається активним.
+    const workouts = Array.from({ length: 36 }, (_, index): Workout => {
+      const at =
+        Date.parse(start) +
+        (Math.floor(index / 3) * 7 + (index % 3) * 2) * 86_400_000;
+      return {
+        id: String(index),
+        startedAt: new Date(at).toISOString(),
+        endedAt: new Date(at + 2_400_000).toISOString(),
+        programRef: { programId, slot: index % 3 },
+        items: [
+          {
+            id: "squat",
+            exerciseId: "squat_barbell",
+            nameUk: "Присідання",
+            type: "strength",
+            primaryGroup: "legs",
+            musclesPrimary: [],
+            musclesSecondary: [],
+            sets: Array.from({ length: 3 }, () => ({
+              weightKg: 60,
+              reps: 5,
+              done: true,
+            })),
+          },
+        ],
+        groups: [],
+        warmup: null,
+        cooldown: null,
+        note: "",
+      };
+    });
+    const reminder = (startedAt: string) => {
+      __setFizrukSqliteCacheForTests({
+        workouts,
+        programs: {
+          activeProgramId: programId,
+          run: { programId, startedAt, lighterWeeks: {} },
+        },
+      });
+      return generateRecommendations()
+        .filter((r) => r.module === "fizruk")
+        .map((r) => r.id);
+    };
+    expect(reminder(start)).toEqual(["fizruk_long_break"]);
+    expect(reminder("2027-04-11T10:00:00.000Z")).toEqual(["fizruk_upcoming"]);
+  });
+
   it("після паузи повертає план на сьогодні без дубля чи старту вільної сесії", () => {
     vi.useFakeTimers();
     vi.setSystemTime(localClock(2026, 4, 29, 9));
