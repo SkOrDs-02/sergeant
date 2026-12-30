@@ -45,8 +45,8 @@ export async function prepareRoutinePage(
   return { page, errors };
 }
 
-export const newHabitButton = (page: Page): Locator =>
-  page.getByTestId("nav-action").getByRole("button");
+const habitsTab = (page: Page): Locator =>
+  page.getByRole("tab", { name: "Звички", exact: true });
 
 /** Кнопка-герой «Прогрес дня: N з M…» (одночасно вхід у денний звіт). */
 export const heroButton = (page: Page): Locator =>
@@ -107,7 +107,7 @@ export async function openDay(
   await page.clock.setSystemTime(new Date(time));
   await waitForServiceWorkerActivated(page);
   await gotoWithAbortRetry(page, "/routine");
-  await expect(newHabitButton(page)).toBeVisible();
+  await expect(habitsTab(page)).toBeVisible();
   if (anchor) await expect(habitRow(page, anchor)).toBeVisible();
 }
 
@@ -141,11 +141,13 @@ export async function reloadRoutine(
       await page.reload({ waitUntil: "domcontentloaded" });
     }
   }
-  await expect(newHabitButton(page)).toBeVisible();
+  await expect(habitsTab(page)).toBeVisible();
   if (anchor) await expect(habitRow(page, anchor)).toBeVisible();
 }
 
 export interface AddHabitOptions {
+  /** Першу звичку можна створити з порожнього Огляду, не змінюючи вкладки перед резервуванням. */
+  fromEmptyDay?: boolean;
   /** Назва радіо-кнопки періодичності: «Щодня», «Разів на тиждень», … */
   recurrence?: string;
   /** Дії у відкритій формі до натиску «Додати звичку». */
@@ -157,7 +159,8 @@ export async function addHabit(
   name: string,
   options: AddHabitOptions = {},
 ): Promise<void> {
-  await newHabitButton(page).click();
+  if (!options.fromEmptyDay) await habitsTab(page).click();
+  await page.getByRole("button", { name: "Нова звичка", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Нова звичка" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("textbox", { name: "Назва звички" }).fill(name);
@@ -176,6 +179,8 @@ export async function addHabit(
     .getByRole("button", { name: "Додати звичку", exact: true })
     .click();
   await expect(dialog).toBeHidden();
+  if (!options.fromEmptyDay)
+    await page.getByRole("tab", { name: "Огляд", exact: true }).click();
   await expect(habitRow(page, name)).toBeVisible();
 }
 

@@ -264,7 +264,7 @@ export function useRoutineAppState({
 
   // Per-module first-run: entering Routine must not auto-open the
   // quick-create dialog. The first screen stays about today's habits; the
-  // empty-state / FAB are the explicit "Add habit" affordances. We still mark
+  // empty state and the habits list are the explicit "Add habit" affordances. We still mark
   // the first-run flag as seen so returning to Routine does not keep carrying
   // stale onboarding state.
   //

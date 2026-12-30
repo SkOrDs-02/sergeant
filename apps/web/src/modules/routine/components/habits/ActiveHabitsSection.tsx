@@ -4,6 +4,7 @@
  */
 import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
+import { Icon } from "@shared/components/ui/Icon";
 import { Button } from "@shared/components/ui/Button";
 import { Input } from "@shared/components/ui/Input";
 import { cn } from "@shared/lib/ui/cn";
@@ -109,7 +110,7 @@ export function ActiveHabitsSection({
   return (
     <section className="space-y-3">
       <div>
-        <div className="flex flex-wrap items-center justify-between gap-x-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <SectionHeading
             as="h2"
             size="lg"
@@ -125,9 +126,19 @@ export function ActiveHabitsSection({
                 })}`
               : COPY.emptyHeading}
           </SectionHeading>
+          {hasActive && (
+            <Button
+              variant="outline"
+              onClick={onCreateHabit}
+              aria-haspopup="dialog"
+            >
+              <Icon name="plus" size="sm" aria-hidden />
+              {messages.routine.newHabit}
+            </Button>
+          )}
         </div>
         {hasActive && (
-          <p className="text-style-label text-muted">
+          <p className="mt-2 text-style-label text-muted">
             {reordering ? COPY.reorderHint : COPY.caption}
           </p>
         )}
@@ -155,7 +166,12 @@ export function ActiveHabitsSection({
             title={messages.routine.emptyHabits}
             description={messages.routine.emptyHabitsDescription}
             onAction={onCreateHabit}
-            actionLabel={messages.routine.newHabit}
+            actionLabel={
+              <>
+                <Icon name="plus" size="sm" aria-hidden />
+                {messages.routine.newHabit}
+              </>
+            }
           />
         </RoutineEmptyGate>
       )}

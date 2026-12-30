@@ -389,7 +389,10 @@ test.describe("@critical deep module CRUD browser loop", () => {
 
     await page.goto("/routine", { waitUntil: "domcontentloaded" });
 
-    await page.getByTestId("nav-action").getByRole("button").click();
+    await page.getByRole("tab", { name: "Звички", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Нова звичка", exact: true })
+      .click();
     const createDialog = page.getByRole("dialog", { name: "Нова звичка" });
     await expect(createDialog).toBeVisible();
     await createDialog.getByLabel("Назва звички").fill(name);
@@ -397,6 +400,8 @@ test.describe("@critical deep module CRUD browser loop", () => {
       .getByRole("button", { name: "Додати звичку", exact: true })
       .click();
 
+    await expect(createDialog).toBeHidden();
+    await page.getByRole("tab", { name: "Огляд", exact: true }).click();
     await expect(routineDetailButton(page, name)).toBeVisible();
 
     await routineDetailButton(page, name).click();

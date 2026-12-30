@@ -351,28 +351,22 @@ vi.mock("./components/FinykLoginScreen", () => ({
   ),
 }));
 
-vi.mock("@shared/components/ui/ModuleBottomNav", async () => {
-  const { NavActionSlot } = await vi.importActual<
-    typeof import("@shared/components/ui/NavAction")
-  >("@shared/components/ui/NavAction");
-  return {
-    ModuleBottomNav: ({
-      activeId,
-      ariaLabel,
-    }: {
-      activeId: string;
-      items: unknown[];
-      onChange: () => void;
-      module: string;
-      ariaLabel: string;
-    }) => (
-      <nav aria-label={ariaLabel} data-testid="finyk-nav">
-        <span data-testid="active-page">{activeId}</span>
-        <NavActionSlot />
-      </nav>
-    ),
-  };
-});
+vi.mock("@shared/components/ui/ModuleBottomNav", () => ({
+  ModuleBottomNav: ({
+    activeId,
+    ariaLabel,
+  }: {
+    activeId: string;
+    items: unknown[];
+    onChange: () => void;
+    module: string;
+    ariaLabel: string;
+  }) => (
+    <nav aria-label={ariaLabel} data-testid="finyk-nav">
+      <span data-testid="active-page">{activeId}</span>
+    </nav>
+  ),
+}));
 
 // ── Imports under test (must come after vi.mock declarations) ─────────────────
 import FinykApp from "./FinykApp";

@@ -8,7 +8,6 @@ import {
 } from "react";
 import { useVisualKeyboardInset } from "@sergeant/shared";
 import { cn } from "../../lib/ui/cn";
-import { NavActionSlot } from "./NavAction";
 import {
   BOTTOM_NAV_INSET_VAR,
   useBottomInsetVar,
@@ -31,10 +30,6 @@ import {
  *   labels (user report 2026-06-05 / bottom-nav-gap; mobile-audit A1).
  * - Active tab uses ink and font weight; every label stays visible.
  * - Labels `nav-label`: 12px, up to 14px when the system text is larger.
- *
- * «+» (`NavActionSlot`): усередині `NavActionLayout` праворуч від вкладок
- * стоїть кнопка дії, відділена рискою. Вона поза `role="tablist"`, бо не
- * вкладка.
  *
  * On-screen keyboard (spec `docs/work/specs/keyboard-and-scroll.md`
  * § design decision 2): while the visual-keyboard inset is active the
@@ -223,7 +218,7 @@ export const ModuleBottomNav = memo(function ModuleBottomNav({
           className="relative grid min-h-[60px] pointer-coarse:min-h-[64px] min-w-0 flex-1 gap-[4px] px-[2px]"
           style={{
             // Колонки рівні, поки кожен підпис влазить у свою частку; довгий
-            // («Операції» на 320 px поруч із «+») бере місце в коротших.
+            // (наприклад, «Тренування» на 320 px) бере місце в коротших.
             gridTemplateColumns: `repeat(${items.length}, minmax(max-content, 1fr))`,
           }}
           role={isTablist ? "tablist" : undefined}
@@ -318,7 +313,6 @@ export const ModuleBottomNav = memo(function ModuleBottomNav({
             );
           })}
         </div>
-        <NavActionSlot />
       </div>
     </nav>
   );

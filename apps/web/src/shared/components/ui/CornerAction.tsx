@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useVisualKeyboardInset } from "@sergeant/shared";
 import { cn } from "../../lib/ui/cn";
 import { hapticTap } from "../../lib/adapters/haptic";
@@ -14,14 +7,11 @@ import {
   FAB_WIDTH_VAR,
   useBottomInsetVar,
 } from "@shared/hooks/useBottomInsetVar";
-import { messages } from "@shared/i18n/uk";
-import { NavAddButton } from "./NavAction";
-import { Sheet } from "./Sheet";
 
 /**
  * Плаваюча дія над tab bar: чорна кнопка в правому куті, 16 px від краю
  * колонки і 14 px від навігації. Лишилась Фізруку («Продовжити
- * тренування»); «Додати» інших модулів живе в нижньому меню (`NavAction`).
+ * тренування»).
  *
  * Тінь дозволена, бо кнопка плаває над контентом, як аркуш. Смугу, яку
  * займає, публікує в `--sgt-fab-inset`, тож `page-tabbar-pad` дає
@@ -168,87 +158,5 @@ export function CornerAction({ label, onClick, className }: CornerActionProps) {
     >
       {button}
     </div>
-  );
-}
-
-export interface AddSource {
-  id: string;
-  gated?: boolean;
-  label: string;
-  hint: string;
-  onSelect: () => void;
-}
-
-/**
- * «+» у нижньому меню і аркуш «Додати» зі списком джерел. Рядки текстові,
- * без іконок: назва 16 / 600 і підпис 14 другим сірим. Аркуш
- * закривається до виклику джерела, щоб наступний аркуш відкривався вже
- * без нього.
- *
- * `lead` — необовʼязковий блок над джерелами (Їжа: «Як учора» і
- * «Нещодавні», OD-27 Х-3). Отримує `close`, бо запис одним тапом теж
- * закриває аркуш.
- */
-export function AddAction({
-  sources,
-  gatedHint,
-  lead,
-}: {
-  sources: readonly AddSource[];
-  gatedHint?: string | undefined;
-  lead?: ((close: () => void) => ReactNode) | undefined;
-}) {
-  const [open, setOpen] = useState(false);
-  const hintId = useId();
-  const gatedStart = sources.findIndex((s) => s.gated);
-  const title = messages.actions.add;
-
-  return (
-    <>
-      <NavAddButton onClick={() => setOpen(true)} />
-      {/* Тут усе тіло — список дій, а не звичайний контент аркуша. Тост має
-          стояти над джерелами навіть без footer, щоб не перекривати вибір. */}
-      <Sheet
-        open={open}
-        onClose={() => setOpen(false)}
-        title={title}
-        trayAbovePanel
-      >
-        {lead?.(() => setOpen(false))}
-        <ul
-          data-testid="add-sources"
-          className="divide-y divide-line border-y border-line"
-        >
-          {sources.map((s, index) => (
-            <li key={s.id}>
-              {gatedHint && index === gatedStart && (
-                <p
-                  id={hintId}
-                  className="pt-3 text-style-label font-semibold text-muted"
-                >
-                  {gatedHint}
-                </p>
-              )}
-              <button
-                type="button"
-                aria-describedby={s.gated && gatedHint ? hintId : undefined}
-                className="flex min-h-14 w-full flex-col justify-center py-2 text-left focus-ring"
-                onClick={() => {
-                  setOpen(false);
-                  s.onSelect();
-                }}
-              >
-                <span className="text-style-label-lg font-semibold text-text">
-                  {s.label}
-                </span>
-                <span className="mt-0.5 text-style-label text-muted">
-                  {s.hint}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </Sheet>
-    </>
   );
 }

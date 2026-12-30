@@ -6,6 +6,7 @@ import { flexibleMaxActiveStreak } from "@sergeant/routine-domain";
 import { useEffect, useMemo, useState } from "react";
 import { cn } from "@shared/lib/ui/cn";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
+import { Icon } from "@shared/components/ui/Icon";
 import { Button } from "@shared/components/ui/Button";
 import { Input } from "@shared/components/ui/Input";
 import { messages } from "@shared/i18n/uk";
@@ -365,7 +366,12 @@ export function RoutineCalendarPanel({
               className="py-7"
               title={messages.routine.emptyHabits}
               action={
-                <Button variant="outline" onClick={() => onOpenQuickAddHabit()}>
+                <Button
+                  variant="outline"
+                  onClick={onOpenQuickAddHabit}
+                  aria-haspopup="dialog"
+                >
+                  <Icon name="plus" size="sm" aria-hidden />
                   {messages.routine.newHabit}
                 </Button>
               }

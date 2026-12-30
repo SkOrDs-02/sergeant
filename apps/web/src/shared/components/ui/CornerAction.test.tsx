@@ -1,118 +1,12 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { SHEET_FOOTER_INSET_VAR } from "../../hooks/useBottomInsetVar";
 import { FAB_INSET_VAR, FAB_WIDTH_VAR } from "../../hooks/useBottomInsetVar";
-import { AddAction, CornerAction } from "./CornerAction";
-import { ModuleBottomNav } from "./ModuleBottomNav";
-import { NavActionLayout } from "./NavAction";
+import { CornerAction } from "./CornerAction";
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-});
-
-describe("AddAction", () => {
-  it("пояснює спільну умову входу один раз і прив'язує до обох дій", () => {
-    render(
-      <AddAction
-        gatedHint="Після входу"
-        sources={["Чек", "Документ"].map((label) => ({
-          id: label,
-          label,
-          gated: true,
-          hint: "",
-          onSelect: vi.fn(),
-        }))}
-      />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Додати" }));
-    expect(screen.getAllByText("Після входу")).toHaveLength(1);
-    for (const name of ["Чек", "Документ"])
-      expect(screen.getByRole("button", { name })).toHaveAccessibleDescription(
-        "Після входу",
-      );
-  });
-  it("у меню модуля «+» стоїть поруч із вкладками, а не серед них", () => {
-    const items = [{ id: "a", label: "Огляд", icon: null }];
-    const nav = (
-      <ModuleBottomNav
-        items={items}
-        activeId="a"
-        onChange={vi.fn()}
-        module="routine"
-        role="tablist"
-      />
-    );
-    const { rerender } = render(
-      <NavActionLayout>
-        {nav}
-        <AddAction sources={[]} />
-      </NavActionLayout>,
-    );
-    const add = screen.getByRole("button", { name: "Додати" });
-    expect(screen.getByRole("navigation")).toContainElement(add);
-    expect(screen.getByRole("tablist")).not.toContainElement(add);
-    rerender(nav);
-    expect(screen.queryByTestId("nav-action")).toBeNull();
-  });
-
-  it("тримає тости над усім аркушем джерел, включно з кнопкою закриття і звільняє смугу після вибору", () => {
-    // jsdom не має layout: задаємо геометрію всього dialog. Сам
-    // AddAction, Sheet і публікація inset працюють без моків компонентів.
-    const originalRect = HTMLElement.prototype.getBoundingClientRect;
-    const sourceTop = window.innerHeight - 340;
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-      function (this: HTMLElement) {
-        if (this.getAttribute("role") === "dialog") {
-          return new DOMRect(0, sourceTop, 390, 340);
-        }
-        return originalRect.call(this);
-      },
-    );
-    const onSelect = vi.fn();
-    const root = document.documentElement;
-    render(
-      <AddAction
-        sources={[
-          { id: "photo", label: "Фото", hint: "Аналіз страви", onSelect },
-          { id: "manual", label: "Вручну", hint: "Запис страви", onSelect },
-        ]}
-      />,
-    );
-    expect(root.style.getPropertyValue(SHEET_FOOTER_INSET_VAR)).toBe("");
-    fireEvent.click(screen.getByRole("button", { name: "Додати" }));
-    expect(screen.getByRole("dialog", { name: "Додати" })).toBeTruthy();
-    expect(root.style.getPropertyValue(SHEET_FOOTER_INSET_VAR)).toBe("340px");
-
-    fireEvent.click(screen.getByRole("button", { name: /Фото/ }));
-    expect(onSelect).toHaveBeenCalledOnce();
-    expect(screen.queryByRole("dialog", { name: "Додати" })).toBeNull();
-    expect(root.style.getPropertyValue(SHEET_FOOTER_INSET_VAR)).toBe("");
-  });
-
-  it("малює `lead` над джерелами і дає йому закрити аркуш", () => {
-    render(
-      <AddAction
-        sources={[
-          { id: "photo", label: "Фото", hint: "Аналіз", onSelect() {} },
-        ]}
-        lead={(close) => (
-          <button type="button" onClick={close}>
-            Як учора
-          </button>
-        )}
-      />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Додати" }));
-    const lead = screen.getByRole("button", { name: "Як учора" });
-    const source = screen.getByRole("button", { name: /Фото/ });
-    expect(
-      lead.compareDocumentPosition(source) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    fireEvent.click(lead);
-    expect(screen.queryByRole("dialog", { name: "Додати" })).toBeNull();
-  });
 });
 
 describe("CornerAction", () => {

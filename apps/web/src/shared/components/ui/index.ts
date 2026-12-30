@@ -248,8 +248,8 @@ export type {
   AnimationStyle,
 } from "./AnimatedList";
 
-export { AddAction, CornerAction } from "./CornerAction";
-export type { AddSource, CornerActionProps } from "./CornerAction";
+export { CornerAction } from "./CornerAction";
+export type { CornerActionProps } from "./CornerAction";
 export { Notice } from "./Notice";
 export type { NoticeProps, NoticeTone } from "./Notice";
 

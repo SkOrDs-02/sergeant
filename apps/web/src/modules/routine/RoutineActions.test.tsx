@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { ComponentProps } from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, within, render, screen } from "@testing-library/react";
 import { defaultRoutineState } from "@sergeant/routine-domain";
 import { ToastProvider } from "@shared/hooks/useToast";
 import { ToastContainer } from "@shared/components/ui/Toast";
@@ -36,7 +36,6 @@ function renderActions(
         setRoutine={vi.fn()}
         quickAddHabitOpen={false}
         quickAddFocusTick={0}
-        onOpenQuickAddHabit={vi.fn()}
         onCloseQuickAddHabit={vi.fn()}
         {...props}
       />
@@ -48,15 +47,11 @@ function renderActions(
 describe("RoutineActions", () => {
   afterEach(cleanup);
 
-  it("«+» стоїть у нижньому меню поза списком вкладок і відкриває діалог", () => {
-    const onOpenQuickAddHabit = vi.fn();
-    renderActions({ onOpenQuickAddHabit });
-
-    const add = screen.getByRole("button", { name: "Додати" });
-    expect(screen.getByRole("navigation")).toContainElement(add);
-    expect(screen.getByRole("tablist")).not.toContainElement(add);
-    fireEvent.click(add);
-    expect(onOpenQuickAddHabit).toHaveBeenCalledTimes(1);
+  it("у нижньому меню лише три вкладки без кнопки додавання", () => {
+    renderActions();
+    const nav = within(screen.getByRole("navigation"));
+    expect(nav.getAllByRole("tab")).toHaveLength(3);
+    expect(nav.queryByRole("button")).toBeNull();
   });
 
   it("shows quick-add dialog when open", () => {

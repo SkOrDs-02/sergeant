@@ -6,7 +6,7 @@ import { collectPageErrors, deferAnonymousMigration } from "./smokeHelpers";
 /**
  * Module smoke — РУТИНА (routine).
  *
- * S10-X1: cold-load mount + calendar → add-habit CTA → dialog open.
+ * S10-X1: cold-load mount + calendar → habits → add-habit CTA → dialog open.
  */
 
 test("@critical routine: cold-load mounts module shell", async ({ page }) => {
@@ -28,7 +28,7 @@ test("@critical routine: cold-load mounts module shell", async ({ page }) => {
   expect(errors, "Uncaught page errors on routine cold load").toEqual([]);
 });
 
-test("@critical routine: calendar → add-habit CTA opens create dialog", async ({
+test("@critical routine: calendar → habits → add-habit CTA opens create dialog", async ({
   page,
 }) => {
   await seedFTUX(page, "post-ftux");
@@ -36,7 +36,8 @@ test("@critical routine: calendar → add-habit CTA opens create dialog", async 
 
   await page.goto("/routine", { waitUntil: "domcontentloaded" });
 
-  await page.getByTestId("nav-action").getByRole("button").click();
+  await page.getByRole("tab", { name: "Звички", exact: true }).click();
+  await page.getByRole("button", { name: "Нова звичка", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Нова звичка" })).toBeVisible({
     timeout: 10_000,
   });
@@ -54,7 +55,8 @@ test("@critical routine: mobile habit dates stay contained and stacked", async (
   const errors = await collectPageErrors(page);
 
   await page.goto("/routine", { waitUntil: "domcontentloaded" });
-  await page.getByTestId("nav-action").getByRole("button").click();
+  await page.getByRole("tab", { name: "Звички", exact: true }).click();
+  await page.getByRole("button", { name: "Нова звичка", exact: true }).click();
 
   const dialog = page.getByRole("dialog", { name: "Нова звичка" });
   await expect(dialog).toBeVisible({ timeout: 10_000 });
@@ -124,7 +126,8 @@ test("@critical routine: today → tomorrow → week keeps one selected day", as
   // гортати нічого. Регресію, заради якої цей тест існує (тап по даті давав
   // режим `day` замість `today`/`tomorrow`, репорт власника 2026-08-17), він
   // перевіряє так само — просто на непорожній стрічці.
-  await page.getByTestId("nav-action").getByRole("button").click();
+  await page.getByRole("tab", { name: "Звички", exact: true }).click();
+  await page.getByRole("button", { name: "Нова звичка", exact: true }).click();
   const createDialog = page.getByRole("dialog", { name: "Нова звичка" });
   await expect(createDialog).toBeVisible();
   await createDialog.getByLabel("Назва звички").fill("Смоук діапазон");
@@ -132,6 +135,7 @@ test("@critical routine: today → tomorrow → week keeps one selected day", as
     .getByRole("button", { name: "Додати звичку", exact: true })
     .click();
   await expect(createDialog).toBeHidden();
+  await page.getByRole("tab", { name: "Огляд", exact: true }).click();
 
   const range = page.getByRole("tablist", { name: "Діапазон стрічки" });
   const week = page.getByRole("group", { name: "Тиждень" });

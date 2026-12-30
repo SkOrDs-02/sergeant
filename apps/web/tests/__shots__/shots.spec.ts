@@ -95,7 +95,12 @@ const ROUTES: Array<[string, World, string, Step?]> = [
   ["routine-end", "routine-streaks", "/routine", scrollEnd],
   ["routine-habits", "routine-streaks", "/routine/habits"],
   ["routine-stats", "routine-streaks", "/routine/stats"],
-  ["routine-new-habit", "routine-streaks", "/routine", click("Додати", true)],
+  [
+    "routine-new-habit",
+    "routine-streaks",
+    "/routine/habits",
+    click("Нова звичка", true),
+  ],
   ["fizruk", "fizruk-active-session", "/fizruk"],
   ["fizruk-workouts", "fizruk-active-session", "/fizruk/workouts"],
   ["fizruk-progress", "fizruk-active-session", "/fizruk/progress"],

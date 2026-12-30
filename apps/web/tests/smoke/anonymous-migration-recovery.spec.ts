@@ -82,7 +82,7 @@ async function bootAnonymous(page: Page) {
   await page.goto("/finyk/transactions", { waitUntil: "domcontentloaded" });
   expect((await me).status()).toBe(401);
   await expect(
-    page.getByTestId("nav-action").getByRole("button", { name: "Додати" }),
+    page.getByRole("button", { name: "Запис", exact: true }),
   ).toBeVisible();
   // SQL completion is proved by the write barrier below, not a boot counter.
   // Offline restart must exercise a controlled, precached shell, not HTTP cache.
