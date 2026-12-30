@@ -21,6 +21,16 @@ export const finykReviewMessages = {
     clear: "Скинути перевірку",
     show: "Перевірити витрати без категорії",
   },
+  /** Черга «Інше» за продавцями (спека finyk-smart-categorization, етап 4). */
+  otherQueue: {
+    title: "Розібрати «Інше»",
+    description:
+      "Обери категорію для продавця, і туди підуть усі його операції, минулі й нові.",
+    listAria: "Продавці без категорії",
+    pickFor: "Для всіх операцій «{merchant}»",
+    showList: "Показати операції списком",
+    empty: "Усіх продавців розібрано",
+  },
   networthSection: {
     title: "Динаміка капіталу",
     monthsSuffix: "міс.",
