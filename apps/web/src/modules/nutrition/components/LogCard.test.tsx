@@ -67,7 +67,7 @@ describe("LogCard", () => {
     expect(screen.getByText("Сьогодні")).toBeInTheDocument();
     expect(screen.getByText("За цей день записів немає")).toBeInTheDocument();
     expect(
-      screen.getByText("Додай перший прийом їжі за сьогодні."),
+      screen.getByText("Запиши перший прийом їжі за сьогодні."),
     ).toBeVisible();
   });
 
@@ -209,7 +209,7 @@ describe("LogCard", () => {
     expect(screen.getByText("Завтра")).toBeInTheDocument();
 
     renderLog({ selectedDate: "2024-01-02" });
-    expect(screen.getByText("02.01.2024")).toBeInTheDocument();
+    expect(screen.getByText("2 січ 2024")).toBeInTheDocument();
   });
 
   it("falls back to the label-derived meal type for legacy meals", () => {
@@ -249,11 +249,23 @@ describe("LogCard", () => {
     expect(onDuplicateYesterday).toHaveBeenCalled();
   });
 
-  // Regression PR-N6 (аудит 2026-09-13): у підписі кнопки стояла сира
-  // ISO-дата (`2026-09-11`), хоча заголовок за 60 рядків вище вже показував
-  // той самий день по-людськи через `formatDate`. Пін дивиться саме на
-  // «Вчора»: коли відкрито сьогодні, попередній день — це вчора, і
-  // `formatDate` має його так і назвати.
+  it("для іншого року називає дату так само, як у повторі прийому", () => {
+    renderLog({
+      selectedDate: "2024-01-01",
+      onDuplicateYesterday: vi.fn(),
+      log: {
+        "2023-12-31": {
+          meals: [{ id: "s1", name: "Салат", mealType: "lunch" }],
+        },
+      } as never,
+    });
+    expect(
+      screen.getByRole("button", {
+        name: "Скопіювати з попереднього дня (31 гру 2023)",
+      }),
+    ).toBeVisible();
+  });
+
   it("називає попередній день по-людськи, а не сирою ISO-датою", () => {
     const yesterday = addDaysISODate(today, -1);
     renderLog({

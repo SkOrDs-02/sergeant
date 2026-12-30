@@ -34,16 +34,8 @@ async function open(page: Page, world: World, path: string) {
   if (await decline.isVisible().catch(() => false)) await decline.click();
   await page.waitForTimeout(process.env["PROP_FAST"] ? 400 : 1500);
 }
-const addThen = async (page: Page, row: RegExp) => {
-  await page
-    .getByTestId("nav-action")
-    .getByRole("button", { name: "Додати" })
-    .click();
-  await pause(page);
-  await page
-    .getByTestId("add-sources")
-    .getByRole("button", { name: row })
-    .click();
+const openRecord = async (page: Page) => {
+  await page.getByRole("button", { name: "Запис", exact: true }).click();
   await pause(page);
 };
 const scrollEnd = async (page: Page) => {
@@ -143,7 +135,7 @@ const CASES: Case[] = [
     name: "04-choice-borders",
     world: "finyk-month",
     path: "/finyk",
-    prep: (p) => addThen(p, /^Вручну/),
+    prep: openRecord,
     mutate: async (p) => {
       await css(
         p,

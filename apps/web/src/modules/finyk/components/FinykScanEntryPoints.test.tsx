@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useState } from "react";
+import { FinykQuickActions, FinykDocuments } from "./FinykQuickActions";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@shared/hooks/useToast";
@@ -51,12 +51,6 @@ vi.mock("./lazyReceiptSheets", () => ({
 import { FinykScanEntryPoints } from "./FinykScanEntryPoints";
 import type { ManualExpenseWriteThroughStorage } from "../hooks/manualExpenseWriteThrough";
 
-/**
- * Аркуш масового імпорту контрольований ззовні (`FinykApp` тримає його
- * стан), тож тест тримає той стан
- * так само, як `FinykApp` — інакше перевірявся б не той контракт, який
- * компонент насправді має.
- */
 function ControlledEntryPoints({
   onAddExpense,
   storage,
@@ -66,16 +60,16 @@ function ControlledEntryPoints({
   storage: ManualExpenseWriteThroughStorage;
   onOpenAuth: () => void;
 }) {
-  const [bulkImportOpen, setBulkImportOpen] = useState(false);
   return (
     <FinykScanEntryPoints
       onAddExpense={onAddExpense}
       storage={storage}
       onReceiptLinked={vi.fn()}
-      bulkImportOpen={bulkImportOpen}
-      onBulkImportOpenChange={setBulkImportOpen}
       onOpenAuth={onOpenAuth}
-    />
+    >
+      <FinykQuickActions />
+      <FinykDocuments />
+    </FinykScanEntryPoints>
   );
 }
 
@@ -107,20 +101,21 @@ afterEach(() => {
   useAuthOptionalMock.mockReturnValue(null);
 });
 
-/** Кнопка «+», далі рядок джерела в аркуші. */
 function pickSource(label: string) {
-  fireEvent.click(screen.getByRole("button", { name: "Додати" }));
-  fireEvent.click(
-    screen.getByRole("button", { name: new RegExp(`^${label}`) }),
-  );
+  fireEvent.click(screen.getByRole("button", { name: label }));
 }
 
 describe("FinykScanEntryPoints", () => {
-  it("renders the add button; the sources sheet lists all three entries", () => {
+  it("показує прямі дії без проміжного аркуша", () => {
     renderEntryPoints();
+    expect(
+      document.documentElement.style.getPropertyValue(
+        "--sgt-quick-actions-inset",
+      ),
+    ).toMatch(/^\d+px$/);
     expect(screen.queryByTestId("add-sources")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Додати" }));
-    for (const label of ["Вручну", "Чек", "Документи"]) {
+    expect(screen.queryByRole("button", { name: "Додати" })).toBeNull();
+    for (const label of ["Запис", "Чек", "Імпорт документів"]) {
       expect(
         screen.getByRole("button", { name: new RegExp(`^${label}`) }),
       ).toBeInTheDocument();
@@ -129,9 +124,9 @@ describe("FinykScanEntryPoints", () => {
     expect(screen.queryByTestId("bulk-import-sheet")).not.toBeInTheDocument();
   });
 
-  it("«Вручну» calls onAddExpense directly (no sheet mount)", () => {
+  it("«Запис» calls onAddExpense directly (no sheet mount)", () => {
     const { onAddExpense } = renderEntryPoints();
-    pickSource("Вручну");
+    pickSource("Запис");
     expect(onAddExpense).toHaveBeenCalled();
     expect(screen.queryByTestId("receipt-scan-sheet")).not.toBeInTheDocument();
   });
@@ -150,9 +145,9 @@ describe("FinykScanEntryPoints", () => {
     );
   });
 
-  it("«Документи» mounts BulkImportSheet lazily, closing unmounts it", async () => {
+  it("«Імпорт документів» mounts BulkImportSheet lazily, closing unmounts it", async () => {
     renderEntryPoints();
-    pickSource("Документи");
+    pickSource("Імпорт документів");
     await waitFor(() =>
       expect(screen.getByTestId("bulk-import-sheet")).toBeInTheDocument(),
     );
@@ -167,6 +162,18 @@ describe("FinykScanEntryPoints", () => {
   // передати — анонім тапав дію, яка виглядала робочою. `onOpenAuth`
   // тепер обовʼязковий пропс (TS не дає зібрати виклик без обробника);
   // цей тест підтверджує, що анонімний гейт справді його викликає.
+  it.each(["Чек", "Імпорт документів"])(
+    "повертає фокус до «%s», навіть якщо дотик не сфокусував кнопку",
+    (name) => {
+      useAuthOptionalMock.mockReturnValue({ user: null });
+      renderEntryPoints();
+      const trigger = screen.getByRole("button", { name });
+      fireEvent.click(trigger);
+      fireEvent.click(screen.getByRole("button", { name: "Не зараз" }));
+      expect(trigger).toHaveFocus();
+    },
+  );
+
   it("анонім, який тапає «Чек», отримує onOpenAuth — без мовчазного no-op", () => {
     useAuthOptionalMock.mockReturnValue({ user: null });
     const { onOpenAuth } = renderEntryPoints();
@@ -186,17 +193,24 @@ describe("FinykScanEntryPoints", () => {
     expect(onOpenAuth).not.toHaveBeenCalled();
   });
 
-  it("анонім бачить підпис «Доступно після входу» один раз для «Чек» і «Документи»", () => {
+  it("пояснює вхід для документів і повертає фокус на джерело", () => {
     useAuthOptionalMock.mockReturnValue({ user: null });
     renderEntryPoints();
-    fireEvent.click(screen.getByRole("button", { name: "Додати" }));
-    expect(screen.getAllByText("Доступно після входу")).toHaveLength(1);
+    const trigger = screen.getByRole("button", { name: "Імпорт документів" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    expect(
+      screen.getByText("Щоб імпортувати документи, увійди в акаунт"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Не зараз" }));
+    expect(trigger).toHaveFocus();
+    expect(sessionStorage.getItem("finyk:pendingSource")).toBeNull();
   });
 
-  it("анонім, який тапає «Документи», теж отримує onOpenAuth", () => {
+  it("анонім, який тапає «Імпорт документів», теж отримує onOpenAuth", () => {
     useAuthOptionalMock.mockReturnValue({ user: null });
     const { onOpenAuth } = renderEntryPoints();
-    pickSource("Документи");
+    pickSource("Імпорт документів");
     expect(onOpenAuth).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Увійти" }));
     expect(onOpenAuth).toHaveBeenCalledTimes(1);

@@ -581,33 +581,41 @@ describe("AddMealSheet — source step (with templates)", () => {
     expect(screen.getByText("31 січ 2025")).toBeVisible();
   });
 
-  it("keeps recent meals in the add flow and closes after one-tap repeat", () => {
-    const onQuickAddMeal = vi.fn();
-    const onClose = vi.fn();
-    renderSheet({
-      onClose,
-      onQuickAddMeal,
-      quickChips: [
+  it.each([true, false])(
+    "recent meals repeat in one tap (search open %s)",
+    (searchOpen) => {
+      const onQuickAddMeal = vi.fn();
+      const onClose = vi.fn();
+      renderSheet(
         {
-          id: "recent-1",
-          label: "Сирна запіканка",
-          grams: 250,
-          source: "recent-meal",
-          lastUsedAt: "2026-08-12T18:00:00.000Z",
-          macros: { kcal: 350, protein_g: 12, fat_g: 6, carbs_g: 60 },
+          onClose,
+          onQuickAddMeal,
+          quickChips: [
+            {
+              id: "recent-1",
+              label: "Сирна запіканка",
+              grams: 250,
+              source: "recent-meal",
+              lastUsedAt: "2026-08-12T18:00:00.000Z",
+              macros: { kcal: 350, protein_g: 12, fat_g: 6, carbs_g: 60 },
+            },
+          ],
         },
-      ],
-    });
+        searchOpen,
+      );
 
-    expect(screen.getByText("Нещодавні прийоми")).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Додати Сирна запіканка 250 грамів",
-      }),
-    );
-    expect(onQuickAddMeal).toHaveBeenCalledTimes(1);
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
+      expect(
+        screen.getByText(searchOpen ? "Нещодавні прийоми" : "Нещодавні"),
+      ).toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Додати Сирна запіканка 250 грамів",
+        }),
+      );
+      expect(onQuickAddMeal).toHaveBeenCalledTimes(1);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("shows 'Додати прийом їжі' heading when opened with templates", () => {
     renderSheet({
@@ -1004,11 +1012,25 @@ describe("AddMealSheet — source step (with templates)", () => {
     const yesterdayMeals = [
       { id: "y1", name: "Сирники", mealType: "breakfast" },
     ] as never;
-    const { unmount } = renderSheet({ yesterdayMeals, onCopyYesterday });
+    const { unmount } = renderSheet({ yesterdayMeals, onCopyYesterday }, false);
     fireEvent.click(screen.getByRole("button", { name: /Як учора/ }));
     expect(onCopyYesterday).toHaveBeenCalledTimes(1);
     unmount();
-    renderSheet({ yesterdayMeals: [], onCopyYesterday });
+    const past = renderSheet(
+      {
+        yesterdayMeals,
+        onCopyYesterday,
+        recordDate: "2027-01-01",
+        initialMealType: "dinner",
+      },
+      false,
+    );
+    expect(
+      screen.getByRole("button", { name: /Як 31 гру 2026/ }),
+    ).toBeVisible();
+    expect(screen.getByText("Вечеря · 1 січ 2027")).toBeVisible();
+    past.unmount();
+    renderSheet({ yesterdayMeals: [], onCopyYesterday }, false);
     expect(screen.queryByRole("button", { name: /Як учора/ })).toBeNull();
   });
 

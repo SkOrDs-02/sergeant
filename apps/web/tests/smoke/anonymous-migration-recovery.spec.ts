@@ -82,7 +82,7 @@ async function bootAnonymous(page: Page) {
   await page.goto("/finyk/transactions", { waitUntil: "domcontentloaded" });
   expect((await me).status()).toBe(401);
   await expect(
-    page.getByTestId("nav-action").getByRole("button", { name: "Додати" }),
+    page.getByRole("button", { name: "Запис", exact: true }),
   ).toBeVisible();
   // SQL completion is proved by the write barrier below, not a boot counter.
   // Offline restart must exercise a controlled, precached shell, not HTTP cache.
@@ -91,14 +91,7 @@ async function bootAnonymous(page: Page) {
 
 async function addExpense(page: Page, title: string) {
   await settleToasts(page);
-  await page
-    .getByTestId("nav-action")
-    .getByRole("button", { name: "Додати" })
-    .click();
-  await page
-    .getByTestId("add-sources")
-    .getByRole("button", { name: /^Вручну/ })
-    .click();
+  await page.getByRole("button", { name: "Запис", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Додати витрату" });
   await expect(dialog).toBeVisible();
   await page.getByLabel("Сума ₴").fill("89");

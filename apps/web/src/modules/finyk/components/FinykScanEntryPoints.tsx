@@ -1,33 +1,14 @@
-/**
- * Last validated: 2026-08-17
- * Status: Active
- *
- * Точка входу в чек-скан v1 і масове ведення (Фаза 2) — спека
- * `docs/work/specs/receipt-scan.md` § Флоу v1 / § Фаза 2.
- *
- * Мова H (redesign v3, поправка власника 2026-10-10): чорна кнопка
- * «+ Додати» в куті над tab bar відкриває аркуш джерел «Вручну», «Чек»,
- * «Документи»; усі три доступні з будь-якої сторінки модуля, як і раніше.
- *
- * Обидва sheet-и — ліниві (`lazyReceiptSheets.ts`, той самий
- * `lazyImport` патерн, що `pages/lazyPages.ts`) і монтуються лише коли
- * користувач реально тапнув дію — жоден зайвий байт не йде в eager-бандл
- * (280 kB gate), і `vendor-zxing` (камерний QR-сканер) довантажується
- * лише в момент відкриття `ReceiptScanSheet`.
- *
- * Suspense fallback — легкий Spinner, не `null` (CodeRabbit round 5, PR
- * #818): користувач щойно тапнув джерело в аркуші «Додати» — свідомий жест, а не
- * фонове preload. `null` під час завантаження чанка (JS цього sheet-а +
- * `vendor-zxing` для сканера) на повільному звʼязку виглядав би так, ніби
- * тап взагалі нічого не зробив.
+/** @status Active
+ * Спільні діалоги чека й імпорту. Залишаються змонтованими на всіх
+ * вкладках для шортката й повернення після входу. Самі аркуші ліниві.
  */
 import {
   safeReadStringSS,
   safeWriteSS,
   safeRemoveSS,
 } from "@shared/lib/storage/storage";
-import { Suspense, useEffect, useState } from "react";
-import { AddAction } from "@shared/components/ui/CornerAction";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { FinykActionsProvider } from "./FinykQuickActions";
 import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
 import { SectionErrorBoundary } from "@shared/components/ui/SectionErrorBoundary";
 import { Spinner } from "@shared/components/ui/Spinner";
@@ -62,15 +43,8 @@ export interface FinykScanEntryPointsProps {
   storage: ManualExpenseWriteThroughStorage;
   onReceiptLinked: (txRef: string, receiptId: number) => void;
   customCategories?: readonly CustomCategoryInput[] | undefined;
-  /**
-   * Аркуш масового імпорту КОНТРОЛЬОВАНИЙ ззовні, на відміну від сканера
-   * чеків поруч. Причина: його відкриває не лише аркуш «Додати», а й плашка
-   * нагадування в Огляді (`ImportReminderBanner`), і обидва входи мають
-   * вести в один і той самий аркуш. Тримати стан тут означало б або
-   * другий екземпляр аркуша, або сигнальний проп-костиль.
-   */
-  bulkImportOpen: boolean;
-  onBulkImportOpenChange: (open: boolean) => void;
+  children: ReactNode;
+  disabled?: boolean;
   /**
    * Opens account sign-in for the receipt-scan / bulk-import gate below.
    * Required (A1, аудит 2026-09-11 хвиля 2): опційність тут ховала
@@ -79,12 +53,6 @@ export interface FinykScanEntryPointsProps {
    * робочою, але нічого не відкривала.
    */
   onOpenAuth: () => void;
-  /**
-   * Кутова «Додати» з джерелами витрати. На Активах кут свій (аркуш
-   * «Актив / Мені винні / Пасив», redesign v3.2 позиція 02), тож тут її
-   * немає: одна кутова кнопка на екран.
-   */
-  showCorner?: boolean | undefined;
 }
 
 const pendingSource = "finyk:pendingSource";
@@ -96,12 +64,12 @@ export function FinykScanEntryPoints({
   storage,
   onReceiptLinked,
   customCategories,
-  bulkImportOpen,
-  onBulkImportOpenChange,
+  children,
+  disabled = false,
   onOpenAuth,
-  showCorner = true,
 }: FinykScanEntryPointsProps) {
   const toast = useToast();
+  const [bulkImportOpen, setBulkImportOpen] = useState(false);
   const auth = useAuthOptional();
   const [showReceiptScan, setShowReceiptScan] = useState(false);
   const [requested, setRequested] = useState<Source | null>(null);
@@ -109,7 +77,7 @@ export function FinykScanEntryPoints({
   // tree always mounts AuthProvider, where a missing user means anonymous.
   const isAnonymous = auth !== null && !auth.user;
   useEffect(() => {
-    if (auth?.isLoading || (!scanRequested && !auth?.user)) return;
+    if (disabled || auth?.isLoading || (!scanRequested && !auth?.user)) return;
     // Споживаємо намір після монтування. Якщо змінився акаунт або
     // StrictMode повторив ефект, попередній виклик не зачіпає сховище.
     let active = true;
@@ -128,7 +96,7 @@ export function FinykScanEntryPoints({
       const age = Date.now() - Number(createdAt);
       if (!(age >= 0 && age < 600000)) return;
       if (source === "receipt") setShowReceiptScan(true);
-      if (source === "import") onBulkImportOpenChange(true);
+      if (source === "import") setBulkImportOpen(true);
     });
     return () => {
       active = false;
@@ -139,7 +107,7 @@ export function FinykScanEntryPoints({
     auth?.user,
     isAnonymous,
     onScanHandled,
-    onBulkImportOpenChange,
+    disabled,
   ]);
   const requireAccount = (source: Source, open: () => void) => {
     if (!isAnonymous) {
@@ -149,37 +117,37 @@ export function FinykScanEntryPoints({
     // Не викидаємо на /sign-in мовчки: спершу пояснення й вибір.
     setRequested(source);
   };
-  const src = messages.finyk.addSources;
   const gate = messages.finyk.scanAccountGate;
-
   return (
     <>
-      {showCorner && (
-        <AddAction
-          gatedHint={isAnonymous ? src.accountRequiredHint : undefined}
-          sources={[
-            { id: "manual", ...src.manual, onSelect: onAddExpense },
-            {
-              id: "receipt",
-              ...src.receipt,
-              gated: isAnonymous,
-              onSelect: () =>
-                requireAccount("receipt", () => setShowReceiptScan(true)),
-            },
-            {
-              id: "import",
-              ...src.import,
-              gated: isAnonymous,
-              onSelect: () =>
-                requireAccount("import", () => onBulkImportOpenChange(true)),
-            },
-          ]}
-        />
-      )}
-
+      <FinykActionsProvider
+        value={
+          disabled
+            ? null
+            : {
+                onRecord: onAddExpense,
+                onReceipt: () =>
+                  requireAccount("receipt", () => setShowReceiptScan(true)),
+                onImport: () =>
+                  requireAccount("import", () => setBulkImportOpen(true)),
+              }
+        }
+      >
+        {children}
+      </FinykActionsProvider>
       <ConfirmDialog
         open={requested !== null}
-        title={gate.title}
+        returnFocusFallback={() =>
+          document.querySelector<HTMLElement>(
+            requested === "import"
+              ? "[data-finyk-import]"
+              : "[data-finyk-receipt]",
+          ) ??
+          document.querySelector<HTMLElement>(
+            `nav[aria-label="${messages.nav.finykSections}"] [aria-current="page"]`,
+          )
+        }
+        title={requested === "import" ? gate.importTitle : gate.title}
         description={gate.description}
         confirmLabel={gate.confirm}
         cancelLabel={gate.cancel}
@@ -222,7 +190,7 @@ export function FinykScanEntryPoints({
           <Suspense fallback={<SheetOpeningFallback />}>
             <BulkImportSheet
               open={bulkImportOpen}
-              onClose={() => onBulkImportOpenChange(false)}
+              onClose={() => setBulkImportOpen(false)}
               storage={storage}
               customCategories={customCategories}
             />

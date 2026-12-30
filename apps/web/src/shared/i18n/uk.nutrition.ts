@@ -14,17 +14,20 @@ export const nutritionPageMessages = {
   },
   journalEmpty: {
     title: "За цей день записів немає",
-    description: "Додай перший прийом їжі за сьогодні.",
+    description: "Запиши перший прийом їжі за сьогодні.",
   },
-  // Аркуш «Додати» з кнопки в куті (redesign v3, PR4b): ті самі джерела,
-  // що в кроці «Джерело страви» аркуша прийому.
+  // Джерела в аркуші прийому та дії картки води.
   addSources: {
-    search: { label: "Пошук продукту", hint: "Продукт або страва з бази" },
-    scan: { label: "Штрихкод", hint: "Штрихкод на упаковці" },
-    photo: { label: "Фото страви", hint: "Сержант оцінить страву" },
-    manual: { label: "Ввести вручну", hint: "На 100 г або за всю порцію" },
+    search: { label: "Пошук продукту" },
+    scan: { label: "Штрихкод" },
+    photo: { label: "Фото страви" },
+    manual: { label: "Ввести вручну" },
     // Лише на Огляді, де живе картка води (redesign v3.2, позиція 01).
-    water: { label: "Вода", hint: "Свій обʼєм у мл" },
+    water: {
+      label: "Вода",
+      other: "Інший",
+      otherLabel: "Інший обʼєм води",
+    },
   },
   // Дія «Покласти куплене в комору» у списку покупок (`ShoppingPantryBar`).
   shoppingPantryBar: {
@@ -54,6 +57,8 @@ export const nutritionPageMessages = {
   },
   // Крок «Звідки страва?» і чекбокс повтору в `AddMealSheet`.
   addMeal: {
+    // Огляд відкриває форму, а save нижче вже записує прийом.
+    open: "Додати прийом",
     editTitle: "Редагувати прийом їжі",
     copyYesterday: "Як учора",
     rememberForRepeat: "Запамʼятати для повтору",
@@ -211,6 +216,7 @@ export const nutritionPageMessages = {
 
   /** Аркуш одного прийому — те, що розгортає тап по записаному рядку. */
   mealTypeSheet: {
+    addDish: "Додати страву",
     /** Форми для «N записів» у підзаголовку аркуша. */
     entriesOne: "запис",
     entriesFew: "записи",

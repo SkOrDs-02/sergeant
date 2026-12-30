@@ -161,16 +161,21 @@ function LimitBudgetCardComponent({
         onClick={onBeginEdit}
         className="block w-full text-left focus-ring"
       >
-        <span className="flex items-baseline justify-between gap-3 text-style-body font-semibold text-text">
+        <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-style-body font-semibold text-text">
           <span className="min-w-0 wrap-break-word">
             {categoryLabel || "–"}
           </span>
           <span
             className={cn(
-              "shrink-0 tabular-nums",
+              "ml-auto flex max-w-full flex-wrap items-baseline justify-end gap-x-1.5 tabular-nums",
               showBalance && overLimit && "text-danger-strong dark:text-danger",
             )}
           >
+            {showBalance && !overLimit && (
+              <span className="text-style-label font-normal text-muted">
+                {t.left}
+              </span>
+            )}
             {!showBalance ? (
               "••••"
             ) : exhaustedExactly ? (

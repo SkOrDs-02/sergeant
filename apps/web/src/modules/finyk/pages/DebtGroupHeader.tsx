@@ -1,5 +1,5 @@
 /** Status: Active */
-import { Button } from "@shared/components/ui/Button";
+import { FinykSectionAdd } from "../components/FinykSectionAdd";
 import { Money } from "@shared/components/ui/Money";
 import { finykPagesMessages } from "@shared/i18n/uk.finykPages";
 
@@ -21,8 +21,8 @@ export function DebtGroupHeader({
   addAria: string;
 }) {
   return (
-    <div className="flex min-h-[60px] items-center gap-3 border-b border-line py-1.5">
-      <h3 className="min-w-0 flex-1">
+    <div className="flex min-h-[60px] flex-wrap items-center gap-3 border-b border-line py-1.5">
+      <h3 className="min-w-0 flex-auto">
         <span className="block text-style-body font-semibold text-text">
           {title}
         </span>
@@ -36,15 +36,7 @@ export function DebtGroupHeader({
           )}
         </span>
       </h3>
-      <Button
-        variant="text"
-        size="sm"
-        className="-mr-2 shrink-0 text-style-label"
-        onClick={onAdd}
-        aria-label={addAria}
-      >
-        {t.add}
-      </Button>
+      <FinykSectionAdd label={addAria} onClick={onAdd} />
     </div>
   );
 }

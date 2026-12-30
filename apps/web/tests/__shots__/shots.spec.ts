@@ -24,16 +24,20 @@ const click =
     await page.getByRole("button", { name, exact }).first().click();
     await pause(page);
   };
+const openRecord = async (page: Page) => {
+  await page.getByRole("button", { name: "Запис", exact: true }).click();
+  await pause(page);
+};
 const addThen =
   (row: RegExp): Step =>
   async (page) => {
     await page
-      .getByTestId("nav-action")
-      .getByRole("button", { name: "Додати" })
+      .getByRole("button", { name: /Показати записи сніданку/ })
       .click();
+    await page.getByRole("button", { name: "Додати страву" }).click();
     await pause(page);
     await page
-      .getByTestId("add-sources")
+      .getByRole("navigation", { name: "Спосіб додавання їжі" })
       .getByRole("button", { name: row })
       .click();
     await pause(page);
@@ -66,13 +70,13 @@ const ROUTES: Array<[string, World, string, Step?]> = [
   ["finyk-analytics-end", "finyk-month", "/finyk/analytics", scrollEnd],
   ["finyk-budgets", "finyk-month", "/finyk/budgets"],
   ["finyk-assets", "finyk-month", "/finyk/assets"],
-  ["finyk-expense-form", "finyk-month", "/finyk", addThen(/^Вручну/)],
+  ["finyk-expense-form", "finyk-month", "/finyk", openRecord],
   [
     "finyk-expense-form-end",
     "finyk-month",
     "/finyk",
     async (p) => {
-      await addThen(/^Вручну/)(p);
+      await openRecord(p);
       await scrollEnd(p);
     },
   ],
@@ -91,7 +95,12 @@ const ROUTES: Array<[string, World, string, Step?]> = [
   ["routine-end", "routine-streaks", "/routine", scrollEnd],
   ["routine-habits", "routine-streaks", "/routine/habits"],
   ["routine-stats", "routine-streaks", "/routine/stats"],
-  ["routine-new-habit", "routine-streaks", "/routine", click("Додати", true)],
+  [
+    "routine-new-habit",
+    "routine-streaks",
+    "/routine/habits",
+    click("Нова звичка", true),
+  ],
   ["fizruk", "fizruk-active-session", "/fizruk"],
   ["fizruk-workouts", "fizruk-active-session", "/fizruk/workouts"],
   ["fizruk-progress", "fizruk-active-session", "/fizruk/progress"],

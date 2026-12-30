@@ -116,7 +116,9 @@ describe("NutritionApp — shell + routing (real component tree)", () => {
     expect(
       await screen.findByRole("button", { name: "Задати ціль" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Додати" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Додати прийом" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Меню" })).toBeNull();
     expect(screen.queryByTestId("first-run-hint-banner")).toBeNull();
   });

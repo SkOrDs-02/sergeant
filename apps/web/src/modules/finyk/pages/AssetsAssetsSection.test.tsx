@@ -155,6 +155,18 @@ function makeState(overrides: Partial<State> = {}): State {
 }
 
 describe("AssetsAssetsSection", () => {
+  it("дає додати ще один актив, коли капітал уже не порожній", () => {
+    const openAssetForm = vi.fn();
+    render(
+      wrap(
+        <AssetsAssetsSection
+          state={makeState({ totalAssets: 1200, openAssetForm })}
+        />,
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Додати актив" }));
+    expect(openAssetForm).toHaveBeenCalledTimes(1);
+  });
   it("«Що є» рахує без «Мені винні»: вони стоять нижче, у «Боргах»", () => {
     render(
       wrap(

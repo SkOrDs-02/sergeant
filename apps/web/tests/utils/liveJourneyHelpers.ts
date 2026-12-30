@@ -377,18 +377,7 @@ export async function addExpense(
   amount: string,
 ): Promise<void> {
   await goto(page, "/finyk/transactions");
-  // «+» у нижньому меню відкриває аркуш джерел («Вручну» / «Чек» /
-  // «Документи»), а не фан-меню з menuitem-ами (PR #818): той селектор
-  // чекав 90 с і валив лейн профілів (прогін `full-2026-11-19`). Той самий
-  // шлях, що в smoke `deep-module-crud`.
-  await page
-    .getByTestId("nav-action")
-    .getByRole("button", { name: "Додати" })
-    .click();
-  await page
-    .getByTestId("add-sources")
-    .getByRole("button", { name: /^Вручну/ })
-    .click();
+  await page.getByRole("button", { name: "Запис", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Додати витрату" });
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("Сума ₴").fill(amount);
@@ -401,7 +390,8 @@ export async function addExpense(
 
 export async function addHabit(page: Page, title: string): Promise<void> {
   await goto(page, "/routine");
-  const create = page.getByTestId("nav-action").getByRole("button");
+  await page.getByRole("tab", { name: "Звички", exact: true }).click();
+  const create = page.getByRole("button", { name: "Нова звичка", exact: true });
   // Діалог «Нова звичка» з полем «Назва звички» — той самий шлях, що в
   // smoke `deep-module-crud`; старий селектор кнопки й плейсхолдера
   // «Напр. Пити воду» вже не існує (прогін `full-2026-11-19`).
@@ -412,6 +402,8 @@ export async function addHabit(page: Page, title: string): Promise<void> {
   await dialog
     .getByRole("button", { name: "Додати звичку", exact: true })
     .click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole("tab", { name: "Огляд", exact: true }).click();
   await expect(visibleText(page, title)).toBeVisible();
 }
 

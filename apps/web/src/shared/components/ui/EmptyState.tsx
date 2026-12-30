@@ -257,7 +257,7 @@ export interface ModuleEmptyStateProps {
   variant?: "default" | "compact";
   title?: string;
   onAction?: () => void;
-  actionLabel?: string;
+  actionLabel?: ReactNode;
   /** Show a dismiss/close button in the top-right corner. */
   dismissible?: boolean;
   onDismiss?: () => void;

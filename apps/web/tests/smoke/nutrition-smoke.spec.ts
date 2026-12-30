@@ -42,18 +42,14 @@ test("@critical nutrition: today dashboard → add-meal CTA opens sheet", async 
     timeout: 10_000,
   });
 
-  // Головна дія модуля: «+» у нижньому меню, далі джерело в аркуші.
+  // Порожній день веде прямо до вибору способу запису.
   await page
-    .getByTestId("nav-action")
-    .getByRole("button", { name: "Додати" })
+    .getByRole("button", { name: "Додати прийом", exact: true })
     .click();
   await page
-    .getByTestId("add-sources")
+    .getByRole("navigation", { name: "Спосіб додавання їжі" })
     .getByRole("button", { name: /^Пошук/ })
     .click();
-  // Аркуш прийому відкривається на кроці «Джерело страви» (або одразу на
-  // формі «Додати прийом їжі»). Фільтр по тексту, бо аркуш «Додати» ще
-  // може бути в DOM на анімації закриття.
   const addMealDialog = page
     .getByRole("dialog")
     .filter({ hasText: /Джерело страви|Додати прийом їжі/ });
@@ -72,15 +68,11 @@ test("@critical nutrition: photo preview stays inside a 390px viewport", async (
   await page.goto("/nutrition", { waitUntil: "domcontentloaded" });
   await waitForInitialSqliteRefresh(page, "nutrition");
 
-  // PR4b: «+» нижнього меню → джерело «Фото» відкриває крок аналізу
-  // без проміжної вкладки. Аркуш «Додати» ще може закриватися,
-  // тому вибираємо діалог аналізу за його власним заголовком.
   await page
-    .getByTestId("nav-action")
-    .getByRole("button", { name: "Додати" })
+    .getByRole("button", { name: "Додати прийом", exact: true })
     .click();
   await page
-    .getByTestId("add-sources")
+    .getByRole("navigation", { name: "Спосіб додавання їжі" })
     .getByRole("button", { name: /^Фото/ })
     .click();
   const photoSheet = page.getByRole("dialog", { name: "Додати прийом їжі" });

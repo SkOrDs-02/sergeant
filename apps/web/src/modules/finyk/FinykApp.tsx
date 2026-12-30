@@ -42,7 +42,7 @@ import {
 import { ManualExpenseSheet } from "./components/ManualExpenseSheet";
 import { FORM_DRAFT_IDS, peekFormDraft } from "@shared/lib/storage/formDrafts";
 import { FinykLoginScreen } from "./components/FinykLoginScreen";
-import { NavActionLayout } from "@shared/components/ui/NavAction";
+import { FinykQuickActions } from "./components/FinykQuickActions";
 import { FinykScanEntryPoints } from "./components/FinykScanEntryPoints";
 import { NAV_ICONS, NAV_IDS, NAV_ITEMS } from "./components/finykNav";
 import { useFinykRoute, useFinykQueryParam } from "./hooks/useFinykRoute";
@@ -162,9 +162,6 @@ export default function App({
   const [showExpenseSheet, setShowExpenseSheet] = useState(
     () => peekFormDraft(FORM_DRAFT_IDS.finykManualExpense) !== null,
   );
-  // Аркуш масового імпорту живе тут, а не в `FinykScanEntryPoints`: його
-  // відкривають два входи — FAB і плашка нагадування в Огляді.
-  const [showBulkImport, setShowBulkImport] = useState(false);
   const [showLoginOverlay, setShowLoginOverlay] = useState(false);
   const loginOverlayRef = useRef<HTMLDivElement>(null);
   useDialogFocusTrap(showLoginOverlay, loginOverlayRef, {
@@ -522,7 +519,19 @@ export default function App({
           тож змінну для портальованих `Sheet` має виставити саме він:
           маршрутна оболонка (`core/app/ModuleShell`) навігації не володіє. */}
       <MeshBackground className="bottom-nav-height-var">
-        <NavActionLayout>
+        <FinykScanEntryPoints
+          scanRequested={pwaAction === "scan_receipt"}
+          onScanHandled={onPwaActionConsumed}
+          onAddExpense={() => {
+            setEditingManualExpenseId(null);
+            setShowExpenseSheet(true);
+          }}
+          storage={storage}
+          onReceiptLinked={receiptLinks.recordReceiptLink}
+          customCategories={storage.customCategories}
+          onOpenAuth={onOpenAuth}
+          disabled={showLoginOverlay}
+        >
           <ModuleHeader
             module="finyk"
             switcher="finyk"
@@ -549,7 +558,6 @@ export default function App({
           />
 
           <FinykManualExpenseConflictBanner />
-
           <SwipePages
             ids={NAV_IDS}
             activeId={page}
@@ -562,24 +570,8 @@ export default function App({
               {renderPage()}
             </Suspense>
           </SwipePages>
+          {page === "overview" && <FinykQuickActions />}
 
-          {!showLoginOverlay && (
-            <FinykScanEntryPoints
-              scanRequested={pwaAction === "scan_receipt"}
-              onScanHandled={onPwaActionConsumed}
-              onAddExpense={() => {
-                setEditingManualExpenseId(null);
-                setShowExpenseSheet(true);
-              }}
-              storage={storage}
-              onReceiptLinked={receiptLinks.recordReceiptLink}
-              customCategories={storage.customCategories}
-              bulkImportOpen={showBulkImport}
-              onBulkImportOpenChange={setShowBulkImport}
-              onOpenAuth={onOpenAuth}
-              showCorner={page !== "assets" && page !== "budgets"}
-            />
-          )}
           {mono.authError && (
             <AuthErrorBanner
               authError={mono.authError}
@@ -725,7 +717,7 @@ export default function App({
             onConfirm={splitSync.confirmUnlink}
             onDismiss={splitSync.dismissUnlink}
           />
-        </NavActionLayout>
+        </FinykScanEntryPoints>
       </MeshBackground>
     </ModuleAccentProvider>
   );

@@ -3,8 +3,7 @@
  * Status: Active
  */
 import { useState, type ComponentProps } from "react";
-import { Button } from "@shared/components/ui/Button";
-import { messages } from "@shared/i18n/uk";
+import { AddSheetRepeat } from "../AddSheetRepeat";
 import type { Meal } from "@sergeant/nutrition-domain";
 import type { PickedFood } from "./FoodPickerSection";
 import { BarcodeSection } from "./BarcodeSection";
@@ -20,6 +19,7 @@ interface SourceStepProps {
   packageBarcode?: string | null;
   initialSourceChosen?: boolean;
   singleMealOnly?: boolean;
+  recordDate?: string | undefined;
   yesterdayMeals: readonly Meal[];
   onCopyYesterday?: (() => void) | undefined;
   sourceTab: SourceTabId;
@@ -40,6 +40,7 @@ export function SourceStep({
   packageBarcode = null,
   initialSourceChosen = false,
   singleMealOnly = false,
+  recordDate,
   yesterdayMeals,
   onCopyYesterday,
   sourceTab,
@@ -72,6 +73,16 @@ export function SourceStep({
   }
   return (
     <>
+      {chooserOpen && !singleMealOnly && (
+        <AddSheetRepeat
+          recordDate={recordDate}
+          yesterdayMeals={onCopyYesterday ? yesterdayMeals : []}
+          onCopyYesterday={() => onCopyYesterday?.()}
+          chips={search.onQuickAddMeal ? search.quickChips : []}
+          onQuickAdd={(chip) => search.onQuickAddMeal?.(chip)}
+          onDone={search.onQuickAdded}
+        />
+      )}
       <SourceTabs
         active={sourceTab}
         expanded={chooserOpen}
@@ -85,18 +96,10 @@ export function SourceStep({
 
       {visited.includes("search") && (
         <div hidden={chooserOpen || sourceTab !== "search"}>
-          <SearchTabPanel {...search} />
-          {onCopyYesterday && yesterdayMeals.length > 0 && (
-            <Button
-              type="button"
-              variant="outline"
-              className="mb-3 w-full min-h-[44px]"
-              onClick={onCopyYesterday}
-            >
-              {messages.nutrition.addMeal.copyYesterday} (
-              {yesterdayMeals.length})
-            </Button>
-          )}
+          <SearchTabPanel
+            {...search}
+            quickChips={chooserOpen ? [] : search.quickChips}
+          />
         </div>
       )}
 

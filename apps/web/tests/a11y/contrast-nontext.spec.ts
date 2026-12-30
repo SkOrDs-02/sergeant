@@ -193,7 +193,10 @@ for (const theme of ["light", "dark"] as Theme[]) {
       extra: { hub_theme_v2: theme },
     });
     await page.goto("/routine", { waitUntil: "domcontentloaded" });
-    await page.getByTestId("nav-action").getByRole("button").click();
+    await page.getByRole("tab", { name: "Звички", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Нова звичка", exact: true })
+      .click();
     const dialog = page.getByRole("dialog", { name: "Нова звичка" });
     await expect(
       dialog.getByRole("radio", { name: "Щодня", checked: true }),

@@ -13,18 +13,22 @@ export const finykPageMessages = {
   ...finykReceiptTotalMessages,
   ...finykModelHintMessages,
   ...finykMonoDisconnectMessages,
-  // Аркуш «Додати» з кнопки в куті (redesign v3, PR4b): наявні входи модуля.
-  addSources: {
-    manual: { label: "Вручну", hint: "Сума, категорія і дата" },
-    receipt: { label: "Чек", hint: "Фото чека з магазину" },
-    import: { label: "Документи", hint: "Скріншоти банку й виписки" },
-    // Підпис на «Чек» і «Документи» для аноніма: обидва потребують акаунта.
-    accountRequiredHint: "Доступно після входу",
+  quickActions: {
+    add: "Додати",
+    addLimit: "Додати ліміт",
+    addGoal: "Додати ціль",
+    addSubscription: "Додати підписку",
+    addAsset: "Додати актив",
+    record: "Запис",
+    receipt: "Чек",
+    documents: "Імпорт документів",
   },
   // Підтвердження перед переходом на вхід з пунктів, що потребують акаунта.
   scanAccountGate: {
     title: "Щоб сканувати чеки, увійди в акаунт",
-    description: "Після входу повернешся сюди й продовжиш.",
+    importTitle: "Щоб імпортувати документи, увійди в акаунт",
+    description:
+      "Якщо увійдеш протягом 10 хвилин, зможеш продовжити з цього місця.",
     confirm: "Увійти",
     cancel: "Не зараз",
   },

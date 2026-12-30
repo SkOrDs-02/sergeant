@@ -13,7 +13,7 @@
  * Money is integer kopiykas (number); time pinned to Europe/Kyiv mid-June.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, act, within } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
@@ -83,24 +83,6 @@ function renderBudgets(props: Partial<Parameters<typeof Budgets>[0]> = {}) {
   );
 }
 
-/** Кут «Додати» → рядок аркуша джерел (redesign v3.2, позиції 02-03). */
-function openAdd(row: RegExp) {
-  act(() => {
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Додати",
-      }),
-    );
-  });
-  act(() => {
-    fireEvent.click(
-      within(screen.getByTestId("add-sources")).getByRole("button", {
-        name: row,
-      }),
-    );
-  });
-}
-
 describe("Budgets page", () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -125,17 +107,21 @@ describe("Budgets page", () => {
     expect(container.querySelector('[aria-busy="true"]')).toBeInTheDocument();
   });
 
-  it("renders the loaded page with «Запланувати» in the add button, no second trigger", () => {
+  it("дає створити ліміт і ціль, коли списки порожні", () => {
     renderBudgets();
-    // redesign v3.2, позиція 03: «+» відкриває «Підписка / Ліміт / Ціль»,
-    // «+ Запланувати» внизу знято.
-    expect(screen.queryByRole("button", { name: /Запланувати/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "Додати" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Додати ліміт" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Додати ціль" }));
+    expect(screen.queryByTestId("add-sources")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Скасувати" }),
+    ).toBeInTheDocument();
   });
 
   it("opens the add-budget form on «Ліміт» pick", () => {
     renderBudgets();
-    openAdd(/^Ліміт/);
+    fireEvent.click(screen.getByRole("button", { name: "Додати ліміт" }));
     // form select for category appears
     expect(screen.getByDisplayValue("Обери категорію")).toBeInTheDocument();
   });
@@ -143,7 +129,7 @@ describe("Budgets page", () => {
   it("delegates the «Підписка» pick to onAddSubscription", () => {
     const onAddSubscription = vi.fn();
     renderBudgets({ onAddSubscription });
-    openAdd(/Підписка/);
+    fireEvent.click(screen.getByRole("button", { name: "Додати підписку" }));
     expect(onAddSubscription).toHaveBeenCalledTimes(1);
     // Picking «Підписка» must NOT also open the limit/goal form.
     expect(
@@ -168,7 +154,7 @@ describe("Budgets page", () => {
   it("adds a limit budget via the form submit", async () => {
     const setBudgets = vi.fn();
     renderBudgets({ storage: buildStorage({ setBudgets }) });
-    openAdd(/^Ліміт/);
+    fireEvent.click(screen.getByRole("button", { name: "Додати ліміт" }));
     // pick category
     fireEvent.change(screen.getByDisplayValue("Обери категорію"), {
       target: { value: "food" },

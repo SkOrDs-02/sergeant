@@ -341,14 +341,11 @@ test("@critical pantry: списання з позиції на два варі�
   // reload стирає комору, яку ми щойно наповнили (та сама пастка, що
   // описана в `demo-mode-smoke.spec.ts`).
   await page.getByRole("button", { name: "Журнал" }).click();
-  // Кнопки «Додати прийом їжі» під журналом більше немає (redesign v3.2,
-  // позиція 01): додає «+» нижнього меню. Комора належить пошуку.
   await page
-    .getByTestId("nav-action")
-    .getByRole("button", { name: "Додати" })
-    .click({ timeout: 60_000 });
+    .getByRole("button", { name: "Додати: Сніданок" })
+    .click({ timeout: 60000 });
   await page
-    .getByTestId("add-sources")
+    .getByRole("navigation", { name: "Спосіб додавання їжі" })
     .getByRole("button", { name: /^Пошук продукту/ })
     .click();
 

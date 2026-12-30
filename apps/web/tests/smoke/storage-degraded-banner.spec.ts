@@ -41,14 +41,7 @@ async function readJournal(page: Page): Promise<JournalEntry[]> {
 
 async function openAddExpense(page: Page, title: string) {
   await settleToasts(page);
-  await page
-    .getByTestId("nav-action")
-    .getByRole("button", { name: "Додати" })
-    .click();
-  await page
-    .getByTestId("add-sources")
-    .getByRole("button", { name: /^Вручну/ })
-    .click();
+  await page.getByRole("button", { name: "Запис", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Додати витрату" });
   await expect(dialog).toBeVisible();
   await page.getByLabel("Сума ₴").fill("89");

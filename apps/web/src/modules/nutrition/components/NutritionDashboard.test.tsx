@@ -170,6 +170,25 @@ describe("NutritionDashboard", () => {
     expect(screen.getByRole("img", { name: /ккал/ })).toBeInTheDocument();
   });
 
+  it("на порожньому Огляді можна записати їжу до налаштування цілі", () => {
+    const onPickMeal = vi.fn();
+    render(
+      <NutritionDashboard
+        log={{}}
+        prefs={{ waterGoalMl: 2000 } as never}
+        onPickMeal={onPickMeal}
+        onGoToDailyPlan={vi.fn()}
+      />,
+    );
+    const add = screen.getByRole("button", { name: "Додати прийом" });
+    const goal = screen.getByRole("button", { name: "Задати ціль" });
+    expect(
+      add.compareDocumentPosition(goal) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fireEvent.click(add);
+    expect(onPickMeal).toHaveBeenCalledTimes(1);
+  });
+
   it("renders the set-goal CTA when no goal is configured", () => {
     const onGoToDailyPlan = vi.fn();
     render(
@@ -327,8 +346,7 @@ describe("NutritionDashboard", () => {
         prefs={{} as never}
       />,
     );
-    // Прийом додає кутова «Додати», друга суцільна кнопка її дублювала.
-    expect(screen.queryByRole("button", { name: /Додай/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Додати прийом" })).toBeVisible();
     expect(screen.queryByText(/Записано \d+ із 4/)).not.toBeInTheDocument();
   });
 
@@ -342,8 +360,7 @@ describe("NutritionDashboard", () => {
     );
     expect(screen.queryByTestId("meal-rows")).toBeNull();
     expect(screen.queryByText("Білки")).toBeNull();
-    // Прийом додає кутова «Додати», друга суцільна кнопка її дублювала.
-    expect(screen.queryByRole("button", { name: /Додай/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Додати прийом" })).toBeVisible();
   });
 
   it("shows the ≈ badge and caption when photoAI kcal share is above 50% (nutrition audit E-5)", () => {

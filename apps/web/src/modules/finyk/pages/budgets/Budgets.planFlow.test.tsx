@@ -5,7 +5,7 @@
  * з `?cat=`, фокус на формі та реакція на «Додати».
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, act, within } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation, useSearchParams } from "react-router-dom";
 import type { ReactNode } from "react";
@@ -64,23 +64,6 @@ function buildStorage(
     receivables: [],
     ...overrides,
   };
-}
-
-function openAdd(row: RegExp) {
-  act(() => {
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Додати",
-      }),
-    );
-  });
-  act(() => {
-    fireEvent.click(
-      within(screen.getByTestId("add-sources")).getByRole("button", {
-        name: row,
-      }),
-    );
-  });
 }
 
 const foodLimit = {
@@ -186,7 +169,7 @@ describe("Budgets: deep-link ?cat= і форма додавання", () => {
         <Budgets mono={mono} storage={buildStorage()} />
       </Providers>,
     );
-    openAdd(/^Ліміт/);
+    fireEvent.click(screen.getByRole("button", { name: "Додати ліміт" }));
     expect(scrollIntoView).toHaveBeenCalled();
     const form = screen.getByRole("form", { name: "Новий ліміт бюджету" });
     expect(form.contains(document.activeElement)).toBe(true);
@@ -198,7 +181,7 @@ describe("Budgets: deep-link ?cat= і форма додавання", () => {
         <Budgets mono={mono} storage={buildStorage()} />
       </Providers>,
     );
-    openAdd(/^Ліміт/);
+    fireEvent.click(screen.getByRole("button", { name: "Додати ліміт" }));
     fireEvent.change(screen.getByDisplayValue("Обери категорію"), {
       target: { value: "food" },
     });

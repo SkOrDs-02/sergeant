@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@shared/components/ui/Icon";
 import { cn } from "@shared/lib/ui/cn";
-import { useWaterTracker, WATER_ADD_EVENT } from "../hooks/useWaterTracker";
+import { useWaterTracker } from "../hooks/useWaterTracker";
 import { Card } from "@shared/components/ui/Card";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Input } from "@shared/components/ui/Input";
@@ -51,12 +51,6 @@ export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const firstPullLoading = useFirstCloudPullPhase() === "loading";
-
-  useEffect(() => {
-    const open = () => setAddOpen(true);
-    window.addEventListener(WATER_ADD_EVENT, open);
-    return () => window.removeEventListener(WATER_ADD_EVENT, open);
-  }, []);
 
   const handleAdd = (ml: number) => {
     const n = Number(ml);
@@ -165,18 +159,28 @@ export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
       )}
 
       {/* Quick-add buttons */}
-      <div className="grid grid-cols-4 gap-1.5">
+      <div className="flex flex-wrap gap-1.5">
         {QUICK_ML.map((ml) => (
           <button
             key={ml}
             type="button"
             onClick={() => handleAdd(ml)}
             disabled={syncing}
-            className="h-11 rounded-lg border border-border-strong text-style-label font-semibold text-text tabular-nums hover:bg-line/40 focus-ring"
+            className="min-h-11 min-w-11 flex-[1_0_3em] rounded-lg border border-border-strong text-style-label font-semibold text-text tabular-nums hover:bg-line/40 focus-ring"
           >
             +{ml < 1000 ? ml : `${ml / 1000}л`}
           </button>
         ))}
+        <Button
+          size="sm"
+          variant="outline"
+          className="min-h-11 grow px-2"
+          aria-label={messages.nutrition.addSources.water.otherLabel}
+          disabled={syncing}
+          onClick={() => setAddOpen(true)}
+        >
+          {messages.nutrition.addSources.water.other}
+        </Button>
       </div>
 
       <Sheet
@@ -216,9 +220,6 @@ export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
         </div>
       </Sheet>
 
-      {/* Свій обʼєм живе в аркуші «Вода» (кут «Додати»), тут лишаються
-          швидкі суми, «Відмінити» і скидання. `flex-wrap` - щоб ряд не
-          обрізався на 320 px (round-2 UI audit M5). */}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {todayMl > 0 && (
           <button

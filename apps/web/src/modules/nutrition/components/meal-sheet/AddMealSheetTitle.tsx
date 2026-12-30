@@ -2,15 +2,12 @@
  * AddMealSheetTitle — заголовок аркуша додавання прийому: підпис кроку
  * плюс стрілка «назад», коли з поточного кроку є куди повертатись.
  *
- * AI-CONTEXT: винесено з `AddMealSheet.tsx` не заради краси, а щоб файл
- * не впирався в `max-lines: 600` (Hard Rule #18). На 2026-08-24 він стояв
- * рівно на 600 — тобто наступний рядок будь-якої правки поклав би лінт.
- * Заголовок для цього найкращий кандидат: він залежить лише від `step` і
- * пари callback-ів, стану не має і нічого більше не знає.
- *
  * Status: Active
  * Last validated: 2026-08-24
  */
+import type { MealTypeId } from "@sergeant/nutrition-domain";
+import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
+import { MEAL_META } from "../../lib/mealTypes";
 import { Icon } from "@shared/components/ui/Icon";
 import { messages } from "@shared/i18n/uk";
 
@@ -27,6 +24,26 @@ interface AddMealSheetTitleProps {
   editing?: boolean;
   /** Стрілка «назад» показується лише там, де backtrack справді можливий. */
   onBacktrack: () => void;
+}
+
+export function mealSheetHeading({
+  mealType,
+  recordDate,
+  ...title
+}: AddMealSheetTitleProps & {
+  mealType: MealTypeId | null | undefined;
+  recordDate: string | undefined;
+}) {
+  const label =
+    title.step === "source" &&
+    !title.editing &&
+    mealType &&
+    MEAL_META[mealType].label;
+  const date = recordDate && formatDayKeyUk(recordDate);
+  return {
+    title: <AddMealSheetTitle {...title} />,
+    description: [label, date].filter(Boolean).join(" · ") || undefined,
+  };
 }
 
 export function AddMealSheetTitle({
@@ -47,7 +64,7 @@ export function AddMealSheetTitle({
           <Icon name="chevron-left" size="lg" />
         </button>
       )}
-      <span className="truncate">
+      <span className="whitespace-normal [overflow-wrap:anywhere]">
         {editing
           ? messages.nutrition.addMeal.editTitle
           : (STEP_TITLES[step] ?? FALLBACK_TITLE)}

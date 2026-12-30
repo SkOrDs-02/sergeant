@@ -57,15 +57,7 @@ test.describe("finyk: порожній список без акаунта", () =
       timeout: 10_000,
     });
 
-    // «+» у нижньому меню, далі рядок «Вручну» в аркуші джерел.
-    await page
-      .getByTestId("nav-action")
-      .getByRole("button", { name: "Додати" })
-      .click();
-    await page
-      .getByTestId("add-sources")
-      .getByRole("button", { name: /^Вручну/ })
-      .click();
+    await page.getByRole("button", { name: "Запис", exact: true }).click();
     await expect(
       page.getByRole("dialog", { name: "Додати витрату" }),
     ).toBeVisible();

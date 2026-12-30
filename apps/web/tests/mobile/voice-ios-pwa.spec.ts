@@ -135,8 +135,7 @@ test.describe("голос в iOS standalone-PWA", () => {
   test("форма витрати: надиктоване стає сумою і назвою", async ({ page }) => {
     const calls = await boot(page, "кава шістдесят гривень");
     await page.goto("/finyk", { waitUntil: "domcontentloaded" });
-    await page.getByRole("button", { name: "Додати", exact: true }).click();
-    await page.getByRole("button", { name: /Вручну/ }).click();
+    await page.getByRole("button", { name: "Запис", exact: true }).click();
 
     await page.getByRole("button", { name: "Сказати голосом" }).click();
     // Другого тапу немає: підказка каже, що запис іде, індикатор показує,

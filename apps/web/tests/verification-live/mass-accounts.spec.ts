@@ -168,14 +168,7 @@ async function tryExpense(
   amount: string,
 ): Promise<string> {
   await goto(page, "/finyk/transactions");
-  await page
-    .getByTestId("nav-action")
-    .getByRole("button", { name: "Додати" })
-    .click();
-  await page
-    .getByTestId("add-sources")
-    .getByRole("button", { name: /^Вручну/ })
-    .click();
+  await page.getByRole("button", { name: "Запис", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Додати витрату" });
   await expect(dialog).toBeVisible();
   const amountField = dialog.getByLabel("Сума ₴");

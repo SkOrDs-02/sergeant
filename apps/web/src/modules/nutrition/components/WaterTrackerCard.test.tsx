@@ -20,7 +20,6 @@ let storageErr = "";
 let todayMl = 0;
 let log: Record<string, number> = {};
 vi.mock("../hooks/useWaterTracker", () => ({
-  WATER_ADD_EVENT: "nutrition:water-add",
   useWaterTracker: () => ({
     todayMl,
     log,
@@ -35,11 +34,8 @@ vi.mock("../hooks/useWaterTracker", () => ({
 
 import { WaterTrackerCard } from "./WaterTrackerCard";
 
-/** Свій обʼєм - в аркуші «Вода», який відкриває кут «Додати» (v3.2, 01). */
 function openWaterSheet() {
-  act(() => {
-    window.dispatchEvent(new Event("nutrition:water-add"));
-  });
+  fireEvent.click(screen.getByRole("button", { name: "Інший обʼєм води" }));
 }
 
 beforeEach(() => {

@@ -106,7 +106,7 @@ export function DayLogSheet({
             return (
               <div
                 key={type}
-                className="flex min-h-[48px] items-center justify-between gap-3"
+                className="flex min-h-[48px] flex-wrap items-center justify-between gap-x-3 gap-y-1"
               >
                 <h2 className="text-style-title text-text">{label}</h2>
                 {onAddMeal && (
@@ -115,7 +115,7 @@ export function DayLogSheet({
                     size="sm"
                     onClick={() => onAddMeal(type)}
                     aria-label={`${t.add}: ${label}`}
-                    className="-mr-3"
+                    className="-mr-3 shrink-0"
                   >
                     <Icon name="plus" size="sm" aria-hidden />
                     {t.add}

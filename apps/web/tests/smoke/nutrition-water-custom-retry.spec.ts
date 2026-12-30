@@ -39,11 +39,7 @@ test("@storage keeps the custom water amount available to retry after a rejected
     await waitForInitialSqliteRefresh(page, "nutrition");
     await expect.poll(() => deferredWriters).toBeGreaterThan(0);
 
-    await page.getByRole("button", { name: "Додати", exact: true }).click();
-    await page
-      .getByRole("dialog", { name: "Додати", exact: true })
-      .getByRole("button", { name: /^Вода/ })
-      .click();
+    await page.getByRole("button", { name: "Інший обʼєм води" }).click();
 
     const sheet = page.getByRole("dialog", { name: "Вода", exact: true });
     const amount = sheet.getByRole("textbox", { name: "Свій обʼєм у мл" });

@@ -550,6 +550,7 @@ describe("Toast — трей над футером відкритого арку
     );
     // Одна `max()`: нічого не складається двічі.
     expect(maxArgs).not.toContain("+");
+    expect(maxArgs).toContain("var(--sgt-quick-actions-inset, 0px)");
     expect(maxArgs).toContain("var(--sgt-fab-inset, 0px)");
     expect(maxArgs).toContain("var(--sgt-sheet-footer-inset, 0px)");
     expect(maxArgs).toContain("var(--sgt-bottom-nav-inset, 0px)");

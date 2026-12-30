@@ -27,7 +27,6 @@
  */
 import { useRef, useState } from "react";
 import { Sheet } from "@shared/components/ui/Sheet";
-import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
 import { hapticSuccess } from "@shared/lib/adapters/haptic";
 import { clampText } from "@shared/lib/text/limits";
 import { parseDecimalInput } from "@shared/lib/format/numberInput";
@@ -66,7 +65,7 @@ import type { SourceTabId } from "./meal-sheet/SourceTabs";
 import { useStepFocusKeeper } from "./meal-sheet/useStepFocusKeeper";
 import { SourceStep } from "./meal-sheet/SourceStep";
 import { RememberForRepeat } from "./meal-sheet/RememberForRepeat";
-import { AddMealSheetTitle } from "./meal-sheet/AddMealSheetTitle";
+import { mealSheetHeading } from "./meal-sheet/AddMealSheetTitle";
 import { MacrosEditor } from "./meal-sheet/MacrosEditor";
 import { SaveAsTemplate } from "./meal-sheet/SaveAsTemplate";
 import { useEditedFoodRehydration } from "./meal-sheet/useEditedFoodRehydration";
@@ -594,14 +593,13 @@ export function AddMealSheet({
       <Sheet
         open={open}
         onClose={onClose}
-        title={
-          <AddMealSheetTitle
-            step={step}
-            editing={Boolean(initialMeal?.id)}
-            onBacktrack={handleBacktrack}
-          />
-        }
-        description={recordDate && formatDayKeyUk(recordDate)}
+        {...mealSheetHeading({
+          step,
+          editing: Boolean(initialMeal?.id),
+          onBacktrack: handleBacktrack,
+          mealType: initialMealType,
+          recordDate,
+        })}
         panelClassName="nutrition-sheet"
         zIndex={120}
         // CTA живе у слоті footer: лише тоді Sheet публікує
@@ -625,6 +623,7 @@ export function AddMealSheet({
         <div ref={stepAnchorRef} hidden={step !== "source"}>
           {(!initialMeal?.id || sourceReplaced) && (
             <SourceStep
+              recordDate={recordDate}
               singleMealOnly={Boolean(initialMeal?.id)}
               packageRequest={packageRequest}
               packageBarcode={shareableBarcode}

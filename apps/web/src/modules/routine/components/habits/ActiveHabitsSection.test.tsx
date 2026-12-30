@@ -147,6 +147,22 @@ describe("ActiveHabitsSection", () => {
     expect(onCreateHabit).toHaveBeenCalledTimes(1);
   });
 
+  it("створення доступне біля заповненого списку навіть за порожнього результату пошуку", () => {
+    const onCreateHabit = vi.fn();
+    render(
+      <Harness
+        initial={makeRoutine(manyHabits())}
+        onCreateHabit={onCreateHabit}
+      />,
+    );
+    const create = screen.getByRole("button", { name: "Нова звичка" });
+    fireEvent.change(screen.getByLabelText("Пошук звичок у списку"), {
+      target: { value: "немає такого збігу" },
+    });
+    expect(screen.getByRole("button", { name: "Нова звичка" })).toBe(create);
+    fireEvent.click(create);
+    expect(onCreateHabit).toHaveBeenCalledOnce();
+  });
   it("lists active habits and filters them by the search query", () => {
     const routine = makeRoutine(manyHabits());
     render(<Harness initial={routine} />);

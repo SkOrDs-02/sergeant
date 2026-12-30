@@ -46,7 +46,10 @@ test("@storage a Routine archive restores a completed habit and a rejected repla
     await installWorld(source, getWorld("empty"));
     const { errors } = await prepareRoutinePage(source, kyivMorning(4));
     await gotoWithAbortRetry(source, "/routine");
-    await addHabit(source, sourceHabit, { recurrence: "Щодня" });
+    await addHabit(source, sourceHabit, {
+      recurrence: "Щодня",
+      fromEmptyDay: true,
+    });
     await markDone(source, sourceHabit);
     await waitForRoutineJournalDrained(source);
     await gotoWithAbortRetry(source, privacyPath);
@@ -84,7 +87,10 @@ test("@storage a Routine archive restores a completed habit and a rejected repla
   await installWorld(page, getWorld("empty"));
   const { errors } = await prepareRoutinePage(page, kyivMorning(4));
   await gotoWithAbortRetry(page, "/routine");
-  await addHabit(page, currentHabit, { recurrence: "Щодня" });
+  await addHabit(page, currentHabit, {
+    recurrence: "Щодня",
+    fromEmptyDay: true,
+  });
   await markDone(page, currentHabit);
   await waitForRoutineJournalDrained(page);
   await gotoWithAbortRetry(page, privacyPath);

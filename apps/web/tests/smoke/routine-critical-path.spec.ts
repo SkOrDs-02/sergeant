@@ -44,7 +44,9 @@ test("@critical routine: відмітка → reload → стан і серія 
   test.setTimeout(90_000);
   const { errors } = await prepareRoutinePage(page, kyivMorning(2));
   await page.goto("/routine", { waitUntil: "domcontentloaded" });
-  await addHabit(page, "Читати", { recurrence: "Щодня" });
+  // Створення з порожнього Огляду зберігає сценарій миттєвого reload
+  // без запису останньої вкладки «Звички» між діями.
+  await addHabit(page, "Читати", { recurrence: "Щодня", fromEmptyDay: true });
 
   await expectHero(page, 0, 1);
   const toggle = habitToggle(page, "Читати");
@@ -76,7 +78,7 @@ test("@critical routine: серія і заморозка через кільк�
   test.setTimeout(180_000);
   const { errors } = await prepareRoutinePage(page, kyivMorning(2));
   await page.goto("/routine", { waitUntil: "domcontentloaded" });
-  await addHabit(page, "Читати", { recurrence: "Щодня" });
+  await addHabit(page, "Читати", { recurrence: "Щодня", fromEmptyDay: true });
 
   // 2..9 листопада: 8 днів поспіль.
   for (let day = 2; day <= 9; day++) {
@@ -125,7 +127,9 @@ test("@routine routine: «Не зміг» виводить день зі зна�
   await report.getByRole("button", { name: "Не зміг", exact: true }).click();
   await report.getByRole("button", { name: "Хворів", exact: true }).click();
   await report.getByRole("button", { name: "Закрити" }).click();
-  await expectHero(page, 1, 1);
+  await expect(heroButton(page)).toHaveAccessibleName(
+    /^Прогрес дня: 1 з 1, 1 пропуск\./,
+  );
 
   // 4-го: серія Бігу не обірвана і заморозка не витрачена.
   await openDay(page, kyivMorning(4), "Біг");
@@ -134,7 +138,9 @@ test("@routine routine: «Не зміг» виводить день зі зна�
   await expectHero(page, 2, 2);
   const details = await openDetails(page, "Біг");
   await expect(details.getByText("2 дні поспіль")).toBeVisible();
-  await expect(details.getByText(/Заморозок у запасі: 1 з 4/)).toBeVisible();
+  await expect(
+    details.getByText(/^1 заморозка з 4 · наступна через 5 виконань$/),
+  ).toBeVisible();
 
   expect(errors, "Uncaught page errors").toEqual([]);
 });
@@ -227,6 +233,7 @@ test("@routine routine: пауза з датою «По» ховає звичк�
   // Сьогодні вже відмічено: «З» за замовчуванням завтра.
   await markDone(page, "Читати");
   details = await openDetails(page, "Читати");
+  await details.getByRole("button", { name: /^Пауза/ }).click();
   const from = details.getByLabel("З", { exact: true });
   await expect(from).toHaveValue("2026-11-04");
   await details.getByLabel("По (необовʼязково)").fill("2026-11-05");
@@ -259,7 +266,12 @@ test.describe("перехід через північ", () => {
     await addHabit(page, "Медитація", { recurrence: "Щодня" });
     await markDone(page, "Зарядка");
     await expectHero(page, 1, 2);
-    await expect(page.getByText("вівторок, 3 листопада")).toBeVisible();
+    await expect(
+      page.getByRole("button", {
+        name: "Вівторок, 3 листопада (сьогодні)",
+        pressed: true,
+      }),
+    ).toBeVisible();
 
     // 00:05 4 листопада без reload; вкладка повертається в фокус.
     await page.clock.setSystemTime(new Date("2026-11-04T00:05:00-08:00"));
@@ -268,7 +280,12 @@ test.describe("перехід через північ", () => {
       window.dispatchEvent(new Event("focus"));
     });
 
-    await expect(page.getByText("середа, 4 листопада")).toBeVisible();
+    await expect(
+      page.getByRole("button", {
+        name: "Середа, 4 листопада (сьогодні)",
+        pressed: true,
+      }),
+    ).toBeVisible();
     await expectHero(page, 0, 2);
     await expect(habitToggle(page, "Зарядка")).toHaveAttribute(
       "aria-pressed",

@@ -91,12 +91,7 @@ for (const scenario of ["План", "Хаб"]) {
     ]);
     const writes = watchSubscriptions(page);
     await page
-      .getByTestId("nav-action")
-      .getByRole("button", { name: "Додати", exact: true })
-      .click();
-    await page
-      .getByTestId("add-sources")
-      .getByRole("button", { name: /^Підписка/ })
+      .getByRole("button", { name: "Додати підписку", exact: true })
       .click();
     const name = page.getByLabel("Назва підписки");
     const day = page.getByLabel("День списання (1-31)");

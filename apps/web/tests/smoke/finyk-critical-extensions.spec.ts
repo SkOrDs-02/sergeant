@@ -24,17 +24,7 @@ test("@critical finyk: planning route opens the limit/goal form", async ({
     "page",
   );
 
-  // Планування додає «+» нижнього меню: аркуш «Підписка / Ліміт / Ціль»
-  // (redesign v3.2, позиція 03), без «+ Запланувати» внизу сторінки.
-  // Доступне імʼя рядка містить і підпис, і опис, тому якір.
-  await page
-    .getByTestId("nav-action")
-    .getByRole("button", { name: "Додати" })
-    .click();
-  await page
-    .getByTestId("add-sources")
-    .getByRole("button", { name: /^Ліміт/ })
-    .click();
+  await page.getByRole("button", { name: "Додати ліміт", exact: true }).click();
   await expect(
     page.getByRole("form", { name: "Новий ліміт бюджету" }),
   ).toBeVisible();
@@ -63,16 +53,8 @@ test("@critical finyk: assets route opens subscription form", async ({
     "page",
   );
 
-  // Підписки живуть у Плануванні (2026-09-03). Вхід - рядок «Підписка»
-  // аркуша «+» нижнього меню (redesign v3.2, позиція 03); він сигналить у
-  // `PlanningSubscriptions`, той розгортає секцію і відкриває форму.
   await page
-    .getByTestId("nav-action")
-    .getByRole("button", { name: "Додати" })
-    .click();
-  await page
-    .getByTestId("add-sources")
-    .getByRole("button", { name: /^Підписка/ })
+    .getByRole("button", { name: "Додати підписку", exact: true })
     .click();
   await expect(page.getByLabel("Назва підписки")).toBeVisible();
   await expect(page.getByLabel("Пошук операції за описом")).toBeVisible();
@@ -95,14 +77,7 @@ test.describe("Пакетний вибір у Фініку", () => {
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
     for (const title of ["Кава", "Чай", "Вода"]) {
-      await page
-        .getByTestId("nav-action")
-        .getByRole("button", { name: "Додати" })
-        .click();
-      await page
-        .getByTestId("add-sources")
-        .getByRole("button", { name: /^Вручну/ })
-        .click();
+      await page.getByRole("button", { name: "Запис", exact: true }).click();
       const sheet = page.getByRole("dialog", { name: "Додати витрату" });
       await sheet.getByLabel("Сума ₴").fill("25");
       await sheet.getByLabel("Назва").fill(title);

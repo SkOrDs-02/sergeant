@@ -77,9 +77,11 @@ test("@critical routine: stats tab deep-link round-trips to calendar", async ({
   await overview.click();
   await expect(page).toHaveURL(/\/routine$/);
   await expect(overview).toHaveAttribute("aria-selected", "true");
-  // Нова звичка: «+» нижнього меню.
+  await expect(nav.getByRole("tab")).toHaveCount(3);
+  await expect(nav.getByRole("button")).toHaveCount(0);
+  await page.getByRole("tab", { name: "Звички", exact: true }).click();
   await expect(
-    page.getByTestId("nav-action").getByRole("button"),
+    page.getByRole("button", { name: "Нова звичка", exact: true }),
   ).toBeVisible();
 
   expect(

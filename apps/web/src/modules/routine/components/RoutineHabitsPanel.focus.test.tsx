@@ -76,5 +76,17 @@ describe("RoutineHabitsPanel: фокус після створення перш�
     const heading = screen.getByRole("heading", { name: "1 звичка" });
     expect(document.activeElement).not.toBe(document.body);
     expect(document.activeElement).toBe(heading);
+    const again = screen.getByRole("button", {
+      name: messages.routine.newHabit,
+    });
+    again.focus();
+    fireEvent.click(again);
+    const next = await screen.findByLabelText(/Назва/i);
+    expect(next).toHaveValue("");
+    fireEvent.change(next, { target: { value: "Читання" } });
+    fireEvent.click(screen.getByRole("button", { name: "Додати звичку" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("heading", { name: "2 звички" })).toBeVisible();
+    expect(document.activeElement).toBe(again);
   });
 });
