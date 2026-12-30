@@ -388,11 +388,12 @@ export function AddMealSheet({
     // Founder decision: warn, don't block. A meal with all-empty/zero
     // macros (photo AI couldn't identify the food, or a manual entry with
     // nothing typed in) won't move the daily stats at all — surface a
-    // confirm step instead of silently saving a meaningless entry. Checked
-    // per-row against what's actually being saved, not the (possibly
-    // hand-edited) aggregate form fields.
+    // confirm step. Checked per-row against what's actually being saved, not
+    // the (possibly hand-edited) aggregate form fields.
     const template = { name, mealType: form.mealType, macros };
-    if (meals.every((m) => macrosAreAllEmpty(m.macros))) {
+    // Введений нуль - відповідь людини (вода, чай), питати про відсутнє число
+    // немає сенсу. Нулі з фото лишаються ознакою, що страву не впізнано.
+    if (meals.every((m) => macrosAreAllEmpty(m.macros, !appliedPhoto))) {
       setPendingMeal({ meals, template });
       return;
     }
