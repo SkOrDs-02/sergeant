@@ -16,6 +16,8 @@ import { Slider } from "./Slider";
  * - `Shift` + arrow ×10 step
  * - `PageUp`/`PageDown` ±10% діапазону
  * - `Home`/`End` min/max
+ * - Дробові кроки відраховуються від `min`; скасування жесту зберігає
+ *   останнє значення перетягування.
  *
  * **A11y:** `aria-valuemin/max/now`, `aria-valuetext`, `aria-orientation`,
  * звуження range через динамічний `aria-valuemax`/`aria-valuemin` на
@@ -74,6 +76,18 @@ function RangeDemo({
 
 export const Single: Story = { render: () => <SingleDemo /> };
 export const Range: Story = { render: () => <RangeDemo /> };
+export const Fractional: Story = {
+  render: () => (
+    <Slider
+      aria-label="Рівень"
+      min={0.05}
+      max={0.95}
+      step={0.1}
+      showTooltip
+      formatValue={(value) => String(value)}
+    />
+  ),
+};
 export const SizeSmall: Story = {
   render: () => (
     <Slider aria-label="Small" size="sm" defaultValue={40} showTooltip />
