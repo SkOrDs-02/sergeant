@@ -34,6 +34,17 @@ function call(action: ChatAction): string {
   return typeof out === "string" ? out : out.result;
 }
 
+it("маршрутизує запит списку активів до виконавця Фініка", () => {
+  __setFinykSqliteStateCacheForTests({
+    manualAssets: [
+      { id: "a1", name: "Депозит", amount: 50000, currency: "UAH" },
+    ],
+  });
+  const out = call({ name: "list_finyk_items", input: { kind: "assets" } });
+  expect(out).toContain("Депозит");
+  expect(out).toContain("id:a1");
+});
+
 /**
  * Seed manual (грн) + bank (kopiykas) transactions for a deterministic
  * dataset. Manual expenses come from the canonical SQLite warm cache
@@ -153,6 +164,59 @@ describe("query_transactions", () => {
     expect(out).toContain("фільтр");
   });
 
+  it("фільтрує ручні й банківські суми, а ліміт скорочує лише список", () => {
+    seed();
+    const out = call({
+      name: "query_transactions",
+      input: { amount: "175", amount_tolerance: "-25", limit: "1" },
+    });
+    expect(out).toContain(
+      "Знайдено 2 операц. на суму 350 грн (показано 1 з 2)",
+    );
+    expect(out).toContain("m_atb:");
+    expect(out).not.toContain("b_taxi:");
+    expect(out).not.toContain("b_silpo:");
+  });
+
+  it("відкидає нечислову суму та застосовує верхню дату включно", () => {
+    seed();
+    const out = call({
+      name: "query_transactions",
+      input: { type: "витрата", amount: "не число", date_to: "2026-04-10" },
+    });
+    expect(out).toContain("Знайдено 2 операц. на суму 320 грн");
+    expect(out).toContain("m_march:");
+    expect(out).toContain("m_atb:");
+    expect(out).not.toContain("m_kava:");
+    expect(out).not.toContain("m_salary:");
+  });
+
+  it("операцію без дати можна знайти за описом, але вона не входить у період", () => {
+    __setFinykSqliteStateCacheForTests({
+      manualExpenses: [
+        {
+          id: "legacy",
+          date: "",
+          description: "Книга",
+          amount: 80,
+          category: "shopping",
+        },
+      ],
+    });
+    expect(
+      call({
+        name: "query_transactions",
+        input: { query: "книга", amount: "" },
+      }),
+    ).toContain("legacy: без дати · 80 грн");
+    expect(
+      call({
+        name: "query_transactions",
+        input: { query: "книга", date_to: "2026-04-30" },
+      }),
+    ).toContain("не знайдено");
+  });
+
   it("shape: no matches is a non-empty string", () => {
     seed();
     const out = call({
@@ -220,12 +284,58 @@ describe("aggregate_spending", () => {
     expect(typeof out).toBe("string");
     expect(out.length).toBeGreaterThan(0);
   });
+
+  it.each([
+    ["тиждень", "тижнями з 4 груп: 2026-04-20: 300 грн (1)"],
+    ["місяць", "місяцями з 2 груп: 2026-04: 700 грн (4)"],
+    ["мерчант", "мерчантами з 4 груп: АТБ: 320 грн (2)"],
+  ] as const)(
+    "показує головну групу «%s» і зберігає повну суму",
+    (group_by, breakdown) => {
+      seed();
+      const out = call({
+        name: "aggregate_spending",
+        input: {
+          group_by,
+          type: "витрати",
+          top: 1,
+          date_from: "2026-03-01",
+          date_to: "2026-04-30",
+        },
+      });
+      expect(out).toContain("820 грн усього (5 операц.)");
+      expect(out.split(" Розбивка за ")[1]).toBe(breakdown);
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------
 // compare_periods
 // ---------------------------------------------------------------------------
 describe("compare_periods", () => {
+  it.each([
+    ["04", "03", "+5\u00A0000 грн (+100%)"],
+    ["03", "04", "-5\u00A0000 грн (-100%)"],
+    ["02", "03", "+0 грн (+0%)"],
+  ] as const)(
+    "порівнює доходи за місяці %s і %s з нульовим періодом",
+    (a, b, delta) => {
+      seed();
+      const out = call({
+        name: "compare_periods",
+        input: {
+          period_a_from: `2026-${a}-01`,
+          period_a_to: `2026-${a}-28`,
+          period_b_from: `2026-${b}-01`,
+          period_b_to: `2026-${b}-28`,
+          metric: "дохід",
+        },
+      });
+      expect(out).toMatch(/^Дохід: A/);
+      expect(out.endsWith(`Різниця (A − B): ${delta}.`)).toBe(true);
+    },
+  );
+
   it("happy: compares spending across two months", () => {
     seed();
     const out = call({
@@ -761,8 +871,10 @@ describe("повернення в тулзах чату", () => {
       { categoryId: "internal_transfer", amount: 250 },
     ],
     refund = { categoryId: "shopping", amountMinor: 10_000 },
+    manualExpenses: ManualExpense[] = [],
   ): void {
     __setFinykSqliteStateCacheForTests({
+      manualExpenses,
       txCategories: {
         b_march: refund.categoryId,
         b_split: "food",
@@ -836,6 +948,33 @@ describe("повернення в тулзах чату", () => {
     expect(income).toContain("Немає доходів");
     expect(comparison).toContain("= 900 грн");
     expect(comparison).toContain("= 100 грн");
+  });
+
+  it("спершу знімає повернення з його дня, а залишок — з найбільшої групи", () => {
+    seedSplitRefund(undefined, undefined, [
+      {
+        id: "m_small",
+        date: "2026-04-14",
+        description: "Покупка",
+        amount: 40,
+        category: "shopping",
+      },
+      {
+        id: "m_other",
+        date: "2026-04-15",
+        description: "Хліб",
+        amount: 75,
+        category: "food",
+      },
+    ]);
+    const out = call({
+      name: "aggregate_spending",
+      input: { group_by: "day", ...APRIL },
+    });
+    expect(out).toMatch(/1\s015 грн усього \(3 операц\.\)/);
+    expect(out.split(" Розбивка за днями: ")[1]).toBe(
+      "2026-04-12: 940 грн (1); 2026-04-15: 75 грн (1); 2026-04-14: 0 грн (1)",
+    );
   });
 
   it("об’єднує осиротілі категорії в «Інше», застосовуючи кредит лише до своєї категорії", () => {
