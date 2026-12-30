@@ -188,6 +188,9 @@ export function NutritionOverlays({
   // той самий, за яким стрічку рахує `NutritionDashboard`), тож
   // `log.selectedDate` журналу до цього аркуша не стосується.
   const mealTypeSheetDate = todayISODate();
+  // Після опівночі selectedDate може ще чекати на оновлення дня пристрою.
+  const recordDate =
+    log.addMealSheetOpen && !editingMeal ? log.getActiveDate() : undefined;
   const mealTypeSheetMeals = openMealTypeSheet
     ? mealsByTypeForDay(log.nutritionLog, mealTypeSheetDate)[openMealTypeSheet]
     : [];
@@ -301,11 +304,7 @@ export function NutritionOverlays({
         initialMealType={addMealInitialMealType}
         initialMeal={editingMeal}
         initialDate={editingMeal?.date}
-        recordDate={
-          !editingMeal && log.selectedDate !== mealTypeSheetDate
-            ? log.selectedDate
-            : undefined
-        }
+        recordDate={recordDate !== mealTypeSheetDate ? recordDate : undefined}
         yesterdayMeals={yesterdayMeals}
         onCopyYesterday={() => {
           if (addMealInitialMealType)
