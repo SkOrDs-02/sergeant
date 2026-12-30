@@ -140,6 +140,18 @@ export function RecipesCard({
     }
   }
 
+  async function restoreSaved(recipe: SavedRecipe) {
+    const restored = await saveRecipeToBook(recipe);
+    if (!restored.ok) {
+      toast.error(restored.error || "Не вдалося повернути рецепт", undefined, {
+        label: "Повторити",
+        onClick: () => void restoreSaved(recipe),
+      });
+      return;
+    }
+    await refreshSaved();
+  }
+
   async function removeSaved(removed: SavedRecipe) {
     const deleted = await deleteSavedRecipe(removed.id);
     await refreshSaved();
@@ -152,12 +164,7 @@ export function RecipesCard({
     }
     showUndoToast(toast, {
       msg: `Видалено рецепт «${removed.title}»`,
-      onUndo: () => {
-        void (async () => {
-          await saveRecipeToBook(removed);
-          await refreshSaved();
-        })();
-      },
+      onUndo: () => void restoreSaved(removed),
     });
   }
 
