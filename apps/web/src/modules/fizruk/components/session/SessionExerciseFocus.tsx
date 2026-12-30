@@ -9,9 +9,12 @@ import type {
   WorkoutItem,
   WorkoutSet,
 } from "@sergeant/fizruk-domain";
-import type { InjurySiteId } from "@sergeant/fizruk-domain/data";
-import { itemUsesSetRows } from "@sergeant/fizruk-domain/domain";
-import { FizrukData } from "@sergeant/fizruk-domain";
+import {
+  findExerciseById,
+  type InjurySiteId,
+} from "@sergeant/fizruk-domain/data";
+import { itemMeasure, itemUsesSetRows } from "@sergeant/fizruk-domain/domain";
+import { barbellPlatesMode, FizrukData } from "@sergeant/fizruk-domain";
 import { Button } from "@shared/components/ui/Button";
 import {
   DropdownMenu,
@@ -113,6 +116,17 @@ export function SessionExerciseFocus({
     : undefined;
   const [failedImage, setFailedImage] = useState<string | null>(null);
 
+  // Аркуш дисків відкривають і рядок у картці, і меню ⋯. Стан привʼязано до
+  // вправи: перехід на сусідню його закриває.
+  const [platesFor, setPlatesFor] = useState<string | null>(null);
+  const hasPlates =
+    !isReadOnly &&
+    !isRetro &&
+    itemMeasure(it) === "weight_reps" &&
+    barbellPlatesMode(
+      it.exerciseId ? findExerciseById(it.exerciseId) : null,
+    ) !== null;
+
   const subline = itemUsesSetRows(it)
     ? `${ss.exerciseOf} ${idx + 1} ${ss.of} ${items.length} · ${setsProgressLabel(countDoneSets(it), sets.length)}`
     : `${ss.exerciseOf} ${idx + 1} ${ss.of} ${items.length}`;
@@ -135,6 +149,16 @@ export function SessionExerciseFocus({
             id: "stats",
             label: ss.exerciseStats,
             onSelect: onOpenStats,
+          },
+        ]
+      : []),
+    ...(hasPlates
+      ? [
+          {
+            type: "item" as const,
+            id: "plates",
+            label: messages.fizruk.plates.menuItem,
+            onSelect: () => setPlatesFor(it.id),
           },
         ]
       : []),
@@ -252,6 +276,8 @@ export function SessionExerciseFocus({
             onMeasureChosen={rememberMeasure}
             isRetro={isRetro}
             hasNextExercise={Boolean(next)}
+            platesOpen={platesFor === it.id}
+            onPlatesOpenChange={(open) => setPlatesFor(open ? it.id : null)}
           />
         </div>
       </section>

@@ -2,7 +2,7 @@
  * Last validated: 2026-11-19
  * Status: Active
  */
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { InjurySiteId } from "@sergeant/fizruk-domain/data";
 import { Button } from "@shared/components/ui/Button";
 import { Icon } from "@shared/components/ui/Icon";
@@ -21,10 +21,15 @@ import { formatSetSecondsBare } from "../../lib/measureFormat";
 import { startRestTimerState } from "../../lib/restTimer";
 import { VoiceMicButton } from "@shared/components/ui/VoiceMicButton";
 import { parseWorkoutSetSpeech } from "@sergeant/shared";
-import { weightStepKg } from "@sergeant/fizruk-domain";
+import {
+  barbellPlatesMode,
+  weightStepKg,
+  type WarmupStep,
+} from "@sergeant/fizruk-domain";
 import { matchLastSessionSet } from "../../lib/lastSessionMatch";
 import {
   itemMeasure,
+  isWarmupSet,
   itemUsesSetRows,
   measureCountsBy,
   programPlanForWorkoutItem,
@@ -50,6 +55,10 @@ import {
   WorkoutSetColumnHeader,
   WorkoutSetRow,
 } from "./WorkoutSetRow";
+import { PlatesLine } from "./PlatesLine";
+import { WarmupSheet } from "./WarmupSheet";
+import { useBarbellSettings } from "../../hooks/useBarbellSettings";
+import { planWarmupRows } from "../../lib/warmupRows";
 import { MeasureChoice } from "./WorkoutItemTypeSwitcher";
 import {
   seedLiveSet,
@@ -106,9 +115,15 @@ export type WorkoutItemCardProps = {
    * після зарахованих підходів лишається контурним (одна solid на екран).
    */
   hasNextExercise?: boolean | undefined;
+  /** Аркуш дисків і розминки відкритий; стан тримає екран вправи (меню ⋯). */
+  platesOpen?: boolean | undefined;
+  onPlatesOpenChange?: ((open: boolean) => void) | undefined;
 };
 
-/** Найближчий ВИКОНАНИЙ підхід над рядком `idx`, або `null`. */
+/**
+ * Найближчий ВИКОНАНИЙ підхід того ж роду над рядком `idx`, або `null`.
+ * Розминка робочому рядку не зразок: 65×2 перед 80 дало б ✓ на 80×2.
+ */
 function findDoneSetBefore(
   sets: WorkoutSet[],
   idx: number,
@@ -116,7 +131,9 @@ function findDoneSetBefore(
 ): WorkoutSet | null {
   for (let i = Math.min(idx, sets.length) - 1; i >= 0; i -= 1) {
     const s = sets[i];
-    if (s && isSetDone(s, item)) return s;
+    if (s && isSetDone(s, item) && isWarmupSet(s) === isWarmupSet(sets[idx])) {
+      return s;
+    }
   }
   return null;
 }
@@ -225,6 +242,8 @@ export function WorkoutItemCard({
   onMeasureChosen,
   isRetro = false,
   hasNextExercise = false,
+  platesOpen = false,
+  onPlatesOpenChange,
 }: WorkoutItemCardProps) {
   const sr = messages.fizruk.setRow;
   // Помилка голосу — ЛОКАЛЬНИЙ стан, свідомо не `useToast`. Той хук
@@ -319,6 +338,36 @@ export function WorkoutItemCard({
     it.exerciseId ? findExerciseById(it.exerciseId) : null,
   );
 
+  const barbell = useBarbellSettings();
+  // Диски потрібні біля штанги: у ретро й завершеному тренуванні їх немає.
+  const platesMode =
+    measure === "weight_reps" && !isReadOnly && !isRetro
+      ? barbellPlatesMode(
+          it.exerciseId ? findExerciseById(it.exerciseId) : null,
+        )
+      : null;
+  const rowWeightKg = (idx: number) =>
+    Number(
+      (placeholderSetFor(sets, idx, referenceSets, it) ?? sets[idx])?.weightKg,
+    ) || 0;
+  const firstWorkingIdx = sets.findIndex((s) => !isWarmupSet(s));
+  const workingKg = rowWeightKg(
+    firstWorkingIdx === -1 ? sets.length : firstWorkingIdx,
+  );
+  const canOfferWarmup =
+    !sets.some((s) => isWarmupSet(s) || isSetDone(s, it)) && workingKg > 0;
+
+  const applyWarmup = (steps: WarmupStep[]) => {
+    const planned = planWarmupRows(it.sets || [], steps, it);
+    setSetIds((prev) =>
+      planned.origin.map(
+        (from) =>
+          (from === null ? undefined : prev[from]) ?? crypto.randomUUID(),
+      ),
+    );
+    updateItem(activeWorkout.id, it.id, { sets: planned.sets });
+  };
+
   const startRest = () => {
     if (activeWorkout.endedAt || isRetro || restSec == null) return;
     setRestTimer(startRestTimerState(restSec));
@@ -390,9 +439,12 @@ export function WorkoutItemCard({
             // Йде одним `updateItem` разом із підходами — два виклики поспіль
             // на той самий item дали б зайвий запис у дуал-райт. Підказка
             // заповнює перший порожній рядок, а якщо всі вже заповнені —
-            // додає новий підхід. Наявні значення не чіпаємо.
+            // додає новий підхід. Наявні значення не чіпаємо. Розминковий
+            // рядок минаємо: підказка про робочу вагу.
             const currentSets = it.sets || [];
-            const emptyIdx = currentSets.findIndex((s) => !isSetDone(s, it));
+            const emptyIdx = currentSets.findIndex(
+              (s) => !isSetDone(s, it) && !isWarmupSet(s),
+            );
             if (emptyIdx === -1) {
               setSetIds((prev) => [...prev, crypto.randomUUID()]);
               updateItem(activeWorkout.id, it.id, {
@@ -417,58 +469,71 @@ export function WorkoutItemCard({
             <WorkoutSetColumnHeader measure={measure} showCheck={!isRetro} />
           )}
           {sets.map((s, idx) => (
-            <WorkoutSetRow
-              key={setKeys[idx]}
-              index={idx}
-              set={s}
-              ghost={placeholderSetFor(sets, idx, referenceSets, it)}
-              measure={measure}
-              item={it}
-              timePlaceholder={timePlaceholder}
-              isReadOnly={isReadOnly}
-              isCurrent={idx === currentIdx}
-              showCheck={!isRetro}
-              onChangeWeight={(weightKg) => updateSet(idx, { weightKg })}
-              onChangeReps={(reps) => updateSet(idx, { reps })}
-              onChangeDuration={(durationSec) =>
-                updateSet(idx, { durationSec })
-              }
-              onChangeDistance={(distanceM) => updateSet(idx, { distanceM })}
-              rpe={typeof s["rpe"] === "number" ? (s["rpe"] as number) : null}
-              onChangeRpe={(rpe) => updateSet(idx, { rpe })}
-              onApplyGhost={() => {
-                const ghost = placeholderSetFor(
-                  it.sets || [],
-                  idx,
-                  referenceSets,
-                  it,
-                );
-                if (!ghost) return;
-                // «Повторити» приходить лише з ✓, тож рядок одразу зроблений.
-                updateSet(idx, {
-                  done: true,
-                  weightKg: ghost.weightKg ?? 0,
-                  reps: ghost.reps ?? 0,
-                  ...(ghost.durationSec != null
-                    ? { durationSec: ghost.durationSec }
-                    : {}),
-                  ...(ghost.distanceM != null
-                    ? { distanceM: ghost.distanceM }
-                    : {}),
-                });
-              }}
-              // Explicit start: the rest timer fires from the ✓ tap, never
-              // from the reps `onChange` transition — that heuristic is what
-              // produced stray 0×0 sets (redesign 2026-08, item 2).
-              onCheckTap={startRest}
-              onSetDone={
-                isRetro ? undefined : (done) => updateSet(idx, { done })
-              }
-              onChangeSetType={(setType) => updateSet(idx, { setType })}
-              weightStepKg={stepKg}
-              onChangeValues={(patch) => updateSet(idx, patch)}
-              stepHint={stepHint}
-            />
+            <Fragment key={setKeys[idx]}>
+              <WorkoutSetRow
+                index={idx}
+                set={s}
+                ghost={placeholderSetFor(sets, idx, referenceSets, it)}
+                measure={measure}
+                item={it}
+                timePlaceholder={timePlaceholder}
+                isReadOnly={isReadOnly}
+                isCurrent={idx === currentIdx}
+                showCheck={!isRetro}
+                onChangeWeight={(weightKg) => updateSet(idx, { weightKg })}
+                onChangeReps={(reps) => updateSet(idx, { reps })}
+                onChangeDuration={(durationSec) =>
+                  updateSet(idx, { durationSec })
+                }
+                onChangeDistance={(distanceM) => updateSet(idx, { distanceM })}
+                rpe={typeof s["rpe"] === "number" ? (s["rpe"] as number) : null}
+                onChangeRpe={(rpe) => updateSet(idx, { rpe })}
+                onApplyGhost={() => {
+                  const ghost = placeholderSetFor(
+                    it.sets || [],
+                    idx,
+                    referenceSets,
+                    it,
+                  );
+                  if (!ghost) return;
+                  // «Повторити» приходить лише з ✓, тож рядок одразу зроблений.
+                  updateSet(idx, {
+                    done: true,
+                    weightKg: ghost.weightKg ?? 0,
+                    reps: ghost.reps ?? 0,
+                    ...(ghost.durationSec != null
+                      ? { durationSec: ghost.durationSec }
+                      : {}),
+                    ...(ghost.distanceM != null
+                      ? { distanceM: ghost.distanceM }
+                      : {}),
+                  });
+                }}
+                // Explicit start: the rest timer fires from the ✓ tap, never
+                // from the reps `onChange` transition — that heuristic is what
+                // produced stray 0×0 sets (redesign 2026-08, item 2).
+                onCheckTap={startRest}
+                onSetDone={
+                  isRetro ? undefined : (done) => updateSet(idx, { done })
+                }
+                onChangeSetType={(setType) => updateSet(idx, { setType })}
+                weightStepKg={stepKg}
+                onChangeValues={(patch) => updateSet(idx, patch)}
+                stepHint={stepHint}
+              />
+              {platesMode === "auto" &&
+                idx === currentIdx &&
+                rowWeightKg(idx) > 0 && (
+                  <PlatesLine
+                    weightKg={rowWeightKg(idx)}
+                    barKg={barbell.barKg}
+                    plates={barbell.plates}
+                    onOpenWarmup={
+                      canOfferWarmup ? () => onPlatesOpenChange?.(true) : null
+                    }
+                  />
+                )}
+            </Fragment>
           ))}
           {/* Видалення останнього підходу — тиха дія під рядками, а не
               кошик у рядку (рішення founder-а 2026-11-18): 44 px кошика
@@ -600,6 +665,15 @@ export function WorkoutItemCard({
           activeWorkout={activeWorkout}
           isReadOnly={isReadOnly}
           updateItem={updateItem}
+        />
+      )}
+      {platesMode && platesOpen && (
+        <WarmupSheet
+          it={it}
+          workingKg={workingKg}
+          settings={barbell}
+          onClose={() => onPlatesOpenChange?.(false)}
+          onApply={applyWarmup}
         />
       )}
     </div>
