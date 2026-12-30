@@ -3,7 +3,7 @@
  * Status: Active
  */
 import { ChatStarters } from "./ChatStarters";
-import { ReplyMemory } from "./ReplyMemory";
+import { isRecordOnlyReply, ReplyMemory } from "./ReplyMemory";
 import { Fragment, useEffect, useRef } from "react";
 import { Tooltip } from "@shared/components/ui/Tooltip";
 import { ChatMessage, TypingIndicator } from "../../components/ChatMessage";
@@ -168,6 +168,7 @@ export function HubChatBody({
             (Boolean(m.memoryIds?.length) || i === messages.length - 1) &&
             m.role === "assistant" &&
             !m.error &&
+            !isRecordOnlyReply(m.cards) &&
             messages[i - 1]?.role === "user" && (
               <ReplyMemory
                 key={memoryOwner}
