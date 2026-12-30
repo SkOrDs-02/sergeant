@@ -371,12 +371,18 @@ export function upsertMealTemplate(
  * daily stats at all, so `handleSave` routes through a confirm step
  * instead of blocking the save outright (founder decision: warn, don't
  * block).
+ *
+ * `zeroKcalIsKnown`: нуль калорій ввела людина, тож це відповідь, а не пропуск.
  */
-export function macrosAreAllEmpty(macros: {
-  kcal: number | null;
-  protein_g: number | null;
-  fat_g: number | null;
-  carbs_g: number | null;
-}): boolean {
+export function macrosAreAllEmpty(
+  macros: {
+    kcal: number | null;
+    protein_g: number | null;
+    fat_g: number | null;
+    carbs_g: number | null;
+  },
+  zeroKcalIsKnown = false,
+): boolean {
+  if (zeroKcalIsKnown && macros.kcal === 0) return false;
   return !Object.values(macros).some((v) => v != null && v !== 0);
 }

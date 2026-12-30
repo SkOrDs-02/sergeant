@@ -247,11 +247,10 @@ describe("useFizrukRoute", () => {
       });
       expect(seen.at(-1)).toBe("/fizruk/exercise/bench_press_barbell");
 
-      // The header's contextual back arrow (and the in-page "До журналу" /
-      // "Перейти до журналу" CTAs) all call `navigate("workouts")` — the
-      // page should return to Progress, not the hardcoded journal.
+      // The header's contextual back arrow returns to Progress, not to the
+      // hardcoded workouts page.
       act(() => {
-        result.current.navigate("workouts");
+        result.current.navigate("workouts", { back: true });
       });
       expect(seen.at(-1)).toBe("/fizruk/progress");
     });
@@ -272,7 +271,7 @@ describe("useFizrukRoute", () => {
       expect(seen.at(-1)).toBe("/fizruk/exercise/bench_press_barbell");
 
       act(() => {
-        result.current.navigate("workouts");
+        result.current.navigate("workouts", { back: true });
       });
       expect(seen.at(-1)).toBe("/fizruk/workout/w-42");
     });
@@ -288,10 +287,35 @@ describe("useFizrukRoute", () => {
         wrapper: wrapper("/fizruk/exercise/bench_press_barbell"),
       });
       act(() => {
-        result.current.navigate("workouts");
+        result.current.navigate("workouts", { back: true });
       });
       expect(seen.at(-1)).toBe("/fizruk/workouts");
     });
+
+    it.each([
+      ["workouts", "/fizruk/workouts"],
+      ["history", "/fizruk/history"],
+    ])(
+      "navigate('%s') без back веде саме туди, хоч прийшли з Прогресу",
+      (target, expected) => {
+        const seen: string[] = [];
+        function Probe() {
+          const loc = useLocation();
+          seen.push(loc.pathname);
+          return useFizrukRoute();
+        }
+        const { result } = renderHook(() => Probe(), {
+          wrapper: wrapper("/fizruk/progress"),
+        });
+        act(() => {
+          result.current.navigate("exercise/bench_press_barbell");
+        });
+        act(() => {
+          result.current.navigate(target);
+        });
+        expect(seen.at(-1)).toBe(expected);
+      },
+    );
 
     it("navigate('exercise/<id>') while already on the exercise page is unaffected (segment present)", () => {
       const seen: string[] = [];
