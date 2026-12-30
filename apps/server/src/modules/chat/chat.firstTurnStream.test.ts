@@ -10,6 +10,7 @@
  * - обрив після видимого кадру — кадр `err`, без повтору й без повернення квоти;
  * - збій до відкриття потоку лишається JSON-помилкою (як без стріму);
  * - кеш відповіді віддається тими самими кадрами, ліміт M7 — кадром `err`.
+ * Status: Active.
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import type { Request, Response } from "express";
@@ -318,19 +319,73 @@ describe("стрім першого ходу: збої", () => {
     expect(req.aiQuotaRefund).not.toHaveBeenCalled();
   });
 
-  it("5xx до першого кадру: тиха повторна спроба", async () => {
+  it.each([429, 503])(
+    "HTTP %s до першого кадру: тиха повторна спроба",
+    async (status) => {
+      anthropicMessagesStream
+        .mockResolvedValueOnce(upstream([], status))
+        .mockResolvedValueOnce(upstream(TEXT_EVENTS));
+      const res = makeRes();
+      await handler(makeReq(body()), res);
+      expect(anthropicMessagesStream).toHaveBeenCalledTimes(2);
+      expect(frames(res.writes).at(-2)).toEqual({
+        final: { text: "Цього тижня – 960 грн." },
+      });
+    },
+  );
+
+  it("мережевий збій при з'єднанні повторює запит до першого кадру", async () => {
     anthropicMessagesStream
-      .mockResolvedValueOnce(upstream([], 503))
+      .mockRejectedValueOnce(new Error("connection interrupted"))
       .mockResolvedValueOnce(upstream(TEXT_EVENTS));
+    const req = makeReq(body());
     const res = makeRes();
-    await handler(makeReq(body()), res);
+    await handler(req, res);
     expect(anthropicMessagesStream).toHaveBeenCalledTimes(2);
-    expect(frames(res.writes).at(-2)).toEqual({
-      final: { text: "Цього тижня – 960 грн." },
-    });
+    expect(frames(res.writes)).toEqual([
+      { t: "Цього тижня – " },
+      { t: "960 грн." },
+      { final: { text: "Цього тижня – 960 грн." } },
+      "[DONE]",
+    ]);
+    expect(req.aiQuotaRefund).not.toHaveBeenCalled();
   });
 
-  it("обидві спроби 4xx/5xx до потоку: JSON-помилка і повернення квоти", async () => {
+  it("HTTP 400 лишає JSON-помилку, повертає квоту й не повторює запит", async () => {
+    anthropicMessagesStream.mockResolvedValueOnce({
+      response: new globalThis.Response(
+        JSON.stringify({ error: { message: "bad request" } }),
+        { status: 400 },
+      ),
+      recordStreamEnd: vi.fn(),
+    });
+    const req = makeReq(body());
+    const res = makeRes();
+    await expect(handler(req, res)).rejects.toBeInstanceOf(
+      ExternalServiceError,
+    );
+    expect(anthropicMessagesStream).toHaveBeenCalledTimes(1);
+    expect(res.writes).toEqual([]);
+    expect(req.aiQuotaRefund).toHaveBeenCalledTimes(1);
+  });
+
+  it("дві помилки у відкритому потоці без видимого тексту завершують SSE й повертають квоту", async () => {
+    anthropicMessagesStream
+      .mockResolvedValueOnce(upstreamThenError([]))
+      .mockResolvedValueOnce(upstreamThenError([]));
+    const req = makeReq(body());
+    const res = makeRes();
+    await handler(req, res);
+    expect(anthropicMessagesStream).toHaveBeenCalledTimes(2);
+    expect(frames(res.writes)).toEqual([
+      { err: "Сержант тимчасово недоступний" },
+      "[DONE]",
+    ]);
+    expect(req.aiQuotaRefund).toHaveBeenCalledTimes(1);
+    expect(res.ended).toBe(true);
+  });
+
+  it("дві відповіді HTTP 503 до потоку: JSON-помилка і повернення квоти", async () => {
     anthropicMessagesStream
       .mockResolvedValueOnce(upstream([], 503))
       .mockResolvedValueOnce(upstream([], 503));
@@ -376,6 +431,38 @@ describe("стрім першого ходу: збої", () => {
     });
     expect(out.some((f) => typeof f === "object" && "final" in f!)).toBe(false);
     expect(req.aiQuotaRefund).toHaveBeenCalled();
+  });
+});
+
+describe("стрім першого ходу: ліміт токенів", () => {
+  it("продовжує текст з уже показаного префікса й додає суфікс один раз", async () => {
+    anthropicMessagesStream
+      .mockResolvedValueOnce(
+        upstream([
+          ...TEXT_EVENTS.slice(0, 3),
+          { type: "content_block_stop", index: 0 },
+          { type: "message_delta", delta: { stop_reason: "max_tokens" } },
+        ]),
+      )
+      .mockResolvedValueOnce(
+        upstream([...TEXT_EVENTS.slice(0, 2), ...TEXT_EVENTS.slice(3)]),
+      );
+    const req = makeReq(body());
+    const res = makeRes();
+    await handler(req, res);
+    expect(anthropicMessagesStream).toHaveBeenCalledTimes(2);
+    expect(anthropicMessagesStream.mock.calls[1]?.[1]).toMatchObject({
+      messages: expect.arrayContaining([
+        { role: "assistant", content: "Цього тижня – " },
+      ]),
+    });
+    expect(frames(res.writes)).toEqual([
+      { t: "Цього тижня – " },
+      { t: "960 грн." },
+      { final: { text: "Цього тижня – 960 грн." } },
+      "[DONE]",
+    ]);
+    expect(req.aiQuotaRefund).not.toHaveBeenCalled();
   });
 });
 

@@ -9,6 +9,8 @@ vi.mock("./shared", () => ({
 import { persistFizrukInjuries, readFizrukInjuries } from "./shared";
 import { markInjury, resolveInjurySite } from "./injuries";
 import type { ChatActionUndoableResult } from "../types";
+import { buildActionCard } from "../../hubChatActionCards";
+import { stripTechnicalIds } from "../../chatDisplayText";
 
 const read = vi.mocked(readFizrukInjuries);
 const persist = vi.mocked(persistFizrukInjuries);
@@ -38,7 +40,45 @@ describe("resolveInjurySite", () => {
   });
 });
 
+describe("resolveInjurySite: сторона тіла й побутові назви", () => {
+  it.each([
+    ["knee_l", "knee"],
+    ["knee-right", "knee"],
+    ["left_knee", "knee"],
+    ["ліве коліно", "knee"],
+    ["Коліно (праве)", "knee"],
+    ["біль у лівому коліні", "knee"],
+    ["обидва коліна", "knee"],
+    ["плече", "shoulder"],
+    ["праве плече", "shoulder"],
+    ["shoulder_r", "shoulder"],
+    ["lower_back", "lower-back"],
+    ["spine_lumbar", "spine-lumbar"],
+    ["зап'ястя", "wrist"],
+    ["передпліччя", "forearm"],
+  ])("%s → %s", (raw, id) => {
+    expect(resolveInjurySite(raw)).toBe(id);
+  });
+
+  it("сама сторона, невідома чи неоднозначна зона не вгадується", () => {
+    expect(resolveInjurySite("ліве")).toBeNull();
+    expect(resolveInjurySite("ліва нога")).toBeNull();
+    expect(resolveInjurySite("плече і коліно")).toBeNull();
+  });
+});
+
 describe("markInjury", () => {
+  it("зона з боком від моделі («knee_l») записується, сторона не губиться", () => {
+    run({ action: "mark", site: "knee_l", note: "Болить ліве коліно" });
+    run({ action: "mark", site: "knee_l" });
+    const notes = persist.mock.calls.map((c) => (c[0] as CachedInjury[])[0]);
+    expect(notes[0]).toMatchObject({
+      site: "knee",
+      note: "Болить ліве коліно",
+    });
+    expect(notes[1]).toMatchObject({ site: "knee", note: "Лівий бік" });
+  });
+
   it("mark додає активну позначку, undo її прибирає", () => {
     const out = run({
       action: "mark",
@@ -80,5 +120,22 @@ describe("markInjury", () => {
     expect(run({ action: "mark", site: "xyz" })).toContain("Не впізнав");
     expect(run({ action: "wat" })).toContain("mark");
     expect(persist).not.toHaveBeenCalled();
+  });
+
+  it("невпізнана зона на картці це невдача, а не «Травму оновлено»", () => {
+    expect(
+      stripTechnicalIds(run({ action: "mark", site: "tail_l" }) as string),
+    ).toBe("Не впізнав зону, травму не записано.");
+    const result = run({ action: "mark", site: "хвіст" }) as string;
+    expect(stripTechnicalIds(result)).toBe(
+      "Не впізнав зону «хвіст», травму не записано.",
+    );
+    expect(
+      buildActionCard({ name: "mark_injury", input: {}, result }),
+    ).toMatchObject({
+      status: "failed",
+      title: "Травму оновлено, не вийшло",
+      summary: "Не впізнав зону «хвіст», травму не записано.",
+    });
   });
 });

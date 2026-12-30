@@ -30,4 +30,12 @@ describe("deterministicSynthesisFallback", () => {
       GENERIC_ACTION_DONE_FALLBACK,
     );
   });
+
+  it("відмову виконавця показує без підказки моделі, а не як «виконано»", () => {
+    expect(
+      deterministicSynthesisFallback([
+        `<tool_output tool="mark_injury">Не впізнав зону «xyz», травму не записано. (для моделі: доступні зони: ${"Коліно, ".repeat(60)}Литки)</tool_output>`,
+      ]),
+    ).toBe("Не впізнав зону «xyz», травму не записано.");
+  });
 });

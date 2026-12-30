@@ -3,33 +3,35 @@ import { describe, it, expect } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MonthlyTrendBars } from "./MonthlyTrendBars";
 
-const points = [
+const short = [
   { month: "2026-08", spentMinor: 1_234_500, txCount: 4, isCurrent: false },
   { month: "2026-09", spentMinor: 300_000, txCount: 2, isCurrent: true },
 ];
 
+const points = [
+  { month: "2026-07", spentMinor: 900_000, txCount: 3, isCurrent: false },
+  ...short,
+];
+
 describe("MonthlyTrendBars", () => {
-  it("коротка історія: стовпці є, підпис каже, з якого місяця ведеш", () => {
+  it("коротка історія: стовпців немає, підпис каже, з якого місяця ведеш", () => {
     render(
       <MonthlyTrendBars
-        points={points}
+        points={short}
         averageMinor={1_234_500}
         perDayMinor={20_000}
       />,
     );
-    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.queryByRole("listitem")).toBeNull();
     expect(
       screen.getByText(/Ведеш з серпня: динаміка видна від трьох місяців/),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /місяць ще триває/ }),
     ).toBeInTheDocument();
     expect(screen.getByText(/У середньому/)).toHaveTextContent(/12\s?345/);
     expect(screen.getByText(/на день/)).toHaveTextContent(/200/);
   });
 
   it("без завершених місяців середнього за місяць немає", () => {
-    render(<MonthlyTrendBars points={points.slice(1)} averageMinor={null} />);
+    render(<MonthlyTrendBars points={points.slice(2)} averageMinor={null} />);
     expect(screen.queryByText(/У середньому/)).toBeNull();
   });
 
@@ -43,7 +45,7 @@ describe("MonthlyTrendBars", () => {
     );
     expect(
       screen.getAllByRole("button", { name: /суму приховано/ }),
-    ).toHaveLength(2);
+    ).toHaveLength(3);
     expect(screen.queryByText(/У середньому/)).toBeNull();
   });
 
@@ -55,7 +57,7 @@ describe("MonthlyTrendBars", () => {
 
     it("кожен стовпець — кнопка з підписом «місяць: сума», нічого не вибрано", () => {
       render(<MonthlyTrendBars points={points} />);
-      expect(bars()).toHaveLength(2);
+      expect(bars()).toHaveLength(3);
       expect(
         screen.getByRole("button", { name: /серпень 2026 р\.: 12\s?345\s?₴/ }),
       ).toHaveAttribute("aria-pressed", "false");
@@ -88,7 +90,7 @@ describe("MonthlyTrendBars", () => {
 
     it("повторний тап знімає вибір, інший стовпець переносить його", () => {
       render(<MonthlyTrendBars points={points} />);
-      const [august, september] = bars();
+      const [, august, september] = bars();
 
       fireEvent.click(august!);
       fireEvent.click(september!);
@@ -105,7 +107,7 @@ describe("MonthlyTrendBars", () => {
       const { container } = render(
         <MonthlyTrendBars points={points} showBalance={false} />,
       );
-      fireEvent.click(bars()[0]!);
+      fireEvent.click(bars()[1]!);
 
       expect(
         screen.getByText(/^серпень 2026 р\.: суму приховано$/),
@@ -116,11 +118,11 @@ describe("MonthlyTrendBars", () => {
 
     it("стовпці лишаються пунктами списку, а вибір не зсуває розкладку: рядок суми має фіксовану висоту", () => {
       const { container } = render(<MonthlyTrendBars points={points} />);
-      expect(screen.getAllByRole("listitem")).toHaveLength(2);
+      expect(screen.getAllByRole("listitem")).toHaveLength(3);
       const readout = container.querySelector(".h-4.mb-1");
       expect(readout).not.toBeNull();
       expect(readout).toBeEmptyDOMElement();
-      fireEvent.click(bars()[0]!);
+      fireEvent.click(bars()[1]!);
       expect(container.querySelector(".h-4.mb-1")).not.toBeEmptyDOMElement();
     });
   });

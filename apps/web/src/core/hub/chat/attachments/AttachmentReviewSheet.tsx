@@ -8,7 +8,11 @@
 import { Suspense } from "react";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { Button } from "@shared/components/ui/Button";
-import { formatNumberUk, type AttachmentCheck } from "@sergeant/shared";
+import {
+  formatMoneyFromKopecks,
+  formatNumberUk,
+  type AttachmentCheck,
+} from "@sergeant/shared";
 import { coreMessages } from "@shared/i18n/uk.core";
 import { hubChatAttachmentsMessages as COPY } from "@shared/i18n/uk.hubChatAttachments";
 import type { AttachmentKindSpec } from "./attachmentKinds";
@@ -17,17 +21,27 @@ import type {
   AttachmentCardState,
 } from "./attachmentTypes";
 
-const CHECK_LABELS: Record<AttachmentCheck["code"], string> = {
+const CHECK_LABELS: Record<
+  Exclude<AttachmentCheck["code"], "receipt_items_sum">,
+  string
+> = {
   exercise_tonnage: "Тоннаж вправи",
   exercise_reps: "Повтори вправи",
   exercise_sets: "Підходи вправи",
   total_tonnage: "Загальний тоннаж",
   total_reps: "Усього повторів",
   total_sets: "Усього підходів",
-  receipt_items_sum: "Сума позицій чека",
 };
 
+const receiptSum = (kopecks: number) =>
+  formatMoneyFromKopecks(kopecks, {
+    minFractionDigits: kopecks % 100 === 0 ? 0 : 2,
+  });
+
 function checkLine(c: AttachmentCheck, names: readonly string[]): string {
+  if (c.code === "receipt_items_sum") {
+    return `Сума чека ${receiptSum(c.expected)}, за позиціями ${receiptSum(c.actual)}`;
+  }
   const where =
     c.exerciseIndex != null ? ` (${names[c.exerciseIndex] ?? ""})` : "";
   return `${CHECK_LABELS[c.code]}${where}: на екрані ${formatNumberUk(c.expected)}, з даних ${formatNumberUk(c.actual)}`;

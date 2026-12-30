@@ -10,6 +10,7 @@ import {
   noteEmptyRetry,
   withoutReasoning,
 } from "./chatStreamEmptyRetry.js";
+import { noteToolCallMarkup, stripToolCallMarkup } from "./toolCallMarkup.js";
 import { callAnthropicWithContinuation } from "./chatUpstream.js";
 
 /**
@@ -56,6 +57,18 @@ export async function callSynthesisJson(
       ...(userId !== undefined ? { userId } : {}),
     });
 
+  const answerText = (d: Parameters<typeof extractAnthropicText>[0]) => {
+    const clean = stripToolCallMarkup(replaceLongDash(extractAnthropicText(d)));
+    if (clean.stripped) {
+      noteToolCallMarkup({
+        endpoint,
+        model: (payload["model"] as string) || "unknown",
+        mode: "json",
+      });
+    }
+    return clean.text;
+  };
+
   let response, data;
   try {
     ({ response, data } = await call(payload, endpoint));
@@ -71,7 +84,7 @@ export async function callSynthesisJson(
     });
   }
 
-  const text = replaceLongDash(extractAnthropicText(data));
+  const text = answerText(data);
   if (text) return text;
 
   const model = (payload["model"] as string) || "unknown";
@@ -81,7 +94,7 @@ export async function callSynthesisJson(
     try {
       const again = await call(withoutReasoning(payload), `${endpoint}-retry`);
       if (again.response?.ok) {
-        const retryText = replaceLongDash(extractAnthropicText(again.data));
+        const retryText = answerText(again.data);
         retry = retryText ? "recovered" : "still_empty";
         noteEmptyRetry(retry, ctx);
         if (retryText) return retryText;

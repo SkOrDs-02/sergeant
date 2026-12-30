@@ -1,3 +1,4 @@
+/** Status: Active. */
 import type { Request, Response } from "express";
 import { env } from "../../env.js";
 import { chatViaOpenRouter } from "../../env/chatModels.js";
@@ -21,6 +22,10 @@ import {
   MAX_TEXT_CONTINUATIONS,
   refundQuotaOnUpstreamFailure,
 } from "./chatShared.js";
+import {
+  createToolCallMarkupFilter,
+  noteToolCallMarkup,
+} from "./toolCallMarkup.js";
 import {
   type EmptyRetryOutcome,
   emptySynthesisRetryEnabled,
@@ -124,6 +129,8 @@ interface StreamIterationResult {
   streamErrorReason: string | null;
   /** `Date.now()` першої текстової дельти, або null якщо тексту не було. */
   firstTextAtMs: number | null;
+  /** З тексту вирізано виклик інструмента (`toolCallMarkup.ts`). */
+  markupStripped: boolean;
 }
 
 /**
@@ -167,6 +174,7 @@ async function streamOneIterationToSse(
       usage: null,
       streamErrorReason: "empty_body",
       firstTextAtMs: null,
+      markupStripped: false,
     };
   }
 
@@ -178,6 +186,27 @@ async function streamOneIterationToSse(
   let usage: StreamUsage | null = null;
   let streamErrorReason: string | null = null;
   let firstTextAtMs: number | null = null;
+  const markup = createToolCallMarkupFilter();
+  let leading = "";
+  const emitText = (text: string): void => {
+    // Пробіли на початку чекають на текст: самі по собі вони не відповідь, і
+    // з ними страховка порожнього синтезу не спрацювала б.
+    const visible = leading + text;
+    if (!accumulatedText && !visible.trim()) {
+      leading = visible;
+      return;
+    }
+    leading = "";
+    if (!visible) return;
+    // TTFT: перший текстовий фрагмент цієї ітерації. Оркестратор
+    // рахує метрику лише для ПЕРШОЇ ітерації — continuation-и
+    // стартують з уже теплого зʼєднання і межу SLO не характеризують.
+    if (firstTextAtMs === null) firstTextAtMs = Date.now();
+    accumulatedText += visible;
+    if (!res.writableEnded) {
+      res.write(`data: ${JSON.stringify({ t: visible })}\n\n`);
+    }
+  };
 
   try {
     while (true) {
@@ -192,26 +221,20 @@ async function streamOneIterationToSse(
         if (!line.startsWith("data: ")) continue;
         const raw = line.slice(6).trim();
         if (raw === "[DONE]") continue;
-        let ev: StreamEvent;
+        let parsed: unknown;
         try {
-          ev = JSON.parse(raw) as StreamEvent;
+          parsed = JSON.parse(raw);
         } catch {
           continue;
         }
+        if (parsed === null || typeof parsed !== "object") continue;
+        const ev = parsed as StreamEvent;
         if (
           ev.type === "content_block_delta" &&
           ev.delta?.type === "text_delta" &&
           ev.delta.text
         ) {
-          // TTFT: перший текстовий фрагмент цієї ітерації. Оркестратор
-          // рахує метрику лише для ПЕРШОЇ ітерації — continuation-и
-          // стартують з уже теплого зʼєднання і межу SLO не характеризують.
-          if (firstTextAtMs === null) firstTextAtMs = Date.now();
-          const delta = replaceLongDash(ev.delta.text);
-          accumulatedText += delta;
-          if (!res.writableEnded) {
-            res.write(`data: ${JSON.stringify({ t: delta })}\n\n`);
-          }
+          emitText(markup.push(replaceLongDash(ev.delta.text)));
         } else if (ev.type === "message_delta") {
           if (ev.delta?.stop_reason) {
             stopReason = ev.delta.stop_reason;
@@ -259,6 +282,8 @@ async function streamOneIterationToSse(
     }
   }
 
+  if (outcome === "ok") emitText(markup.flush());
+
   return {
     outcome,
     stopReason,
@@ -266,6 +291,7 @@ async function streamOneIterationToSse(
     usage,
     streamErrorReason,
     firstTextAtMs,
+    markupStripped: markup.stripped,
   };
 }
 
@@ -403,6 +429,13 @@ export async function streamAnthropicToSse(
       currentRecordEnd(iter.outcome);
       lastOutcome = iter.outcome;
       if (iter.accumulatedText) accumulatedAllText += iter.accumulatedText;
+      if (iter.markupStripped) {
+        noteToolCallMarkup({
+          endpoint: currentEndpoint,
+          model: modelLabel,
+          mode: "stream",
+        });
+      }
 
       if (!firstTokenObserved && iter.firstTextAtMs !== null) {
         firstTokenObserved = true;

@@ -33,6 +33,8 @@ export interface BudgetsLimitsSectionProps {
   onAdd?: () => void;
   /** Той самий «зараз», що й у вікні лімітів: з нього рахується темп (Р8). */
   now: Date;
+  /** Дні місяця, які охоплюють записи (`getRecordedDays`). */
+  recordedDays?: number | undefined;
   limitBudgets: LimitBudget[];
   budgets: Budget[];
   setBudgets: Dispatch<SetStateAction<Budget[]>>;
@@ -66,6 +68,7 @@ export interface BudgetsLimitsSectionProps {
 export function BudgetsLimitsSection({
   onAdd,
   now,
+  recordedDays,
   limitBudgets,
   budgets,
   setBudgets,
@@ -113,7 +116,7 @@ export function BudgetsLimitsSection({
         const categoryId = b.categoryId ?? "";
         const categoryIds = limitBudgetCategoryIds(b);
         const categoryKey = limitBudgetCategoryKey(b);
-        const pace = calcLimitPace(b, usage.spent, now);
+        const pace = calcLimitPace(b, usage.spent, now, recordedDays);
         // `getLimitBudgets` normalizes limits into fresh objects, so
         // reference equality (`indexOf`) always returned -1 and made every
         // card enter edit mode at once. Budget ids are the stable identity.

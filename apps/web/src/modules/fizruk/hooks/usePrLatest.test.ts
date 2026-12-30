@@ -59,7 +59,26 @@ function mkWorkout(
   };
 }
 
+/** Давніший легший результат: без нього нове тренування не є рекордом. */
+function earlier(...ids: string[]): Workout {
+  return mkWorkout(
+    "w0",
+    "2026-04-01T10:00:00Z",
+    ids.map((id) => mkStrengthItem(id, id, 40)),
+  );
+}
+
 describe("usePrLatest", () => {
+  it("перше тренування вправи не є рекордом: порівнювати нема з чим", () => {
+    const w = mkWorkout("w1", "2026-06-03T10:00:00Z", [
+      mkStrengthItem("bench", "Жим лежачи", 90),
+    ]);
+    const { result } = renderHook(() =>
+      usePrLatest({ workouts: [w], loaded: true }),
+    );
+    expect(result.current).toBeNull();
+  });
+
   it("returns null when loaded is false", () => {
     const { result } = renderHook(() =>
       usePrLatest({ workouts: [], loaded: false }),
@@ -97,7 +116,7 @@ describe("usePrLatest", () => {
       mkStrengthItem("bench", "Жим лежачи", 100),
     ]);
     const { result } = renderHook(() =>
-      usePrLatest({ workouts: [w], loaded: true }),
+      usePrLatest({ workouts: [w, earlier("bench")], loaded: true }),
     );
     expect(result.current).not.toBeNull();
     expect(result.current!.exerciseName).toBe("Жим лежачи");
@@ -113,7 +132,7 @@ describe("usePrLatest", () => {
       mkStrengthItem("bench", "Жим лежачи", 100),
     ]);
     const { result } = renderHook(() =>
-      usePrLatest({ workouts: [w], loaded: true }),
+      usePrLatest({ workouts: [w, earlier("bench")], loaded: true }),
     );
     expect(result.current!.daysAgo).toBe(1);
   });
@@ -125,7 +144,7 @@ describe("usePrLatest", () => {
       mkStrengthItem("squat", "Присідання", 80),
     ]);
     const { result } = renderHook(() =>
-      usePrLatest({ workouts: [w], loaded: true }),
+      usePrLatest({ workouts: [w, earlier("squat")], loaded: true }),
     );
     expect(result.current).toBeNull();
   });
@@ -139,7 +158,10 @@ describe("usePrLatest", () => {
       mkStrengthItem("squat", "Присідання", 90),
     ]);
     const { result } = renderHook(() =>
-      usePrLatest({ workouts: [wBench, wSquat], loaded: true }),
+      usePrLatest({
+        workouts: [earlier("bench", "squat"), wBench, wSquat],
+        loaded: true,
+      }),
     );
     expect(result.current).not.toBeNull();
     expect(result.current!.exerciseName).toBe("Присідання");
@@ -156,7 +178,7 @@ describe("usePrLatest", () => {
       mkStrengthItem("bench", "Жим лежачи", 110),
     ]);
     const { result } = renderHook(() =>
-      usePrLatest({ workouts: [wNew, wOld], loaded: true }),
+      usePrLatest({ workouts: [wNew, wOld, earlier("bench")], loaded: true }),
     );
     // PR is 130 kg (from the older session — highest ever weight).
     expect(result.current).not.toBeNull();
@@ -174,7 +196,7 @@ describe("usePrLatest", () => {
     };
     const w = mkWorkout("w1", "2026-06-03T10:00:00Z", [item]);
     const { result } = renderHook(() =>
-      usePrLatest({ workouts: [w], loaded: true }),
+      usePrLatest({ workouts: [w, earlier("row")], loaded: true }),
     );
     expect(result.current!.weightKg).toBe(80);
   });
