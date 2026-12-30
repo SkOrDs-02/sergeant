@@ -551,6 +551,19 @@ describe("suggestNextSet", () => {
     const s = suggestNextSet({ weightKg: 100, reps: 8 }, { exercise: barbell });
     expect(s!.weightKg).toBe(102.5);
     expect(s!.reps).toBe(5);
+
+    // Той самий підхід за програмою 5×5 уже на стелі, а за каталогом ще ні.
+    const set = { weightKg: 40, reps: 5 };
+    expect(suggestNextSet(set, { exercise: barbell })).toMatchObject({
+      weightKg: 40,
+      reps: 6,
+    });
+    expect(
+      suggestNextSet(set, {
+        exercise: barbell,
+        targetReps: { min: 5, max: 5 },
+      }),
+    ).toMatchObject({ weightKg: 42.5, reps: 5, raisedFromCeiling: true });
   });
 
   it("uses a 5 kg step for barbell lower-body work", () => {
