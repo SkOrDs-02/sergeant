@@ -374,7 +374,10 @@ function AuthenticatedMigrationGate({
           captureException(error, { extra: verdict.context });
         }
         // Людина вже просила пустити її далі: удруге не питаємо.
-        if (deferral !== null) return enterDeferred();
+        if (deferral !== null) {
+          void enterDeferred();
+          return;
+        }
         setState("failed");
       })
       // Синк піднімаємо в `finally`, а не в success-гілці: він потрібен і
