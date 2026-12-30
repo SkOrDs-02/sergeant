@@ -71,8 +71,9 @@ import {
  * (initiative 0001 — module decomposition).
  */
 /** Правка запису: `fx: null` повертає його в гривню. */
-type ManualExpensePatch = Partial<Omit<ManualExpense, "fx">> & {
+type ManualExpensePatch = Partial<Omit<ManualExpense, "fx" | "account">> & {
   fx?: ManualExpenseFx | null;
+  account?: ManualExpense["account"];
 };
 
 export function useFinykStorageMutations(slots: FinykStorageSlots) {

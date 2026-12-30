@@ -579,6 +579,51 @@ describe("removeManualExpense / editManualExpense", () => {
     const arr = state["manualExpenses"] as Array<Record<string, unknown>>;
     expect(arr[0]!["category"]).toBe("other");
   });
+
+  it("редагує напрям і готівковий рахунок лише вибраної операції", () => {
+    const target = {
+      id: "a",
+      date: "2026-12-30",
+      description: "Покупка",
+      amount: 120,
+      category: "food",
+    };
+    const keep = { ...target, id: "b", account: "cash" };
+    const { slots, state } = makeSlots({ manualExpenses: [target, keep] });
+    const { result } = renderMutations(slots);
+
+    result.current.editManualExpense("a", {
+      kind: "income",
+      category: "other-income",
+      account: "cash",
+      amount: 150,
+    });
+    expect(state["manualExpenses"]).toEqual([
+      {
+        ...target,
+        kind: "income",
+        category: "other-income",
+        account: "cash",
+        amount: 150,
+      },
+      keep,
+    ]);
+    result.current.editManualExpense("a", {
+      description: "Повернення готівкою",
+    });
+    expect(state["manualExpenses"]).toMatchObject([{ account: "cash" }, keep]);
+    result.current.editManualExpense("a", { account: undefined });
+    expect(state["manualExpenses"]).toEqual([
+      {
+        ...target,
+        description: "Повернення готівкою",
+        kind: "income",
+        category: "other-income",
+        amount: 150,
+      },
+      keep,
+    ]);
+  });
 });
 
 describe("toggle helpers", () => {
@@ -1163,6 +1208,24 @@ describe("custom categories", () => {
     expect(cat["color"]).toBeUndefined();
   });
 
+  it("переміщує власну підкатегорію і дозволяє повернути її на верхній рівень", () => {
+    const child = { id: "c1", label: "Чай", parentId: "food" };
+    const keep = { id: "c2", label: "Подорожі", parentId: "transport" };
+    const { slots, state } = makeSlots({ customCategories: [child, keep] });
+    const { result } = renderMutations(slots);
+
+    result.current.editCustomCategory("c1", { parentId: "restaurant" });
+    expect(state["customCategories"]).toEqual([
+      { ...child, parentId: "restaurant" },
+      keep,
+    ]);
+    result.current.editCustomCategory("c1", { parentId: "" });
+    expect(state["customCategories"]).toEqual([
+      { ...child, parentId: undefined },
+      keep,
+    ]);
+  });
+
   it("removeCustomCategory reassigns tx maps, splits and budgets", () => {
     const { slots, state } = makeSlots({
       customCategories: [{ id: "c1", label: "Gone" }],
@@ -1320,5 +1383,50 @@ describe("custom categories", () => {
     const { result } = renderMutations(slots);
     expect(result.current.removeCustomCategory("nope")).toBeNull();
     expect(state["customCategories"]).toHaveLength(1);
+  });
+
+  it("переносить повернення разом із категорією й береже нові правки під час скасування", () => {
+    const { slots, state } = makeSlots({
+      customCategories: [{ id: "c1", label: "Книги" }],
+      txCategories: {
+        first: "refund:c1|prev:salary",
+        second: "refund:c1",
+        untouched: "refund:other|prev:salary",
+      },
+    });
+    const { result } = renderMutations(slots);
+    const removal = result.current.removeCustomCategory("c1");
+    expect(removal).not.toBeNull();
+    expect(state["txCategories"]).toEqual({
+      first: "refund:other|prev:salary",
+      second: "refund:other",
+      untouched: "refund:other|prev:salary",
+    });
+
+    result.current.overrideCategory("second", "refund:food");
+    result.current.restoreCustomCategory(removal!);
+    expect(state["txCategories"]).toEqual({
+      first: "refund:c1|prev:salary",
+      second: "refund:food",
+      untouched: "refund:other|prev:salary",
+    });
+  });
+
+  it("під час скасування видалення категорії відновлює очищений старий спліт", () => {
+    const split = [
+      { categoryId: "c1", amount: 100 },
+      { categoryId: "food", amount: 0 },
+    ];
+    const { slots, state } = makeSlots({
+      customCategories: [{ id: "c1", label: "Книги" }],
+      txSplits: { tx: split },
+    });
+    const { result } = renderMutations(slots);
+    const removal = result.current.removeCustomCategory("c1");
+    expect(removal).not.toBeNull();
+    expect(state["txSplits"]).toEqual({});
+
+    result.current.restoreCustomCategory(removal!);
+    expect(state["txSplits"]).toEqual({ tx: split });
   });
 });
