@@ -30,6 +30,24 @@ vi.mock("../db/sqlite.js", () => ({
     bootOrder.push(`switch:${String(userId)}`);
     return switchSqliteUser();
   },
+  getSqliteDb: async () => ({ migrationClient: () => "client" }),
+}));
+const migrateSchemas = vi.hoisted(() => vi.fn());
+vi.mock("./anonymousPartitionPreflight.js", () => ({
+  migrateModuleSchemas: (client: unknown) => {
+    bootOrder.push("schemas");
+    return migrateSchemas(client);
+  },
+}));
+const refreshCaches = vi.hoisted(() => vi.fn());
+vi.mock("../syncEngine/refreshCachesAfterPull.js", () => ({
+  refreshCachesAfterPull: (...args: unknown[]) => {
+    bootOrder.push("caches");
+    return refreshCaches(...args);
+  },
+}));
+vi.mock("../syncEngine/applyPullOp.js", () => ({
+  CLIENT_PULL_SUPPORTED_TABLES: ["finyk_manual_expenses", "nutrition_meals"],
 }));
 const trackHandoff = vi.hoisted(() => vi.fn());
 vi.mock("./anonymousLeftoversOnLogout", () => ({
@@ -42,6 +60,7 @@ vi.mock("./anonymousLeftoversOnLogout", () => ({
 import {
   __resetAnonGateSyncForTests,
   bootSyncForUser,
+  openProfilePartition,
   runFastPath,
 } from "./anonGateSync";
 
@@ -61,6 +80,32 @@ describe("anonGateSync", () => {
     bootOrder.length = 0;
     performance.clearMarks();
     __resetAnonGateSyncForTests();
+  });
+
+  describe("openProfilePartition", () => {
+    beforeEach(() => {
+      migrateSchemas.mockReset();
+      refreshCaches.mockReset();
+    });
+
+    it("перемикає партицію, доганяє схеми й перечитує кеші модулів", async () => {
+      await openProfilePartition("user-1");
+      expect(bootOrder).toEqual(["switch:user-1", "schemas", "caches"]);
+      expect(refreshCaches).toHaveBeenCalledWith(
+        "client",
+        "user-1",
+        new Set(["finyk_manual_expenses", "nutrition_meals"]),
+      );
+    });
+
+    it("збій перемикання не ковтається, збій кешів ковтається", async () => {
+      refreshCaches.mockRejectedValueOnce(new Error("read"));
+      await expect(openProfilePartition("user-1")).resolves.toBeUndefined();
+      switchSqliteUser.mockRejectedValueOnce(new Error("no storage"));
+      await expect(openProfilePartition("user-1")).rejects.toThrow(
+        "no storage",
+      );
+    });
   });
 
   describe("bootSyncForUser", () => {
