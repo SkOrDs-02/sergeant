@@ -52,6 +52,39 @@ export async function bootSyncForUser(
   }
 }
 
+/**
+ * Відкриває партицію користувача перед тим, як гейт віддасть їй модулі після
+ * «Перенести пізніше»: перенос міг упасти, лишивши активною анонімну. На
+ * відміну від `bootSyncForUser` збій НЕ ковтається: без своєї партиції
+ * записи лягли б не туди.
+ *
+ * Кеші модулів перечитуємо тут же: до входу вони наповнились гостьовими
+ * рядками, і Головна показувала б запис, якого в цій партиції нема, доки
+ * людина не перезавантажить сторінку. Збій перечитування записам не шкодить.
+ */
+export async function openProfilePartition(userId: string): Promise<void> {
+  const sqlite = await import("../db/sqlite.js");
+  await sqlite.switchSqliteUser(userId);
+  const client = (await sqlite.getSqliteDb()).migrationClient();
+  const { migrateModuleSchemas } =
+    await import("./anonymousPartitionPreflight.js");
+  await migrateModuleSchemas(client);
+  try {
+    const [{ refreshCachesAfterPull }, { CLIENT_PULL_SUPPORTED_TABLES }] =
+      await Promise.all([
+        import("../syncEngine/refreshCachesAfterPull.js"),
+        import("../syncEngine/applyPullOp.js"),
+      ]);
+    await refreshCachesAfterPull(
+      client,
+      userId,
+      new Set(CLIENT_PULL_SUPPORTED_TABLES),
+    );
+  } catch {
+    // Застарілий екран до перезавантаження кращий за закритий застосунок.
+  }
+}
+
 const fastPathInFlight = new Map<string, Promise<void>>();
 
 /**
