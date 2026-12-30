@@ -12,7 +12,8 @@ name: Auto-merge
 #   - усі check-run-и поточного коміту завершені і жоден не червоний;
 #   - розмір у межах pr-size.yml (40 файлів, 1 500 рядків для ревю);
 #   - червона смуга: у тілі PR заповнено `Backout plan:`; міграція з DROP не
-#     мерджиться сама (мітка `needs-owner`);
+#     мерджиться сама (мітка `needs-owner`); `*.down.sql` і `__tests__/`
+#     не рахуються, прод їх не виконує;
 #   - останній прогін CI на `main` не червоний (не кладемо зміни на зламаний main).
 # За один прохід мерджиться щонайбільше один PR: merge queue немає, тож кожен
 # наступний проходить CI вже поверх попереднього.
@@ -180,7 +181,9 @@ jobs:
             fi
 
             if [ "$tier" = "red" ]; then
-              if awk -F'\t' '$1 ~ /^apps\/server\/src\/migrations\// && $3 == "true"' <<< "$files" | grep -q .; then
+              # down.sql прод не виконує (раннер у db.ts їх відсіює), а тести
+              # міграцій цитують його текст: DROP там не видаляє дані в проді.
+              if awk -F'\t' '$1 ~ /^apps\/server\/src\/migrations\// && $1 !~ /\.down\.sql$|\/__tests__\// && $3 == "true"' <<< "$files" | grep -q .; then
                 hold "$n" "міграція з DROP, її не відкотиш простим revert"; continue
               fi
               jq -r '.body // ""' <<< "$pr" | grep -qE '^- Backout plan: *[^ ]' || { hold "$n" "червона смуга без заповненого Backout plan в описі"; continue; }
