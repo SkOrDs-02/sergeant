@@ -41,6 +41,18 @@ function renderItem(over: Partial<HabitListItemProps> = {}) {
 describe("HabitListItem", () => {
   afterEach(cleanup);
 
+  it("гнучка звичка називає свою ціль, а не «N разів»", () => {
+    renderItem({
+      habit: {
+        ...makeHabit(),
+        recurrence: "flexible",
+        weeklyTargetHistory: [{ from: "2026-01-01", target: 3 }],
+      } as Habit,
+    });
+    expect(screen.getByText(/3 рази на тиждень/)).toBeInTheDocument();
+    expect(screen.queryByText(/N разів/)).toBeNull();
+  });
+
   it("показує розклад, відмітки за 30 днів і відкриває картку звички", () => {
     const { onOpen } = renderItem();
     const row = screen.getByRole("button", { name: /Вода/ });

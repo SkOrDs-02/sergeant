@@ -222,6 +222,12 @@ export const STORAGE_KEYS = {
    */
   FINYK_SHOW_BALANCE_FIRST_PAINT: "finyk_show_balance_fp_v1",
   /**
+   * «Приховати суми», змінене ДО першого pull (web): `{ userId, showBalance }`.
+   * Діє одразу на всіх екранах і переживає перезавантаження, доки зміна не
+   * ляже в `finyk_prefs`. Префікс `finyk_` — чиститься на виході.
+   */
+  FINYK_SHOW_BALANCE_PENDING: "finyk_show_balance_pending_v1",
+  /**
    * @deprecated Stage 8 PR #057k-tombstone — use SQLite `finyk_hidden_accounts`.
    * @removeBy 2027-03-01
    */

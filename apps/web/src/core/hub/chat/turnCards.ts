@@ -5,6 +5,11 @@ import {
   type ChatActionCard,
 } from "../../lib/hubChatActionCards";
 import { stripTechnicalIds } from "../../lib/chatDisplayText";
+import {
+  CHAT_RESPONSE_TOO_LONG_TEXT,
+  friendlyChatError,
+  type ChatMessage,
+} from "../../lib/hubChatUtils";
 
 /**
  * Чисті помічники ходу з tool-call-ами для `useChatSend` (винесено, щоб
@@ -103,4 +108,27 @@ export function markCardsAfterFailedSynthesis(
       summary: "Не вдалося отримати відповідь. Спробуй ще раз.",
     };
   });
+}
+
+/** Зберігає текст і стан уже виконаних інструментів при збої підсумку. */
+export function withFailedSynthesis(
+  message: ChatMessage,
+  prefix: string,
+  partial: string,
+  failure: { cause: unknown; timedOut: boolean; aborted: boolean },
+): ChatMessage {
+  const messageText = friendlyChatError(failure.cause);
+  const statusText = failure.timedOut
+    ? "Час очікування вичерпано. Спробуй ще раз."
+    : failure.aborted && messageText !== CHAT_RESPONSE_TOO_LONG_TEXT
+      ? "Запит скасовано."
+      : messageText;
+  return {
+    ...message,
+    text: prefix + [partial.trimEnd(), statusText].filter(Boolean).join("\n\n"),
+    error: true,
+    ...(message.cards
+      ? { cards: markCardsAfterFailedSynthesis(message.cards) }
+      : {}),
+  };
 }
