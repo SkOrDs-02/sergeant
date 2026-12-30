@@ -10,7 +10,7 @@
  * Сам запис іде крізь `useStorage` (слот → dual-write → `finyk_prefs`); цей
  * хук лише формулює тексти й викликає мутатори.
  */
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import type { ToastApi } from "@shared/hooks/useToast";
 import { messages } from "@shared/i18n/uk";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
@@ -55,6 +55,7 @@ export function useMerchantRuleActions({
   toast,
 }: MerchantRuleActionsDeps): MerchantRuleActions {
   const copy = messages.finyk.merchantRules;
+  const createdToastRef = useRef<number | null>(null);
 
   const createRule = useCallback(
     (transaction: MerchantRuleTxLike, categoryId: string): boolean => {
@@ -80,7 +81,11 @@ export function useMerchantRuleActions({
       }
       const categoryName =
         merchantRuleCategoryName(kind, categoryId, customCategories) ?? "";
-      showUndoToast(toast, {
+      // Черга «Розібрати «Інше»» створює правила одне за одним: без цього три
+      // тости стояли б стосом і закривали аркуш.
+      if (createdToastRef.current !== null)
+        toast.dismiss(createdToastRef.current);
+      createdToastRef.current = showUndoToast(toast, {
         msg: fillRuleCopy(change.previous ? copy.updated : copy.created, {
           merchant: change.rule.label,
           category: categoryName,
