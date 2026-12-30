@@ -475,7 +475,7 @@ describe("ProfilePage", () => {
         expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
       );
       expect(logoutMock).not.toHaveBeenCalled();
-      expect(screen.queryByText("Ти вийшов з акаунта")).not.toBeInTheDocument();
+      expect(screen.queryByText("Вихід виконано")).not.toBeInTheDocument();
     });
 
     // Офлайн вихід не «зворотний із наступним входом»: вхід потребує
@@ -498,7 +498,7 @@ describe("ProfilePage", () => {
       renderPage();
       await tapLogoutAndConfirm();
       await waitFor(() => expect(logoutMock).toHaveBeenCalled());
-      await screen.findByText("Ти вийшов з акаунта");
+      await screen.findByText("Вихід виконано");
       // Redirect to the auth surface, not the hub root (browser-QA (a)).
       await expectRedirectedToSignIn();
     });
@@ -529,7 +529,7 @@ describe("ProfilePage", () => {
           screen.getByRole("button", { name: "Вийти" }),
         ).not.toBeDisabled(),
       );
-      expect(screen.queryByText("Ти вийшов з акаунта")).not.toBeInTheDocument();
+      expect(screen.queryByText("Вихід виконано")).not.toBeInTheDocument();
       expect(screen.getByTestId("probe")).toHaveAttribute("data-path", "/");
     });
 

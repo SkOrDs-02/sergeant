@@ -4,7 +4,7 @@
  * Status: Active
  *
  * data-59/60: поки копія не наздогнала акаунт, порожній стан модуля
- * показує «Завантажую з хмари…», а після вичерпаних повторів помилку з
+ * показує «Оновлюю записи…», а після вичерпаних повторів помилку з
  * «Ще раз» замість заклику «Додай першу…».
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -41,7 +41,7 @@ describe("ModuleEmptyState під час першого pull", () => {
     expect(screen.queryByText(copy.loadingTitle)).toBeNull();
   });
 
-  it("поки перший pull іде, замість заклику «Завантажую з хмари…»", () => {
+  it("поки перший pull іде, замість заклику «Оновлюю записи…»", () => {
     render(<ModuleEmptyState module="routine" onAction={() => {}} />);
     act(() => markFirstPullPending());
     expect(screen.getByText(copy.loadingTitle)).toBeTruthy();

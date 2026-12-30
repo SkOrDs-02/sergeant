@@ -158,7 +158,7 @@ export function useDemoCommands({
         ? [
             {
               id: "session.sign-out",
-              title: "Вийти з акаунту",
+              title: "Вийти з акаунта",
               description: "Завершити сесію на цьому пристрої",
               group: "Сесія",
               keywords: ["logout", "sign out", "вийти"],

@@ -1,13 +1,18 @@
 /** Статус — Active. */
 import { pluralUa } from "@sergeant/shared";
 import { maskAmount, useBalanceHidden } from "@finyk/lib/balanceVisibility";
+import { messages } from "@shared/i18n/uk";
+import { useWeekTransferHint } from "../../../insights/weekTransferHint";
 import { Headline, StoryShell } from "./StoryShell";
 import { StatRow } from "./StatRow";
 import { fmtUah } from "../../formatters";
 import type { FinykSlideData } from "../../types";
 
+const copy = messages.sergeant.weekTransfers;
+
 export function FinykSlide({ slide }: { slide: FinykSlideData }) {
   const hidden = useBalanceHidden();
+  const transfers = useWeekTransferHint(slide.weekKey);
   const { agg } = slide;
   if (!agg?.txCount) return <StoryShell slide={slide}>{null}</StoryShell>;
   const { totalSpent, totalIncome, txCount, topCategories } = agg;
@@ -27,6 +32,13 @@ export function FinykSlide({ slide }: { slide: FinykSlideData }) {
       </p>
       {!hidden && (
         <>
+          {transfers > 0 && (
+            <p>
+              {copy.found}{" "}
+              <span className="whitespace-nowrap">{fmtUah(transfers)}.</span>{" "}
+              {copy.story}
+            </p>
+          )}
           {topCategories.length > 0 && (
             <div className="digest-rows">
               {topCategories.slice(0, 3).map(({ name, amount }) => (

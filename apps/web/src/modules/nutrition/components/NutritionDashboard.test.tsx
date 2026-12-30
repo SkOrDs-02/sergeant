@@ -257,9 +257,7 @@ describe("NutritionDashboard", () => {
     // «Додати» в рядку прийому стверджувало б, що запису немає.
     expect(screen.queryByTestId("meal-rows")).toBeNull();
     expect(screen.queryByText("Ще немає записів цього тижня")).toBeNull();
-    expect(screen.getAllByText("Завантажую з хмари…").length).toBeGreaterThan(
-      0,
-    );
+    expect(screen.getAllByText("Оновлюю записи…").length).toBeGreaterThan(0);
   });
 
   it("поки перший pull іде, hero не показує «0 г» і «Задати ціль» (prod-2026-11-30)", () => {
@@ -275,7 +273,7 @@ describe("NutritionDashboard", () => {
     expect(screen.queryByRole("button", { name: "Задати ціль" })).toBeNull();
     expect(screen.queryByText(/^0\s*г$/)).toBeNull();
     expect(
-      screen.getByRole("img", { name: "Білки: Завантажую з хмари…" }),
+      screen.getByRole("img", { name: "Білки: Оновлюю записи…" }),
     ).toBeInTheDocument();
     expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(3);
   });
@@ -321,7 +319,7 @@ describe("NutritionDashboard", () => {
       screen.getByRole("button", { name: "Задати ціль" }),
     ).toBeInTheDocument();
     expect(screen.queryByText("0 г")).toBeNull();
-    expect(screen.queryByText("Завантажую з хмари…")).toBeNull();
+    expect(screen.queryByText("Оновлюю записи…")).toBeNull();
   });
 
   it("після першого pull порожній стан повертається", () => {

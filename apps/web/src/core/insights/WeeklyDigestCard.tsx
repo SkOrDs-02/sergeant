@@ -2,7 +2,7 @@
  * Last validated: 2026-05-14
  * Status: Active
  */
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { cn } from "@shared/lib/ui/cn";
 import { Button } from "@shared/components/ui/Button";
 import { Icon } from "@shared/components/ui/Icon";
@@ -24,6 +24,7 @@ import {
   aggregateNutrition,
 } from "./useWeeklyDigest";
 import { useHubStorageBump } from "../hub/useHubStorageBump";
+import { WeekTransferNotice } from "./WeekTransferNotice";
 import { DigestStoryButton } from "./DigestStoryButton";
 import { discussDigest, reportTime } from "./digestDiscussion";
 import { hideMoneyText } from "./hideMoneyText";
@@ -328,16 +329,20 @@ function DigestContent({
                 {(["finyk", "fizruk", "nutrition", "routine"] as const).map(
                   (key) =>
                     d?.[key] ? (
-                      <ModuleBlock
-                        key={key}
-                        moduleKey={key}
-                        data={d[key]}
-                        badge={
-                          key === "nutrition"
-                            ? coverageBadge(nutritionCoverage, isCurrentWeek)
-                            : undefined
-                        }
-                      />
+                      <Fragment key={key}>
+                        <ModuleBlock
+                          moduleKey={key}
+                          data={d[key]}
+                          badge={
+                            key === "nutrition"
+                              ? coverageBadge(nutritionCoverage, isCurrentWeek)
+                              : undefined
+                          }
+                        />
+                        {key === "finyk" && (
+                          <WeekTransferNotice weekKey={weekKey} />
+                        )}
+                      </Fragment>
                     ) : null,
                 )}
                 {d &&

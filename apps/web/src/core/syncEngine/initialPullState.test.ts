@@ -133,7 +133,7 @@ describe("initialPullState — фаза першого pull (data-59/60)", () =>
 
   // FULL-20261126-ROUTINE-6: між стартом синку і рішенням reader-а (сесія,
   // база, `resolvePullMode`) фаза була `idle`, і модулі малювали порожній стан
-  // раніше за «Завантажую з хмари…».
+  // раніше за «Оновлюю записи…».
   describe("вікно старту синку (boot pending)", () => {
     it("до рішення reader-а фаза loading, не idle", () => {
       markSyncBootPending();

@@ -64,7 +64,7 @@ vi.mock("./useWeeklyDigest", () => ({
     canGenerate: true,
   }),
   useDigestHistory: () => ({ data: [] }),
-  getWeekKey: () => "2026-W30",
+  getWeekKey: () => "2026-07-20",
   // Картка читає coverage окремо від тіла звіту (аудит nutrition § E-4):
   // `summary` пише модель, а «залоговано N/7» мусить лишитись фактом.
   aggregateFinyk: () => liveFinance(),

@@ -65,11 +65,11 @@ describe("RoutineEmptyGate", () => {
     expect(screen.getByText(EMPTY)).toBeTruthy();
   });
 
-  it("хмарна фаза має пріоритет: «Завантажую з хмари…», а не локальний підпис", () => {
+  it("хмарна фаза має пріоритет: «Оновлюю записи…», а не локальний підпис", () => {
     expectRoutineReadBootNow();
     render(<RoutineEmptyGate>{EMPTY}</RoutineEmptyGate>);
     act(() => markFirstPullPending());
-    expect(screen.getByText("Завантажую з хмари…")).toBeTruthy();
+    expect(screen.getByText("Оновлюю записи…")).toBeTruthy();
     expect(screen.queryByText(ROUTINE_LOCAL_LOADING_TITLE)).toBeNull();
   });
 });
