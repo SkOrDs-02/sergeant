@@ -31,6 +31,7 @@ import { claimBudgetSlot } from "../../../lib/reminders/budgetSlots.js";
 import { logger, serializeError } from "../../../obs/logger.js";
 import { finykPushEvaluationsTotal } from "../../../obs/metrics/finykPush.js";
 import { sendToUserQuietly } from "../../../push/send.js";
+import { loadAmountsHidden } from "./amountVisibility.js";
 import type { FinykPushDb } from "./db.js";
 import {
   finykLimitGateOutcome,
@@ -185,15 +186,18 @@ export async function runFinykLimitPush(
     const budget = byId.get(p.budgetId);
     await sendToUserQuietly(
       userId,
-      buildFinykLimitPush({
-        budgetId: p.budgetId,
-        label: budget ? finykLimitLabel(budget, aux.customCategories) : "",
-        threshold,
-        spentMinor: p.spentMinor,
-        limitMinor: p.limitMinor,
-        pctRaw: p.pctRaw,
-        periodKey: p.periodKey,
-      }),
+      buildFinykLimitPush(
+        {
+          budgetId: p.budgetId,
+          label: budget ? finykLimitLabel(budget, aux.customCategories) : "",
+          threshold,
+          spentMinor: p.spentMinor,
+          limitMinor: p.limitMinor,
+          pctRaw: p.pctRaw,
+          periodKey: p.periodKey,
+        },
+        await loadAmountsHidden(db, userId),
+      ),
       { module: "finyk" },
     );
   }
