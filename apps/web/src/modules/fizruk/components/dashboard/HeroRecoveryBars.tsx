@@ -16,6 +16,7 @@ import type { HeroRecoveryRow } from "@sergeant/fizruk-domain";
 import { fatiguePercent } from "../../lib/atlasHeat";
 
 export interface HeroRecoveryBarsProps {
+  readonly hasHistory?: boolean | undefined;
   readonly rows: readonly HeroRecoveryRow[];
   /**
    * Domain `MuscleState.id` → forecasted full-recovery date key
@@ -189,11 +190,12 @@ function EmptyBody() {
 }
 
 export function HeroRecoveryBars({
+  hasHistory,
   rows,
   recoverByDate,
   onOpenAtlas,
 }: HeroRecoveryBarsProps) {
-  if (rows.length === 0) return <EmptyBody />;
+  if (rows.length === 0) return hasHistory ? null : <EmptyBody />;
   const [first] = rows;
   const state = first && rows.length > 1 && sharedState(rows, recoverByDate);
   if (first && state) {

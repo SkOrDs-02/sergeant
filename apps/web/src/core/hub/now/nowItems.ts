@@ -59,6 +59,7 @@ export interface NowItem {
   askAiPrompt?: string | undefined;
   /** Походження — обидва id, щоб dismiss ішов в обидва сховища. */
   recId?: string | undefined;
+  pauseSince?: number | undefined;
   insightId?: string | undefined;
   /**
    * Що робить чекбокс рядка. Без поля — «закрити на сьогодні» (рядок іде в
@@ -142,6 +143,7 @@ export const REC_INSIGHT_TWINS: ReadonlyArray<{
 }> = [
   { rec: "nutrition_protein_low", insight: "nutrition-protein-low" },
   { rec: "routine_evening_reminder", insight: "routine-todo-evening" },
+  { rec: "fizruk_upcoming", insight: "fizruk-rest-day-overdue" },
   { rec: "fizruk_long_break", insight: "fizruk-rest-day-overdue" },
   { rec: "budget_over_", insight: "finyk-budget-overrun-", parametric: true },
   // «Майже вичерпано» (≥90 %) і «за темпом перевищиш» про той самий ліміт —
@@ -239,6 +241,7 @@ function fromRec(rec: Rec, insight?: Insight): NowItem {
     action: actionOfRec(rec),
     askAiPrompt: insight?.askAiPrompt,
     recId: rec.id,
+    pauseSince: rec.pauseSince,
     insightId: insight?.id,
   };
 }

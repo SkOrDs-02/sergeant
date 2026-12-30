@@ -20,6 +20,18 @@ afterEach(() => {
 });
 
 describe("Огляд Фізрука під час першого pull", () => {
+  it("не заперечує давні тренування за відсутності свіжих даних відновлення", () => {
+    render(
+      <HeroRecoveryBars
+        hasHistory
+        rows={[]}
+        recoverByDate={{}}
+        onOpenAtlas={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText(/Історії тренувань ще немає/)).toBeNull();
+  });
+
   it("замість «Історії немає» показує «Завантажую з хмари…»", () => {
     render(
       <HeroRecoveryBars rows={[]} recoverByDate={{}} onOpenAtlas={vi.fn()} />,

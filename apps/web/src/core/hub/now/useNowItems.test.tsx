@@ -202,6 +202,32 @@ describe("useNowItems", () => {
       vi.useRealTimers();
     });
 
+    it("пам’ятає закриття саме цієї паузи, також після інших закриттів", () => {
+      const reminder = {
+        ...rec("fizruk_long_break", 85, "fizruk"),
+        pauseSince: YESTERDAY - 864000000,
+      };
+      generateRecommendationsMock.mockReturnValue([reminder]);
+      const { result, rerender } = renderHook(() => useNowItems());
+      act(() => result.current.check(result.current.items[0]!));
+      expect(result.current.checked).toHaveLength(1);
+      act(() => result.current.uncheck(result.current.checked[0]!));
+      expect(result.current.items).toHaveLength(1);
+      act(() => result.current.check(result.current.items[0]!));
+      vi.setSystemTime(new Date(2026, 9, 2, 12));
+      generateRecommendationsMock.mockReturnValue([reminder, rec("other", 20)]);
+      rerender();
+      expect(result.current.items.map((x) => x.id)).toEqual(["other"]);
+      expect(result.current.checked).toHaveLength(0);
+      act(() => result.current.check(result.current.items[0]!));
+      expect(result.current.items).toHaveLength(0);
+      generateRecommendationsMock.mockReturnValue([
+        { ...reminder, pauseSince: YESTERDAY },
+      ]);
+      rerender();
+      expect(result.current.items).toHaveLength(1);
+    });
+
     it("відкинуте вчора рекомендація повертається: статичний id правила не глушиться навіки", () => {
       generateRecommendationsMock.mockReturnValue([
         rec("fizruk_long_break", 80, "fizruk"),

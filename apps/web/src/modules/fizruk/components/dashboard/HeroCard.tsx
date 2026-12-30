@@ -125,6 +125,7 @@ export interface HeroCardProps {
    * `today` / `upcoming` / `empty`, відсутні в `active`. Порожній масив
    * рендерить порожній-тіла текст замість смуг.
    */
+  readonly hasHistory?: boolean | undefined;
   readonly recoveryRows: readonly HeroRecoveryRow[];
   /** Domain `MuscleState.id` → forecast full-recovery date key, для `red`-підписів. */
   readonly recoverByDate: Readonly<Record<string, string | null>>;
@@ -160,7 +161,12 @@ export interface HeroCardProps {
 export function HeroCard(props: HeroCardProps) {
   const { state, today, recoveryRows, recoverByDate, onOpenAtlas } = props;
   const kicker: HeroKickerInfo = { today };
-  const body: HeroBodyInfo = { recoveryRows, recoverByDate, onOpenAtlas };
+  const body: HeroBodyInfo = {
+    hasHistory: props.hasHistory,
+    recoveryRows,
+    recoverByDate,
+    onOpenAtlas,
+  };
   switch (state.kind) {
     case "active":
       return <ActiveState state={state} kicker={kicker} />;

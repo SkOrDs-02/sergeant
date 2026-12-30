@@ -42,6 +42,9 @@ export const routinePageMessages = {
   },
   newHabit: "Нова звичка",
   emptyHabits: "Звичок ще немає",
+  allArchived: "Усі звички в архіві",
+  allArchivedDescription:
+    "Щоб повернути звичку, нижче в розділі «Архів» натисни «Відновити».",
   emptyHabitsDescription: "Серія починається з першої відмітки.",
   emptyCategories: "Категорій ще немає",
   // Стрічка одного дня: невиконане першим, решта під ним.

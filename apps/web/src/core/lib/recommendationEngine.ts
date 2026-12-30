@@ -12,6 +12,8 @@ import {
   buildWeeklyHabitPctText,
 } from "./recommendations/routineRecs";
 import { Recommendations } from "@sergeant/insights";
+import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
+import { BUILTIN_PROGRAMS } from "@sergeant/fizruk-domain";
 import { getCachedFizrukSqliteState } from "@fizruk/lib/sqliteReader";
 import {
   loadNutritionGoalPeriods,
@@ -36,7 +38,7 @@ import {
 import { MOBILITY_GROUP } from "@sergeant/fizruk-domain/constants";
 
 const { FINANCE_RULES, runRules } = Recommendations;
-export type Rec = Recommendations.Rec;
+export type Rec = Recommendations.Rec & { pauseSince?: number };
 
 interface Exercise {
   nameUk?: string;
@@ -195,6 +197,27 @@ const MUSCLE_GROUP_FORMS = {
   many: "груп",
 } as const;
 
+/** Не пропонувати вільний старт поверх запланованого заняття. */
+function workoutPlan(today: string): string | null {
+  const { programs, monthlyPlan, workoutTemplates } =
+    getCachedFizrukSqliteState();
+  const program = programs?.activeProgramId
+    ? BUILTIN_PROGRAMS.find((p) => p.id === programs.activeProgramId)
+    : undefined;
+  const days = monthlyPlan?.days ?? {};
+  for (const day of Object.keys(days)
+    .filter((d) => d >= today)
+    .sort()) {
+    if (program && day > today) break;
+    const template = workoutTemplates.find(
+      (t) => t.id === days[day]?.templateId,
+    );
+    if (template)
+      return `${template.name} · ${formatDayKeyUk(day, { todayKey: today })}`;
+  }
+  return program?.name ?? null;
+}
+
 function buildFizrukRecs(): Rec[] {
   const recs: Rec[] = [];
   const workouts = parseFizrukWorkouts();
@@ -220,16 +243,33 @@ function buildFizrukRecs(): Rec[] {
   // Нескінченність = жодного парсабельного `endedAt`. Тоді мовчимо обидві
   // гілки: «Infinity днів без тренування» — не повідомлення, а баг напоказ.
   if (Number.isFinite(daysSinceWorkout) && daysSinceWorkout > LONG_BREAK_DAYS) {
-    recs.push({
-      id: "fizruk_long_break",
+    const today = localDateKey(now);
+    const plan = workoutPlan(today);
+    const common = {
       module: "fizruk",
       priority: 85,
       icon: "dumbbell",
-      title: `${daysSinceWorkout} ${pluralDays(daysSinceWorkout)} без тренування`,
-      body: "Навіть легке тренування краще, ніж нічого.",
       action: "fizruk",
-      pwaAction: "start_workout",
-    });
+    } as const;
+    return [
+      plan
+        ? {
+            ...common,
+            id: "fizruk_upcoming",
+            title: "План тренувань",
+            body: plan,
+          }
+        : {
+            ...common,
+            id: "fizruk_long_break",
+            title: "Останнє тренування в журналі",
+            body: formatDayKeyUk(localDateKey(new Date(lastEndedMs)), {
+              todayKey: today,
+            }),
+            pauseSince: lastEndedMs,
+            pwaAction: "start_workout",
+          },
+    ];
   }
 
   // Мʼязовий баланс. ОДНА картка на весь дисбаланс, а не картка на групу:
@@ -284,7 +324,12 @@ function buildFizrukRecs(): Rec[] {
   const weekCount = completed.filter(
     (w) => new Date(w.startedAt) >= monAgo,
   ).length;
-  if (weekCount === 0 && now.getDay() >= 3) {
+  if (
+    Number.isFinite(daysSinceWorkout) &&
+    weekCount === 0 &&
+    now.getDay() >= 3 &&
+    !workoutPlan(localDateKey(now))
+  ) {
     recs.push({
       id: "fizruk_no_week_workout",
       module: "fizruk",

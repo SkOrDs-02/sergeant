@@ -584,6 +584,7 @@ export function Dashboard({
         <HeroCard
           state={heroState}
           today={today}
+          hasHistory={lastWorkout !== null}
           recoveryRows={heroRecoveryRows}
           recoverByDate={heroRecoverByDate}
           onOpenAtlas={openAtlas}
