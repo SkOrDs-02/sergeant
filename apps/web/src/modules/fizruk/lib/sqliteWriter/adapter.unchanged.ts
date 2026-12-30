@@ -13,6 +13,34 @@
 
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 
+import { isStagedWriteClient } from "../../../../core/syncEngine/stagedWriteClient.js";
+
+export type LiveRows = ReadonlyMap<string, Record<string, unknown>>;
+
+// Перенесена з іншого тренування вправа має інший workout_id і в будь-якому
+// разі потребує запису. У покроковому режимі читаємо після кожної зміни.
+export async function readLiveItems(
+  client: SqliteMigrationClient,
+  workoutId: string,
+  userId: string,
+): Promise<LiveRows | undefined> {
+  if (!isStagedWriteClient(client)) return;
+  try {
+    const rows = await client.all<{ id: string } & Record<string, unknown>>(
+      `SELECT id, workout_id, exercise_id, name_uk, primary_group, muscles_primary,
+              muscles_secondary, type, duration_sec, distance_m, chosen_variant,
+              measure, sort_order, updated_at
+         FROM fizruk_workout_items
+        WHERE workout_id = ? AND user_id = ? AND deleted_at IS NULL`,
+      [workoutId, userId],
+    );
+    return new Map(rows.map((row) => [row.id, row]));
+  } catch {
+    // Помилка читання не означає, що всі вправи змінилися.
+    return;
+  }
+}
+
 type Cell = string | number | null;
 
 function norm(v: unknown): Cell {
@@ -33,7 +61,7 @@ export async function liveRowUnchanged(
    * саме цей запис (outbox міг не дописатись), тож НЕ вважається незмінним.
    */
   ownTs?: string,
-  liveRows?: ReadonlyMap<string, Record<string, unknown>>,
+  liveRows?: LiveRows,
 ): Promise<boolean> {
   const cols = Object.keys(expected);
   let row = liveRows?.get(id);

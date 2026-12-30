@@ -62,8 +62,8 @@ import {
 import {
   itemMeasureColumn,
   upsertWorkoutSet,
-  readLiveSets,
-  type LiveSets,
+  readChildren,
+  type LiveChildren,
 } from "./adapter.sets.js";
 import { liveRowUnchanged } from "./adapter.unchanged.js";
 
@@ -428,9 +428,9 @@ async function upsertWorkout(
   }
 
   const items = w.items ?? [];
-  const liveSets = await readLiveSets(client, items, userId);
+  const children = await readChildren(client, w.id, items, userId);
   for (const [i, item] of items.entries()) {
-    await upsertWorkoutItem(client, item, w.id, runtime, i, liveSets);
+    await upsertWorkoutItem(client, item, w.id, runtime, i, children);
   }
 
   const itemIds = items.map((it) => it.id);
@@ -451,7 +451,7 @@ async function upsertWorkoutItem(
   workoutId: string,
   runtime: DualWriteRuntime,
   sortOrder: number,
-  liveSets: LiveSets | undefined,
+  { liveItems, liveSets }: LiveChildren,
 ): Promise<void> {
   const { userId, clientTs, replay } = runtime;
   const musclesPrimary = JSON.stringify(item.musclesPrimary ?? []);
@@ -477,6 +477,7 @@ async function upsertWorkoutItem(
       sort_order: sortOrder,
     },
     replay ? clientTs : undefined,
+    liveItems,
   );
 
   if (!itemUnchanged) {

@@ -235,7 +235,7 @@ describe("атомарний запис рядка й опа черги (FIZRUK-
     items[3]!.sets[2]!.reps = 17;
     db.resetCalls();
     await apply([op], TS2);
-    expect(db.calls).toEqual({ all: 14, batch: 1 });
+    expect(db.calls).toEqual({ all: 10, batch: 1 });
     expect((await outbox()).slice(before)).toEqual([
       {
         table_name: "fizruk_workout_sets",
@@ -249,6 +249,49 @@ describe("атомарний запис рядка й опа черги (FIZRUK-
     );
   });
 
+  it.each([false, true])(
+    "надсилає лише перейменовану вправу (збій пакетного читання %s)",
+    async (fail) => {
+      const op = workout(sets(2));
+      if (op.kind !== "workout-upsert") throw new Error("wrong fixture");
+      const other = { ...op.workout.items[0]!, id: "second", sets: sets(2) };
+      op.workout.items.push(other);
+      await apply([op], TS1);
+      const before = (await outbox()).length;
+      other.nameUk = "Жим із паузою";
+      let attempts = 0;
+      const client = {
+        ...db.client,
+        all: async <R extends Record<string, unknown>>(
+          sql: string,
+          params?: readonly unknown[],
+        ): Promise<R[]> => {
+          if (
+            /SELECT id, workout_id,[\s\S]+FROM fizruk_workout_items/i.test(sql)
+          ) {
+            attempts++;
+            if (fail) throw new Error("SQLITE_BUSY");
+          }
+          return db.client.all<R>(sql, params);
+        },
+      };
+      const result = await applyFizrukDualWriteOps(client, [op], {
+        userId: UID,
+        clientTs: TS2,
+        logger: silent,
+      });
+      expect(attempts).toBe(1);
+      expect(result.errored).toBe(0);
+      expect((await outbox()).slice(before)).toEqual([
+        {
+          table_name: "fizruk_workout_items",
+          op: "insert",
+          id: "second",
+          client_ts: TS2,
+        },
+      ]);
+    },
+  );
   it("за помилки читання всіх підходів звіряє їх по одному", async () => {
     await apply([workout(sets(3))], TS1);
     const before = await outbox();

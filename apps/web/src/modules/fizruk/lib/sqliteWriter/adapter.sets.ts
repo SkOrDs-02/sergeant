@@ -28,7 +28,11 @@ import {
 import type { FizrukItemSnapshot } from "./diff/index.js";
 import type { WorkoutSet } from "./adapter.js";
 import { WORKOUT_SET_UPSERT_SQL } from "./adapter.sql.js";
-import { liveRowUnchanged } from "./adapter.unchanged.js";
+import {
+  liveRowUnchanged,
+  readLiveItems,
+  type LiveRows,
+} from "./adapter.unchanged.js";
 
 function intOrNull(v: unknown): number | null {
   const n = Number(v);
@@ -57,15 +61,31 @@ export function setTypeColumn(set: { [k: string]: unknown }): string | null {
   return isWorkoutSetType(v) ? v : null;
 }
 
-export type LiveSets = ReadonlyMap<string, Record<string, unknown>>;
+export interface LiveChildren {
+  liveItems: LiveRows | undefined;
+  liveSets: LiveRows | undefined;
+}
+
+export async function readChildren(
+  client: SqliteMigrationClient,
+  workoutId: string,
+  items: readonly FizrukItemSnapshot[],
+  userId: string,
+): Promise<LiveChildren> {
+  const [liveItems, liveSets] = await Promise.all([
+    items.length > 1 ? readLiveItems(client, workoutId, userId) : undefined,
+    readLiveSets(client, items, userId),
+  ]);
+  return { liveItems, liveSets };
+}
 
 // У пакеті записи ще не видимі. Один знімок на тренування замінює
 // окреме читання кожного підходу, не змінюючи покроковий шлях.
-export async function readLiveSets(
+async function readLiveSets(
   client: SqliteMigrationClient,
   items: readonly FizrukItemSnapshot[],
   userId: string,
-): Promise<LiveSets | undefined> {
+): Promise<LiveRows | undefined> {
   if (!isStagedWriteClient(client)) return;
   const parents = items.filter((item) => item.sets?.length);
   if (
@@ -102,7 +122,7 @@ export async function upsertWorkoutSet(
   { userId, clientTs, replay }: DualWriteRuntime,
   set: WorkoutSet,
   sortOrder: number,
-  liveSets?: LiveSets,
+  liveSets?: LiveRows,
 ): Promise<void> {
   const durationSec = intOrNull(set["durationSec"]);
   const distanceM = intOrNull(set["distanceM"]);
