@@ -43,7 +43,7 @@ afterEach(() => {
 });
 
 describe("Прогрес під час першого pull", () => {
-  it("«Завантажую з хмари…» замість порожнього стану, потім звичайний", () => {
+  it("«Оновлюю записи…» замість порожнього стану, потім звичайний", () => {
     render(<Progress onNavigate={vi.fn()} />);
     expect(
       screen.getByText(messages.fizruk.progress.emptyTitle),

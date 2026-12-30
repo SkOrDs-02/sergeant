@@ -124,11 +124,11 @@ describe("Exercise page — known exerciseId, no history", () => {
     expect(screen.getByText("Грудні")).toBeInTheDocument();
   });
 
-  it("renders the PR card 'Особистий рекорд'", () => {
+  it("renders the PR card 'Найкращий результат'", () => {
     render(
       <Exercise exerciseId="bench_press_barbell" onNavigate={mockNavigate} />,
     );
-    expect(screen.getByText("Особистий рекорд")).toBeInTheDocument();
+    expect(screen.getByText("Найкращий результат")).toBeInTheDocument();
   });
 
   it("renders the next-set suggestion card 'Наступного разу'", () => {
