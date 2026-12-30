@@ -1,3 +1,4 @@
+/** Status: Active. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   __setFinykSqliteStateCacheForTests,
@@ -10,6 +11,7 @@ vi.mock("./dualWriteBridge", () => ({
 
 import { finykChatWrite } from "./dualWriteBridge";
 import { editAsset, editSubscription, listFinykItems } from "./items";
+import { FINYK_COLD_CACHE_MESSAGE } from "./warmCache";
 import type { ChatActionUndoableResult } from "../types";
 
 const write = vi.mocked(finykChatWrite);
@@ -42,7 +44,30 @@ beforeEach(() => {
 });
 afterEach(() => clearFinykSqliteCache());
 
+it("відрізняє незавантажені локальні дані від порожнього списку", () => {
+  clearFinykSqliteCache();
+  expect(list("subscriptions")).toBe(FINYK_COLD_CACHE_MESSAGE);
+  expect(sub({ sub_id: "s1", amount: 1 })).toBe(FINYK_COLD_CACHE_MESSAGE);
+  expect(asset({ asset_id: "a1", amount: 1 })).toBe(FINYK_COLD_CACHE_MESSAGE);
+  expect(write).not.toHaveBeenCalled();
+});
+
 describe("listFinykItems", () => {
+  it("показує категорії правил і повідомляє про ліміт результатів", () => {
+    seed({
+      merchantRules: Array.from({ length: 31 }, (_, index) => ({
+        id: `rule-${index}`,
+        label: `Магазин ${index}`,
+        categoryId: index === 1 ? "imported-category" : "food",
+      })),
+    });
+    const result = list("merchant_rules");
+    expect(result).toContain("Магазин 0 (id:rule-0) → Продукти");
+    expect(result).toContain("Магазин 1 (id:rule-1) → imported-category");
+    expect(result).toContain("(показано 30 з 31)");
+    expect(result).not.toContain("id:rule-30");
+  });
+
   it("підписки з id, сумою і днем (гривні й копійки)", () => {
     const out = list("subscriptions") as string;
     expect(out).toContain("Netflix (id:s1)");
@@ -111,6 +136,37 @@ describe("listFinykItems", () => {
 });
 
 describe("editSubscription", () => {
+  it.each([
+    [0.001, "Сума підписки після округлення має бути не меншою за 1 копійку."],
+    [1e308, "Сума підписки завелика для точного запису в копійках."],
+  ])(
+    "відхиляє суму %s, яку неможливо записати в додатних копійках",
+    (amount, error) => {
+      expect(sub({ sub_id: "s1", amount, name: "Нова назва" })).toBe(error);
+      expect(write).not.toHaveBeenCalled();
+
+      expect(sub({ sub_id: "s1", amount: 0.009 })).toMatchObject({
+        result: expect.stringContaining("0,01 грн"),
+      });
+      expect(write).toHaveBeenCalledTimes(1);
+      const subscriptions = write.mock.lastCall?.[1];
+      expect(subscriptions).toEqual([
+        { id: "s1", name: "Netflix", expectedAmount: 1, dayOfMonth: 5 },
+        { id: "s2", name: "Спортзал", expectedAmount: 80000, billingDay: 10 },
+      ]);
+    },
+  );
+
+  it("оновлює назву й день списання, зберігаючи суму старої підписки", () => {
+    expect(
+      sub({ sub_id: "s1", name: " Netflix Premium ", day_of_month: 31 }),
+    ).toMatchObject({ result: expect.stringContaining("день 31") });
+    expect(write).toHaveBeenCalledWith("finyk_subs", [
+      { id: "s1", name: "Netflix Premium", amount: 250, billingDay: 31 },
+      { id: "s2", name: "Спортзал", expectedAmount: 80000, billingDay: 10 },
+    ]);
+  });
+
   it("суму пише в expectedAmount у копійках і знімає стару гривневу amount", () => {
     sub({ sub_id: "s1", amount: 300 });
     sub({ sub_id: "s2", amount: 900 });
@@ -172,6 +228,21 @@ describe("editAsset", () => {
   it("видаляє актив", () => {
     asset({ asset_id: "a1", remove: true });
     expect(write.mock.calls[0]![1]).toEqual([]);
+  });
+
+  it("скасування видалення не дублює актив, уже відновлений на іншому пристрої", () => {
+    const removed = asset({
+      asset_id: "a1",
+      remove: true,
+    }) as ChatActionUndoableResult;
+    seed({ manualAssets: [] });
+    removed.undo?.();
+    expect(write).toHaveBeenLastCalledWith("finyk_assets", [
+      { id: "a1", name: "Депозит", amount: 50000, currency: "UAH" },
+    ]);
+    seed();
+    removed.undo?.();
+    expect(write).toHaveBeenCalledTimes(2);
   });
 
   it("відмови без запису", () => {
