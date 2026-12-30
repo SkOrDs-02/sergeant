@@ -523,6 +523,35 @@ describe("Exercise page — loading state (defects #2, #3)", () => {
   });
 });
 
+describe("Exercise page — чому зросла вага", () => {
+  function renderSets(sets: { weightKg: number; reps: number }[]) {
+    useExerciseCatalog.mockReturnValue(CATALOG);
+    useWorkouts.mockReturnValue({
+      loaded: true,
+      workouts: [strengthWorkout("w1", daysAgoIso(2), sets)],
+    });
+    render(<Exercise exerciseId="bench" onNavigate={onNavigate} />);
+  }
+
+  it("називає найважчий підхід, навіть коли решта слабші", () => {
+    renderSets([
+      { weightKg: 40, reps: 12 },
+      { weightKg: 40, reps: 5 },
+    ]);
+    expect(
+      screen.getByText(
+        /Минулого разу.*Верх діапазону 8-12 досягнуто, тож вага росте/,
+      ),
+    ).toHaveTextContent(/40\s*кг × 12\s*повт\./);
+  });
+
+  it("мовчить, коли росли повтори, а не вага", () => {
+    renderSets([{ weightKg: 40, reps: 1 }]);
+    expect(screen.queryByText(/вага росте/)).toBeNull();
+    expect(screen.getByText(/зараз:/)).toBeInTheDocument();
+  });
+});
+
 describe("Exercise page — історія підходів", () => {
   function renderHistory(count: number) {
     useExerciseCatalog.mockReturnValue(CATALOG);

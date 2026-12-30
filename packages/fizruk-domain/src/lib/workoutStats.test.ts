@@ -528,6 +528,7 @@ describe("suggestNextSet", () => {
     expect(s!.reps).toBe(9);
     expect(s!.altWeightKg).toBe(82.5);
     expect(s!.altReps).toBe(8);
+    expect(s!.raisedFromCeiling).toBeUndefined();
   });
 
   it("adds weight and returns to the bottom of the range at the ceiling", () => {
@@ -536,6 +537,7 @@ describe("suggestNextSet", () => {
     expect(s!.weightKg).toBe(42.5);
     expect(s!.reps).toBe(8);
     expect(s!.altWeightKg).toBeUndefined();
+    expect(s!.raisedFromCeiling).toBe(true);
   });
 
   it("reads the target range from the catalog entry", () => {
@@ -549,6 +551,19 @@ describe("suggestNextSet", () => {
     const s = suggestNextSet({ weightKg: 100, reps: 8 }, { exercise: barbell });
     expect(s!.weightKg).toBe(102.5);
     expect(s!.reps).toBe(5);
+
+    // Той самий підхід за програмою 5×5 уже на стелі, а за каталогом ще ні.
+    const set = { weightKg: 40, reps: 5 };
+    expect(suggestNextSet(set, { exercise: barbell })).toMatchObject({
+      weightKg: 40,
+      reps: 6,
+    });
+    expect(
+      suggestNextSet(set, {
+        exercise: barbell,
+        targetReps: { min: 5, max: 5 },
+      }),
+    ).toMatchObject({ weightKg: 42.5, reps: 5, raisedFromCeiling: true });
   });
 
   it("uses a 5 kg step for barbell lower-body work", () => {
@@ -583,6 +598,7 @@ describe("suggestNextSet", () => {
     );
     expect(s!.weightKg).toBe(62.5);
     expect(s!.softMode).toBe(true);
+    expect(s!.raisedFromCeiling).toBeUndefined();
   });
 });
 
