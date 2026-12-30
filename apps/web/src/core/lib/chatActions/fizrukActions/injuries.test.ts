@@ -293,3 +293,15 @@ it("застаріле скасування у стеку дає картку в
     clearUndoStack();
   }
 });
+
+it.each([
+  ["ліве коліно", "після бігу", "knee", "Лівий бік. після бігу"],
+  ["праве плече", "", "shoulder", "Правий бік"],
+  ["обидва коліна", "", "knee", "Обидва боки"],
+])("зберігає зону і бік з живого запиту %s", (site, note, zone, expected) => {
+  run({ action: "mark", site, note });
+  expect(persist).toHaveBeenCalledOnce();
+  expect(persist.mock.calls[0]?.[0]).toMatchObject([
+    { site: zone, note: expected },
+  ]);
+});

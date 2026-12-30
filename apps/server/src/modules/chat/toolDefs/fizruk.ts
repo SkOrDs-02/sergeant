@@ -337,7 +337,7 @@ export const FIZRUK_TOOLS: AnthropicTool[] = [
   {
     name: "mark_injury",
     description:
-      "Лише на пряме прохання. Згадка травми як контексту питання не є згодою на запис. Позначити травму зони (action=mark) або зняти її (action=clear). site: id чи назва зони; для clear можна injury_id з list_fizruk_items. Активні травми враховує suggest_workout.",
+      "Лише на пряме прохання. Згадка травми як контексту питання не є згодою на запис. Позначити травму зони (action=mark) або зняти її (action=clear). У site передай зону разом із названим боком, наприклад «ліве коліно». Обидва боки однієї зони («ліве і праве коліно») — рівно один виклик із site «обидва коліна». Не вигадуй бік. Для clear можна injury_id з list_fizruk_items. Активні травми враховує suggest_workout.",
     input_schema: {
       type: "object",
       properties: {
