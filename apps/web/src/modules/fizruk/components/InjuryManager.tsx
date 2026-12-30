@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   BODY_ATLAS_MUSCLE_IDS,
   INJURY_SITE_LABELS_UK,
@@ -37,7 +37,7 @@ import { useInjuries } from "../hooks/useInjuries";
  */
 export function InjuryManager() {
   const t = messages.fizruk.injuries;
-  const { active, activeSites, markMany, clear } = useInjuries();
+  const { all, active, activeSites, markMany, clear } = useInjuries();
   const toast = useToast();
   const [selected, setSelected] = useState<InjurySiteId[]>([]);
   const [open, setOpen] = useState(false);
@@ -52,24 +52,38 @@ export function InjuryManager() {
     (BODY_ATLAS_MUSCLE_IDS as readonly string[]).includes(site),
   ).length;
 
-  /**
-   * Зняти позначку травми. `clear` пише у local-first сховище і кидає лише
-   * на квоті / зламаному JSON — обидва стани минущі, тож «Повторити» у
-   * тості має сенс і не дублює жодної дії на екрані.
-   */
+  const retryId = useRef<number | null>(null);
+  const { dismiss } = toast;
+  // Повтор прив’язаний до конкретної чернетки та знімка позначок.
+  useLayoutEffect(() => {
+    return () => {
+      if (retryId.current !== null) dismiss(retryId.current);
+      retryId.current = null;
+    };
+  }, [selected, all, dismiss]);
+
+  function offerRetry(message: string, retry: () => void) {
+    if (retryId.current !== null) dismiss(retryId.current);
+    const id = toast.error(message, undefined, {
+      label: "Повторити",
+      onClick: () => {
+        if (retryId.current !== id) return;
+        retryId.current = null;
+        retry();
+      },
+    });
+    retryId.current = id;
+  }
+
   const clearInjury = (id: string) => {
     try {
       clear(id);
       toast.success(t.clearedToast);
     } catch {
-      toast.error(t.clearFailedToast, undefined, {
-        label: "Повторити",
-        onClick: () => clearInjury(id),
-      });
+      offerRetry(t.clearFailedToast, () => clearInjury(id));
     }
   };
 
-  /** Зберегти позначені сайти. Ті самі властивості, що й `clearInjury`. */
   const saveSelected = () => {
     setBusy(true);
     try {
@@ -79,10 +93,7 @@ export function InjuryManager() {
       toast.success(t.savedToast);
     } catch {
       // `selected` не чистили — повтор працює з тим самим набором.
-      toast.error(t.saveFailedToast, undefined, {
-        label: "Повторити",
-        onClick: () => saveSelected(),
-      });
+      offerRetry(t.saveFailedToast, saveSelected);
     } finally {
       setBusy(false);
     }

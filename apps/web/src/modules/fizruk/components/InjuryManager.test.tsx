@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -29,8 +30,12 @@ vi.mock("../hooks/useInjuries", () => ({
     remove: vi.fn(),
   }),
 }));
+const error = vi.fn<
+  (...args: [unknown, unknown, { onClick: () => void }]) => number
+>(() => 17);
+const dismiss = vi.fn();
 vi.mock("@shared/hooks/useToast", () => ({
-  useToast: () => ({ success: vi.fn(), error: vi.fn() }),
+  useToast: () => ({ success: vi.fn(), error, dismiss }),
 }));
 
 import { InjuryManager } from "./InjuryManager";
@@ -146,4 +151,60 @@ it("не повертає зняту синхронізовану позначк
   rerender(<InjuryManager />);
   fireEvent.click(button("Позначити біль"));
   expect(markMany).toHaveBeenCalledWith(["elbow"]);
+});
+
+it("повтор зберігає незмінений вибір після збою", () => {
+  renderOpen();
+  markMany.mockImplementationOnce(() => {
+    throw new Error("quota");
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Коліно" }));
+  fireEvent.click(screen.getByRole("button", { name: "Позначити біль" }));
+  act(() => error.mock.calls[0]![2].onClick());
+  expect(markMany).toHaveBeenCalledTimes(2);
+  expect(markMany).toHaveBeenLastCalledWith(["knee"]);
+});
+
+it("старий повтор не записує скасований вибір і не стирає новий", () => {
+  renderOpen();
+  markMany.mockImplementationOnce(() => {
+    throw new Error("quota");
+  });
+  const button = (name: string) => screen.getByRole("button", { name });
+  fireEvent.click(button("Коліно"));
+  fireEvent.click(button("Позначити біль"));
+  const retry = error.mock.calls[0]![2].onClick;
+  fireEvent.click(button("Коліно"));
+  fireEvent.click(button("Лікоть"));
+  act(() => retry());
+  expect(markMany).toHaveBeenCalledTimes(1);
+  expect(button("Лікоть")).toHaveAttribute("aria-pressed", "true");
+  expect(dismiss).toHaveBeenCalledWith(17);
+});
+
+it("повтор зняття не перезаписує нові позначки з іншого сеансу", () => {
+  const { rerender } = renderOpen();
+  clear.mockImplementationOnce(() => {
+    throw new Error("write");
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Зняти" }));
+  const retry = error.mock.calls[0]![2].onClick;
+  active = [initialMark, { ...initialMark, id: "inj-2", site: "elbow" }];
+  rerender(<InjuryManager />);
+  act(() => retry());
+  expect(clear).toHaveBeenCalledTimes(1);
+  expect(dismiss).toHaveBeenCalledWith(17);
+});
+
+it("повтор не діє після закриття сторінки", () => {
+  const { unmount } = renderOpen();
+  clear.mockImplementationOnce(() => {
+    throw new Error("write");
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Зняти" }));
+  const retry = error.mock.calls[0]![2].onClick;
+  unmount();
+  act(() => retry());
+  expect(clear).toHaveBeenCalledTimes(1);
+  expect(dismiss).toHaveBeenCalledWith(17);
 });
