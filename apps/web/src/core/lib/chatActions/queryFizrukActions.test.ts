@@ -284,6 +284,56 @@ describe("handleQueryFizrukAction router", () => {
   });
 });
 
+describe("історія тренувань до поточного моменту", () => {
+  beforeEach(() => {
+    const done = (id: string, day: string, weightKg: number) => ({
+      id,
+      startedAt: `${day}T10:00:00`,
+      endedAt: `${day}T11:00:00`,
+      items: [item("Жим лежачи", ["Груди"], [{ weightKg, reps: 5 }])],
+    });
+    mem.workouts = [
+      done("last-real", "2026-04-22", 80),
+      done("future", "2026-04-23", 120),
+      done("earlier", "2026-04-21", 75),
+    ];
+  });
+
+  it("перелік завершених тренувань не показує майбутній запис", () => {
+    const out = call({ name: "query_workouts", input: { period_days: 3 } });
+    expect(out).toContain("Тренувань за 3 днів: 2");
+    expect(out).toContain("id:last-real");
+    expect(out).not.toContain("id:future");
+  });
+
+  it("майбутній жим не змінює найкращий результат чи число підходів", () => {
+    const progress = call({
+      name: "exercise_progress",
+      input: { exercise_name: "жим", period_days: 3 },
+    });
+    expect(progress).toContain("Найкраще: 80 кг");
+    const stats = call({ name: "training_stats", input: { period_days: 3 } });
+    expect(stats).toContain("Тренувань: 2");
+    expect(stats).toContain("підходів: 2");
+  });
+
+  it("прямий запит за id може прочитати конкретний запис поза часовим вікном", () => {
+    const out = call({
+      name: "query_workouts",
+      input: { workout_id: "future" },
+    });
+    expect(out).toContain("(id:future, завершене)");
+    expect(out).toContain("120 кг × 5 повт");
+  });
+});
+
+it("маршрутизує читання шаблонів тренувань", () => {
+  __setFizrukSqliteCacheForTests({ templates: [] });
+  expect(
+    call({ name: "list_fizruk_items", input: { kind: "templates" } }),
+  ).toBe("Шаблонів тренувань немає.");
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // query_body_log
 // ─────────────────────────────────────────────────────────────────────────────
@@ -291,6 +341,23 @@ describe("query_body_log", () => {
   beforeEach(() => clearFizrukSqliteCache());
   const iso = (daysAgo: number) =>
     new Date(Date.now() - daysAgo * 86_400_000).toISOString();
+
+  it("вага з майбутніх замірів і журналу не рахується останньою чи максимальною", () => {
+    __setFizrukSqliteCacheForTests({
+      measurements: [
+        { id: "m1", at: iso(1), weightKg: 82 },
+        { id: "future-measurement", at: iso(-1), weightKg: 94 },
+      ] as never,
+      dailyLog: [
+        { id: "d1", at: iso(0), weightKg: 81 },
+        { id: "future-daily", at: iso(-2), weightKg: 95 },
+      ] as never,
+    });
+    const out = call({ name: "query_body_log", input: { metric: "weight" } });
+    expect(out).toContain("(2 записів)");
+    expect(out).toContain("82 кг → останній: 81 кг");
+    expect(out).toContain("Мін: 81 | макс: 82 кг");
+  });
 
   it("happy: вага зі замірів і журналу, перша/остання/мін/макс", () => {
     __setFizrukSqliteCacheForTests({
