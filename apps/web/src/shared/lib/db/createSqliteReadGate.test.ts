@@ -26,6 +26,16 @@ describe("createSqliteReadGate", () => {
     expect(result.current).toBe(1);
   });
 
+  it("keeps reads pending until the last mutation closes", () => {
+    const gate = createSqliteReadGate("test-module");
+    expect(gate.hasPendingMutations()).toBe(false);
+    gate.openMutationWindow();
+    gate.openMutationWindow();
+    gate.closeMutationWindow();
+    expect(gate.hasPendingMutations()).toBe(true);
+    gate.closeMutationWindow();
+    expect(gate.hasPendingMutations()).toBe(false);
+  });
   it("defers notify while a mutation window is open (DCRUD-007)", () => {
     const gate = createSqliteReadGate("test-module");
     const { result } = renderHook(() => gate.useReadTick());

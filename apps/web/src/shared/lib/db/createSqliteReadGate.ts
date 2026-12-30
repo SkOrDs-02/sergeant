@@ -32,6 +32,7 @@ export interface SqliteReadGate {
   notifyCacheRefresh(): void;
   /** Відкривається dual-write чергою на enqueue (по одному на запис). */
   openMutationWindow(): void;
+  hasPendingMutations(): boolean;
   /** Закривається чергою після apply → refresh. */
   closeMutationWindow(): void;
   /** Test-only: чистить підписників і скидає стан. */
@@ -101,6 +102,7 @@ export function createSqliteReadGate(
   return {
     useReadTick,
     notifyCacheRefresh,
+    hasPendingMutations: () => pendingMutationWindows > 0,
     openMutationWindow: () => {
       pendingMutationWindows += 1;
     },

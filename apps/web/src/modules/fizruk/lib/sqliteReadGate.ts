@@ -21,7 +21,9 @@ const gate = createSqliteReadGate("fizruk", {
   onAfterNotify: () => emitHubBus("storageUpdated", undefined),
 });
 
-/** Opened by the dual-write queue at enqueue time (one per write). */
+/** Чи відкладено оновлення читачів до завершення записів. */
+export const hasPendingFizrukWrites = gate.hasPendingMutations;
+
 export const __openFizrukSqliteMutationWindow = gate.openMutationWindow;
 
 /** Closed by the dual-write queue after apply → refresh completes. */
