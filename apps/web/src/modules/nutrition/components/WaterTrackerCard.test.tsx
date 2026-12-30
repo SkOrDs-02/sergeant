@@ -237,7 +237,7 @@ describe("WaterTrackerCard", () => {
   it("новий пристрій до першого pull: ввід заблоковано і сказано чому", () => {
     syncing = true;
     render(<WaterTrackerCard goalMl={2000} />);
-    expect(screen.getByText(/Підтягую воду з хмари/)).toBeInTheDocument();
+    expect(screen.getByText(/Оновлюю записи про воду/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "+200" })).toBeDisabled();
   });
 

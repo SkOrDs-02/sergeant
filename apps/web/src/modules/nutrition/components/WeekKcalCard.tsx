@@ -70,7 +70,7 @@ export interface WeekKcalCardProps {
   onGoToLog?: ((dateIso?: string) => void) | undefined;
   /**
    * Перший pull ще йде: порожній тиждень замість «Ще немає записів» каже
-   * «Завантажую з хмари…», бо записи просто не доїхали (data-59/60).
+   * «Оновлюю записи…», бо записи просто не доїхали (data-59/60).
    */
   loadingFromCloud?: boolean | undefined;
 }
@@ -110,9 +110,11 @@ export function WeekKcalCard({
       ? `${dayLabel(selected.date)} · ${describeUncounted([selected.date], t.emptyDay)}`
       : `${dayLabel(selected.date)} · ${fmtKcal(selected.kcal)} ${t.kcalUnit}`;
   } else if (model.daysLogged > 0) {
-    summaryText = `${fmtKcal(model.totalKcal)} ${t.kcalUnit} · ${
-      t.avgPrefix
-    } ${fmtKcal(model.avgKcal)}${t.avgSuffix}`;
+    summaryText = `${fmtKcal(model.totalKcal)} ${t.kcalUnit}`;
+    // Середнє має зміст від двох завершених днів; сьогодні ще триває.
+    if (model.avgDays > 1) {
+      summaryText += ` · ${t.avgPrefix} ${fmtKcal(model.avgKcal)}${t.avgSuffix}`;
+    }
   } else if (loadingFromCloud) {
     summaryText = coreMessages.firstCloudPull.loadingTitle;
   } else {
@@ -171,7 +173,7 @@ export function WeekKcalCard({
               {summaryText}
             </summary>
             <p>
-              {copy.weekRule} {model.daysLogged}
+              {copy.weekRule} {model.avgDays}
             </p>
             <ul className="divide-y divide-line">
               {rows.map((r) => {
@@ -190,7 +192,7 @@ export function WeekKcalCard({
                               " " +
                               t.kcalUnit +
                               " · " +
-                              copy.included
+                              (r.date === todayIso ? copy.today : copy.included)
                             : copy.zero}
                   </li>
                 );

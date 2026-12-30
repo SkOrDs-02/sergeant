@@ -52,7 +52,7 @@ let firstPullFailures = 0;
  * AI-CONTEXT: `markFirstPullPending` стоїть у тіку reader-а ПІСЛЯ session
  * lookup, відкриття бази й `resolvePullMode`. До цього (≈0,9 с на холодному
  * старті) фаза була `idle`, тож модулі малювали звичайний порожній стан
- * («Звичок ще немає») і лише потім «Завантажую з хмари…». Прапор лишає фазу
+ * («Звичок ще немає») і лише потім «Оновлюю записи…». Прапор лишає фазу
  * `loading` від старту синку для користувача з сесією до першого рішення
  * reader-а (будь-який `markFirstPull*` / `markInitialPullComplete` /
  * `resetInitialPull` / збій тіка), а стеля в `BOOT_PENDING_MAX_MS` не дає

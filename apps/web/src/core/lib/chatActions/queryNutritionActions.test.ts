@@ -107,6 +107,63 @@ describe("query_nutrition", () => {
     expect(out).not.toContain("Квітень");
   });
 
+  it("відраховує період від заданої кінцевої дати, включаючи їжу й воду", () => {
+    seedLog(
+      {
+        "2026-03-07": [meal("Поза початком", 800)],
+        "2026-03-08": [meal("Гречка", 300)],
+        "2026-03-10": [meal("Суп", 400)],
+        "2026-03-11": [meal("Поза кінцем", 600)],
+      },
+      { "2026-03-08": 500, "2026-03-10": 750, "2026-03-11": 900 },
+    );
+    const out = call({
+      name: "query_nutrition",
+      input: { date_to: "2026-03-10", period_days: 3, limit: 1 },
+    });
+    expect(out).toContain("2, разом 700 ккал");
+    expect(out).toContain("(показано 1 з 2)");
+    expect(out).toContain("Суп");
+    expect(out).not.toContain("Гречка");
+    expect(out).not.toContain("Поза");
+    expect(out).toContain("Вода: 2026-03-10 750 мл; 2026-03-08 500 мл.");
+  });
+
+  it("дві київські календарні доби навесні не охоплюють третій день", () => {
+    vi.setSystemTime(new Date("2026-03-29T21:30:00Z"));
+    seedLog({
+      "2026-03-28": [meal("Старий запис", 900)],
+      "2026-03-29": [meal("Вчорашній запис", 350)],
+      "2026-03-30": [meal("Сьогоднішній запис", 450)],
+    });
+    const out = call({ name: "query_nutrition", input: { period_days: 2 } });
+    expect(out).toContain("2, разом 800 ккал");
+    expect(out).not.toContain("Старий запис");
+  });
+
+  it("некалендарні дати не зсувають звіт на інший місяць", () => {
+    seedLog({
+      "2026-04-22": [meal("Сніданок", 350)],
+      "2026-05-01": [meal("Запис травня", 450)],
+    });
+    const out = call({
+      name: "query_nutrition",
+      input: { date_from: "2026-04-31", date_to: "2026-04-31", period_days: 1 },
+    });
+    expect(out).toContain("Сніданок");
+    expect(out).not.toContain("Запис травня");
+  });
+
+  it("повертає воду навіть без збігу назви страви", () => {
+    seedLog({ "2026-04-22": [meal("Борщ", 300)] }, { "2026-04-22": 500 });
+    const out = call({
+      name: "query_nutrition",
+      input: { query: "  КАВА  ", period_days: 1 },
+    });
+    expect(out).toContain("Прийомів їжі (кава)");
+    expect(out).toContain("не знайдено. Вода: 2026-04-22 500 мл.");
+  });
+
   it("error: no meals in window", () => {
     seedLog({ "2026-01-01": [meal("Старе", 500)] });
     const out = call({ name: "query_nutrition", input: { period_days: 7 } });
@@ -174,54 +231,45 @@ describe("query_nutrition", () => {
         "2026-04-18 118 мл; 2026-04-17 117 мл; 2026-04-16 116 мл; 2026-04-15 115 мл.",
     );
   });
-
-  it("includes water when the normalized name filter matches no meals", () => {
-    seedLog(
-      { "2026-04-22": [meal("Каша", 400)] },
-      { "2026-04-22": 480, "2026-04-21": 750 },
-    );
-
-    const out = call({
-      name: "query_nutrition",
-      input: { query: "  РИС  ", period_days: 1 },
-    });
-
-    expect(out).toMatch(
-      /^Прийомів їжі \(рис\) за .+ не знайдено\. Вода: 2026-04-22 480 мл\.$/,
-    );
-  });
 });
 
 // ---------------------------------------------------------------------------
 // nutrition_averages
 // ---------------------------------------------------------------------------
 describe("nutrition_averages", () => {
-  it.each([
-    { latestKcal: 650, direction: "спадає" },
-    { latestKcal: 800, direction: "стабільно" },
-  ])(
-    "shows ${direction} for the chronologically sorted halves",
-    ({ latestKcal, direction }) => {
-      seedLog({
-        "2026-04-22": [meal("Новий день", latestKcal)],
-        "2026-04-19": [meal("Перед періодом", 999)],
-        "2026-04-21": [meal("Без калорій", null, null, null, null)],
-        "2026-04-20": [meal("Перший день", 800)],
-        "2026-04-23": [meal("Після періоду", 999)],
-      });
+  it("рахує середнє і спад за вікном із минулою кінцевою датою", () => {
+    seedLog({
+      "2026-03-09": [meal("Раніше", 600)],
+      "2026-03-10": [meal("Пізніше", 400)],
+      "2026-03-11": [meal("За періодом", 900)],
+    });
+    const out = call({
+      name: "nutrition_averages",
+      input: { date_to: "2026-03-10", period_days: 2 },
+    });
+    expect(out).toContain("Калорії: 500 ккал/день");
+    expect(out).toContain("спадає (600 → 400 ккал/день)");
+  });
 
-      const out = call({
-        name: "nutrition_averages",
-        input: { date_from: "2026-04-20", date_to: "2026-04-22" },
-      });
+  it("shows a stable calorie trend and averages macros over days with calories", () => {
+    seedLog({
+      "2026-04-22": [meal("Новий день", 800, 60, 20, 90)],
+      "2026-04-19": [meal("Перед періодом", 999)],
+      "2026-04-21": [meal("Без калорій", null, 80, null, null)],
+      "2026-04-20": [meal("Перший день", 800, 40, 30, 110)],
+      "2026-04-23": [meal("Після періоду", 999)],
+    });
 
-      expect(out).toContain("2 днів із записами");
-      expect(out).toContain(`Калорії: ${(800 + latestKcal) / 2} ккал/день`);
-      expect(out).toContain(
-        `Тренд калорій: ${direction} (800 → ${latestKcal} ккал/день)`,
-      );
-    },
-  );
+    const out = call({
+      name: "nutrition_averages",
+      input: { date_from: "2026-04-20", date_to: "2026-04-22" },
+    });
+
+    expect(out).toContain("2 днів із записами");
+    expect(out).toContain("Калорії: 800 ккал/день");
+    expect(out).toContain("Макроси/день: Б 50г · Ж 25г · В 100г");
+    expect(out).toContain("Тренд калорій: стабільно (800 → 800 ккал/день)");
+  });
 
   it("happy: averages kcal/macros over days with records", () => {
     seedLog({

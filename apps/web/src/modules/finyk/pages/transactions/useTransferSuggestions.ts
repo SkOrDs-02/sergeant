@@ -34,7 +34,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
 import { useStorageReady } from "../../../../core/db/storageReady";
-import { safeReadLS, safeWriteLS } from "@shared/lib/storage/storage";
+import { safeWriteLS } from "@shared/lib/storage/storage";
 import { getKyivDayKey } from "@shared/lib/time/kyivTime";
 import {
   filterTransferSuggestions,
@@ -48,6 +48,10 @@ import {
   FINYK_TRANSFER_SUGGESTION_SNOOZED_KEY,
 } from "@sergeant/finyk-domain/storage-keys";
 import { INTERNAL_TRANSFER_ID } from "@sergeant/finyk-domain/constants";
+import {
+  readTransferDecisions,
+  type TransferDecisions,
+} from "../../lib/transferDecisions";
 import type {
   Transaction,
   TxCategoriesMap,
@@ -75,28 +79,6 @@ export interface UseTransferSuggestionsResult {
   snoozeAll: () => void;
 }
 
-interface TransferDecisions {
-  rejectedPairs: Set<string>;
-  rejectedTxIds: Set<string>;
-  snoozedPairs: Record<string, string>;
-}
-
-function readStringSet(key: string): Set<string> {
-  return new Set(safeReadLS<string[]>(key, []) ?? []);
-}
-
-function readDecisions(): TransferDecisions {
-  return {
-    rejectedPairs: readStringSet(FINYK_TRANSFER_SUGGESTION_REJECTED_KEY),
-    rejectedTxIds: readStringSet(FINYK_TRANSFER_SUGGESTION_REJECTED_TX_KEY),
-    snoozedPairs:
-      safeReadLS<Record<string, string>>(
-        FINYK_TRANSFER_SUGGESTION_SNOOZED_KEY,
-        {},
-      ) ?? {},
-  };
-}
-
 export function useTransferSuggestions({
   storageReady,
   activeTx,
@@ -106,13 +88,15 @@ export function useTransferSuggestions({
   overrideCategory,
 }: UseTransferSuggestionsArgs): UseTransferSuggestionsResult {
   const kvReady = useStorageReady();
-  const [decisions, setDecisions] = useState<TransferDecisions>(readDecisions);
+  const [decisions, setDecisions] = useState<TransferDecisions>(
+    readTransferDecisions,
+  );
   // Прочитане до bootstrap-у — порожній `localStorage`, не справжні
   // відповіді: щойно сховище прогрілось, читаємо їх заново (див. шапку).
   const [readWithKv, setReadWithKv] = useState(kvReady);
   if (kvReady && !readWithKv) {
     setReadWithKv(true);
-    setDecisions(readDecisions());
+    setDecisions(readTransferDecisions());
   }
 
   // `jars` приходить новим масивом на кожен рендер FinykApp, тож у залежності

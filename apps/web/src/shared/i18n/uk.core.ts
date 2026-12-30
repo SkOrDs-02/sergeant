@@ -519,9 +519,9 @@ export const coreMessages = {
    * через який люди вводили наново те, що вже лежить на сервері.
    */
   firstCloudPull: {
-    loadingTitle: "Завантажую з хмари…",
+    loadingTitle: "Оновлюю записи…",
     loadingDescription: "Записи з інших пристроїв зʼявляться тут.",
-    failedTitle: "Не вдалося завантажити дані з хмари",
+    failedTitle: "Не вдалося оновити записи",
     failedDescription: "Перевір зʼєднання і спробуй ще раз.",
     retry: "Ще раз",
   },
