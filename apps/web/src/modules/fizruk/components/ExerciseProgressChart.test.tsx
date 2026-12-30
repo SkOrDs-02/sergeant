@@ -27,6 +27,32 @@ describe("ExerciseProgressChart", () => {
     ).toBeInTheDocument();
   });
 
+  it("показує обидві метрики одного тижня і лише одну підказку", () => {
+    const points = [{ value: 72, dateLabel: "21–27 грудня" }];
+    render(
+      <>
+        <ExerciseProgressChart
+          weeklyMetric="strength"
+          points={points}
+          label="1RM"
+          unit="кг"
+          color="currentColor"
+        />
+        <ExerciseProgressChart
+          weeklyMetric="volume"
+          points={[{ value: 2880, dateLabel: "21–27 грудня" }]}
+          label="Обʼєм"
+          unit="кг×повт"
+          color="currentColor"
+        />
+      </>,
+    );
+    expect(screen.getByText("72 кг")).toBeInTheDocument();
+    expect(screen.getByText("2 880 кг×повт")).toBeInTheDocument();
+    expect(screen.getAllByText("21–27 грудня")).toHaveLength(2);
+    expect(screen.getByText(/після другого тижня/)).toBeInTheDocument();
+  });
+
   it("renders the SVG chart and a positive delta", () => {
     render(
       <ExerciseProgressChart

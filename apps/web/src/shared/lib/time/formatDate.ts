@@ -2,7 +2,7 @@
  * Last validated: 2026-09-16
  * Status: Active
  *
- * Сім іменованих форматів дати — єдине джерело на весь `apps/web`.
+ * Іменовані формати дати — єдине джерело на весь `apps/web`.
  *
  * ЧОМУ ЦЕ ІСНУЄ. Замір 2026-09-16: 66 місць форматували дату **42** різними
  * наборами опцій, тож на одному екрані «13.09.2026», а на сусідньому
@@ -155,11 +155,25 @@ export function formatDayMonth(
   options: DateFormatOptions = {},
 ): string {
   if (!guard(date)) return "";
+  return dayMonthFormatter(options).format(date);
+}
+
+/** Спільний місяць пишемо раз, на межі місяців показуємо обидва. */
+export function formatDayMonthRange(
+  start: Date,
+  end: Date,
+  options: DateFormatOptions = {},
+): string {
+  if (!guard(start) || !guard(end) || start > end) return "";
+  return dayMonthFormatter(options).formatRange(start, end);
+}
+
+function dayMonthFormatter(options: DateFormatOptions) {
   return cachedDateTimeFormat("uk-UA", {
     day: "numeric",
     month: "long",
     ...tz(options.timeZone),
-  }).format(date);
+  });
 }
 
 /**

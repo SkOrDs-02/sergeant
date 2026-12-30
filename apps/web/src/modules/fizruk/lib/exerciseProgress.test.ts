@@ -40,6 +40,7 @@ describe("exercise progress aggregation", () => {
 
     expect(progress.rmPoints).toHaveLength(1);
     expect(progress.rmPoints[0]!.value).toBe(117);
+    expect(progress.rmPoints[0]!.dateLabel).toMatch(/5\s*–\s*11 січня/);
     expect(progress.volPoints).toEqual([
       { dateLabel: progress.rmPoints[0]!.dateLabel, value: 1300 },
     ]);
