@@ -51,7 +51,6 @@ import { diffCustomActivitiesOps } from "./customActivities";
 import { diffCustomExercisesOps } from "./customExercises";
 import { diffDailyLogOps } from "./dailyLog";
 import { diffExerciseAliasesOps } from "./exerciseAliases";
-import { diffExerciseNotesOps } from "./exerciseNotes";
 import { diffExercisePrefsOps } from "./exercisePrefs";
 import { diffInjuriesOps } from "./injuries";
 import { diffMeasurementsOps } from "./measurements";
@@ -80,11 +79,6 @@ import type {
   ExerciseAliasUpsertOp,
   FizrukExerciseAliasSnapshot,
 } from "./exerciseAliases";
-import type {
-  ExerciseNoteDeleteOp,
-  ExerciseNoteUpsertOp,
-  FizrukExerciseNoteSnapshot,
-} from "./exerciseNotes";
 import type {
   ExercisePrefDeleteOp,
   ExercisePrefUpsertOp,
@@ -130,13 +124,10 @@ export type {
   DailyLogUpsertOp,
   ExerciseAliasDeleteOp,
   ExerciseAliasUpsertOp,
-  ExerciseNoteDeleteOp,
-  ExerciseNoteUpsertOp,
   ExercisePrefDeleteOp,
   ExercisePrefUpsertOp,
   FizrukCustomActivitySnapshot,
   FizrukExerciseAliasSnapshot,
-  FizrukExerciseNoteSnapshot,
   FizrukExercisePrefSnapshot,
   FizrukCustomExerciseSnapshot,
   FizrukDailyLogSnapshot,
@@ -180,9 +171,7 @@ export type FizrukDualWriteOp =
   | ExercisePrefUpsertOp
   | ExercisePrefDeleteOp
   | ExerciseAliasUpsertOp
-  | ExerciseAliasDeleteOp
-  | ExerciseNoteUpsertOp
-  | ExerciseNoteDeleteOp;
+  | ExerciseAliasDeleteOp;
 
 // -----------------------------------------------------------------------
 // State shape
@@ -232,8 +221,6 @@ export interface FizrukDualWriteState {
    * рядок на нормалізовану назву. Опційне з тієї ж причини.
    */
   readonly exerciseAliases?: readonly FizrukExerciseAliasSnapshot[];
-  /** Нотатки до вправ (`fizruk_exercise_notes`, міграція 192). */
-  readonly exerciseNotes?: readonly FizrukExerciseNoteSnapshot[];
 }
 
 // -----------------------------------------------------------------------
@@ -269,6 +256,5 @@ export function diffFizrukDualWriteOps(
     ...diffProgramsOps(prev.programs, next.programs),
     ...diffExercisePrefsOps(prev.exercisePrefs, next.exercisePrefs),
     ...diffExerciseAliasesOps(prev.exerciseAliases, next.exerciseAliases),
-    ...diffExerciseNotesOps(prev.exerciseNotes, next.exerciseNotes),
   ];
 }

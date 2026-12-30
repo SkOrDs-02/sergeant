@@ -38,7 +38,6 @@ import { Card } from "@shared/components/ui/Card";
 import { messages } from "@shared/i18n/uk";
 import { LoadCalculator } from "../components/LoadCalculator";
 import { fmt, fmtLoose } from "../lib/numberFmt";
-import { ExerciseNoteBlock } from "../components/exercise/ExerciseNote";
 import { ReturnProtocolNotice } from "../components/exercise/ReturnProtocolNotice";
 import {
   ExerciseProgressChart,
@@ -273,15 +272,15 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
     );
   }
 
-  const exerciseName =
-    ex?.name?.uk || ex?.name?.en || history[0]?.item?.nameUk || "Вправа";
-
   return (
     <div className="flex-1 overflow-y-auto">
       <div className="max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7">
         <div>
           <h1 className="text-style-headline text-text leading-tight">
-            {exerciseName}
+            {ex?.name?.uk ||
+              ex?.name?.en ||
+              history?.[0]?.item?.nameUk ||
+              "Вправа"}
           </h1>
           {muscleLabels.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mt-2">
@@ -298,11 +297,6 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
           {muscleLabels.length === 0 && (
             <p className="text-style-caption text-muted mt-1">Профіль вправи</p>
           )}
-          <ExerciseNoteBlock
-            key={exerciseId}
-            exerciseId={exerciseId}
-            exerciseName={exerciseName}
-          />
         </div>
 
         {/*

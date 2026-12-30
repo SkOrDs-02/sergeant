@@ -27,7 +27,6 @@ import {
   softDeleteExerciseAlias,
   upsertExerciseAlias,
 } from "./adapter.exerciseAliases.js";
-import { exerciseNoteHandlers } from "./adapter.exerciseNotes.js";
 import {
   softDeleteExercisePref,
   upsertExercisePref,
@@ -136,7 +135,6 @@ const applyOps = createApplyOps<FizrukDualWriteOp>({
       await softDeleteCustomActivity(client, op.activityId, rt);
       return "applied";
     },
-    ...exerciseNoteHandlers,
     "exercise-pref-upsert": async (client, op, rt) => {
       await upsertExercisePref(client, op.pref, rt);
       return "applied";
