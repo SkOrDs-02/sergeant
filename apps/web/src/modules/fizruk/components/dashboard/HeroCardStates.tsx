@@ -23,7 +23,7 @@ import type { HeroCardState } from "./HeroCard";
 import { formatDayMonth } from "@shared/lib/time/formatDate";
 
 /** Мова H: один тинтований блок із даними, порожній план нейтральний. */
-function HeroShell({
+export function HeroShell({
   ariaLabel,
   children,
   tinted = true,
@@ -136,6 +136,7 @@ export interface HeroKickerInfo {
 
 /** Shared "стан тіла" bars inputs — forwarded as-is to `HeroRecoveryBars`. */
 export interface HeroBodyInfo {
+  readonly hasHistory?: boolean | undefined;
   readonly recoveryRows: readonly HeroRecoveryRow[];
   readonly recoverByDate: Readonly<Record<string, string | null>>;
   readonly onOpenAtlas: (atlasId: string) => void;
@@ -146,7 +147,7 @@ function HeroKicker({ today }: HeroKickerInfo) {
   return <p className="text-style-body text-muted">{today}</p>;
 }
 
-function HeroStateLabel({ children }: { readonly children: ReactNode }) {
+export function HeroStateLabel({ children }: { readonly children: ReactNode }) {
   return (
     <p className="text-style-overline text-fizruk-tint-label">{children}</p>
   );
@@ -289,8 +290,11 @@ export function UpcomingState({
   return (
     <HeroShell ariaLabel="Наступне тренування">
       <HeroKicker {...kicker} />
-      <HeroStateLabel>{messages.fizruk.hero.recovery}</HeroStateLabel>
+      {(!body.hasHistory || body.recoveryRows.length > 0) && (
+        <HeroStateLabel>{messages.fizruk.hero.recovery}</HeroStateLabel>
+      )}
       <HeroRecoveryBars
+        hasHistory={body.hasHistory}
         rows={body.recoveryRows}
         recoverByDate={body.recoverByDate}
         onOpenAtlas={body.onOpenAtlas}
@@ -340,6 +344,7 @@ export function RestState({
       <HeroKicker {...kicker} />
       <h2 className="text-style-title font-bold text-text">{heading}</h2>
       <HeroRecoveryBars
+        hasHistory={body.hasHistory}
         rows={body.recoveryRows}
         recoverByDate={body.recoverByDate}
         onOpenAtlas={body.onOpenAtlas}
@@ -394,6 +399,7 @@ export function EmptyState({
       <HeroKicker {...kicker} />
       <h2 className="text-style-title font-bold text-text">{noPlanText}</h2>
       <HeroRecoveryBars
+        hasHistory={body.hasHistory}
         rows={body.recoveryRows}
         recoverByDate={body.recoverByDate}
         onOpenAtlas={body.onOpenAtlas}

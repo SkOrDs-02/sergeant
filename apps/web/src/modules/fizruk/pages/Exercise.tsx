@@ -38,6 +38,7 @@ import { Card } from "@shared/components/ui/Card";
 import { messages } from "@shared/i18n/uk";
 import { LoadCalculator } from "../components/LoadCalculator";
 import { fmt, fmtLoose } from "../lib/numberFmt";
+import { ExerciseNoteBlock } from "../components/exercise/ExerciseNote";
 import { ReturnProtocolNotice } from "../components/exercise/ReturnProtocolNotice";
 import {
   ExerciseProgressChart,
@@ -183,9 +184,6 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
     : history.slice(0, RECENT_HISTORY_COUNT);
 
   const hasCardio = cardioData.pacePoints.length > 0;
-  const hasStrength =
-    progressData.rmPoints.length > 0 ||
-    history.some((h) => h.item?.type === "strength");
 
   if (!exerciseId) {
     return (
@@ -272,15 +270,15 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
     );
   }
 
+  const exerciseName =
+    ex?.name?.uk || ex?.name?.en || history[0]?.item?.nameUk || "Вправа";
+
   return (
     <div className="flex-1 overflow-y-auto">
       <div className="max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad space-y-7">
         <div>
           <h1 className="text-style-headline text-text leading-tight">
-            {ex?.name?.uk ||
-              ex?.name?.en ||
-              history?.[0]?.item?.nameUk ||
-              "Вправа"}
+            {exerciseName}
           </h1>
           {muscleLabels.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mt-2">
@@ -297,6 +295,11 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
           {muscleLabels.length === 0 && (
             <p className="text-style-caption text-muted mt-1">Профіль вправи</p>
           )}
+          <ExerciseNoteBlock
+            key={exerciseId}
+            exerciseId={exerciseId}
+            exerciseName={exerciseName}
+          />
         </div>
 
         {/*
@@ -437,16 +440,23 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
                 )}
               {suggestedNext && best.lastTop && (
                 <div className="text-muted">
-                  зараз:{" "}
+                  {suggestedNext.raisedFromCeiling
+                    ? messages.fizruk.exercise.lastTime
+                    : "зараз:"}{" "}
                   <Quantity value={best.lastTop.weightKg ?? 0} unit="кг" /> ×{" "}
                   <Quantity value={best.lastTop.reps ?? 0} unit="повт." />
+                  {suggestedNext.raisedFromCeiling &&
+                    ` ${messages.fizruk.exercise.ceiling.replace(
+                      "{range}",
+                      `${suggestedNext.targetReps.min}-${suggestedNext.targetReps.max}`,
+                    )}`}
                 </div>
               )}
             </div>
           </Card>
         </div>
 
-        {hasStrength && (
+        {progressData.rmPoints.length > 0 && (
           <Card>
             <SectionHeading as="h2" size="lg" className="mb-3" variant="text">
               Прогресія 1RM (за тижнями)
@@ -461,7 +471,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
           </Card>
         )}
 
-        {hasStrength && (
+        {progressData.volPoints.length > 0 && (
           <Card>
             <SectionHeading as="h2" size="lg" className="mb-3" variant="text">
               {progressData.volPoints.length === 1

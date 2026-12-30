@@ -23,10 +23,14 @@ import type { FizrukProgramsSnapshot } from "./diff/index.js";
 
 const PROGRAMS_UPSERT_SPEC: TableSpec = {
   table: "fizruk_programs",
-  insertClause: `INSERT INTO fizruk_programs (user_id, active_program_id, updated_at)
-     VALUES (?, ?, ?)`,
+  insertClause: `INSERT INTO fizruk_programs (user_id, active_program_id, program_run, updated_at)
+     VALUES (?, ?, ?, ?)`,
   conflictTarget: ["user_id"],
-  updateColumns: [{ column: "active_program_id" }, { column: "updated_at" }],
+  updateColumns: [
+    { column: "active_program_id" },
+    { column: "program_run" },
+    { column: "updated_at" },
+  ],
   upsertGuard: "strictly-newer",
   conflictIndent: 5,
   setIndent: 7,
@@ -48,6 +52,7 @@ export async function setPrograms(
   { userId, clientTs }: DualWriteRuntime,
 ): Promise<void> {
   const activeProgramId = programs.activeProgramId ?? null;
+  const programRun = programs.run ? JSON.stringify(programs.run) : null;
   // На клієнті з `batch` обидва записи йдуть однією транзакцією
   // (FULL-20261129-FIZRUK-14); порядок нижче важить для клієнта без неї.
   // Порядок важливий (без транзакції): спершу outbox, потім локальний
@@ -59,9 +64,18 @@ export async function setPrograms(
     userId,
     table: "fizruk_programs",
     op: "insert",
-    row: { user_id: userId, active_program_id: activeProgramId },
+    row: {
+      user_id: userId,
+      active_program_id: activeProgramId,
+      program_run: programRun,
+    },
     clientTs,
     idempotencyKey: crypto.randomUUID(),
   });
-  await client.run(PROGRAMS_UPSERT_SQL, [userId, activeProgramId, clientTs]);
+  await client.run(PROGRAMS_UPSERT_SQL, [
+    userId,
+    activeProgramId,
+    programRun,
+    clientTs,
+  ]);
 }

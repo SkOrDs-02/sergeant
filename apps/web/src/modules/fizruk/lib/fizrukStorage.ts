@@ -68,6 +68,7 @@ import {
   extractDailyLogSnapshots,
   extractInjurySnapshots,
   extractMeasurementSnapshots,
+  extractExerciseNoteSnapshots,
   extractExercisePrefSnapshots,
   extractMonthlyPlanSnapshot,
   extractProgramsSnapshot,
@@ -177,6 +178,8 @@ const FIZRUK_BACKUP_SLICES = {
   monthlyPlan: MONTHLY_PLAN_STORAGE_KEY,
   /** Памʼять типу виміру вправи: мапа `id -> measure`. Додано 2026-11-29. */
   exercisePrefs: "fizruk_exercise_prefs_v1",
+  /** Нотатки до вправ: мапа `id -> текст`. Додано 2026-12-30. */
+  exerciseNotes: "fizruk_exercise_notes_v1",
   /** Активна програма: `{ activeProgramId }`. Додано 2026-11-29. */
   programs: "fizruk_programs_v1",
 } as const;
@@ -211,8 +214,11 @@ export function buildFizrukFullBackupPayload() {
     [FIZRUK_BACKUP_SLICES.exercisePrefs]: JSON.stringify(
       cache.exercisePrefs ?? {},
     ),
+    [FIZRUK_BACKUP_SLICES.exerciseNotes]: JSON.stringify(
+      cache.exerciseNotes ?? {},
+    ),
     [FIZRUK_BACKUP_SLICES.programs]: cache.programs
-      ? JSON.stringify({ activeProgramId: cache.programs.activeProgramId })
+      ? JSON.stringify(cache.programs)
       : null,
   };
   return {
@@ -310,6 +316,11 @@ const FIZRUK_SLICE_CHECKS: ReadonlyArray<{
     shape: "object",
   },
   {
+    key: FIZRUK_BACKUP_SLICES.exerciseNotes,
+    label: "нотатки до вправ",
+    shape: "object",
+  },
+  {
     key: FIZRUK_BACKUP_SLICES.programs,
     label: "активна програма",
     shape: "object",
@@ -404,6 +415,13 @@ export function validateFizrukFullBackupPayload(
     ) {
       throw corruptSliceError(label);
     }
+    if (
+      key === FIZRUK_BACKUP_SLICES.exerciseNotes &&
+      isPlainObject(value) &&
+      !Object.values(value).every((note) => typeof note === "string")
+    ) {
+      throw corruptSliceError(label);
+    }
   }
   return d;
 }
@@ -477,6 +495,11 @@ function mergeFizrukState(
       replaced.exerciseAliases ?? [],
       byId,
     ),
+    exerciseNotes: addMissingBy(
+      prev.exerciseNotes ?? [],
+      replaced.exerciseNotes ?? [],
+      byId,
+    ),
   };
 }
 
@@ -528,6 +551,10 @@ function backupOntoFizrukState(
   const injuries = sliceRaw(data, FIZRUK_BACKUP_SLICES.injuries);
   const monthlyPlan = sliceRaw(data, FIZRUK_BACKUP_SLICES.monthlyPlan);
   const exercisePrefs = sliceRaw(data, FIZRUK_BACKUP_SLICES.exercisePrefs);
+  // Немає ключа або текст "null" = файл нотаток не везе; "{}" очищає.
+  const exerciseNotes = parseJsonObject(
+    sliceRaw(data, FIZRUK_BACKUP_SLICES.exerciseNotes) ?? "null",
+  );
   const programs = sliceRaw(data, FIZRUK_BACKUP_SLICES.programs);
 
   // Кожен ключ `FizrukDualWriteState` мусить бути тут: або з файлу, або
@@ -591,6 +618,10 @@ function backupOntoFizrukState(
               ExerciseMeasure
             >,
           ),
+    exerciseNotes:
+      exerciseNotes === null
+        ? (prev.exerciseNotes ?? [])
+        : extractExerciseNoteSnapshots(exerciseNotes),
     // Памʼять зіставлень назв зі скрінів бекап не везе: лишаємо поточну.
     exerciseAliases: prev.exerciseAliases ?? [],
     // `null` у файлі (відсутній рядок або текст "null") = «файл програми не

@@ -14,6 +14,7 @@ vi.mock("../lib/sqliteWriter/index", () => ({
   isFizrukDualWriteRegistered: vi.fn(() => true),
 }));
 
+import { PROGRAM_WEEKS_EPOCH, type Workout } from "@sergeant/fizruk-domain";
 import {
   isFizrukDualWriteRegistered,
   triggerFizrukDualWrite,
@@ -63,7 +64,17 @@ describe("useTrainingProgram", () => {
     expect(result.current.activeProgramId).toBe("ppl");
     expect(result.current.activeProgram?.id).toBe("ppl");
     expect(allOps()).toEqual([
-      { kind: "programs-set", programs: { activeProgramId: "ppl" } },
+      {
+        kind: "programs-set",
+        programs: {
+          activeProgramId: "ppl",
+          run: {
+            programId: "ppl",
+            startedAt: expect.any(String),
+            lighterWeeks: {},
+          },
+        },
+      },
     ]);
     expect(localStorage.getItem(LEGACY_LS_KEY)).toBeNull();
   });
@@ -179,8 +190,12 @@ describe("useTrainingProgram", () => {
           programRef: { programId: "starting_strength", slot: 0 },
         },
       ];
-      const { result } = renderHook(() => useTrainingProgram(workouts));
-      act(() => result.current.activateProgram("starting_strength"));
+      __setFizrukSqliteCacheForTests({
+        programs: { activeProgramId: "starting_strength" },
+      });
+      const { result } = renderHook(() =>
+        useTrainingProgram(workouts as unknown as Workout[]),
+      );
       expect(result.current.todaySession).toEqual({
         sessionKey: "ss_b",
         name: "Workout B",
@@ -190,5 +205,104 @@ describe("useTrainingProgram", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("тижні програми", () => {
+    const session = (i: number, kg = 60 + i): Workout =>
+      ({
+        id: `w${i}`,
+        startedAt: new Date(
+          Date.parse(PROGRAM_WEEKS_EPOCH) + (i + 1) * 86_400_000,
+        ).toISOString(),
+        endedAt: new Date(
+          Date.parse(PROGRAM_WEEKS_EPOCH) + (i + 1) * 86_400_000 + 2_400_000,
+        ).toISOString(),
+        items: [
+          {
+            id: `i${i}`,
+            exerciseId: "squat_barbell",
+            nameUk: "Присідання зі штангою",
+            type: "strength",
+            sets: Array.from({ length: 3 }, () => ({
+              weightKg: kg,
+              reps: 5,
+              done: true,
+            })),
+          },
+        ],
+        programRef: { programId: "starting_strength", slot: i % 3 },
+      }) as unknown as Workout;
+    const journal = (n: number) =>
+      Array.from({ length: n }, (_, i) => session(i));
+    const mount = (workouts: Workout[]) => {
+      __setFizrukSqliteCacheForTests({
+        programs: { activeProgramId: "starting_strength" },
+      });
+      return renderHook(() => useTrainingProgram(workouts));
+    };
+
+    it("пʼятий тиждень питає про легший, відповідь зберігається", () => {
+      const { result } = mount(journal(12));
+      expect(result.current.programWeek).toMatchObject({
+        week: 5,
+        offerLighter: true,
+        lighter: false,
+      });
+      act(() => result.current.programWeek!.choose(true));
+      expect(result.current.programWeek).toMatchObject({
+        week: 5,
+        offerLighter: false,
+        lighter: true,
+      });
+      expect(allOps()).toEqual([
+        {
+          kind: "programs-set",
+          programs: {
+            activeProgramId: "starting_strength",
+            run: {
+              programId: "starting_strength",
+              startedAt: PROGRAM_WEEKS_EPOCH,
+              lighterWeeks: { "5": true },
+            },
+          },
+        },
+      ]);
+    });
+
+    it("відмова від легшого лишає звичайний тиждень", () => {
+      const { result } = mount(journal(12));
+      act(() => result.current.programWeek!.choose(false));
+      expect(result.current.programWeek).toMatchObject({
+        offerLighter: false,
+        lighter: false,
+      });
+    });
+
+    it("пройдена програма: підсумок ваги, без сесій; «ще раз» з першого тижня", () => {
+      const { result } = mount(journal(60));
+      const week = result.current.programWeek!;
+      expect(week.finished).toBe(true);
+      expect(week.changes[0]).toMatchObject({
+        name: "Присідання зі штангою",
+        fromKg: 60,
+        toKg: 119,
+      });
+      expect(result.current.todaySession).toBeNull();
+      expect(result.current.restSession).toBeNull();
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(
+        new Date(Date.parse(PROGRAM_WEEKS_EPOCH) + 90 * 86_400_000),
+      );
+      try {
+        act(() => week.restart());
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(result.current.programWeek).toMatchObject({
+        week: 1,
+        done: 0,
+        finished: false,
+      });
+    });
   });
 });

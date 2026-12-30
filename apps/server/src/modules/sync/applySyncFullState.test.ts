@@ -150,6 +150,64 @@ describe("Phase 2 registry expansion", () => {
     expect(result).toEqual({ status: "applied" });
   });
 
+  it("applyFizrukPrograms: проходження пишеться, без ключа лишається записане, зіпсоване відхиляється", async () => {
+    const run = JSON.stringify({
+      programId: "ppl",
+      startedAt: "2026-12-30T10:00:00.000Z",
+      lighterWeeks: { "5": true },
+    });
+    const apply = async (extra: Record<string, unknown>) => {
+      const client = makeClient([]);
+      const result = await applyFizrukPrograms(
+        client,
+        op("fizruk_programs", {
+          user_id: USER_ID,
+          active_program_id: "ppl",
+          ...extra,
+        }),
+        USER_ID,
+        CLIENT_TS,
+      );
+      return { result, params: vi.mocked(client.query).mock.calls.at(-1)?.[1] };
+    };
+    expect((await apply({ program_run: run })).params).toEqual([
+      USER_ID,
+      "ppl",
+      run,
+      CLIENT_TS,
+      true,
+    ]);
+    expect((await apply({})).params).toEqual([
+      USER_ID,
+      "ppl",
+      null,
+      CLIENT_TS,
+      false,
+    ]);
+    for (const bad of [
+      "{",
+      "null",
+      "{}",
+      5,
+      JSON.stringify({
+        programId: "ppl",
+        startedAt: "колись",
+        lighterWeeks: {},
+      }),
+      JSON.stringify({
+        programId: "ppl",
+        startedAt: "2026-12-30T10:00:00.000Z",
+        lighterWeeks: { "5": "так" },
+      }),
+      run + " ".repeat(1000),
+    ]) {
+      expect((await apply({ program_run: bad })).result).toEqual({
+        status: "rejected",
+        reason: "invalid_program_run",
+      });
+    }
+  });
+
   it("applyFizrukPrograms rejects delete ops", async () => {
     const client = makeClient([]);
     const result = await applyFizrukPrograms(

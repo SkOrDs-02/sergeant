@@ -16,6 +16,8 @@ export const nowPileEn: MessageGroupShape<
   open: "Open",
   openWeekReport: "Open the week report",
   hide: "Hide until tomorrow",
+  hidePause: "Hide until the next workout",
+  hiddenPause: "Reminder hidden until the next workout",
   hidden: "Reminder hidden until tomorrow",
   checkHabit: "Mark habit done",
   habitsMore: "{count} more {unit} for today",

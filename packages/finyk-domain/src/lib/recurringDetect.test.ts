@@ -1,3 +1,4 @@
+/** Status: Active. */
 import { describe, it, expect } from "vitest";
 import {
   detectRecurring,
@@ -20,6 +21,66 @@ function tx(
 }
 
 describe("finyk/recurringDetect", () => {
+  it("ignores future and invalid transactions instead of extending a historical streak", () => {
+    const nowSec = Date.UTC(2026, 11, 27) / 1000;
+    const recent = tx({ id: "recent", time: nowSec });
+    const older = tx({ id: "older", time: nowSec - 14 * DAY });
+    const corrupted = [
+      tx({ id: "future", time: nowSec + 14 * DAY }),
+      tx({ id: "invalid-amount", time: nowSec - 28 * DAY, amount: Number.NaN }),
+      tx({ id: "infinite-amount", time: nowSec - 42 * DAY, amount: -Infinity }),
+      tx({ id: "infinite-date", time: Infinity }),
+      tx({ id: "invalid-date", time: Number.NaN }),
+      tx({ id: "missing-date", time: 0 }),
+    ];
+
+    expect(
+      detectRecurring([older, ...corrupted, recent], {
+        nowSec,
+        lookbackDays: Infinity,
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        cadence: "biweekly",
+        occurrences: 2,
+        avgAmount: 199,
+        confidence: "low",
+        sampleTxIds: ["recent", "older"],
+      }),
+    ]);
+  });
+
+  it.each([0, 1])(
+    "includes exact lookback and age cutoffs (offset %i second)",
+    (seconds) => {
+      const nowSec = Date.UTC(2026, 11, 27) / 1000;
+      const a = tx({ id: "a", time: nowSec - 120 * DAY - seconds });
+      const b = tx({ id: "b", time: nowSec - 90 * DAY - seconds });
+      expect(detectRecurring([a, b], { nowSec, maxAgeDays: 91 })).toHaveLength(
+        seconds === 0 ? 1 : 0,
+      );
+      expect(
+        detectRecurring([a, b], { nowSec, maxAgeDays: 90, lookbackDays: 121 }),
+      ).toHaveLength(seconds === 0 ? 1 : 0);
+    },
+  );
+
+  it.each([Number.NaN, Infinity, -Infinity])(
+    "does not report a non-finite charge amount %s",
+    (amount) => {
+      const nowSec = Date.UTC(2026, 11, 27) / 1000;
+      const historical = [
+        tx({ id: "valid-one", time: nowSec - 14 * DAY }),
+        tx({ id: "valid-two", time: nowSec - 7 * DAY }),
+      ];
+      expect(
+        detectRecurring(
+          [...historical, tx({ id: "bad", time: nowSec, amount })],
+          { nowSec },
+        ),
+      ).toEqual(detectRecurring(historical, { nowSec }));
+    },
+  );
   // AI-CONTEXT: до 2026-08-06 рушій умів лише витрати — фільтр
   // `tx.amount >= 0` стояв просто в циклі групування, тож дохід
   // відкидався за побудовою. Ці тести тримають обидва боки і, головне,

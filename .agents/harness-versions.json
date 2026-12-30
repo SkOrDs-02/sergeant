@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "current": "8.35.0",
+  "current": "8.36.0",
   "versions": {
     "0.1.0": {
       "releasedAt": "2026-06-29",
@@ -1184,6 +1184,14 @@
       "releasedAt": "2026-12-30",
       "changes": [
         "bump from 8.34.0 -> 8.35.0: skill file added/modified"
+      ],
+      "agentsTestedWith": [],
+      "passRateBaseline": null
+    },
+    "8.36.0": {
+      "releasedAt": "2026-12-30",
+      "changes": [
+        "sergeant-module-sync: journal entry on `fizruk_programs.program_run` (missing key keeps the value, null clears it, malformed run is rejected as `invalid_program_run`)"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null

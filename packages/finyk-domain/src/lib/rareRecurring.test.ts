@@ -1,3 +1,4 @@
+/** Status: Active. */
 import { describe, expect, it } from "vitest";
 
 import {
@@ -32,6 +33,23 @@ describe("detectRareRecurring", () => {
   ];
   const nowSec = at(2025, 6, 1);
 
+  it("зберігає річну підказку, коли в імпорті є майбутня або пошкоджена оплата", () => {
+    const corrupted = [
+      mk("future", at(2026, 1, 12), -120_000, "Domain Reg", { mcc: 5815 }),
+      mk("bad-time", Infinity, -120_000, "Domain Reg", { mcc: 5815 }),
+      mk("bad-amount", at(2025, 5, 15), -Infinity, "Domain Reg", { mcc: 5815 }),
+    ];
+
+    expect(detectRareRecurring([...yearly, ...corrupted], { nowSec })).toEqual([
+      expect.objectContaining({
+        period: "yearly",
+        sampleTxIds: ["y2", "y1"],
+        lastTxTime: at(2025, 1, 12),
+        occurrences: 2,
+      }),
+    ]);
+  });
+
   it("річний платіж: detectRecurring його не бачить (вікно 120 днів), рідкий прохід бачить", () => {
     expect(detectRecurring(yearly, { nowSec })).toEqual([]);
     const [c] = detectRareRecurring(yearly, { nowSec });
@@ -65,6 +83,40 @@ describe("detectRareRecurring", () => {
     // та сама сума, але роздрібний MCC: усе одно відсікається
     const same = rozetka.map((t) => ({ ...t, amount: -150_000 }));
     expect(detectRareRecurring(same, { nowSec: at(2025, 3, 1) })).toEqual([]);
+  });
+
+  it.each([
+    { amount: -10_100, expected: 1 },
+    { amount: -10_101, expected: 0 },
+  ])(
+    "перевіряє межу розбіжності суми двох річних оплат ($amount)",
+    ({ amount, expected }) => {
+      const pair = [
+        { ...yearly[0]!, amount: -9_900 },
+        { ...yearly[1]!, amount },
+      ];
+      expect(detectRareRecurring(pair, { nowSec })).toHaveLength(expected);
+    },
+  );
+
+  it("сортує річні підказки за сумою, а за однакової суми — за свіжістю", () => {
+    const list = [
+      ...yearly,
+      ...yearly.map((t) => ({
+        ...t,
+        id: `backup-${t.id}`,
+        description: "Cloud Backup",
+        time: t.time + 2 * DAY,
+      })),
+      ...yearly.map((t) => ({
+        ...t,
+        id: `hosting-${t.id}`,
+        description: "Web Hosting",
+        amount: -150_000,
+      })),
+    ];
+    const keys = detectRareRecurring(list, { nowSec }).map(({ key }) => key);
+    expect(keys).toEqual(["web hosting", "cloud backup", "domain reg"]);
   });
 
   it("три річні списання роздрібного мерчанта: кандидат без weakEvidence; два квартальні: ні", () => {

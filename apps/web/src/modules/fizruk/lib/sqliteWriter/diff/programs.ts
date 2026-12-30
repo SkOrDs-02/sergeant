@@ -11,8 +11,12 @@
  * клієнти писали в `fizruk_programs` однаковою формою рядка.
  */
 
+import type { ProgramRun } from "@sergeant/fizruk-domain";
+
 export interface FizrukProgramsSnapshot {
   readonly activeProgramId: string | null;
+  /** Проходження програми (міграція 193): початок і легші тижні. */
+  readonly run?: ProgramRun | null;
 }
 
 export interface ProgramsSetOp {
@@ -34,6 +38,12 @@ export function diffProgramsOps(
       ? []
       : [{ kind: "programs-set", programs: nextPrograms }];
   }
-  if (prevPrograms.activeProgramId === nextPrograms.activeProgramId) return [];
+  if (
+    prevPrograms.activeProgramId === nextPrograms.activeProgramId &&
+    JSON.stringify(prevPrograms.run ?? null) ===
+      JSON.stringify(nextPrograms.run ?? null)
+  ) {
+    return [];
+  }
   return [{ kind: "programs-set", programs: nextPrograms }];
 }

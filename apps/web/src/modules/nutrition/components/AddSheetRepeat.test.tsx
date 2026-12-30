@@ -37,6 +37,30 @@ function chip(label: string, kcal: number): QuickChip {
 }
 
 describe("AddSheetRepeat", () => {
+  it.each([0, undefined, -1, Number.NaN])(
+    "вага старого запису %s не дублює порцію без ваги й не ховає справжні 100 г",
+    (amount_g) => {
+      const yesterday = meal("Йогурт", 120);
+      // У старих записах поля може не бути.
+      Object.assign(yesterday, { amount_g });
+      const known = chip("Йогурт", 120);
+      render(
+        <AddSheetRepeat
+          yesterdayMeals={[yesterday]}
+          onCopyYesterday={vi.fn()}
+          chips={[{ ...known, id: "unknown", grams: null }, known]}
+          onQuickAdd={vi.fn()}
+          onDone={vi.fn()}
+        />,
+      );
+      expect(screen.getAllByRole("button")).toHaveLength(2);
+      expect(screen.getByRole("button", { name: /Як учора/ })).toBeVisible();
+      expect(
+        screen.getByRole("button", { name: /Додати Йогурт.*100/ }),
+      ).toBeVisible();
+    },
+  );
+
   it("не повторює тотожну порцію, але залишає іншу", () => {
     const yogurt = chip("Йогурт", 120);
     render(

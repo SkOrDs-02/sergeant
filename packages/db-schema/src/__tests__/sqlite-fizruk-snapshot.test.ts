@@ -474,6 +474,7 @@ describe("sqlite/fizrukPrograms schema snapshot", () => {
     expect(config.columns.map((c) => c.name)).toEqual([
       "user_id",
       "active_program_id",
+      "program_run",
       "updated_at",
     ]);
   });
@@ -611,8 +612,8 @@ describe("sqlite/fizrukWorkoutTemplates schema snapshot", () => {
 });
 
 describe("sqlite/fizruk migrations exports", () => {
-  it("exports the 001 baseline + 002 full-state + 003 injuries + 004 pushups + 005 kcal/activities + 006 chosen-variant + 007 pushups→workouts + 008 measurement-fields + 009 program-ref + 010 set-measure + 011 exercise-prefs + 012 set-done-and-type + 013 exercise-aliases + 014 exercise-notes migration", () => {
-    expect(FIZRUK_CLIENT_MIGRATIONS).toHaveLength(14);
+  it("exports the 001 baseline + 002 full-state + 003 injuries + 004 pushups + 005 kcal/activities + 006 chosen-variant + 007 pushups→workouts + 008 measurement-fields + 009 program-ref + 010 set-measure + 011 exercise-prefs + 012 set-done-and-type + 013 exercise-aliases + 014 exercise-notes + 015 program-run migration", () => {
+    expect(FIZRUK_CLIENT_MIGRATIONS).toHaveLength(15);
     expect(FIZRUK_CLIENT_MIGRATIONS[0]!.name).toBe("001_fizruk_tables.sql");
     expect(FIZRUK_CLIENT_MIGRATIONS[0]!.sql).toMatch(
       /CREATE TABLE IF NOT EXISTS fizruk_workouts/,
@@ -771,6 +772,14 @@ describe("sqlite/fizruk migrations exports", () => {
     );
     expect(FIZRUK_CLIENT_MIGRATIONS[13]!.sql).toMatch(
       /CREATE TABLE IF NOT EXISTS fizruk_exercise_notes/,
+    );
+
+    // 015 дзеркалить серверну 193: проходження програми.
+    expect(FIZRUK_CLIENT_MIGRATIONS[14]!.name).toBe(
+      "015_fizruk_program_run.sql",
+    );
+    expect(FIZRUK_CLIENT_MIGRATIONS[14]!.sql).toMatch(
+      /ALTER TABLE fizruk_programs ADD COLUMN program_run TEXT;/,
     );
 
     expect(FIZRUK_CLIENT_MIGRATIONS[7]!.name).toBe(

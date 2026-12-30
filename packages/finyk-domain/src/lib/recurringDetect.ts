@@ -13,6 +13,7 @@
  *     а не лише коли йдуть.
  *
  * Чистий модуль без залежностей від localStorage/DOM.
+ * Status: Active.
  */
 
 import { toKyivISODate } from "@sergeant/shared";
@@ -302,6 +303,15 @@ function subscriptionCoversKey(
   return key.includes(kw);
 }
 
+function isHistoricalPayment(tx: RecurringTx, nowSec: number): boolean {
+  return (
+    Number.isFinite(tx.amount) &&
+    Number.isFinite(tx.time) &&
+    tx.time > 0 &&
+    tx.time <= nowSec
+  );
+}
+
 // ---------- public API ----------
 
 export function detectRecurring(
@@ -334,7 +344,7 @@ export function detectRecurring(
   // далі гасити кандидата (інакше її пропонують удруге).
   const allIdsByKey = new Map<string, Set<string>>();
   for (const tx of transactions) {
-    if (!tx || typeof tx.amount !== "number") continue;
+    if (!tx || !isHistoricalPayment(tx, nowSec)) continue;
     // Нуль не належить жодному боку: він не витрата й не надходження.
     if (flow === "expense" ? tx.amount >= 0 : tx.amount <= 0) continue;
     if (!tx.id || excluded.has(tx.id)) continue;
@@ -344,7 +354,7 @@ export function detectRecurring(
     const ids = allIdsByKey.get(key);
     if (ids) ids.add(tx.id);
     else allIdsByKey.set(key, new Set([tx.id]));
-    if (windowStartSec !== null && (tx.time || 0) < windowStartSec) continue;
+    if (windowStartSec !== null && tx.time < windowStartSec) continue;
     const bucket = groups.get(key);
     if (bucket) bucket.push(tx);
     else groups.set(key, [tx]);
@@ -356,7 +366,7 @@ export function detectRecurring(
     if (txs.length < MIN_OCCURRENCES) continue;
 
     // Сортуємо за часом asc для обчислення гапів.
-    const sorted = [...txs].sort((a, b) => (a.time || 0) - (b.time || 0));
+    const sorted = [...txs].sort((a, b) => a.time - b.time);
     const gapsDays: number[] = [];
     for (let i = 1; i < sorted.length; i++) {
       // Цикл `i = 1..sorted.length-1` гарантує існування обох індексів,
@@ -364,9 +374,9 @@ export function detectRecurring(
       const prevTx = sorted[i - 1];
       const curTx = sorted[i];
       if (!prevTx || !curTx) continue;
-      const prev = prevTx.time || 0;
-      const cur = curTx.time || 0;
-      if (prev && cur && cur > prev) {
+      const prev = prevTx.time;
+      const cur = curTx.time;
+      if (cur > prev) {
         gapsDays.push((cur - prev) / DAY_SECONDS);
       }
     }
@@ -382,8 +392,7 @@ export function detectRecurring(
     // у TS під strict — типу `T | undefined`, тому явно narrow-имо.
     const lastTx = sorted[sorted.length - 1];
     if (!lastTx) continue;
-    const lastTxTime = lastTx.time || 0;
-    if (!lastTxTime) continue;
+    const lastTxTime = lastTx.time;
 
     // Якщо остання транзакція старіша за maxAgeDays — сервіс, імовірно,
     // більше не активний.
@@ -552,9 +561,9 @@ export function detectRareRecurring(
   const dismissed = new Set(dismissedKeys);
   const groups = new Map<string, RecurringTx[]>();
   for (const tx of transactions) {
-    if (!tx || typeof tx.amount !== "number") continue;
+    if (!tx || !isHistoricalPayment(tx, nowSec)) continue;
     if (flow === "expense" ? tx.amount >= 0 : tx.amount <= 0) continue;
-    if (!tx.id || excluded.has(tx.id) || !tx.time) continue;
+    if (!tx.id || excluded.has(tx.id)) continue;
     const key = normalizeMerchantKey(tx.description);
     if (!key || dismissed.has(key)) continue;
     const bucket = groups.get(key);

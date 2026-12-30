@@ -105,6 +105,36 @@ it("зміна витрат і видалення накопичень не ві
   ).toEqual({ income: 8, expense: 4 });
 });
 
+it("переносить невідоме поле імпортованого плану повним знімком", () => {
+  const before = cols({}, { monthlyPlanJson: '{"income":10}' });
+  const after = cols({}, { monthlyPlanJson: '{"income":10,"imported":11}' });
+  const delta = computePrefsDelta(columnsToLike(before), columnsToLike(after));
+
+  expect(delta).toEqual({
+    v: 2,
+    scalars: { monthlyPlanJson: after.monthlyPlanJson },
+  });
+  expect(applyPrefsDeltaToColumns(before, delta).monthlyPlanJson).toBe(
+    after.monthlyPlanJson,
+  );
+});
+
+it("ігнорує форматування плану та відкидає пошкоджений JSON", () => {
+  const before = cols({}, { monthlyPlanJson: '{"income":10}' });
+  const after = cols({}, { monthlyPlanJson: '{ "income": 10 }' });
+  expect(
+    computePrefsDelta(columnsToLike(before), columnsToLike(after)),
+  ).toEqual({
+    v: 2,
+  });
+  expect(
+    parsePrefsDelta({
+      v: 2,
+      scalars: { monthlyPlanJson: "{", showBalance: false },
+    }),
+  ).toEqual({ v: 2, scalars: { showBalance: false } });
+});
+
 it("невідома маска не перетворюється на перезапис усього плану", () => {
   expect(
     parsePrefsDelta({
@@ -292,6 +322,125 @@ describe("legacyFullToDelta і resolvePulledPrefs", () => {
     );
     expect(d.cash?.create?.createdAt).toBe(1000);
     expect(d.cash?.clear).toBeUndefined();
+  });
+});
+
+describe("злиття змін готівки й виключень", () => {
+  it("накладає локальний вибір поверх паралельних правок іншого пристрою", () => {
+    const before = cols(
+      { cashOnHand: FULL_CASH },
+      { excluded: ["keep", "drop"] },
+    );
+    const after = cols(
+      {
+        cashOnHand: {
+          ...FULL_CASH,
+          countAsExpenseTxIds: ["local-withdrawal"],
+          ignoredDepositTxIds: [],
+          preferForManual: false,
+        },
+      },
+      { excluded: ["keep", "local-exclusion"] },
+    );
+    const server = cols(
+      {
+        cashOnHand: {
+          ...FULL_CASH,
+          countAsExpenseTxIds: [
+            ...FULL_CASH.countAsExpenseTxIds,
+            "server-withdrawal",
+          ],
+          ignoredDepositTxIds: [
+            ...FULL_CASH.ignoredDepositTxIds,
+            "server-deposit",
+          ],
+          serverCashField: true,
+        },
+      },
+      { excluded: ["keep", "drop", "local-exclusion", "server-exclusion"] },
+    );
+    const delta = computePrefsDelta(
+      columnsToLike(before),
+      columnsToLike(after),
+    );
+    const op = { key: "local", row: { prefs_delta: JSON.stringify(delta) } };
+    const merged = resolvePulledPrefs(server, [op]);
+
+    expect(merged.excluded).toEqual([
+      "keep",
+      "local-exclusion",
+      "server-exclusion",
+    ]);
+    expect(JSON.parse(merged.prefsJson).cashOnHand).toEqual({
+      ...FULL_CASH,
+      countAsExpenseTxIds: ["server-withdrawal", "local-withdrawal"],
+      ignoredDepositTxIds: ["server-deposit"],
+      preferForManual: false,
+      serverCashField: true,
+    });
+    expect(resolvePulledPrefs(merged, [op])).toEqual(merged);
+  });
+
+  it("відновлює рахунок зі старого опа з дублем поправки й однаковим часом", () => {
+    const first = { id: "a", amount: -10, at: 2000 };
+    const second = { id: "b", amount: 15, at: 2000 };
+    const delta = deltaOfRow({
+      prefs_delta: "{",
+      prefs_json: {
+        cashOnHand: {
+          ...FULL_CASH,
+          adjustments: [second, first, { ...first, amount: -99 }],
+        },
+      },
+    });
+    const merged = applyPrefsDeltaToColumns(emptyPrefsColumns(), delta);
+
+    expect(JSON.parse(merged.prefsJson).cashOnHand).toEqual({
+      ...FULL_CASH,
+      adjustments: [first, second],
+    });
+  });
+
+  it("відновлює обмежений набір майбутніх полів без підміни суми рахунку", () => {
+    const extra = Object.fromEntries(
+      Array.from({ length: 50 }, (_, index) => [`future${index}`, index]),
+    );
+    const delta = deltaOfRow({
+      prefs_delta: {
+        v: 2,
+        cash: {
+          create: {
+            initialAmount: 1200,
+            createdAt: 1000,
+            extra: { initialAmount: 9999, ...extra, overflow: true },
+          },
+        },
+      },
+    });
+    expect(delta.cash?.create).toEqual({
+      initialAmount: 1200,
+      createdAt: 1000,
+      extra,
+    });
+    const merged = applyPrefsDeltaToColumns(emptyPrefsColumns(), delta);
+    const cash = JSON.parse(merged.prefsJson).cashOnHand;
+    expect(cash).toMatchObject({ initialAmount: 1200, ...extra });
+    expect(cash).not.toHaveProperty("overflow");
+  });
+
+  it("відкидає некоректну готівку та приймає незалежну зміну видимості", () => {
+    for (const cash of [
+      { create: { initialAmount: "15", createdAt: 1000 } },
+      { create: { initialAmount: 15, createdAt: null } },
+      { adjustmentsAdd: [{ id: "a", amount: 1.5, at: 1000 }] },
+      { adjustmentsAdd: [{ id: "", amount: 1, at: 1000 }] },
+      { adjustmentsAdd: [{ id: "a", amount: 1, at: "yesterday" }] },
+      { flowOptions: { countDeposits: "yes" } },
+    ]) {
+      expect(
+        parsePrefsDelta({ v: 2, cash, scalars: { showBalance: false } }),
+      ).toEqual({ v: 2, scalars: { showBalance: false } });
+    }
   });
 });
 

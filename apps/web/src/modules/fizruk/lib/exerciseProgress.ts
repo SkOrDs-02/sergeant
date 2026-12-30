@@ -55,26 +55,34 @@ export function buildStrengthProgressData(history: ExerciseHistoryEntry[]): {
     });
   }
 
-  const sorted = [...byWeek.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .slice(-12);
-
-  const weekLabel = (date: Date) => {
-    if (sorted.length !== 1) return formatProgressDate(date);
-    const end = new Date(date);
-    // eslint-disable-next-line sergeant-design/prefer-kyiv-time -- ADR-0078: межі тижня за календарем пристрою
-    end.setDate(date.getDate() + 6);
-    return formatDayMonthRange(date, end);
+  const weeks = [...byWeek.entries()].sort(([a], [b]) => a.localeCompare(b));
+  return {
+    rmPoints: weeklyPoints(weeks, (v) => v.maxRm),
+    volPoints: weeklyPoints(weeks, (v) => v.vol),
   };
-  const rmPoints = sorted.map(([, v]) => ({
-    value: Math.round(v.maxRm),
-    dateLabel: weekLabel(v.date),
-  }));
-  const volPoints = sorted.map(([, v]) => ({
-    value: Math.round(v.vol),
-    dateLabel: weekLabel(v.date),
-  }));
-  return { rmPoints, volPoints };
+}
+
+/**
+ * Тиждень без величини (тренування ще без зробленого підходу, самі повтори
+ * понад кеп Еплі) точки не дає: нуль малював би падіння, якого не було.
+ */
+function weeklyPoints(
+  weeks: ReadonlyArray<readonly [string, WeekBucket]>,
+  pick: (week: WeekBucket) => number,
+): ExerciseProgressPoint[] {
+  const shown = weeks.filter(([, v]) => pick(v) > 0).slice(-12);
+  return shown.map(([, v]) => {
+    const end = new Date(v.date);
+    // eslint-disable-next-line sergeant-design/prefer-kyiv-time -- ADR-0078: межі тижня за календарем пристрою
+    end.setDate(v.date.getDate() + 6);
+    return {
+      value: Math.round(pick(v)),
+      dateLabel:
+        shown.length === 1
+          ? formatDayMonthRange(v.date, end)
+          : formatProgressDate(v.date),
+    };
+  });
 }
 
 export function startOfLocalIsoWeek(d: Date): Date {

@@ -17,6 +17,7 @@
 
 import {
   isExerciseMeasure,
+  parseProgramRun,
   type ExerciseMeasure,
 } from "@sergeant/fizruk-domain/domain";
 import type {
@@ -33,6 +34,7 @@ import { isFizrukDualWriteRegistered } from "./sqliteWriter/index.js";
 import {
   type FizrukCustomActivitySnapshot,
   type FizrukExerciseAliasSnapshot,
+  type FizrukExerciseNoteSnapshot,
   type FizrukExercisePrefSnapshot,
   type FizrukCustomExerciseSnapshot,
   type FizrukDailyLogSnapshot,
@@ -47,6 +49,9 @@ import {
   type FizrukWorkoutTemplateSnapshot,
 } from "./sqliteWriter/diff/index.js";
 import { getCachedFizrukSqliteState } from "./sqliteReader.js";
+
+/** Межа тексту: така сама в CHECK міграції 192 і в серверному хендлері. */
+export const EXERCISE_NOTE_MAX_LENGTH = 200;
 
 type RawExerciseDef = FizrukData.RawExerciseDef;
 type ActivityDef = FizrukData.ActivityDef;
@@ -107,6 +112,7 @@ export const EMPTY_FIZRUK_DUAL_WRITE_STATE: FizrukDualWriteState = {
   programs: null,
   exercisePrefs: [],
   exerciseAliases: [],
+  exerciseNotes: [],
 };
 
 /**
@@ -136,6 +142,7 @@ export function peekFizrukDualWriteState(): FizrukDualWriteState | null {
       exerciseAliases: extractExerciseAliasSnapshots(
         cache.exerciseAliases ?? {},
       ),
+      exerciseNotes: extractExerciseNoteSnapshots(cache.exerciseNotes ?? {}),
     };
   } catch {
     return null;
@@ -178,6 +185,20 @@ export function extractExercisePrefSnapshots(
   for (const id of Object.keys(prefs).sort()) {
     const measure = prefs[id];
     if (id && isExerciseMeasure(measure)) out.push({ id, measure });
+  }
+  return out;
+}
+
+/** Нотатки до вправ як рядки для дифу; порожня нотатка = рядка немає. */
+export function extractExerciseNoteSnapshots(
+  notes: Readonly<Record<string, unknown>>,
+): FizrukExerciseNoteSnapshot[] {
+  const out: FizrukExerciseNoteSnapshot[] = [];
+  for (const id of Object.keys(notes).sort()) {
+    const raw = notes[id];
+    if (!id || typeof raw !== "string") continue;
+    const note = raw.trim().slice(0, EXERCISE_NOTE_MAX_LENGTH);
+    if (note) out.push({ id, note });
   }
   return out;
 }
@@ -305,12 +326,14 @@ export function extractMonthlyPlanSnapshot(
  * `null`, щоб diff відрізняв «ще не обирали» від «обрали й зняли».
  */
 export function extractProgramsSnapshot(
-  state: { activeProgramId?: string | null } | null | undefined,
+  state: { activeProgramId?: string | null; run?: unknown } | null | undefined,
 ): FizrukProgramsSnapshot | null {
   if (!state || typeof state !== "object") return null;
   const id = state.activeProgramId;
+  const run = parseProgramRun(state.run);
   return {
     activeProgramId: typeof id === "string" && id.length > 0 ? id : null,
+    ...(run ? { run } : {}),
   };
 }
 

@@ -23,6 +23,8 @@ import {
 import { Icon } from "@shared/components/ui/Icon";
 import { messages } from "@shared/i18n/uk";
 import type { RestTimerState } from "../../hooks/useFizrukRestSound";
+import { ExerciseNoteRow, ExerciseNoteSheet } from "../exercise/ExerciseNote";
+import { useExerciseNotes } from "../../hooks/useExerciseNotes";
 import { WorkoutItemCard } from "../workouts/WorkoutItemCard";
 import { useExerciseMeasurePrefs } from "../../hooks/useExerciseMeasurePrefs";
 import {
@@ -127,6 +129,12 @@ export function SessionExerciseFocus({
       it.exerciseId ? findExerciseById(it.exerciseId) : null,
     ) !== null;
 
+  const { notes, saveNote } = useExerciseNotes();
+  const exerciseId = it.exerciseId || null;
+  const note = exerciseId ? (notes[exerciseId] ?? "") : "";
+  const [noteFor, setNoteFor] = useState<string | null>(null);
+  const openNote = () => setNoteFor(it.id);
+
   const subline = itemUsesSetRows(it)
     ? `${ss.exerciseOf} ${idx + 1} ${ss.of} ${items.length} · ${setsProgressLabel(countDoneSets(it), sets.length)}`
     : `${ss.exerciseOf} ${idx + 1} ${ss.of} ${items.length}`;
@@ -149,6 +157,18 @@ export function SessionExerciseFocus({
             id: "stats",
             label: ss.exerciseStats,
             onSelect: onOpenStats,
+          },
+        ]
+      : []),
+    ...(exerciseId
+      ? [
+          {
+            type: "item" as const,
+            id: "note",
+            label: note
+              ? messages.fizruk.exerciseNote.edit
+              : messages.fizruk.exerciseNote.add,
+            onSelect: openNote,
           },
         ]
       : []),
@@ -257,6 +277,19 @@ export function SessionExerciseFocus({
             }
           />
         </div>
+        {note ? (
+          <div className="mt-1">
+            <ExerciseNoteRow note={note} onEdit={openNote} />
+          </div>
+        ) : null}
+        {exerciseId && noteFor === it.id ? (
+          <ExerciseNoteSheet
+            exerciseName={it.nameUk}
+            note={note}
+            onSave={(text) => saveNote(exerciseId, text)}
+            onClose={() => setNoteFor(null)}
+          />
+        ) : null}
         <div className="mt-2">
           <WorkoutItemCard
             key={it.id}
