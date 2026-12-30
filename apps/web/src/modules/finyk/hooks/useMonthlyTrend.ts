@@ -3,7 +3,7 @@
  * Status: Active
  */
 import { useEffect, useMemo } from "react";
-import { getCurrentMonthContext } from "@sergeant/finyk-domain/domain/budget";
+import { getRecordedDays } from "@sergeant/finyk-domain/domain/budget";
 import { withManualExpenses } from "@sergeant/finyk-domain/domain/transactions";
 import {
   buildMonthlyTrend,
@@ -43,7 +43,7 @@ export interface MonthlyTrend {
   points: MonthlyTrendPoint[];
   /** Середнє за завершені місяці з записами, копійки (Р14). */
   averageMinor: number | null;
-  /** Середнє на день за дні поточного місяця, копійки (Р14). */
+  /** Середнє на день за дні поточного місяця, що мають записи, копійки (Р14). */
   perDayMinor: number | null;
 }
 
@@ -127,13 +127,13 @@ export function useMonthlyTrend(
       categoryId,
     });
     const current = points.at(-1);
-    const { daysPassed } = getCurrentMonthContext();
+    const recordedDays = getRecordedDays(all);
     return {
       points,
       averageMinor: getAverageMonthlySpendMinor(points),
       perDayMinor:
-        current?.isCurrent && current.spentMinor > 0 && daysPassed > 0
-          ? current.spentMinor / daysPassed
+        current?.isCurrent && current.spentMinor > 0 && recordedDays > 0
+          ? current.spentMinor / recordedDays
           : null,
     };
   }, [

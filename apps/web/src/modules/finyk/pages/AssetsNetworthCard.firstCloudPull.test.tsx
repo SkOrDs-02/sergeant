@@ -42,7 +42,7 @@ describe("AssetsNetworthCard під час першого pull", () => {
     expect(screen.queryByText(copy.loadingTitle)).toBeNull();
   });
 
-  it("нульовий капітал до кінця першого pull: «Завантажую з хмари…»", () => {
+  it("нульовий капітал до кінця першого pull: «Оновлюю записи…»", () => {
     renderCard(0, 0);
     act(() => markFirstPullPending());
     expect(screen.getByText(copy.loadingTitle)).toBeInTheDocument();

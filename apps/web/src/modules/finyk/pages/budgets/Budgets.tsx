@@ -22,6 +22,8 @@ import {
   getLimitBudgets,
   getGoalBudgets,
   getCurrentMonthContext,
+  getRecordedDays,
+  MIN_FORECAST_DAY,
   getMonthlyPlanUsage,
   filterTransactionsForLimitPeriod,
   limitBudgetCategoryIds,
@@ -328,6 +330,11 @@ export function Budgets({
           }),
     [customCategories, now, allStatTx, txCategories, txSplits, refundCredits],
   );
+  // Темп рахується з днів, які справді охоплено записами.
+  const recordedDays = useMemo(
+    () => getRecordedDays(allStatTx, now),
+    [allStatTx, now],
+  );
   const limitSpentByBudget = useMemo(
     () => new Map(limitBudgets.map((b) => [b, computeSpent(b)] as const)),
     [limitBudgets, computeSpent],
@@ -363,6 +370,8 @@ export function Budgets({
     monthlySummary.spentMinor / 100,
     daysPassed,
     daysInMonth,
+    MIN_FORECAST_DAY,
+    recordedDays,
   );
 
   // Per-(month, category) dismissed-advice registry. Persisted under a
@@ -655,6 +664,7 @@ export function Budgets({
             )}
 
             <BudgetsLimitsSection
+              recordedDays={recordedDays}
               onAdd={() => openBudgetForm("limit")}
               now={now}
               limitBudgets={limitBudgets}

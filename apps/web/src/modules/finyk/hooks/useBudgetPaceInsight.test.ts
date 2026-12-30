@@ -66,7 +66,11 @@ describe("useBudgetPaceInsight", () => {
 
   it("«Транспорт» 150, витрачено 120 на 20-й день: попередження, перевищення нема", () => {
     setDay(20);
-    const { pace, overrun } = render([mkTx("t1", -12_000, 10)]);
+    // Старіший запис: людина веде не з цього місяця, темп бере всі 20 днів.
+    const { pace, overrun } = render([
+      mkTx("t1", -12_000, 10),
+      { ...mkTx("old", -100, 1), time: Date.UTC(2026, 7, 5, 9) / 1000 },
+    ]);
     expect(overrun).toBeNull();
     expect(pace?.id).toBe("finyk-budget-pace-transport");
     // Темп 6 ₴/день, до ліміту 30 ₴ → 5 днів.

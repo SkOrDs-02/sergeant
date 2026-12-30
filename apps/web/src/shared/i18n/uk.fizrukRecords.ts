@@ -9,7 +9,7 @@ export const fizrukRecordsMessages = {
   /** Картка рекорду на сторінці вправи: текст залежить від типу виміру. */
   exerciseRecord: {
     newStrengthTitle: "Новий особистий рекорд",
-    strengthTitle: "Особистий рекорд",
+    strengthTitle: "Найкращий результат",
     strengthEmpty: "Немає силових підходів",
     timeTitle: "Найдовший час",
     timeEmpty: "Немає записів часу",
