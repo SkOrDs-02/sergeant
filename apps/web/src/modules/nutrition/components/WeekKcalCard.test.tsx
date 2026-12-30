@@ -172,7 +172,26 @@ describe("WeekKcalCard", () => {
         todayIso={TODAY}
       />,
     );
-    expect(screen.getByText(/3\s?000 ккал · сер\. 1\s?500\/день/)).toBeTruthy();
+    // Завершений день один, сьогодні ще триває: середнє рахувати нема з чого.
+    expect(screen.getByText(/^3\s?000 ккал$/)).toBeTruthy();
+    expect(screen.queryByText(/сер\./)).toBeNull();
+  });
+
+  it("середнє бере лише завершені дні, сьогодні поза ним", () => {
+    const rows = WEEK.map((r) =>
+      r.date === "2026-08-10" ? row(r.date, 1600) : r,
+    );
+    render(
+      <WeekKcalCard
+        rows={rows}
+        goalsByDay={flat(2000, rows)}
+        todayIso={TODAY}
+      />,
+    );
+    // (1600 + 1200) / 2; сьогоднішні 1800 лише в сумі.
+    expect(
+      screen.getByText(/4\s?600 ккал · сер\. 1\s?400\/день без сьогодні/),
+    ).toBeTruthy();
   });
 
   // logic-43: запис на завтра (журнал туди пускає навмисно) — план, і
@@ -188,7 +207,7 @@ describe("WeekKcalCard", () => {
         todayIso={TODAY}
       />,
     );
-    expect(screen.getByText(/3\s?000 ккал · сер\. 1\s?500\/день/)).toBeTruthy();
+    expect(screen.getByText(/^3\s?000 ккал$/)).toBeTruthy();
   });
 
   it("показує ккал вибраного дня і знімає вибір повторним тапом", () => {

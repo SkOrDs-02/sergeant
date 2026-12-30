@@ -659,7 +659,7 @@ describe("DailyPlanCard під час першого pull (prod-2026-11-30)", ()
   it("біля заблокованих полів цілей стоїть підпис завантаження", () => {
     markFirstPullPending();
     render(<DailyPlanCard prefs={EMPTY_PREFS} {...defaultHandlers} />);
-    expect(screen.getByText("Завантажую з хмари…")).toHaveAttribute(
+    expect(screen.getByText("Оновлюю записи…")).toHaveAttribute(
       "role",
       "status",
     );
@@ -669,7 +669,7 @@ describe("DailyPlanCard під час першого pull (prod-2026-11-30)", ()
   it("після pull підпису немає, поля доступні", () => {
     markFirstPullSettled();
     render(<DailyPlanCard prefs={EMPTY_PREFS} {...defaultHandlers} />);
-    expect(screen.queryByText("Завантажую з хмари…")).toBeNull();
+    expect(screen.queryByText("Оновлюю записи…")).toBeNull();
     expect(screen.getByTestId("input-Білки (г)")).not.toBeDisabled();
   });
 });

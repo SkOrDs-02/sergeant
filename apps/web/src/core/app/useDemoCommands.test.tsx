@@ -97,7 +97,7 @@ describe("useDemoCommands", () => {
     ]);
   });
 
-  // data-19: анонімові «Вийти з акаунту» пропонувало вийти з неіснуючого
+  // data-19: анонімові «Вийти з акаунта» пропонувало вийти з неіснуючого
   // акаунта, а `loading` ще не знає, чи є що завершувати.
   it.each(["unauthenticated", "loading"])(
     "does not register session.sign-out while status is %s",
@@ -166,7 +166,7 @@ describe("useDemoCommands", () => {
   });
 
   // Regression: `session.sign-out` used to be a `toast.info` stub that never
-  // called `logout()` — the ⌘K "Вийти з акаунту" command did nothing. It
+  // called `logout()` — the ⌘K "Вийти з акаунта" command did nothing. It
   // must now drive the real AuthContext logout flow and redirect to sign-in,
   // mirroring `ProfilePage.handleLogout`.
   it("session.sign-out logs out and redirects to sign-in", async () => {

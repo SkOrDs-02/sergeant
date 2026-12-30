@@ -24,7 +24,7 @@ import { usePantryFirstPullPending } from "./usePantryFirstPullPending";
 import { WATER_DAY_MAX_ML, WATER_DAY_MIN_ML } from "../lib/waterDayLimits";
 
 const WATER_NOT_SAVED =
-  "Воду не збережено: хмара ще не підтягнулась. Спробуй за хвилину.";
+  "Воду не збережено: записи ще оновлюються. Спробуй за хвилину.";
 
 export interface UseWaterTrackerResult {
   todayMl: number;

@@ -62,7 +62,7 @@ const DEMO_COMMANDS: PaletteCommand[] = [
   },
   {
     id: "session.logout",
-    title: "Вийти з акаунту",
+    title: "Вийти з акаунта",
     group: "Сесія",
     run: () => console.log("[story] logout"),
     keywords: ["logout", "sign out"],

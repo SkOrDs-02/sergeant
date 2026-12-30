@@ -266,7 +266,7 @@ describe("SavedSection під час першого pull (prod-2026-11-30)", () 
   it("порожня книга під час pull показує завантаження, а не заклик", () => {
     markFirstPullPending();
     renderEmpty();
-    expect(screen.getByText("Завантажую з хмари…")).toBeInTheDocument();
+    expect(screen.getByText("Оновлюю записи…")).toBeInTheDocument();
     expect(screen.queryByText(/Збережені рецепти зʼявляться тут/)).toBeNull();
   });
 

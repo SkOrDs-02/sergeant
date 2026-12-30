@@ -183,7 +183,7 @@ export function HabitRangeGrid({
       {rows.length === 0 ? (
         (habits?.length ?? 0) === 0 ? (
           // data-59/60 (FULL-20261126-ROUTINE-6): без цього «Звичок ще немає.»
-          // блимало до «Завантажую з хмари…», а в гостя ще й ~3 с до першого
+          // блимало до «Оновлюю записи…», а в гостя ще й ~3 с до першого
           // читання локальної бази.
           <RoutineEmptyGate compact>
             <p className="text-style-body text-subtle">{M.emptyNoHabits}</p>

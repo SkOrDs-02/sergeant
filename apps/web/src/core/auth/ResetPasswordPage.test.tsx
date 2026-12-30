@@ -202,7 +202,7 @@ describe("ResetPasswordPage — submit flow", () => {
       });
     });
     await waitFor(() => {
-      expect(toastSuccessMock).toHaveBeenCalledWith("Пароль оновлено");
+      expect(toastSuccessMock).toHaveBeenCalledWith("Новий пароль встановлено");
     });
 
     // `setTimeout(navigate, 1500)` живий — після 1.5s маємо перехід.
