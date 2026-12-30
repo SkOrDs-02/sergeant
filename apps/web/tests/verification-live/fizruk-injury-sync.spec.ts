@@ -123,6 +123,26 @@ test("Дві зони й вибіркове зняття", async ({ page, baseUR
       }
       await expect(list(p)).not.toContainText("Коліно");
       await expect(list(p)).toContainText("Лікоть");
+      if (!clear) {
+        await button(p, "Лікоть: травма. Відкрити в атласі").click();
+        await expect(p).toHaveURL(/\/fizruk\/atlas(?:[?#]|$)/);
+        await expect(button(p, "Зняти: Лікоть")).toBeVisible();
+        await expect(button(p, "Зняти: Коліно")).toHaveCount(0);
+        await sync(p, 1, () => button(p, "Зняти: Лікоть").click());
+        await expect(button(p, "Зняти: Лікоть")).toHaveCount(0);
+        await button(p, "Позначити на «Моє тіло»").click();
+        await expect(p).toHaveURL(/\/fizruk\/body(?:[?#]|$)/);
+        const disclosure = p.getByRole("button", { name: /Щось болить/ });
+        await expect(disclosure).toBeVisible();
+        if ((await disclosure.getAttribute("aria-expanded")) !== "true")
+          await disclosure.click();
+        await expect(button(p, "Лікоть")).toHaveAttribute(
+          "aria-pressed",
+          "false",
+        );
+        await expect(button(p, "Лікоть")).toBeEnabled();
+        await expect(list(p)).toHaveCount(0);
+      }
     } finally {
       await ctx.close();
     }
