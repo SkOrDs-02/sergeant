@@ -42,6 +42,7 @@ import {
 import { logger, serializeError } from "../../../obs/logger.js";
 import { finykPushEvaluationsTotal } from "../../../obs/metrics/finykPush.js";
 import { sendToUserQuietly } from "../../../push/send.js";
+import { loadAmountsHidden } from "./amountVisibility.js";
 import { finykPushDbFromPool, type FinykPushDb } from "./db.js";
 import {
   claimFinykSend,
@@ -211,9 +212,15 @@ export async function runFinykDuePush(
   // Без назв і сум (Hard Rule #21): лише вид і кількість.
   logger.info({ msg: "finyk_due_push", outcome, charges: charges.length });
   if (outcome === "sent") {
-    await sendToUserQuietly(userId, buildFinykDuePush(charges, dueDayKey), {
-      module: "finyk",
-    });
+    await sendToUserQuietly(
+      userId,
+      buildFinykDuePush(
+        charges,
+        dueDayKey,
+        await loadAmountsHidden(db, userId),
+      ),
+      { module: "finyk" },
+    );
   }
   return outcome;
 }

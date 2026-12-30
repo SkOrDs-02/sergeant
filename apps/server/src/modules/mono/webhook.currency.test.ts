@@ -79,6 +79,51 @@ describe("buildMonoPushPayload: валюта рахунку", () => {
     );
     expect(p.title).toBe("−10,00 $");
   });
+
+  it("суми приховано: ні суми операції, ні залишку", () => {
+    const p = buildMonoPushPayload(
+      {
+        ...base,
+        amount: -41500,
+        operationAmount: -1000,
+        currencyCode: 840,
+        balance: 1200000,
+      },
+      "acc",
+      980,
+      true,
+    );
+    expect(p.title).toBe("Операція за карткою");
+    expect(p.body).toBe("Apple");
+  });
+});
+
+describe("webhookHandler: «Приховувати суми»", () => {
+  it("show_balance = false: push іде без суми й залишку", async () => {
+    pool.connect.mockResolvedValue(
+      clientWith([{ inserted: true, account_currency_code: 980 }]),
+    );
+    dbQuery.mockImplementation(async (sql: string) =>
+      /show_balance/.test(sql)
+        ? { rows: [{ show_balance: false }] }
+        : { rows: [{ user_id: "u1" }] },
+    );
+    await webhookHandler(
+      makeReq({
+        ...base,
+        amount: -41500,
+        operationAmount: -41500,
+        currencyCode: 980,
+        balance: 1200000,
+      }),
+      makeRes(),
+    );
+    expect(sendPush).toHaveBeenCalledTimes(1);
+    expect(sendPush.mock.calls[0]![1]).toMatchObject({
+      title: "Операція за карткою",
+      body: "Apple",
+    });
+  });
 });
 
 function makeReq(item: Record<string, unknown>): Request {

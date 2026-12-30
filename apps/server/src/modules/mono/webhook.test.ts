@@ -177,6 +177,7 @@ function queueHappyPathClient(
 
 beforeEach(() => {
   vi.clearAllMocks();
+  dbQuery.mockResolvedValue({ rows: [] });
   // Вебхук звіряє поточну хвилину з тихими годинами людини (міграція 168):
   // без фіксованого годинника тест «push пішов» червонів би вночі за Києвом.
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -524,7 +525,9 @@ describe("webhookHandler", () => {
     // Другий запит - налаштування push після відповіді (міграція 168).
     // Третій - гейт push ліміту Фініка (витрата, міграція 175): після
     // вердикту Monobank, тож порядок перших двох не змінився.
-    expect(dbQuery).toHaveBeenCalledTimes(3);
+    // Четвертий - чи людина ховає суми, перед самою відправкою.
+    expect(dbQuery).toHaveBeenCalledTimes(4);
+    expect(dbQuery.mock.calls[3]![0]).toMatch(/show_balance/);
     expect(dbQuery.mock.calls[0]![0]).toMatch(/FROM mono_connection/);
     expect(dbQuery.mock.calls[1]![0]).toMatch(/FROM user_preferences/);
     expect(dbQuery.mock.calls[2]![0]).toMatch(/push_finyk_alerts/);
