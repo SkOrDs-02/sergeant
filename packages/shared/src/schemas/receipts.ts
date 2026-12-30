@@ -77,6 +77,8 @@ export const ReceiptDraftItemSchema = z.object({
   qty: receiptItemQtySchema,
   priceKopiykas: receiptItemMoneySchema,
   sumKopiykas: receiptItemMoneySchema,
+  /** У чернетці з фото false означає, що числовий нуль замінює непрочитану суму. */
+  sumKnown: z.boolean().optional(),
 });
 export type ReceiptDraftItem = z.infer<typeof ReceiptDraftItemSchema>;
 
@@ -172,6 +174,10 @@ export const ReceiptDraftSchema = z.object({
       { message: "Дата чека поза допустимим діапазоном (1970..2100)" },
     ),
   totalKopiykas: z.number().int().min(0).max(AMOUNT_MINOR_MAX),
+  /** Ознаки розпізнавання для звірки. Давні клієнти читають лише числові поля. */
+  totalKnown: z.boolean().optional(),
+  /** Повний перелік позицій на фото, незалежно від читабельності окремих сум. */
+  itemsComplete: z.boolean().optional(),
   items: receiptDraftItemsSchema,
   /** Лише для `source: 'vision'` — review-екран показує бейдж «перевір
    * суми». `null` для `'dps'` (структуровані дані, довіра висока). */

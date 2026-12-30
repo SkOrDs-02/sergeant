@@ -3900,6 +3900,7 @@
                 "position": 1,
                 "priceKopiykas": 2500,
                 "qty": 1,
+                "sumKnown": true,
                 "sumKopiykas": 2500
               },
               {
@@ -3907,9 +3908,11 @@
                 "position": 2,
                 "priceKopiykas": 3200,
                 "qty": 2,
+                "sumKnown": true,
                 "sumKopiykas": 6400
               }
             ],
+            "itemsComplete": true,
             "purchasedAt": "2026-01-15T09:10:00.000Z",
             "rawPayload": {
               "store": "АТБ",
@@ -3918,6 +3921,7 @@
             "source": "vision",
             "store": "АТБ",
             "storeTaxId": null,
+            "totalKnown": true,
             "totalKopiykas": 8900
           }
         },

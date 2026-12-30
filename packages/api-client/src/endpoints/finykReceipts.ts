@@ -92,6 +92,9 @@ export interface FinykReceiptsEndpoints {
    * mirrors the nutrition `analyze-photo` request contract. Returns a
    * draft (`source: "vision"`, `fiscalNum: null`, `confidence: 0..1`)
    * WITHOUT persisting anything.
+   * З фото `totalKnown` та `items[].sumKnown` відрізняють прочитаний нуль
+   * від підставленого. `itemsComplete` стосується переліку позицій, а не
+   * сум. Старий сервер не надсилає цих ознак.
    *
    * `413`/`415` responses use a NON-standard envelope — NOT
    * `{error, message, code, requestId}` — see

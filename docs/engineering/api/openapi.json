@@ -9513,6 +9513,12 @@
             "minimum": 0,
             "maximum": 1000000000
           },
+          "totalKnown": {
+            "type": "boolean"
+          },
+          "itemsComplete": {
+            "type": "boolean"
+          },
           "items": {
             "maxItems": 200,
             "type": "array",
@@ -9543,6 +9549,9 @@
                   "type": "integer",
                   "minimum": -1000000000,
                   "maximum": 1000000000
+                },
+                "sumKnown": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -11809,6 +11818,12 @@
                               "minimum": 0,
                               "maximum": 1000000000
                             },
+                            "totalKnown": {
+                              "type": "boolean"
+                            },
+                            "itemsComplete": {
+                              "type": "boolean"
+                            },
                             "items": {
                               "maxItems": 200,
                               "type": "array",
@@ -11839,6 +11854,9 @@
                                     "type": "integer",
                                     "minimum": -1000000000,
                                     "maximum": 1000000000
+                                  },
+                                  "sumKnown": {
+                                    "type": "boolean"
                                   }
                                 },
                                 "required": [
@@ -14037,6 +14055,12 @@
                 "minimum": 0,
                 "maximum": 1000000000
               },
+              "totalKnown": {
+                "type": "boolean"
+              },
+              "itemsComplete": {
+                "type": "boolean"
+              },
               "items": {
                 "maxItems": 200,
                 "type": "array",
@@ -14067,6 +14091,9 @@
                       "type": "integer",
                       "minimum": -1000000000,
                       "maximum": 1000000000
+                    },
+                    "sumKnown": {
+                      "type": "boolean"
                     }
                   },
                   "required": [

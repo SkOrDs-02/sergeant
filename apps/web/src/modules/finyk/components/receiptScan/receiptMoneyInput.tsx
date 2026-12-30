@@ -18,18 +18,22 @@
  * `useDecimalDraft`, — тоді зовнішнє "порожньо" і чернетка-null
  * збігаються, і синхронізація мовчить. `onCommitKopiykas` як і раніше
  * отримує справжній `0` для порожнього поля — контракт назовні
- * не міняється, лише вхід у хук.
+ * для старих викликів не міняється. Поле з ознакою known додатково
+ * розрізняє введений нуль та порожнє значення.
  */
 import { Input, type InputSize } from "@shared/components/ui/Input";
 import { useDecimalDraft } from "@shared/hooks/useDecimalDraft";
 import { MAX_AMOUNT_HRYVNIA } from "@shared/lib/format/amount";
+import { normalizeDecimalInput } from "@shared/lib/format/numberInput";
 import { cn } from "@shared/lib/ui/cn";
 
 export interface ReceiptMoneyInputProps {
   /** Значення в копійках (домен-інваріант) — конвертується в гривні лише
    * для показу/редагування тут. */
   kopiykas: number;
-  onCommitKopiykas: (kopiykas: number) => void;
+  /** true зберігає явний нуль, false відрізняє порожнє поле. */
+  known?: boolean | undefined;
+  onCommitKopiykas: (kopiykas: number, known: boolean) => void;
   ariaLabel: string;
   /** Привʼязка до `<Label htmlFor>` — опційна: не кожен виклик має власний
    * лейбл (напр. `ReceiptReviewItemRow` покладається лише на `ariaLabel`). */
@@ -46,6 +50,7 @@ export interface ReceiptMoneyInputProps {
 
 export function ReceiptMoneyInput({
   kopiykas,
+  known,
   onCommitKopiykas,
   ariaLabel,
   id,
@@ -56,10 +61,10 @@ export function ReceiptMoneyInput({
   helperText,
 }: ReceiptMoneyInputProps) {
   const draft = useDecimalDraft(
-    kopiykas === 0 ? null : kopiykas / 100,
+    kopiykas === 0 && !known ? null : kopiykas / 100,
     MAX_AMOUNT_HRYVNIA,
     (hryvnia) => {
-      onCommitKopiykas(Math.round((hryvnia ?? 0) * 100));
+      onCommitKopiykas(Math.round((hryvnia ?? 0) * 100), hryvnia !== null);
     },
     { group: true },
   );
@@ -72,12 +77,19 @@ export function ReceiptMoneyInput({
       type="text"
       inputMode="decimal"
       value={draft.value}
-      onChange={draft.onChange}
+      onChange={(event) => {
+        // Хук нормалізує хибне число до 0. Не перетворюємо помилку
+        // на безкоштовний товар і не округлюємо третю десяткову цифру.
+        const value = normalizeDecimalInput(event.target.value);
+        if (value !== "" && !/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(value))
+          return;
+        draft.onChange(event);
+      }}
       disabled={disabled}
       aria-label={ariaLabel}
       error={error}
       helperText={helperText}
-      placeholder="0"
+      placeholder={known === false ? undefined : "0"}
       className={cn("px-2 text-right tabular-nums", className)}
     />
   );

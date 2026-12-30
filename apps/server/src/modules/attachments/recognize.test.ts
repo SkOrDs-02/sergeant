@@ -120,6 +120,7 @@ const RECEIPT = {
     date: "2026-12-01",
     time: "10:00",
     total_kopiykas: 300,
+    items_complete: true,
     items: [
       { name: "Хліб", qty: 1, price_kopiykas: 100, sum_kopiykas: 100 },
       { name: "Молоко", qty: 1, price_kopiykas: 150, sum_kopiykas: 150 },
@@ -181,6 +182,11 @@ describe("recognize", () => {
     expect(w.checks).toContainEqual(
       expect.objectContaining({ code: "total_tonnage", ok: false }),
     );
+    expect(records[1]!.data).toMatchObject({
+      totalKnown: true,
+      itemsComplete: true,
+      items: [{ sumKnown: true }, { sumKnown: true }],
+    });
     // Сума позицій 250 проти підсумку 300.
     expect(records[1]!.checks).toEqual([
       expect.objectContaining({
@@ -189,6 +195,27 @@ describe("recognize", () => {
         actual: 250,
       }),
     ]);
+  });
+
+  it.each([
+    { items_complete: false },
+    { items_complete: undefined },
+    { total_kopiykas: 300.7 },
+    { items: [{ name: "Молоко", sum_kopiykas: null }] },
+  ])("пропускає звірку неповного чека %j", async (patch) => {
+    const receipt = { ...RECEIPT, data: { ...RECEIPT.data, ...patch } };
+    visionMock.mockResolvedValue({
+      text: JSON.stringify({ records: [receipt] }),
+      model: "m",
+    });
+    const res = makeRes();
+    await recognize(req({ files: [file(), file(), file()] }), res);
+    const { records } = res.body as { records: LooseRecord[] };
+    expect(records[0]).toMatchObject({
+      kind: "receipt",
+      status: "ok",
+      checks: [],
+    });
   });
 
   it("відро типу вичерпане: запис без даних і з кодом свого відра", async () => {

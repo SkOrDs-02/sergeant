@@ -52,6 +52,133 @@ function Harness({
   );
 }
 
+function completeDraft(): ReceiptDraft {
+  const draft = baseDraft();
+  return {
+    ...draft,
+    itemsComplete: true,
+    totalKnown: true,
+    totalKopiykas: 6000,
+    items: draft.items.map((item) => ({ ...item, sumKnown: true })),
+  };
+}
+
+describe("звірка сум під позиціями", () => {
+  it("показує суми по порядку, враховує знижку один раз і рахує до копійки", () => {
+    const draft = completeDraft();
+    draft.items.push({
+      position: 2,
+      name: "Знижка",
+      qty: 1,
+      priceKopiykas: -500,
+      sumKopiykas: -500,
+      sumKnown: true,
+    });
+    render(<Harness initialDraft={draft} />);
+    const total = screen.getByLabelText("Сума чека");
+    expect(
+      screen.getByLabelText("Сума позиції 2").compareDocumentPosition(total) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getByText("За позиціями").parentElement).toHaveTextContent(
+      /55(,00)?\s*₴/,
+    );
+    for (const [value, label] of [
+      ["54,99", "Понад суму чека"],
+      ["55,01", "До суми чека"],
+    ] as const) {
+      fireEvent.change(total, { target: { value } });
+      expect(screen.getByText(label).parentElement).toHaveTextContent(
+        /0,01\s*₴/,
+      );
+      expect(screen.getByText("Перевір суми в позиціях.")).toBeInTheDocument();
+    }
+    fireEvent.change(total, { target: { value: "55" } });
+    expect(
+      screen.queryByText(/Понад суму чека|До суми чека|Перевір суми/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("не підставляє підсумок замість невідомого, перераховує після вводу й очищення", () => {
+    render(
+      <Harness
+        initialDraft={{
+          ...completeDraft(),
+          totalKnown: false,
+          totalKopiykas: 0,
+        }}
+      />,
+    );
+    const total = screen.getByLabelText("Сума чека");
+    expect(total).toHaveValue("");
+    expect(screen.queryByText("Понад суму чека")).not.toBeInTheDocument();
+    fireEvent.change(total, { target: { value: "59" } });
+    expect(screen.getByText("Понад суму чека")).toBeInTheDocument();
+    fireEvent.change(total, { target: { value: "" } });
+    expect(screen.queryByText("Понад суму чека")).not.toBeInTheDocument();
+    fireEvent.change(total, { target: { value: "0" } });
+    expect(total).toHaveValue("0");
+    expect(total).toHaveAttribute("aria-invalid", "true");
+    expect(screen.queryByText("Понад суму чека")).not.toBeInTheDocument();
+  });
+
+  it("не сприймає помилковий ввід як нуль або частку копійки", () => {
+    render(<Harness initialDraft={completeDraft()} />);
+    const row = screen.getByLabelText("Сума позиції 1");
+    for (const value of ["1,2,3", ",", "60.999"]) {
+      fireEvent.change(row, { target: { value } });
+      expect(row).toHaveValue("60");
+      expect(
+        screen.queryByText(/До суми чека|Понад суму чека/),
+      ).not.toBeInTheDocument();
+    }
+    fireEvent.change(row, { target: { value: "60," } });
+    expect(row).toHaveValue("60,");
+    fireEvent.change(row, { target: { value: "60,01" } });
+    expect(screen.getByText("Понад суму чека").parentElement).toHaveTextContent(
+      /0,01\s*₴/,
+    );
+  });
+
+  it("відрізняє невідому суму рядка від нуля і враховує ручну правку", () => {
+    const draft = completeDraft();
+    draft.items = draft.items.map((i) => ({
+      ...i,
+      sumKnown: false,
+      sumKopiykas: 0,
+    }));
+    render(<Harness initialDraft={draft} />);
+    const row = screen.getByLabelText("Сума позиції 1");
+    expect(row).toHaveValue("");
+    expect(screen.queryByText("За позиціями")).not.toBeInTheDocument();
+    fireEvent.change(row, { target: { value: "0" } });
+    expect(row).toHaveValue("0");
+    expect(screen.getByText("До суми чека")).toBeInTheDocument();
+    fireEvent.change(row, { target: { value: "" } });
+    expect(screen.queryByText("За позиціями")).not.toBeInTheDocument();
+    fireEvent.change(row, { target: { value: "60" } });
+    expect(screen.getByText("За позиціями")).toBeInTheDocument();
+    expect(screen.queryByText("До суми чека")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Додати позицію" }));
+    expect(screen.queryByText("За позиціями")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Видалити позицію 2"));
+    expect(screen.getByText("За позиціями")).toBeInTheDocument();
+  });
+
+  it.each<ReceiptDraft>([
+    baseDraft(),
+    { ...baseDraft(), source: "dps", fiscalNum: "1" },
+    { ...completeDraft(), itemsComplete: false },
+    { ...completeDraft(), items: [] },
+    { ...completeDraft(), items: baseDraft().items },
+  ])("не звіряє суми без повного переліку й даних позицій %#", (draft) => {
+    render(<Harness initialDraft={draft} />);
+    expect(
+      screen.queryByText(/За позиціями|Понад суму чека|До суми чека/),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("ReceiptReviewForm", () => {
   it("shows the vision confidence badge for a vision-sourced draft", () => {
     render(<Harness initialDraft={baseDraft()} />);
