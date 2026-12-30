@@ -117,8 +117,8 @@ export function AdaptiveGoalCard({ state }: AdaptiveGoalCardProps) {
         : calibratingText(state);
 
   return (
-    <div className="flex items-start justify-between gap-3 border-y border-line py-3">
-      <div className="min-w-0">
+    <div className="flex flex-wrap items-start justify-between gap-3 border-y border-line py-3">
+      <div className="min-w-0 flex-[1_1_10em] [overflow-wrap:anywhere]">
         <div className="text-style-body font-semibold text-text">{heading}</div>
         <p className="mt-0.5 text-style-label text-muted">{text}</p>
         {justChanged && reason && (

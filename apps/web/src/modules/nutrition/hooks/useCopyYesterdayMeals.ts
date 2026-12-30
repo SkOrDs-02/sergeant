@@ -3,12 +3,12 @@
  * Status: Active
  *
  * «Як учора»: копія вчорашніх записів одного прийому в активний день з
- * тостом «Скасувати». Один шлях для двох входів: форма прийому, відкрита
- * сегментом hero, і аркуш «Додати» з кнопки в куті (OD-27 Х-3 а).
- * Винесено з `NutritionOverlays`, поведінка тієї кнопки не змінилась.
+ * тостом «Скасувати». У Журналі відлік ведемо від вибраної дати.
  */
+import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
 import { useCallback } from "react";
 import {
+  todayISODate,
   addDaysISODate,
   type Meal,
   type MealTypeId,
@@ -57,7 +57,13 @@ export function useCopyYesterdayMeals({
       const ids = log.handleCopyMeals(meals, activeDate, mealType);
       const pending: { link?: MealPantryLink | undefined } = {};
       const recordToastId = showUndoToast(toast, {
-        msg: "Скопійовано з учора",
+        msg:
+          activeDate === todayISODate()
+            ? "Скопійовано з учора"
+            : "Скопійовано за " +
+              formatDayKeyUk(addDaysISODate(activeDate, -1), {
+                relative: false,
+              }),
         onUndo: () => {
           ids.forEach((id) => log.handleRemoveMeal(activeDate, id));
           pending.link?.undo();

@@ -24,7 +24,12 @@ export const nutritionPageMessages = {
     photo: { label: "Фото страви", hint: "Сержант оцінить страву" },
     manual: { label: "Ввести вручну", hint: "На 100 г або за всю порцію" },
     // Лише на Огляді, де живе картка води (redesign v3.2, позиція 01).
-    water: { label: "Вода", hint: "Свій обʼєм у мл" },
+    water: {
+      label: "Вода",
+      hint: "Свій обʼєм у мл",
+      other: "Інший",
+      otherLabel: "Інший обʼєм води",
+    },
   },
   // Дія «Покласти куплене в комору» у списку покупок (`ShoppingPantryBar`).
   shoppingPantryBar: {
@@ -211,6 +216,7 @@ export const nutritionPageMessages = {
 
   /** Аркуш одного прийому — те, що розгортає тап по записаному рядку. */
   mealTypeSheet: {
+    addDish: "Додати страву",
     /** Форми для «N записів» у підзаголовку аркуша. */
     entriesOne: "запис",
     entriesFew: "записи",

@@ -226,37 +226,42 @@ function InventoryList({
 
   return (
     <section>
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-2">
         <h2 className="mr-auto shrink-0 text-style-body font-semibold tabular-nums text-text">
           {narrowed
             ? `${visibleCount} ${t.of} ${pantryItemsLength}`
             : `${pantryItemsLength} ${pluralUa(pantryItemsLength, t)}`}
         </h2>
-        {placeSelector}
         <Button
-          variant="ghost"
+          variant="outline"
           size="sm"
-          iconOnly
-          onClick={() => {
-            setQuery("");
-            setSearchOpen((v) => !v);
-          }}
-          aria-expanded={searchOpen}
-          aria-label={searchOpen ? t.searchClose : t.searchOpen}
-        >
-          <Icon name={searchOpen ? "close" : "search"} size="md" aria-hidden />
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          iconOnly
           onClick={onAdd}
           disabled={busy}
           aria-label="Додати продукти"
-          className="-mr-2"
         >
-          <Icon name="plus" size="md" aria-hidden />
+          <Icon name="plus" size="sm" aria-hidden />
+          Продукт
         </Button>
+        <div className="flex items-center gap-1">
+          {placeSelector}
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            onClick={() => {
+              setQuery("");
+              setSearchOpen((v) => !v);
+            }}
+            aria-expanded={searchOpen}
+            aria-label={searchOpen ? t.searchClose : t.searchOpen}
+          >
+            <Icon
+              name={searchOpen ? "close" : "search"}
+              size="md"
+              aria-hidden
+            />
+          </Button>
+        </div>
       </div>
       {searchOpen && (
         <Input

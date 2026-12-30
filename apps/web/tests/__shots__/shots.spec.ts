@@ -32,12 +32,12 @@ const addThen =
   (row: RegExp): Step =>
   async (page) => {
     await page
-      .getByTestId("nav-action")
-      .getByRole("button", { name: "Додати" })
+      .getByRole("button", { name: /Показати записи сніданку/ })
       .click();
+    await page.getByRole("button", { name: "Додати страву" }).click();
     await pause(page);
     await page
-      .getByTestId("add-sources")
+      .getByRole("navigation", { name: "Спосіб додавання їжі" })
       .getByRole("button", { name: row })
       .click();
     await pause(page);

@@ -2,8 +2,8 @@
  * Last validated: 2026-11-18
  * Status: Active
  *
- * Повтор звичної їжі прямо в аркуші «Додати» з кнопки в куті (OD-27 Х-3 а,
- * рішення власника 2026-11-18), над джерелами: рядок «Як учора» і до трьох
+ * У виборі джерела можна повторити попередній прийом або одну зі страв.
+ * Рядок «Як учора» та до трьох
  * чипів «Нещодавні». Кожен записує одним тапом і закриває аркуш; тост
  * («Скасувати») дає той, хто пише (`useCopyYesterdayMeals`,
  * `useQuickAddMealFromChip`). Порожній блок не рендериться.
@@ -11,7 +11,8 @@
  * Чипи ті самі, що в кроці «Джерело» форми прийому (`QuickAddChips`).
  */
 import { clampNonNegative } from "@sergeant/shared";
-import type { Meal } from "@sergeant/nutrition-domain";
+import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
+import { addDaysISODate, type Meal } from "@sergeant/nutrition-domain";
 import { messages } from "@shared/i18n/uk";
 import type { QuickChip } from "../hooks/useNutritionQuickChips";
 import { QuickAddChips } from "./QuickAddChips";
@@ -20,6 +21,7 @@ import { QuickAddChips } from "./QuickAddChips";
 const MAX_CHIPS = 3;
 
 interface AddSheetRepeatProps {
+  recordDate?: string | undefined;
   yesterdayMeals: readonly Meal[];
   onCopyYesterday: () => void;
   chips: readonly QuickChip[];
@@ -29,6 +31,7 @@ interface AddSheetRepeatProps {
 }
 
 export function AddSheetRepeat({
+  recordDate,
   yesterdayMeals,
   onCopyYesterday,
   chips,
@@ -67,7 +70,12 @@ export function AddSheetRepeat({
           }}
         >
           <span className="text-style-label-lg font-semibold text-text">
-            {copy.yesterday}
+            {recordDate
+              ? "Як " +
+                formatDayKeyUk(addDaysISODate(recordDate, -1), {
+                  relative: false,
+                })
+              : copy.yesterday}
           </span>
           {/* Один рядок: довгий список страв не штовхає джерела за край
               аркуша на 390 × 844. */}

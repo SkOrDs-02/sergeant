@@ -10,20 +10,15 @@
  * розгорнути цей факт, а не почати новий запис: число на сегменті вже є
  * підсумком, і єдине, чого про нього не видно, — з чого воно склалось.
  *
- * **Кнопки «Додати» тут навмисно НЕМАЄ.** Вхід «щось нове» у модулі один —
- * FAB, і другий такий самий вхід тут був би рівно тим дублем, який модуль
- * уже прибирав двічі (CTA «Аналіз фото» на «Огляді», кнопка «Редагувати
- * КБЖВ вручну» в `MacrosEditor`). Порожній прийом сюди й не доходить:
- * показувати нічого, тож `NutritionApp` для нього лишає стару поведінку —
- * відкриває форму з обраним типом. З того ж боку закритий і другий шлях у
- * порожній аркуш: видалення ОСТАННЬОГО рядка закриває його разом із собою
- * (`NutritionOverlays`), інакше людина лишалась би в глухому куті.
+ * Додати страву можна до відкритого прийому. Порожні прийоми ведуть
+ * просто до форми, а видалення останнього запису закриває аркуш.
  *
  * Рядки ті самі, що й у журналі (`MealRow` + `SwipeToAction`), бо це та сама
  * річ під іншим зрізом: тап по рядку веде в редагування, свайп ліворуч
  * видаляє. Списку тут не більше десятка рядків (один прийом одного дня),
  * тож віртуалізація не потрібна.
  */
+import { Icon } from "@shared/components/ui/Icon";
 import { Button } from "@shared/components/ui/Button";
 import { Measure } from "@shared/components/ui/Measure";
 import { Sheet } from "@shared/components/ui/Sheet";
@@ -46,6 +41,7 @@ interface MealTypeSheetProps {
   onEditMeal: (date: string, meal: Meal) => void;
   onRemoveMeal: (date: string, meal: Meal) => void;
   /** Лише в журналі: копія прийому на інший день або прийом. */
+  onAddMeal?: ((type: MealTypeId) => void) | undefined;
   onCopy?: (() => void) | undefined;
 }
 
@@ -56,6 +52,7 @@ export function MealTypeSheet({
   onClose,
   onEditMeal,
   onRemoveMeal,
+  onAddMeal,
   onCopy,
 }: MealTypeSheetProps) {
   if (!mealType) return null;
@@ -70,6 +67,7 @@ export function MealTypeSheet({
   return (
     <Sheet
       open
+      trayAbovePanel
       onClose={onClose}
       title={meta.label}
       description={
@@ -85,10 +83,27 @@ export function MealTypeSheet({
         </span>
       }
       footer={
-        onCopy && (
-          <Button variant="outline" className="w-full" onClick={onCopy}>
-            {nutritionPagesMessages.log.copyMeal}
-          </Button>
+        (onCopy || onAddMeal) && (
+          <div className="grid gap-2">
+            {onAddMeal && (
+              <Button
+                variant="outline"
+                className="w-full"
+                onClick={() => {
+                  onClose();
+                  onAddMeal(mealType);
+                }}
+              >
+                <Icon name="plus" size="sm" aria-hidden />
+                {copy.addDish}
+              </Button>
+            )}
+            {onCopy && (
+              <Button variant="ghost" className="w-full" onClick={onCopy}>
+                {nutritionPagesMessages.log.copyMeal}
+              </Button>
+            )}
+          </div>
         )
       }
     >

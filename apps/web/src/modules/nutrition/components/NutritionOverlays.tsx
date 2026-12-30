@@ -86,6 +86,7 @@ interface NutritionOverlaysProps {
   openMealTypeSheet?: MealTypeId | null | undefined;
   /** «Змінити» з тосту фото-запису: аркуш прийому за сьогодні (Х-2 а). */
   onOpenMealTypeSheet?: ((type: MealTypeId) => void) | undefined;
+  onAddMeal?: ((type: MealTypeId) => void) | undefined;
   onCloseMealTypeSheet?: (() => void) | undefined;
   /** Потрібен аркушу прийому — undo після видалення свайпом. */
   toast: Toast;
@@ -114,6 +115,7 @@ export function NutritionOverlays({
   onQuickAddMeal,
   openMealTypeSheet = null,
   onOpenMealTypeSheet,
+  onAddMeal,
   onCloseMealTypeSheet,
   toast,
   pantryOffer,
@@ -195,8 +197,7 @@ export function NutritionOverlays({
     ? mealsByTypeForDay(log.nutritionLog, mealTypeSheetDate)[openMealTypeSheet]
     : [];
 
-  // «Як учора» на порожньому прийомі: лише коли сегмент hero відкрив форму з
-  // обраним типом, а не FAB і не редагування.
+  // Повторюємо той самий прийом за попередню від обраної дату.
   const yesterdayMeals =
     log.addMealSheetOpen && addMealInitialMealType && !editingMeal
       ? yesterdayMealsOf(log, addMealInitialMealType)
@@ -307,8 +308,10 @@ export function NutritionOverlays({
         recordDate={recordDate !== mealTypeSheetDate ? recordDate : undefined}
         yesterdayMeals={yesterdayMeals}
         onCopyYesterday={() => {
-          if (addMealInitialMealType)
+          if (addMealInitialMealType && yesterdayMeals.length) {
             copyYesterday(yesterdayMeals, addMealInitialMealType);
+            markComposeSaved(NUTRITION_MEAL_COMPOSE_KEY);
+          }
         }}
         // Х-1 (б): вага минулого запису продукту — з журналу, без сховища.
         getLastFoodPortion={(foodId) =>
@@ -328,8 +331,10 @@ export function NutritionOverlays({
         // сегменту «Вечеря»), а не той, що вгадав би годинник у мить тапу.
         onQuickAddMeal={
           onQuickAddMeal
-            ? (chip: QuickChip) =>
-                onQuickAddMeal(chip, addMealInitialMealType ?? undefined)
+            ? (chip: QuickChip) => {
+                onQuickAddMeal(chip, addMealInitialMealType ?? undefined);
+                markComposeSaved(NUTRITION_MEAL_COMPOSE_KEY);
+              }
             : undefined
         }
         onConsumePantryItem={pantry.consumePantryItem}
@@ -339,6 +344,7 @@ export function NutritionOverlays({
 
       {/* Аркуш одного прийому hero-стрічки — див. `mealTypeSheetMeals`. */}
       <MealTypeSheet
+        onAddMeal={onAddMeal}
         mealType={openMealTypeSheet}
         date={mealTypeSheetDate}
         meals={mealTypeSheetMeals}

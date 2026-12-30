@@ -46,6 +46,9 @@ import { useNutritionGoalPeriods } from "../hooks/useNutritionGoalPeriods";
 import { useAdaptiveNutritionGoal } from "../hooks/useAdaptiveNutritionGoal";
 import { AdaptiveGoalCard } from "./AdaptiveGoalCard";
 import { useTrainingDayProtein } from "../hooks/useTrainingDayProtein";
+import { Button } from "@shared/components/ui/Button";
+import { Icon } from "@shared/components/ui/Icon";
+import { quickMealType } from "../lib/quickMealType";
 import { TrainingDayProteinNote } from "./TrainingDayProteinNote";
 import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
 import {
@@ -280,7 +283,7 @@ export function NutritionDashboard({
 
   return (
     <div
-      className="grid min-w-0 gap-3 sm:gap-7"
+      className="grid min-w-0 grid-cols-1 gap-3 sm:gap-7"
       data-testid="nutrition-dashboard"
     >
       {/* ── Hero card ── */}
@@ -341,6 +344,16 @@ export function NutritionDashboard({
               firstPullLoading ? undefined : (onGoToDailyPlan ?? onGoToLog)
             }
           />
+          {isEmptyDay && (
+            <Button
+              variant="outline"
+              className="w-full whitespace-normal"
+              onClick={() => onPickMeal(quickMealType())}
+            >
+              <Icon name="plus" size="sm" aria-hidden />
+              {messages.nutrition.addMeal.save}
+            </Button>
+          )}
           <TrainingDayProteinNote bonusG={trainingProtein.bonusG} />
         </div>
       </Card>

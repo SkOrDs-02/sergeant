@@ -587,25 +587,28 @@ describe("NutritionApp — handleOpenMealPhoto", () => {
 
   it("a later plain add-meal open resets the sheet back to the source step", () => {
     // Регресія залишкового кроку: після входу через фото-шорткат звичайний
-    // «Додати» → «Пошук» не має відкривати sheet на кроці фото.
+    // вибір сніданку не має відкривати sheet на кроці фото.
     render(<NutritionApp />, { wrapper: QueryWrapper });
     openMealPhoto();
     expect(screen.getByTestId("nutrition-overlays")).toHaveAttribute(
       "data-initial-step",
       "photo",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Додати" }));
-    fireEvent.click(screen.getByRole("button", { name: /^Пошук/ }));
+    fireEvent.click(screen.getByRole("button", { name: "pick-breakfast" }));
     expect(screen.getByTestId("nutrition-overlays")).toHaveAttribute(
       "data-initial-step",
       "source",
     );
   });
 
-  it("рядок «Штрихкод» аркуша «Додати» відкриває крок джерела на вкладці скану", () => {
+  it("шорткат «Штрихкод» відкриває крок джерела на вкладці скану", () => {
     render(<NutritionApp />, { wrapper: QueryWrapper });
-    fireEvent.click(screen.getByRole("button", { name: "Додати" }));
-    fireEvent.click(screen.getByRole("button", { name: /^Штрихкод/ }));
+    act(() =>
+      vi
+        .mocked(useNutritionPwaAction)
+        .mock.calls.at(-1)?.[0]
+        .onOpenAddMeal("scan"),
+    );
     const overlays = screen.getByTestId("nutrition-overlays");
     expect(overlays).toHaveAttribute("data-initial-step", "source");
     expect(overlays).toHaveAttribute("data-initial-source-tab", "scan");

@@ -73,20 +73,23 @@ describe("MealTypeSheet", () => {
     expect(screen.getByText(/640/)).toBeInTheDocument();
   });
 
-  // Рішення власника 2026-09-15: вхід «щось нове» в модулі один — FAB.
-  // Друга кнопка «Додати» тут була б дублем, і саме тому аркуш її не має.
-  it("не має власної кнопки додавання прийому", () => {
+  it("доповнює саме відкритий прийом і закриває список", () => {
+    const onAddMeal = vi.fn(),
+      onClose = vi.fn();
     render(
       <MealTypeSheet
         mealType="dinner"
         meals={[meal()]}
         date="2026-09-15"
-        onClose={vi.fn()}
+        onAddMeal={onAddMeal}
+        onClose={onClose}
         onEditMeal={vi.fn()}
         onRemoveMeal={vi.fn()}
       />,
     );
-    expect(screen.queryByText(/Додати/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Додати страву" }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onAddMeal).toHaveBeenCalledWith("dinner");
   });
 
   it("веде тап по рядку в редагування цього запису", () => {

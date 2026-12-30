@@ -66,9 +66,9 @@ export function MealRows({ segments, onPickMeal }: MealRowsProps) {
                   ? ADD_TO_MEAL[seg.type]
                   : `${[seg.label, seg.time, kcal].filter(Boolean).join(", ")}. ${SHOW_MEAL[seg.type]}`
               }
-              className="flex min-h-14 w-full items-center gap-3 rounded-lg py-1 text-left text-text focus-ring"
+              className="flex min-h-14 w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-lg py-1 text-left text-text focus-ring"
             >
-              <span className="min-w-0 flex-1">
+              <span className="flex-auto">
                 <span className="block text-style-body font-semibold">
                   {seg.label}
                 </span>

@@ -327,8 +327,7 @@ describe("NutritionDashboard", () => {
         prefs={{} as never}
       />,
     );
-    // Прийом додає кутова «Додати», друга суцільна кнопка її дублювала.
-    expect(screen.queryByRole("button", { name: /Додай/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Додати прийом" })).toBeVisible();
     expect(screen.queryByText(/Записано \d+ із 4/)).not.toBeInTheDocument();
   });
 
@@ -342,8 +341,7 @@ describe("NutritionDashboard", () => {
     );
     expect(screen.queryByTestId("meal-rows")).toBeNull();
     expect(screen.queryByText("Білки")).toBeNull();
-    // Прийом додає кутова «Додати», друга суцільна кнопка її дублювала.
-    expect(screen.queryByRole("button", { name: /Додай/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Додати прийом" })).toBeVisible();
   });
 
   it("shows the ≈ badge and caption when photoAI kcal share is above 50% (nutrition audit E-5)", () => {

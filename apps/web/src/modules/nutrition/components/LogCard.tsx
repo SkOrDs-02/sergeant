@@ -319,6 +319,7 @@ export function LogCard({
       </div>
 
       <MealTypeSheet
+        onAddMeal={onAddMeal}
         mealType={openType}
         date={selectedDate}
         meals={openType ? (groups[openType] ?? []) : []}

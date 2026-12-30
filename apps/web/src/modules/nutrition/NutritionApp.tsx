@@ -16,7 +16,6 @@ import type { MealSaveExtras } from "./components/meal-sheet/addMealSheetProps";
 import type { DataStateQueryLike } from "@shared/components/ui/DataState";
 import type { NutritionDayPlan } from "./hooks/useNutritionUiState";
 import { NutritionHeader } from "./components/NutritionHeader";
-import { NavActionLayout } from "@shared/components/ui/NavAction";
 import { NutritionBottomNav } from "./components/NutritionBottomNav";
 import { NutritionOverlays } from "./components/NutritionOverlays";
 import { NutritionStartPage } from "./pages/NutritionStartPage";
@@ -26,7 +25,6 @@ import { NutritionMenuPage } from "./pages/NutritionMenuPage";
 import { Button } from "@shared/components/ui/Button";
 import { Icon } from "@shared/components/ui/Icon";
 import { Notice } from "@shared/components/ui/Notice";
-import { NutritionAddAction } from "./components/NutritionAddAction";
 import type { SourceTabId } from "./components/meal-sheet/SourceTabs";
 import {
   MeshBackground,
@@ -303,8 +301,7 @@ export default function NutritionApp({
   // відкривається `MealTypeSheet` із рядками цього прийому. Порожній
   // прийом розгортати нічим, тож для нього лишається попередня поведінка —
   // форма з обраним типом; інакше тап по порожньому сегменту вів би в
-  // порожній аркуш, тобто в глухий кут. Аркуш власної кнопки «Додати» не
-  // має навмисно — вхід «щось нове» в модулі один, FAB.
+  // порожній аркуш, тобто в глухий кут. З аркуша можна доповнити саме цей прийом.
   const handlePickMealSegment = useCallback(
     (type: MealTypeId) => {
       const meals = mealsByTypeForDay(log.nutritionLog, todayISODate())[type];
@@ -508,68 +505,67 @@ export default function NutritionApp({
       {/* `bottom-nav-height-var` — див. FinykApp: навігацію малює модуль,
           тож і змінну висоти для `Sheet` виставляє він. */}
       <MeshBackground className="bottom-nav-height-var">
-        <NavActionLayout>
-          <NutritionHeader
-            busy={busy}
-            onGoToHub={onGoToHub}
-            onOpenSettings={onOpenSettings}
-          />
+        <NutritionHeader
+          busy={busy}
+          onGoToHub={onGoToHub}
+          onOpenSettings={onOpenSettings}
+        />
 
-          <SwipePages
-            ids={NUTRITION_PAGE_IDS}
-            activeId={activePage}
-            onChange={setActivePageAndHash}
+        <SwipePages
+          ids={NUTRITION_PAGE_IDS}
+          activeId={activePage}
+          onChange={setActivePageAndHash}
+        >
+          <PullToRefresh
+            onRefresh={handlePullRefresh}
+            onError={handlePullRefreshError}
+            variant="nutrition"
+            enabled={!cloudPullPending}
           >
-            <PullToRefresh
-              onRefresh={handlePullRefresh}
-              onError={handlePullRefreshError}
-              variant="nutrition"
-              enabled={!cloudPullPending}
-            >
-              <div className="max-w-2xl mx-auto px-4 pt-4 pb-6 w-full min-w-0 overflow-x-hidden">
-                {/* Photo analyze/refine status renders inline inside the
+            <div className="max-w-2xl mx-auto px-4 pt-4 pb-6 w-full min-w-0 overflow-x-hidden">
+              {/* Photo analyze/refine status renders inline inside the
                 AddMealSheet photo step (`PhotoStep` owns its own busy/err
                 state), so this banner only carries the flows without an
                 in-place anchor: pantry list parsing, recipe/day-plan
                 fetches, … */}
-                {statusText && (
-                  <Notice role="status" className="mb-4">
-                    {statusText}
-                  </Notice>
-                )}
-                {denial && (
-                  <AccessDenialNotice
-                    denial={denial}
-                    onDismiss={() => setDenial(null)}
-                    className="mb-4"
-                  />
-                )}
-                {err && (
-                  <Notice
-                    tone="danger"
-                    className="mb-4 flex items-start justify-between gap-3"
-                    role="alert"
+              {statusText && (
+                <Notice role="status" className="mb-4">
+                  {statusText}
+                </Notice>
+              )}
+              {denial && (
+                <AccessDenialNotice
+                  denial={denial}
+                  onDismiss={() => setDenial(null)}
+                  className="mb-4"
+                />
+              )}
+              {err && (
+                <Notice
+                  tone="danger"
+                  className="mb-4 flex items-start justify-between gap-3"
+                  role="alert"
+                >
+                  <span>{err}</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    iconOnly
+                    onClick={() => setErr("")}
+                    aria-label="Закрити повідомлення про помилку"
+                    className="shrink-0"
                   >
-                    <span>{err}</span>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      iconOnly
-                      onClick={() => setErr("")}
-                      aria-label="Закрити повідомлення про помилку"
-                      className="shrink-0"
-                    >
-                      <Icon name="close" size="sm" aria-hidden />
-                    </Button>
-                  </Notice>
-                )}
-                {storageBanner && (
-                  <Notice tone="ink" className="mb-4">
-                    {storageBanner}
-                  </Notice>
-                )}
+                    <Icon name="close" size="sm" aria-hidden />
+                  </Button>
+                </Notice>
+              )}
+              {storageBanner && (
+                <Notice tone="ink" className="mb-4">
+                  {storageBanner}
+                </Notice>
+              )}
 
-                {/* `grid-cols-[minmax(0,1fr)]`, а не дефолтна колонка `auto`:
+              {/* `grid-cols-[minmax(0,1fr)]`, а не дефолтна колонка `auto`:
                   `auto`-трек росте до min-content найширшої дитини, а
                   min-content рядка комори — це повний текст назви під
                   `truncate` (`white-space: nowrap`). `min-w-0` на самому
@@ -577,153 +573,140 @@ export default function NutritionApp({
                   трек. Через це довгі назви з чеків Сільпо розпирали трек
                   ширше за екран, а `overflow-x-hidden` вище просто
                   обрізав недосяжний хвіст. */}
-                <div className="grid grid-cols-[minmax(0,1fr)] gap-4 min-w-0 page-tabbar-pad">
-                  {activePage === "start" && (
-                    <NutritionStartPage
-                      log={log}
-                      prefs={prefs}
-                      setActivePageAndHash={setActivePageAndHash}
-                      onPickMeal={handlePickMealSegment}
-                      // Нові чеки Сільпо пишуть у ТУ САМУ інстанцію `pantry`,
-                      // що й вкладка «Комора» (спека silpo-pantry-confirm.md).
-                      pantry={{
-                        pantryItems: pantry.pantryItems,
-                        upsertItem: pantry.upsertItem,
-                        busy,
-                      }}
-                    />
-                  )}
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-4 min-w-0 page-tabbar-pad">
+                {activePage === "start" && (
+                  <NutritionStartPage
+                    log={log}
+                    prefs={prefs}
+                    setActivePageAndHash={setActivePageAndHash}
+                    onPickMeal={handlePickMealSegment}
+                    // Нові чеки Сільпо пишуть у ТУ САМУ інстанцію `pantry`,
+                    // що й вкладка «Комора» (спека silpo-pantry-confirm.md).
+                    pantry={{
+                      pantryItems: pantry.pantryItems,
+                      upsertItem: pantry.upsertItem,
+                      busy,
+                    }}
+                  />
+                )}
 
-                  {activePage === "pantry" && (
-                    <NutritionPantryPage
-                      pantry={pantry}
-                      shopping={shopping}
-                      recipes={recipes}
-                      weekPlan={weekPlan}
-                      shoppingBusy={shoppingBusy}
-                      busy={busy}
-                      pantrySubTab={pantrySubTab}
-                      setPantrySubTab={(id) =>
-                        setPantrySubTab(id as PantrySubTab)
-                      }
-                      pantryScanStatus={pantryScanStatus}
-                      setPantryScanStatus={setPantryScanStatus}
-                      setPantryScannerOpen={setPantryScannerOpen}
-                      pantryBarcodeNotice={pantryBarcodeNotice}
-                      onRetryPantryBarcode={retryPantryBarcodeLookup}
-                      onDismissPantryBarcodeNotice={dismissPantryBarcodeNotice}
-                      toast={toast}
-                      generateShoppingList={generateShoppingList}
-                      shoppingToPantry={shoppingToPantry}
-                    />
-                  )}
+                {activePage === "pantry" && (
+                  <NutritionPantryPage
+                    pantry={pantry}
+                    shopping={shopping}
+                    recipes={recipes}
+                    weekPlan={weekPlan}
+                    shoppingBusy={shoppingBusy}
+                    busy={busy}
+                    pantrySubTab={pantrySubTab}
+                    setPantrySubTab={(id) =>
+                      setPantrySubTab(id as PantrySubTab)
+                    }
+                    pantryScanStatus={pantryScanStatus}
+                    setPantryScanStatus={setPantryScanStatus}
+                    setPantryScannerOpen={setPantryScannerOpen}
+                    pantryBarcodeNotice={pantryBarcodeNotice}
+                    onRetryPantryBarcode={retryPantryBarcodeLookup}
+                    onDismissPantryBarcodeNotice={dismissPantryBarcodeNotice}
+                    toast={toast}
+                    generateShoppingList={generateShoppingList}
+                    shoppingToPantry={shoppingToPantry}
+                  />
+                )}
 
-                  {activePage === "log" && (
-                    <NutritionLogPage
-                      log={log}
-                      toast={toast}
-                      onAddMeal={handleOpenAddMealForType}
-                      pantryOffer={pantryOffer}
-                      onRemoveMeal={removeMeal}
-                      setEditingMeal={setEditingMeal}
-                    />
-                  )}
+                {activePage === "log" && (
+                  <NutritionLogPage
+                    log={log}
+                    toast={toast}
+                    onAddMeal={handleOpenAddMealForType}
+                    pantryOffer={pantryOffer}
+                    onRemoveMeal={removeMeal}
+                    setEditingMeal={setEditingMeal}
+                  />
+                )}
 
-                  {activePage === "menu" && (
-                    <NutritionMenuPage
-                      menuSubTab={menuSubTab}
-                      setMenuSubTab={(id) => setMenuSubTab(id as MenuSubTab)}
-                      pantry={pantry}
-                      prefs={prefs}
-                      setPrefs={setPrefs}
-                      busy={busy}
-                      err={err}
-                      dayPlan={dayPlan}
-                      dayPlanBusy={dayPlanBusy}
-                      dayPlanQuery={dayPlanQuery}
-                      dayPlanSavedAt={dayPlanSavedAt}
-                      dayPlanLoadingSkeleton={<DayPlanLoadingSkeleton />}
-                      fetchDayPlan={fetchDayPlan}
-                      addMealFromPlan={(meal) => {
-                        // Тост «Скасувати» живе тут, а не в дата-хуку — та сама
-                        // межа, що для «куди лягло» вище. Хук повертає, КУДИ
-                        // ліг запис, бо id він генерує сам (PR-N1).
-                        const { id, dateKey } = addMealFromPlan(meal);
-                        showUndoToast(toast, {
-                          msg: "Страву додано.",
-                          onUndo: () => log.handleRemoveMeal(dateKey, id),
-                        });
-                      }}
-                      weekPlan={weekPlan}
-                      weekPlanRaw={weekPlanRaw}
-                      weekPlanBusy={weekPlanBusy}
-                      fetchWeekPlan={fetchWeekPlan}
-                      firstRunHint={firstRunNutritionActive}
-                      onDismissFirstRunHint={() => {
-                        markNutritionSeen();
-                        setFirstRunNutritionSurface(false);
-                      }}
-                      recommendRecipes={recommendRecipes}
-                      recipes={recipes}
-                      recipesTried={recipesTried}
-                      recipesRaw={recipesRaw}
-                      preferredEquipment={effectivePreferred}
-                      onPreferredEquipmentChange={setPreferredEquipment}
-                      equipmentChanged={equipmentChanged}
-                      wrappedSaveMeal={wrappedSaveMeal}
-                      selectedDate={log.selectedDate}
-                    />
-                  )}
-                </div>
+                {activePage === "menu" && (
+                  <NutritionMenuPage
+                    menuSubTab={menuSubTab}
+                    setMenuSubTab={(id) => setMenuSubTab(id as MenuSubTab)}
+                    pantry={pantry}
+                    prefs={prefs}
+                    setPrefs={setPrefs}
+                    busy={busy}
+                    err={err}
+                    dayPlan={dayPlan}
+                    dayPlanBusy={dayPlanBusy}
+                    dayPlanQuery={dayPlanQuery}
+                    dayPlanSavedAt={dayPlanSavedAt}
+                    dayPlanLoadingSkeleton={<DayPlanLoadingSkeleton />}
+                    fetchDayPlan={fetchDayPlan}
+                    addMealFromPlan={(meal) => {
+                      // Тост «Скасувати» живе тут, а не в дата-хуку — та сама
+                      // межа, що для «куди лягло» вище. Хук повертає, КУДИ
+                      // ліг запис, бо id він генерує сам (PR-N1).
+                      const { id, dateKey } = addMealFromPlan(meal);
+                      showUndoToast(toast, {
+                        msg: "Страву додано.",
+                        onUndo: () => log.handleRemoveMeal(dateKey, id),
+                      });
+                    }}
+                    weekPlan={weekPlan}
+                    weekPlanRaw={weekPlanRaw}
+                    weekPlanBusy={weekPlanBusy}
+                    fetchWeekPlan={fetchWeekPlan}
+                    firstRunHint={firstRunNutritionActive}
+                    onDismissFirstRunHint={() => {
+                      markNutritionSeen();
+                      setFirstRunNutritionSurface(false);
+                    }}
+                    recommendRecipes={recommendRecipes}
+                    recipes={recipes}
+                    recipesTried={recipesTried}
+                    recipesRaw={recipesRaw}
+                    preferredEquipment={effectivePreferred}
+                    onPreferredEquipmentChange={setPreferredEquipment}
+                    equipmentChanged={equipmentChanged}
+                    wrappedSaveMeal={wrappedSaveMeal}
+                    selectedDate={log.selectedDate}
+                  />
+                )}
               </div>
-            </PullToRefresh>
-          </SwipePages>
+            </div>
+          </PullToRefresh>
+        </SwipePages>
 
-          <NutritionAddAction
-            activePage={activePage}
-            log={log}
-            pantryItems={pantry.effectiveItems}
-            toast={toast}
-            onOpenAt={openAddMealAt}
-            onOpenPhoto={handleOpenMealPhoto}
-            onQuickAdd={handleQuickAddMealFromChip}
-            pantryOffer={pantryOffer}
-          />
+        <NutritionBottomNav
+          activePage={activePage}
+          setActivePage={(id) => setActivePageAndHash(id as NutritionPage)}
+        />
 
-          <NutritionBottomNav
-            activePage={activePage}
-            setActivePage={(id) => setActivePageAndHash(id as NutritionPage)}
-          />
-
-          <NutritionOverlays
-            pantry={pantry}
-            log={log}
-            busy={busy}
-            pantryScannerOpen={pantryScannerOpen}
-            setPantryScannerOpen={setPantryScannerOpen}
-            handlePantryBarcodeDetected={handlePantryBarcodeDetected}
-            editingMeal={editingMeal}
-            setEditingMeal={setEditingMeal}
-            wrappedSaveMeal={wrappedSaveMeal}
-            prefs={prefs}
-            setPrefs={setPrefs}
-            addMealInitialStep={addMealInitialStep}
-            addMealInitialSourceTab={addMealInitialSourceTab}
-            addMealInitialMealType={addMealInitialMealType}
-            onQuickAddMeal={handleQuickAddMealFromChip}
-            openMealTypeSheet={openMealTypeSheet}
-            onOpenMealTypeSheet={setOpenMealTypeSheet}
-            onCloseMealTypeSheet={() => setOpenMealTypeSheet(null)}
-            toast={toast}
-            pantryOffer={pantryOffer}
-            onRemoveMeal={removeMeal}
-            onAddToShopping={
-              shopping.syncing
-                ? undefined
-                : (name) => shopping.addItem({ name })
-            }
-          />
-        </NavActionLayout>
+        <NutritionOverlays
+          pantry={pantry}
+          log={log}
+          busy={busy}
+          pantryScannerOpen={pantryScannerOpen}
+          setPantryScannerOpen={setPantryScannerOpen}
+          handlePantryBarcodeDetected={handlePantryBarcodeDetected}
+          editingMeal={editingMeal}
+          setEditingMeal={setEditingMeal}
+          wrappedSaveMeal={wrappedSaveMeal}
+          prefs={prefs}
+          setPrefs={setPrefs}
+          addMealInitialStep={addMealInitialStep}
+          addMealInitialSourceTab={addMealInitialSourceTab}
+          addMealInitialMealType={addMealInitialMealType}
+          onQuickAddMeal={handleQuickAddMealFromChip}
+          openMealTypeSheet={openMealTypeSheet}
+          onOpenMealTypeSheet={setOpenMealTypeSheet}
+          onAddMeal={handleOpenAddMealForType}
+          onCloseMealTypeSheet={() => setOpenMealTypeSheet(null)}
+          toast={toast}
+          pantryOffer={pantryOffer}
+          onRemoveMeal={removeMeal}
+          onAddToShopping={
+            shopping.syncing ? undefined : (name) => shopping.addItem({ name })
+          }
+        />
       </MeshBackground>
     </ModuleAccentProvider>
   );

@@ -26,13 +26,6 @@ import { WATER_DAY_MAX_ML, WATER_DAY_MIN_ML } from "../lib/waterDayLimits";
 const WATER_NOT_SAVED =
   "Воду не збережено: хмара ще не підтягнулась. Спробуй за хвилину.";
 
-/**
- * Рядок «Вода» в аркуші «Додати» модуля (redesign v3.2, позиція 01)
- * відкриває аркуш свого обʼєму в `WaterTrackerCard`: стан води тримає
- * картка, і другий екземпляр цього хука переписав би її запис своїм.
- */
-export const WATER_ADD_EVENT = "nutrition:water-add";
-
 export interface UseWaterTrackerResult {
   todayMl: number;
   /** Full day→ml log — needed by `WaterHistorySheet` for the 7/14/30-day views. */
