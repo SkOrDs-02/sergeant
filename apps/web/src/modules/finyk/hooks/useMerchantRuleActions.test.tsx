@@ -57,6 +57,21 @@ function lastAction(show: ReturnType<typeof makeToast>["show"]) {
 }
 
 describe("useMerchantRuleActions", () => {
+  it("друге правило прибирає тост попереднього", () => {
+    const { toast } = makeToast();
+    const { result } = renderHook(() => useHarness(toast));
+    act(() => void result.current.actions.createRule(SILPO, "transport"));
+    expect(toast.dismiss).not.toHaveBeenCalled();
+    act(
+      () =>
+        void result.current.actions.createRule(
+          { ...SILPO, description: "Аптека" },
+          "health",
+        ),
+    );
+    expect(toast.dismiss).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
   it("створює правило й показує тост із відкатом (kind: undo)", () => {
     const { toast, show } = makeToast();
     const { result } = renderHook(() => useHarness(toast));

@@ -157,6 +157,43 @@ test("Фінік: «Не те» ховає підказку моделі для 
   ).toHaveCount(0);
 });
 
+test("Фінік: «Розібрати «Інше»» закриває продавця одним тапом", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(150_000);
+  await seedFTUX(page, "post-ftux");
+  await mockResolve(page, []);
+  await applyScenario(
+    page,
+    "finyk-month",
+    "/finyk/transactions",
+    worldWithOtherMerchant(),
+  );
+
+  await page.getByRole("button", { name: /^Розібрати «Інше» · / }).click();
+  const sheet = page.getByRole("dialog", { name: "Розібрати «Інше»" });
+  const group = sheet.getByRole("listitem").filter({ hasText: MERCHANT });
+  await expect(group).toContainText("Схоже на «Дім і ремонт»", {
+    timeout: 30_000,
+  });
+  await testInfo.attach("finyk-other-queue", {
+    body: await page.screenshot({ animations: "disabled" }),
+    contentType: "image/png",
+  });
+
+  await group.getByRole("button", { name: "Поставити «Дім і ремонт»" }).click();
+  await expect(group).toHaveCount(0);
+  await expect(page.getByText(/^Правило збережено/)).toBeVisible();
+  await testInfo.attach("finyk-other-queue-applied", {
+    body: await page.screenshot({ animations: "disabled" }),
+    contentType: "image/png",
+  });
+  await sheet.getByRole("button", { name: /Закрити/ }).click();
+
+  const row = page.getByRole("button").filter({ hasText: MERCHANT }).first();
+  await expect(row).toContainText("Дім і ремонт");
+});
+
 test.describe("Фінік: уточнення категорії після повернення онлайн", () => {
   test.use({ serviceWorkers: "block" });
 
