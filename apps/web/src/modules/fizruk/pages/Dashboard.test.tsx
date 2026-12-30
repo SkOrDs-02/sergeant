@@ -144,7 +144,7 @@ describe("Dashboard — guest, no data (real hooks + real children)", () => {
     expect(screen.queryByText(/цього тижня/i)).toBeNull();
     expect(screen.getByText("вчора")).toBeInTheDocument();
   });
-  it("refreshes the date after waking on the next Kyiv day", async () => {
+  it("refreshes the date after waking on the next day", async () => {
     renderDashboard();
     expect(
       await screen.findByText(formatKyivNominativeDate()),

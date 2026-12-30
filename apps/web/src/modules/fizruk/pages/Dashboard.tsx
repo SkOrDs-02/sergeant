@@ -4,7 +4,6 @@ import {
 } from "@shared/hooks/useRootFontScale";
 import { formatShortDate } from "../lib/dateFmt";
 import { useDeviceDayKey } from "@shared/hooks/useDeviceDayKey";
-import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
 /**
  * Last validated: 2026-05-19
  * Status: Active
@@ -14,7 +13,7 @@ import type { FizrukPage } from "../shell/fizrukRoute";
 // signature — keep the import even when TS doesn't track JSDoc refs.
 
 import { safeWriteLS } from "@shared/lib/storage/storage";
-import { formatKyivNominativeDate } from "@shared/lib/time/greeting";
+import { formatNominativeDayKey } from "@shared/lib/time/greeting";
 import { Button } from "@shared/components/ui/Button";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { useMemo, useState } from "react";
@@ -122,13 +121,9 @@ export function Dashboard({
   onNavigate,
 }: DashboardProps) {
   // Use the shared nominative formatter so weekday matches HubHeader
-  // ("Пʼятниця" not "пʼятницю") and the Kyiv timezone is anchored correctly.
+  // ("Пʼятниця" not "пʼятницю"); the day is the device day (ADR-0078).
   const dayKey = useDeviceDayKey();
-  const kyivNow = useKyivDayNow();
-  const today = useMemo(() => {
-    void kyivNow;
-    return formatKyivNominativeDate();
-  }, [kyivNow]);
+  const today = useMemo(() => formatNominativeDayKey(dayKey), [dayKey]);
   const rec = useRecovery();
   const { entries: dailyLogEntries } = useDailyLog();
   const { all: injuryMarks } = useInjuries();

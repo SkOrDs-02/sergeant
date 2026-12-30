@@ -11,7 +11,7 @@ import { cn } from "@shared/lib/ui/cn";
 import { IconButton } from "@shared/components/ui/IconButton";
 import { Icon } from "@shared/components/ui/Icon";
 import { NavRow } from "@shared/components/ui/NavRow";
-import { RECURRENCE_OPTIONS } from "../../lib/routineConstants";
+import { recurrenceLabel } from "../../lib/recurrenceLabel";
 import { fillName } from "../../lib/fillName";
 import type { Habit } from "../../lib/types";
 import { ROUTINE_OUTLINE_ICON_BUTTON } from "../routineIconButton";
@@ -64,9 +64,7 @@ export const HabitListItem = memo(function HabitListItem({
   onMoveDown,
   onOpen,
 }: HabitListItemProps) {
-  const recLabel =
-    RECURRENCE_OPTIONS.find((o) => o.value === (h.recurrence || "daily"))
-      ?.label || "";
+  const recLabel = recurrenceLabel(h);
 
   const paused =
     h.paused || dateKeyInPauseInterval(h.pauseIntervals, anchoredTodayKey());
