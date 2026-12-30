@@ -285,7 +285,7 @@ export function Progress({ onNavigate }: ProgressProps) {
             */}
             {!hasAny && (
               // A4: на свіжому пристрої дані ще їдуть з хмари — не «Даних
-              // ще немає» з закликом почати, а «Завантажую з хмари…».
+              // ще немає» з закликом почати, а «Оновлюю записи…».
               <FirstCloudPullGate compact>
                 <EmptyState
                   compact

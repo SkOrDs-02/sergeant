@@ -17,6 +17,7 @@ import {
   calcLimitUsages,
   isBudgetAlert,
   getCurrentMonthContext,
+  getRecordedDays,
 } from "@sergeant/finyk-domain/domain/budget";
 import { dailySpendSeries } from "@sergeant/finyk-domain/lib/dailySpendSeries";
 import { withMerchantRuleOverrides } from "@sergeant/finyk-domain/lib/merchantRuleOverrides";
@@ -428,6 +429,7 @@ export function useOverviewData({ mono, storage }: UseOverviewDataParams) {
   const forecast = forecastMonthSpend({
     spent,
     daysPassed,
+    recordedDays: getRecordedDays(insightTx, new Date(nowMs)),
     daysInMonth,
     plannedOut: recurringOutThisMonth,
     expectedIn: recurringInThisMonth,

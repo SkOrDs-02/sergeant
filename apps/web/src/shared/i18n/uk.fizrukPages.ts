@@ -80,7 +80,8 @@ export const fizrukPagesMessages = {
     weekFrom: "тиждень від",
     allMuscles: "Усі {n} мʼязів",
     collapse: "Згорнути",
-    records: "Рекорди",
+    // Не «Рекорди»: після одного тренування борд показує перші результати.
+    records: "Найкращі результати",
     otherRecords: "Час і дистанція",
     allRecords: "Усі {n}",
     oneRep: "на один повтор близько {n} кг",
