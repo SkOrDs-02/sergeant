@@ -127,7 +127,7 @@ export function ReceiptBankMatchCard({
         </Button>
         <Button
           size="sm"
-          variant="ghost"
+          variant="text"
           disabled={api.busy}
           onClick={() => api.snooze(match)}
         >

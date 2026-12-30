@@ -30,10 +30,16 @@ describe("чек і пізніша операція банку", () => {
     const out = await ok.api.getReceiptBankMatches();
     expect(ok.get.mock.calls[0]![0]).toBe("/api/finyk/receipts/bank-matches");
     expect(typeof out.matches[0]!.receiptId).toBe("number");
+    expect(out.matches[0]!.totalKopiykas).toBe(8_000);
     expect(typeof out.merged[0]!.receiptId).toBe("number");
 
     const bad = client({ matches: [{ ...match, receiptId: "7" }], merged });
     await expect(bad.api.getReceiptBankMatches()).rejects.toThrow();
+    const stringAmount = client({
+      matches: [{ ...match, totalKopiykas: "8000" }],
+      merged,
+    });
+    await expect(stringAmount.api.getReceiptBankMatches()).rejects.toThrow();
   });
 
   it("відповідь і скасування йдуть на адресу чека", async () => {
