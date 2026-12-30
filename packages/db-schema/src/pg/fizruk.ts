@@ -411,6 +411,29 @@ export const fizrukExercisePrefs = pgTable(
 );
 
 /**
+ * Postgres schema for `fizruk_exercise_notes`.
+ * Mirrors migration `192_fizruk_exercise_notes.sql`.
+ * Постійна нотатка до вправи: `id` = id вправи. PK `(user_id, id)`, LWW по
+ * `updated_at`, soft-delete = нотатку прибрали.
+ */
+export const fizrukExerciseNotes = pgTable(
+  "fizruk_exercise_notes",
+  {
+    id: text().notNull(),
+    userId: text("user_id").notNull(),
+    note: text().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.id] })],
+);
+
+/**
  * Postgres schema for `fizruk_exercise_aliases`.
  * Mirrors migration `185_fizruk_exercise_aliases.sql`.
  *

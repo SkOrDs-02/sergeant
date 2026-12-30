@@ -394,6 +394,29 @@ export const fizrukExercisePrefs = sqliteTable(
 );
 
 /**
+ * SQLite counterpart of `fizruk_exercise_notes` (серверна 192).
+ * Shipped by client migration `014_fizruk_exercise_notes.sql`.
+ * Постійна нотатка до вправи: `id` = id вправи. PK `(user_id, id)`, LWW по
+ * `updated_at`, soft-delete = нотатку прибрали.
+ */
+export const fizrukExerciseNotes = sqliteTable(
+  "fizruk_exercise_notes",
+  {
+    id: text().notNull(),
+    userId: text("user_id").notNull(),
+    note: text().notNull(),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
+    updatedAt: text("updated_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
+    deletedAt: text("deleted_at"),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.id] })],
+);
+
+/**
  * SQLite counterpart of `fizruk_exercise_aliases` (серверна 185).
  * Shipped by client migration `013_fizruk_exercise_aliases.sql`.
  * Рядок на назву зі скріна: `id` = нормалізована назва, `exercise_id` =

@@ -1258,6 +1258,24 @@ CREATE TABLE IF NOT EXISTS fizruk_exercise_aliases (
 );
 `;
 
+/**
+ * 014 — постійна нотатка до вправи (дзеркало серверної 192, спека
+ * fizruk-warmup-notes-program-weeks, § 2). Рядок на вправу, PK
+ * `(user_id, id)`, LWW по `updated_at`, soft-delete = нотатку прибрали.
+ * Довжину перевіряє сервер.
+ */
+const FIZRUK_014_EXERCISE_NOTES_SQL = `
+CREATE TABLE IF NOT EXISTS fizruk_exercise_notes (
+  id          TEXT NOT NULL,
+  user_id     TEXT NOT NULL,
+  note        TEXT NOT NULL,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  deleted_at  TEXT,
+  PRIMARY KEY (user_id, id)
+);
+`;
+
 export const FIZRUK_CLIENT_MIGRATIONS: readonly MigrationFile[] = [
   { name: "001_fizruk_tables.sql", sql: FIZRUK_001_SQL },
   {
@@ -1307,6 +1325,10 @@ export const FIZRUK_CLIENT_MIGRATIONS: readonly MigrationFile[] = [
   {
     name: "013_fizruk_exercise_aliases.sql",
     sql: FIZRUK_013_EXERCISE_ALIASES_SQL,
+  },
+  {
+    name: "014_fizruk_exercise_notes.sql",
+    sql: FIZRUK_014_EXERCISE_NOTES_SQL,
   },
 ] as const;
 
