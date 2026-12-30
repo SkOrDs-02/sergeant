@@ -83,4 +83,12 @@ describe("stripAssistantIdLeaks", () => {
     const text = "Кава: 2026-12-08 · 250 грн";
     expect(stripAssistantIdLeaks(text)).toBe(text);
   });
+
+  it("прибирає виклик інструмента, який модель написала текстом", () => {
+    const markup =
+      "<tool_call>mark_injury<arg_key>site</arg_key><arg_value>Коліно</arg_value></tool_call>";
+    expect(stripAssistantIdLeaks(markup)).toBe("");
+    expect(stripAssistantIdLeaks(`Записую. ${markup}`)).toBe("Записую.");
+    expect(stripAssistantIdLeaks("Ок <tool_call>mark_inj")).toBe("Ок");
+  });
 });

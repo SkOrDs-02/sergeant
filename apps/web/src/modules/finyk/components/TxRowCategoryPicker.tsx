@@ -40,7 +40,7 @@ const BUILTIN_CATEGORY_IDS: ReadonlySet<string> = new Set([
  * вони вже емітяться зі своїх write-шляхів; категоризація була єдиною
  * відсутньою дією модуля.
  */
-function trackTxCategorized(nextCatId: string | null): void {
+export function trackTxCategorized(nextCatId: string | null): void {
   trackEvent(ANALYTICS_EVENTS.FINYK_TX_CATEGORIZED, {
     action: nextCatId === null ? "cleared" : "set",
     category_kind:
