@@ -267,7 +267,7 @@ describe("ExpensesCard", () => {
     expect(screen.queryByTestId("delta-chip")).toBeNull();
   });
 
-  it("тиждень без жодної операції: нуль без «−100%», після операції порівняння є", () => {
+  it("тиждень без витрат: нуль без «−100%» навіть із надходженням, з витратою порівняння є", () => {
     const at = (iso: string) => Math.floor(new Date(iso).getTime() / 1000);
     const last = {
       id: "last",
@@ -286,14 +286,26 @@ describe("ExpensesCard", () => {
     expect(screen.queryByTestId("delta-chip")).toBeNull();
     unmount();
 
-    // Хоча б одна операція за період, навіть надходження: порівняння є.
+    // Самі надходження не кажуть, що витрат не було.
+    const income = {
+      id: "in",
+      amount: 100_000,
+      time: at("2026-08-04T09:00:00.000Z"),
+    };
+    localStorage.clear();
+    seedTxs([last, income]);
+    const second = render(<ExpensesCard period="week" offset={0} />);
+    expect(screen.queryByTestId("delta-chip")).toBeNull();
+    second.unmount();
+
     localStorage.clear();
     seedTxs([
       last,
-      { id: "in", amount: 100_000, time: at("2026-08-04T09:00:00.000Z") },
+      income,
+      { ...last, id: "out", amount: -15_000, time: income.time },
     ]);
     render(<ExpensesCard period="week" offset={0} />);
-    expect(screen.getByTestId("delta-chip")).toHaveTextContent("100%");
+    expect(screen.getByTestId("delta-chip")).toBeInTheDocument();
   });
 
   it("не каже «ще не записано», коли минулого тижня витрати були пізніше ніж сьогодні", () => {
