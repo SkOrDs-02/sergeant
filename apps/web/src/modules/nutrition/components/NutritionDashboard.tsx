@@ -233,7 +233,7 @@ export function NutritionDashboard({
       className="w-full whitespace-normal"
       onClick={() => onPickMeal(quickMealType())}
     >
-      {messages.nutrition.addMeal.save}
+      {messages.nutrition.addMeal.open}
     </Button>
   );
   // Phase 5d — nutrition insight triggers.

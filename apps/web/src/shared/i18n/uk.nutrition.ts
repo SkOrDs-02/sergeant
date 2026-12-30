@@ -57,6 +57,8 @@ export const nutritionPageMessages = {
   },
   // Крок «Звідки страва?» і чекбокс повтору в `AddMealSheet`.
   addMeal: {
+    // Огляд відкриває форму, а save нижче вже записує прийом.
+    open: "Додати прийом",
     editTitle: "Редагувати прийом їжі",
     copyYesterday: "Як учора",
     rememberForRepeat: "Запамʼятати для повтору",
