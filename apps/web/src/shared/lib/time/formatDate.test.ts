@@ -7,6 +7,7 @@ import {
   formatDateShort,
   formatDateTimeShort,
   formatDayMonth,
+  formatDayMonthRange,
   formatMonthYear,
   formatTimeHm,
 } from "./formatDate";
@@ -95,6 +96,21 @@ describe("невалідна дата", () => {
     ]) {
       expect(fn(bad)).toBe("");
     }
+  });
+});
+
+describe("formatDayMonthRange", () => {
+  it("показує обидва місяці на межі тижня", () => {
+    const start = new Date(2026, 10, 30);
+    const end = new Date(2026, 11, 6);
+    expect(formatDayMonthRange(start, end)).toMatch(
+      /30 листопада\s*–\s*6 грудня/,
+    );
+  });
+
+  it("пропускає некоректні проміжки", () => {
+    expect(formatDayMonthRange(D, new Date(NaN))).toBe("");
+    expect(formatDayMonthRange(D, new Date(0))).toBe("");
   });
 });
 

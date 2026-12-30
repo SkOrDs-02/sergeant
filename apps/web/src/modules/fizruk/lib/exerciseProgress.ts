@@ -7,6 +7,7 @@ import {
 } from "@sergeant/fizruk-domain";
 import { itemHasVolume } from "@sergeant/fizruk-domain/domain";
 import { dateKeyFromDate } from "@sergeant/fizruk-domain/domain/plan/calendar";
+import { formatDayMonthRange } from "@shared/lib/time/formatDate";
 import { formatShortDate } from "./dateFmt";
 
 export interface ExerciseProgressPoint {
@@ -63,10 +64,7 @@ export function buildStrengthProgressData(history: ExerciseHistoryEntry[]): {
     const end = new Date(date);
     // eslint-disable-next-line sergeant-design/prefer-kyiv-time -- ADR-0078: межі тижня за календарем пристрою
     end.setDate(date.getDate() + 6);
-    return new Intl.DateTimeFormat("uk-UA", {
-      day: "numeric",
-      month: "long",
-    }).formatRange(date, end);
+    return formatDayMonthRange(date, end);
   };
   const rmPoints = sorted.map(([, v]) => ({
     value: Math.round(v.maxRm),
