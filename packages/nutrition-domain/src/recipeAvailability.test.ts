@@ -102,4 +102,47 @@ describe("recipeAvailability", () => {
         .status,
     ).toBe("missing");
   });
+
+  it("різні форми назви не подвоюють запас", () => {
+    const milk = [{ name: "Молоко", qty: 200, unit: "мл" }];
+    for (const second of ["Молока 150 мл", "Молоко 150 мл"])
+      expect(recipeAvailability(["Молоко 200 мл", second], milk)).toMatchObject(
+        { status: "missing", missing: [{ quantity: "150 мл" }] },
+      );
+    expect(
+      recipeAvailability(
+        ["Сир кисломолочний 150 г", "Сир кисломолочний 5% 150 г"],
+        [{ ...curd, qty: 200 }],
+      ).status,
+    ).toBe("missing");
+  });
+
+  it("сіль, вода, перець, олія: лише точна назва без кількості", () => {
+    const eggs = [{ name: "Яйця", qty: 2, unit: "шт" }];
+    const status = (extra: string) =>
+      recipeAvailability(["Яйця 2 шт", extra], eggs).status;
+    for (const extra of ["Сіль", "Вода", "Олія", "Перець за смаком"])
+      expect(status(extra)).toBe("ready");
+    for (const extra of [
+      "Перець болгарський",
+      "Олія кунжутна",
+      "Вода мінеральна",
+      "Олія 200 мл",
+    ])
+      expect(status(extra)).toBe("missing");
+    expect(status("Олія 2 ст. л.")).toBe("check");
+  });
+
+  it("рядок, який не розібрати без втрат, дає «звір»", () => {
+    const pantry = [{ name: "Молоко", qty: 1, unit: "л" }];
+    expect(recipeAvailability(["Молоко, мед"], pantry).status).toBe("check");
+    expect(recipeAvailability([], pantry).status).toBe("check");
+  });
+
+  it("діапазон рахуємо за більшим числом", () => {
+    const need = ["Молоко 150–250 мл"];
+    const milk = (qty: number) => [{ name: "Молоко", qty, unit: "мл" }];
+    expect(recipeAvailability(need, milk(200)).status).toBe("missing");
+    expect(recipeAvailability(need, milk(250)).status).toBe("ready");
+  });
 });
