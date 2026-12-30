@@ -33,19 +33,22 @@ export async function liveRowUnchanged(
    * саме цей запис (outbox міг не дописатись), тож НЕ вважається незмінним.
    */
   ownTs?: string,
+  liveRows?: ReadonlyMap<string, Record<string, unknown>>,
 ): Promise<boolean> {
   const cols = Object.keys(expected);
-  let rows: Record<string, unknown>[];
-  try {
-    rows = await client.all<Record<string, unknown>>(
-      `SELECT ${cols.join(", ")}, updated_at FROM ${table}
-        WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
-      [id, userId],
-    );
-  } catch {
-    return false;
+  let row = liveRows?.get(id);
+  if (!liveRows) {
+    try {
+      const rows = await client.all<Record<string, unknown>>(
+        `SELECT ${cols.join(", ")}, updated_at FROM ${table}
+          WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
+        [id, userId],
+      );
+      row = rows[0];
+    } catch {
+      return false;
+    }
   }
-  const row = rows[0];
   if (!row) return false;
   if (ownTs !== undefined && row["updated_at"] === ownTs) return false;
   return cols.every((c) => norm(row[c]) === norm(expected[c]));

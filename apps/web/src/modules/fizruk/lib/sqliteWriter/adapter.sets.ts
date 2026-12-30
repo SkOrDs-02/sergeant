@@ -15,12 +15,17 @@
  * стан тоді виводиться з значень, як до фічі.
  */
 
+import type { DualWriteRuntime } from "@sergeant/dualwrite-core";
 import { isExerciseMeasure } from "@sergeant/fizruk-domain";
 import { isWorkoutSetType } from "@sergeant/shared";
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 
 import { enqueueOutboxUpsert } from "../../../../core/syncEngine/enqueueOutboxUpsert.js";
-import { noteStagedRow } from "../../../../core/syncEngine/stagedWriteClient.js";
+import {
+  noteStagedRow,
+  isStagedWriteClient,
+} from "../../../../core/syncEngine/stagedWriteClient.js";
+import type { FizrukItemSnapshot } from "./diff/index.js";
 import type { WorkoutSet } from "./adapter.js";
 import { WORKOUT_SET_UPSERT_SQL } from "./adapter.sql.js";
 import { liveRowUnchanged } from "./adapter.unchanged.js";
@@ -52,15 +57,52 @@ export function setTypeColumn(set: { [k: string]: unknown }): string | null {
   return isWorkoutSetType(v) ? v : null;
 }
 
+export type LiveSets = ReadonlyMap<string, Record<string, unknown>>;
+
+// У пакеті записи ще не видимі. Один знімок на тренування замінює
+// окреме читання кожного підходу, не змінюючи покроковий шлях.
+export async function readLiveSets(
+  client: SqliteMigrationClient,
+  items: readonly FizrukItemSnapshot[],
+  userId: string,
+): Promise<LiveSets | undefined> {
+  if (!isStagedWriteClient(client)) return;
+  const parents = items.filter((item) => item.sets?.length);
+  if (
+    parents.length === 0 ||
+    (parents.length === 1 && parents[0]?.sets?.length === 1)
+  )
+    return;
+  const rows = new Map<string, Record<string, unknown>>();
+  const chunkSize = 500;
+  try {
+    for (let i = 0; i < parents.length; i += chunkSize) {
+      const ids = parents.slice(i, i + chunkSize).map((item) => item.id);
+      const chunk = await client.all<{ id: string } & Record<string, unknown>>(
+        `SELECT id, workout_item_id, weight_kg, reps, rpe, sort_order,
+                duration_sec, distance_m, done, set_type, updated_at
+           FROM fizruk_workout_sets
+          WHERE user_id = ? AND deleted_at IS NULL
+            AND workout_item_id IN (${ids.map(() => "?").join(", ")})`,
+        [userId, ...ids],
+      );
+      for (const row of chunk) rows.set(row.id, row);
+    }
+    return rows;
+  } catch {
+    // За часткового збою звіримо всі підходи по одному.
+    return;
+  }
+}
+
 export async function upsertWorkoutSet(
   client: SqliteMigrationClient,
   setId: string,
   workoutItemId: string,
-  userId: string,
-  clientTs: string,
+  { userId, clientTs, replay }: DualWriteRuntime,
   set: WorkoutSet,
   sortOrder: number,
-  replay?: boolean,
+  liveSets?: LiveSets,
 ): Promise<void> {
   const durationSec = intOrNull(set["durationSec"]);
   const distanceM = intOrNull(set["distanceM"]);
@@ -86,6 +128,7 @@ export async function upsertWorkoutSet(
         set_type: setType,
       },
       replay ? clientTs : undefined,
+      liveSets,
     )
   ) {
     return;
