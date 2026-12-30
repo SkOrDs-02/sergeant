@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "tables": [
     "finyk_assets",
     "finyk_budgets",
@@ -22,6 +22,7 @@
     "fizruk_custom_exercises",
     "fizruk_daily_log",
     "fizruk_exercise_aliases",
+    "fizruk_exercise_notes",
     "fizruk_exercise_prefs",
     "fizruk_injuries",
     "fizruk_measurements",

@@ -72,6 +72,7 @@ import {
 } from "./fizruk/applySyncFullState.js";
 import { applyFizrukInjuries } from "./fizruk/applyInjuries.js";
 import { applyFizrukExercisePrefs } from "./fizruk/applyExercisePrefs.js";
+import { applyFizrukExerciseNotes } from "./fizruk/applyExerciseNotes.js";
 import { applyFizrukExerciseAliases } from "./fizruk/applyExerciseAliases.js";
 import {
   applyNutritionMeals,
@@ -202,6 +203,8 @@ const OP_LOG_TABLE_REGISTRY: Record<string, ApplyFn> = {
   // Міграція 185 (вкладення чату, PR-3): назва вправи з іншого застосунку
   // → вправа Фізрука, яку обрала людина.
   fizruk_exercise_aliases: applyFizrukExerciseAliases,
+  // Міграція 192: постійна нотатка до вправи.
+  fizruk_exercise_notes: applyFizrukExerciseNotes,
   nutrition_meals: applyNutritionMeals,
   nutrition_pantries: applyNutritionPantries,
   nutrition_pantry_items: applyNutritionPantryItems,

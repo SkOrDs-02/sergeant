@@ -25,7 +25,8 @@
 // 3 — `fizruk_exercise_prefs` (міграція 173, тип виміру вправи, 2026-11-18).
 // 4 — `nutrition_plans` (міграція 180, плани харчування в синку, 2026-11-29).
 // 5 — `fizruk_exercise_aliases` (міграція 185, зіставлення назв вправ зі скрінів, 2026-12-13).
-export const SYNC_PROTOCOL_VERSION = 5;
+// 6 — `fizruk_exercise_notes` (міграція 192, нотатка до вправи, 2026-12-30).
+export const SYNC_PROTOCOL_VERSION = 6;
 
 export const SYNC_PROTOCOL_QUERY_PARAM = "sync_protocol";
 
