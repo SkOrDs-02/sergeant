@@ -269,6 +269,8 @@ describe("052_fizruk_full_state migration", () => {
         "user_id",
         "active_program_id",
         "updated_at",
+        // Міграція 193: проходження програми.
+        "program_run",
       ]);
       const prByName = Object.fromEntries(pr.map((c) => [c.name, c]));
       expect(prByName["active_program_id"]!.type).toBe("text");
@@ -586,6 +588,8 @@ describe("052_fizruk_full_state migration", () => {
       await execSqlFile(pool, "052_fizruk_full_state.sql");
       await execSqlFile(pool, "096_finyk_fizruk_pk_text.sql");
       await execSqlFile(pool, "162_sync_pk_per_user.sql");
+      // 193 додає `fizruk_programs.program_run`, а down 052 зняв усю таблицю.
+      await execSqlFile(pool, "193_fizruk_program_run.sql");
 
       const after = {
         tables: await listFullStateTables(pool),

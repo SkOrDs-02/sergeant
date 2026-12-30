@@ -531,6 +531,7 @@ describe("FizrukApp (extra) — header callbacks", () => {
       >["activeProgram"],
       todaySession: null,
       restSession: null,
+      programWeek: null,
       activateProgram: vi.fn(),
       deactivateProgram: vi.fn(),
     });

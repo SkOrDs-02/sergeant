@@ -139,6 +139,7 @@ function FizrukAppBody({
     activeProgram,
     todaySession,
     restSession,
+    programWeek,
     activateProgram,
     deactivateProgram,
   } = useTrainingProgram(workouts);
@@ -353,6 +354,7 @@ function FizrukAppBody({
                 deactivateProgram={deactivateProgram}
                 todaySession={programPending ? null : todaySession}
                 restSession={programPending ? null : restSession}
+                programWeek={programPending ? null : programWeek}
                 pastRequest={pastRequest}
                 quickStartRequest={quickStartRequest}
                 onQuickStartHandled={handleQuickStartHandled}
@@ -360,10 +362,14 @@ function FizrukAppBody({
                   options ? navigate(target, options) : navigate(target)
                 }
                 onStartProgramWorkout={(session, program, slot) =>
-                  handleStartProgramWorkout(session, {
-                    programId: program.id,
-                    slot,
-                  })
+                  handleStartProgramWorkout(
+                    session,
+                    {
+                      programId: program.id,
+                      slot,
+                    },
+                    program.id === activeProgramId && programWeek?.lighter,
+                  )
                 }
                 onRequestStart={openStartSheet}
                 onOpenModule={onOpenModule}

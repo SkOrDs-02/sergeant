@@ -7,6 +7,11 @@ import {
   ACTIVE_PROGRAM_KEY,
   BUILTIN_PROGRAMS,
   buildPlannedSets,
+  lighterWeekSets,
+  ownProgramRun,
+  resolveProgramWeek,
+  startProgramRun,
+  type ProgramRun,
   FizrukData,
   programExercisePlan,
   resolveProgramDay,
@@ -58,6 +63,24 @@ function activeProgramId(): string | null {
   return safeReadStringLS(ACTIVE_PROGRAM_KEY);
 }
 
+interface ProgramSelection {
+  readonly activeProgramId: string | null;
+  readonly run?: ProgramRun | null;
+}
+
+function currentSelection(): ProgramSelection {
+  return {
+    activeProgramId: activeProgramId(),
+    run: getCachedFizrukSqliteState().programs?.run ?? null,
+  };
+}
+
+function selectionFor(id: string): ProgramSelection {
+  return { activeProgramId: id, run: startProgramRun(id) };
+}
+
+const NO_SELECTION: ProgramSelection = { activeProgramId: null, run: null };
+
 function catalogNames(): Map<string, string> {
   const cache = getCachedFizrukSqliteState();
   return new Map(
@@ -87,11 +110,20 @@ export function describePrograms(): string {
   if (!active) {
     return `Програми: ${rows.join("; ")}. Активної програми немає. (для моделі: активувати програму можна через set_active_program, дні програми чат не редагує)`;
   }
-  const day = resolveProgramDay(active, readFizrukWorkouts());
+  const workouts = readFizrukWorkouts();
+  const run = ownProgramRun(active, currentSelection().run);
+  const week = resolveProgramWeek(active, workouts, run);
+  const day = resolveProgramDay(active, workouts, new Date(), run?.startedAt);
   const names = catalogNames();
   const pick = day.today ?? day.rest;
+  const weekLine = week
+    ? `, тиждень ${week.week} з ${week.weeks}${week.lighter ? ", легший" : ""}`
+    : "";
   let dayLine = "Дня програми зараз немає.";
-  if (pick) {
+  if (week?.finished) {
+    dayLine =
+      "Програму пройдено. (для моделі: set_active_program з тим самим id починає її спочатку)";
+  } else if (pick) {
     const list = pick.session.exerciseIds
       .slice(0, 6)
       .map((id) => names.get(id) ?? id)
@@ -106,7 +138,7 @@ export function describePrograms(): string {
         : `Сьогодні відпочинок за розкладом, далі ${where} через ${day.rest.daysFromNow} дн`;
     }
   }
-  return `Програми: ${rows.join("; ")}. Активна: «${active.name}» (id:${active.id}). ${dayLine}. (для моделі: старт дня програми це start_workout із program_day=true, зміна програми це set_active_program, дні програми чат не редагує)`;
+  return `Програми: ${rows.join("; ")}. Активна: «${active.name}» (id:${active.id})${weekLine}. ${dayLine}. (для моделі: старт дня програми це start_workout із program_day=true, зміна програми це set_active_program, дні програми чат не редагує)`;
 }
 
 /**
@@ -115,17 +147,20 @@ export function describePrograms(): string {
  * контексту. `from` і `to` задаємо явно: кеш у момент undo ще може не знати
  * про попередній запис, і diff з сирого кешу був би порожнім.
  */
-function writeActiveProgram(from: string | null, to: string | null): void {
-  if (isFizrukDualWriteRegistered() || to === null) {
+function writeActiveProgram(
+  from: ProgramSelection,
+  to: ProgramSelection,
+): void {
+  if (isFizrukDualWriteRegistered() || to.activeProgramId === null) {
     safeRemoveLS(ACTIVE_PROGRAM_KEY);
   } else {
-    safeWriteLS(ACTIVE_PROGRAM_KEY, to);
+    safeWriteLS(ACTIVE_PROGRAM_KEY, to.activeProgramId);
   }
   const base = peekFizrukDualWriteState() ?? EMPTY_FIZRUK_DUAL_WRITE_STATE;
   try {
     triggerFizrukDualWrite(
-      { ...base, programs: extractProgramsSnapshot({ activeProgramId: from }) },
-      { ...base, programs: extractProgramsSnapshot({ activeProgramId: to }) },
+      { ...base, programs: extractProgramsSnapshot(from) },
+      { ...base, programs: extractProgramsSnapshot(to) },
     );
   } catch {
     /* trigger is fire-and-forget: never propagate */
@@ -137,25 +172,30 @@ export function setActiveProgram(
 ): ChatActionResult {
   const raw = action.input?.program_id;
   const id = typeof raw === "string" ? raw.trim() : "";
-  const current = activeProgramId();
+  const selection = currentSelection();
+  const current = selection.activeProgramId;
   if (!id) {
     const prev = findProgram(current);
     if (!prev) return "Активної програми й так немає.";
-    writeActiveProgram(current, null);
+    writeActiveProgram(selection, NO_SELECTION);
     return {
       result: `Програму «${prev.name}» знято, тренування й історія лишились`,
-      undo: () => writeActiveProgram(null, current),
+      undo: () => writeActiveProgram(NO_SELECTION, selection),
     };
   }
   const next = findProgram(id);
   if (!next) {
     return `Програму не знайдено (id:${id}). (для моделі: перелічи програми через list_fizruk_items kind=programs і візьми id звідти)`;
   }
-  if (current === next.id) return `Програма «${next.name}» уже активна.`;
-  writeActiveProgram(current, next.id);
+  const week = resolveProgramWeek(next, readFizrukWorkouts(), selection.run);
+  if (current === next.id && !week?.finished) {
+    return `Програма «${next.name}» уже активна.`;
+  }
+  const chosen = selectionFor(next.id);
+  writeActiveProgram(selection, chosen);
   return {
     result: `Активна програма: «${next.name}» (id:${next.id}), ${next.days} дн/тиждень. Сьогоднішній день показує list_fizruk_items kind=programs`,
-    undo: () => writeActiveProgram(next.id, current),
+    undo: () => writeActiveProgram(chosen, selection),
   };
 }
 
@@ -172,7 +212,13 @@ export function startWorkoutFromProgramDay(
   if (activeId && workouts.some((w) => w.id === activeId && !w.endedAt)) {
     return `Вже є активне тренування (id:${activeId}). Спочатку заверши його (finish_workout).`;
   }
-  const day = resolveProgramDay(program, workouts);
+  const run = ownProgramRun(program, currentSelection().run);
+  const week = resolveProgramWeek(program, workouts, run);
+  if (week?.finished) {
+    return `Програму «${program.name}» пройдено. (для моделі: set_active_program з id:${program.id} починає її спочатку, або обери іншу)`;
+  }
+  const lighterWeek = week?.lighter === true;
+  const day = resolveProgramDay(program, workouts, new Date(), run?.startedAt);
   const pick = day.today ?? day.rest;
   if (!pick) return `У програмі «${program.name}» немає дня для старту.`;
 
@@ -197,7 +243,13 @@ export function startWorkoutFromProgramDay(
     const isStrength = type === "strength";
     const plan = programExercisePlan(pick.session, ex, measure);
     const weight = isStrength
-      ? programStartWeightKg(ex, workouts, pick.session.progressionKg, marks)
+      ? programStartWeightKg(
+          ex,
+          workouts,
+          pick.session.progressionKg,
+          marks,
+          lighterWeek,
+        )
       : 0;
     return withMeasureMirror({
       id: `i_${crypto.randomUUID()}`,
@@ -209,7 +261,11 @@ export function startWorkoutFromProgramDay(
       measure,
       type,
       sets: buildPlannedSets(
-        isStrength || plan.kind === "time" ? plan.sets : 1,
+        isStrength || plan.kind === "time"
+          ? lighterWeek
+            ? lighterWeekSets(plan.sets)
+            : plan.sets
+          : 1,
         weight,
         plan.kind === "time"
           ? { durationSec: plan.secMin }

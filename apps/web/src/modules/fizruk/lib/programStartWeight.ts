@@ -39,6 +39,8 @@ export function programStartWeightKg(
   workouts: readonly Workout[],
   progressionKg: number,
   injuryMarks: readonly InjuryMark[],
+  /** Легший тиждень: вага з минулого разу, без кроку програми. */
+  lighterWeek = false,
 ): number {
   if (progressionKg <= 0) return 0;
   const history = collectExerciseHistory(workouts, ex.id);
@@ -71,7 +73,7 @@ export function programStartWeightKg(
         return soft ? Math.min(soft.weightKg, maxWeight) : maxWeight;
       }
     }
-    return Math.round((maxWeight + progressionKg) * 2) / 2;
+    return Math.round((maxWeight + (lighterWeek ? 0 : progressionKg)) * 2) / 2;
   }
   return 0;
 }

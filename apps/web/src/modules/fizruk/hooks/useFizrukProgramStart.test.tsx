@@ -137,6 +137,33 @@ describe("useFizrukProgramStart", () => {
     expect(cardio?.sets).toEqual([{ weightKg: 0, reps: 0 }]);
   });
 
+  it("легший тиждень: половина підходів, вага з минулого разу без кроку", () => {
+    const history = [
+      {
+        endedAt: "2026-07-01T10:00:00.000Z",
+        items: [
+          {
+            exerciseId: "bench",
+            sets: [{ weightKg: 60, reps: 5, done: true }],
+          },
+        ],
+      },
+    ];
+    const session = {
+      exerciseIds: ["bench"],
+      progressionKg: 2.5,
+      plan: { sets: 5, reps: 5 },
+    };
+    const weights = (added: { sets?: unknown }[]) =>
+      (added[0]?.sets as { weightKg: number }[]).map((s) => s.weightKg);
+    const normal = setup(history);
+    normal.start(session);
+    expect(weights(normal.added)).toEqual(Array(5).fill(62.5));
+    const lighter = setup(history);
+    lighter.start(session, null, true);
+    expect(weights(lighter.added)).toEqual(Array(3).fill(60));
+  });
+
   it("не підвищує вагу за невиконаними підходами і розминкою", () => {
     const { start, added } = setup([
       {
