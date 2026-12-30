@@ -6017,7 +6017,7 @@
       "canonical_owner": "docs/work/specs/nutrition-norm-without-login.md"
     },
     {
-      "old_path": null,
+      "old_path": "docs/work/specs/nutrition-pantry-find-recipe.md",
       "new_path": "docs/work/specs/nutrition-pantry-find-recipe.md",
       "action": "keep",
       "genre": "active-work",
