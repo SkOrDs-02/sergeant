@@ -1,9 +1,11 @@
+// Status: Active.
 import { describe, expect, it } from "vitest";
 
 import {
   calcGoalRangeIssues,
   calcMacroKcalMismatch,
   GOAL_BOUNDS,
+  kcalFromMacros,
 } from "./dailyPlanValidation.js";
 import { defaultNutritionPrefs } from "./nutritionPrefs.js";
 import type { NutritionPrefs } from "./nutritionTypes.js";
@@ -69,6 +71,33 @@ describe("calcMacroKcalMismatch", () => {
     );
     expect(r).toEqual({ kind: "under", target: 2000, calc: 580, diff: -1420 });
   });
+
+  it.each([
+    {
+      grams: 237.25,
+      expected: { kind: "under", target: 1000, calc: 949, diff: -51 },
+    },
+    { grams: 237.5, expected: null },
+    { grams: 262.5, expected: null },
+    {
+      grams: 262.75,
+      expected: { kind: "over", target: 1000, calc: 1051, diff: 51 },
+    },
+  ])(
+    "зіставляє $grams г вуглеводів із ціллю 1000 ккал на межі допуску",
+    ({ grams, expected }) => {
+      expect(
+        calcMacroKcalMismatch(
+          prefs({
+            dailyTargetKcal: 1000,
+            dailyTargetProtein_g: null,
+            dailyTargetFat_g: null,
+            dailyTargetCarbs_g: grams,
+          }),
+        ),
+      ).toEqual(expected);
+    },
+  );
 });
 
 describe("calcGoalRangeIssues", () => {
@@ -110,6 +139,55 @@ describe("calcGoalRangeIssues", () => {
     expect(calcGoalRangeIssues(prefs({ dailyTargetCarbs_g: 0 }))).toEqual([]);
   });
 
+  it.each([
+    {
+      dailyTargetKcal: 800,
+      dailyTargetProtein_g: 30,
+      dailyTargetFat_g: 20,
+      dailyTargetCarbs_g: 0,
+    },
+    {
+      dailyTargetKcal: 6000,
+      dailyTargetProtein_g: 300,
+      dailyTargetFat_g: 250,
+      dailyTargetCarbs_g: 700,
+    },
+  ])(
+    "приймає значення рівно на межах денного плану: $dailyTargetKcal ккал",
+    (targets) => {
+      expect(calcGoalRangeIssues(prefs(targets))).toEqual([]);
+    },
+  );
+
+  it("розрізняє перевищення білка і недобір жиру в одному плані", () => {
+    expect(
+      calcGoalRangeIssues(
+        prefs({
+          dailyTargetKcal: 0,
+          dailyTargetProtein_g: 301,
+          dailyTargetFat_g: 19,
+          dailyTargetCarbs_g: null,
+        }),
+      ),
+    ).toEqual([
+      { field: "protein_g", kind: "high" },
+      { field: "fat_g", kind: "low" },
+    ]);
+  });
+
+  it("не показує попереджень для незаданих макроцілей зі старих даних", () => {
+    expect(
+      calcGoalRangeIssues(
+        prefs({
+          dailyTargetKcal: null,
+          dailyTargetProtein_g: 0,
+          dailyTargetFat_g: 0,
+          dailyTargetCarbs_g: null,
+        }),
+      ),
+    ).toEqual([]);
+  });
+
   it("збирає кілька порушень одночасно", () => {
     const issues = calcGoalRangeIssues(
       prefs({
@@ -123,6 +201,15 @@ describe("calcGoalRangeIssues", () => {
       { field: "protein_g", kind: "low" },
       { field: "fat_g", kind: "high" },
     ]);
+  });
+});
+
+describe("kcalFromMacros", () => {
+  it("враховує дробові грами та трактує відсутні макроси як нуль", () => {
+    expect(kcalFromMacros({ fat_g: 2.5 })).toBe(22.5);
+    expect(kcalFromMacros({ protein_g: 2.5, fat_g: null, carbs_g: 0 })).toBe(
+      10,
+    );
   });
 });
 
