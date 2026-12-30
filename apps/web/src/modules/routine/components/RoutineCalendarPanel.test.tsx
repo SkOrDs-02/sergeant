@@ -1005,6 +1005,91 @@ describe("RoutineCalendarPanel", () => {
    * тижневу ціль, не мусить висіти в денному звіті як «Пропущено» — вона
    * більше не запланована на цей день.
    */
+  it("counts all visible skips for the week without counting a completed event", () => {
+    const dates = [
+      "2026-06-22",
+      "2026-06-23",
+      "2026-06-24",
+      "2026-06-25",
+      "2026-06-26",
+      "2026-06-27",
+      "2026-06-28",
+    ];
+    const events = dates.map((date) =>
+      makeEvent({ id: date, habitId: "hab0", date }),
+    );
+    const routine = routineWithHabits(1);
+    routine.skips = {
+      hab0: Object.fromEntries(
+        dates.map((date) => [
+          date,
+          { reason: "busy", at: date + "T09:00:00Z" },
+        ]),
+      ),
+    };
+    const data = baseData({
+      routine,
+      filtered: events,
+      completionRate: { completed: 0, scheduled: 0, rate: 0 },
+      dayProgress: { completed: 0, scheduled: 0 },
+    });
+    dataFixture.mockReturnValue(data);
+    const { rerender } = render(<RoutineCalendarPanel />);
+    expect(screen.getByText("7 пропусків")).toBeInTheDocument();
+    expect(screen.queryByText("0%")).not.toBeInTheDocument();
+    dataFixture.mockReturnValue({
+      ...data,
+      filtered: [
+        makeEvent({ habitId: "hab0", date: "2026-06-22", completed: true }),
+        ...events.slice(1, 3),
+      ],
+      completionRate: { completed: 1, scheduled: 1, rate: 1 },
+    });
+    rerender(<RoutineCalendarPanel />);
+    expect(screen.getByText("2 пропуски")).toBeInTheDocument();
+  });
+
+  it("keeps a met goal visible without an extra check-in, using the target in effect", () => {
+    const routine = routineWithHabits(1);
+    routine.habits = [
+      {
+        ...routine.habits[0]!,
+        name: "Біг",
+        recurrence: "flexible",
+        weeklyTargetHistory: [{ from: "2026-06-22", target: 2 }],
+      },
+    ];
+    routine.completions = { hab0: ["2026-06-22", "2026-06-23"] };
+    const data = baseData({
+      routine,
+      timeMode: "today",
+      todayKey: "2026-06-24",
+      progressDayKey: "2026-06-24",
+      dayProgress: { completed: 0, scheduled: 0 },
+    });
+    dataFixture.mockReturnValue(data);
+    const { rerender } = render(<RoutineCalendarPanel />);
+    expect(screen.getByText("Біг · 2 з 2 цього тижня")).toBeInTheDocument();
+    expect(
+      screen.queryByText("На сьогодні немає запланованих звичок"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Денний звіт" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Порожній період")).not.toBeInTheDocument();
+    expect(screen.queryByText("заплануй тренування")).not.toBeInTheDocument();
+    for (const overrides of [
+      { hasListFilter: true },
+      { timeMode: "tomorrow" as const },
+      { todayKey: "2026-06-23" },
+      { todayKey: "2026-06-29" },
+    ]) {
+      dataFixture.mockReturnValue({ ...data, ...overrides });
+      rerender(<RoutineCalendarPanel />);
+      expect(screen.queryByText(/Біг ·/)).not.toBeInTheDocument();
+    }
+  });
+
   it("excludes a flexible habit from the day report once the weekly target is met", () => {
     dataFixture.mockReturnValue(
       baseData({

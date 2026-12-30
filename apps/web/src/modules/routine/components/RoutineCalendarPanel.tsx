@@ -20,6 +20,7 @@ import {
   isFlexibleHabit,
   timeOfDayBucket,
   weekDoneCountExcludingDate,
+  weeklyTargetForDate,
   type HabitSkip,
 } from "@sergeant/routine-domain";
 import { RoutineCalendarHero } from "./RoutineCalendarHero";
@@ -39,7 +40,14 @@ import { InsightCard } from "@shared/components/ui/InsightCard";
 import { emitHubBus } from "@shared/lib/modules/hubBus";
 import { useAskAiQuotaExhausted } from "@shared/lib/insights/useAskAiQuota";
 import { useStreakRecordPendingInsight } from "../hooks/useStreakRecordPendingInsight";
-import { groupedFeed, singleDayFeed, type FeedItem } from "../lib/dayFeed";
+import { HabitTrail } from "./HabitTrail";
+import { WeeklyGoalTicks } from "./WeeklyGoalTicks";
+import {
+  groupedFeed,
+  isSkipped,
+  singleDayFeed,
+  type FeedItem,
+} from "../lib/dayFeed";
 import { formatUaWeekdayDate } from "@shared/lib/time/uaWeekdayDate";
 
 export interface RoutineCalendarPanelProps {
@@ -141,6 +149,25 @@ export function RoutineCalendarPanel({
     return monthMode ? feed.filter((item) => item.kind === "event") : feed;
   }, [grouped, singleDay, monthMode, routine.skips, progressDayKey, todayKey]);
 
+  // Залишаємо виконане видимим у наступні дні цього тижня. У день
+  // відмітки є звичайний рядок, де її можна скасувати.
+  const metGoals =
+    timeMode === "today" && !hasListFilter
+      ? routine.habits.flatMap((habit) => {
+          if (!isFlexibleHabit(habit) || !habitScheduledOnDate(habit, todayKey))
+            return [];
+          const dates = routine.completions[habit.id];
+          if (dates?.includes(todayKey)) return [];
+          const target = weeklyTargetForDate(habit, todayKey);
+          const done = weekDoneCountExcludingDate(dates, todayKey);
+          return done >= target ? [{ habit, done, target }] : [];
+        })
+      : [];
+  const onlyMetGoals =
+    metGoals.length > 0 &&
+    dayProgress.scheduled === 0 &&
+    !filtered.some((event) => isSkipped(event, routine.skips));
+
   // Денний звіт іде за ТИМ днем, який показує кільце прогресу
   // (`progressDayKey` — обраний день для однодневних режимів, інакше
   // сьогодні), а не завжди за сьогодні: раніше звіт був прибитий до
@@ -224,7 +251,7 @@ export function RoutineCalendarPanel({
           goToToday={goToToday}
           onSelectDay={setSelectedDay}
         />
-      ) : (
+      ) : onlyMetGoals ? null : (
         <RoutineCalendarHero
           rangeLabel={rangeLabel}
           timeMode={timeMode}
@@ -235,9 +262,12 @@ export function RoutineCalendarPanel({
           completionRate={completionRate}
           currentStreak={currentStreak}
           skippedCount={
-            scheduledHabitsForReport.filter(
-              (h) => !h.completed && skipsForReportDay[h.id],
-            ).length
+            timeMode === "week"
+              ? filtered.filter((event) => isSkipped(event, routine.skips))
+                  .length
+              : scheduledHabitsForReport.filter(
+                  (h) => !h.completed && skipsForReportDay[h.id],
+                ).length
           }
           onOpenDayReport={() => setDayReportOpen(true)}
         />
@@ -340,23 +370,28 @@ export function RoutineCalendarPanel({
                 </Button>
               }
             />
+            {timeMode === "today" && <HabitTrail />}
           </RoutineEmptyGate>
         )}
-        {!monthMode && listIsEmpty && !hasListFilter && !hasNoHabits && (
-          <EmptyState
-            compact
-            title="Порожній період"
-            action={
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setFizrukPlanDateKey(selectedDay)}
-              >
-                заплануй тренування
-              </Button>
-            }
-          />
-        )}
+        {!monthMode &&
+          listIsEmpty &&
+          !hasListFilter &&
+          !hasNoHabits &&
+          metGoals.length === 0 && (
+            <EmptyState
+              compact
+              title="Порожній період"
+              action={
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setFizrukPlanDateKey(selectedDay)}
+                >
+                  заплануй тренування
+                </Button>
+              }
+            />
+          )}
         {feedItems.length > 0 && (
           // Per-day habit list is small (typically <20 items), so a plain map
           // is simpler and avoids Virtuoso's zero-height container problem when
@@ -413,6 +448,22 @@ export function RoutineCalendarPanel({
               );
             })}
           </div>
+        )}
+        {metGoals.map(({ habit, done, target }) => (
+          <p
+            key={habit.id}
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 text-style-body text-text tabular-nums"
+          >
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {habit.name} · {done} з {target} цього тижня
+            </span>
+            <WeeklyGoalTicks done={done} target={target} />
+          </p>
+        ))}
+        {onlyMetGoals && (
+          <Button variant="text" onClick={() => setDayReportOpen(true)}>
+            {messages.routine.dayReport}
+          </Button>
         )}
         {monthMode && routine.prefs.showFizrukInCalendar !== false && (
           <Button

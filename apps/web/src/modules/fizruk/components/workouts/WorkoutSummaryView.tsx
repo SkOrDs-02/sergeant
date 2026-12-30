@@ -224,7 +224,7 @@ export function WorkoutSummaryView({
           {workout.endedAt && onUpdateTimes ? <WorkoutSummaryArt /> : null}
         </div>
 
-        <div className="mt-4 grid gap-2 @min-[17rem]:grid-cols-[1fr_1fr_1fr] @max-[17rem]:*:flex-row @max-[17rem]:*:items-center @max-[17rem]:*:justify-between">
+        <div className="mt-4 grid gap-2 @min-[17rem]:grid-cols-[1fr_1fr_1.5fr] @max-[17rem]:*:flex-row @max-[17rem]:*:items-baseline @max-[17rem]:*:justify-between @max-[17rem]:*:flex-wrap @max-[17rem]:*:gap-x-2">
           <WorkoutStatTile
             label={copy.itemsLabel}
             value={
@@ -237,14 +237,21 @@ export function WorkoutSummaryView({
                 : items.length
             }
             size="lg"
+            scaleWithText
           />
-          <WorkoutStatTile label={copy.setsLabel} value={setCount} size="lg" />
+          <WorkoutStatTile
+            label={copy.setsLabel}
+            value={setCount}
+            size="lg"
+            scaleWithText
+          />
           <WorkoutStatTile
             label={copy.volumeLabel}
             value={
               tonnageKg > 0 ? (
                 <Measure
                   value={tonnageKg}
+                  className="whitespace-normal [&>span]:inline-block [&>span]:whitespace-nowrap"
                   unit={copy.kgUnit}
                   fractionDigits={volumeFractionDigits(tonnageKg)}
                 />
@@ -253,6 +260,7 @@ export function WorkoutSummaryView({
               )
             }
             size="lg"
+            scaleWithText
           />
         </div>
 

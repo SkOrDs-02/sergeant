@@ -11,6 +11,8 @@
  * Логіка запису спільна з інструментом чату (`lib/receiptPantry.ts`).
  */
 import { useId, useMemo, useState } from "react";
+import { ReceiptBasket } from "./ReceiptBasket";
+import { Icon } from "@shared/components/ui/Icon";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { Button } from "@shared/components/ui/Button";
 import { ChoiceCheckbox } from "@shared/components/ui/Choice";
@@ -163,19 +165,36 @@ export function ReceiptPantrySheet({
         panelClassName="nutrition-sheet"
         zIndex={100}
       >
-        <p className="text-style-body">
-          {receipt.store} · {copy.total} {receipt.items.length}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="min-w-0 flex-1 basis-36 [overflow-wrap:anywhere] text-style-body">
+            {receipt.store} · {copy.total} {receipt.items.length}
+          </p>
+          {result && result.added.length > 0 && <ReceiptBasket />}
+        </div>
         {result ? (
           <>
-            <h3 className="mt-3 text-style-body font-bold">
-              {copy.added} {result.added.length}
-            </h3>
-            <p className="break-words">{result.added.join(", ")}</p>
-            <h3 className="mt-3 text-style-body font-bold">
-              {copy.crossed} {result.crossedOut.length}
-            </h3>
-            <p className="break-words">{result.crossedOut.join(", ")}</p>
+            <div className="mt-3 flex items-start gap-2">
+              <span className="mt-1 shrink-0">
+                <Icon name="plus" size="md" aria-hidden />
+              </span>
+              <div className="min-w-0 [overflow-wrap:anywhere]">
+                <h3 className="text-style-body font-bold">
+                  {copy.added} {result.added.length}
+                </h3>
+                <p>{result.added.join(", ")}</p>
+              </div>
+            </div>
+            <div className="mt-3 flex items-start gap-2">
+              <span className="mt-1 shrink-0">
+                <Icon name="check" size="md" aria-hidden />
+              </span>
+              <div className="min-w-0 [overflow-wrap:anywhere]">
+                <h3 className="text-style-body font-bold">
+                  {copy.crossed} {result.crossedOut.length}
+                </h3>
+                <p>{result.crossedOut.join(", ")}</p>
+              </div>
+            </div>
             {result.shoppingFailed && <p role="alert">{copy.failed}</p>}
           </>
         ) : (
