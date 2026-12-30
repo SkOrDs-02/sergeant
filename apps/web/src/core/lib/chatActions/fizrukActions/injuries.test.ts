@@ -1,3 +1,5 @@
+import { clearUndoStack, pushUndoEntry } from "../undoStack";
+import { undoLastAction } from "../crossActions/undoHandlers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CachedInjury } from "../../../../modules/fizruk/lib/sqliteReader";
 
@@ -251,4 +253,43 @@ describe("Скасування після змін у Фізруку", () => {
       other,
     ]);
   });
+});
+
+it("застаріле скасування у стеку дає картку відмови без підказок моделі", () => {
+  clearUndoStack();
+  try {
+    const out = run({
+      action: "mark",
+      site: "knee_l",
+    }) as ChatActionUndoableResult;
+    const saved = persist.mock.calls[0]![0][0]!;
+    read.mockReturnValue([{ ...saved, note: "Новий запис" }]);
+    const previous = vi.fn();
+    pushUndoEntry({
+      tool: "save_note",
+      summary: "Нотатку збережено",
+      undo: previous,
+    });
+    pushUndoEntry({
+      tool: "mark_injury",
+      summary: "Травму оновлено",
+      undo: out.undo ?? null,
+    });
+    const response = undoLastAction();
+    const result = typeof response === "string" ? response : response.result;
+    const card = buildActionCard({
+      name: "undo_last_action",
+      input: {},
+      result,
+    });
+    expect(persist).toHaveBeenCalledOnce();
+    expect(previous).not.toHaveBeenCalled();
+    expect(card).toMatchObject({
+      status: "failed",
+      title: "Скасування, не вийшло",
+    });
+    expect(card?.summary).not.toContain("Скажи людині");
+  } finally {
+    clearUndoStack();
+  }
 });
