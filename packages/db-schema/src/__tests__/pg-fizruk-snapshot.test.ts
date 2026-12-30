@@ -13,6 +13,7 @@ import {
   fizrukWellbeing,
   fizrukWorkoutTemplates,
   fizrukExerciseAliases,
+  fizrukExerciseNotes,
   fizrukExercisePrefs,
 } from "../pg/fizruk.js";
 
@@ -563,6 +564,41 @@ describe("pg/fizrukExercisePrefs schema snapshot", () => {
     ]);
     expect(columnMap["measure"]!.columnType).toBe("PgText");
     expect(columnMap["measure"]!.notNull).toBe(true);
+    expect(columnMap["updated_at"]!.notNull).toBe(true);
+    expect(columnMap["deleted_at"]!.notNull).toBe(false);
+    expect(config.indexes).toHaveLength(0);
+  });
+});
+
+describe("pg/fizrukExerciseNotes schema snapshot", () => {
+  const config = getTableConfig(fizrukExerciseNotes);
+
+  it("has the canonical table name", () => {
+    expect(config.name).toBe("fizruk_exercise_notes");
+  });
+
+  it("declares all expected columns (міграція 192)", () => {
+    expect(config.columns.map((c) => c.name)).toEqual([
+      "id",
+      "user_id",
+      "note",
+      "created_at",
+      "updated_at",
+      "deleted_at",
+    ]);
+  });
+
+  it("keys on (user_id, id), note NOT NULL, deleted_at nullable, без індексів", () => {
+    const columnMap = Object.fromEntries(
+      config.columns.map((c) => [c.name, c]),
+    );
+    expect(config.primaryKeys).toHaveLength(1);
+    expect(config.primaryKeys[0]!.columns.map((c) => c.name)).toEqual([
+      "user_id",
+      "id",
+    ]);
+    expect(columnMap["note"]!.columnType).toBe("PgText");
+    expect(columnMap["note"]!.notNull).toBe(true);
     expect(columnMap["updated_at"]!.notNull).toBe(true);
     expect(columnMap["deleted_at"]!.notNull).toBe(false);
     expect(config.indexes).toHaveLength(0);

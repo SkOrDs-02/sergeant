@@ -13,6 +13,7 @@ import {
   fizrukWellbeing,
   fizrukWorkoutTemplates,
   fizrukExerciseAliases,
+  fizrukExerciseNotes,
   fizrukExercisePrefs,
 } from "../sqlite/fizruk.js";
 import {
@@ -610,8 +611,8 @@ describe("sqlite/fizrukWorkoutTemplates schema snapshot", () => {
 });
 
 describe("sqlite/fizruk migrations exports", () => {
-  it("exports the 001 baseline + 002 full-state + 003 injuries + 004 pushups + 005 kcal/activities + 006 chosen-variant + 007 pushups→workouts + 008 measurement-fields + 009 program-ref + 010 set-measure + 011 exercise-prefs + 012 set-done-and-type migration", () => {
-    expect(FIZRUK_CLIENT_MIGRATIONS).toHaveLength(13);
+  it("exports the 001 baseline + 002 full-state + 003 injuries + 004 pushups + 005 kcal/activities + 006 chosen-variant + 007 pushups→workouts + 008 measurement-fields + 009 program-ref + 010 set-measure + 011 exercise-prefs + 012 set-done-and-type + 013 exercise-aliases + 014 exercise-notes migration", () => {
+    expect(FIZRUK_CLIENT_MIGRATIONS).toHaveLength(14);
     expect(FIZRUK_CLIENT_MIGRATIONS[0]!.name).toBe("001_fizruk_tables.sql");
     expect(FIZRUK_CLIENT_MIGRATIONS[0]!.sql).toMatch(
       /CREATE TABLE IF NOT EXISTS fizruk_workouts/,
@@ -764,6 +765,14 @@ describe("sqlite/fizruk migrations exports", () => {
       /CREATE TABLE IF NOT EXISTS fizruk_exercise_aliases/,
     );
 
+    // 014 дзеркалить серверну 192: постійна нотатка до вправи.
+    expect(FIZRUK_CLIENT_MIGRATIONS[13]!.name).toBe(
+      "014_fizruk_exercise_notes.sql",
+    );
+    expect(FIZRUK_CLIENT_MIGRATIONS[13]!.sql).toMatch(
+      /CREATE TABLE IF NOT EXISTS fizruk_exercise_notes/,
+    );
+
     expect(FIZRUK_CLIENT_MIGRATIONS[7]!.name).toBe(
       "008_fizruk_measurement_fields.sql",
     );
@@ -822,6 +831,39 @@ describe("sqlite/fizrukExercisePrefs schema snapshot", () => {
       "id",
     ]);
     expect(columnMap["measure"]!.notNull).toBe(true);
+    expect(columnMap["deleted_at"]!.notNull).toBe(false);
+    expect(config.indexes).toHaveLength(0);
+  });
+});
+
+describe("sqlite/fizrukExerciseNotes schema snapshot", () => {
+  const config = getTableConfig(fizrukExerciseNotes);
+
+  it("has the canonical table name", () => {
+    expect(config.name).toBe("fizruk_exercise_notes");
+  });
+
+  it("declares all expected columns (серверна 192, клієнтська 014)", () => {
+    expect(config.columns.map((c) => c.name)).toEqual([
+      "id",
+      "user_id",
+      "note",
+      "created_at",
+      "updated_at",
+      "deleted_at",
+    ]);
+  });
+
+  it("keys on (user_id, id), note NOT NULL, deleted_at nullable", () => {
+    const columnMap = Object.fromEntries(
+      config.columns.map((c) => [c.name, c]),
+    );
+    expect(config.primaryKeys).toHaveLength(1);
+    expect(config.primaryKeys[0]!.columns.map((c) => c.name)).toEqual([
+      "user_id",
+      "id",
+    ]);
+    expect(columnMap["note"]!.notNull).toBe(true);
     expect(columnMap["deleted_at"]!.notNull).toBe(false);
     expect(config.indexes).toHaveLength(0);
   });

@@ -33,6 +33,7 @@ export {
   fizrukWorkoutTemplates,
   fizrukInjuries,
   fizrukExerciseAliases,
+  fizrukExerciseNotes,
   fizrukExercisePrefs,
 } from "./fizruk.js";
 export {
