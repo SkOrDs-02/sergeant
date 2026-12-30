@@ -182,7 +182,13 @@ export async function dualWriteFizrukState(
  * Реплей запису журналу: `false` — звичайний прогін; `"atomic"` — запис
  * цієї версії; `"legacy"` — запис старішої версії (без `atomic`).
  */
-type FizrukReplay = false | "atomic" | "legacy";
+type FizrukReplay = false | { mode: "atomic" | "legacy"; batch: ReplayBatch };
+
+interface ReplayBatch {
+  readonly owner: string;
+  remaining: number;
+  client: SqliteMigrationClient | null;
+}
 
 /**
  * Чи обходити на реплеї скорочення «рядок не змінився» для рядків цього
@@ -198,7 +204,7 @@ function replayBypassesUnchanged(
   client: SqliteMigrationClient,
 ): boolean {
   if (replay === false) return false;
-  return replay === "legacy" || !supportsAtomicBatch(client);
+  return replay.mode === "legacy" || !supportsAtomicBatch(client);
 }
 
 /**
@@ -214,7 +220,7 @@ async function runFizrukOps(
 ): Promise<DualWriteOutcome> {
   if (ops.length === 0) return { status: "skipped", reason: "no-ops" };
 
-  const userId = ctx.getUserId();
+  const userId = replay ? replay.batch.owner : ctx.getUserId();
   if (!userId) {
     logSafe(ctx, "warn", "dual-write skipped: user id unavailable", {
       ops: ops.length,
@@ -243,17 +249,8 @@ async function runFizrukOps(
     replay: replayBypassesUnchanged(replay, client),
   });
 
-  try {
-    await refreshFizrukSqliteState(client, userId);
-    notifyFizrukSqliteCacheRefresh();
-  } catch (err) {
-    recordReadFallback(
-      "fizruk",
-      err instanceof Error
-        ? `cache-refresh-failed: ${err.message}`
-        : "cache-refresh-failed",
-    );
-  }
+  if (replay) replay.batch.client = client;
+  else await refreshAfterWrite(client, userId);
 
   // Stage 8 parity probe — best-effort: never throws, never disturbs
   // the dual-write outcome. A failed probe-read is tagged distinctly
@@ -274,6 +271,23 @@ async function runFizrukOps(
   }
 
   return { status: "applied", result };
+}
+
+async function refreshAfterWrite(
+  client: SqliteMigrationClient,
+  userId: string,
+): Promise<void> {
+  try {
+    await refreshFizrukSqliteState(client, userId);
+    notifyFizrukSqliteCacheRefresh();
+  } catch (err) {
+    recordReadFallback(
+      "fizruk",
+      err instanceof Error
+        ? `cache-refresh-failed: ${err.message}`
+        : "cache-refresh-failed",
+    );
+  }
 }
 
 /**
@@ -344,19 +358,21 @@ const replayedJournalIds = new Set<string>();
 function replayFizrukJournal(ctx: FizrukDualWriteContext): void {
   const userId = ctx.getUserId();
   if (!userId) return;
+  const batch: ReplayBatch = { owner: userId, remaining: 0, client: null };
   for (const entry of pendingDualWrites<FizrukJournalPayload>(
     "fizruk",
     userId,
   )) {
     if (replayedJournalIds.has(entry.id)) continue;
     replayedJournalIds.add(entry.id);
+    batch.remaining++;
     enqueueFizrukRun(
       ctx,
       entry.payload.ops,
       entry.payload.clientTs,
       null,
       entry.id,
-      entry.payload.atomic === true ? "atomic" : "legacy",
+      { mode: entry.payload.atomic === true ? "atomic" : "legacy", batch },
     );
   }
 }
@@ -373,6 +389,10 @@ function enqueueFizrukRun(
   dualWriteQueue = dualWriteQueue
     .then(() => new Promise((resolve) => globalThis.setTimeout(resolve, 0)))
     .then(async () => {
+      if (replay && replay.batch.owner !== ctx.getUserId()) {
+        if (journalId) replayedJournalIds.delete(journalId);
+        return;
+      }
       const outboxSettled = outboxCheckpoint();
       const outcome = await runFizrukOps(ctx, ops, clientTs, next, replay);
       recordDualWriteOutcome("fizruk", outcome);
@@ -380,6 +400,20 @@ function enqueueFizrukRun(
       // Рядок outbox, що ще не ліг, теж лишає запис (див. outboxCheckpoint).
       // Чекаємо поза чергою: завислий outbox не має гальмувати наступні записи.
       settleDualWriteEntry("fizruk", journalId, outcome, outboxSettled);
+    })
+    .finally(async () => {
+      // Вікно мутацій приховує проміжні знімки. Перечитуємо один раз
+      // останнім доступним клієнтом навіть після збою останнього запису.
+      if (!replay) return;
+      const { batch } = replay;
+      batch.remaining--;
+      if (
+        batch.remaining === 0 &&
+        batch.client &&
+        batch.owner === getFizrukWriteOwner()
+      ) {
+        await refreshAfterWrite(batch.client, batch.owner);
+      }
     })
     .catch((err) => {
       logSafe(ctx, "warn", "dual-write task failed", {

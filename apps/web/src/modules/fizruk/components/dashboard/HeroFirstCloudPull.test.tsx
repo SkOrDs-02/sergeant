@@ -32,7 +32,7 @@ describe("Огляд Фізрука під час першого pull", () => {
     expect(screen.queryByText(/Історії тренувань ще немає/)).toBeNull();
   });
 
-  it("замість «Історії немає» показує «Завантажую з хмари…»", () => {
+  it("замість «Історії немає» показує «Оновлюю записи…»", () => {
     render(
       <HeroRecoveryBars rows={[]} recoverByDate={{}} onOpenAtlas={vi.fn()} />,
     );

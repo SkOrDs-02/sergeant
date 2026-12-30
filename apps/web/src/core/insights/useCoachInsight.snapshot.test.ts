@@ -220,10 +220,12 @@ describe("useCoachInsight — aggregateCurrentSnapshot branches", () => {
     expect(snap.nutrition!.targetKcal).toBe(2200);
     expect(snap.nutrition!.daysLogged).toBe(1);
 
-    // Routine: 1 habit, completed 1 of 7 possible days → ~14%.
+    // Routine: виконано сьогодні, заплановано з понеділка по сьогодні.
     expect(snap.routine).not.toBeNull();
     expect(snap.routine!.habitCount).toBe(1);
-    expect(snap.routine!.overallRate).toBe(Math.round((1 / 7) * 100));
+    expect(snap.routine!.overallRate).toBe(
+      Math.round((1 / snap.dateContext.dayOfWeekIso) * 100),
+    );
 
     // Date context built from host-local parts.
     expect(snap.dateContext.todayKey).toBe(todayKey);

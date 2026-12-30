@@ -514,3 +514,41 @@ describe("find_transaction позначає ручні записи (prod-2026-1
     );
   });
 });
+
+describe("сума на межі допуску у Фініку", () => {
+  beforeEach(() => {
+    cacheState.manualExpenses = [
+      { id: "m_edge", date: "2026-04-10", description: "Кава", amount: 100.01 },
+      { id: "m_far", date: "2026-04-10", description: "Кава", amount: 100.02 },
+    ];
+  });
+
+  it("find_transaction включає операцію рівно за копійку", () => {
+    const out = findTransaction({
+      name: "find_transaction",
+      input: { amount: 100 },
+    });
+    expect(out).toContain("m_edge:");
+    expect(out).not.toContain("m_far:");
+  });
+
+  it("find_transaction враховує введену частку копійки", () => {
+    const out = findTransaction({
+      name: "find_transaction",
+      input: { amount: 100.0101, amount_tolerance: 0.0002 },
+    });
+    expect(out).toContain("m_edge:");
+    expect(out).not.toContain("m_far:");
+  });
+
+  it("dry-run перекатегоризації показує той самий граничний збіг", () => {
+    const out = batchCategorize({
+      name: "batch_categorize",
+      input: { pattern: "Кава", category_id: "food", amount: 100 },
+    });
+    expect(out).toContain("Dry-run: 1 операц.");
+    expect(out).toContain("m_edge:");
+    expect(out).not.toContain("m_far:");
+    expect(mockWrite).not.toHaveBeenCalled();
+  });
+});

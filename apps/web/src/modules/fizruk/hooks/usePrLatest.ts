@@ -72,14 +72,16 @@ interface PrCandidate {
   readonly weightKg: number;
   readonly dayKey: string;
   readonly endedAtMs: number;
+  /** Перевищив раніший результат: перший запис вправи рекордом не є. */
+  readonly beaten: boolean;
 }
 
 /**
  * Walk completed workouts once, return the PR-setting set per exercise
  * (the first time the all-time max was reached). Iterating from oldest
  * to newest means we keep the *original* PR date, not a later session
- * that merely matched the same weight — that's the moment worth
- * celebrating.
+ * that merely matched the same weight. The first logged weight of an
+ * exercise has nothing to beat, so it is kept but not marked `beaten`.
  */
 function collectPrSets(workouts: readonly Workout[]): PrCandidate[] {
   // Sort oldest → newest so the first time a weight is set wins ties.
@@ -125,6 +127,7 @@ function collectPrSets(workouts: readonly Workout[]): PrCandidate[] {
           weightKg: bestThisSession,
           dayKey,
           endedAtMs,
+          beaten: prev !== undefined,
         });
       }
     }
@@ -157,7 +160,7 @@ export function usePrLatest({
     if (!loaded) return null;
     if (!workouts.length) return null;
 
-    const candidates = collectPrSets(workouts);
+    const candidates = collectPrSets(workouts).filter((c) => c.beaten);
     if (candidates.length === 0) return null;
 
     // Most-recent first; tie-break on weight to surface the bigger lift

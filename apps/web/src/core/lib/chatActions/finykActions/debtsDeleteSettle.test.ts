@@ -1,3 +1,4 @@
+/** Status: Active. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./dualWriteBridge", () => ({ finykChatWrite: vi.fn() }));
@@ -10,7 +11,12 @@ import {
   clearFinykSqliteCache,
 } from "../../../../modules/finyk/lib/sqliteReader";
 import { finykChatWrite } from "./dualWriteBridge";
-import { deleteDebt, deleteReceivable, settleReceivable } from "./debts";
+import {
+  deleteDebt,
+  deleteReceivable,
+  markDebtPaid,
+  settleReceivable,
+} from "./debts";
 import type { ChatActionUndoableResult } from "../types";
 
 const mockWrite = vi.mocked(finykChatWrite);
@@ -33,6 +39,34 @@ beforeEach(() => {
   vi.clearAllMocks();
   clearFinykSqliteCache();
   seed();
+});
+
+describe("явна сума платежу", () => {
+  it.each([-50, "невідомо", Infinity, ""])(
+    "не створює погашення боргу для значення %s",
+    (amount) => {
+      expect(
+        markDebtPaid({
+          name: "mark_debt_paid",
+          input: { debt_id: DEBT.id, amount },
+        }),
+      ).toBe("Сума погашення має бути додатною.");
+      expect(mockWrite).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([-50, "невідомо", Infinity, ""])(
+    "не створює повернення дебіторки для значення %s",
+    (amount) => {
+      expect(
+        settleReceivable({
+          name: "settle_receivable",
+          input: { receivable_id: RECV.id, amount },
+        }),
+      ).toBe("Сума повернення має бути додатною.");
+      expect(mockWrite).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("deleteDebt", () => {
@@ -128,6 +162,38 @@ describe("settleReceivable", () => {
     );
     expect(out.result).toContain("300");
     expect(out.result).not.toContain("закрито");
+  });
+
+  it("скасовує лише нове повернення, зберігаючи попередній платіж і дохід", () => {
+    const previousIncome = { id: "m_previous", amount: 200, type: "income" };
+    const partlySettled = {
+      ...RECV,
+      linkedTxIds: [previousIncome.id],
+      txLinks: { [previousIncome.id]: { role: "payment", amount: 200 } },
+    };
+    seed({ receivables: [partlySettled], manualExpenses: [previousIncome] });
+    const out = undoable(
+      settleReceivable({
+        name: "settle_receivable",
+        input: { receivable_id: RECV.id, note: "  Повернула решту  " },
+      }),
+    );
+    const savedExpenses = mockWrite.mock.calls[0]![1];
+    const savedReceivables = mockWrite.mock.calls[1]![1];
+    expect(savedExpenses).toEqual([
+      expect.objectContaining({
+        type: "income",
+        amount: 600,
+        description: "Повернула решту",
+      }),
+      previousIncome,
+    ]);
+    seed({ receivables: savedReceivables, manualExpenses: savedExpenses });
+    out.undo?.();
+    expect(mockWrite).toHaveBeenNthCalledWith(3, "finyk_manual_expenses_v1", [
+      previousIncome,
+    ]);
+    expect(mockWrite).toHaveBeenNthCalledWith(4, "finyk_recv", [partlySettled]);
   });
 
   it("відмовляє на невідомому id і некоректній сумі", () => {
