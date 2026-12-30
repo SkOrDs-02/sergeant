@@ -32,6 +32,7 @@ import { reportFinykBootFailure } from "./reportBootFailure.js";
 import { recordReadFallback } from "../../../core/observability/dualWriteTelemetry.js";
 import { getSqliteDb } from "../../../core/db/sqlite.js";
 import { migrateFinyk } from "./clientMigrate.js";
+import { restorePendingFinykBalance } from "./sqliteWriter/chatBridge.js";
 import { runTxNotesImportStep, runTxNotesRequeueStep } from "./txNotesBoot.js";
 import { LEGACY_LS_IMPORT_CLIENT_TS } from "./txNotesLsImport.js";
 import { registerRealEntryCounter } from "../../../core/onboarding/realEntryProbe.js";
@@ -90,6 +91,7 @@ export async function bootFinykSqliteReadPath(
     // а очікування відсувало б `notifyFinykSqliteCacheRefresh` (див.
     // застереження в `txNotesBoot.ts`). Збої крок гасить сам.
     booted = true;
+    restorePendingFinykBalance(userId);
     void runTxNotesRequeueStep(client, userId);
     return true;
   } catch (err) {
