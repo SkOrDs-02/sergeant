@@ -177,17 +177,25 @@ function withStub(name, script, run) {
   }
 }
 
-/** Перелік з кроку «List allowed commands»; `origin/main` тут робоче дерево. */
+/**
+ * Перелік з кроку «List allowed commands». `origin/main` у заглушці це
+ * репозиторій, а робоча тека (гілка PR) має власний package.json із
+ * `lint:pr-only`, якого в переліку бути не повинно.
+ */
 function allowedCommands() {
   const stub = `case "$1" in
-  ls-tree) ls apps/*/package.json packages/*/package.json ;;
-  show) cat "\${2#origin/main:}" ;;
+  ls-tree) cd "${REPO_ROOT}" && ls apps/*/package.json packages/*/package.json ;;
+  show) cat "${REPO_ROOT}/\${2#origin/main:}" ;;
   *) exit 1 ;;
 esac`;
   return withStub("git", stub, (dir) => {
     const output = join(dir, "output");
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({ scripts: { "lint:pr-only": "x", lint: "node pr.mjs" } }),
+    );
     execFileSync("bash", ["-e", "-c", stepScript("List allowed commands")], {
-      cwd: REPO_ROOT,
+      cwd: dir,
       env: { PATH: `${dir}:${process.env.PATH}`, GITHUB_OUTPUT: output },
       encoding: "utf-8",
     });
@@ -216,6 +224,10 @@ test("агент може запустити перевірки, на яких �
   ]) {
     assert.ok(allowed.includes(command), `дозволено: ${command}`);
   }
+  assert.ok(
+    !allowed.some((command) => /pr-only|pr\.mjs/.test(command)),
+    "команди беруться з main, не з гілки PR",
+  );
   assert.match(
     AUTOFIX,
     /--allowedTools "[^"]*\$\{\{ steps\.tools\.outputs\.list \}\},/,
@@ -233,17 +245,19 @@ test("серед дозволених команд немає відкритих
   }
 });
 
-test("докази мають саму помилку, а не лише хвіст логу", () => {
-  const stub = `line() { printf 'check\\tFormat, lint\\t2026-12-30T00:00:00.0000000Z %s\\n' "$1"; }
-line "##[error]src/a.ts(1,2): error TS2741: Property is missing"
-for i in $(seq 1 3000); do line "ok $i"; done
-line "##[error]Process completed with exit code 2."`;
-  withStub("gh", stub, (dir) => {
+/** Докази і повний лог з кроку «Collect evidence» для логу з рядків `lines`. */
+function collectEvidence(lines) {
+  return withStub("gh", 'cat "$(dirname "$0")/raw.txt"', (dir) => {
+    const prefix = "check\tFormat, lint\t2026-12-30T00:00:00.0000000Z ";
+    writeFileSync(
+      join(dir, "raw.txt"),
+      lines.map((line) => `${prefix}${line}\n`).join(""),
+    );
     const script = stepScript("Collect evidence").replaceAll(
       "/tmp/",
       `${dir}/`,
     );
-    execFileSync("bash", ["-e", "-c", script], {
+    execFileSync("bash", ["-e", "-o", "pipefail", "-c", script], {
       env: {
         PATH: `${dir}:${process.env.PATH}`,
         MODE: "ci",
@@ -252,11 +266,49 @@ line "##[error]Process completed with exit code 2."`;
       },
       encoding: "utf-8",
     });
-    const evidence = readFileSync(join(dir, "evidence.txt"), "utf-8");
-    assert.match(evidence, /^##\[error\]src\/a\.ts\(1,2\): error TS2741/m);
-    assert.match(evidence, /exit code 2/);
-    assert.ok(evidence.split("\n").length < 100, "без тисяч зелених рядків");
-    const log = readFileSync(join(dir, "ci-log.txt"), "utf-8");
-    assert.match(log, /^ok 1500$/m, "повний лог лишається для пошуку");
+    return {
+      evidence: readFileSync(join(dir, "evidence.txt"), "utf-8"),
+      log: readFileSync(join(dir, "ci-log.txt"), "utf-8"),
+    };
   });
+}
+
+const noise = (count) => Array.from({ length: count }, (_, i) => `ok ${i}`);
+const EXIT = "##[error]Process completed with exit code 1.";
+
+test("докази мають саму помилку, а не лише хвіст логу", () => {
+  const { evidence, log } = collectEvidence([
+    "##[error]src/a.ts(1,2): error TS2741: Property is missing",
+    ...noise(3000),
+    EXIT,
+  ]);
+  assert.match(evidence, /##\[error\]src\/a\.ts\(1,2\): error TS2741/);
+  assert.match(evidence, /exit code 1/);
+  assert.ok(evidence.split("\n").length < 300, "без тисяч зелених рядків");
+  assert.match(log, /^ok 1500$/m, "повний лог лишається для пошуку");
+});
+
+test("докази мають причину, яку крок друкує без позначки помилки", () => {
+  // Так виглядає лог Playwright: позначка лише в останньому рядку кроку.
+  const { evidence } = collectEvidence([
+    ...noise(1000),
+    "    Error: expect(locator).toBeVisible() failed",
+    ...noise(100),
+    EXIT,
+    ...noise(1000),
+    "src/b.ts(3,4): error TS2307: Cannot find module",
+    ...noise(1000),
+    EXIT,
+  ]);
+  assert.match(evidence, /toBeVisible\(\) failed/);
+  assert.match(evidence, /error TS2307/);
+  const numbers = evidence
+    .trim()
+    .split("\n")
+    .map((l) => parseInt(l, 10));
+  assert.deepEqual(
+    numbers,
+    [...new Set(numbers)].sort((a, b) => a - b),
+    "рядки по порядку і без повторів",
+  );
 });

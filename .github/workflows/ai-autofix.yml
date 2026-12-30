@@ -148,16 +148,23 @@ jobs:
       # агент однаково має її побачити, тож крок не валить джобу.
       - name: Build workspace packages
         if: steps.gate.outputs.run == 'true'
+        id: packages
         run: |
-          pnpm --filter "./packages/*" run build \
-            || echo "::warning::Пакети не зібрались, агент працюватиме без dist."
+          set -o pipefail
+          if pnpm --filter "./packages/*" run build 2>&1 | tee /tmp/packages-build.txt; then
+            echo "state=пакети зібрано" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Пакети не зібрались, агент працюватиме без dist."
+            echo "state=збірка пакетів упала (лог у /tmp/packages-build.txt), тож TS2307 на пакети воркспейсу може бути наслідком" >> "$GITHUB_OUTPUT"
+          fi
 
       # Команда поза переліком для агента заборонена, тож він пушив неперевірене
       # або нічого не лагодив: `run typecheck` замість `typecheck` (PR #2255),
       # `exec vitest` (PR #2227), `lint:vi-mock-cap` (PR #2260). Тут усі звичні
       # форми test/typecheck кожного воркспейсу, скрипти `lint:*` та генератори і
-      # кожна `node`-команда ланцюжка `pnpm lint`. Джерело: package.json з main,
-      # щоб гілка PR не могла дописати собі команду.
+      # кожна `node`-команда ланцюжка `pnpm lint`. Назви команд беремо
+      # з package.json гілки main, але самі скрипти виконуються з гілки PR: це не
+      # межа безпеки, а те саме, що власний тест агента (див. «Безпека» вгорі).
       - name: List allowed commands
         if: steps.gate.outputs.run == 'true'
         id: tools
@@ -212,12 +219,15 @@ jobs:
           if [ "$MODE" = "ci" ]; then
             # Сама помилка часто за тисячі рядків до кінця логу (turbo дописує
             # хвости інших задач), і хвіст на 400 рядків її не мав: PR #2255,
-            # #2272. Тож беремо вікна навколо позначок помилок, а весь лог
+            # #2272. Тож беремо вікна навколо позначок помилок і кінець кожного
+            # впалого кроку (Playwright друкує причину без позначки), а весь лог
             # лишаємо агенту для пошуку. Префікс gh (джоба, крок, час) і ANSI зрізаємо.
             gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --log-failed 2>/dev/null \
               | sed -E 's/^[^\t]*\t[^\t]*\t[^ ]* ?//; s/\x1b\[[0-9;]*m//g' > /tmp/ci-log.txt || true
-            { grep -E -B 15 -A 25 '##\[error\]|^ *not ok |ELIFECYCLE' /tmp/ci-log.txt || true; } \
-              | head -n 1500 > /tmp/evidence.txt
+            {
+              grep -nE -B 15 -A 25 '##\[error\]|error TS[0-9]|^ *not ok |ELIFECYCLE' /tmp/ci-log.txt || true
+              grep -nE -B 150 '##\[error\]Process completed' /tmp/ci-log.txt || true
+            } | { grep -E '^[0-9]' || true; } | sort -n -u -k1,1 | sed -n '1,2000p' > /tmp/evidence.txt
             [ -s /tmp/evidence.txt ] || tail -n 400 /tmp/ci-log.txt > /tmp/evidence.txt
           else
             # Лише коментарі самого рецензента (ai-review.yml пише від
@@ -271,8 +281,8 @@ jobs:
             MODE: ${{ env.MODE }}
             ROUND: ${{ steps.gate.outputs.round }} з ${{ env.MAX_ROUNDS }}
 
-            Ти автофікс Sergeant. Гілка PR уже в робочій теці на коміті ${{ steps.gate.outputs.sha }}, залежності встановлено, пакети зібрано.
-            MODE=ci: прогін CI упав. Уривки логу навколо помилок у /tmp/evidence.txt, повний лог упалих кроків у /tmp/ci-log.txt (він великий: шукай через Grep).
+            Ти автофікс Sergeant. Гілка PR уже в робочій теці на коміті ${{ steps.gate.outputs.sha }}, залежності встановлено, ${{ steps.packages.outputs.state }}.
+            MODE=ci: прогін CI упав. Уривки логу навколо помилок (з номерами рядків) у /tmp/evidence.txt, повний лог упалих кроків у /tmp/ci-log.txt (він великий: шукай через Grep).
             MODE=review: AI-рецензент знайшов BLOCKER або WARNING; його підсумок і рядкові коментарі в /tmp/evidence.txt.
 
             1. Прочитай `AGENTS.md` (Hard Rules) і `REVIEW.md` § 8 і § 10.
