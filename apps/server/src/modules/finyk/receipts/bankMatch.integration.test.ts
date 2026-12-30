@@ -412,6 +412,25 @@ describe("чек, потім банк", () => {
     },
   );
 
+  pgIt("витрата ожила, відповідь «Дві»: стан до об'єднання", async () => {
+    const receipt = await scan();
+    await bank("tx");
+    await setExtra("finyk_tx_notes", `manual_${receipt.link.txRef}`, "з Олею");
+    const [first] = await list();
+    await decide(first!, "same");
+    expect((await extras("tx")).note).toBe("з Олею");
+    await db.query(
+      "UPDATE finyk_manual_expenses SET deleted_at = NULL, updated_at = NOW() + INTERVAL '1 second' WHERE id = $1",
+      [receipt.link.txRef],
+    );
+    const [again] = await list();
+    const { link } = await decide(again!, "different");
+    expect(link).toEqual({ txKind: "manual", txRef: receipt.link.txRef });
+    expect(await extras("tx")).toMatchObject({ category: null, note: null });
+    expect(await spent()).toBe(16_000);
+    expect(await list()).toEqual([]);
+  });
+
   pgIt("холд: скасування дає 0, заміна новою операцією дає 80", async () => {
     await scan();
     await bank("hold");

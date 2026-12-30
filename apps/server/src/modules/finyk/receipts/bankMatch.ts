@@ -316,6 +316,8 @@ async function decide(
   }
 
   if (body.decision === "different") {
+    // Витрата ожила після «Та сама»: повертаємо чек і стан операції до об'єднання.
+    if (prior) return undo(client, userId, receiptId, monoTxId);
     await saveDecision(client, userId, receiptId, monoTxId, {
       decision: "different",
       merged_expense_id: null,
