@@ -118,7 +118,7 @@ export function ReceiptReviewForm({
           variant="warning"
           tone="soft"
           size="sm"
-          className="inline-flex max-w-full items-center gap-1.5 whitespace-normal"
+          className="inline-flex h-auto min-h-6 max-w-full items-center gap-1.5 whitespace-normal py-1"
         >
           розпізнано з фото, перевір суми
         </Badge>
