@@ -102,6 +102,64 @@ export function restoreCategoryList(
   return next;
 }
 
+function reassignSplitCategory(
+  splits: readonly TxSplit[],
+  id: string,
+  target: string,
+): TxSplit[] | undefined {
+  const next = splits.map((part) =>
+    part.categoryId === id ? { ...part, categoryId: target } : part,
+  );
+  return next.filter((part) => part.categoryId && Number(part.amount) > 0)
+    .length >= 2
+    ? next
+    : undefined;
+}
+
+export function removeCategoryFromSplits(
+  prev: TxSplitsMap,
+  { category, reassignedTo }: CustomCategoryRemoval,
+): TxSplitsMap {
+  const next = { ...prev };
+  for (const [txId, parts] of Object.entries(prev)) {
+    if (
+      !Array.isArray(parts) ||
+      !parts.some((p) => p.categoryId === category.id)
+    )
+      continue;
+    const reassigned = reassignSplitCategory(parts, category.id, reassignedTo);
+    if (reassigned) next[txId] = reassigned;
+    else delete next[txId];
+  }
+  return next;
+}
+
+/** Відкат змінює лише розбивки, які досі збігаються з результатом видалення. */
+export function restoreCategorySplits(
+  prev: TxSplitsMap,
+  { category, reassignedTo, splits }: CustomCategoryRemoval,
+): TxSplitsMap {
+  const next = { ...prev };
+  for (const [txId, before] of Object.entries(splits)) {
+    const expected = reassignSplitCategory(before, category.id, reassignedTo);
+    const current = prev[txId];
+    if (
+      current === expected ||
+      (current &&
+        expected &&
+        current.length === expected.length &&
+        expected.every(
+          (part, i) =>
+            part.categoryId === current[i]?.categoryId &&
+            part.amount === current[i]?.amount,
+        ))
+    ) {
+      next[txId] = before;
+    }
+  }
+  return next;
+}
+
 /** Ліміти: оригінал замінює поточну версію за id або повертається, якщо ліміт зник. */
 export function restoreBudgetList(
   prev: Budget[],

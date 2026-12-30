@@ -1273,6 +1273,46 @@ describe("custom categories", () => {
     expect(cats).toEqual(["other", "food", "other-income"]);
   });
 
+  it("скасування видалення категорії зберігає нові правки й очищення розбивки", () => {
+    const before = [
+      { categoryId: "c1", amount: 40 },
+      { categoryId: "food", amount: 60 },
+    ];
+    const changed = [
+      { categoryId: "other", amount: 35 },
+      { categoryId: "food", amount: 65 },
+    ];
+    const { slots, state } = makeSlots({
+      customCategories: [{ id: "c1", label: "Книги" }],
+      txSplits: { unchanged: before, edited: before, cleared: before },
+    });
+    const { result } = renderMutations(slots);
+
+    const removal = result.current.removeCustomCategory("c1");
+    expect(removal).not.toBeNull();
+    expect(state["txSplits"]).toMatchObject({
+      unchanged: [{ categoryId: "other", amount: 40 }, before[1]],
+    });
+    result.current.setSplitTx("edited", changed);
+    result.current.setSplitTx("cleared", null);
+    result.current.restoreCustomCategory(removal!);
+
+    expect(state["customCategories"]).toEqual([{ id: "c1", label: "Книги" }]);
+    expect(state["txSplits"]).toEqual({ unchanged: before, edited: changed });
+  });
+
+  it("видалення категорії не чистить стару розбивку іншої операції", () => {
+    const unrelated = [{ categoryId: "food", amount: 100 }];
+    const { slots, state } = makeSlots({
+      customCategories: [{ id: "c1", label: "Книги" }],
+      txSplits: { unrelated },
+    });
+    const { result } = renderMutations(slots);
+
+    expect(result.current.removeCustomCategory("c1")).not.toBeNull();
+    expect(state["txSplits"]).toEqual({ unrelated });
+  });
+
   it("restoreCustomCategory повертає категорію, ліміти, мітки, спліти й витрати", () => {
     const initial = {
       customCategories: [

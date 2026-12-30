@@ -44,8 +44,10 @@ import {
 } from "@sergeant/finyk-domain/lib/refundCredits";
 import {
   planCustomCategoryRemoval,
+  removeCategoryFromSplits,
   restoreBudgetList,
   restoreCategoryList,
+  restoreCategorySplits,
   type CustomCategoryRemoval,
 } from "./customCategoryRemoval";
 import {
@@ -625,22 +627,7 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
       prev.map((e) => (e.category === id ? { ...e, category: target } : e)),
     );
     if (removal.manualExpenseIds.length > 0) invalidateFinykPreview();
-    setTxSplits((prev: TxSplitsMap) => {
-      const out: TxSplitsMap = { ...prev };
-      for (const txId of Object.keys(out)) {
-        const splits = out[txId];
-        if (!Array.isArray(splits)) continue;
-        const nextSplits: TxSplit[] = splits.map((s) =>
-          s.categoryId === id ? { ...s, categoryId: target } : s,
-        );
-        const multi = nextSplits.filter(
-          (s) => s.categoryId && (Number(s.amount) || 0) > 0,
-        );
-        if (multi.length >= 2) out[txId] = nextSplits;
-        else delete out[txId];
-      }
-      return out;
-    });
+    setTxSplits((prev) => removeCategoryFromSplits(prev, removal));
     // Комбінований ліміт читається через `limitBudgetCategoryIds` (пара
     // `categoryId` + `categoryIds`), а не лише за першою категорією:
     // фільтр за `b.categoryId` знищував ліміт разом з іншими категоріями,
@@ -678,7 +665,7 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
       }
       return next;
     });
-    setTxSplits((prev: TxSplitsMap) => ({ ...prev, ...r.splits }));
+    setTxSplits((prev) => restoreCategorySplits(prev, r));
     const ids = new Set(r.manualExpenseIds);
     setManualExpenses((prev) =>
       prev.map((e) =>
