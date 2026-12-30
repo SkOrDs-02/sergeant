@@ -21,6 +21,7 @@
  * - Graceful degradation when a continuation call itself fails.
  * - Abort-signal short-circuit (client disconnect mid-stream).
  * - SSE heartbeat ping cadence (`SSE_HEARTBEAT_MS`), cleared on completion.
+ * Status: Active.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { Request, Response } from "express";
@@ -140,6 +141,91 @@ beforeEach(() => {
 });
 
 describe("streamAnthropicToSse — basic SSE framing", () => {
+  it("preserves split UTF-8 text and skips malformed events without losing the answer", async () => {
+    const event = {
+      type: "content_block_delta",
+      delta: { type: "text_delta", text: "Вітаю" },
+    };
+    const raw =
+      ': ping\r\n\r\ndata: {broken\r\n\r\ndata: null\r\n\r\ndata: "ignored"\r\n\r\n' +
+      eventsToSseString([event]) +
+      "data: [DONE]\n\n";
+    const bytes = new NodeTextEncoder().encode(raw);
+    const split =
+      new NodeTextEncoder().encode(raw.slice(0, raw.indexOf("В"))).length + 1;
+    const recordStreamEnd = vi.fn();
+    anthropicMessagesStream.mockResolvedValueOnce({
+      response: new NodeResponse(
+        new NodeReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(bytes.slice(0, split));
+            controller.enqueue(bytes.slice(split));
+            controller.close();
+          },
+        }),
+      ),
+      recordStreamEnd,
+    });
+    const refund = vi.fn();
+    const res = makeSseRes();
+
+    await streamAnthropicToSse(makeReq(refund), res, "sk-test", PAYLOAD);
+
+    expect(dataPayloads(res.writes)).toEqual([
+      JSON.stringify({ t: "Вітаю" }),
+      "[DONE]",
+    ]);
+    expect(refund).not.toHaveBeenCalled();
+    expect(recordStreamEnd).toHaveBeenCalledExactlyOnceWith("ok");
+  });
+
+  it.each([false, true])(
+    "closes the response after a rejected body read (text already sent: %s)",
+    async (emitText) => {
+      const encoder = new NodeTextEncoder();
+      const body = new NodeReadableStream<Uint8Array>(
+        {
+          start(controller) {
+            if (emitText) {
+              controller.enqueue(
+                encoder.encode(
+                  eventsToSseString([
+                    {
+                      type: "content_block_delta",
+                      delta: { type: "text_delta", text: "Початок" },
+                    },
+                  ]),
+                ),
+              );
+            }
+          },
+          pull(controller) {
+            controller.error(new Error("private transport failure"));
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      const recordStreamEnd = vi.fn();
+      anthropicMessagesStream.mockResolvedValueOnce({
+        response: new NodeResponse(body),
+        recordStreamEnd,
+      });
+      const refund = vi.fn().mockResolvedValue(undefined);
+      const res = makeSseRes();
+
+      await streamAnthropicToSse(makeReq(refund), res, "sk-test", PAYLOAD);
+
+      expect(dataPayloads(res.writes)).toEqual([
+        ...(emitText ? [JSON.stringify({ t: "Початок" })] : []),
+        JSON.stringify({ err: "Сержант тимчасово недоступний" }),
+        "[DONE]",
+      ]);
+      expect(res.writableEnded).toBe(true);
+      expect(recordStreamEnd).toHaveBeenCalledExactlyOnceWith("error");
+      expect(refund).toHaveBeenCalledTimes(emitText ? 0 : 1);
+    },
+  );
+
   it("sets SSE headers, forwards text deltas, ends with [DONE]", async () => {
     anthropicMessagesStream.mockResolvedValueOnce({
       response: makeUpstreamSse([
