@@ -238,7 +238,9 @@ export async function drainSyncOpOutbox(
   // сервер назавжди відхиляє його як `fk_violation`. Виняток - рядки, які
   // чекають, поки сервер дізнається про нову таблицю (`unknown_table`,
   // мітка з `syncV2.pushLoop.ts`): вони не бувають батьками відомих таблиць,
-  // а чекати можуть довго, тож чергу за собою не тримають. `dead_letter`
+  // а чекати можуть довго, тож тримають за собою лише рядки своєї таблиці:
+  // інакше видалення обганяє створення, сервер відхиляє його як `not_found`,
+  // а створення з ретраю повертає видалений рядок. `dead_letter`
   // теж не тримає (оживляє його лише ручний тап), лише позначає молодші
   // рядки `older_dead_letter`, див. `syncV2.pushLoop.ts`.
   const rows = await client.all<OutboxRowFromDb>(
@@ -260,7 +262,10 @@ export async function drainSyncOpOutbox(
              AND b.user_id = o.user_id
              AND b.id < o.id
              AND b.next_retry_at > ?
-             AND COALESCE(b.last_error, '') <> 'server_retry:unknown_table'
+             AND (
+               b.table_name = o.table_name
+               OR COALESCE(b.last_error, '') <> 'server_retry:unknown_table'
+             )
         )
       ORDER BY id ASC
       LIMIT ?`,
