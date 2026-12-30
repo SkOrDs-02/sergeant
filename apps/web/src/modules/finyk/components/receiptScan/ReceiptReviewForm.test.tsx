@@ -93,6 +93,11 @@ describe("звірка сум під позиціями", () => {
     });
     render(<Harness initialDraft={draft} />);
     const total = screen.getByLabelText("Сума чека");
+    for (const label of ["К-сть", "Ціна", "Сума"]) {
+      expect(
+        screen.getByText(label).closest('[aria-hidden="true"]'),
+      ).not.toBeNull();
+    }
     expect(
       screen.getByLabelText("Сума позиції 2").compareDocumentPosition(total) &
         Node.DOCUMENT_POSITION_FOLLOWING,
@@ -108,8 +113,12 @@ describe("звірка сум під позиціями", () => {
       expect(screen.getByText(label).parentElement).toHaveTextContent(
         /0,01\s*₴/,
       );
-      expect(screen.getByText("Перевір суми в позиціях.")).toBeInTheDocument();
+      expect(
+        screen.queryByText("Перевір суми в позиціях."),
+      ).not.toBeInTheDocument();
     }
+    fireEvent.change(total, { target: { value: "55,02" } });
+    expect(screen.getByText("Перевір суми в позиціях.")).toBeInTheDocument();
     fireEvent.change(total, { target: { value: "55" } });
     expect(
       screen.queryByText(/Понад суму чека|До суми чека|Перевір суми/),

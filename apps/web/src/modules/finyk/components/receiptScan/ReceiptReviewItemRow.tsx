@@ -92,6 +92,20 @@ export function ReceiptReviewItemRow({
           <Icon name="trash" size="sm" aria-hidden />
         </button>
       </div>
+      {index === 0 && (
+        <div
+          aria-hidden="true"
+          className="mt-1.5 grid grid-cols-3 gap-1.5 text-style-caption text-muted [overflow-wrap:anywhere]"
+        >
+          <span>{messages.finyk.receiptTotal.quantityLabel}</span>
+          <span className="text-right">
+            {messages.finyk.receiptTotal.priceLabel}
+          </span>
+          <span className="text-right">
+            {messages.finyk.receiptTotal.sumLabel}
+          </span>
+        </div>
+      )}
       <div className="mt-1.5 grid grid-cols-3 gap-1.5">
         <QtyInput
           qty={item.qty}
@@ -99,6 +113,7 @@ export function ReceiptReviewItemRow({
           onCommit={(qty) => onEditItem(index, { qty })}
         />
         <ReceiptMoneyInput
+          allowNegative
           kopiykas={item.priceKopiykas}
           onCommitKopiykas={(priceKopiykas) =>
             onEditItem(index, { priceKopiykas })
@@ -108,6 +123,7 @@ export function ReceiptReviewItemRow({
           className="bg-panel"
         />
         <ReceiptMoneyInput
+          allowNegative
           kopiykas={item.sumKopiykas}
           known={item.sumKnown}
           onCommitKopiykas={(sumKopiykas, sumKnown) =>

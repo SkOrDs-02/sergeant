@@ -254,9 +254,12 @@ export function ReceiptReviewForm({
                   tone="inherit"
                 />
               </div>
-              <p className="text-style-caption text-muted">
-                {labels.checkItems}
-              </p>
+              {/* Показуємо точну різницю, допуск попередження як у чаті. */}
+              {Math.abs(difference) > 1 && (
+                <p className="text-style-caption text-muted">
+                  {labels.checkItems}
+                </p>
+              )}
             </>
           )}
         </div>

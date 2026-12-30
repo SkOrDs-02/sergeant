@@ -13,6 +13,9 @@
 export const finykReceiptTotalMessages = {
   receiptTotal: {
     total: "Сума чека",
+    quantityLabel: "К-сть",
+    priceLabel: "Ціна",
+    sumLabel: "Сума",
     itemsSum: "За позиціями",
     over: "Понад суму чека",
     under: "До суми чека",

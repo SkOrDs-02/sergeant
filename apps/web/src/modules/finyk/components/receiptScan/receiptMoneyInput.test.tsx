@@ -21,6 +21,57 @@ function Harness({ initialKopiykas }: { initialKopiykas: number }) {
   );
 }
 
+describe("Знижки в позиціях", () => {
+  it("редагує від’ємну суму зі скану і залишає мінус проміжним станом", () => {
+    function Discount() {
+      const [amount, setAmount] = useState({ kopiykas: -500, known: true });
+      return (
+        <>
+          <ReceiptMoneyInput
+            {...amount}
+            allowNegative
+            ariaLabel="Знижка"
+            onCommitKopiykas={(kopiykas, known) =>
+              setAmount({ kopiykas, known })
+            }
+          />
+          <output>{amount.known ? amount.kopiykas : "невідомо"}</output>
+        </>
+      );
+    }
+    render(<Discount />);
+    const input = screen.getByLabelText("Знижка");
+    const edit = (value: string) =>
+      fireEvent.change(input, { target: { value } });
+    expect(input).toHaveValue("-5");
+    edit("-50");
+    expect(screen.getByRole("status")).toHaveTextContent("-5000");
+    edit("-");
+    expect(input).toHaveValue("-");
+    expect((input as HTMLInputElement).selectionStart).toBe(1);
+    expect(screen.getByRole("status")).toHaveTextContent("невідомо");
+    edit("");
+    expect(input).toHaveValue("");
+    edit("-");
+    edit("-0");
+    edit("-0,");
+    expect(input).toHaveValue("-0,");
+    edit("-0,01");
+    expect(screen.getByRole("status")).toHaveTextContent("-1");
+    edit("-1,2,3");
+    expect(input).toHaveValue("-0,01");
+    edit("0,01");
+    expect(screen.getByRole("status").textContent).toBe("1");
+  });
+
+  it("не приймає мінус у підсумку чека", () => {
+    render(<Harness initialKopiykas={500} />);
+    const input = screen.getByLabelText("Сума");
+    fireEvent.change(input, { target: { value: "-5" } });
+    expect(input).toHaveValue("5");
+  });
+});
+
 describe("ReceiptMoneyInput: clear/0 round-trip", () => {
   it("shows the hryvnia value derived from the initial kopiykas prop", () => {
     render(<Harness initialKopiykas={15075} />);

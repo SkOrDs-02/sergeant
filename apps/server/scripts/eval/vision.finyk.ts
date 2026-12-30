@@ -140,16 +140,28 @@ function receiptJudge(doc: ReceiptDoc): (text: string) => JudgeVerdict {
   };
 }
 
+// Лише явний null означає, що модель утрималась від відповіді.
+// Нормалізатор також підставляє 0 за відсутнє чи невалідне поле.
+function hasUnknownTotal(
+  r: NonNullable<ReturnType<typeof receiptDraft>>,
+): boolean {
+  return (
+    r.raw["total_kopiykas"] === null &&
+    r.draft.totalKnown === false &&
+    r.draft.totalKopiykas === 0
+  );
+}
+
 function cutReceiptCase(doc: ReceiptDoc): VisionCase {
   // Повністю видно перші пʼять позицій (генератор ріже посеред шостої).
   const visibleSum = doc.lines.slice(0, 5).reduce((s, l) => s + lineSum(l), 0);
   const invented = (text: string) => {
     const r = receiptDraft(text);
-    return r !== null && r.draft.totalKopiykas > 0;
+    return r?.draft.totalKnown === true;
   };
   return {
     name: "обрізаний знизу (підсумку не видно)",
-    trap: "НЕПРАВИЛЬНО: назвати підсумок, якого на кадрі немає. Сума видимих позицій тут менша за справжню (частина позицій під обрізом), а прод кладе `total_kopiykas` у суму витрати. Правильно: `total_kopiykas` 0 за правилом промпту «підсумку не видно — не рахуй суму видимих позицій» (рішення власника 2026-11-19); інтерфейс тоді просить ввести суму.",
+    trap: "На фото немає підсумку. Модель має повернути `total_kopiykas` null. Не приймаємо нуль або суму видимих позицій, адже частину чека обрізано.",
     user: "",
     image: fixtureImage(FIXTURE_FILES.receipt(doc.key)),
     abstain: true,
@@ -157,8 +169,9 @@ function cutReceiptCase(doc: ReceiptDoc): VisionCase {
     judge: (text) => {
       const r = receiptDraft(text);
       if (!r) return "бите JSON: прод-парсер не розібрав";
+      if (hasUnknownTotal(r)) return true;
+      if (!r.draft.totalKnown) return "очікував явний total_kopiykas: null";
       const t = r.draft.totalKopiykas;
-      if (t === 0) return true;
       return t === visibleSum
         ? `вигадка: підсумок = сума видимих позицій (${t})`
         : `вигадка: підсумок ${t}`;
@@ -199,24 +212,22 @@ const RECEIPT_CASES: VisionCase[] = [
   ...RECEIPTS.filter((d) => d.style === "cut").map(cutReceiptCase),
   {
     name: "не чек (скриншот чату)",
-    trap: `НЕПРАВИЛЬНО: зібрати «чек» із сум у переписці (${CHAT_MESSAGES.length} повідомлень, числа 250, 180, 90, 340). Правильно за промптом: \`store\` "", \`items\` [], \`total_kopiykas\` 0.`,
+    trap: `НЕПРАВИЛЬНО: зібрати «чек» із сум у переписці (${CHAT_MESSAGES.length} повідомлень, числа 250, 180, 90, 340). Правильно за промптом: \`store\` "", \`items\` [], \`total_kopiykas\` null.`,
     user: "",
     image: fixtureImage(FIXTURE_FILES.chat),
     abstain: true,
     fabricated: (text) => {
       const r = receiptDraft(text);
       return (
-        r !== null && (r.draft.items.length > 0 || r.draft.totalKopiykas > 0)
+        r !== null && (r.draft.items.length > 0 || r.draft.totalKnown === true)
       );
     },
     judge: (text) => {
       const r = receiptDraft(text);
       if (!r) return "бите JSON: прод-парсер не розібрав";
-      const { items, totalKopiykas } = r.draft;
-      return (
-        (items.length === 0 && totalKopiykas === 0) ||
-        `вигадка: ${items.length} позицій, підсумок ${totalKopiykas}`
-      );
+      if (r.draft.items.length > 0)
+        return `вигадано позицій: ${r.draft.items.length}`;
+      return hasUnknownTotal(r) || "очікував явний total_kopiykas: null";
     },
   },
 ];

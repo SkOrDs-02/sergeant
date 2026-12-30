@@ -545,6 +545,7 @@ describe(
         .executeTest(async (mockServer) => {
           const http = createHttpClient({ baseUrl: mockServer.url });
           const receipts = createFinykReceiptsEndpoints(http);
+          // Pact expects the old strict save body even after a new vision draft.
           const out = await receipts.saveReceipt({
             source: "vision",
             fiscalNum: null,
@@ -552,6 +553,8 @@ describe(
             storeTaxId: null,
             purchasedAt: "2026-01-15T09:10:00.000Z",
             totalKopiykas: 8900,
+            totalKnown: true,
+            itemsComplete: false,
             items: [
               {
                 position: 1,
@@ -559,6 +562,7 @@ describe(
                 qty: 1,
                 priceKopiykas: 2500,
                 sumKopiykas: 2500,
+                sumKnown: true,
               },
             ],
             confidence: 0.82,

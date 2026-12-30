@@ -166,7 +166,19 @@ export function createFinykReceiptsEndpoints(
       return ReceiptDraftResponseBodySchema.parse(raw);
     },
     saveReceipt: async (body, { signal } = {}) => {
-      const raw = await http.post<unknown>("/api/finyk/receipts", body, {
+      // Ознаки розпізнавання потрібні тільки у формі. Попередній сервер
+      // відхиляє невідомі поля під час збереження чернетки.
+      const {
+        totalKnown: _totalKnown,
+        itemsComplete: _itemsComplete,
+        items,
+        ...receipt
+      } = body;
+      const payload = {
+        ...receipt,
+        items: items.map(({ sumKnown: _sumKnown, ...item }) => item),
+      };
+      const raw = await http.post<unknown>("/api/finyk/receipts", payload, {
         signal,
       });
       return ReceiptSaveResponseBodySchema.parse(raw);

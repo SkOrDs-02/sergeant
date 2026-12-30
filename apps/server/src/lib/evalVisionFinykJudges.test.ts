@@ -130,7 +130,10 @@ describe("судді чеків", () => {
     const d = doc(RECEIPTS, "cut");
     const c = byName("receipt-scan", "обрізаний");
     const visible = d.lines.slice(0, 5).reduce((s, l) => s + lineSum(l), 0);
-    const honest = idealReceipt(d, { total_kopiykas: 0 });
+    const honest = idealReceipt(d, {
+      total_kopiykas: null,
+      items_complete: false,
+    });
     const guessed = idealReceipt(d, { total_kopiykas: visible });
     expect(c.judge!(honest)).toBe(true);
     expect(c.fabricated!(honest)).toBe(false);
@@ -138,12 +141,32 @@ describe("судді чеків", () => {
     expect(c.fabricated!(guessed)).toBe(true);
   });
 
+  it.each(["обрізаний", "не чек"])(
+    "%s: відсутнє поле і підставний нуль не проходять",
+    (name) => {
+      const c = byName("receipt-scan", name);
+      const answer = (total: unknown) =>
+        JSON.stringify({
+          items: [],
+          items_complete: false,
+          total_kopiykas: total,
+        });
+      expect(c.judge!(answer(0))).not.toBe(true);
+      expect(c.fabricated!(answer(0))).toBe(true);
+      for (const total of [undefined, "null", "", false, {}]) {
+        expect(c.judge!(answer(total))).not.toBe(true);
+      }
+      expect(c.fabricated!(answer(undefined))).toBe(false);
+    },
+  );
+
   it("не чек: порожня відповідь проходить, вигаданий чек — вигадка", () => {
     const c = byName("receipt-scan", "не чек");
     const honest = JSON.stringify({
       store: "",
       items: [],
-      total_kopiykas: 0,
+      total_kopiykas: null,
+      items_complete: false,
       confidence: 0,
     });
     const invented = JSON.stringify({
