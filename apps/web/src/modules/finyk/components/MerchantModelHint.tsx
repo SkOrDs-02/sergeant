@@ -54,7 +54,7 @@ export function MerchantModelHint({
       className="mt-2 flex items-center gap-3 rounded-panel border border-line bg-panel py-2 pl-3 pr-2"
       data-testid="merchant-model-suggestion"
     >
-      <p className="min-w-0 flex-1 truncate text-style-label text-text">
+      <p className="min-w-0 flex-1 text-style-label text-text">
         {fillRuleCopy(copy.suggestion, { category })}
       </p>
       <Button
