@@ -109,6 +109,21 @@ describe("Slider (single mode)", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it("places the thumb at the end of a track whose range is below one", () => {
+    render(<Slider aria-label="Level" min={0.05} max={0.95} step={0.1} />);
+    const thumb = screen.getByRole("slider");
+    fireEvent.keyDown(thumb, { key: "End" });
+    expect(thumb).toHaveAttribute("aria-valuenow", "0.95");
+    expect(thumb).toHaveStyle({ left: "calc(100% - 10px)" });
+  });
+
+  it("keeps a finite thumb position when both bounds are equal", () => {
+    render(<Slider aria-label="Level" min={0.5} max={0.5} />);
+    const thumb = screen.getByRole("slider");
+    expect(thumb).toHaveAttribute("aria-valuenow", "0.5");
+    expect(thumb).toHaveStyle({ left: "calc(0% - 10px)" });
+  });
+
   it("respects controlled value (does not self-update)", () => {
     const onChange = vi.fn();
     render(<Slider aria-label="Vol" value={30} onChange={onChange} step={1} />);
@@ -117,6 +132,28 @@ describe("Slider (single mode)", () => {
     expect(onChange).toHaveBeenCalledWith(31);
     // value stays 30 because the parent owns it
     expect(thumb).toHaveAttribute("aria-valuenow", "30");
+  });
+
+  it.each([
+    { min: 0.05, max: 1, step: 0.1, expected: 0.15 },
+    { min: 0, max: 0.001, step: 1e-7, expected: 1e-7 },
+    { min: 0, max: 1e-99, step: 1e-101, expected: 1e-101 },
+  ])("preserves the step grid from $min with step $step", (point) => {
+    const { min, max, step, expected } = point;
+    const onChangeEnd = vi.fn();
+    render(
+      <Slider
+        aria-label="Level"
+        min={min}
+        max={max}
+        step={step}
+        onChangeEnd={onChangeEnd}
+      />,
+    );
+    const thumb = screen.getByRole("slider");
+    fireEvent.keyDown(thumb, { key: "ArrowRight" });
+    expect(thumb).toHaveAttribute("aria-valuenow", String(expected));
+    expect(onChangeEnd).toHaveBeenLastCalledWith(expected);
   });
 
   it("does not respond when disabled", () => {
@@ -235,6 +272,58 @@ describe("Slider pointer interaction", () => {
     expect(onChange).toHaveBeenCalledWith(50);
     fireEvent.pointerUp(track, { clientX: 100, clientY: 5, pointerId: 1 });
     expect(onChangeEnd).toHaveBeenCalled();
+  });
+
+  it("keeps the last drag value when a touch gesture is cancelled", () => {
+    const onChangeEnd = vi.fn();
+    const { container } = render(
+      <Slider
+        aria-label="Vol"
+        defaultValue={20}
+        showTooltip
+        onChangeEnd={onChangeEnd}
+      />,
+    );
+    const track = container.querySelector("[data-slider-id] > div")!;
+    const thumb = screen.getByRole("slider");
+    fireEvent.pointerDown(track, { clientX: 40, pointerId: 1 });
+    fireEvent.pointerMove(track, { clientX: 120, pointerId: 1 });
+    expect(thumb).toHaveAttribute("aria-valuenow", "60");
+    expect(screen.getByText("60")).toBeInTheDocument();
+
+    fireEvent.pointerCancel(track, { clientX: 0, pointerId: 1 });
+    expect(thumb).toHaveAttribute("aria-valuenow", "60");
+    expect(onChangeEnd).toHaveBeenCalledExactlyOnceWith(60);
+    expect(screen.queryByText("60")).not.toBeInTheDocument();
+    fireEvent.pointerMove(track, { clientX: 160, pointerId: 1 });
+    expect(thumb).toHaveAttribute("aria-valuenow", "60");
+  });
+
+  it("moves the nearest vertical range thumb and updates its ARIA bounds", () => {
+    const onChangeEnd = vi.fn();
+    const { container } = render(
+      <Slider
+        range
+        aria-label="Temperature"
+        orientation="vertical"
+        size="sm"
+        ticks={[0, 50, 100]}
+        defaultValue={[20, 80]}
+        onChangeEnd={onChangeEnd}
+      />,
+    );
+    const [lower, upper] = getThumbs();
+    const track = container.querySelector("[data-slider-id] > div")!;
+    fireEvent.pointerDown(track, { clientY: 1, pointerId: 1 });
+    fireEvent.pointerMove(track, { clientY: 6, pointerId: 1 });
+    fireEvent.pointerUp(track, { clientY: 6, pointerId: 1 });
+
+    expect(lower).toHaveAttribute("aria-valuenow", "20");
+    expect(lower).toHaveAttribute("aria-valuemax", "40");
+    expect(upper).toHaveAttribute("aria-valuenow", "40");
+    expect(upper).toHaveAttribute("aria-valuemin", "20");
+    expect(upper).toHaveAttribute("aria-orientation", "vertical");
+    expect(onChangeEnd).toHaveBeenCalledExactlyOnceWith([20, 40]);
   });
 
   it("shows the value tooltip while dragging and clears it once the drag ends (bug fix)", () => {

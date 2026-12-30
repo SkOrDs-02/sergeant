@@ -361,6 +361,9 @@ availWeek)`; частка вікна `share = доступні дні у вік�
   можуть змінитись. Тренд через межу 31→32 читати не можна.
   Версія 33: середні коуча (`useCoachInsight.ts`) діляться на дні з ккал > 0,
   як `calcNutritionPeriodAverages` у звіті.
+  Версія 34: виконання звичок для коуча (`useCoachInsight.ts`) рахує
+  `calcRoutinePeriodCompletion`, як картка звичок у «Звітах», а не сім днів на
+  кожну звичку.
 
   **Персистенція закрита 2026-08-02:** `routine_habit_skips` (міграція 098 +
   клієнтська 009) і `routine_habits.pause_intervals` їдуть тим самим

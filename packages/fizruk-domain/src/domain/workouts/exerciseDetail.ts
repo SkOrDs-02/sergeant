@@ -286,7 +286,8 @@ export function computeExerciseBest(
       }
     : null;
 
-  const isNewPR = lastWorkoutBest1rm > 0 && lastWorkoutBest1rm > priorBest1rm;
+  // Перше тренування вправи рекордом не є: порівнювати ще нема з чим.
+  const isNewPR = priorBest1rm > 0 && lastWorkoutBest1rm > priorBest1rm;
   const deltaVsPeakPct =
     best1rm > 0 && lastWorkoutBest1rm > 0
       ? Math.round(((lastWorkoutBest1rm - best1rm) / best1rm) * 100)
