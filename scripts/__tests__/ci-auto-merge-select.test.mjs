@@ -4,7 +4,10 @@
 // цього ж репо, не draft і лише в `main`. База важлива: Codex складає PR
 // стосом, і без неї автомерж злив би PR у чужу робочу гілку.
 //
-// Фільтр береться з воркфлоу і виконується справжнім jq.
+// І які міграції з DROP він тримає для власника: усі, крім `*.down.sql` і
+// тестів, бо прод їх не виконує.
+//
+// Фільтри беруться з воркфлоу і виконуються справжніми jq та awk.
 //
 // Run with:  node --test scripts/__tests__/ci-auto-merge-select.test.mjs
 
@@ -70,6 +73,63 @@ test("не бере draft, форки, інші гілки і PR не в main", 
       pr(3, "chore/fix"),
       pr(4, "my-codex/fix"),
       pr(5, "codex/top", { base: "codex/bottom" }),
+    ]),
+    [],
+  );
+});
+
+function heldByDrop(files) {
+  const jqMatch = workflow.match(
+    /files=\$\(gh api "[^"]*" --paginate --jq '([^']*)'\)/,
+  );
+  assert.ok(jqMatch, "фільтр файлів PR існує");
+  const awkMatch = workflow.match(/if awk -F'\\t' '([^']*migrations[^']*)'/);
+  assert.ok(awkMatch, "перевірка міграцій з DROP існує");
+  const tsv = execFileSync("jq", ["-r", jqMatch[1]], {
+    input: JSON.stringify(
+      files.map(([filename, patch]) => ({
+        filename,
+        patch,
+        additions: 1,
+        deletions: 0,
+      })),
+    ),
+    encoding: "utf-8",
+  });
+  const out = execFileSync("awk", ["-F\t", awkMatch[1]], {
+    input: tsv,
+    encoding: "utf-8",
+  });
+  return out
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => line.split("\t")[0]);
+}
+
+const MIGRATIONS = "apps/server/src/migrations";
+
+test("тримає міграцію, що видаляє дані в проді", { skip }, () => {
+  const up = `${MIGRATIONS}/200_drop_old.sql`;
+  assert.deepEqual(
+    heldByDrop([
+      [up, "+DROP TABLE IF EXISTS old;"],
+      [`${MIGRATIONS}/200_drop_old.down.sql`, "+CREATE TABLE old ();"],
+    ]),
+    [up],
+  );
+  const column = `${MIGRATIONS}/201_x.sql`;
+  assert.deepEqual(
+    heldByDrop([[column, "+ALTER TABLE a\n+  drop column b;"]]),
+    [column],
+  );
+});
+
+test("не тримає DROP у down.sql і тестах міграцій", { skip }, () => {
+  assert.deepEqual(
+    heldByDrop([
+      [`${MIGRATIONS}/192_notes.sql`, "+CREATE TABLE notes ();"],
+      [`${MIGRATIONS}/192_notes.down.sql`, "+DROP TABLE IF EXISTS notes;"],
+      [`${MIGRATIONS}/__tests__/192-notes.test.ts`, '+"DROP TABLE notes;"'],
     ]),
     [],
   );

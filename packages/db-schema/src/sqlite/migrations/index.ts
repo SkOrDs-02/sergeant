@@ -1276,6 +1276,15 @@ CREATE TABLE IF NOT EXISTS fizruk_exercise_notes (
 );
 `;
 
+/**
+ * 015 — проходження активної програми (дзеркало серверної 193, спека
+ * fizruk-warmup-notes-program-weeks, § 3): JSON із `programId`, `startedAt`
+ * і відповідями про легші тижні.
+ */
+const FIZRUK_015_PROGRAM_RUN_SQL = `
+ALTER TABLE fizruk_programs ADD COLUMN program_run TEXT;
+`;
+
 export const FIZRUK_CLIENT_MIGRATIONS: readonly MigrationFile[] = [
   { name: "001_fizruk_tables.sql", sql: FIZRUK_001_SQL },
   {
@@ -1329,6 +1338,10 @@ export const FIZRUK_CLIENT_MIGRATIONS: readonly MigrationFile[] = [
   {
     name: "014_fizruk_exercise_notes.sql",
     sql: FIZRUK_014_EXERCISE_NOTES_SQL,
+  },
+  {
+    name: "015_fizruk_program_run.sql",
+    sql: FIZRUK_015_PROGRAM_RUN_SQL,
   },
 ] as const;
 

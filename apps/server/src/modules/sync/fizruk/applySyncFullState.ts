@@ -171,6 +171,36 @@ export async function applyFizrukPlanTemplates(
   );
 }
 
+/** Дзеркало CHECK у міграції 193. */
+const PROGRAM_RUN_MAX_LENGTH = 1000;
+
+/** JSON-рядок проходження програми; форму описує міграція 193. */
+function isProgramRun(value: unknown): value is string {
+  if (typeof value !== "string" || value.length > PROGRAM_RUN_MAX_LENGTH) {
+    return false;
+  }
+  try {
+    const run: unknown = JSON.parse(value);
+    if (typeof run !== "object" || run === null) return false;
+    const { programId, startedAt, lighterWeeks } = run as Record<
+      string,
+      unknown
+    >;
+    return (
+      typeof programId === "string" &&
+      programId !== "" &&
+      typeof startedAt === "string" &&
+      Number.isFinite(Date.parse(startedAt)) &&
+      typeof lighterWeeks === "object" &&
+      lighterWeeks !== null &&
+      !Array.isArray(lighterWeeks) &&
+      Object.values(lighterWeeks).every((v) => typeof v === "boolean")
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function applyFizrukPrograms(
   client: PoolClient,
   op: SyncV2Op,
@@ -189,15 +219,24 @@ export async function applyFizrukPrograms(
       ? row["active_program_id"]
       : null;
 
+  // Клієнт до міграції 193 ключа `program_run` не шле: тоді лишаємо записане.
+  const hasRun = "program_run" in row;
+  const programRun = row["program_run"] ?? null;
+  if (programRun !== null && !isProgramRun(programRun)) {
+    return { status: "rejected", reason: "invalid_program_run" };
+  }
+
   return applyIfNewer(
     client,
-    `INSERT INTO fizruk_programs (user_id, active_program_id, updated_at)
-     VALUES ($1, $2, $3)
+    `INSERT INTO fizruk_programs (user_id, active_program_id, program_run, updated_at)
+     VALUES ($1, $2, $3, $4)
      ON CONFLICT (user_id) DO UPDATE
        SET active_program_id = EXCLUDED.active_program_id,
+           program_run = CASE WHEN $5::boolean THEN EXCLUDED.program_run
+                              ELSE fizruk_programs.program_run END,
            updated_at = EXCLUDED.updated_at
        WHERE fizruk_programs.updated_at < EXCLUDED.updated_at`,
-    [userId, activeProgramId, clientTs],
+    [userId, activeProgramId, programRun, clientTs, hasRun],
   );
 }
 
