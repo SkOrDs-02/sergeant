@@ -74,6 +74,13 @@ export const sergeantMessages = {
   weeklyDigestStories: "Переглянути як сторіс",
   weeklyDigestStoriesNote: "У сторіс показано поточні записи за цей тиждень.",
   weeklyDigestDiscuss: "Обговорити із Сержантом",
+  /** Непозначені перекази між своїми рахунками у витратах тижня. */
+  weekTransfers: {
+    found: "Схоже на перекази між твоїми рахунками:",
+    counted: "Поки ти їх не позначиш, вони рахуються витратами.",
+    open: "Перевірити перекази",
+    story: "Познач їх у Фініку, щоб не рахувалися витратами.",
+  },
   weeklyDigestRefresh: "Оновити звіт",
   weeklyDigestViewReport: "Переглянути звіт",
   weeklyDigestHideReport: "Сховати звіт",
