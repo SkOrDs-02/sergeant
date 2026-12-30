@@ -43,6 +43,11 @@ export function InjuryManager() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [musclesOpen, setMusclesOpen] = useState(false);
+  // Синхронізація може позначити зону, поки вибір ще відкритий.
+  // Прибираємо її з чернетки, щоб наступне зняття не повернуло старий вибір.
+  if (selected.some((site) => activeSites.has(site))) {
+    setSelected(selected.filter((site) => !activeSites.has(site)));
+  }
   const selectedMuscleCount = selected.filter((site) =>
     (BODY_ATLAS_MUSCLE_IDS as readonly string[]).includes(site),
   ).length;

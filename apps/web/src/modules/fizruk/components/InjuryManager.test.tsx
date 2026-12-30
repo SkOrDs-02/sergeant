@@ -10,27 +10,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const markMany = vi.fn();
 const clear = vi.fn();
+const initialMark = {
+  id: "inj-1",
+  site: "chest",
+  startedAt: "2026-08-01T10:00:00.000Z",
+  clearedAt: null,
+  note: "",
+};
+let active = [initialMark];
 vi.mock("../hooks/useInjuries", () => ({
   useInjuries: () => ({
-    all: [
-      {
-        id: "inj-1",
-        site: "chest",
-        startedAt: "2026-08-01T10:00:00.000Z",
-        clearedAt: null,
-        note: "",
-      },
-    ],
-    active: [
-      {
-        id: "inj-1",
-        site: "chest",
-        startedAt: "2026-08-01T10:00:00.000Z",
-        clearedAt: null,
-        note: "",
-      },
-    ],
-    activeSites: new Set(["chest"]),
+    all: active,
+    active,
+    activeSites: new Set(active.map((mark) => mark.site)),
     mark: vi.fn(),
     markMany,
     clear,
@@ -44,6 +36,7 @@ vi.mock("@shared/hooks/useToast", () => ({
 import { InjuryManager } from "./InjuryManager";
 
 afterEach(() => {
+  active = [initialMark];
   cleanup();
   vi.clearAllMocks();
 });
@@ -136,4 +129,21 @@ describe("InjuryManager", () => {
       .find((el) => el.hasAttribute("disabled"));
     expect(chestChip).toHaveTextContent("✓");
   });
+});
+
+it("не повертає зняту синхронізовану позначку з чернетки іншої зони", () => {
+  active = [];
+  const { rerender } = renderOpen();
+  const button = (name: string) => screen.getByRole("button", { name });
+  fireEvent.click(button("Коліно"));
+  fireEvent.click(button("Лікоть"));
+  active = [{ ...initialMark, site: "knee" }];
+  rerender(<InjuryManager />);
+  expect(button("Коліно")).toBeDisabled();
+  fireEvent.click(button("Зняти"));
+  expect(clear).toHaveBeenCalledWith("inj-1");
+  active = [];
+  rerender(<InjuryManager />);
+  fireEvent.click(button("Позначити біль"));
+  expect(markMany).toHaveBeenCalledWith(["elbow"]);
 });
