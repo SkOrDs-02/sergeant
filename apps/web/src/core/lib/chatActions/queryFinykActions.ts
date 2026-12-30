@@ -36,6 +36,7 @@ import { getCachedFinykSqliteState } from "../../../modules/finyk/lib/sqliteRead
 import { getVisibleFinykMonoMirrorState } from "../../../modules/finyk/lib/monoMirrorReader";
 import {
   hasFinykTxKey,
+  matchesAmountTolerance,
   toDisplayAmount,
   toIsoDay,
   txSourceOf,
@@ -504,7 +505,7 @@ export function queryTransactions(
     if (typeFilter && txDirection(tx) !== typeFilter) return false;
     if (
       amount !== undefined &&
-      Math.abs(txAmountGrn(tx) - amount) > tolerance
+      !matchesAmountTolerance(txAmountGrn(tx), amount, tolerance)
     ) {
       return false;
     }
