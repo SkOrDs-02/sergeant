@@ -22,7 +22,8 @@ import {
   setHabitArchived,
   snapshotHabit,
 } from "../lib/routineStorage";
-import { RECURRENCE_OPTIONS, WEEKDAY_LABELS } from "../lib/routineConstants";
+import { recurrenceLabel } from "../lib/recurrenceLabel";
+import { WEEKDAY_LABELS } from "../lib/routineConstants";
 import { HabitQuickCreateDialog } from "./HabitQuickCreateDialog";
 import { HabitMonthCalendar } from "./HabitMonthCalendar";
 import { HabitPauseSection } from "./HabitPauseSection";
@@ -125,10 +126,7 @@ export function HabitDetailSheet({
     );
   }, [habit, routine.categories]);
 
-  const recLabel = habit
-    ? RECURRENCE_OPTIONS.find((o) => o.value === (habit.recurrence || "daily"))
-        ?.label || ""
-    : "";
+  const recLabel = habit ? recurrenceLabel(habit) : "";
 
   const notes = useMemo<NoteEntry[]>(() => {
     const notesObj = routine.completionNotes || {};

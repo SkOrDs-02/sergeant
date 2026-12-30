@@ -14,13 +14,14 @@ import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
  * Status: Active
  */
 import { useMemo } from "react";
-import { formatNumberUk } from "@sergeant/shared";
+import { deviceDayKey, formatNumberUk } from "@sergeant/shared";
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
 import { FirstCloudPullGate } from "@shared/components/ui/EmptyState";
 import { Icon } from "@shared/components/ui/Icon";
 import { openHubModuleWithAction } from "@shared/lib/modules/hubNav";
-import { getKyivDateParts } from "@shared/lib/time/kyivTime";
+import { formatDayMonth } from "@shared/lib/time/formatDate";
+import { getKyivDateParts, getKyivDayKey } from "@shared/lib/time/kyivTime";
 import { coreMessages } from "@shared/i18n/uk.core";
 import { isFinykBalanceHidden, maskAmount } from "@finyk/lib/balanceVisibility";
 import { readFreshFinykQuickStatsRaw } from "@finyk/lib/quickStatsSnapshot";
@@ -79,6 +80,16 @@ export function HubSpendHero({ storageBump }: HubSpendHeroProps) {
       line: buildSpendLine(snap.todayPoints, nowMinute, snap.dayPlan),
     };
   }, [storageBump, nowMs]);
+  // Гроші рахуються за Києвом. Коли на телефоні ще (або вже) інший день,
+  // «сьогодні» суперечило б даті в шапці, тож називаємо день прямо.
+  const kyivDay = getKyivDayKey(nowMs);
+  const label =
+    kyivDay === deviceDayKey(nowMs)
+      ? t.label
+      : t.labelKyivDay.replace(
+          "{date}",
+          formatDayMonth(new Date(nowMs), { timeZone: "Europe/Kyiv" }),
+        );
   const firstPullPhase = useFirstCloudPullPhase();
   const fontScale = useRootFontScale();
 
@@ -94,13 +105,11 @@ export function HubSpendHero({ storageBump }: HubSpendHeroProps) {
         prominence="hero"
         tone="finyk"
         padding="none"
-        aria-label={t.label}
+        aria-label={label}
         data-testid="hub-spend-hero"
         className="px-4 py-3.5"
       >
-        <div className="text-style-overline text-finyk-tint-label">
-          {t.label}
-        </div>
+        <div className="text-style-overline text-finyk-tint-label">{label}</div>
         <FirstCloudPullGate compact>{null}</FirstCloudPullGate>
       </Card>
     );
@@ -115,12 +124,12 @@ export function HubSpendHero({ storageBump }: HubSpendHeroProps) {
       prominence="hero"
       tone="finyk"
       padding="none"
-      aria-label={t.label}
+      aria-label={label}
       data-testid="hub-spend-hero"
       className="px-4 py-3.5"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-style-overline text-finyk-tint-label">
-        <span>{t.label}</span>
+        <span>{label}</span>
         <span className="tnum">
           {view.dayPlan === null
             ? t.noPlan
