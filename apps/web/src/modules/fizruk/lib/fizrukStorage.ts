@@ -218,7 +218,7 @@ export function buildFizrukFullBackupPayload() {
       cache.exerciseNotes ?? {},
     ),
     [FIZRUK_BACKUP_SLICES.programs]: cache.programs
-      ? JSON.stringify({ activeProgramId: cache.programs.activeProgramId })
+      ? JSON.stringify(cache.programs)
       : null,
   };
   return {

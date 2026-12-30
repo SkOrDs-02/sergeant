@@ -1191,7 +1191,7 @@
     "8.36.0": {
       "releasedAt": "2026-12-30",
       "changes": [
-        "bump from 8.35.0 -> 8.36.0: skill file added/modified"
+        "sergeant-module-sync: journal entry on `fizruk_programs.program_run` (missing key keeps the value, null clears it, malformed run is rejected as `invalid_program_run`)"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null
