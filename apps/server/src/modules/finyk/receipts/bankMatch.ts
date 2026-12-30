@@ -84,7 +84,17 @@ export async function listReceiptBankMatchesHandler(
   req: Request,
   res: Response,
 ): Promise<void> {
-  const rows = await findBankMatchRows(pool, sessionUserId(req));
+  const userId = sessionUserId(req);
+  const rows = await findBankMatchRows(pool, userId);
+  const { rows: merged } = await pool.query<{
+    receipt_id: string;
+    mono_tx_id: string;
+  }>(
+    `SELECT receipt_id, mono_tx_id FROM finyk_receipt_bank_decisions
+      WHERE user_id = $1 AND decision = 'same'
+      ORDER BY updated_at DESC LIMIT 500`,
+    [userId],
+  );
   const byPair = new Map<string, ReceiptBankMatch>();
   for (const r of rows) {
     const key = `${r.receipt_id} ${r.expense_id}`;
@@ -105,11 +115,15 @@ export async function listReceiptBankMatchesHandler(
     });
     byPair.set(key, match);
   }
-  res
-    .status(200)
-    .json(
-      ReceiptBankMatchesResponseSchema.parse({ matches: [...byPair.values()] }),
-    );
+  res.status(200).json(
+    ReceiptBankMatchesResponseSchema.parse({
+      matches: [...byPair.values()],
+      merged: merged.map((m) => ({
+        receiptId: Number(m.receipt_id),
+        monoTxId: m.mono_tx_id,
+      })),
+    }),
+  );
 }
 
 /** POST /api/finyk/receipts/:id/bank-match */

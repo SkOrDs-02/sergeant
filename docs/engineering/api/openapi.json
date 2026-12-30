@@ -14721,9 +14721,27 @@
               ],
               "additionalProperties": false
             }
+          },
+          "merged": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "receiptId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "monoTxId": {
+                  "type": "string"
+                }
+              },
+              "required": ["receiptId", "monoTxId"],
+              "additionalProperties": false
+            }
           }
         },
-        "required": ["matches"],
+        "required": ["matches", "merged"],
         "additionalProperties": false,
         "description": "Відповідь GET /api/finyk/receipts/bank-matches: чеки, ручні витрати яких схожі на пізнішу операцію банку."
       },

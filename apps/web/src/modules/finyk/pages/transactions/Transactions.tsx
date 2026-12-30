@@ -94,6 +94,7 @@ export function Transactions({
   onClearDayFilter,
   onConnectBank,
   receiptLinks,
+  receiptBank,
   focusTxId,
   onFocusTxConsumed,
   onDuplicateManualExpense,
@@ -383,6 +384,7 @@ export function Transactions({
         accounts={accounts}
         customCategories={customCategories}
         hasReceipt={receiptLinks?.hasReceipt}
+        maybeDoubled={receiptBank?.maybeDoubled}
         onToggleSelect={selection.toggleSelect}
         onSwipeHideTx={selection.stableSwipeHideTx}
         onSwipeDeleteManual={selection.stableSwipeDeleteManual}
@@ -483,6 +485,7 @@ export function Transactions({
               accounts={accounts}
               showBalance={showBalance}
               toast={toast}
+              receiptBank={receiptBank}
               transfers={transfers}
               refunds={refunds}
               debtPayments={debtPayments}
@@ -611,6 +614,7 @@ export function Transactions({
           receiptId={
             receiptLinks?.getReceiptId(editingBankTransaction.id) ?? null
           }
+          onSplitReceipt={receiptBank?.splitFor(editingBankTransaction.id)}
           hideAmount={!showBalance}
           manualDebts={manualDebts}
           setManualDebts={setManualDebts}

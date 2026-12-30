@@ -343,6 +343,10 @@ export type ReceiptBankMatch = z.infer<typeof ReceiptBankMatchSchema>;
 
 export const ReceiptBankMatchesResponseSchema = z.object({
   matches: z.array(ReceiptBankMatchSchema),
+  /** Уже обʼєднані пари: для них у деталях операції є «Це дві різні покупки». */
+  merged: z.array(
+    z.object({ receiptId: z.number().int().positive(), monoTxId: z.string() }),
+  ),
 });
 export type ReceiptBankMatchesResponse = z.infer<
   typeof ReceiptBankMatchesResponseSchema

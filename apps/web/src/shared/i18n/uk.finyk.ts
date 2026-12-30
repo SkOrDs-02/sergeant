@@ -2,6 +2,7 @@
 import { finykReviewMessages } from "./uk.finykReview";
 import { finykSavingsMessages } from "./uk.finykSavings";
 import { finykDebtAssetsMessages } from "./uk.finykDebtAssets";
+import { finykReceiptBankMessages } from "./uk.finykReceiptBank";
 import { finykReceiptTotalMessages } from "./uk.finykReceiptTotal";
 import { finykMonoDisconnectMessages } from "./uk.finykMonoDisconnect";
 import { finykModelHintMessages } from "./uk.finykModelHint";
@@ -11,6 +12,7 @@ export const finykPageMessages = {
   ...finykSavingsMessages,
   ...finykDebtAssetsMessages,
   ...finykReceiptTotalMessages,
+  ...finykReceiptBankMessages,
   ...finykModelHintMessages,
   ...finykMonoDisconnectMessages,
   quickActions: {
