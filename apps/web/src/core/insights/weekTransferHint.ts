@@ -20,6 +20,7 @@ import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 import { readFinykStatsContext } from "@finyk/lib/lsStats";
 import { getCachedFinykSqliteState } from "@finyk/lib/sqliteReader";
 import { readTransferDecisions } from "@finyk/lib/transferDecisions";
+import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
 import { getKyivDayKey } from "@shared/lib/time/kyivTime";
 import { useStorageReady } from "../db/storageReady";
 import { useHubStorageBump } from "../hub/useHubStorageBump";
@@ -56,8 +57,11 @@ export function readWeekTransferHint(weekKey: string): number {
 export function useWeekTransferHint(weekKey: string | undefined): number {
   const ready = useStorageReady();
   const bump = useHubStorageBump();
+  // «Не зараз» діє до кінця київської доби.
+  const kyivNow = useKyivDayNow();
   return useMemo(() => {
     void bump;
+    void kyivNow;
     return ready && weekKey ? readWeekTransferHint(weekKey) : 0;
-  }, [ready, bump, weekKey]);
+  }, [ready, bump, kyivNow, weekKey]);
 }

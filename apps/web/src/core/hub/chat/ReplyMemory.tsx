@@ -43,7 +43,7 @@ function MemoryRecord({ content }: { content: string }) {
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary className="focus-ring flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg text-text [&::-webkit-details-marker]:hidden">
+      <summary className="focus-ring flex min-h-[44px] cursor-pointer list-none items-center gap-2 rounded-lg text-text [&::-webkit-details-marker]:hidden">
         <span
           className={
             open ? "min-w-0 flex-1 break-words py-3" : "min-w-0 flex-1 truncate"

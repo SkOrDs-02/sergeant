@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import {
   __setFinykMonoMirrorCacheForTests,
@@ -10,7 +10,14 @@ import {
   __setFinykSqliteStateCacheForTests,
   clearFinykSqliteCache,
 } from "@finyk/lib/sqliteReader";
-import { FINYK_TRANSFER_SUGGESTION_REJECTED_TX_KEY } from "@sergeant/finyk-domain/storage-keys";
+import {
+  FINYK_TRANSFER_SUGGESTION_REJECTED_TX_KEY,
+  FINYK_TRANSFER_SUGGESTION_SNOOZED_KEY,
+} from "@sergeant/finyk-domain/storage-keys";
+import {
+  findInternalTransferSuggestions,
+  transferSuggestionPairKey,
+} from "@sergeant/finyk-domain/domain/transferMatching";
 import { WeekTransferNotice } from "./WeekTransferNotice";
 import { readWeekTransferHint } from "./weekTransferHint";
 
@@ -55,6 +62,10 @@ beforeEach(() => {
   seed();
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("непозначені перекази у звіті тижня", () => {
   it("рахує лише пари цього тижня, переказ людині не чіпає", () => {
     expect(readWeekTransferHint(WEEK_KEY)).toBe(120_000);
@@ -82,6 +93,24 @@ describe("непозначені перекази у звіті тижня", () 
   it("мовчить, поки збережені категорії ще не прочитано", () => {
     clearFinykSqliteCache();
     expect(readWeekTransferHint(WEEK_KEY)).toBe(0);
+  });
+
+  it("повертає відкладену пару після київської півночі без події сховища", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-05-11T20:30:00Z"));
+    const [pair] = findInternalTransferSuggestions(PAIR as never[]);
+    localStorage.setItem(
+      FINYK_TRANSFER_SUGGESTION_SNOOZED_KEY,
+      JSON.stringify({ [transferSuggestionPairKey(pair!)]: "2026-05-11" }),
+    );
+    render(<WeekTransferNotice weekKey={WEEK_KEY} />, {
+      wrapper: MemoryRouter,
+    });
+    expect(screen.queryByRole("link")).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(60 * 60 * 1000);
+    });
+    expect(screen.getByRole("link")).toBeInTheDocument();
   });
 
   it("називає суму й веде в операції того самого тижня", () => {

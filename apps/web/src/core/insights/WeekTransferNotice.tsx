@@ -22,7 +22,7 @@ export function WeekTransferNotice({ weekKey }: { weekKey: string }) {
         {copy.counted}
       </p>
       <Link
-        className="focus-ring inline-flex min-h-11 items-center underline"
+        className="focus-ring inline-flex min-h-[44px] items-center underline"
         to={`/finyk/transactions?from=${weekKey}&to=${shiftDayKey(weekKey, 6)}`}
       >
         {copy.open}
