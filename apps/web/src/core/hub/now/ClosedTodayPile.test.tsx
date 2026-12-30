@@ -69,6 +69,26 @@ describe("ClosedTodayPile", () => {
     expect(onOpenModule).toHaveBeenCalledWith("finyk");
   });
 
+  it("не повторює звички, коли «Зараз» уже каже, що їх закрито", () => {
+    mocks.items = [
+      {
+        module: "routine",
+        label: "Звички",
+        statement: "усі відмічені",
+        value: "5/5",
+      },
+    ];
+    const { container } = render(
+      <ClosedTodayPile
+        activeModules={["routine"]}
+        recs={[]}
+        onOpenModule={vi.fn()}
+        habitsClosed
+      />,
+    );
+    expect(container.firstChild).toBeNull();
+  });
+
   it("перераховується на тік сховища", () => {
     const { rerender } = render(
       <ClosedTodayPile

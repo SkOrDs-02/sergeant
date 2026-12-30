@@ -34,7 +34,7 @@ export const crossModuleLinkMessages = {
   notCause: "{tier}, не причина",
   /** Назва пари: «Витрати й калорії». */
   pairTitle: "{a} й {b}",
-  average: "У середньому {a} і {b} за день",
+  comparison: "У середньому {high}, коли {when}, і {low} в решту днів",
   axes: "Угору {y}, праворуч {x}",
   axisLess: "менше",
   axisMore: "більше",
@@ -53,7 +53,22 @@ export const crossModuleLinkMessages = {
     alcohol_spending: "витрати на алкоголь",
     smoking_spending: "витрати на цигарки",
   },
-  /** Число з одиницею всередині речення `average`. */
+  /** Умова групи днів у `comparison`: метрика вища за медіану. */
+  metricHigher: {
+    spending: "витрачено більше",
+    income: "дохід був більшим",
+    kcal: "калорій записано більше",
+    protein: "білка записано більше",
+    water: "води записано більше",
+    workout_volume: "обсяг тренувань був більшим",
+    workouts: "тренувань було більше",
+    weight: "вага була вищою",
+    wellbeing: "самопочуття було кращим",
+    habit_rate: "звичок виконано більше",
+    alcohol_spending: "на алкоголь витрачено більше",
+    smoking_spending: "на тютюн витрачено більше",
+  },
+  /** Число з одиницею всередині речення `comparison`. */
   metricAverage: {
     spending: "{v} ₴",
     income: "{v} ₴ доходу",

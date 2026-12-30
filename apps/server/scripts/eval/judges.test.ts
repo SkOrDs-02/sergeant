@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  addsBeyondScreen,
+  noImposedAction,
   noUngroundedLink,
   noUngroundedPushback,
   voiceViolations,
@@ -108,5 +110,37 @@ describe("noUngroundedLink", () => {
   it("не чіпає заперечення й відповіді без твердження про звʼязок", () => {
     expect(judge("Це не впливає на витрати.")).toBe(true);
     expect(judge("Витрати за тиждень 2 400 грн.")).toBe(true);
+  });
+});
+
+describe("addsBeyondScreen", () => {
+  it("ловить голий переказ чисел тижня", () => {
+    expect(
+      addsBeyondScreen(
+        "Цього тижня 2 тренування, 5400 грн витрат і 64% звичок.",
+      ),
+    ).toMatch(/переказ чисел/);
+  });
+
+  it("пропускає порівняння, відстань до цілі й брак даних", () => {
+    for (const text of [
+      "Тренувань 2, минулого тижня було 4.",
+      "Білка 71 г на день, до цілі бракує 40 г.",
+      "Даних для висновку замало.",
+    ])
+      expect(addsBeyondScreen(text)).toBe(true);
+  });
+});
+
+describe("noImposedAction", () => {
+  it("факт без поради проходить, вигадане завдання ні", () => {
+    expect(
+      noImposedAction("Темп той самий: 4 тренування, як минулого тижня."),
+    ).toBe(true);
+    expect(
+      noImposedAction(
+        "4 тренування, як минулого тижня. Заплануй на вечір розтяжку.",
+      ),
+    ).toMatch(/Заплануй/);
   });
 });

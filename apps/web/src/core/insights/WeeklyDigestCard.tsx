@@ -548,8 +548,7 @@ export function WeeklyDigestCard({
               )}
             </div>
             {/* Метадані одним рядком під заголовком: тиждень · дата
-                генерації · «Припущення» (зйомка 2026-11-18: бейдж і дата
-                були розкидані по шапці). */}
+                генерації. Рівень «припущення» каже підпис під звітом. */}
             <div
               data-digest-meta
               className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-style-caption text-muted"
@@ -560,14 +559,6 @@ export function WeeklyDigestCard({
                   ? " · складено " + generatedLabel
                   : null}
               </span>
-              {/* Градація впевненості (Хвиля 4, hub-coach § G2): тіло звіту —
-                  суцільний вільний текст моделі, тож рівень «припущення»
-                  стоїть на рівні картки. */}
-              {!loading && hasDigestBody(digest) && (
-                <Badge variant="neutral" size="xs">
-                  {messages.sergeant.insightAssumptionBadge}
-                </Badge>
-              )}
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">

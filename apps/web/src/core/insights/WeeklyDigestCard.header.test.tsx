@@ -51,7 +51,7 @@ describe("WeeklyDigestCard — шапка", () => {
     expect(title.className).not.toMatch(/\btruncate\b/);
     expect(title.className).toMatch(/\bshrink-0\b/);
     expect(screen.getByText("Новий звіт")).toBeInTheDocument();
-    expect(screen.getByText("Припущення")).toBeInTheDocument();
+    expect(screen.queryByText("Припущення")).toBeNull();
     // Рядок із заголовком і бейджами переноситься, а не ріже заголовок.
     expect(title.parentElement?.className).toMatch(/\bflex-wrap\b/);
   });
@@ -65,15 +65,11 @@ describe("WeeklyDigestCard — шапка", () => {
     expect(screen.queryByText(/лист\./)).toBeNull();
   });
 
-  it("метадані одним рядком під заголовком: тиждень · дата · «Припущення»", () => {
+  it("метадані одним рядком під заголовком: тиждень · дата", () => {
     render(<WeeklyDigestCard />);
     const meta = document.querySelector("[data-digest-meta]");
     expect(meta).not.toBeNull();
     expect(meta?.textContent).toMatch(/9–15 лис 2026 · складено 16 лис/);
-    expect(meta).toContainElement(screen.getByText("Припущення"));
-    // У рядку заголовка лишається лише стан «Новий звіт».
-    const titleRow = screen.getByText("Звіт тижня").parentElement;
-    expect(titleRow).not.toContainElement(screen.getByText("Припущення"));
   });
 
   it("«Переглянути звіт» виглядає активною дією: шеврон, aria-expanded, не сіра", () => {
