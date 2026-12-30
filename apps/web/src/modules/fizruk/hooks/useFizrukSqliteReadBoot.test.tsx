@@ -11,6 +11,7 @@ import { renderHook, waitFor } from "@testing-library/react";
 const useAuthMock = vi.fn();
 const bootMock = vi.fn();
 const notifyMock = vi.fn();
+const pendingMock = vi.fn(() => false);
 
 vi.mock("../../../core/auth/AuthContext", () => ({
   useAuth: () => useAuthMock(),
@@ -20,6 +21,7 @@ vi.mock("../lib/sqliteReadBoot", () => ({
 }));
 vi.mock("../lib/sqliteReadGate", () => ({
   notifyFizrukSqliteCacheRefresh: () => notifyMock(),
+  hasPendingFizrukWrites: () => pendingMock(),
 }));
 
 import { logger } from "@shared/lib";
@@ -34,6 +36,19 @@ beforeEach(() => {
 });
 
 describe("useFizrukSqliteReadBoot", () => {
+  it("не показує збій читання, поки черга затримує перше оновлення", async () => {
+    useAuthMock.mockReturnValue({ user: { id: "u1" } });
+    bootMock.mockResolvedValueOnce(true);
+    pendingMock.mockReturnValue(true);
+    try {
+      renderHook(() => useFizrukSqliteReadBoot());
+      await waitFor(() => expect(isFizrukReadBootInFlight()).toBe(false));
+      expect(hasFizrukReadBootSettled()).toBe(false);
+    } finally {
+      pendingMock.mockReturnValue(false);
+    }
+    expect(hasFizrukReadBootSettled()).toBe(true);
+  });
   it("чекає на другу спробу, якщо перша завершилась без даних", async () => {
     useAuthMock.mockReturnValue({ user: { id: "u1" } });
     let finish!: (value: boolean) => void;

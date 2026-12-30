@@ -101,6 +101,25 @@ export function toDisplayAmount(
   return source === "manual" ? Math.abs(amount) : Math.abs(amount) / 100;
 }
 
+/** Суми з точністю до копійки порівнюємо без похибки віднімання гривень. */
+export function matchesAmountTolerance(
+  actual: number,
+  expected: number,
+  tolerance: number,
+): boolean {
+  const actualMinor = Math.round(actual * 100);
+  const expectedMinor = Math.round(expected * 100);
+  if (
+    Number.isSafeInteger(actualMinor) &&
+    Number.isSafeInteger(expectedMinor) &&
+    actualMinor / 100 === actual &&
+    expectedMinor / 100 === expected
+  ) {
+    return Math.abs(actualMinor - expectedMinor) / 100 <= tolerance;
+  }
+  return Math.abs(actual - expected) <= tolerance;
+}
+
 function normalizeText(value: unknown): string {
   return String(value ?? "")
     .trim()
@@ -195,8 +214,14 @@ function matchesFinykSearch(
   }
   if (filters.amount !== undefined) {
     const source = txSourceOf(tx);
-    const diff = Math.abs(toDisplayAmount(tx, source) - filters.amount);
-    if (diff > filters.amountTolerance) return false;
+    if (
+      !matchesAmountTolerance(
+        toDisplayAmount(tx, source),
+        filters.amount,
+        filters.amountTolerance,
+      )
+    )
+      return false;
   }
   if (filters.dateFrom && tx.date && tx.date < filters.dateFrom) return false;
   if (filters.dateTo && tx.date && tx.date > filters.dateTo) return false;
