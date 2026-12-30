@@ -263,6 +263,8 @@ export const coreMessages = {
     // Hero хаба (redesign v3): витрати дня проти плану дня Фініка.
     spendHero: {
       label: "Витрати сьогодні",
+      // Телефон в іншому поясі, і його дата не збігається з київською.
+      labelKyivDay: "Витрати {date} за Києвом",
       plan: "план",
       left: "ще",
       over: "понад",

@@ -42,6 +42,44 @@ export function readBalanceFirstPaintHidden(): boolean {
   return safeReadStringLSDurable(STORAGE_KEYS.FINYK_SHOW_BALANCE) === "0";
 }
 
+/**
+ * Вибір «Приховати суми», зроблений до першого pull. У `finyk_prefs` він ще
+ * не потрапив (`prefsWriteGate`), тож ні кеш, ні дзеркало про нього не
+ * знають. Без цього запису Головна показувала суми попри ввімкнений
+ * перемикач, а перезавантаження вимикало і його (2026-12-30).
+ *
+ * `userId` звіряє той, хто відновлює зміну (`restorePendingFinykBalance`);
+ * вихід з акаунта стирає ключ разом з іншими.
+ */
+interface PendingBalance {
+  userId: string;
+  showBalance: boolean;
+}
+
+export function readPendingBalance(): PendingBalance | null {
+  const raw = safeReadStringLSDurable(STORAGE_KEYS.FINYK_SHOW_BALANCE_PENDING);
+  if (raw === null) return null;
+  try {
+    const v = JSON.parse(raw) as Partial<PendingBalance> | null;
+    return typeof v?.userId === "string" && typeof v.showBalance === "boolean"
+      ? { userId: v.userId, showBalance: v.showBalance }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writePendingBalance(pending: PendingBalance): void {
+  safeWriteStringLSDurable(
+    STORAGE_KEYS.FINYK_SHOW_BALANCE_PENDING,
+    JSON.stringify(pending),
+  );
+}
+
+export function clearPendingBalance(): void {
+  safeRemoveLSDurable(STORAGE_KEYS.FINYK_SHOW_BALANCE_PENDING);
+}
+
 /** Для тестів: скидає дзеркало першого кадру. */
 export function __resetBalanceFirstPaintMirrorForTests(): void {
   safeRemoveLSDurable(STORAGE_KEYS.FINYK_SHOW_BALANCE_FIRST_PAINT);

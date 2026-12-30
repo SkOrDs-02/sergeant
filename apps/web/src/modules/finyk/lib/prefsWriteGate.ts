@@ -29,6 +29,7 @@ import {
 import { readActiveSqliteUserId } from "../../../core/db/sqlite";
 import { hasCompletedInitialPull } from "../../../core/syncEngine/initialPullState";
 import { isSyncableUserId } from "../../../core/syncEngine/syncableUserId";
+import { writePendingBalance } from "./balanceMirror";
 import { getCachedFinykSqliteState } from "./sqliteReader";
 
 /** `true`, коли prefs можна відправляти в хмару без ризику затерти чуже. */
@@ -48,7 +49,8 @@ export function isFinykPrefsWritable(): boolean {
  * значенням із кешу). Тепер тримаємо `база -> останнє нове значення` і після
  * pull накладаємо як дельту на свіжий локальний рядок (`flushDeferredFinykPrefs`
  * у `chatBridge.ts`). Лише памʼять процесу: перезавантаження до першого pull
- * відкладене губить (задокументовано в каноні).
+ * відкладене губить (задокументовано в каноні). Виняток - «Приховати суми»:
+ * це приватність, тож вибір лежить ще й на диску (`balanceMirror`).
  */
 let deferred: { base: PrefsLike; latest: PrefsLike } | null = null;
 
@@ -74,6 +76,35 @@ function composeOnto(
   );
 }
 
+/**
+ * Тримає на диску останній вибір «Приховати суми». Пишемо лише справжню зміну:
+ * хук відкладає знімок на кожен рендер, і без цієї умови екран, відкритий
+ * після перезавантаження, стер би ще не злитий вибір. Прибирає ключ
+ * `flushDeferredFinykPrefs`.
+ */
+export function rememberPendingBalance(
+  from: boolean | undefined,
+  to: boolean,
+): void {
+  const userId = readActiveSqliteUserId();
+  if (userId && from !== undefined && from !== to) {
+    writePendingBalance({ userId, showBalance: to });
+  }
+}
+
+/** Повертає в чергу вибір із диска поверх того, що вже відклав екран. */
+export function deferPendingBalance(showBalance: boolean): void {
+  const onto = deferred ?? {
+    base: columnsToLike(emptyPrefsColumns()),
+    latest: columnsToLike(emptyPrefsColumns()),
+  };
+  deferred = {
+    // Екран міг відкритись уже з цим вибором: без різниці дельти не буде.
+    base: { ...onto.base, showBalance: !showBalance },
+    latest: { ...onto.latest, showBalance },
+  };
+}
+
 /** `base` фіксується першим відкладенням; `latest` - остання думка людини. */
 export function deferFinykPrefsChange(
   base: PrefsLike | null,
@@ -89,6 +120,7 @@ export function deferFinykPrefsChange(
           base: deferred?.base ?? base ?? columnsToLike(emptyPrefsColumns()),
           latest,
         };
+  rememberPendingBalance(base?.showBalance, latest.showBalance);
 }
 
 /**

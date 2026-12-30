@@ -64,8 +64,10 @@ import {
   applyPrefsDeltaToColumns,
   columnsFromRow,
 } from "@sergeant/finyk-domain/domain/prefsDelta";
+import { clearPendingBalance, readPendingBalance } from "../balanceMirror.js";
 import {
   deferFinykPrefsPatch,
+  deferPendingBalance,
   hasDeferredFinykPrefs,
   isFinykPrefsWritable,
   takeDeferredFinykPrefs,
@@ -267,7 +269,7 @@ export async function mirrorFinykChatPrefs(
 let watchingInitialPull = false;
 
 /** Чат може змінити prefs без змонтованого Фініка: хук-слухач тут не допоможе. */
-function watchInitialPullForDeferred(): void {
+export function watchInitialPullForDeferred(): void {
   if (watchingInitialPull) return;
   watchingInitialPull = true;
   const unsubscribe = subscribeInitialPull(() => {
@@ -287,7 +289,10 @@ function watchInitialPullForDeferred(): void {
 export async function flushDeferredFinykPrefs(): Promise<boolean> {
   if (!hasDeferredFinykPrefs() || !isFinykPrefsWritable()) return false;
   const delta = takeDeferredFinykPrefs();
-  if (!delta) return true;
+  if (!delta) {
+    clearPendingBalance();
+    return true;
+  }
   const rt = await resolveChatDualWriteRuntime();
   if (!rt) return false;
   let current;
@@ -316,7 +321,27 @@ export async function flushDeferredFinykPrefs(): Promise<boolean> {
       delta,
     },
   ];
-  return applyOpsAndRefresh(rt, ops);
+  const applied = await applyOpsAndRefresh(rt, ops);
+  // Лише після вдалого запису: інакше наступний старт повторить спробу.
+  if (applied) clearPendingBalance();
+  return applied;
+}
+
+/**
+ * Після старту: повернути в чергу вибір «Приховати суми», який не встиг лягти
+ * в `finyk_prefs` до перезавантаження. Відкладаємо лише це поле, тож решта
+ * непрочитаного профілю не зачіпається.
+ */
+export function restorePendingFinykBalance(userId: string): void {
+  const pending = readPendingBalance();
+  if (!pending) return;
+  if (pending.userId !== userId) {
+    clearPendingBalance();
+    return;
+  }
+  deferPendingBalance(pending.showBalance);
+  if (isFinykPrefsWritable()) void flushDeferredFinykPrefs();
+  else watchInitialPullForDeferred();
 }
 
 function safeStringify(value: unknown, fallback: string): string {

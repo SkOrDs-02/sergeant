@@ -33,7 +33,12 @@ import {
   createTestSqlite,
   type TestSqliteHandle,
 } from "../lib/sqliteWriter/__tests__/testSqlite.js";
-import { mirrorFinykChatMonthlyPlan } from "../lib/sqliteWriter/chatBridge.js";
+import {
+  mirrorFinykChatMonthlyPlan,
+  restorePendingFinykBalance,
+} from "../lib/sqliteWriter/chatBridge.js";
+import { readPendingBalance } from "../lib/balanceMirror";
+import { isFinykBalanceHidden } from "../lib/balanceVisibility";
 import { __resetDeferredFinykPrefsForTests } from "../lib/prefsWriteGate";
 import { useFinykDualWriteSync } from "./useFinykDualWriteSync";
 import type { FinykStorageSlots } from "./useFinykStorageSlots";
@@ -117,6 +122,82 @@ describe("useFinykDualWriteSync: гейт першого pull для prefs", () 
     expect((row["prefs_delta"] as Record<string, unknown>)["rules"]).toBe(
       undefined,
     );
+  });
+
+  it("«Приховати суми» до першого pull діє одразу, переживає перезавантаження і доходить у профіль", async () => {
+    const { rerender, unmount } = renderHook(
+      ({ s }) => useFinykDualWriteSync(s),
+      { initialProps: { s: slots() } },
+    );
+    expect(isFinykBalanceHidden()).toBe(false);
+    rerender({ s: slots({ showBalance: false }) });
+    // Поверхні поза Фініком (Головна) читають саме це.
+    expect(isFinykBalanceHidden()).toBe(true);
+
+    // Перезавантаження під час збою: памʼять процесу зникає.
+    unmount();
+    __resetDeferredFinykPrefsForTests();
+    clearFinykSqliteCache();
+    expect(isFinykBalanceHidden()).toBe(true);
+    // Налаштування відкрито раніше, ніж відпрацював старт: вибір не стерто.
+    const second = renderHook(() =>
+      useFinykDualWriteSync(slots({ showBalance: false })),
+    );
+    second.rerender();
+    second.unmount();
+    restorePendingFinykBalance(USER_ID);
+    expect(prefsOps()).toHaveLength(0);
+
+    // Звʼязок повернувся; Фінік і Налаштування закриті.
+    act(() => {
+      markInitialPullComplete(USER_ID, {});
+    });
+    await vi.waitFor(() => expect(readPendingBalance()).toBeNull());
+    expect(prefsOps()).toHaveLength(1);
+    const delta = prefsOps()[0]![1].row["prefs_delta"];
+    expect(delta).toEqual({ v: 2, scalars: { showBalance: false } });
+    expect(isFinykBalanceHidden()).toBe(true);
+  });
+
+  it("«Приховати суми» без контексту запису (перенесення відкладено) не губиться", () => {
+    __clearFinykDualWriteContextForTests();
+    const { rerender } = renderHook(({ s }) => useFinykDualWriteSync(s), {
+      initialProps: { s: slots() },
+    });
+    expect(readPendingBalance()).toBeNull();
+    rerender({ s: slots({ showBalance: false }) });
+    expect(readPendingBalance()).toEqual({
+      userId: USER_ID,
+      showBalance: false,
+    });
+    expect(isFinykBalanceHidden()).toBe(true);
+  });
+
+  it("передумали до першого pull: діє останній вибір, у профіль нічого не йде", async () => {
+    const { rerender } = renderHook(({ s }) => useFinykDualWriteSync(s), {
+      initialProps: { s: slots() },
+    });
+    rerender({ s: slots({ showBalance: false }) });
+    rerender({ s: slots({ showBalance: true }) });
+    expect(isFinykBalanceHidden()).toBe(false);
+    act(() => {
+      markInitialPullComplete(USER_ID, {});
+    });
+    await vi.waitFor(() => expect(readPendingBalance()).toBeNull());
+    expect(prefsOps()).toHaveLength(0);
+  });
+
+  it("незлитий вибір іншого користувача не застосовується", () => {
+    const { rerender } = renderHook(({ s }) => useFinykDualWriteSync(s), {
+      initialProps: { s: slots() },
+    });
+    rerender({ s: slots({ showBalance: false }) });
+    restorePendingFinykBalance("u-other");
+    expect(readPendingBalance()).toBeNull();
+    // Знімає слухача першого pull, щоб він не дістався наступному тесту.
+    act(() => {
+      markInitialPullComplete(USER_ID, {});
+    });
   });
 
   it("зміна плану з чату ДО першого pull не губиться: відкладається й іде дельтою після pull", async () => {
