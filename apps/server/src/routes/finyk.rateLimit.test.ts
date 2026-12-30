@@ -67,6 +67,11 @@ for (const path of [
 ]) {
   vi.doMock(path, () => ({ default: ok }));
 }
+vi.doMock("../modules/finyk/receipts/bankMatch.js", () => ({
+  listReceiptBankMatchesHandler: ok,
+  decideReceiptBankMatchHandler: ok,
+  undoReceiptBankMatchHandler: ok,
+}));
 vi.doMock("../modules/finyk/import/batches.js", () => ({
   getImportBatchHandler: ok,
   deleteImportBatchHandler: ok,
@@ -126,6 +131,9 @@ const BUCKETS: Array<[Method, string, number]> = [
   ["post", "/api/finyk/receipts", 30],
   ["get", "/api/finyk/receipts/7", 60],
   ["post", "/api/finyk/receipts/7/pantry-applied", 30],
+  ["get", "/api/finyk/receipts/bank-matches", 60],
+  ["post", "/api/finyk/receipts/7/bank-match", 30],
+  ["post", "/api/finyk/receipts/7/bank-match/undo", 30],
   ["post", "/api/finyk/import/statement/preview", 30],
   ["post", "/api/finyk/import/commit", 10],
   ["get", "/api/finyk/import/batches/7", 60],

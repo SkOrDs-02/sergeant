@@ -1876,6 +1876,111 @@ export const paths: ZodOpenApiPathsObject = {
       },
     },
   },
+  "/api/finyk/receipts/bank-matches": {
+    get: {
+      summary: "Чеки, витрати яких схожі на пізнішу операцію банку",
+      tags: ["finyk"],
+      security: cookieOrBearer,
+      responses: {
+        "200": {
+          description: "Порожній список, якщо питати нема про що.",
+          content: {
+            "application/json": {
+              schema: namedSchemas.ReceiptBankMatchesResponse,
+            },
+          },
+        },
+        "401": unauthorized,
+      },
+    },
+  },
+  "/api/finyk/receipts/{id}/bank-match": {
+    post: {
+      summary: "Відповісти, чи чек і операція банку це одна покупка",
+      tags: ["finyk"],
+      security: cookieOrBearer,
+      parameters: [
+        {
+          name: "id",
+          in: "path",
+          required: true,
+          schema: { type: "integer", minimum: 1 },
+          description: "`receipts.id`.",
+        },
+      ],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: namedSchemas.ReceiptBankDecisionRequest,
+          },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Нова привʼязка чека; повтор дає той самий результат.",
+          content: {
+            "application/json": {
+              schema: namedSchemas.ReceiptBankDecisionResponse,
+            },
+          },
+        },
+        "400": validationError,
+        "401": unauthorized,
+        "404": {
+          description: "Чужий чек АБО неіснуючий id (сервер не розрізняє).",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "409": {
+          description:
+            "RECEIPT_BANK_MATCH_STALE: записи змінились. RECEIPT_BANK_MATCH_BLOCKED: на витраті є поділ чи борг. Жодних змін.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+      },
+    },
+  },
+  "/api/finyk/receipts/{id}/bank-match/undo": {
+    post: {
+      summary: "Скасувати обʼєднання чека з операцією банку",
+      tags: ["finyk"],
+      security: cookieOrBearer,
+      parameters: [
+        {
+          name: "id",
+          in: "path",
+          required: true,
+          schema: { type: "integer", minimum: 1 },
+          description: "`receipts.id`.",
+        },
+      ],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: namedSchemas.ReceiptBankUndoRequest },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Нова привʼязка чека; повтор дає той самий результат.",
+          content: {
+            "application/json": {
+              schema: namedSchemas.ReceiptBankDecisionResponse,
+            },
+          },
+        },
+        "400": validationError,
+        "401": unauthorized,
+        "404": {
+          description: "Чужий чек АБО неіснуючий id (сервер не розрізняє).",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+        "409": {
+          description: "RECEIPT_BANK_MATCH_STALE: скасовувати вже нема чого.",
+          content: { "application/json": { schema: namedSchemas.ApiError } },
+        },
+      },
+    },
+  },
 
   // ────────────────────── Масове ведення (/api/finyk/import/*) ──────────────
   // Спека: `docs/work/specs/receipt-scan.md` § Фаза 2.
