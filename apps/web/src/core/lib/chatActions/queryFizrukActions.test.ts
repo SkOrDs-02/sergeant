@@ -328,7 +328,7 @@ describe("історія тренувань до поточного момент
 });
 
 it("маршрутизує читання шаблонів тренувань", () => {
-  __setFizrukSqliteCacheForTests({ templates: [] });
+  __setFizrukSqliteCacheForTests({ workoutTemplates: [] });
   expect(
     call({ name: "list_fizruk_items", input: { kind: "templates" } }),
   ).toBe("Шаблонів тренувань немає.");
