@@ -52,6 +52,20 @@ export function getKyivGreeting(): string {
  */
 export function formatKyivNominativeDate(): string {
   const { year, month, day } = getKyivDateParts();
+  return formatNominativeDate(year, month, day);
+}
+
+/** Той самий формат для ключа дня `YYYY-MM-DD` (напр. день пристрою). */
+export function formatNominativeDayKey(dayKey: string): string {
+  const [year = NaN, month = NaN, day = NaN] = dayKey.split("-").map(Number);
+  return formatNominativeDate(year, month, day);
+}
+
+function formatNominativeDate(
+  year: number,
+  month: number,
+  day: number,
+): string {
   try {
     const inst = new Date(Date.UTC(year, month - 1, day, 9, 0, 0));
     const weekdayStr = inst.toLocaleDateString("uk-UA", {
