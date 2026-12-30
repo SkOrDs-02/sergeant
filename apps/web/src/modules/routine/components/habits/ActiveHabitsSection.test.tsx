@@ -123,6 +123,18 @@ describe("ActiveHabitsSection", () => {
     expect(screen.getByLabelText("Пошук звичок у списку")).toBeInTheDocument();
   });
 
+  it("пояснює, де шукати звички, коли всі в архіві", () => {
+    render(
+      <Harness
+        initial={makeRoutine([
+          { ...makeHabit("h1", "Вода", 0), archived: true },
+        ])}
+      />,
+    );
+    expect(screen.getByText("Усі звички в архіві")).toBeVisible();
+    expect(screen.getByText(/Відновити/)).toBeVisible();
+  });
+
   it("renders an empty state when there are no active habits", () => {
     render(<Harness initial={defaultRoutineState()} />);
     expect(screen.getByText("Звичок ще немає")).toBeInTheDocument();

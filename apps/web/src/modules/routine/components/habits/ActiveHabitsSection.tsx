@@ -69,6 +69,7 @@ export function ActiveHabitsSection({
     );
   }, [routine.habits, routine.habitOrder, q]);
 
+  const hasArchived = routine.habits.some((h) => h.archived);
   const activeCount = routine.habits.filter((h) => !h.archived).length;
   const hasActive = activeCount > 0;
   const canReorder = activeCount > 1 && q === "";
@@ -163,8 +164,16 @@ export function ActiveHabitsSection({
         <RoutineEmptyGate>
           <ModuleEmptyState
             module="routine"
-            title={messages.routine.emptyHabits}
-            description={messages.routine.emptyHabitsDescription}
+            title={
+              hasArchived
+                ? messages.routine.allArchived
+                : messages.routine.emptyHabits
+            }
+            description={
+              hasArchived
+                ? messages.routine.allArchivedDescription
+                : messages.routine.emptyHabitsDescription
+            }
             onAction={onCreateHabit}
             actionLabel={
               <>

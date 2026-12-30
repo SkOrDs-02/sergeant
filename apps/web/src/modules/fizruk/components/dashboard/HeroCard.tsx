@@ -126,6 +126,7 @@ export interface HeroCardProps {
   readonly state: HeroCardState;
   /** Localized date label, e.g. "середа, 23 квітня". */
   readonly today: string;
+  readonly hasHistory?: boolean | undefined;
   /**
    * До шести рядків «стан тіла» (рішення 1/5) — рендеряться в станах
    * `today` / `upcoming` / `empty`, відсутні в `active`. Порожній масив
@@ -166,7 +167,12 @@ export interface HeroCardProps {
 export function HeroCard(props: HeroCardProps) {
   const { state, today, recoveryRows, recoverByDate, onOpenAtlas } = props;
   const kicker: HeroKickerInfo = { today };
-  const body: HeroBodyInfo = { recoveryRows, recoverByDate, onOpenAtlas };
+  const body: HeroBodyInfo = {
+    hasHistory: props.hasHistory,
+    recoveryRows,
+    recoverByDate,
+    onOpenAtlas,
+  };
   switch (state.kind) {
     case "lighter-week":
       return <LighterWeekState state={state} />;

@@ -12,6 +12,8 @@ import {
   buildWeeklyHabitPctText,
 } from "./recommendations/routineRecs";
 import { Recommendations } from "@sergeant/insights";
+import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
+import { BUILTIN_PROGRAMS, resolveProgramWeek } from "@sergeant/fizruk-domain";
 import { getCachedFizrukSqliteState } from "@fizruk/lib/sqliteReader";
 import {
   loadNutritionGoalPeriods,
@@ -36,7 +38,7 @@ import {
 import { MOBILITY_GROUP } from "@sergeant/fizruk-domain/constants";
 
 const { FINANCE_RULES, runRules } = Recommendations;
-export type Rec = Recommendations.Rec;
+export type Rec = Recommendations.Rec & { pauseSince?: number };
 
 interface Exercise {
   nameUk?: string;
@@ -195,6 +197,40 @@ const MUSCLE_GROUP_FORMS = {
   many: "груп",
 } as const;
 
+/** Не пропонувати вільний старт поверх запланованого заняття. */
+function workoutPlan(today: string, before?: string): string | null {
+  const { programs, monthlyPlan, workoutTemplates, workouts } =
+    getCachedFizrukSqliteState();
+  const program = BUILTIN_PROGRAMS.find(
+    (p) =>
+      p.id === programs?.activeProgramId &&
+      !resolveProgramWeek(p, workouts, programs.run)?.finished,
+  );
+  const days = monthlyPlan?.days ?? {};
+  for (const day of Object.keys(days)
+    .filter((d) => d >= today && (!before || d < before))
+    .sort()) {
+    if (program && day > today) break;
+    const id = days[day]?.templateId;
+    const template = workoutTemplates.find((t) => t.id === id);
+    if (template)
+      return `${template.name} · ${formatDayKeyUk(day, { todayKey: today })}`;
+  }
+  return program?.name ?? null;
+}
+
+function plannedWorkoutRec(plan: string, priority: number): Rec {
+  return {
+    id: "fizruk_upcoming",
+    module: "fizruk",
+    priority,
+    icon: "dumbbell",
+    action: "fizruk",
+    title: "План тренувань",
+    body: plan,
+  };
+}
+
 function buildFizrukRecs(): Rec[] {
   const recs: Rec[] = [];
   const workouts = parseFizrukWorkouts();
@@ -219,17 +255,26 @@ function buildFizrukRecs(): Rec[] {
 
   // Нескінченність = жодного парсабельного `endedAt`. Тоді мовчимо обидві
   // гілки: «Infinity днів без тренування» — не повідомлення, а баг напоказ.
-  if (Number.isFinite(daysSinceWorkout) && daysSinceWorkout > LONG_BREAK_DAYS) {
-    recs.push({
-      id: "fizruk_long_break",
-      module: "fizruk",
-      priority: 85,
-      icon: "dumbbell",
-      title: `${daysSinceWorkout} ${pluralDays(daysSinceWorkout)} без тренування`,
-      body: "Навіть легке тренування краще, ніж нічого.",
-      action: "fizruk",
-      pwaAction: "start_workout",
-    });
+  if (!Number.isFinite(daysSinceWorkout)) return recs;
+  if (daysSinceWorkout > LONG_BREAK_DAYS) {
+    const today = localDateKey(now);
+    const plan = workoutPlan(today);
+    if (plan) return [plannedWorkoutRec(plan, 85)];
+    return [
+      {
+        module: "fizruk",
+        priority: 85,
+        icon: "dumbbell",
+        action: "fizruk",
+        id: "fizruk_long_break",
+        title: "Останнє тренування в журналі",
+        body: formatDayKeyUk(localDateKey(new Date(lastEndedMs)), {
+          todayKey: today,
+        }),
+        pauseSince: lastEndedMs,
+        pwaAction: "start_workout",
+      },
+    ];
   }
 
   // Мʼязовий баланс. ОДНА картка на весь дисбаланс, а не картка на групу:
@@ -281,10 +326,13 @@ function buildFizrukRecs(): Rec[] {
   const monAgo = new Date(now);
   monAgo.setDate(now.getDate() - ((now.getDay() + 6) % 7));
   monAgo.setHours(0, 0, 0, 0);
-  const weekCount = completed.filter(
-    (w) => new Date(w.startedAt) >= monAgo,
-  ).length;
-  if (weekCount === 0 && now.getDay() >= 3) {
+  const trained = completed.some((w) => new Date(w.startedAt) >= monAgo);
+  if (!trained && now.getDay() >= 3) {
+    // План наступного тижня не замінює нагадування за цей тиждень.
+    const nextMonday = new Date(monAgo);
+    nextMonday.setDate(monAgo.getDate() + 7);
+    const plan = workoutPlan(localDateKey(now), localDateKey(nextMonday));
+    if (plan) return [...recs, plannedWorkoutRec(plan, 70)];
     recs.push({
       id: "fizruk_no_week_workout",
       module: "fizruk",

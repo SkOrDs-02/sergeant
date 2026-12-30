@@ -226,7 +226,7 @@ function TipRow({
         <button
           type="button"
           onClick={() => onHide(item)}
-          aria-label={`${coreMessages.hub.nowPile.hide}: ${item.title}`}
+          aria-label={`${item.pauseSince !== undefined ? coreMessages.hub.nowPile.hidePause : coreMessages.hub.nowPile.hide}: ${item.title}`}
           className="-mr-3 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted focus-ring"
         >
           <Icon name="close" size="sm" aria-hidden />
@@ -321,7 +321,7 @@ export function NowPile({
     (item: NowItem) => {
       focusPileHeading();
       check(item);
-      announce(copy.hidden);
+      announce(item.pauseSince !== undefined ? copy.hiddenPause : copy.hidden);
     },
     [check, announce, copy],
   );

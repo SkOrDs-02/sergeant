@@ -101,7 +101,9 @@ export function ClosedTodayPile({
                 {item.title}
               </span>
               <span className="mt-0.5 block text-style-label text-muted">
-                {coreMessages.hub.closedPile.hidden}
+                {item.pauseSince !== undefined
+                  ? coreMessages.hub.nowPile.hiddenPause
+                  : coreMessages.hub.closedPile.hidden}
               </span>
             </span>
             <Button

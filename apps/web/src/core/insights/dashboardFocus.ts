@@ -20,6 +20,14 @@ import {
 export const HUB_RECS_DISMISSED_KEY = "hub_recs_dismissed_v1";
 const DISMISSED_KEY = HUB_RECS_DISMISSED_KEY;
 
+// Одна позначка на останній завершений запис. Після зміни тренування не збігається.
+export function currentRecDismissals(prev: Record<string, number>) {
+  const next = dismissalsOfToday(prev);
+  if (typeof prev?.["fizrukPausedAfter"] === "number")
+    next["fizrukPausedAfter"] = prev["fizrukPausedAfter"];
+  return next;
+}
+
 // Підпис дії рядка «Зараз», коли rec не несе свого `pwaAction`: відкрити
 // модуль (знахідний відмінок: «Відкрити Їжу»). Імперативну дію
 // (`add_expense`, …) підписує `getModulePrimaryAction`.
@@ -53,13 +61,17 @@ export function useDashboardFocus() {
   // економило), а предикат залежить від поточної доби, якої в залежностях
   // немає, — застосунок, відкритий через північ, мусить повернути вчорашні
   // відкидання на найближчому рендері (тік раз на дві хвилини).
-  const visible = recs.filter((r) => !isDismissedToday(dismissed[r.id]));
+  const visible = recs.filter((r) =>
+    r.pauseSince !== undefined
+      ? dismissed["fizrukPausedAfter"] !== r.pauseSince
+      : !isDismissedToday(dismissed[r.id]),
+  );
 
   const dismiss = useCallback(
     (id: string) => {
       // Заодно викидаємо прострочені id, щоб мапа не росла.
       setDismissed((prev) => ({
-        ...dismissalsOfToday(prev),
+        ...currentRecDismissals(prev),
         [id]: Date.now(),
       }));
     },

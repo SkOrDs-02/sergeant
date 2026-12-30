@@ -14,7 +14,8 @@
  * своїм id походження), а фільтр читає обидва — рядок зникає, за яким би id
  * його не відкинули.
  *
- * Хрестик рядка ховає нагадування в «Закрито» до кінця ПОТОЧНОЇ особистої доби, не назавжди (рішення власника
+ * Виняток для паузи — до наступного завершеного тренування (30.12.2026).
+ * Для решти хрестик рядка ховає нагадування в «Закрито» до кінця ПОТОЧНОЇ особистої доби, не назавжди (рішення власника
  * 2026-10-01; межа доби — годинник пристрою, ADR-0078). Id правил
  * рекомендацій статичні, тож «назавжди» глушило сигнал на весь вік акаунта.
  * Обидва сховища несуть мітку часу, застарілі записи без неї прострочені
@@ -32,12 +33,12 @@ import { useCallback, useEffect, useState } from "react";
 import { useLocalStorageState } from "@shared/hooks/useLocalStorageState";
 import { useAllInsights } from "@shared/lib/insights/useAllInsights";
 import { useInsightDismissal } from "@shared/lib/insights/useInsightDismissal";
-import {
-  dismissalsOfToday,
-  isDismissedToday,
-} from "@shared/lib/insights/dismissedToday";
+import { isDismissedToday } from "@shared/lib/insights/dismissedToday";
 import { generateRecommendations } from "../../lib/recommendationEngine";
-import { HUB_RECS_DISMISSED_KEY } from "../../insights/dashboardFocus";
+import {
+  currentRecDismissals,
+  HUB_RECS_DISMISSED_KEY,
+} from "../../insights/dashboardFocus";
 import { readActiveModules } from "@shared/lib/modules/moduleFacts";
 import { useHubPref } from "../../settings/hubPrefs";
 import { useHabitsForNow } from "@routine/hooks/useHabitsForNow";
@@ -109,10 +110,12 @@ export function useNowItems(): UseNowItemsResult {
   // Відкинуто за БУДЬ-ЯКИМ із двох id, але лише СЬОГОДНІ: вчорашнє і запис без
   // мітки часу не ховають нічого.
   const isPostponed = (item: NowItem) =>
-    Boolean(
-      (item.recId && isDismissedToday(dismissedRecs[item.recId])) ||
-      (item.insightId && insightDismissal.isDismissed(item.insightId)),
-    );
+    item.pauseSince !== undefined
+      ? dismissedRecs["fizrukPausedAfter"] === item.pauseSince
+      : Boolean(
+          (item.recId && isDismissedToday(dismissedRecs[item.recId])) ||
+          (item.insightId && insightDismissal.isDismissed(item.insightId)),
+        );
   // Вимкнений модуль на хабі мовчить (рішення власника 2026-12-22):
   // правила рахуються з даних, які лишаються й після вимкнення, тож без
   // фільтра хаб далі попереджав про ліміт схованого Фініка.
@@ -121,7 +124,12 @@ export function useNowItems(): UseNowItemsResult {
     (item) => item.module === "hub" || active.includes(item.module),
   );
   const items = shown.filter((item) => !isPostponed(item));
-  const checked = shown.filter(isPostponed);
+  const checked = shown.filter(
+    (item) =>
+      isPostponed(item) &&
+      (item.pauseSince === undefined ||
+        isDismissedToday(dismissedRecs["fizruk_long_break"])),
+  );
 
   const check = useCallback(
     (item: NowItem) => {
@@ -129,7 +137,10 @@ export function useNowItems(): UseNowItemsResult {
         const recId = item.recId;
         // Заодно викидаємо прострочені id, щоб мапа не росла.
         setDismissedRecs((prev) => ({
-          ...dismissalsOfToday(prev),
+          ...currentRecDismissals(prev),
+          ...(item.pauseSince === undefined
+            ? {}
+            : { fizrukPausedAfter: item.pauseSince }),
           [recId]: Date.now(),
         }));
       }
@@ -143,8 +154,9 @@ export function useNowItems(): UseNowItemsResult {
     const recId = item.recId;
     if (recId) {
       setDismissedRecs((prev) => {
-        const next = dismissalsOfToday(prev);
+        const next = currentRecDismissals(prev);
         delete next[recId];
+        if (item.pauseSince !== undefined) delete next["fizrukPausedAfter"];
         return next;
       });
     }
