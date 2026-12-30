@@ -158,7 +158,7 @@ export default function NutritionApp({
   useEffect(() => {
     pantryRef.current = pantry;
   }, [pantry, pantryRef]);
-  const log = useNutritionLog(activePage === "start" ? "today" : "selected");
+  const log = useNutritionLog(activePage === "log" ? "selected" : "today");
   const { setSelectedDate } = log;
   useEffect(() => {
     if (linkedDate) setSelectedDate(linkedDate);

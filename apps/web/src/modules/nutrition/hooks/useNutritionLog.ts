@@ -108,8 +108,8 @@ export function useNutritionLog(scope: "today" | "selected" = "selected") {
   // сьогодні", а не прибити вчорашню дату після півночі.
   const { dayKey: deviceDay, refresh: refreshDeviceDay } = useDeviceDay();
   const [pickedDate, setPickedDate] = useState<string | null>(null);
-  // Огляд показує сьогодні. Вибір у Журналі пам'ятаємо для повернення,
-  // але він не має змінювати день запису чи джерело «Як учора» на Огляді.
+  // Вибір дня діє лише в Журналі. Пам’ятаємо його для повернення,
+  // а на інших вкладках запис і «Як учора» спираються на день пристрою.
   const activePick = scope === "today" ? null : pickedDate;
   const selectedDate = activePick ?? deviceDay;
   const setSelectedDate: Dispatch<SetStateAction<string>> = useCallback(
