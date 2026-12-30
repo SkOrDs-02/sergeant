@@ -83,6 +83,16 @@ describe("useCoachInsight: виконання звичок", () => {
     });
   });
 
+  it("ціль, добрана до середи, не чекає кінця тижня", async () => {
+    const threeAWeek = {
+      ...flexible,
+      weeklyTargetHistory: [{ from: "2026-09-01", target: 3 }],
+    };
+    expect(await routineAt("2026-09-16", threeAWeek, WEEK.slice(0, 3))).toEqual(
+      { habitCount: 1, overallRate: 100 },
+    );
+  });
+
   it("збігається зі «Звітами» за тих самих записів", async () => {
     const done = [WEEK[0]!, WEEK[2]!];
     const routine = await routineAt("2026-09-17", daily, done);
