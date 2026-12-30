@@ -44,7 +44,7 @@ export interface QuickChipMacros {
 export interface QuickChip {
   id: string;
   label: string;
-  grams: number;
+  grams: number | null;
   macros: QuickChipMacros;
   source: "pantry" | "recent-meal";
   lastUsedAt: string;
@@ -65,7 +65,7 @@ interface Aggregate {
   byType: Partial<Record<string, number>>;
   lastUsedAt: string;
   lastMacros: NullableMacros;
-  lastGrams: number;
+  lastGrams: number | null;
   lastFoodId: string | null;
   lastMacroSource: MealMacroSource;
 }
@@ -119,7 +119,7 @@ function aggregateRecentMeals(
 
       const existing = out.get(norm);
       const grams = Number(meal.amount_g);
-      const usableGrams = Number.isFinite(grams) && grams > 0 ? grams : 100;
+      const usableGrams = Number.isFinite(grams) && grams > 0 ? grams : null;
 
       const byType = existing?.byType ?? {};
       const type = String(meal.mealType || "");
