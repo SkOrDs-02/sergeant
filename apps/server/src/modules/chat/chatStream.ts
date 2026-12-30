@@ -1,3 +1,4 @@
+/** Status: Active. */
 import type { Request, Response } from "express";
 import { env } from "../../env.js";
 import { chatViaOpenRouter } from "../../env/chatModels.js";
@@ -192,12 +193,14 @@ async function streamOneIterationToSse(
         if (!line.startsWith("data: ")) continue;
         const raw = line.slice(6).trim();
         if (raw === "[DONE]") continue;
-        let ev: StreamEvent;
+        let parsed: unknown;
         try {
-          ev = JSON.parse(raw) as StreamEvent;
+          parsed = JSON.parse(raw);
         } catch {
           continue;
         }
+        if (parsed === null || typeof parsed !== "object") continue;
+        const ev = parsed as StreamEvent;
         if (
           ev.type === "content_block_delta" &&
           ev.delta?.type === "text_delta" &&
