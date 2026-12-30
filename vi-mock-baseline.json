@@ -20,6 +20,7 @@
     "apps/web/src/core/app/RootLayout.test.tsx": 12,
     "apps/web/src/core/app/router.test.tsx": 12,
     "apps/web/src/core/app/useDemoCommands.test.tsx": 7,
+    "apps/web/src/core/durability/anonGateSync.test.ts": 7,
     "apps/web/src/core/durability/anonymousDataMigration.test.ts": 10,
     "apps/web/src/core/hub/HubChat.test.tsx": 9,
     "apps/web/src/core/hub/HubDashboard.test.tsx": 13,
