@@ -11,7 +11,9 @@ import { useNutritionQuickChips } from "./useNutritionQuickChips";
 // ADR-0078: the hook reads "today"/"recent days" off the device-local key.
 function mkLog(
   daysAgo: number,
-  meals: Array<Partial<{ name: string; kcal: number; amount_g: number }>>,
+  meals: Array<
+    Partial<{ name: string; kcal: number; amount_g: number | null }>
+  >,
 ): NutritionLog {
   const d = new Date();
   d.setDate(d.getDate() - daysAgo);
@@ -32,7 +34,7 @@ function mkLog(
         },
         source: "manual",
         macroSource: "manual",
-        amount_g: m.amount_g ?? 100,
+        amount_g: m.amount_g === undefined ? 100 : m.amount_g,
         foodId: null,
       })),
     },
@@ -40,6 +42,21 @@ function mkLog(
 }
 
 describe("useNutritionQuickChips", () => {
+  it.each([null, 0, -1, NaN, 100])(
+    "повторює порцію рису з вагою %s без підстановки",
+    (amount_g) => {
+      const log = mkLog(1, [
+        { name: "Рис", amount_g: 200 },
+        { name: "Рис", amount_g, kcal: 320 },
+      ]);
+      const { result } = renderHook(() => useNutritionQuickChips(log, []));
+      expect(result.current[0]).toMatchObject({
+        grams: amount_g === 100 ? 100 : null,
+        macros: { kcal: 320 },
+      });
+    },
+  );
+
   it("returns [] for empty log", () => {
     const { result } = renderHook(() =>
       useNutritionQuickChips({} as NutritionLog, []),

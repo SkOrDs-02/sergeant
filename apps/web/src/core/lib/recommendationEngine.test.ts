@@ -336,6 +336,151 @@ describe("generateRecommendations", () => {
   // Fizruk — workout recs
   // -----------------------------------------------------------------------
 
+  it.each([
+    ["активна програма", "strength_5x5", null, "fizruk_upcoming"],
+    ["план на суботу", null, "2026-05-02", "fizruk_upcoming"],
+    ["план за межами тижня", null, "2026-05-04", "fizruk_no_week_workout"],
+  ] as const)(
+    "четвер без занять цього тижня: %s",
+    (_, activeProgramId, day, id) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(localClock(2026, 4, 30, 9));
+      const endedAt = localClock(2026, 4, 26, 9).toISOString();
+      __setFizrukSqliteCacheForTests({
+        workouts: [
+          {
+            id: "sun",
+            startedAt: endedAt,
+            endedAt,
+            items: [],
+            groups: [],
+            warmup: null,
+            cooldown: null,
+            note: "",
+          },
+        ],
+        programs: { activeProgramId },
+        monthlyPlan: {
+          days: day ? { [day]: { templateId: "legs" } } : {},
+          reminderEnabled: false,
+          reminderHour: 9,
+          reminderMinute: 0,
+        },
+        workoutTemplates: [
+          {
+            id: "legs",
+            name: "Ноги",
+            exerciseIds: [],
+            groups: [],
+            updatedAt: endedAt,
+          },
+        ],
+      });
+      const rows = generateRecommendations().filter(
+        (r) => r.module === "fizruk",
+      );
+      expect(rows.map((r) => r.id)).toEqual([id]);
+      if (id === "fizruk_upcoming") {
+        expect(rows[0]?.body).toContain(activeProgramId ? "5×5" : "Ноги");
+        expect(rows[0]?.pwaAction).toBeUndefined();
+        expect(rows[0]?.pauseSince).toBeUndefined();
+      }
+    },
+  );
+
+  it("після паузи не видає пройдену програму за майбутнє заняття", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(localClock(2027, 4, 12, 9));
+    const programId = "strength_5x5";
+    const start = "2027-01-04T08:00:00.000Z";
+    // 12 тижнів по три повноцінні заняття. До повторного старту id лишається активним.
+    const workouts = Array.from({ length: 36 }, (_, index): Workout => {
+      const at =
+        Date.parse(start) +
+        (Math.floor(index / 3) * 7 + (index % 3) * 2) * 86_400_000;
+      return {
+        id: String(index),
+        startedAt: new Date(at).toISOString(),
+        endedAt: new Date(at + 2_400_000).toISOString(),
+        programRef: { programId, slot: index % 3 },
+        items: [
+          {
+            id: "squat",
+            exerciseId: "squat_barbell",
+            nameUk: "Присідання",
+            type: "strength",
+            primaryGroup: "legs",
+            musclesPrimary: [],
+            musclesSecondary: [],
+            sets: Array.from({ length: 3 }, () => ({
+              weightKg: 60,
+              reps: 5,
+              done: true,
+            })),
+          },
+        ],
+        groups: [],
+        warmup: null,
+        cooldown: null,
+        note: "",
+      };
+    });
+    const reminder = (startedAt: string) => {
+      __setFizrukSqliteCacheForTests({
+        workouts,
+        programs: {
+          activeProgramId: programId,
+          run: { programId, startedAt, lighterWeeks: {} },
+        },
+      });
+      return generateRecommendations()
+        .filter((r) => r.module === "fizruk")
+        .map((r) => r.id);
+    };
+    expect(reminder(start)).toEqual(["fizruk_long_break"]);
+    expect(reminder("2027-04-11T10:00:00.000Z")).toEqual(["fizruk_upcoming"]);
+  });
+
+  it("після паузи повертає план на сьогодні без дубля чи старту вільної сесії", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(localClock(2026, 4, 29, 9));
+    const endedAt = localClock(2026, 3, 21, 9).toISOString();
+    __setFizrukSqliteCacheForTests({
+      workouts: [
+        {
+          id: "old",
+          startedAt: endedAt,
+          endedAt,
+          items: [],
+          groups: [],
+          warmup: null,
+          cooldown: null,
+          note: "",
+        },
+      ],
+      monthlyPlan: {
+        days: { "2026-04-29": { templateId: "legs" } },
+        reminderEnabled: false,
+        reminderHour: 9,
+        reminderMinute: 0,
+      },
+      workoutTemplates: [
+        {
+          id: "legs",
+          name: "Ноги",
+          exerciseIds: [],
+          groups: [],
+          updatedAt: endedAt,
+        },
+      ],
+    });
+    const rows = generateRecommendations().filter((r) => r.module === "fizruk");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.body).toContain("Ноги");
+    expect(rows[0]?.pwaAction).toBeUndefined();
+    expect(rows[0]?.pauseSince).toBeUndefined();
+  });
+
   it("генерує рекомендацію про тренування якщо більше 5 днів без тренувань", () => {
     const oldDate = new Date();
     oldDate.setDate(oldDate.getDate() - 10);
@@ -356,7 +501,8 @@ describe("generateRecommendations", () => {
     expect(fitnessRec).toBeDefined();
     expect(fitnessRec!.module).toBe("fizruk");
     expect(fitnessRec!.priority).toBe(85);
-    expect(fitnessRec!.title).toContain("днів без тренування");
+    expect(fitnessRec!.title).toContain("Останнє тренування");
+    expect(fitnessRec!.pauseSince).toBe(oldDate.getTime() + 3600000);
   });
 
   // Regression (browser QA 2026-08-23): «Що зараз важливо» показувало 15 днів
@@ -383,7 +529,8 @@ describe("generateRecommendations", () => {
       (r) => r.id === "fizruk_long_break",
     );
     expect(rec).toBeDefined();
-    expect(rec!.title).toBe("16 днів без тренування");
+    expect(rec!.body).toContain("11 кві");
+    expect(rec!.pauseSince).toBe(started.getTime() + 3600000);
   });
 
   it("не показує fizruk_long_break якщо тренувались менше 5 днів тому", () => {
@@ -641,7 +788,7 @@ describe("generateRecommendations", () => {
     expect(recs.find((r) => r.id === "fizruk_muscle_balance")).toBeUndefined();
   });
 
-  it("генерує fizruk_no_week_workout у середині тижня без тренувань", () => {
+  it("за тривалої паузи не дублює нагадування підсумком тижня", () => {
     // Force a Wednesday or later date
     vi.useFakeTimers();
     // Wednesday 2026-04-29 15:00 UTC
@@ -658,7 +805,8 @@ describe("generateRecommendations", () => {
     ]);
 
     const recs = generateRecommendations();
-    expect(recs.find((r) => r.id === "fizruk_no_week_workout")).toBeDefined();
+    expect(recs.find((r) => r.id === "fizruk_no_week_workout")).toBeUndefined();
+    expect(recs.find((r) => r.id === "fizruk_long_break")).toBeDefined();
   });
 
   it("НЕ генерує fizruk_no_week_workout на початку тижня (пн/вт)", () => {

@@ -231,16 +231,19 @@ describe("drainSyncOpOutbox", () => {
 
     it("holds back rows newer than a row still in backoff, except behind unknown_table", async () => {
       const now = new Date("2026-05-05T12:00:00.000Z");
-      const enqueue = (key: string) =>
+      const enqueue = (key: string, table = "routine_streaks") =>
         enqueueOutboxIncrement(client, {
           userId: "u-test",
-          table: "routine_streaks",
+          table,
           row: { delta: 1 },
           clientTs: "2026-05-05T11:00:00.000+00:00",
           idempotencyKey: key,
         });
       const before = await enqueue("idem-before");
-      const waitingTable = await enqueue("idem-unknown-table");
+      const waitingTable = await enqueue(
+        "idem-unknown-table",
+        "fizruk_exercise_notes",
+      );
       const free = await enqueue("idem-free");
       const parent = await enqueue("idem-parent");
       await enqueue("idem-child");
@@ -260,6 +263,44 @@ describe("drainSyncOpOutbox", () => {
         now,
       });
       expect(drained.map((r) => r.id)).toEqual([before.id, free.id]);
+    });
+
+    it("holds back newer rows of the same table behind unknown_table", async () => {
+      // Видалення нотатки не має обігнати її створення: сервер відхилив би
+      // його як `not_found`, а створення з ретраю воскресило б рядок.
+      const enqueue = (key: string, table: string) =>
+        enqueueOutboxIncrement(client, {
+          userId: "u-test",
+          table,
+          row: { delta: 1 },
+          clientTs: "2026-05-05T11:00:00.000+00:00",
+          idempotencyKey: key,
+        });
+      const created = await enqueue("idem-create", "fizruk_exercise_notes");
+      const deleted = await enqueue("idem-delete", "fizruk_exercise_notes");
+      const other = await enqueue("idem-other", "routine_streaks");
+      db.prepare(
+        `UPDATE sync_op_outbox SET next_retry_at = ?, last_error = ? WHERE id = ?`,
+      ).run(
+        "2026-05-05T12:05:00.000Z",
+        "server_retry:unknown_table",
+        created.id,
+      );
+      const drainAt = async (iso: string) =>
+        (
+          await drainSyncOpOutbox(client, {
+            userId: "u-test",
+            limit: 100,
+            now: new Date(iso),
+          })
+        ).map((r) => r.id);
+
+      expect(await drainAt("2026-05-05T12:00:00.000Z")).toEqual([other.id]);
+      expect(await drainAt("2026-05-05T12:05:00.000Z")).toEqual([
+        created.id,
+        deleted.id,
+        other.id,
+      ]);
     });
 
     it("returns a row whose next_retry_at equals exactly now (boundary inclusive)", async () => {

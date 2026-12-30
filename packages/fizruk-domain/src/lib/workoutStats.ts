@@ -326,6 +326,11 @@ export interface SuggestedNextSetResult {
   /** `layoff` | `injury` — причина м'якого режиму, `null` коли його немає. */
   returnReason: string | null;
   /**
+   * Вага зросла, бо останній найважчий підхід дійшов до верху `targetReps`.
+   * Ставить та гілка, що рахує вагу, тож екран причину не вгадує.
+   */
+  raisedFromCeiling?: true;
+  /**
    * Полегшений варіант — рівно на крок ваги нижче за плановий, з повторами на
    * низу діапазону. Присутній ЛИШЕ при низькій готовності.
    */
@@ -433,6 +438,7 @@ export function suggestNextSet(
       reps:
         !atCeiling && !withinRef(planned, nextReps) ? Math.max(r, 1) : nextReps,
       ...base,
+      ...(stepUp ? { raisedFromCeiling: true as const } : {}),
       ...(readiness === "low" ? ease(planned) : {}),
     };
   }
@@ -445,6 +451,7 @@ export function suggestNextSet(
       targetReps,
       softMode: false,
       returnReason: null,
+      raisedFromCeiling: true,
       // «Важче» тут не пропонується: план і так піднімає вагу, а другий крок
       // угору за одну сесію — це вже не підказка, а стрибок.
       ...(readiness === "low" ? ease(planned) : {}),

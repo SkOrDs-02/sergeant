@@ -184,9 +184,6 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
     : history.slice(0, RECENT_HISTORY_COUNT);
 
   const hasCardio = cardioData.pacePoints.length > 0;
-  const hasStrength =
-    progressData.rmPoints.length > 0 ||
-    history.some((h) => h.item?.type === "strength");
 
   if (!exerciseId) {
     return (
@@ -443,16 +440,23 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
                 )}
               {suggestedNext && best.lastTop && (
                 <div className="text-muted">
-                  зараз:{" "}
+                  {suggestedNext.raisedFromCeiling
+                    ? messages.fizruk.exercise.lastTime
+                    : "зараз:"}{" "}
                   <Quantity value={best.lastTop.weightKg ?? 0} unit="кг" /> ×{" "}
                   <Quantity value={best.lastTop.reps ?? 0} unit="повт." />
+                  {suggestedNext.raisedFromCeiling &&
+                    ` ${messages.fizruk.exercise.ceiling.replace(
+                      "{range}",
+                      `${suggestedNext.targetReps.min}-${suggestedNext.targetReps.max}`,
+                    )}`}
                 </div>
               )}
             </div>
           </Card>
         </div>
 
-        {hasStrength && (
+        {progressData.rmPoints.length > 0 && (
           <Card>
             <SectionHeading as="h2" size="lg" className="mb-3" variant="text">
               Прогресія 1RM (за тижнями)
@@ -467,7 +471,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
           </Card>
         )}
 
-        {hasStrength && (
+        {progressData.volPoints.length > 0 && (
           <Card>
             <SectionHeading as="h2" size="lg" className="mb-3" variant="text">
               {progressData.volPoints.length === 1

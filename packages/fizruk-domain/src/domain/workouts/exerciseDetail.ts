@@ -146,7 +146,7 @@ export interface ExerciseTrendPoint {
   weekKey: string;
 }
 
-/** Two aligned series for the strength trend card (max 12 weeks). */
+/** Two weekly series for the strength trend card (max 12 weeks each). */
 export interface ExerciseStrengthTrend {
   rmPoints: ExerciseTrendPoint[];
   volPoints: ExerciseTrendPoint[];
@@ -310,11 +310,12 @@ export function computeExerciseBest(
 
 /**
  * Group the strength history into Monday-starting weekly buckets (DEVICE
- * clock, ADR-0078) and return up to the **last 12** buckets as two aligned
- * series:
+ * clock, ADR-0078) and return up to the **last 12** buckets per series:
  *  - `rmPoints.value` = round(max Epley-1RM in the week, kg);
  *  - `volPoints.value` = round(sum of `weightKg × reps`, kg).
  * Non-strength items and items without a parseable `startedAt` are skipped.
+ * A week whose value is 0 (no completed set yet, or only reps above the Epley
+ * cap) gives no point, so the two series may differ in length.
  */
 export function computeExerciseWeeklyTrend(
   history: readonly ExerciseHistoryEntry[],
@@ -355,22 +356,23 @@ export function computeExerciseWeeklyTrend(
     });
   }
 
-  const sorted = [...byWeek.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .slice(-WEEK_BUCKET_CAP);
+  const weeks = [...byWeek.entries()].sort(([a], [b]) => a.localeCompare(b));
+  const toPoints = (
+    pick: (week: { maxRm: number; vol: number }) => number,
+  ): ExerciseTrendPoint[] =>
+    weeks
+      .filter(([, v]) => pick(v) > 0)
+      .slice(-WEEK_BUCKET_CAP)
+      .map(([key, v]) => ({
+        value: Math.round(pick(v)),
+        dateLabel: formatUkDateShort(new Date(v.weekStartMs)),
+        weekKey: key,
+      }));
 
-  const rmPoints: ExerciseTrendPoint[] = sorted.map(([key, v]) => ({
-    value: Math.round(v.maxRm),
-    dateLabel: formatUkDateShort(new Date(v.weekStartMs)),
-    weekKey: key,
-  }));
-  const volPoints: ExerciseTrendPoint[] = sorted.map(([key, v]) => ({
-    value: Math.round(v.vol),
-    dateLabel: formatUkDateShort(new Date(v.weekStartMs)),
-    weekKey: key,
-  }));
-
-  return { rmPoints, volPoints };
+  return {
+    rmPoints: toPoints((v) => v.maxRm),
+    volPoints: toPoints((v) => v.vol),
+  };
 }
 
 /**
