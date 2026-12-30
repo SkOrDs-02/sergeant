@@ -12,8 +12,11 @@
  * оп-лог), без окремого каналу.
  */
 import { parseRefundCategory } from "@sergeant/finyk-domain/lib/refundCredits";
-import type { Budget } from "@sergeant/finyk-domain/domain/types";
-import { limitBudgetCategoryIds } from "@sergeant/finyk-domain/domain/budget";
+import type { Budget, LimitBudget } from "@sergeant/finyk-domain/domain/types";
+import {
+  limitBudgetCategoryIds,
+  normalizeLimitBudget,
+} from "@sergeant/finyk-domain/domain/budget";
 import type {
   CustomCategory,
   ManualExpense,
@@ -43,6 +46,29 @@ export interface CustomCategoryRemoval {
 /** «Інше» відповідного напряму (рішення 2026-10-23). */
 export function defaultCategoryFor(category: CustomCategory): string {
   return category.kind === "income" ? "other-income" : "other";
+}
+
+function limitWithoutCategory(
+  budget: LimitBudget,
+  id: string,
+): LimitBudget | null {
+  const before = limitBudgetCategoryIds(budget);
+  const remaining = before.filter((categoryId) => categoryId !== id);
+  if (remaining.length === before.length) return budget;
+  return remaining.length > 0
+    ? normalizeLimitBudget({ ...budget, categoryIds: remaining })
+    : null;
+}
+
+export function removeCategoryFromBudgets(
+  budgets: Budget[],
+  id: string,
+): Budget[] {
+  return budgets.flatMap((budget): Budget[] => {
+    if (budget.type !== "limit") return [budget];
+    const remaining = limitWithoutCategory(budget, id);
+    return remaining ? [remaining] : [];
+  });
 }
 
 export function planCustomCategoryRemoval(input: {
@@ -102,14 +128,45 @@ export function restoreCategoryList(
   return next;
 }
 
-/** Ліміти: оригінал замінює поточну версію за id або повертається, якщо ліміт зник. */
 export function restoreBudgetList(
   prev: Budget[],
   r: CustomCategoryRemoval,
 ): Budget[] {
   const byId = new Map(r.budgets.map((b) => [b.id, b]));
-  const out = prev.map((b) => byId.get(b.id) ?? b);
+  const id = r.category.id;
+  const out = prev.map((current) => {
+    const before = byId.get(current.id);
+    if (before?.type !== "limit" || current.type !== "limit") return current;
+    const afterRemoval = limitWithoutCategory(before, id);
+    if (!afterRemoval) return current;
+    const expected = limitBudgetCategoryIds(afterRemoval);
+    const currentIds = limitBudgetCategoryIds(current);
+    if (
+      expected.length !== currentIds.length ||
+      expected.some((categoryId, index) => categoryId !== currentIds[index])
+    )
+      return current;
+
+    // Скасовуємо тільки зміну категорій і службову підстановку періоду.
+    const next = { ...current, categoryId: before.categoryId };
+    if (current.categoryTaxonomyVersion !== before.categoryTaxonomyVersion) {
+      next.categoryIds = limitBudgetCategoryIds(before);
+      next.categoryId = next.categoryIds[0] ?? before.categoryId;
+    } else if (before.categoryIds) next.categoryIds = before.categoryIds;
+    else delete next.categoryIds;
+    if (before.period === undefined && current.period === afterRemoval.period) {
+      delete next.period;
+    }
+    return next;
+  });
   const present = new Set(prev.map((b) => b.id));
-  for (const b of r.budgets) if (!present.has(b.id)) out.push(b);
+  for (const b of r.budgets) {
+    if (
+      b.type === "limit" &&
+      !present.has(b.id) &&
+      !limitWithoutCategory(b, id)
+    )
+      out.push(b);
+  }
   return out;
 }
