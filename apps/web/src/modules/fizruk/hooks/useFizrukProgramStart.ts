@@ -3,6 +3,7 @@ import { currentExerciseMeasurePrefs } from "../lib/exerciseMeasurePrefsCache";
 import {
   ACTIVE_WORKOUT_KEY,
   buildPlannedSets,
+  lighterWeekSets,
   normalizeWorkoutProgramRef,
   programExercisePlan,
   measureToItemType,
@@ -90,6 +91,7 @@ export function useFizrukProgramStart({
     (
       session: Session | undefined | null,
       programRef?: WorkoutProgramRef | null,
+      lighterWeek = false,
     ) => {
       if (!session) return;
       const exIds = session.exerciseIds || [];
@@ -123,12 +125,14 @@ export function useFizrukProgramStart({
           const type = measureToItemType(measure);
           const isStrength = type === "strength";
           const plan = programExercisePlan(session, catalogEx, measure);
+          const planSets = lighterWeek ? lighterWeekSets(plan.sets) : plan.sets;
           const suggestedWeight = isStrength
             ? programStartWeightKg(
                 ex,
                 latest.current.workouts,
                 progressionKg,
                 latest.current.injuryMarks,
+                lighterWeek,
               )
             : 0;
           addItem(w.id, {
@@ -147,7 +151,7 @@ export function useFizrukProgramStart({
             // «0 з N» лишається, ✓ зараховує рядок як є. Кардіо — один
             // порожній рядок, як і раніше.
             sets: buildPlannedSets(
-              isStrength || plan.kind === "time" ? plan.sets : 1,
+              isStrength || plan.kind === "time" ? planSets : 1,
               suggestedWeight,
               plan.kind === "time"
                 ? { durationSec: plan.secMin }

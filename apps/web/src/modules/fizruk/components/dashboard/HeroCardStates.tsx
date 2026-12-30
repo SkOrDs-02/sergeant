@@ -23,7 +23,7 @@ import type { HeroCardState } from "./HeroCard";
 import { formatDayMonth } from "@shared/lib/time/formatDate";
 
 /** Мова H: один тинтований блок із даними, порожній план нейтральний. */
-function HeroShell({
+export function HeroShell({
   ariaLabel,
   children,
   tinted = true,
@@ -147,7 +147,7 @@ function HeroKicker({ today }: HeroKickerInfo) {
   return <p className="text-style-body text-muted">{today}</p>;
 }
 
-function HeroStateLabel({ children }: { readonly children: ReactNode }) {
+export function HeroStateLabel({ children }: { readonly children: ReactNode }) {
   return (
     <p className="text-style-overline text-fizruk-tint-label">{children}</p>
   );

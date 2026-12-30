@@ -66,6 +66,8 @@ import { findActiveWorkout } from "../lib/findActiveWorkout";
 import { unambiguousItemName } from "../components/session/sessionLib";
 import { trackFizrukWorkoutStarted } from "../lib/workoutTelemetry";
 import { buildFizrukPath } from "../lib/fizrukRouter";
+import { programWeekHeroState, programWeekHint } from "../lib/programWeekText";
+import type { ProgramWeekView } from "../hooks/useTrainingProgram";
 
 interface DashboardTodaySession {
   sessionKey: string;
@@ -85,6 +87,8 @@ interface DashboardProps {
   todaySession: DashboardTodaySession | null;
   /** Курсор програми в день відпочинку чи закритий день (`useTrainingProgram`). */
   restSession?: DashboardRestSession | null | undefined;
+  /** Тиждень програми, пропозиція легшого і підсумок. */
+  programWeek?: ProgramWeekView | null | undefined;
   onStartProgramWorkout?: (
     session: ProgramSessionDef,
     program: TrainingProgramDef,
@@ -116,6 +120,7 @@ export function Dashboard({
   activeProgram,
   todaySession,
   restSession,
+  programWeek,
   onStartProgramWorkout,
   onRequestStart,
   onNavigate,
@@ -173,7 +178,7 @@ export function Dashboard({
         return {
           kind: "program" as const,
           label: todaySession.name,
-          hint: activeProgram.name,
+          hint: programWeekHint(activeProgram.name, programWeek),
           exerciseCount: (session.exerciseIds || []).length,
           sessionKey: todaySession.sessionKey,
           slot: todaySession.slot,
@@ -219,6 +224,7 @@ export function Dashboard({
   }, [
     activeProgram,
     todaySession,
+    programWeek,
     restNext,
     monthlyPlan.todayTemplateId,
     recentlyUsed,
@@ -427,6 +433,12 @@ export function Dashboard({
         exerciseName: unambiguousItemName(activeWorkout.items || []),
       };
     }
+    const weekState = programWeekHeroState(
+      activeProgram,
+      programWeek,
+      restNext?.doneToday,
+    );
+    if (weekState) return weekState;
     if (primaryAction) {
       return {
         kind: "today",
@@ -459,6 +471,8 @@ export function Dashboard({
     return { kind: "empty", hasTemplates: (templates?.length || 0) > 0 };
   }, [
     activeWorkout,
+    activeProgram,
+    programWeek,
     primaryAction,
     fresherTemplate,
     restNext,

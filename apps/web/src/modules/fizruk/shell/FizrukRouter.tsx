@@ -26,6 +26,8 @@ interface RouterRestSession extends RouterTodaySession {
   doneToday: boolean;
 }
 
+import type { ProgramWeekView } from "../hooks/useTrainingProgram";
+
 const PAGE_ERROR_TITLES: Record<FizrukPage, string> = {
   dashboard: "Не вдалось показати головну",
   atlas: "Не вдалось показати «Атлас»",
@@ -90,6 +92,8 @@ export interface FizrukRouterProps {
   todaySession: RouterTodaySession | null;
   /** День відпочинку або закритий день програми (П-10/П-11). */
   restSession?: RouterRestSession | null | undefined;
+  /** Тиждень програми, пропозиція легшого і підсумок. */
+  programWeek?: ProgramWeekView | null | undefined;
   /**
    * Лічильник запитів «відкрити аркуш „Почати тренування“» (PWA-інтент
    * `start_workout`, клавіша `N`). Кожен інкремент відкриває аркуш на
@@ -148,6 +152,7 @@ function renderPage(props: FizrukRouterProps) {
           activeProgram={activeProgram}
           todaySession={todaySession}
           restSession={restSession ?? null}
+          programWeek={props.programWeek ?? null}
           onStartProgramWorkout={onStartProgramWorkout}
           onRequestStart={onRequestStart}
           onNavigate={onNavigate}
@@ -227,6 +232,7 @@ function renderPage(props: FizrukRouterProps) {
           activeProgram={activeProgram}
           readFailed={!!props.readFailed}
           journalPending={!!props.journalPending}
+          programWeek={props.programWeek ?? null}
           activateProgram={activateProgram}
           deactivateProgram={deactivateProgram}
         />

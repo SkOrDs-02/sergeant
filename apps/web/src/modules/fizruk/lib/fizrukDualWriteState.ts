@@ -17,6 +17,7 @@
 
 import {
   isExerciseMeasure,
+  parseProgramRun,
   type ExerciseMeasure,
 } from "@sergeant/fizruk-domain/domain";
 import type {
@@ -325,12 +326,14 @@ export function extractMonthlyPlanSnapshot(
  * `null`, щоб diff відрізняв «ще не обирали» від «обрали й зняли».
  */
 export function extractProgramsSnapshot(
-  state: { activeProgramId?: string | null } | null | undefined,
+  state: { activeProgramId?: string | null; run?: unknown } | null | undefined,
 ): FizrukProgramsSnapshot | null {
   if (!state || typeof state !== "object") return null;
   const id = state.activeProgramId;
+  const run = parseProgramRun(state.run);
   return {
     activeProgramId: typeof id === "string" && id.length > 0 ? id : null,
+    ...(run ? { run } : {}),
   };
 }
 
