@@ -123,5 +123,8 @@ export function draftLooksUnrecognized(draft: ReceiptDraft): boolean {
  * 0 ₴. Сервер відхиляє той самий випадок (`RECEIPT_TOTAL_REQUIRED`). Лише
  * `vision`: чек ДПС несе суму зі структурованих даних і поводиться як раніше. */
 export function receiptTotalMissing(draft: ReceiptDraft): boolean {
-  return draft.source === "vision" && draft.totalKopiykas <= 0;
+  return (
+    draft.source === "vision" &&
+    (draft.totalKnown === false || draft.totalKopiykas <= 0)
+  );
 }

@@ -64,6 +64,23 @@ function completeDraft(): ReceiptDraft {
 }
 
 describe("звірка сум під позиціями", () => {
+  it("не пропонує зберегти граничну підстановку за нерозпізнану суму", () => {
+    render(
+      <Harness
+        initialDraft={{
+          ...completeDraft(),
+          totalKopiykas: 1_000_000_000,
+          totalKnown: false,
+        }}
+      />,
+    );
+    const total = screen.getByLabelText("Сума чека");
+    expect(total).toHaveValue("");
+    expect(total).toHaveAttribute("aria-invalid", "true");
+    fireEvent.change(total, { target: { value: "60" } });
+    expect(total).not.toHaveAttribute("aria-invalid", "true");
+  });
+
   it("показує суми по порядку, враховує знижку один раз і рахує до копійки", () => {
     const draft = completeDraft();
     draft.items.push({

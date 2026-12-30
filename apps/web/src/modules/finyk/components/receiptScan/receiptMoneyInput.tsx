@@ -61,7 +61,7 @@ export function ReceiptMoneyInput({
   helperText,
 }: ReceiptMoneyInputProps) {
   const draft = useDecimalDraft(
-    kopiykas === 0 && !known ? null : kopiykas / 100,
+    known === false || (kopiykas === 0 && !known) ? null : kopiykas / 100,
     MAX_AMOUNT_HRYVNIA,
     (hryvnia) => {
       onCommitKopiykas(Math.round((hryvnia ?? 0) * 100), hryvnia !== null);
