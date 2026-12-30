@@ -5688,6 +5688,13 @@
       "canonical_owner": "docs/work/specs/fizruk-tired-exercise-swap.md"
     },
     {
+      "old_path": null,
+      "new_path": "docs/work/specs/fizruk-warmup-notes-program-weeks.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/fizruk-warmup-notes-program-weeks.md"
+    },
+    {
       "old_path": "docs/work/specs/health-text-encryption.md",
       "new_path": "docs/work/specs/health-text-encryption.md",
       "action": "keep",
