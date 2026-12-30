@@ -871,3 +871,48 @@ describe("повернення в тулзах чату", () => {
     expect(out).not.toContain("prev:");
   });
 });
+
+it("знаходить ручну та банківську операції рівно за копійку від суми", () => {
+  __setFinykSqliteStateCacheForTests({
+    manualExpenses: [
+      {
+        id: "m_edge",
+        date: "2026-04-10",
+        description: "Кава",
+        amount: 100.01,
+        category: "food",
+      },
+      {
+        id: "m_far",
+        date: "2026-04-10",
+        description: "Кава",
+        amount: 100.02,
+        category: "food",
+      },
+    ],
+  });
+  __setFinykMonoMirrorCacheForTests({
+    transactions: [
+      { id: "b_edge", date: "2026-04-10", description: "Кава", amount: -9999 },
+      {
+        id: "b_exact",
+        date: "2026-04-10",
+        description: "Кава",
+        amount: -10000,
+      },
+    ] as never[],
+  });
+  const open = call({ name: "query_transactions", input: { amount: 100 } });
+  expect(open).toContain("Знайдено 3 операц.");
+  expect(open).toContain("m_edge:");
+  expect(open).toContain("b_edge:");
+  expect(open).not.toContain("m_far:");
+  for (const tolerance of [0, 0.009]) {
+    const exact = call({
+      name: "query_transactions",
+      input: { amount: 100, amount_tolerance: tolerance },
+    });
+    expect(exact).toContain("Знайдено 1 операц.");
+    expect(exact).toContain("b_exact:");
+  }
+});
