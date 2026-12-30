@@ -437,9 +437,16 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
                 )}
               {suggestedNext && best.lastTop && (
                 <div className="text-muted">
-                  зараз:{" "}
+                  {suggestedNext.raisedFromCeiling
+                    ? messages.fizruk.exercise.lastTime
+                    : "зараз:"}{" "}
                   <Quantity value={best.lastTop.weightKg ?? 0} unit="кг" /> ×{" "}
                   <Quantity value={best.lastTop.reps ?? 0} unit="повт." />
+                  {suggestedNext.raisedFromCeiling &&
+                    ` ${messages.fizruk.exercise.ceiling.replace(
+                      "{range}",
+                      `${suggestedNext.targetReps.min}-${suggestedNext.targetReps.max}`,
+                    )}`}
                 </div>
               )}
             </div>

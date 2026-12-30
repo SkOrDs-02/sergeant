@@ -463,6 +463,9 @@ export const messages = {
     exercise: {
       fullHistory: "Уся історія",
       recentHistory: "Лише останні",
+      // «Минулого разу 40 кг × 8 повт. Це верх діапазону 5-8, тож вага росте.»
+      lastTime: "Минулого разу",
+      ceiling: "Це верх діапазону {range}, тож вага росте.",
     },
 
     // Per-page Fizruk strings live in `uk.fizruk.ts` (split out for the

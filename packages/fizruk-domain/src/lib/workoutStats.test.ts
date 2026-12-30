@@ -528,6 +528,7 @@ describe("suggestNextSet", () => {
     expect(s!.reps).toBe(9);
     expect(s!.altWeightKg).toBe(82.5);
     expect(s!.altReps).toBe(8);
+    expect(s!.raisedFromCeiling).toBeUndefined();
   });
 
   it("adds weight and returns to the bottom of the range at the ceiling", () => {
@@ -536,6 +537,7 @@ describe("suggestNextSet", () => {
     expect(s!.weightKg).toBe(42.5);
     expect(s!.reps).toBe(8);
     expect(s!.altWeightKg).toBeUndefined();
+    expect(s!.raisedFromCeiling).toBe(true);
   });
 
   it("reads the target range from the catalog entry", () => {
@@ -583,6 +585,7 @@ describe("suggestNextSet", () => {
     );
     expect(s!.weightKg).toBe(62.5);
     expect(s!.softMode).toBe(true);
+    expect(s!.raisedFromCeiling).toBeUndefined();
   });
 });
 
