@@ -24,7 +24,7 @@ import {
 import { loadShoppingList } from "@nutrition/lib/shoppingListStorage";
 import { loadWaterLog } from "@nutrition/lib/waterStorage";
 import { buildPlacedItems, matchFoodName } from "@sergeant/nutrition-domain";
-import { formatNumberUk } from "@sergeant/shared";
+import { formatNumberUk, isCalendarDayKey } from "@sergeant/shared";
 import type {
   ChatAction,
   ChatActionResult,
@@ -73,19 +73,25 @@ interface DatedMeal extends NutritionMeal {
 // ─── helpers ────────────────────────────────────────────────────────────────
 
 /**
- * Resolve the inclusive `[from, to]` day-key window. Explicit dates win; else
- * `period_days` back from today (Kyiv).
+ * Обидві межі включно. Коли початок не задано, відлічуємо календарні
+ * дні від кінцевої дати, за замовчуванням від сьогодні за Києвом.
  */
 function resolveRange(
   dateFrom: unknown,
   dateTo: unknown,
   periodDays: unknown,
 ): { from: string; to: string } {
-  const to = isoOrUndef(dateTo) ?? getKyivDayKey();
+  const end = isoOrUndef(dateTo);
+  const to = end && isCalendarDayKey(end) ? end : getKyivDayKey();
   const explicitFrom = isoOrUndef(dateFrom);
-  if (explicitFrom) return { from: explicitFrom, to };
+  if (explicitFrom && isCalendarDayKey(explicitFrom))
+    return { from: explicitFrom, to };
   const days = clampDays(periodDays, 7);
-  const from = getKyivDayKey(Date.now() - (days - 1) * DAY_MS);
+  // UTC тут представляє календарні ключі, щоб зміна тривалості доби в
+  // Києві не зсунула початок вікна.
+  const from = new Date(Date.parse(`${to}T00:00:00Z`) - (days - 1) * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
   return { from, to };
 }
 

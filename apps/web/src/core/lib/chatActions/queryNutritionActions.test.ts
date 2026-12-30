@@ -36,13 +36,17 @@ function meal(name: string, kcal: number, protein = 0, fat = 0, carbs = 0) {
 }
 
 /** Seed the canonical nutrition SQLite warm cache (readLog reads it). */
-function seedLog(byDay: Record<string, ReturnType<typeof meal>[]>): void {
+function seedLog(
+  byDay: Record<string, ReturnType<typeof meal>[]>,
+  waterLog: Record<string, number> = {},
+): void {
   const log: Record<string, { meals: ReturnType<typeof meal>[] }> = {};
   for (const [day, meals] of Object.entries(byDay)) {
     log[day] = { meals };
   }
   __setNutritionSqliteCacheForTests({
     log,
+    waterLog,
   } as unknown as Parameters<typeof __setNutritionSqliteCacheForTests>[0]);
 }
 
@@ -91,6 +95,63 @@ describe("query_nutrition", () => {
     expect(out).not.toContain("Квітень");
   });
 
+  it("відраховує період від заданої кінцевої дати, включаючи їжу й воду", () => {
+    seedLog(
+      {
+        "2026-03-07": [meal("Поза початком", 800)],
+        "2026-03-08": [meal("Гречка", 300)],
+        "2026-03-10": [meal("Суп", 400)],
+        "2026-03-11": [meal("Поза кінцем", 600)],
+      },
+      { "2026-03-08": 500, "2026-03-10": 750, "2026-03-11": 900 },
+    );
+    const out = call({
+      name: "query_nutrition",
+      input: { date_to: "2026-03-10", period_days: 3, limit: 1 },
+    });
+    expect(out).toContain("2, разом 700 ккал");
+    expect(out).toContain("(показано 1 з 2)");
+    expect(out).toContain("Суп");
+    expect(out).not.toContain("Гречка");
+    expect(out).not.toContain("Поза");
+    expect(out).toContain("Вода: 2026-03-10 750 мл; 2026-03-08 500 мл.");
+  });
+
+  it("дві київські календарні доби навесні не охоплюють третій день", () => {
+    vi.setSystemTime(new Date("2026-03-29T21:30:00Z"));
+    seedLog({
+      "2026-03-28": [meal("Старий запис", 900)],
+      "2026-03-29": [meal("Вчорашній запис", 350)],
+      "2026-03-30": [meal("Сьогоднішній запис", 450)],
+    });
+    const out = call({ name: "query_nutrition", input: { period_days: 2 } });
+    expect(out).toContain("2, разом 800 ккал");
+    expect(out).not.toContain("Старий запис");
+  });
+
+  it("некалендарні дати не зсувають звіт на інший місяць", () => {
+    seedLog({
+      "2026-04-22": [meal("Сніданок", 350)],
+      "2026-05-01": [meal("Запис травня", 450)],
+    });
+    const out = call({
+      name: "query_nutrition",
+      input: { date_from: "2026-04-31", date_to: "2026-04-31", period_days: 1 },
+    });
+    expect(out).toContain("Сніданок");
+    expect(out).not.toContain("Запис травня");
+  });
+
+  it("повертає воду навіть без збігу назви страви", () => {
+    seedLog({ "2026-04-22": [meal("Борщ", 300)] }, { "2026-04-22": 500 });
+    const out = call({
+      name: "query_nutrition",
+      input: { query: "  КАВА  ", period_days: 1 },
+    });
+    expect(out).toContain("Прийомів їжі (кава)");
+    expect(out).toContain("не знайдено. Вода: 2026-04-22 500 мл.");
+  });
+
   it("error: no meals in window", () => {
     seedLog({ "2026-01-01": [meal("Старе", 500)] });
     const out = call({ name: "query_nutrition", input: { period_days: 7 } });
@@ -112,6 +173,20 @@ describe("query_nutrition", () => {
 // nutrition_averages
 // ---------------------------------------------------------------------------
 describe("nutrition_averages", () => {
+  it("рахує середнє і спад за вікном із минулою кінцевою датою", () => {
+    seedLog({
+      "2026-03-09": [meal("Раніше", 600)],
+      "2026-03-10": [meal("Пізніше", 400)],
+      "2026-03-11": [meal("За періодом", 900)],
+    });
+    const out = call({
+      name: "nutrition_averages",
+      input: { date_to: "2026-03-10", period_days: 2 },
+    });
+    expect(out).toContain("Калорії: 500 ккал/день");
+    expect(out).toContain("спадає (600 → 400 ккал/день)");
+  });
+
   it("happy: averages kcal/macros over days with records", () => {
     seedLog({
       "2026-04-22": [meal("День1", 2000, 100, 60, 200)],
