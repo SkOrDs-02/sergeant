@@ -458,6 +458,7 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
               Прогресія 1RM (за тижнями)
             </SectionHeading>
             <ExerciseProgressChart
+              weeklyMetric="strength"
               points={progressData.rmPoints}
               label="1RM"
               unit="кг"
@@ -469,12 +470,15 @@ export function Exercise({ exerciseId, onNavigate }: ExerciseProps) {
         {hasStrength && (
           <Card>
             <SectionHeading as="h2" size="lg" className="mb-3" variant="text">
-              Обʼєм тренування (кг × повтори, за тижнями)
+              {progressData.volPoints.length === 1
+                ? "Обʼєм за тиждень"
+                : "Обʼєм тренування (кг × повтори, за тижнями)"}
             </SectionHeading>
             {/* PR-Z3 (ревізія 2026-11-17): `volPoints` це сума вага × повтори
                 за тиждень, тож одиниця «кг×повт», як у підсумку тренування.
                 Із «кг» графік казав «Поточне значення: 4 000 кг». */}
             <ExerciseProgressChart
+              weeklyMetric="volume"
               points={progressData.volPoints}
               label="Обʼєм"
               unit={messages.fizruk.workoutSummary.kgUnit}
