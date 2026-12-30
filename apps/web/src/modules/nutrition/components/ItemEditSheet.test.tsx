@@ -55,6 +55,32 @@ describe("ItemEditSheet", () => {
     );
   });
 
+  it("«Знайти страву» лише коли є страва й залишок", () => {
+    const onFindRecipe = vi.fn();
+    const sheet = (qty: string, find?: () => void) => (
+      <ItemEditSheet
+        itemEdit={state({ qty })}
+        setItemEdit={vi.fn()}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+        onRemove={vi.fn()}
+        onFinish={vi.fn(() => null)}
+        onHalved={vi.fn()}
+        onFindRecipe={find}
+        places={PLACES}
+      />
+    );
+    const button = () =>
+      screen.queryByRole("button", { name: "Знайти страву" });
+    const { rerender } = render(sheet("2"));
+    expect(button()).toBeNull();
+    rerender(sheet("0", onFindRecipe));
+    expect(button()).toBeNull();
+    rerender(sheet("2", onFindRecipe));
+    fireEvent.click(button()!);
+    expect(onFindRecipe).toHaveBeenCalledOnce();
+  });
+
   it("saves the parsed qty + normalized unit", () => {
     const onSave = vi.fn();
     render(
