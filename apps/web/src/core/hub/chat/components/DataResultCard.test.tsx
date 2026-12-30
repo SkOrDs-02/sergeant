@@ -198,3 +198,17 @@ describe("DataResultCard (talk-to-your-data PR4)", () => {
     ).toBeInTheDocument();
   });
 });
+
+it("показує копійки в підсумку й розбивці витрат", () => {
+  render(
+    <DataResultCard
+      toolName="aggregate_spending"
+      title="Розбивка витрат"
+      result="Витрати за 1–22 кві: 5,39 грн усього (11 операц.). Розбивка за категоріями: Продукти: 4,90 грн (10); Транспорт: 0,49 грн (1)"
+    />,
+  );
+  const card = screen.getByTestId("chat-data-card-aggregate_spending");
+  expect(card.textContent).toContain("5,39 грн усього");
+  expect(card.textContent).toContain("4,90 грн (10)");
+  expect(card.textContent).toContain("0,49 грн (1)");
+});
