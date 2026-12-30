@@ -187,7 +187,7 @@ describe("LogCardAnalytics під час першого pull (prod-2026-11-30)",
     const { rerender } = render(
       <LogCardAnalytics log={log} selectedDate="2026-06-20" />,
     );
-    expect(screen.getByText("Завантажую з хмари…")).toBeInTheDocument();
+    expect(screen.getByText("Оновлюю записи…")).toBeInTheDocument();
     expect(screen.queryByText("Ще немає трендів")).toBeNull();
 
     act(() => markFirstPullSettled());
