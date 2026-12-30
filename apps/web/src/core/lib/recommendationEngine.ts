@@ -198,7 +198,7 @@ const MUSCLE_GROUP_FORMS = {
 } as const;
 
 /** Не пропонувати вільний старт поверх запланованого заняття. */
-function workoutPlan(today: string): string | null {
+function workoutPlan(today: string, before?: string): string | null {
   const { programs, monthlyPlan, workoutTemplates } =
     getCachedFizrukSqliteState();
   const program = programs?.activeProgramId
@@ -206,7 +206,7 @@ function workoutPlan(today: string): string | null {
     : undefined;
   const days = monthlyPlan?.days ?? {};
   for (const day of Object.keys(days)
-    .filter((d) => d >= today)
+    .filter((d) => d >= today && (!before || d < before))
     .sort()) {
     if (program && day > today) break;
     const template = workoutTemplates.find(
@@ -216,6 +216,18 @@ function workoutPlan(today: string): string | null {
       return `${template.name} · ${formatDayKeyUk(day, { todayKey: today })}`;
   }
   return program?.name ?? null;
+}
+
+function plannedWorkoutRec(plan: string, priority: number): Rec {
+  return {
+    id: "fizruk_upcoming",
+    module: "fizruk",
+    priority,
+    icon: "dumbbell",
+    action: "fizruk",
+    title: "План тренувань",
+    body: plan,
+  };
 }
 
 function buildFizrukRecs(): Rec[] {
@@ -242,33 +254,25 @@ function buildFizrukRecs(): Rec[] {
 
   // Нескінченність = жодного парсабельного `endedAt`. Тоді мовчимо обидві
   // гілки: «Infinity днів без тренування» — не повідомлення, а баг напоказ.
-  if (Number.isFinite(daysSinceWorkout) && daysSinceWorkout > LONG_BREAK_DAYS) {
+  if (!Number.isFinite(daysSinceWorkout)) return recs;
+  if (daysSinceWorkout > LONG_BREAK_DAYS) {
     const today = localDateKey(now);
     const plan = workoutPlan(today);
-    const common = {
-      module: "fizruk",
-      priority: 85,
-      icon: "dumbbell",
-      action: "fizruk",
-    } as const;
+    if (plan) return [plannedWorkoutRec(plan, 85)];
     return [
-      plan
-        ? {
-            ...common,
-            id: "fizruk_upcoming",
-            title: "План тренувань",
-            body: plan,
-          }
-        : {
-            ...common,
-            id: "fizruk_long_break",
-            title: "Останнє тренування в журналі",
-            body: formatDayKeyUk(localDateKey(new Date(lastEndedMs)), {
-              todayKey: today,
-            }),
-            pauseSince: lastEndedMs,
-            pwaAction: "start_workout",
-          },
+      {
+        module: "fizruk",
+        priority: 85,
+        icon: "dumbbell",
+        action: "fizruk",
+        id: "fizruk_long_break",
+        title: "Останнє тренування в журналі",
+        body: formatDayKeyUk(localDateKey(new Date(lastEndedMs)), {
+          todayKey: today,
+        }),
+        pauseSince: lastEndedMs,
+        pwaAction: "start_workout",
+      },
     ];
   }
 
@@ -321,15 +325,13 @@ function buildFizrukRecs(): Rec[] {
   const monAgo = new Date(now);
   monAgo.setDate(now.getDate() - ((now.getDay() + 6) % 7));
   monAgo.setHours(0, 0, 0, 0);
-  const weekCount = completed.filter(
-    (w) => new Date(w.startedAt) >= monAgo,
-  ).length;
-  if (
-    Number.isFinite(daysSinceWorkout) &&
-    weekCount === 0 &&
-    now.getDay() >= 3 &&
-    !workoutPlan(localDateKey(now))
-  ) {
+  const trained = completed.some((w) => new Date(w.startedAt) >= monAgo);
+  if (!trained && now.getDay() >= 3) {
+    // План наступного тижня не замінює нагадування за цей тиждень.
+    const nextMonday = new Date(monAgo);
+    nextMonday.setDate(monAgo.getDate() + 7);
+    const plan = workoutPlan(localDateKey(now), localDateKey(nextMonday));
+    if (plan) return [...recs, plannedWorkoutRec(plan, 70)];
     recs.push({
       id: "fizruk_no_week_workout",
       module: "fizruk",

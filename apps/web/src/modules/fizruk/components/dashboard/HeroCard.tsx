@@ -120,12 +120,12 @@ export interface HeroCardProps {
   readonly state: HeroCardState;
   /** Localized date label, e.g. "середа, 23 квітня". */
   readonly today: string;
+  readonly hasHistory?: boolean | undefined;
   /**
    * До шести рядків «стан тіла» (рішення 1/5) — рендеряться в станах
    * `today` / `upcoming` / `empty`, відсутні в `active`. Порожній масив
    * рендерить порожній-тіла текст замість смуг.
    */
-  readonly hasHistory?: boolean | undefined;
   readonly recoveryRows: readonly HeroRecoveryRow[];
   /** Domain `MuscleState.id` → forecast full-recovery date key, для `red`-підписів. */
   readonly recoverByDate: Readonly<Record<string, string | null>>;
