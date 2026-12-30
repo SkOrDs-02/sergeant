@@ -301,6 +301,11 @@ export function NutritionOverlays({
         initialMealType={addMealInitialMealType}
         initialMeal={editingMeal}
         initialDate={editingMeal?.date}
+        recordDate={
+          !editingMeal && log.selectedDate !== mealTypeSheetDate
+            ? log.selectedDate
+            : undefined
+        }
         yesterdayMeals={yesterdayMeals}
         onCopyYesterday={() => {
           if (addMealInitialMealType)
