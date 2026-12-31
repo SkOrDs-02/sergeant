@@ -65,7 +65,7 @@ const E2E_SKIP_ONBOARDING =
 
 export default function TabsLayout() {
   const { data, isLoading } = useUser();
-  const badges = useTabBadges();
+  const badges = useTabBadges(data?.user?.id ?? null);
   // Gate the tab bar behind the shared onboarding check. The MMKV-backed
   // store is owned by `OnboardingWizard` so the "done" flag flips
   // synchronously on `finish()` and the wizard unmounts on the next
