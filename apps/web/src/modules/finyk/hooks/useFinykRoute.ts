@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import {
+  navigateAfterDialogBack,
+  takeDismissedEntryForNavigation,
+} from "@shared/hooks/useHistoryDismiss";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   finykRoutePath,
@@ -87,7 +91,12 @@ export function useFinykRoute(
       ) {
         return;
       }
-      navigate(target, { replace: opts?.replace ?? false });
+      // Закрита форма ще може займати верхній запис або чекати на popstate.
+      const enter = (replace: boolean) => {
+        void navigate(target, { replace });
+      };
+      if (navigateAfterDialogBack(() => enter(opts?.replace ?? false))) return;
+      enter(takeDismissedEntryForNavigation() || (opts?.replace ?? false));
     },
     [location.pathname, location.search, navigate],
   );
