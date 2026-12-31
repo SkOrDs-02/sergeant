@@ -18,18 +18,17 @@ import {
   getCachedSqliteRoutineState,
 } from "@/modules/routine/lib/sqliteReader";
 
-import { localDateKey, type RoutineState } from "./hubReports.aggregation";
+import {
+  completedWorkoutDates,
+  localDateKey,
+  type RoutineState,
+} from "./hubReports.aggregation";
 
 export interface Insight {
   id: string;
   title: string;
   stat: string;
   detail: string;
-}
-
-interface Workout {
-  startedAt?: string | number;
-  endedAt?: string | number | null;
 }
 
 const DOW_UK = [
@@ -57,51 +56,30 @@ const MONTHS_UK = [
   "Грудень",
 ] as const;
 
-function parseWorkouts(): Workout[] {
-  // eslint-disable-next-line no-restricted-syntax -- intentional LS-shard read (storage-roadmap migration tracked separately)
-  const raw = safeReadStringLS(STORAGE_KEYS.FIZRUK_WORKOUTS);
-  if (!raw) return [];
-  try {
-    const p = JSON.parse(raw) as Workout[] | { workouts?: Workout[] } | null;
-    if (Array.isArray(p)) return p;
-    if (p && Array.isArray(p.workouts)) return p.workouts;
-  } catch {
-    /* ignore malformed */
-  }
-  return [];
-}
-
-function workoutDate(w: Workout): Date | null {
-  if (typeof w.startedAt === "number") return new Date(w.startedAt);
-  if (typeof w.startedAt === "string") return new Date(w.startedAt);
-  return null;
-}
-
 /**
  * Insight: best day-of-week for workouts. Requires ≥ 20 completed
  * workouts (satisfies both the "4 weeks" and "20+ events" web gates).
  */
 function workoutDayInsight(): Insight | null {
-  const workouts = parseWorkouts().filter((w) => w.endedAt);
-  if (workouts.length < 20) return null;
-
+  // eslint-disable-next-line no-restricted-syntax -- intentional LS-shard read (storage-roadmap migration tracked separately)
+  const raw = safeReadStringLS(STORAGE_KEYS.FIZRUK_WORKOUTS);
   const dowCount = Array<number>(7).fill(0);
-  for (const w of workouts) {
-    const d = workoutDate(w);
-    if (!d || Number.isNaN(d.getTime())) continue;
+  let completedCount = 0;
+  for (const d of completedWorkoutDates(raw)) {
     const idx = d.getDay();
     dowCount[idx] = (dowCount[idx] ?? 0) + 1;
+    completedCount++;
   }
+  if (completedCount < 20) return null;
 
   const maxCount = Math.max(...dowCount);
-  if (maxCount < 3) return null;
   const maxIdx = dowCount.indexOf(maxCount);
 
   return {
     id: "best_workout_day",
     title: "Найпродуктивніший день для тренувань",
     stat: DOW_UK[maxIdx] ?? "",
-    detail: `${maxCount} з ${workouts.length} тренувань`,
+    detail: `${maxCount} з ${completedCount} тренувань`,
   };
 }
 

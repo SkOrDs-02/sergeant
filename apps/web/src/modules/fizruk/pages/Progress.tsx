@@ -3,6 +3,7 @@
  * Status: Active
  */
 import { WorkoutReadError } from "../components/workouts/WorkoutReadError";
+import { useDeviceDayKey } from "@shared/hooks/useDeviceDayKey";
 import { useMemo, useState } from "react";
 import type { FizrukPage } from "../shell/fizrukRoute";
 import { Button } from "@shared/components/ui/Button";
@@ -72,17 +73,19 @@ export function Progress({ onNavigate }: ProgressProps) {
   );
 
   const fatTrend = useMemo(() => {
-    return [...(entries || [])]
+    return entries
+      .filter((entry) => Number.isFinite(entry.bodyFatPct))
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
       .slice(-8)
       .map((e) => ({
-        value: e["bodyFatPct"] != null ? Number(e["bodyFatPct"]) : null,
+        value: Number(e.bodyFatPct),
         label: formatDateShort(new Date(e.at)),
         at: e.at,
       }));
   }, [entries]);
 
-  const [nowMs] = useState(() => Date.now());
+  const today = useDeviceDayKey();
+  const nowMs = Date.parse(`${today}T12:00:00`);
 
   // П4 signature-view: матриця будувалась і тут-таки згорталась у один
   // тиждень (`keys[0]`), тобто три чверті вже порахованого викидались за
@@ -212,7 +215,10 @@ export function Progress({ onNavigate }: ProgressProps) {
     [workouts, exercises],
   );
 
-  const weekly = useMemo(() => weeklyVolumeSeriesNow(workouts), [workouts]);
+  const weekly = useMemo(
+    () => weeklyVolumeSeriesNow(workouts, nowMs),
+    [workouts, nowMs],
+  );
 
   const wellbeingData = useMemo(() => {
     return (workouts || [])

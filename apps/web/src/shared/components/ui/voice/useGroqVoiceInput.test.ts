@@ -218,6 +218,77 @@ describe("useGroqVoiceInput", () => {
     await waitFor(() => expect(onResult).toHaveBeenCalledWith("привіт"));
   });
 
+  it("зупиняє мікрофон, але не надсилає незавершений запис після закриття", async () => {
+    const stopTrack = vi.fn();
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValue({
+      getTracks: () => [{ stop: stopTrack }],
+    } as unknown as MediaStream);
+    send.mockResolvedValue({ outcome: "ok", data: { text: "привіт" } });
+    const onResult = vi.fn();
+    const { result, unmount } = renderHook(() =>
+      useGroqVoiceInput({ onResult }),
+    );
+    await act(async () => {
+      await result.current.start();
+    });
+    expect(result.current.listening).toBe(true);
+    clock += 1000;
+
+    unmount();
+
+    expect(stopTrack).toHaveBeenCalledOnce();
+    expect(send).not.toHaveBeenCalled();
+    expect(onResult).not.toHaveBeenCalled();
+  });
+
+  it("скасовує транскрипцію при закритті та ігнорує її пізню відповідь", async () => {
+    let finish!: (value: { outcome: "ok"; data: { text: string } }) => void;
+    send.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const onResult = vi.fn();
+    const { result, unmount } = renderHook(() =>
+      useGroqVoiceInput({ onResult }),
+    );
+    await recordAndStop(result);
+    const signal = send.mock.calls[0]?.[2]?.signal as AbortSignal | undefined;
+    expect(signal?.aborted).toBe(false);
+
+    unmount();
+    await act(async () => {
+      finish({ outcome: "ok", data: { text: "пізній результат" } });
+    });
+
+    expect(signal?.aborted).toBe(true);
+    expect(onResult).not.toHaveBeenCalled();
+  });
+
+  it("не показує помилку дозволу, якщо запуск запису вже скасовано", async () => {
+    let deny!: (error: DOMException) => void;
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        deny = reject;
+      }),
+    );
+    const onError = vi.fn();
+    const { result } = renderHook(() => useGroqVoiceInput({ onError }));
+    await act(async () => {
+      void result.current.start();
+    });
+    expect(result.current.starting).toBe(true);
+
+    await act(async () => {
+      result.current.stop();
+      deny(new DOMException("Denied", "NotAllowedError"));
+    });
+
+    expect(result.current.starting).toBe(false);
+    expect(onError).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it("warns on an empty successful transcript", async () => {
     send.mockResolvedValue({ outcome: "ok", data: { text: "   " } });
     const onError = vi.fn();

@@ -63,7 +63,11 @@ export async function undoPurchase(entry: FirstPurchase) {
     !current ||
     current.description !== entry.description ||
     current.amount !== entry.amount ||
-    current.date !== entry.date
+    current.date !== entry.date ||
+    current.category !== entry.category ||
+    (current.kind ?? "expense") !== entry.kind ||
+    current.account != null ||
+    current.fx != null
   )
     return false;
   const ok = await mirrorFinykChatDualWrite(slice([entry]), slice([]));

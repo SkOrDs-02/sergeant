@@ -37,7 +37,10 @@ import { refreshCachesAfterPull } from "./refreshCachesAfterPull.js";
 import { markReplicaBootstrapDone } from "./replicaBootstrap.js";
 import { restoreFromSnapshot } from "./snapshotRestore.js";
 import { isSnapshotRestoring } from "./snapshotRestoreState.js";
-import { createSyncEngineReaderRuntime } from "./syncEngineReader.js";
+import {
+  createSyncEngineReaderRuntime,
+  type SyncEngineReaderDeps,
+} from "./syncEngineReader.js";
 import {
   readCursorValue,
   readPullSinceCursor,
@@ -127,6 +130,8 @@ describe("snapshotRestore — копія приводиться до стану 
   });
 
   afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
     db.close();
   });
 
@@ -217,6 +222,47 @@ describe("snapshotRestore — копія приводиться до стану 
     expect(await habitIds()).toEqual(["h-fresh", "h1"]);
   });
 
+  it("зберігає локальну правку, записану після відбору рядків для зведення", async () => {
+    await seedLocal("h-edited", "h-stale");
+    const sqlite = client;
+    const onTableChanged = vi.fn();
+    client = {
+      ...sqlite,
+      all<R extends Record<string, unknown>>(
+        sql: string,
+        params?: readonly unknown[],
+      ) {
+        const rows = sqlite.all<R>(sql, params);
+        if (sql.startsWith("SELECT id FROM routine_habits WHERE")) {
+          db.prepare(
+            "UPDATE routine_habits SET name = ?, updated_at = ? WHERE id = ?",
+          ).run(
+            "fresh edit",
+            new Date(Date.now() + 1).toISOString(),
+            "h-edited",
+          );
+        }
+        return rows;
+      },
+    };
+
+    const result = await restoreFromSnapshot({
+      client,
+      userId: USER_ID,
+      fetchSnapshot: async () => snapshotPage([], 40, null),
+      isConstraintFailure,
+      onTableChanged,
+    });
+
+    expect(await habitIds()).toEqual(["h-edited"]);
+    expect(db.prepare("SELECT name FROM routine_habits").pluck().get()).toBe(
+      "fresh edit",
+    );
+    expect(result).toMatchObject({ status: "restored", removed: 1 });
+    expect(onTableChanged.mock.calls).toEqual([["routine_habits"]]);
+    expect(await readPullSinceCursor(client, USER_ID)).toBe(40);
+  });
+
   it("з неспушеним у черзі відкладається і нічого не змінює", async () => {
     await seedLocal("h-stale");
     queue("h-new", "pending");
@@ -234,38 +280,107 @@ describe("snapshotRestore — копія приводиться до стану 
     expect(await habitIds()).toEqual(["h-stale"]);
   });
 
-  it.each([JSON.stringify({ name: "Незбережена звичка" }), "{"])(
-    "рядок черги з непридатним ключем (%s) захищає таблицю",
-    async (row) => {
-      await seedLocal("h-local", "h-other");
-      queue("h-local", "rejected");
-      db.prepare(
-        "UPDATE sync_op_outbox SET row = ? WHERE idempotency_key = ?",
-      ).run(row, "k-h-local");
+  it.each([
+    JSON.stringify({ name: "Незбережена звичка" }),
+    JSON.stringify({ id: ["h-local"] }),
+    JSON.stringify({ id: { toString: null } }),
+    "{",
+  ])("рядок черги з непридатним ключем (%s) захищає таблицю", async (row) => {
+    await seedLocal("h-local", "h-other");
+    queue("h-local", "rejected");
+    db.prepare(
+      "UPDATE sync_op_outbox SET row = ? WHERE idempotency_key = ?",
+    ).run(row, "k-h-local");
 
-      const result = await restoreFromSnapshot({
-        client,
-        userId: USER_ID,
-        fetchSnapshot: async () => snapshotPage(["h-cloud"], 40, null),
-        isConstraintFailure,
-      });
+    const result = await restoreFromSnapshot({
+      client,
+      userId: USER_ID,
+      fetchSnapshot: async () => snapshotPage(["h-cloud"], 40, null),
+      isConstraintFailure,
+    });
 
-      expect(result).toMatchObject({
-        status: "restored",
-        applied: 1,
-        removed: 0,
-      });
-      expect(await habitIds()).toEqual(["h-cloud", "h-local", "h-other"]);
-      expect(await readPullSinceCursor(client, USER_ID)).toBe(40);
-    },
-  );
+    expect(result).toMatchObject({
+      status: "restored",
+      applied: 1,
+      removed: 0,
+    });
+    expect(await habitIds()).toEqual(["h-cloud", "h-local", "h-other"]);
+    expect(await readPullSinceCursor(client, USER_ID)).toBe(40);
+  });
 
-  it("відхиляє окремий рядок із порушенням обмеження й дочитує знімок", async () => {
+  function rejectHabitOnInsert() {
     db.exec(`
       CREATE TRIGGER reject_habit BEFORE INSERT ON routine_habits
         WHEN NEW.id = 'h-rejected'
         BEGIN SELECT RAISE(ABORT, 'habit constraint'); END;
     `);
+  }
+
+  it.each([
+    { id: null },
+    { id: true },
+    { id: ["h-local"] },
+    { id: { toString: null } },
+  ])(
+    "відхиляє рядок знімка з непридатним ключем $id, зберігаючи локальні звички",
+    async ({ id }) => {
+      await seedLocal("h-local");
+      const malformed = habitOp(40, "malformed", null);
+      const result = await restoreFromSnapshot({
+        client,
+        userId: USER_ID,
+        fetchSnapshot: async () => ({
+          ...snapshotPage([], 40, null),
+          ops: [
+            { ...malformed, row: { ...malformed.row, id } },
+            habitOp(40, "h-cloud", null),
+          ],
+        }),
+        isConstraintFailure,
+      });
+
+      expect(result).toEqual({
+        status: "restored",
+        asOfOpId: 40,
+        applied: 1,
+        rejected: 1,
+        removed: 0,
+      });
+      expect(await habitIds()).toEqual(["h-cloud", "h-local"]);
+      expect(await readPullSinceCursor(client, USER_ID)).toBe(40);
+    },
+  );
+
+  it("пропускає зведення таблиці, якщо її первинний ключ не вдалося прочитати", async () => {
+    await seedLocal("h-local");
+    const sqlite = client;
+    const failingClient: SqliteMigrationClient = {
+      ...sqlite,
+      all<R extends Record<string, unknown>>(
+        sql: string,
+        params?: readonly unknown[],
+      ) {
+        if (sql === "PRAGMA table_info(routine_habits)") {
+          throw new Error("SQLITE_IOERR: table info");
+        }
+        return sqlite.all<R>(sql, params);
+      },
+    };
+
+    const result = await restoreFromSnapshot({
+      client: failingClient,
+      userId: USER_ID,
+      fetchSnapshot: async () => snapshotPage([], 40, null),
+      isConstraintFailure,
+    });
+
+    expect(result).toMatchObject({ status: "restored", removed: 0 });
+    expect(await habitIds()).toEqual(["h-local"]);
+    expect(await readPullSinceCursor(client, USER_ID)).toBe(40);
+  });
+
+  it("відхиляє окремий рядок із порушенням обмеження й дочитує знімок", async () => {
+    rejectHabitOnInsert();
     const onRejected = vi.fn();
 
     const result = await restoreFromSnapshot({
@@ -369,6 +484,7 @@ describe("snapshotRestore — копія приводиться до стану 
     function makeRuntime(
       pull: ReturnType<typeof vi.fn>,
       snapshot: ReturnType<typeof vi.fn>,
+      captureException?: SyncEngineReaderDeps["captureException"],
     ) {
       return createSyncEngineReaderRuntime({
         pull: pull as never,
@@ -376,6 +492,7 @@ describe("snapshotRestore — копія приводиться до стану 
         resolveClient: async () => client,
         resolveUserId: async () => USER_ID,
         originDeviceId: "device-phone",
+        ...(captureException === undefined ? {} : { captureException }),
         setInterval: vi.fn(),
         clearInterval: vi.fn(),
         eventTarget: {
@@ -386,6 +503,198 @@ describe("snapshotRestore — копія приводиться до стану 
         limit: 100,
       });
     }
+
+    it.each([
+      { status: 429, retryAfterMs: 750, delay: 750 },
+      { status: 503, retryAfterMs: undefined, delay: 5_000 },
+      { status: 429, retryAfterMs: 120_000, delay: 60_000 },
+    ])(
+      "HTTP $status на другій сторінці знімка відкладає повтор на $delay мс",
+      async ({ status, retryAfterMs, delay }) => {
+        await markReplicaBootstrapDone(client, USER_ID);
+        await markTxNotesBackfillDone(client, USER_ID);
+        await writePullSinceCursor(client, USER_ID, 5);
+        await seedLocal("h-stale");
+        vi.useFakeTimers();
+        const pull = vi.fn(async (since: number) => {
+          if (since === 5) throw cursorExpired();
+          return { ops: [habitOp(101, "h-after")], next_cursor: null };
+        });
+        const snapshot = vi
+          .fn()
+          .mockResolvedValueOnce(snapshotPage(["h-first"], 100, "page-2"))
+          .mockRejectedValueOnce(
+            Object.assign(new Error("throttled"), { status, retryAfterMs }),
+          )
+          .mockResolvedValueOnce(snapshotPage(["h-second"], 100, null));
+
+        const pending = makeRuntime(pull, snapshot).pullOnce();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(snapshot).toHaveBeenCalledTimes(2);
+        expect(pull).toHaveBeenCalledTimes(1);
+        expect(isSnapshotRestoring()).toBe(true);
+        expect(await readPullSinceCursor(client, USER_ID)).toBe(5);
+        expect(await habitIds()).toEqual(["h-first", "h-stale"]);
+
+        await vi.advanceTimersByTimeAsync(delay - 1);
+        expect(snapshot).toHaveBeenCalledTimes(2);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await pending).toMatchObject({ pulled: 1, lastOpId: 101 });
+        expect(snapshot).toHaveBeenNthCalledWith(3, {
+          limit: 500,
+          cursor: "page-2",
+          asOfOpId: 100,
+        });
+        expect(pull.mock.calls.map(([since]) => since)).toEqual([5, 100]);
+        expect(await readPullSinceCursor(client, USER_ID)).toBe(101);
+        expect(await habitIds()).toEqual(["h-after", "h-first", "h-second"]);
+        expect(isSnapshotRestoring()).toBe(false);
+      },
+    );
+
+    it("вичерпаний бюджет знімка лишає старий курсор для наступного тіка", async () => {
+      await markReplicaBootstrapDone(client, USER_ID);
+      await markTxNotesBackfillDone(client, USER_ID);
+      await writePullSinceCursor(client, USER_ID, 5);
+      await seedLocal("h-stale");
+      vi.useFakeTimers();
+      const throttled = Object.assign(new Error("throttled"), {
+        status: 429,
+        retryAfterMs: 1_000,
+      });
+      const pull = vi.fn(async (since: number) => {
+        if (since === 5) throw cursorExpired();
+        return { ops: [], next_cursor: null };
+      });
+      const snapshot = vi.fn().mockRejectedValue(throttled);
+      const runtime = makeRuntime(pull, snapshot);
+
+      const failed = expect(runtime.pullOnce()).rejects.toBe(throttled);
+      await vi.advanceTimersByTimeAsync(2_999);
+      expect(snapshot).toHaveBeenCalledTimes(3);
+      expect(isSnapshotRestoring()).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      await failed;
+      expect(snapshot).toHaveBeenCalledTimes(4);
+      expect(pull).toHaveBeenCalledTimes(1);
+      expect(await readPullSinceCursor(client, USER_ID)).toBe(5);
+      expect(await habitIds()).toEqual(["h-stale"]);
+      expect(isSnapshotRestoring()).toBe(false);
+
+      snapshot.mockResolvedValueOnce(snapshotPage(["h-recovered"], 100, null));
+      expect(await runtime.pullOnce()).toMatchObject({ lastOpId: 100 });
+      expect(pull.mock.calls.map(([since]) => since)).toEqual([5, 5, 100]);
+      expect(await habitIds()).toEqual(["h-recovered"]);
+    });
+
+    it("після 410 захищає непідтверджений рядок до спорожнення черги", async () => {
+      await markReplicaBootstrapDone(client, USER_ID);
+      await markTxNotesBackfillDone(client, USER_ID);
+      await writePullSinceCursor(client, USER_ID, 5);
+      await seedLocal("h-local");
+      queue("h-local", "pending");
+      const pull = vi.fn(async (since: number) => {
+        if (since === 5) throw cursorExpired();
+        return { ops: [], next_cursor: null };
+      });
+      const snapshot = vi
+        .fn()
+        .mockResolvedValue(snapshotPage(["h-server"], 100, null));
+      const runtime = makeRuntime(pull, snapshot);
+
+      expect(await runtime.pullOnce()).toEqual({
+        pulled: 0,
+        applied: 0,
+        skipped: 0,
+        rejected: 0,
+        lastOpId: 5,
+      });
+      expect(snapshot).not.toHaveBeenCalled();
+      expect(await habitIds()).toEqual(["h-local"]);
+      expect(await readPullSinceCursor(client, USER_ID)).toBe(5);
+
+      db.prepare("DELETE FROM sync_op_outbox WHERE user_id = ?").run(USER_ID);
+      expect(await runtime.pullOnce()).toMatchObject({ lastOpId: 100 });
+      expect(snapshot).toHaveBeenCalledOnce();
+      expect(await habitIds()).toEqual(["h-server"]);
+      expect(await readPullSinceCursor(client, USER_ID)).toBe(100);
+    });
+
+    it("звітує про відхилений рядок знімка й переходить до наступного pull", async () => {
+      await markReplicaBootstrapDone(client, USER_ID);
+      await markTxNotesBackfillDone(client, USER_ID);
+      await writePullSinceCursor(client, USER_ID, 5);
+      rejectHabitOnInsert();
+      const pull = vi.fn(async (since: number) => {
+        if (since === 5) throw cursorExpired();
+        return { ops: [habitOp(101, "h-after")], next_cursor: null };
+      });
+      const snapshot = vi
+        .fn()
+        .mockResolvedValue(snapshotPage(["h-rejected", "h-valid"], 100, null));
+      const captureException = vi.fn();
+
+      expect(
+        await makeRuntime(pull, snapshot, captureException).pullOnce(),
+      ).toMatchObject({
+        applied: 2,
+        rejected: 1,
+        lastOpId: 101,
+      });
+      expect(captureException).toHaveBeenCalledExactlyOnceWith(
+        expect.any(Error),
+        {
+          scope: "sync-v2-pull-apply",
+          tags: {
+            area: "sync",
+            sync_direction: "pull",
+            sync_table: "routine_habits",
+            sync_op: "insert",
+          },
+          opId: 100,
+        },
+      );
+      expect(await habitIds()).toEqual(["h-after", "h-valid"]);
+      expect(await readPullSinceCursor(client, USER_ID)).toBe(101);
+    });
+
+    it.each([true, false])(
+      "після збою догону нотаток основний pull продовжується, online=%s",
+      async (online) => {
+        await markReplicaBootstrapDone(client, USER_ID);
+        await writePullSinceCursor(client, USER_ID, 5);
+        vi.stubGlobal("navigator", { onLine: online });
+        const failure = new TypeError("Failed to fetch");
+        const pull = vi.fn(async (since: number) => {
+          if (since === 0) throw failure;
+          return { ops: [habitOp(6, "h-main")], next_cursor: null };
+        });
+        const snapshot = vi.fn();
+        const captureException = vi.fn(() => {
+          throw new Error("reporter unavailable");
+        });
+
+        await makeRuntime(pull, snapshot, captureException).pullOnce();
+        expect(pull.mock.calls.map(([since]) => since)).toEqual([0, 5]);
+        expect(snapshot).not.toHaveBeenCalled();
+        expect(await habitIds()).toEqual(["h-main"]);
+        expect(await readPullSinceCursor(client, USER_ID)).toBe(6);
+        expect(
+          await readCursorValue(
+            client,
+            `backfill_done:finyk_tx_notes:v1:${USER_ID}`,
+          ),
+        ).toBe(0);
+        if (online) {
+          expect(captureException).toHaveBeenCalledExactlyOnceWith(
+            failure,
+            expect.objectContaining({ scope: "sync-v2-tx-notes-backfill" }),
+          );
+        } else {
+          expect(captureException).not.toHaveBeenCalled();
+        }
+      },
+    );
 
     it("410 на pull → знімок → pull продовжується з as_of_op_id", async () => {
       await markReplicaBootstrapDone(client, USER_ID);

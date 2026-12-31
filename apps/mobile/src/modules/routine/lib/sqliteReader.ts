@@ -25,6 +25,7 @@
  */
 
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
+import { selectHabitsForNow } from "@sergeant/routine-domain";
 import type {
   Habit,
   Tag,
@@ -48,6 +49,7 @@ const EMPTY_CACHE: SqliteCompletionsCache = {
 };
 
 let cache: SqliteCompletionsCache = { ...EMPTY_CACHE };
+let completionsOwner: string | null = null;
 
 export function getCachedSqliteCompletions(): SqliteCompletionsCache {
   return cache;
@@ -80,11 +82,13 @@ export async function refreshSqliteCompletions(
   }
 
   cache = { completions, refreshedAt: new Date().toISOString() };
+  completionsOwner = userId;
   return cache;
 }
 
 export function clearSqliteCompletionsCache(): void {
   cache = { ...EMPTY_CACHE };
+  completionsOwner = null;
 }
 
 // -----------------------------------------------------------------------
@@ -112,10 +116,30 @@ const EMPTY_STATE_CACHE: SqliteRoutineStateCache = {
 };
 
 let stateCache: SqliteRoutineStateCache = { ...EMPTY_STATE_CACHE };
+let stateOwner: string | null = null;
 
 /** Returns the current full-state cache (sync, zero-cost). */
 export function getCachedSqliteRoutineState(): SqliteRoutineStateCache {
   return stateCache;
+}
+
+/** Бейдж читає обидва зрізи лише після завантаження поточного акаунта. */
+export function getCachedOpenRoutineHabitCount(
+  userId: string | null,
+  today: string,
+): number {
+  if (!userId || stateOwner !== userId || completionsOwner !== userId) return 0;
+  return selectHabitsForNow(
+    {
+      habits: stateCache.habits,
+      habitOrder: stateCache.habitOrder,
+      completions: cache.completions,
+      skips: {},
+      counts: {},
+    },
+    today,
+    0,
+  ).totalOpen;
 }
 
 /**
@@ -144,12 +168,14 @@ export async function refreshSqliteRoutineState(
     completionNotes: notes,
     refreshedAt: new Date().toISOString(),
   };
+  stateOwner = userId;
   return stateCache;
 }
 
 /** Reset full-state cache — used by tests. */
 export function clearSqliteRoutineStateCache(): void {
   stateCache = { ...EMPTY_STATE_CACHE };
+  stateOwner = null;
 }
 
 /**

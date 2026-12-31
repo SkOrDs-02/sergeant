@@ -179,10 +179,10 @@ export function WaterHistorySheet({
     return (
       <li
         key={d.dayKey}
-        className="flex items-center justify-between gap-2 py-2 text-style-body"
+        className="flex flex-wrap items-center justify-between gap-x-2 py-2 text-style-body"
       >
         <span className="text-text">{label(d.dayKey)}</span>
-        <span className="flex items-center gap-2">
+        <span className="ml-auto flex flex-wrap items-center justify-end gap-x-2">
           <span className="tabular-nums font-medium text-text">
             {fmt(d.ml)}
             {pct !== null && ` · ${pct}${t.goalPctSuffix}`}
@@ -283,7 +283,8 @@ export function WaterHistorySheet({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          {/* rem: з великим текстом колонок менше, і підписи не накладаються. */}
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-3">
             <Stat label={t.avg7Label} value={fmt(avg7)} size="sm" />
             <Stat label={t.avg30Label} value={fmt(avg30)} size="sm" />
             {goalMl > 0 && (

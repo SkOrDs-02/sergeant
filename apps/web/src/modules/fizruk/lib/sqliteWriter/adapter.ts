@@ -1,4 +1,8 @@
 import {
+  upsertCustomExercise,
+  softDeleteCustomExercise,
+} from "./adapter.customExercises.js";
+import {
   createApplyOps,
   toIntOrNull,
   type ApplyDualWriteOptions,
@@ -39,14 +43,12 @@ import {
 } from "./adapter.measurements.js";
 import { reconcileRemovedChildren } from "./adapter.reconcile.js";
 import type {
-  FizrukCustomExerciseSnapshot,
   FizrukDualWriteOp,
   FizrukItemSnapshot,
   FizrukWorkoutSnapshot,
+  WorkoutUpsertOp,
 } from "./diff/index.js";
 import {
-  CUSTOM_EXERCISE_DELETE_SQL,
-  CUSTOM_EXERCISE_UPSERT_SQL,
   setMonthlyPlan,
   softDeleteDailyLog,
   softDeleteInjury,
@@ -118,7 +120,7 @@ const DEFAULT_LOGGER: DualWriteLogger = (level, message, meta) => {
 const applyOps = createApplyOps<FizrukDualWriteOp>({
   handlers: {
     "workout-upsert": async (client, op, rt) => {
-      await upsertWorkout(client, op.workout, rt);
+      await upsertWorkout(client, op.workout, rt, op.removed);
       return "applied";
     },
     "workout-delete": async (client, op, rt) => {
@@ -344,6 +346,7 @@ async function upsertWorkout(
   client: SqliteMigrationClient,
   w: FizrukWorkoutSnapshot,
   runtime: DualWriteRuntime,
+  removed: WorkoutUpsertOp["removed"],
 ): Promise<void> {
   const { userId, clientTs, replay } = runtime;
   const groupsJson = JSON.stringify(w.groups ?? []);
@@ -430,7 +433,15 @@ async function upsertWorkout(
   const items = w.items ?? [];
   const children = await readChildren(client, w.id, items, userId);
   for (const [i, item] of items.entries()) {
-    await upsertWorkoutItem(client, item, w.id, runtime, i, children);
+    await upsertWorkoutItem(
+      client,
+      item,
+      w.id,
+      runtime,
+      i,
+      children,
+      removed?.sets,
+    );
   }
 
   const itemIds = items.map((it) => it.id);
@@ -442,6 +453,7 @@ async function upsertWorkout(
     userId,
     clientTs,
     itemIds,
+    removed?.items,
   );
 }
 
@@ -452,6 +464,7 @@ async function upsertWorkoutItem(
   runtime: DualWriteRuntime,
   sortOrder: number,
   { liveItems, liveSets }: LiveChildren,
+  removedSets: string[] | undefined,
 ): Promise<void> {
   const { userId, clientTs, replay } = runtime;
   const musclesPrimary = JSON.stringify(item.musclesPrimary ?? []);
@@ -548,6 +561,7 @@ async function upsertWorkoutItem(
     userId,
     clientTs,
     setIds,
+    removedSets,
   );
 }
 
@@ -640,59 +654,4 @@ async function softDeleteWorkout(
       idempotencyKey: crypto.randomUUID(),
     }).catch(() => {});
   }
-}
-
-// -----------------------------------------------------------------------
-// Custom exercises
-// -----------------------------------------------------------------------
-
-async function upsertCustomExercise(
-  client: SqliteMigrationClient,
-  exercise: FizrukCustomExerciseSnapshot,
-  { userId, clientTs }: DualWriteRuntime,
-): Promise<void> {
-  const dataJson = JSON.stringify(exercise);
-  await client.run(CUSTOM_EXERCISE_UPSERT_SQL, [
-    exercise.id,
-    userId,
-    dataJson,
-    clientTs,
-    clientTs,
-  ]);
-  await enqueueOutboxUpsert(client, {
-    userId,
-    table: "fizruk_custom_exercises",
-    op: "insert",
-    row: {
-      id: exercise.id,
-      user_id: userId,
-      data_json: dataJson,
-      created_at: clientTs,
-      deleted_at: null,
-    },
-    clientTs,
-    idempotencyKey: crypto.randomUUID(),
-  }).catch(() => {});
-}
-
-async function softDeleteCustomExercise(
-  client: SqliteMigrationClient,
-  exerciseId: string,
-  { userId, clientTs }: DualWriteRuntime,
-): Promise<void> {
-  await client.run(CUSTOM_EXERCISE_DELETE_SQL, [
-    clientTs,
-    clientTs,
-    exerciseId,
-    userId,
-    clientTs,
-  ]);
-  await enqueueOutboxUpsert(client, {
-    userId,
-    table: "fizruk_custom_exercises",
-    op: "delete",
-    row: { id: exerciseId, user_id: userId },
-    clientTs,
-    idempotencyKey: crypto.randomUUID(),
-  }).catch(() => {});
 }

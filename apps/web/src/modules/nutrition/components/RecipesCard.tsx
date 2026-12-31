@@ -14,7 +14,7 @@
  * Hard Rule #18 (max-lines: 600).
  */
 import { useSqliteTickOverlay } from "@shared/hooks/useSqliteTickOverlay";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
 import { useToast } from "@shared/hooks/useToast";
@@ -27,7 +27,7 @@ import {
 } from "@sergeant/nutrition-domain";
 import {
   deleteSavedRecipe,
-  listSavedRecipes,
+  listSavedRecipesOrThrow,
   saveRecipeToBook,
   type SavedRecipe,
 } from "../lib/recipeBook";
@@ -113,35 +113,57 @@ export function RecipesCard({
     useState<SavedRecipe | null>(null);
   const [openSavedId, setOpenSavedId] = useState<string | null>(null);
   const [savedOpen, setSavedOpen] = useState(false);
+  // Читання можуть накладатися (повтор, збереження, видалення): стан змінює
+  // лише останнє з них, інакше запізніла помилка перекриє успішне читання.
+  const savedReadSeq = useRef(0);
   useEffect(() => {
-    let cancelled = false;
+    const seq = ++savedReadSeq.current;
     void (async () => {
-      const list = await listSavedRecipes(200);
-      if (!cancelled) setSaved(list);
+      const list = await listSavedRecipesOrThrow(200);
+      if (seq === savedReadSeq.current) setSaved(list);
     })()
       .catch(() => {
-        if (!cancelled) setSavedError(true);
+        if (seq === savedReadSeq.current) setSavedError(true);
       })
       .finally(() => {
-        if (!cancelled) setSavedBusy(false);
+        if (seq === savedReadSeq.current) setSavedBusy(false);
       });
     return () => {
-      cancelled = true;
+      savedReadSeq.current += 1;
     };
   }, [setSaved]);
 
   async function refreshSaved() {
+    const seq = ++savedReadSeq.current;
     setSavedBusy(true);
     try {
-      setSaved(await listSavedRecipes(200));
+      const list = await listSavedRecipesOrThrow(200);
+      if (seq !== savedReadSeq.current) return;
+      setSaved(list);
       setSavedError(false);
+    } catch {
+      if (seq === savedReadSeq.current) setSavedError(true);
     } finally {
-      setSavedBusy(false);
+      if (seq === savedReadSeq.current) setSavedBusy(false);
     }
+  }
+
+  async function restoreSaved(recipe: SavedRecipe) {
+    const restored = await saveRecipeToBook(recipe);
+    if (!restored.ok) {
+      toast.error(restored.error || "Не вдалося повернути рецепт", undefined, {
+        label: "Повторити",
+        onClick: () => void restoreSaved(recipe),
+      });
+      return;
+    }
+    await refreshSaved();
   }
 
   async function removeSaved(removed: SavedRecipe) {
     const deleted = await deleteSavedRecipe(removed.id);
+    if (deleted)
+      setSaved((recipes) => recipes.filter((r) => r.id !== removed.id));
     await refreshSaved();
     if (!deleted) {
       toast.error("Не вдалося видалити рецепт", undefined, {
@@ -152,12 +174,7 @@ export function RecipesCard({
     }
     showUndoToast(toast, {
       msg: `Видалено рецепт «${removed.title}»`,
-      onUndo: () => {
-        void (async () => {
-          await saveRecipeToBook(removed);
-          await refreshSaved();
-        })();
-      },
+      onUndo: () => void restoreSaved(removed),
     });
   }
 
@@ -254,7 +271,7 @@ export function RecipesCard({
         saved={saved}
         savedBusy={savedBusy}
         savedError={savedError}
-        onRetry={() => void refreshSaved().catch(() => {})}
+        onRetry={() => void refreshSaved()}
         savedOpen={savedOpen}
         setSavedOpen={setSavedOpen}
         openSavedId={openSavedId}

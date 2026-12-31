@@ -45,6 +45,49 @@ function fixture() {
 }
 
 describe("push batch UTF-8 body budget", () => {
+  it.each([0, -1, 1.5, Infinity])(
+    "does not write to the outbox with an invalid body budget (%s)",
+    async (maxBodyBytes) => {
+      const { deps } = fixture();
+
+      await expect(
+        runSyncEnginePushOnce(deps, { limit: 200, maxBodyBytes }),
+      ).rejects.toThrow("maxBodyBytes must be a positive safe integer");
+      expect(deps.push).not.toHaveBeenCalled();
+      expect(deps.markSuccess).not.toHaveBeenCalled();
+      expect(deps.markRetry).not.toHaveBeenCalled();
+      expect(deps.markRejected).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    [0, [1, 2]],
+    [-1, [1]],
+  ] as const)(
+    "accounts for the separator at the two-operation wire limit (offset %s)",
+    async (offset, sentIds) => {
+      const { deps, rows } = fixture();
+      const ops = rows
+        .slice(0, 2)
+        .map((row) => mapDrainedRowToSyncV2PushOp(row));
+      const byteLength = new TextEncoder().encode(
+        JSON.stringify({ ops }),
+      ).byteLength;
+
+      const result = await runSyncEnginePushOnce(deps, {
+        limit: 200,
+        maxBodyBytes: byteLength + offset,
+      });
+
+      expect(result).toMatchObject({ pushed: sentIds.length, hasMore: true });
+      expect(vi.mocked(deps.markSuccess).mock.calls).toEqual(
+        sentIds.map((id) => [id]),
+      );
+      expect(deps.markRetry).not.toHaveBeenCalled();
+      expect(deps.markRejected).not.toHaveBeenCalled();
+    },
+  );
+
   it("batch-deletes only rows with applied or duplicate receipts", async () => {
     const { deps } = fixture();
     const markSuccessBatch = vi.fn(async (_ids: readonly number[]) => {});

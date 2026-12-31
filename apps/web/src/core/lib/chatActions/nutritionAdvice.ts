@@ -9,6 +9,7 @@ import {
   readBiometrics,
   type MissingBiometricsField,
 } from "../../profile/biometrics";
+import { readTodayProteinGoal } from "../../../modules/nutrition/lib/trainingDayProtein";
 import { computeNutritionTargetsFromBiometrics } from "../../../modules/nutrition/lib/tdee";
 import type { PlanMealsForDayAction, SuggestMealAction } from "./types";
 
@@ -49,6 +50,11 @@ function round(n: number): string {
   return formatNumberUk(Math.round(n));
 }
 
+/** Чому ціль білка сьогодні вища за звичну: інакше модель бачить два числа. */
+function trainingBonusText(bonusG: number): string {
+  return bonusG > 0 ? ` (у цілі вже +${bonusG} г за тренувальний день)` : "";
+}
+
 export function suggestMealText(input: SuggestMealAction["input"]): string {
   const { focus, meal_type } = input;
   const prefs = loadNutritionPrefs();
@@ -59,7 +65,8 @@ export function suggestMealText(input: SuggestMealAction["input"]): string {
   const eatenKcal = sum((m) => m?.macros?.kcal);
   const eatenProtein = sum((m) => m?.macros?.protein_g);
   const targetKcal = Number(prefs.dailyTargetKcal) || 0;
-  const targetProtein = Number(prefs.dailyTargetProtein_g) || 0;
+  const todayProtein = readTodayProteinGoal(prefs, prefs.dailyTargetProtein_g);
+  const targetProtein = todayProtein.proteinGoalG ?? 0;
 
   const parts = [
     `Зʼїдено сьогодні: ${round(eatenKcal)} ккал, ${round(eatenProtein)} г білка`,
@@ -71,7 +78,7 @@ export function suggestMealText(input: SuggestMealAction["input"]): string {
   }
   if (targetProtein > 0) {
     parts.push(
-      `Залишилось білка: ${round(Math.max(0, targetProtein - eatenProtein))} г`,
+      `Залишилось білка: ${round(Math.max(0, targetProtein - eatenProtein))} г${trainingBonusText(todayProtein.bonusG)}`,
     );
   }
   if (targetKcal <= 0 && targetProtein <= 0) {
@@ -111,9 +118,10 @@ export function planMealsText(input: PlanMealsForDayAction["input"]): string {
     `Приблизно ${round(targetKcal / count)} ккал на прийом`,
   ];
   if (preferences) parts.push(`Побажання: ${preferences}`);
-  if (prefs.dailyTargetProtein_g) {
+  const todayProtein = readTodayProteinGoal(prefs, prefs.dailyTargetProtein_g);
+  if (todayProtein.proteinGoalG) {
     parts.push(
-      `Ціль білка: ${formatNumberUk(prefs.dailyTargetProtein_g)} г/день`,
+      `Ціль білка: ${formatNumberUk(todayProtein.proteinGoalG)} г/день${trainingBonusText(todayProtein.bonusG)}`,
     );
   }
   return `${parts.join(". ")}.`;

@@ -144,13 +144,13 @@ export function createSyncEngineWriterRuntime(
     if (reconnect) return reconnect;
     const createReconnect =
       deps.createReconnect ?? createSyncEngineFlushOnReconnect;
+    // Планувальник сповіщає про завершення push один раз для всіх очікувачів.
     reconnect = createReconnect(
       {
         target: deps.eventTarget,
         scheduler: ensureScheduler(),
         onFlushError: (error) =>
           captureException?.(error, { scope: "sync-v2-flush-on-reconnect" }),
-        onFlushComplete: onTickComplete,
       },
       { kind: "online" },
     );

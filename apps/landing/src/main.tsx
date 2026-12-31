@@ -28,15 +28,20 @@ const pathname = currentPathname();
 // Чанк сторінки вантажиться ДО гідрації (аудит 2026-10-08, F3): лінивий
 // компонент під `Suspense` віддав би фолбек замість пререндера. Поки чанк
 // їде, сторінка вже видима й читабельна, бо HTML пререндерений.
-void loadPage(pathname).then((Page) => {
-  const app = (
-    <StrictMode>
-      <App pathname={pathname} Page={Page} />
-    </StrictMode>
-  );
-  if (root.hasChildNodes()) {
-    hydrateRoot(root, app);
-  } else {
-    createRoot(root).render(app);
-  }
-});
+void loadPage(pathname)
+  .then((Page) => {
+    const app = (
+      <StrictMode>
+        <App pathname={pathname} Page={Page} />
+      </StrictMode>
+    );
+    if (root.hasChildNodes()) {
+      hydrateRoot(root, app);
+    } else {
+      createRoot(root).render(app);
+    }
+  })
+  .catch((error: unknown) => {
+    // Лишаємо пререндерений HTML читабельним, навіть якщо чанк недоступний.
+    console.error("Не вдалося запустити сторінку лендінгу", error);
+  });

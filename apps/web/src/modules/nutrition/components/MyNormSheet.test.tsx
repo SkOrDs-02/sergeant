@@ -39,7 +39,7 @@ vi.mock("../../../core/profile/useLatestBodyWeight", () => ({
   useLatestBodyWeightKg: () => null,
 }));
 vi.mock("../../../core/profile/useAverageWorkoutKcal", () => ({
-  useAverageWorkoutKcalPerDay: () => 0,
+  useAverageWorkoutKcalPerDay: () => 200,
 }));
 vi.mock("../lib/nutritionStorage", () => ({
   loadLatestNutritionPrefs: () => ({
@@ -112,5 +112,29 @@ describe("MyNormSheet", () => {
       target: { value: "75" },
     });
     expect(text(document.body)).toContain("Орієнтовно до цілі");
+  });
+
+  it("тумблер тренувань одразу міняє норму й зберігається разом із нею", () => {
+    renderSheet();
+    expect(text(document.body)).toContain("2 140 ккал на день");
+    fireEvent.click(
+      screen.getByRole("switch", { name: "Враховувати тренування в нормі" }),
+    );
+    expect(text(document.body)).toContain("2 340 ккал на день");
+
+    fireEvent.click(screen.getByRole("button", { name: "Застосувати" }));
+    expect(saveBiometrics).toHaveBeenCalledWith(
+      expect.objectContaining({ countWorkoutsInGoal: true }),
+    );
+    expect(patchProfileNutritionPrefs).toHaveBeenCalledWith(
+      expect.objectContaining({ dailyTargetKcal: 2340 }),
+    );
+  });
+
+  it("не обіцяє, що дані лишаються на пристрої за будь-яких умов", () => {
+    renderSheet();
+    expect(text(document.body)).toContain(
+      "Без входу дані лишаються на пристрої, з акаунтом зберігаються й на сервері.",
+    );
   });
 });

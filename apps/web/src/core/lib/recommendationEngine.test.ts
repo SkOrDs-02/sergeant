@@ -1350,6 +1350,36 @@ describe("generateRecommendations", () => {
     );
     expect(postWorkout).toBeDefined();
     expect(postWorkout!.priority).toBe(88);
+    expect(postWorkout!.title).toMatch(/ще 100\s+г білка/);
+    expect(postWorkout!.body).not.toMatch(/хвилин/);
+    // Одна підказка про білок, не дві.
+    expect(recs.find((r) => r.id === "nutrition_protein_low")).toBeUndefined();
+  });
+
+  it("ціль білка на Головній враховує надбавку за тренування", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-04-27T17:00:00Z"));
+    setLS("nutrition_log_v1", {
+      "2026-04-27": { meals: [{ macros: { kcal: 500, protein_g: 20 } }] },
+    });
+    setLS("nutrition_prefs_v1", {
+      dailyTargetKcal: 2000,
+      dailyTargetProtein_g: 120,
+      trainingDayProteinEnabled: true,
+    });
+    setLS("fizruk_workouts_v1", [
+      {
+        id: "w1",
+        startedAt: "2026-04-27T15:00:00Z",
+        endedAt: "2026-04-27T16:00:00Z",
+        items: [],
+      },
+    ]);
+    const rec = generateRecommendations().find(
+      (r) => r.id === "nutrition_post_workout_protein",
+    );
+    // Ваги немає, тож надбавка 20 г: 140 - 20.
+    expect(rec!.title).toMatch(/ще 120\s+г білка/);
   });
 
   it("НЕ генерує nutrition_post_workout_protein якщо тренування було давно", () => {

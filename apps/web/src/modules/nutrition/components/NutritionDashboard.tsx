@@ -36,7 +36,6 @@ import {
   getMacrosForDateRange,
 } from "../lib/nutritionStorage";
 import { mealsByTypeForDay, mealTypeKcalForDay } from "../lib/nutritionStats";
-import { nextMealLabel } from "../lib/nextMealLabel";
 import { WaterTrackerCard } from "./WaterTrackerCard";
 import { WeekKcalCard } from "./WeekKcalCard";
 import { useToast } from "@shared/hooks/useToast";
@@ -49,6 +48,7 @@ import { useTrainingDayProtein } from "../hooks/useTrainingDayProtein";
 import { Button } from "@shared/components/ui/Button";
 import { quickMealType } from "../lib/quickMealType";
 import { TrainingDayProteinNote } from "./TrainingDayProteinNote";
+import { TrainingDayProteinOffer } from "./TrainingDayProteinOffer";
 import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
 import {
   SilpoPantryOffersCard,
@@ -165,7 +165,6 @@ export function NutritionDashboard({
       })),
     [kcalByType, mealsByType],
   );
-  const remainingLabel = useMemo(() => nextMealLabel(kcalByType), [kcalByType]);
 
   // W4 — fire a success toast once per calendar day when consumed kcal enters
   // the 95–105% window of the daily goal. Dedupe key is stored via the typed
@@ -327,7 +326,6 @@ export function NutritionDashboard({
           <MealStrip
             totalKcal={kcalConsumed}
             goalKcal={hasGoal && !heroLoading ? kcalGoal : null}
-            remainingLabel={remainingLabel}
             macros={[
               {
                 label: "Білки",
@@ -354,13 +352,15 @@ export function NutritionDashboard({
             }
           />
           {hasGoal && firstMeal}
-          <TrainingDayProteinNote bonusG={trainingProtein.bonusG} />
+          <TrainingDayProteinNote {...trainingProtein} />
         </div>
       </Card>
 
       {!isEmptyDay && !heroLoading && (
         <MealRows segments={segments} onPickMeal={onPickMeal} />
       )}
+
+      <TrainingDayProteinOffer offerG={trainingProtein.offerG} />
 
       <WaterTrackerCard goalMl={prefs.waterGoalMl ?? 2000} />
 

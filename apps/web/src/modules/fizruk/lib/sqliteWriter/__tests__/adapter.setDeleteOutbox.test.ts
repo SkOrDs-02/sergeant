@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
 import { applyFizrukDualWriteOps } from "../adapter.js";
-import type { FizrukDualWriteOp } from "../diff/index.js";
+import { diffWorkoutsOps, type WorkoutUpsertOp } from "../diff/workouts.js";
+
 import { createTestSqlite, type TestSqliteHandle } from "./testSqlite.js";
 
 /**
@@ -20,7 +21,7 @@ const workout = (
   setWeights: number[],
   itemIds: string[] = ["i1"],
   endedAt: string | null = null,
-): FizrukDualWriteOp => ({
+): WorkoutUpsertOp => ({
   kind: "workout-upsert",
   workout: {
     id: "w1",
@@ -145,3 +146,37 @@ describe("видалення підходів і вправ іде в outbox", (
     expect(await deletesFor("fizruk_workout_sets")).toEqual([]);
   });
 });
+
+it.each([false, true])(
+  "не видаляє невидимі вправи й підходи при зміні ваги (явне видалення %s)",
+  async (remove) => {
+    const all = workout([0, 0, 0], ["a", "b", "c", "d", "e"]);
+    await applyFizrukDualWriteOps(handle.client, [all], {
+      userId: UID,
+      clientTs: TS1,
+      logger: silent,
+    });
+    const visible = workout([0, 0], ["a", "b", "c"]).workout;
+    const next = workout(
+      remove ? [50] : [50, 0],
+      remove ? ["a", "b"] : ["a", "b", "c"],
+    ).workout;
+    await applyFizrukDualWriteOps(
+      handle.client,
+      diffWorkoutsOps([visible], [next]),
+      { userId: UID, clientTs: TS2, logger: silent },
+    );
+    expect(await deletesFor("fizruk_workout_items")).toEqual(
+      remove ? ["c"] : [],
+    );
+    expect((await deletesFor("fizruk_workout_sets")).sort()).toEqual(
+      remove ? ["a:s1", "b:s1", "c:s0", "c:s1", "c:s2"] : [],
+    );
+    const rows = await handle.client.all<{ id: string; weight_kg: number }>(
+      "SELECT id, weight_kg FROM fizruk_workout_sets WHERE deleted_at IS NULL ORDER BY id",
+      [],
+    );
+    expect(rows).toHaveLength(remove ? 10 : 15);
+    expect(rows[0]).toMatchObject({ id: "a:s0", weight_kg: 50 });
+  },
+);

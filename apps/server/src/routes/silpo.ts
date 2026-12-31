@@ -23,6 +23,7 @@ import {
 } from "../http/schemas.js";
 import { buildAuthorizationUrl } from "../modules/silpo/oauth.js";
 import { setOAuthBindingCookie } from "../modules/silpo/oauthBinding.js";
+import { callbackRedirectUri } from "../modules/silpo/oauthRedirect.js";
 import { diagnoseSilpo } from "../modules/silpo/diagnose.js";
 import { AppError, ExternalServiceError } from "../obs/errors.js";
 import {
@@ -39,7 +40,6 @@ import {
 } from "../modules/silpo/routeHelpers.js";
 import {
   callbackHandler,
-  callbackRedirectUri,
   warnIfConnectHostUnreachable,
 } from "./silpoCallback.js";
 import {
