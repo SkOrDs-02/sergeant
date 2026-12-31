@@ -121,9 +121,8 @@ export function SavedSection({
               </div>
             )}
             {saved.length === 0 && savedError ? null : saved.length === 0 &&
-              firstPullLoading ? (
-              // Порожня книга під час першого pull ще не означає «рецептів
-              // немає»: збережені їдуть з хмари (prod-2026-11-30).
+              (savedBusy || firstPullLoading) ? (
+              // Книга ще може наповнитися після локального читання або pull.
               <p role="status" className="text-style-body text-muted">
                 {coreMessages.firstCloudPull.loadingTitle}
               </p>

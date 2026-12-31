@@ -310,6 +310,29 @@ it("ignores an older recipe book read that fails after a newer one succeeds", as
 });
 
 describe("RecipesCard — save-to-book branches", () => {
+  it("чекає на локальну книгу перед показом першого збереженого рецепта", async () => {
+    let finishRead: (recipes: (typeof SAVED_RECIPE)[]) => void = () =>
+      undefined;
+    mockListSavedRecipes.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishRead = resolve;
+        }),
+    );
+    renderCard(makeProps());
+    fireEvent.click(screen.getByRole("button", { name: /Мої рецепти/i }));
+
+    expect(screen.queryByText(/Збережені рецепти зʼявляться тут/)).toBeNull();
+    expect(screen.getByText("Оновлюю записи…")).toHaveAttribute(
+      "role",
+      "status",
+    );
+
+    await act(async () => finishRead([SAVED_RECIPE]));
+    expect(screen.getByText(SAVED_RECIPE.title)).toBeInTheDocument();
+    expect(screen.queryByText("Оновлюю записи…")).toBeNull();
+  });
+
   it("після двох помилок читання дозволяє відновити список", async () => {
     mockListSavedRecipes
       .mockRejectedValueOnce(new Error("Storage unavailable"))
