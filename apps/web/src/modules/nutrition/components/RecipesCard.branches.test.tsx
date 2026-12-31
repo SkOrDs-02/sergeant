@@ -13,6 +13,7 @@ import {
   screen,
   waitFor,
   within,
+  act,
 } from "@testing-library/react";
 import type { Meal, NutritionPrefs } from "@sergeant/nutrition-domain";
 import type { ToastApi } from "@shared/hooks/useToast";
@@ -283,6 +284,33 @@ it("keeps the retry action until a recipe book read succeeds", async () => {
   fireEvent.click(retry);
 
   expect(await screen.findByText(SAVED_RECIPE.title)).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("ignores an older recipe book read that fails after a newer one succeeds", async () => {
+  let failOlderRead: (error: Error) => void = () => undefined;
+  mockListSavedRecipes
+    .mockRejectedValueOnce(new Error("Сховище недоступне"))
+    .mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          failOlderRead = reject;
+        }),
+    )
+    .mockResolvedValueOnce([]);
+  renderCard(makeProps());
+  fireEvent.click(screen.getByRole("button", { name: /Мої рецепти/i }));
+  const retry = await screen.findByRole("button", {
+    name: "Спробувати ще раз",
+  });
+  fireEvent.click(retry);
+  fireEvent.click(retry);
+  await waitFor(() =>
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument(),
+  );
+
+  await act(async () => failOlderRead(new Error("Запізніла помилка")));
+
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 

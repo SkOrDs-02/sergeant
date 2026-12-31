@@ -14,7 +14,7 @@
  * Hard Rule #18 (max-lines: 600).
  */
 import { useSqliteTickOverlay } from "@shared/hooks/useSqliteTickOverlay";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
 import { useToast } from "@shared/hooks/useToast";
@@ -113,32 +113,38 @@ export function RecipesCard({
     useState<SavedRecipe | null>(null);
   const [openSavedId, setOpenSavedId] = useState<string | null>(null);
   const [savedOpen, setSavedOpen] = useState(false);
+  // Читання можуть накладатися (повтор, збереження, видалення): стан змінює
+  // лише останнє з них, інакше запізніла помилка перекриє успішне читання.
+  const savedReadSeq = useRef(0);
   useEffect(() => {
-    let cancelled = false;
+    const seq = ++savedReadSeq.current;
     void (async () => {
       const list = await listSavedRecipesOrThrow(200);
-      if (!cancelled) setSaved(list);
+      if (seq === savedReadSeq.current) setSaved(list);
     })()
       .catch(() => {
-        if (!cancelled) setSavedError(true);
+        if (seq === savedReadSeq.current) setSavedError(true);
       })
       .finally(() => {
-        if (!cancelled) setSavedBusy(false);
+        if (seq === savedReadSeq.current) setSavedBusy(false);
       });
     return () => {
-      cancelled = true;
+      savedReadSeq.current += 1;
     };
   }, [setSaved]);
 
   async function refreshSaved() {
+    const seq = ++savedReadSeq.current;
     setSavedBusy(true);
     try {
-      setSaved(await listSavedRecipesOrThrow(200));
+      const list = await listSavedRecipesOrThrow(200);
+      if (seq !== savedReadSeq.current) return;
+      setSaved(list);
       setSavedError(false);
     } catch {
-      setSavedError(true);
+      if (seq === savedReadSeq.current) setSavedError(true);
     } finally {
-      setSavedBusy(false);
+      if (seq === savedReadSeq.current) setSavedBusy(false);
     }
   }
 
