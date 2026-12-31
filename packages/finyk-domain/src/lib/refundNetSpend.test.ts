@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { INTERNAL_TRANSFER_ID } from "../constants";
 import { collectRefundCredits } from "./refundCredits";
-import { netSpendWithRefunds } from "./refundNetSpend";
+import {
+  distributeRefundAcrossDays,
+  netSpendWithRefunds,
+} from "./refundNetSpend";
 import {
   calcFinykPeriodAggregate,
   calcFinykSpendingByDate,
@@ -192,5 +196,108 @@ describe("тренд місяців і порівняння", () => {
       refundCredits: credits2,
     });
     expect(pts.find((p) => p.month === "2026-11")?.spentMinor).toBe(270_000);
+  });
+});
+
+describe("повернення для розбитих і згрупованих витрат", () => {
+  it.each([
+    { format: "масив", excludedTxIds: ["hidden"] },
+    { format: "Set", excludedTxIds: new Set(["hidden"]) },
+  ])(
+    "часткові повернення зменшують лише витратні частки за період (виключення: $format)",
+    ({ excludedTxIds }) => {
+      const date = "2026-11-03T12:00:00+02:00";
+      const refund = (
+        txId: string,
+        categoryId: string,
+        amountMinor: number,
+      ) => ({
+        txId,
+        categoryId,
+        amountMinor,
+        timeMs: Date.parse(date),
+      });
+      const result = netSpendWithRefunds({
+        transactions: [
+          null,
+          exp("split", date, 14_999),
+          exp("normal", date, 2_001),
+          exp("transfer", date, 1_000),
+          exp("hidden", date, 50_000),
+          exp("previous-month", "2026-10-31T12:00:00+02:00", 50_000),
+          inc("income", date, 25_000),
+        ],
+        excludedTxIds,
+        inWindow: (tx) => tx.id !== "previous-month",
+        txCategories: { normal: "food" },
+        txSplits: {
+          split: [
+            { categoryId: "food", amount: 79.99 },
+            { categoryId: "transport", amount: 20 },
+            { categoryId: INTERNAL_TRANSFER_ID, amount: 50 },
+          ],
+          transfer: [{ categoryId: INTERNAL_TRANSFER_ID, amount: 10 }],
+        },
+        refundCredits: [
+          refund("food-one", "food", 2_000),
+          refund("food-two", "food", 10_000),
+          refund("transport-one", "transport", 555),
+          refund("other-one", "shopping", 4_000),
+        ],
+      });
+
+      expect(result).toEqual({
+        rawTotal: 120,
+        netTotal: 14.45,
+        appliedTotalMinor: 10_555,
+        netByCategory: { food: 0, transport: 14.45 },
+        appliedMinorByCategory: { food: 10_000, transport: 555 },
+      });
+    },
+  );
+
+  it("підсумовує повернення, коли дві категорії зведено в один кошик звіту", () => {
+    const date = "2026-11-03T12:00:00+02:00";
+    const result = netSpendWithRefunds({
+      transactions: [
+        exp("food", date, 4_030),
+        exp("shopping", date, 2_570),
+        exp("transport", date, 999),
+      ],
+      categoryKey: (tx) => (tx.id === "transport" ? "transport" : "home"),
+      refundCategoryKey: (id) => (id === "transport" ? "transport" : "home"),
+      refundCredits: [
+        {
+          txId: "r-food",
+          categoryId: "food",
+          timeMs: Date.parse(date),
+          amountMinor: 151,
+        },
+        {
+          txId: "r-shopping",
+          categoryId: "shopping",
+          timeMs: Date.parse(date),
+          amountMinor: 249,
+        },
+      ],
+    });
+
+    expect(result.netByCategory).toEqual({ home: 62, transport: 9.99 });
+    expect(result.appliedMinorByCategory).toEqual({ home: 400 });
+    expect(result.netTotal).toBe(71.99);
+  });
+
+  it("знімає кредит у день повернення, а залишок бере з найпізнішого дня витрат", () => {
+    expect(
+      distributeRefundAcrossDays(
+        { "2026-11-01": 1.03, "2026-11-04": 2.11, "2026-11-06": 4.22 },
+        { "2026-11-04": 122, "2026-11-05": 189 },
+        311,
+      ),
+    ).toEqual({
+      "2026-11-01": 1.03,
+      "2026-11-04": 0.89,
+      "2026-11-06": 2.33,
+    });
   });
 });
