@@ -34,6 +34,7 @@ import {
   markOutboxSuccess,
   markOutboxSuccessBatch,
   planRetry,
+  recoverDeadLetter,
   ROUTINE_CLIENT_MIGRATIONS,
   ROUTINE_MIGRATIONS_TABLE,
 } from "@sergeant/db-schema/sqlite";
@@ -120,7 +121,10 @@ describe("sync v2: ланцюг «локальний запис → HTTP-push»"
   function makeRuntime(
     resolveUserId: () => Promise<string | null>,
     backlog: { catchUpDelayMs?: number; flushOnStart?: boolean } = {},
-    network?: { target: EventTarget; firstPush: () => Promise<never> },
+    network?: {
+      target: EventTarget;
+      firstPush: () => Promise<SyncV2PushResponse>;
+    },
   ) {
     return createSyncEngineWriterRuntime({
       pushDeps: {
@@ -149,7 +153,14 @@ describe("sync v2: ланцюг «локальний запис → HTTP-push»"
         removeEventListener() {},
       },
       getStatus: () => countOutboxByStatus(client),
-      recoverDeadLetter: () => Promise.resolve({ recovered: [], skipped: [] }),
+      recoverDeadLetter: async (target) => {
+        const userId = await resolveUserId();
+        if (!userId) return { recovered: [], skipped: [] };
+        return recoverDeadLetter(
+          client,
+          target.all ? { userId, all: true } : { userId, ids: target.ids },
+        );
+      },
       intervalMs: 30_000,
       limit: 100,
       ...backlog,
@@ -166,6 +177,62 @@ describe("sync v2: ланцюг «локальний запис → HTTP-push»"
       idempotencyKey,
     });
   }
+
+  it.each([false, true])(
+    "ручне відновлення під час push враховує зупинку writer=%s",
+    async (stopDuringPush) => {
+      await enqueueFinykOp(AUTHED_USER_ID, "in-flight");
+      await enqueueFinykOp(AUTHED_USER_ID, "recovered");
+      db.prepare(
+        "UPDATE sync_op_outbox SET status = 'dead_letter', attempts = 10 WHERE idempotency_key = ?",
+      ).run("recovered");
+      let respond!: (response: SyncV2PushResponse) => void;
+      const firstPush = new Promise<SyncV2PushResponse>((resolve) => {
+        respond = resolve;
+      });
+      const writer = makeRuntime(
+        async () => AUTHED_USER_ID,
+        {},
+        {
+          target: new EventTarget(),
+          firstPush: () => firstPush,
+        },
+      );
+
+      writer.start();
+      try {
+        const initial = writer.flushNow();
+        await vi.waitFor(() => expect(pushCalls).toHaveLength(1));
+        expect(pushCalls[0]?.map((op) => op.idempotency_key)).toEqual([
+          "in-flight",
+        ]);
+        const recovery = writer.recoverAllDeadLetters();
+        await vi.waitFor(() =>
+          expect(
+            db
+              .prepare(
+                "SELECT status FROM sync_op_outbox WHERE idempotency_key = ?",
+              )
+              .get("recovered"),
+          ).toEqual({ status: "pending" }),
+        );
+        expect(pushCalls).toHaveLength(1);
+        if (stopDuringPush) writer.stop();
+        respond(applyAll(pushCalls[0]!));
+
+        await initial;
+        expect(await recovery).toEqual({ recovered: [2], skipped: [] });
+        expect(
+          pushCalls.map((ops) => ops.map((op) => op.idempotency_key)),
+        ).toEqual(
+          stopDuringPush ? [["in-flight"]] : [["in-flight"], ["recovered"]],
+        );
+        expect(rowCount()).toBe(stopDuringPush ? 1 : 0);
+      } finally {
+        writer.stop();
+      }
+    },
+  );
 
   it.each(["early", "inflight", "stop", "429", "503"] as const)(
     "повтор після online враховує дедлайн SQLite (%s)",
