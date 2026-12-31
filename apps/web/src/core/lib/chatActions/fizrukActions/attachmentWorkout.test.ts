@@ -81,6 +81,72 @@ beforeEach(() => {
 afterEach(() => clearFizrukSqliteCache());
 
 describe("recordAttachmentWorkout", () => {
+  it("відхиляє вкладення без підходів до будь-якого запису", () => {
+    const workout = gymup();
+    workout.exercises = workout.exercises.map((exercise) => ({
+      ...exercise,
+      sets: [],
+    }));
+    expect(() => recordAttachmentWorkout(workout, "new", NOW)).toThrow(
+      "У тренуванні немає жодного підходу.",
+    );
+    expect(persist).not.toHaveBeenCalled();
+    expect(persistFizrukCustomExercises).not.toHaveBeenCalled();
+  });
+
+  it("зберігає тривалість і відстань підходу без ваги й повторів", () => {
+    const workout = {
+      ...gymup(),
+      exercises: [
+        {
+          nameSource: "Біг",
+          catalogId: "running",
+          matchConfidence: 1,
+          shownTotals: null,
+          sets: [
+            {
+              ...set(0, 0),
+              weight: null,
+              reps: null,
+              durationSec: 960,
+              distanceM: 2600,
+            },
+          ],
+        },
+      ],
+    };
+    expect(recordAttachmentWorkout(workout, "new", NOW)).toMatchObject({
+      exercises: 1,
+      sets: 1,
+    });
+    const saved = persist.mock.calls[0]?.[0][0];
+    expect(saved?.items[0]).toMatchObject({
+      exerciseId: "running",
+      sets: [
+        { weightKg: 0, reps: 0, durationSec: 960, distanceM: 2600, done: true },
+      ],
+    });
+    read.mockReturnValue([saved!]);
+    expect(findAttachmentWorkoutDuplicate(workout, NOW)).toMatchObject({
+      logged: true,
+    });
+    const [exercise] = workout.exercises;
+    expect(
+      findAttachmentWorkoutDuplicate(
+        {
+          ...workout,
+          exercises: [
+            {
+              ...exercise!,
+              sets: [{ ...exercise!.sets[0]!, distanceM: 2700 }],
+            },
+          ],
+        },
+        NOW,
+      ),
+    ).toMatchObject({ logged: false });
+  });
+
   it("пише завершене тренування з типом і RPE кожного підходу", () => {
     const out = recordAttachmentWorkout(gymup(), "new", NOW);
     const w = (persist.mock.calls[0]![0] as Workout[])[0]!;
@@ -198,6 +264,63 @@ describe("дублі", () => {
     });
   });
 
+  it("ігнорує заплановану копію і вправу з порожнім списком підходів", () => {
+    const exact = logged();
+    const onlyPlanned = { ...exact, id: "planned", planned: true };
+    const [bench, legPress] = gymup().exercises;
+    const withEmpty = {
+      ...gymup(),
+      exercises: [bench!, { ...legPress!, sets: [] }],
+    };
+    read.mockReturnValue([onlyPlanned, existing("leg_press")]);
+    expect(findAttachmentWorkoutDuplicate(withEmpty, NOW)).toBeNull();
+  });
+
+  it.each([false, true])(
+    "точний дубль виграє у часткового збігу незалежно від порядку (%j)",
+    (reversed) => {
+      const exact = logged();
+      const partial = existing("leg_press");
+      read.mockReturnValue(reversed ? [exact, partial] : [partial, exact]);
+      expect(findAttachmentWorkoutDuplicate(gymup(), NOW)).toMatchObject({
+        workoutId: exact.id,
+        overlap: 2,
+        logged: true,
+      });
+    },
+  );
+
+  it("за відсутності дати бере найсвіжішу точну копію перед частковим збігом сьогодні", () => {
+    const exact = logged();
+    const newer = {
+      ...exact,
+      id: "newer",
+      startedAt: new Date(2026, 11, 10, 10).toISOString(),
+    };
+    const today = {
+      ...existing("leg_press"),
+      startedAt: new Date(NOW).toISOString(),
+    };
+    read.mockReturnValue([exact, today, newer]);
+    expect(
+      findAttachmentWorkoutDuplicate({ ...gymup(), date: null }, NOW),
+    ).toMatchObject({
+      workoutId: "newer",
+      logged: true,
+      otherDay: true,
+    });
+  });
+
+  it("некоректний час відхиляє запис і пошук дубліката до читання журналу", () => {
+    const invalid = { ...gymup(), startTime: "пізніше" };
+    expect(findAttachmentWorkoutDuplicate(invalid, NOW)).toBeNull();
+    expect(() => recordAttachmentWorkout(invalid, "new", NOW)).toThrow(
+      "Некоректна дата або час тренування.",
+    );
+    expect(read).not.toHaveBeenCalled();
+    expect(persist).not.toHaveBeenCalled();
+  });
+
   it("ті самі вправи, інша вага: не копія, але доповнювати нічим", () => {
     logged();
     const w = gymup();
@@ -297,12 +420,29 @@ describe("дублі", () => {
     ).toBeNull();
   });
 
+  it("із двох часткових збігів того самого дня бере більше спільних вправ", () => {
+    const partial = existing("leg_press");
+    const withAnotherExercise = {
+      ...partial,
+      id: "w_wider",
+      items: [...partial.items, ...existing("bench_press_barbell").items],
+    };
+    read.mockReturnValue([partial, withAnotherExercise]);
+    expect(findAttachmentWorkoutDuplicate(gymup(), NOW)).toMatchObject({
+      workoutId: "w_wider",
+      overlap: 2,
+      logged: false,
+    });
+  });
+
   it("доповнити наявне додає лише вправи, яких у ньому немає", () => {
-    read.mockReturnValue([existing("leg_press")]);
+    const unrelated = { ...existing("running"), id: "w_unchanged" };
+    read.mockReturnValue([existing("leg_press"), unrelated]);
     const out = recordAttachmentWorkout(gymup(), "merge", NOW);
     expect(out).toMatchObject({ workoutId: "w_old", exercises: 1, sets: 3 });
     const all = persist.mock.calls[0]![0] as Workout[];
-    expect(all).toHaveLength(1);
+    expect(all).toHaveLength(2);
+    expect(all[1]).toBe(unrelated);
     expect(all[0]!.items.map((i) => i.exerciseId)).toEqual([
       "leg_press",
       "bench_press_barbell",
