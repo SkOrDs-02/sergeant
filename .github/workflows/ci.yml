@@ -768,7 +768,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Upload coverage JSON summaries
+      - name: Upload coverage JSON reports
         if: always()
         # actions/upload-artifact v7.0.0 (SHA-pinned)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
@@ -777,6 +777,7 @@ jobs:
           path: |
             apps/landing/coverage/coverage-summary.json
             apps/server/coverage/coverage-summary.json
+            apps/server/coverage/coverage-final.json
             apps/web/coverage/coverage-summary.json
             apps/mobile-shell/coverage/coverage-summary.json
             packages/*/coverage/coverage-summary.json
@@ -1161,8 +1162,19 @@ jobs:
         # ERR_MODULE_NOT_FOUND (same step exists in critical-flow).
         run: pnpm --filter @sergeant/db-schema build
 
-      - name: Run server integration suite
-        run: pnpm --filter @sergeant/server test:integration
+      - name: Run server integration suite with coverage
+        run: pnpm --filter @sergeant/server test:integration --coverage
+
+      - name: Upload server integration coverage
+        # actions/upload-artifact v7.0.0 (SHA-pinned)
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: server-integration-coverage
+          path: |
+            apps/server/artifacts/server-integration-coverage/coverage-summary.json
+            apps/server/artifacts/server-integration-coverage/coverage-final.json
+          if-no-files-found: error
+          retention-days: 30
 
   property-random-seed:
     name: Property tests (random seed)
