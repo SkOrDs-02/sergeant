@@ -3,6 +3,7 @@
  * Status: Active
  */
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@shared/components/ui/Button";
 import { Measure } from "@shared/components/ui/Measure";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { cn } from "@shared/lib/ui/cn";
@@ -191,7 +192,13 @@ export function DailyPlanGoalSelectors({
           .join(", ")}.`
       : TDEE_COPY.triggerHint;
 
-  const activeGoal = tdeeTargets
+  // Уточнення за вагою зсуває числа з пресету, але мета лишається тією, від
+  // якої воно рахує, тож за ввімкненого уточнення вона і є вибраною.
+  const adaptiveGoal =
+    prefs.adaptiveGoalEnabled && prefs.dailyTargetKcal != null
+      ? prefs.adaptiveGoalIntent
+      : undefined;
+  const presetGoal = tdeeTargets
     ? NUTRITION_GOALS.find((goal) => {
         const t = tdeeTargets[goal];
         return (
@@ -202,6 +209,7 @@ export function DailyPlanGoalSelectors({
         );
       })
     : undefined;
+  const activeGoal = presetGoal ?? adaptiveGoal;
 
   const applyTdeeTargets = (targets: NutritionTargets) => {
     const intent = NUTRITION_GOALS.find(
@@ -335,6 +343,14 @@ export function DailyPlanGoalSelectors({
           </div>
         )}
       </div>
+      <Button
+        variant="text"
+        size="sm"
+        onClick={() => setNormOpen(true)}
+        disabled={busy || dayPlanBusy}
+      >
+        {messages.nutrition.myNorm.title}
+      </Button>
       <MyNormSheet open={normOpen} onClose={() => setNormOpen(false)} />
     </div>
   );

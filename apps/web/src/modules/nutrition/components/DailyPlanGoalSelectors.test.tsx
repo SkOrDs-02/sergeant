@@ -4,7 +4,7 @@
  * Status: Active
  * Unit tests for `DailyPlanGoalSelectors` (single merged preset/TDEE dropdown).
  */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BIOMETRICS_DEFAULT } from "../../../core/profile/biometrics";
@@ -120,6 +120,33 @@ describe("DailyPlanGoalSelectors — biometrics incomplete", () => {
 });
 
 describe("DailyPlanGoalSelectors — biometrics complete", () => {
+  const TARGETS = { kcal: 2100, protein_g: 160, fat_g: 70, carbs_g: 210 };
+
+  it("«Моя норма» відкривається й тоді, коли профіль повний", () => {
+    useBiometrics.mockReturnValue({ biometrics: BIOMETRICS_DEFAULT });
+    computeTargets.mockReturnValue(TARGETS);
+    renderSel();
+    fireEvent.click(screen.getByRole("button", { name: "Моя норма" }));
+    expect(
+      screen.getByRole("dialog", { name: "Моя норма" }),
+    ).toBeInTheDocument();
+  });
+
+  it("після уточнення за вагою мета лишається видимою, після ручної правки ні", () => {
+    useBiometrics.mockReturnValue({ biometrics: BIOMETRICS_DEFAULT });
+    computeTargets.mockReturnValue(TARGETS);
+    const adjusted = {
+      weeklyRateKg: 0.5,
+      dailyTargetKcal: 2230,
+      adaptiveGoalIntent: "maintenance",
+    };
+    renderSel({ ...adjusted, adaptiveGoalEnabled: true });
+    expect(screen.getByText("Ціль: Підтримка")).toBeInTheDocument();
+    cleanup();
+    renderSel({ ...adjusted, adaptiveGoalEnabled: false });
+    expect(screen.getByText("Підібрати за ціллю")).toBeInTheDocument();
+  });
+
   it("shows personalized targets annotated as calculated from profile, and applies them", () => {
     useBiometrics.mockReturnValue({ biometrics: { weightKg: 80 } });
     computeTargets.mockReturnValue({
