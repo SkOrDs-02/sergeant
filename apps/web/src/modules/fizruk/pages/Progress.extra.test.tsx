@@ -12,7 +12,13 @@
  *    the global-rank medals, and PR-card navigation via onNavigate.
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import {
+  act,
+  render,
+  screen,
+  cleanup,
+  fireEvent,
+} from "@testing-library/react";
 
 vi.mock("../../../core/db/kvStoreBoot", () => ({
   getActiveSqliteKvStore: () => null,
@@ -41,10 +47,6 @@ vi.mock("../components/MiniLineChart", () => ({
 vi.mock("../components/WellbeingChart", () => ({
   WellbeingChart: () => <div data-testid="wellbeing-chart" />,
 }));
-vi.mock("../components/WeeklyVolumeChart", () => ({
-  WeeklyVolumeChart: () => <div data-testid="weekly-volume-chart" />,
-}));
-
 import { Progress } from "./Progress";
 
 const onNavigate = vi.fn();
@@ -104,6 +106,7 @@ function strengthWorkout(over: {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.clearAllMocks();
 });
 
@@ -112,12 +115,56 @@ const open = (name: RegExp) =>
   fireEvent.click(screen.getByRole("button", { name }));
 
 describe("Progress page — charts & trends", () => {
+  it.each(["timer", "focus"])(
+    "змінює тиждень у відкритому графіку та матриці (%s)",
+    (event) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(2026, 11, 27, 23, 59, 59));
+      const at = new Date(2026, 11, 27, 10).toISOString();
+      setHooks({
+        musclesUk: { chest: "Груди" },
+        workouts: [
+          {
+            ...strengthWorkout({
+              id: "sunday",
+              daysAgo: 0,
+              exerciseId: "bench",
+              primary: ["chest"],
+              weightKg: 80,
+              reps: 5,
+            }),
+            startedAt: at,
+            endedAt: at,
+          },
+        ],
+      });
+      render(<Progress onNavigate={onNavigate} />);
+      open(/^Тижневий обʼєм/);
+      const chart = "Графік обсягу тренувань за дні поточного тижня";
+      const empty = "Цього тижня підходів ще немає";
+      expect(screen.getByLabelText(chart)).toBeInTheDocument();
+      expect(screen.queryByText(empty)).toBeNull();
+      act(() => {
+        if (event === "timer") vi.advanceTimersByTime(3000);
+        else {
+          vi.setSystemTime(new Date(2026, 11, 28, 8));
+          window.dispatchEvent(new Event("focus"));
+        }
+      });
+      expect.soft(screen.queryByLabelText(chart)).toBeNull();
+      expect.soft(screen.queryByText(empty)).toBeInTheDocument();
+      expect(
+        screen.getByText("Поки без обʼєму за тиждень"),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("row", { name: "Груди 1" })).toBeInTheDocument();
+    },
+  );
   it("renders the weekly-volume card once any workout has ended", () => {
     setHooks({
       workouts: [
         strengthWorkout({
           id: "w1",
-          daysAgo: 1,
+          daysAgo: 0,
           exerciseId: "bench",
           primary: ["chest"],
           weightKg: 80,
@@ -127,7 +174,9 @@ describe("Progress page — charts & trends", () => {
     });
     render(<Progress onNavigate={onNavigate} />);
     open(/^Тижневий обʼєм/);
-    expect(screen.getByTestId("weekly-volume-chart")).toBeInTheDocument();
+    expect(
+      screen.getByLabelText("Графік обсягу тренувань за дні поточного тижня"),
+    ).toBeInTheDocument();
   });
 
   it("renders weight + body-fat trend charts when there are ≥2 points each", () => {
