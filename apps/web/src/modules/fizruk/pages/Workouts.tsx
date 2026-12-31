@@ -186,8 +186,14 @@ export function Workouts({
   }, [quickStartRequest, onQuickStartHandled]);
   // Каталог у сесії — аркуш із «+ Вправа», а не хвіст сторінки (спека
   // `fizruk-active-session.md`, рішення 4).
-  const [catalogSheetOpen, setCatalogSheetOpen] = useState(false);
+  const [catalogWorkoutId, setCatalogWorkoutId] = useState<string | null>(null);
   const activeWorkoutId = o.activeWorkout?.id;
+  const catalogSheetOpen =
+    catalogWorkoutId !== null &&
+    catalogWorkoutId === activeWorkoutId &&
+    o.view === "log" &&
+    !o.activeWorkout?.endedAt;
+  if (catalogWorkoutId !== null && !catalogSheetOpen) setCatalogWorkoutId(null);
   const [replacement, setReplacement] = useState<{
     workoutId: string;
     itemId: string;
@@ -441,7 +447,9 @@ export function Workouts({
                       );
                     }
                   }}
-                  onAddExercise={() => setCatalogSheetOpen(true)}
+                  onAddExercise={() =>
+                    setCatalogWorkoutId(activeWorkoutId ?? null)
+                  }
                   onBrowseCatalogForReplace={(itemId) => {
                     if (activeWorkoutId)
                       setReplacement({ workoutId: activeWorkoutId, itemId });
@@ -534,12 +542,8 @@ export function Workouts({
             захід зазвичай беруть кілька вправ. */}
         {o.view === "log" && (
           <Sheet
-            open={
-              catalogSheetOpen &&
-              Boolean(o.activeWorkout) &&
-              !o.activeWorkout?.endedAt
-            }
-            onClose={() => setCatalogSheetOpen(false)}
+            open={catalogSheetOpen}
+            onClose={() => setCatalogWorkoutId(null)}
             title={sessionCopy.addExerciseSheetTitle}
             footer={
               <Button
@@ -547,7 +551,7 @@ export function Workouts({
                 tone="neutral"
 
                 className="w-full h-11"
-                onClick={() => setCatalogSheetOpen(false)}
+                onClick={() => setCatalogWorkoutId(null)}
               >
                 {formatAddExerciseDoneLabel(addedTotal, sessionCopy)}
               </Button>
