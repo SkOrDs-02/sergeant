@@ -7,6 +7,9 @@ import {
   CHATBOT_RESIDUE,
   CYRILLIC_LETTER,
   FALSE_RANGE,
+  FORMAL_CONNECTOR,
+  FRESH_CLICHE,
+  HEDGE,
   META_HONESTY,
   SIGNPOST,
 } from "@sergeant/shared/lib/copySlop";
@@ -112,7 +115,15 @@ const TOMU_START = new RegExp(
   `(?:^|[.!?»] )(?:Саме тому|Тому|Тобто|Тож)(?!${L})`,
   "gmu",
 );
-const CHANGELOG = /Раніше|Тепер |До 2026|Доти /g;
+/**
+ * Історія розробки в тексті для людей. «Колись» додано 2026-12-30: фраза
+ * «Фото кота колись поверталось…» обійшла перевірку. «Колись дав доступ» це
+ * про людину, не про застосунок.
+ */
+const CHANGELOG = new RegExp(
+  `Раніше|Тепер |До 2026|Доти |(?<!${L})[Кк]олись (?!дав|дала)`,
+  "gu",
+);
 const CALLOUT = /border-l-2/g;
 /** Асистент називається «Сержант» у видимому тексті; «AI-помічник» лишається лише в routeMeta.json (title/description, §L1). */
 const AI_HELPER = /AI-помічник/g;
@@ -194,6 +205,8 @@ describe("регекси ловлять рівно ті конструкції, 
       count("Даних мало. Тому день пунктирний. Тобто нуль.", TOMU_START),
     ).toBe(2);
     expect(count("Раніше кіт був стравою. Тепер ні.", CHANGELOG)).toBe(2);
+    expect(count("Фото кота колись поверталось як страва.", CHANGELOG)).toBe(1);
+    expect(count("сервісу, якому колись дав доступ", CHANGELOG)).toBe(0);
   });
 });
 
@@ -236,6 +249,9 @@ describe("тон сайту в межах порогів аудиту копії
       check("залишків чат-бота", count(flat(text), CHATBOT_RESIDUE), 0);
       check("хибних діапазонів", count(flat(text), FALSE_RANGE), 0);
       check("кальок", count(flat(text), CALQUE), 0);
+      check("затертих фраз", count(flat(text), FRESH_CLICHE), 0);
+      check("формальних сполучників", count(flat(text), FORMAL_CONNECTOR), 1);
+      check("застережень поспіль", count(flat(text), HEDGE), 2);
       check(
         "жаргону зі стоп-списку",
         count(text, JARGON) + count(text, JARGON_LOWER),

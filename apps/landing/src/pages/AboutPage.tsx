@@ -49,7 +49,7 @@ export default function AboutPage() {
           </p>
           <p className="text-subtle">– {AUTHOR_NAME}, автор Sergeant</p>
         </div>
-        <figure className="paper-shadow rotate-[1.2deg] rounded-[var(--radius-card)] bg-note px-7 py-6">
+        <figure className="paper-shadow rounded-[var(--radius-card)] bg-note px-7 py-6">
           <blockquote className="text-lg font-medium leading-normal text-foreground sm:text-xl">
             «Мені був потрібен сержант: щоденний облік без нотацій і
             мотиваційних промов»
