@@ -62,7 +62,7 @@ function splitSide(raw: string): { words: string[]; side: InjurySide | null } {
     .split(/[\s_()-]+/)
     .filter((w) => {
       const s = sideOf(w);
-      if (s) side = s;
+      if (s) side = side && side !== s ? "both" : s;
       return w !== "" && !s;
     });
   return { words, side };
@@ -85,6 +85,8 @@ const SITE_STEMS: ReadonlyArray<readonly [string, InjurySiteId]> = [
 /** Зона за id або українською назвою («коліно», «knee_l»); `null` — не знайдено. */
 export function resolveInjurySite(raw: string): InjurySiteId | null {
   const { words } = splitSide(raw);
+  // A negated side in a full sentence must never authorize a bilateral change.
+  if (/(?:^|[^\p{L}])(?:не|ні|not)(?!\p{L})/iu.test(raw)) return null;
   const q = words.join(" ");
   if (!q) return null;
   const id = words.join("-");
@@ -148,6 +150,15 @@ export function injuryStartNote(
   return `. Вправи на зони з активною травмою: ${hits.join("; ")}. (для моделі: скажи про це людині до початку тренування; прибрати тренування можна через undo_last_action)`;
 }
 
+function recordedSide(note: string, site: string): InjurySide | null {
+  for (const side of ["left", "right", "both"] as const) {
+    const label = SIDE_NOTE_UK[side];
+    if (note === label || note.startsWith(label + ". ")) return side;
+  }
+  // У вільній нотатці сторона може стосуватися іншої зони.
+  return resolveInjurySite(note) === site ? splitSide(note).side : null;
+}
+
 export function markInjury(action: MarkInjuryAction): ChatActionResult {
   const input = action.input ?? ({} as MarkInjuryAction["input"]);
   const mode = String(input.action ?? "mark")
@@ -157,7 +168,8 @@ export function markInjury(action: MarkInjuryAction): ChatActionResult {
 
   if (mode === "clear") {
     const id = String(input.injury_id ?? "").trim();
-    const site = input.site ? resolveInjurySite(String(input.site)) : null;
+    const requestedSite = String(input.site ?? "").trim();
+    const site = requestedSite ? resolveInjurySite(requestedSite) : null;
     const target = id
       ? rows.find((r) => r.id === id)
       : site
@@ -168,8 +180,19 @@ export function markInjury(action: MarkInjuryAction): ChatActionResult {
         ? `Не знайшов активну позначку травми (${id ? `id:${id}` : String(input.site)}). (для моделі: перелічи їх через list_fizruk_items kind=injuries)`
         : "Потрібен injury_id (з list_fizruk_items kind=injuries) або site.";
     }
+    if (requestedSite && target.site !== site) {
+      return "Не знайшов позначки, що відповідає вказаній зоні. Уточни, яку позначку зняти.";
+    }
     if (target.clearedAt) {
       return `Позначку «${siteLabel(target.site)}» уже знято (id:${target.id}).`;
+    }
+
+    const requestedSide = splitSide(requestedSite).side;
+    if (requestedSide) {
+      const savedSide = recordedSide(target.note, target.site);
+      if (savedSide && savedSide !== requestedSide) {
+        return "Не знайшов позначки саме для вказаного боку. Уточни, яку позначку зняти.";
+      }
     }
 
     const at = new Date().toISOString();
@@ -178,12 +201,24 @@ export function markInjury(action: MarkInjuryAction): ChatActionResult {
     );
     return {
       result: `Позначку травми «${siteLabel(target.site)}» знято, історія лишилась (id:${target.id}). Вправи на цю зону знову доступні в порадах`,
-      undo: () =>
+      undo: () => {
+        const current = readFizrukInjuries();
+        const saved = current.find((r) => r.id === target.id);
+        if (
+          !saved ||
+          saved.site !== target.site ||
+          saved.startedAt !== target.startedAt ||
+          saved.clearedAt !== at ||
+          current.some((r) => r.site === target.site && r.clearedAt === null)
+        ) {
+          throw new Error("Позначка травми вже змінилася.");
+        }
         persistFizrukInjuries(
-          readFizrukInjuries().map((r) =>
+          current.map((r) =>
             r.id === target.id ? { ...r, clearedAt: null } : r,
           ),
-        ),
+        );
+      },
     };
   }
 
@@ -213,14 +248,27 @@ export function markInjury(action: MarkInjuryAction): ChatActionResult {
     startedAt: new Date().toISOString(),
     clearedAt: null,
     // Зона сторони не має, тож названа сторона лишається в нотатці.
-    note: (note || (side ? SIDE_NOTE_UK[side] : "")).slice(0, 200),
+    note: (side && recordedSide(note, site) !== side
+      ? [SIDE_NOTE_UK[side], note].filter(Boolean).join(". ")
+      : note
+    ).slice(0, 200),
   };
   persistFizrukInjuries([row, ...rows]);
   return {
     result: `Травму «${siteLabel(site)}» позначено (id:${row.id}): вправи на цю зону не радитиму, поки не знімеш позначку`,
-    undo: () =>
-      persistFizrukInjuries(
-        readFizrukInjuries().filter((r) => r.id !== row.id),
-      ),
+    undo: () => {
+      const current = readFizrukInjuries();
+      const saved = current.find((r) => r.id === row.id);
+      if (
+        !saved ||
+        saved.site !== row.site ||
+        saved.startedAt !== row.startedAt ||
+        saved.clearedAt !== null ||
+        saved.note !== row.note
+      ) {
+        throw new Error("Позначка травми вже змінилася.");
+      }
+      persistFizrukInjuries(current.filter((r) => r.id !== row.id));
+    },
   };
 }
