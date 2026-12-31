@@ -1,13 +1,22 @@
 // @vitest-environment jsdom
-import { describe, it, expect } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { describe, it, expect, vi } from "vitest";
 import {
+  render,
+  screen,
+  fireEvent,
+  renderHook,
+  act,
+  waitFor,
+} from "@testing-library/react";
+import {
+  BrowserRouter,
   MemoryRouter,
   Routes,
   Route,
   useLocation,
   useNavigationType,
 } from "react-router-dom";
+import { useHistoryDismiss } from "@shared/hooks/useHistoryDismiss";
 import { useFinykRoute, useFinykQueryParam } from "./useFinykRoute";
 
 function RouteProbe() {
@@ -110,3 +119,51 @@ describe("useFinykQueryParam", () => {
     expect(screen.getByTestId("cat")).toHaveTextContent("none");
   });
 });
+
+it.each([false, true])(
+  "вибір вкладки після закриття форми не залишає запис діалогу (Back у процесі: %s)",
+  async (inFlight) => {
+    const initial = window.location.href;
+    const state = window.history.state;
+    window.history.replaceState({ idx: 0 }, "", "/finyk/assets");
+    const { result, rerender, unmount } = renderHook(
+      (open: boolean) => {
+        useHistoryDismiss(open, () => {});
+        return useFinykRoute();
+      },
+      { wrapper: BrowserRouter, initialProps: true },
+    );
+    try {
+      const back = vi
+        .spyOn(window.history, "back")
+        .mockImplementation(() => {});
+      rerender(false);
+      if (inFlight) await waitFor(() => expect(back).toHaveBeenCalledOnce());
+      act(() => result.current[1]("transactions"));
+      back.mockRestore();
+      if (inFlight) {
+        const beforePop = window.location.pathname;
+        const popped = new Promise<void>((resolve) =>
+          window.addEventListener("popstate", () => resolve(), { once: true }),
+        );
+        window.history.back();
+        await act(async () => {
+          await popped;
+        });
+        expect(beforePop).toBe("/finyk/assets");
+      }
+      await waitFor(() =>
+        expect(window.location.pathname).toBe("/finyk/transactions"),
+      );
+      window.history.back();
+      await waitFor(() =>
+        expect(window.location.pathname).toBe("/finyk/assets"),
+      );
+      expect(window.history.state.sergeantDialog).toBeUndefined();
+    } finally {
+      unmount();
+      vi.restoreAllMocks();
+      window.history.replaceState(state, "", initial);
+    }
+  },
+);
