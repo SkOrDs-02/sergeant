@@ -229,8 +229,9 @@ export function createSyncEngineWriterRuntime(
         scheduler: ensureScheduler(),
         onFlushError: (error) =>
           reportPushError(error, "sync-v2-flush-on-reconnect"),
-        onFlushComplete: (result) => {
-          onTickComplete(result);
+        onFlushComplete: () => {
+          // Scheduler сповіщає про завершення тіка один раз, навіть якщо
+          // кілька подій приєдналися до того самого push.
           // online міг приєднатися до ще незавершеного push або застати
           // рядок у SQLite до next_retry_at. Дочекаймося його один раз,
           // не обходячи фільтр SQLite й не прискорюючи 429/503.
