@@ -120,6 +120,7 @@ export function createSyncEngineWriterRuntime(
   let scheduler: SyncEnginePushScheduler | null = null;
   let reconnect: SyncEngineFlushOnReconnect | null = null;
   let started = false;
+  let stopVersion = 0;
   let networkRetryAt = 0;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -301,6 +302,7 @@ export function createSyncEngineWriterRuntime(
     stop(): void {
       if (!started) return;
       started = false;
+      stopVersion += 1;
       deps.eventTarget.removeEventListener(
         "visibilitychange",
         onVisibilityChange,
@@ -337,8 +339,18 @@ export function createSyncEngineWriterRuntime(
         : { count: 0, earliestPurgeAtIso: null };
     },
     async recoverAllDeadLetters(): Promise<RecoverDeadLetterResult> {
+      const version = stopVersion;
       const result = await deps.recoverDeadLetter({ all: true });
-      await ensureScheduler().flushNow();
+      if (version !== stopVersion) return result;
+      const current = ensureScheduler();
+      // Активний тік міг уже прочитати чергу до відновлення цих рядків.
+      // Дочікуємося його й просимо нове читання, якщо writer ще актуальний.
+      if (current.isTicking()) {
+        await current.flushNow().catch(() => {
+          /* Помилку попереднього тіка отримує його викликач. */
+        });
+      }
+      if (version === stopVersion) await current.flushNow();
       return result;
     },
   };
