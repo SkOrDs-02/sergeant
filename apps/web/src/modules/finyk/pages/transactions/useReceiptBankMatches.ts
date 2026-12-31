@@ -11,6 +11,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReceiptBankMatch } from "@sergeant/api-client";
+import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 import { apiClient, isApiError } from "@shared/api";
 import type { useToast } from "@shared/hooks/useToast";
 import { messages } from "@shared/i18n/uk";
@@ -20,6 +21,9 @@ import { safeReadLS, safeWriteLS } from "@shared/lib/storage/storage";
 import { getKyivDayKey } from "@shared/lib/time/kyivTime";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import { useAuthOptional } from "../../../../core/auth/AuthContext";
+import type { UseFinykReceiptLinksResult } from "../../hooks/useFinykReceiptLinks";
+import type { TxAccount } from "./Transactions";
+import { accountLabel } from "./transferSuggestionParts";
 import { flushPendingSyncOpsBeforeLogout } from "../../../../core/syncEngine/flushBeforeLogout";
 
 /** «Пізніше» діє до кінця доби на цьому пристрої, як у переказів. */
@@ -39,6 +43,12 @@ function refusal(err: unknown): string | null {
   return null;
 }
 
+interface LoadedOperations {
+  realTx: readonly Transaction[];
+  historyTx?: readonly Transaction[] | undefined;
+  accounts?: readonly TxAccount[] | undefined;
+}
+
 type Answer =
   | { kind: "same"; match: ReceiptBankMatch; monoTxId: string }
   | { kind: "different"; match: ReceiptBankMatch }
@@ -46,7 +56,8 @@ type Answer =
 
 export function useReceiptBankMatches(
   toast: ReturnType<typeof useToast>,
-  onReceiptLinked: ((txRef: string, receiptId: number) => void) | undefined,
+  receiptLinks: Pick<UseFinykReceiptLinksResult, "recordReceiptLink">,
+  mono?: LoadedOperations,
 ) {
   const signedIn = Boolean(useAuthOptional()?.user);
   const queryClient = useQueryClient();
@@ -83,7 +94,7 @@ export function useReceiptBankMatches(
     },
     onSuccess: ({ link }, a) => {
       const receiptId = a.kind === "undo" ? a.receiptId : a.match.receiptId;
-      if (link) onReceiptLinked?.(link.txRef, receiptId);
+      if (link) receiptLinks.recordReceiptLink(link.txRef, receiptId);
       if (a.kind === "same") {
         showUndoToast(toast, {
           msg: copy.merged,
@@ -147,6 +158,14 @@ export function useReceiptBankMatches(
     visible: matches.filter((m) => snoozed[m.expenseId] !== today),
     maybeDoubled: (txId: string) => doubled.has(txId),
     busy: isPending,
+    /** Назва рахунку операції; `null`, якщо її не завантажено на цей екран. */
+    accountOf: (txId: string): string | null => {
+      const tx = [...(mono?.realTx ?? []), ...(mono?.historyTx ?? [])].find(
+        (t) => t.id === txId,
+      );
+      const accountId = tx?.accountId ?? tx?._accountId;
+      return accountId ? accountLabel(accountId, mono?.accounts) : null;
+    },
     same: (match: ReceiptBankMatch, monoTxId: string) =>
       mutate({ kind: "same", match, monoTxId }),
     different: (match: ReceiptBankMatch) =>

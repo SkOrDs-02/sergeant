@@ -71,7 +71,9 @@ const toast = {
 const onLinked = vi.fn();
 
 function Host({ showBalance = true }: { showBalance?: boolean }) {
-  const bank = useReceiptBankMatches(toast as never, onLinked);
+  const bank = useReceiptBankMatches(toast as never, {
+    recordReceiptLink: onLinked,
+  });
   const split = bank.splitFor("merged-tx");
   return (
     <>
@@ -167,6 +169,31 @@ describe("«Схоже, це та сама покупка»", () => {
         ["tx-2", "different"],
       ]),
     );
+  });
+
+  it("та сама назва й хвилина: рядки розрізняє рахунок, інакше його немає", async () => {
+    const twins = {
+      ...two,
+      candidates: two.candidates.map((c) => ({
+        ...c,
+        time: match.purchasedAt,
+      })),
+    };
+    const accountOf = (id: string) => (id === "tx-1" ? "Чорна • 1234" : null);
+    const card = (m: ReceiptBankMatch) => (
+      <ReceiptBankMatchCard
+        match={m}
+        api={{ busy: false, accountOf } as never}
+        showBalance
+      />
+    );
+    const { rerender } = render(card(twins));
+    expect(
+      screen.getByRole("button", { name: /12:00 · Чорна • 1234$/ }),
+    ).toBeVisible();
+    expect(screen.getAllByText(/^Банк · .*12:00$/)).toHaveLength(1);
+    rerender(card(two));
+    expect(screen.queryByText(/1234/)).toBeNull();
   });
 
   it("час чека не прочитано: лише день; приховані суми не видно", async () => {

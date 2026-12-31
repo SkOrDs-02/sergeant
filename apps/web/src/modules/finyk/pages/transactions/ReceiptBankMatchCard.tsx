@@ -40,6 +40,24 @@ export function ReceiptBankMatchCard({
   ) : (
     "••••"
   );
+  const operations = candidates
+    .map((c) => ({
+      key: c.monoTxId,
+      time: c.time,
+      source: copy.bank,
+      name: c.description || copy.bank,
+      at: when(c.time),
+      monoTxId: c.monoTxId,
+    }))
+    .sort((a, b) => a.time.localeCompare(b.time));
+  // Та сама назва й хвилина: рядки розрізняє лише рахунок.
+  const bankRows = operations.map((row) => {
+    const twin = operations.some(
+      (o) => o.key !== row.key && o.name === row.name && o.at === row.at,
+    );
+    const account = twin ? api.accountOf(row.monoTxId) : null;
+    return account ? { ...row, at: `${row.at} · ${account}` } : row;
+  });
   const rows = [
     {
       key: "receipt",
@@ -48,15 +66,7 @@ export function ReceiptBankMatchCard({
       at: when(match.purchasedAt, match.timeKnown),
       monoTxId: null,
     },
-    ...[...candidates]
-      .sort((a, b) => a.time.localeCompare(b.time))
-      .map((c) => ({
-        key: c.monoTxId,
-        source: copy.bank,
-        name: c.description || copy.bank,
-        at: when(c.time),
-        monoTxId: c.monoTxId,
-      })),
+    ...bankRows,
   ];
 
   return (
