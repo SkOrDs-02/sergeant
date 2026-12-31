@@ -33,6 +33,7 @@ import {
   applyPullOp,
 } from "./applyPullOp.js";
 import { __resetInitialPullStateForTests } from "./initialPullState.js";
+import { refreshCachesAfterPull } from "./refreshCachesAfterPull.js";
 import { markReplicaBootstrapDone } from "./replicaBootstrap.js";
 import { restoreFromSnapshot } from "./snapshotRestore.js";
 import { isSnapshotRestoring } from "./snapshotRestoreState.js";
@@ -42,6 +43,7 @@ import {
   readPullSinceCursor,
   writePullSinceCursor,
 } from "./syncOpCursor.js";
+import { markTxNotesBackfillDone } from "./txNotesBackfill.js";
 
 const USER_ID = "user-snapshot";
 
@@ -405,6 +407,79 @@ describe("snapshotRestore — копія приводиться до стану 
       });
       expect(await habitIds()).toEqual(["h-after", "h1"]);
       expect(await readPullSinceCursor(client, USER_ID)).toBe(101);
+    });
+
+    it("після обриву знімка оновлює кеш, навіть коли повтор не переписує рядки", async () => {
+      await markReplicaBootstrapDone(client, USER_ID);
+      await markTxNotesBackfillDone(client, USER_ID);
+      await writePullSinceCursor(client, USER_ID, 7);
+      vi.mocked(refreshCachesAfterPull).mockClear();
+      const pull = vi.fn(async (since: number) => {
+        if (since < 100) throw cursorExpired();
+        return { ops: [], next_cursor: null };
+      });
+      const snapshot = vi
+        .fn()
+        .mockResolvedValueOnce(snapshotPage(["h-from-snapshot"], 100, "page-2"))
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockResolvedValueOnce(snapshotPage(["h-from-snapshot"], 100, null));
+      const runtime = makeRuntime(pull, snapshot);
+
+      await expect(runtime.pullOnce()).rejects.toThrow("Failed to fetch");
+      expect(await habitIds()).toEqual(["h-from-snapshot"]);
+      expect(await readPullSinceCursor(client, USER_ID)).toBe(7);
+      expect(refreshCachesAfterPull).not.toHaveBeenCalled();
+
+      const retry = await runtime.pullOnce();
+      expect(retry).toMatchObject({ applied: 0, lastOpId: 100 });
+      expect(snapshot).toHaveBeenNthCalledWith(3, { limit: 500 });
+      expect(refreshCachesAfterPull).toHaveBeenCalledExactlyOnceWith(
+        client,
+        USER_ID,
+        new Set(["routine_habits"]),
+      );
+      expect(await readPullSinceCursor(client, USER_ID)).toBe(100);
+    });
+
+    it("після збою запису курсора повтор оновлює кеш уже видалених рядків", async () => {
+      await seedLocal("h-deleted");
+      await markReplicaBootstrapDone(client, USER_ID);
+      await markTxNotesBackfillDone(client, USER_ID);
+      await writePullSinceCursor(client, USER_ID, 7);
+      vi.mocked(refreshCachesAfterPull).mockClear();
+      const pull = vi.fn(async (since: number) => {
+        if (since < 100) throw cursorExpired();
+        return { ops: [], next_cursor: null };
+      });
+      const snapshot = vi.fn().mockResolvedValue(snapshotPage([], 100, null));
+      const runtime = makeRuntime(pull, snapshot);
+      const run = client.run.bind(client);
+      const failingRun = vi
+        .spyOn(client, "run")
+        .mockImplementation((sql, params) => {
+          if (sql.includes("INSERT INTO sync_op_cursor"))
+            throw new Error("SQLITE_IOERR: cursor write");
+          return run(sql, params);
+        });
+      try {
+        await expect(runtime.pullOnce()).rejects.toThrow(
+          "SQLITE_IOERR: cursor write",
+        );
+      } finally {
+        failingRun.mockRestore();
+      }
+      expect(await habitIds()).toEqual([]);
+      expect(await readPullSinceCursor(client, USER_ID)).toBe(7);
+      expect(refreshCachesAfterPull).not.toHaveBeenCalled();
+
+      await runtime.pullOnce();
+      expect(snapshot).toHaveBeenCalledTimes(2);
+      expect(refreshCachesAfterPull).toHaveBeenCalledExactlyOnceWith(
+        client,
+        USER_ID,
+        new Set(["routine_habits"]),
+      );
+      expect(await readPullSinceCursor(client, USER_ID)).toBe(100);
     });
 
     it("разове відновлення копії від нуля на обрізаному журналі теж іде в знімок", async () => {
