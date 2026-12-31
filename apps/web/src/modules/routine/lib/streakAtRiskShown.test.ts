@@ -53,7 +53,7 @@ describe("повідомлення воркера", () => {
     const off = installStreakAtRiskShownSync();
     target.dispatchEvent(
       Object.assign(new Event("message"), {
-        data: { type: "OPEN_MODULE", module: "routine" },
+        data: { type: "OPEN_PATH", path: "/routine" },
       }),
     );
     expect(isStreakAtRiskShown(DAY)).toBe(false);

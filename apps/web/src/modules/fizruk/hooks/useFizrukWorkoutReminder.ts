@@ -79,6 +79,7 @@ export function useFizrukWorkoutReminder({
         // шляхи можуть спрацювати на одну хвилину, і лише однаковий тег
         // робить другий банер заміщенням, а не другим рядком у шторці.
         `fizruk_notify_${dayKey}`,
+        { module: "fizruk" },
       )
         .then(persistFired)
         .catch(onShowFailed);

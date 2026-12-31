@@ -21,6 +21,7 @@ import { CACHE_NAMES } from "./sw/version";
 import { handleSwMessage } from "./sw/messages";
 import { recordNotified } from "./sw/notifiedKeys";
 import { fetchDiag } from "./sw/fetchDiag";
+import { buildOpenPathMessage } from "./sw/openPath";
 import {
   ALLOWED_NOTIFICATION_MODULES,
   normalizePushPayload,
@@ -102,18 +103,14 @@ self.addEventListener("notificationclick", (event) => {
         for (const client of clientList) {
           if (client.url.includes(self.registration.scope)) {
             client.focus();
-            if (deepLink && "navigate" in client) {
-              // Вкладка вже відкрита — ведемо її на цільовий екран. `navigate`
-              // може відхилитись (крос-origin, вкладка втратила контроль);
-              // тоді лишається сфокусована вкладка + postMessage нижче.
-              void client.navigate(deepLink).catch(() => {
-                if (module) client.postMessage({ type: "OPEN_MODULE", module });
-              });
-              return;
+            // AI-DANGER: не `client.navigate()`. Він перезавантажує сторінку і
+            // викидає незбережений ввід; рішення про перехід за сторінкою
+            // (`core/app/useNotificationOpen.ts`). Немає адреси чи відповіді:
+            // лишається сфокусована вкладка.
+            if (deepLink || module) {
+              client.postMessage(buildOpenPathMessage(url));
             }
-            if (module) {
-              client.postMessage({ type: "OPEN_MODULE", module });
-            }
+            // Відкрита Рутина параметр з адреси вже не прочитає.
             if (streakDay) {
               client.postMessage(buildStreakRiskShownMessage(streakDay));
             }
