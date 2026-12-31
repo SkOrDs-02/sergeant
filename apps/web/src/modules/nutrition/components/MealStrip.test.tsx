@@ -19,7 +19,6 @@ describe("MealStrip", () => {
       <MealStrip
         totalKcal={1790}
         goalKcal={null}
-        remainingLabel="лишилось на вечерю"
         macros={MACROS}
         onSetGoal={vi.fn()}
       />,
@@ -29,13 +28,28 @@ describe("MealStrip", () => {
     expect(screen.queryByText(/лишилось/)).toBeNull();
   });
 
+  it.each([
+    ["порожній день", 0, /^2\s290/, "Лишилось 2290 ккал на сьогодні"],
+    ["після прийому", 500, /^1\s790/, "Лишилось 1790 ккал на сьогодні"],
+  ])(
+    "підписує залишок як денний, без назви прийому: %s",
+    (_, totalKcal, shown, ariaLabel) => {
+      render(
+        <MealStrip totalKcal={totalKcal} goalKcal={2290} macros={MACROS} />,
+      );
+      expect(screen.getByText(shown)).toBeInTheDocument();
+      expect(screen.getByText("ккал · лишилось на сьогодні")).toBeVisible();
+      expect(screen.getByRole("img", { name: ariaLabel })).toBeVisible();
+      expect(screen.queryByText(/сніданок|обід|вечерю|перекус/)).toBeNull();
+    },
+  );
+
   it("shows the set-goal CTA and calls onSetGoal when there is no norm", () => {
     const onSetGoal = vi.fn();
     render(
       <MealStrip
         totalKcal={0}
         goalKcal={null}
-        remainingLabel="лишилось на сніданок"
         macros={MACROS}
         onSetGoal={onSetGoal}
       />,
@@ -47,46 +61,25 @@ describe("MealStrip", () => {
   it("hides the CTA when there is no norm and no navigation handler", () => {
     // Увімкнена кнопка без обробника — це «мертвий» елемент: виглядає
     // клікабельною і нічого не робить. Порожній стан лишається чесним.
-    render(
-      <MealStrip
-        totalKcal={0}
-        goalKcal={null}
-        remainingLabel="лишилось на сніданок"
-        macros={MACROS}
-      />,
-    );
+    render(<MealStrip totalKcal={0} goalKcal={null} macros={MACROS} />);
     expect(
       screen.queryByRole("button", { name: "Задати ціль" }),
     ).not.toBeInTheDocument();
   });
 
   it("does not render the CTA when a goal is set", () => {
-    render(
-      <MealStrip
-        totalKcal={500}
-        goalKcal={2000}
-        remainingLabel="лишилось на обід"
-        macros={MACROS}
-      />,
-    );
+    render(<MealStrip totalKcal={500} goalKcal={2000} macros={MACROS} />);
     expect(
       screen.queryByRole("button", { name: "Задати ціль" }),
     ).not.toBeInTheDocument();
   });
 
   it("shows the overshoot headline honestly when consumption exceeds the goal", () => {
-    render(
-      <MealStrip
-        totalKcal={2300}
-        goalKcal={2000}
-        remainingLabel="лишилось на перекус"
-        macros={MACROS}
-      />,
-    );
+    render(<MealStrip totalKcal={2300} goalKcal={2000} macros={MACROS} />);
     expect(screen.getByText("300")).toBeInTheDocument();
     expect(screen.getByText("ккал понад ціль")).toBeInTheDocument();
     // the "on-track" remaining caption must not also render
-    expect(screen.queryByText("лишилось на перекус")).not.toBeInTheDocument();
+    expect(screen.queryByText(/лишилось/)).not.toBeInTheDocument();
   });
 
   it("не малює макро-смугу повною, коли цілі немає", () => {
@@ -94,7 +87,6 @@ describe("MealStrip", () => {
       <MealStrip
         totalKcal={0}
         goalKcal={null}
-        remainingLabel="лишилось на сніданок"
         macros={[
           { label: "Білки", consumed: 12, goal: 0, unit: "г" },
           { label: "Жири", consumed: 0, goal: 0, unit: "г" },
@@ -117,7 +109,6 @@ describe("MealStrip", () => {
       <MealStrip
         totalKcal={0}
         goalKcal={2000}
-        remainingLabel="лишилось на сніданок"
         macros={[{ label: "Білки", consumed: 70, goal: 140, unit: "г" }]}
       />,
     );
@@ -140,7 +131,6 @@ describe("macroOverage", () => {
       <MealStrip
         totalKcal={0}
         goalKcal={2000}
-        remainingLabel="лишилось на сніданок"
         macros={[{ label: "Білки", consumed: 129, goal: 124, unit: "г" }]}
       />,
     );
@@ -149,7 +139,6 @@ describe("macroOverage", () => {
       <MealStrip
         totalKcal={0}
         goalKcal={2000}
-        remainingLabel="лишилось на сніданок"
         macros={[{ label: "Білки", consumed: 124, goal: 124, unit: "г" }]}
       />,
     );

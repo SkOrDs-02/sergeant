@@ -36,7 +36,6 @@ import {
   getMacrosForDateRange,
 } from "../lib/nutritionStorage";
 import { mealsByTypeForDay, mealTypeKcalForDay } from "../lib/nutritionStats";
-import { nextMealLabel } from "../lib/nextMealLabel";
 import { WaterTrackerCard } from "./WaterTrackerCard";
 import { WeekKcalCard } from "./WeekKcalCard";
 import { useToast } from "@shared/hooks/useToast";
@@ -165,7 +164,6 @@ export function NutritionDashboard({
       })),
     [kcalByType, mealsByType],
   );
-  const remainingLabel = useMemo(() => nextMealLabel(kcalByType), [kcalByType]);
 
   // W4 — fire a success toast once per calendar day when consumed kcal enters
   // the 95–105% window of the daily goal. Dedupe key is stored via the typed
@@ -327,7 +325,6 @@ export function NutritionDashboard({
           <MealStrip
             totalKcal={kcalConsumed}
             goalKcal={hasGoal && !heroLoading ? kcalGoal : null}
-            remainingLabel={remainingLabel}
             macros={[
               {
                 label: "Білки",
