@@ -39,7 +39,12 @@ vi.mock("../../../core/db/kvStoreBoot", () => ({
 }));
 
 // Importing *after* `vi.mock` so the mock factory is registered.
-import { webKVStore } from "./storage";
+import {
+  safeReadStringLSDurable,
+  safeRemoveLSDurable,
+  safeWriteStringLSDurable,
+  webKVStore,
+} from "./storage";
 
 interface FakeKvStore extends KVStore {
   readonly getString: Mock<(key: string) => string | null>;
@@ -145,6 +150,67 @@ describe("webKVStore resolve ladder (post-dual-write)", () => {
 
       webKVStore.remove("ephemeral");
       expect(webKVStore.getString("ephemeral")).toBeNull();
+    });
+
+    it("keeps fallback changes observable when browser storage is blocked", () => {
+      const key = "blocked-storage";
+      Object.defineProperty(globalThis, "localStorage", {
+        configurable: true,
+        get() {
+          throw new DOMException("Storage disabled", "SecurityError");
+        },
+      });
+      const listener = vi.fn();
+      const unsubscribeBroken = webKVStore.onChange(key, () => {
+        throw new Error("Disconnected subscriber");
+      });
+      const unsubscribe = webKVStore.onChange(key, listener);
+      try {
+        webKVStore.setString(key, "kept");
+        expect(webKVStore.listKeys()).toContain(key);
+        webKVStore.remove(key);
+        expect(listener.mock.calls).toEqual([["kept"], [null]]);
+        expect(webKVStore.listKeys()).not.toContain(key);
+
+        unsubscribe();
+        webKVStore.setString(key, "unobserved");
+        expect(listener).toHaveBeenCalledTimes(2);
+      } finally {
+        unsubscribeBroken();
+        unsubscribe();
+        webKVStore.remove(key);
+      }
+    });
+  });
+
+  describe("durable keys with SQLite active", () => {
+    const key = "hub_theme_v2";
+
+    it("prefers the latest mirror when SQLite still has the pre-reload value", () => {
+      installFakeLocalStorage();
+      const sqlite = makeFakeKvStore();
+      sqlite.getString.mockReturnValue("light");
+      getActiveSqliteKvStoreMock.mockReturnValue(sqlite);
+
+      expect(safeWriteStringLSDurable(key, "dark")).toBe(true);
+      expect(sqlite.setString).toHaveBeenCalledWith(key, "dark");
+      expect(localStorage.getItem(key)).toBe("dark");
+      expect(safeReadStringLSDurable(key)).toBe("dark");
+      expect(sqlite.getString).not.toHaveBeenCalled();
+    });
+
+    it("restores a missing mirror from SQLite and clears both copies on removal", () => {
+      installFakeLocalStorage();
+      const sqlite = makeFakeKvStore();
+      sqlite.getString.mockReturnValue("dark");
+      getActiveSqliteKvStoreMock.mockReturnValue(sqlite);
+
+      expect(safeReadStringLSDurable(key)).toBe("dark");
+      expect(localStorage.getItem(key)).toBe("dark");
+
+      expect(safeRemoveLSDurable(key)).toBe(true);
+      expect(sqlite.remove).toHaveBeenCalledWith(key);
+      expect(localStorage.getItem(key)).toBeNull();
     });
   });
 
