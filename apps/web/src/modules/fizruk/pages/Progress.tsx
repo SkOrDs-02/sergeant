@@ -72,11 +72,12 @@ export function Progress({ onNavigate }: ProgressProps) {
   );
 
   const fatTrend = useMemo(() => {
-    return [...(entries || [])]
+    return entries
+      .filter((entry) => Number.isFinite(entry.bodyFatPct))
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
       .slice(-8)
       .map((e) => ({
-        value: e["bodyFatPct"] != null ? Number(e["bodyFatPct"]) : null,
+        value: Number(e.bodyFatPct),
         label: formatDateShort(new Date(e.at)),
         at: e.at,
       }));
