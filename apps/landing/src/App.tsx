@@ -51,9 +51,10 @@ export default function App({
     // виконання JS, кидало нагору (аудит сайту 2026-10-08, F1).
     const hash = window.location.hash.slice(1);
     if (!hash) return;
-    requestAnimationFrame(() => {
+    const frameId = requestAnimationFrame(() => {
       document.getElementById(hash)?.scrollIntoView();
     });
+    return () => cancelAnimationFrame(frameId);
   }, []);
 
   return (
