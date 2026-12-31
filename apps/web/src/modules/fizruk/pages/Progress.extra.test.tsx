@@ -195,6 +195,27 @@ describe("Progress page — charts & trends", () => {
     expect(charts).toHaveLength(2);
   });
 
+  it.each([7, 8])(
+    "залишає графік і різницю жиру після %i замірів талії",
+    (count) => {
+      setHooks({
+        entries: [
+          ...Array.from({ length: count }, (_, i) => ({
+            id: "waist-" + i,
+            at: new Date(2026, 4, 25 - i, 12).toISOString(),
+            waistCm: 82,
+            bodyFatPct: null,
+          })),
+          { id: "b", at: "2026-05-14T08:00:00Z", bodyFatPct: 18 },
+          { id: "a", at: "2026-05-07T08:00:00Z", bodyFatPct: 20 },
+        ],
+      });
+      render(<Progress onNavigate={onNavigate} />);
+      open(/^Жир.*18%/);
+      expect(screen.getByTestId("mini-line-chart")).toBeInTheDocument();
+      expect(screen.getByText(/−2,0%/)).toBeInTheDocument();
+    },
+  );
   it("shows a negative fat delta in the success branch", () => {
     setHooks({
       entries: [
