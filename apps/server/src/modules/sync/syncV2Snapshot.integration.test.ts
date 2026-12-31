@@ -26,6 +26,7 @@ const MIGRATIONS_DIR = path.resolve(__dirname, "..", "..", "migrations");
 const TIMEOUT_MS = 240_000;
 
 let container: StartedTestContainer | undefined;
+let appPool: pg.Pool | undefined;
 let testPool: pg.Pool | undefined;
 let ready = false;
 
@@ -64,6 +65,7 @@ beforeAll(async () => {
     }
     // `db.js` будує пул з env при першому імпорті - тому динамічно.
     process.env["DATABASE_URL"] = uri;
+    ({ default: appPool } = await import("../../db.js"));
     ({ syncV2Pull } = await import("./syncV2Pull.js"));
     snapshotMod = await import("./syncV2Snapshot.js");
     ({ emitServerSyncOps } = await import("./serverOpLog.js"));
@@ -79,6 +81,7 @@ beforeAll(async () => {
 }, TIMEOUT_MS);
 
 afterAll(async () => {
+  if (appPool) await appPool.end();
   if (testPool) await testPool.end().catch(() => {});
   if (container) await container.stop().catch(() => {});
 }, TIMEOUT_MS);
@@ -162,9 +165,23 @@ async function pull(
   }
 }
 
-type Page = Awaited<
-  ReturnType<typeof import("./syncV2Snapshot.js").readSnapshotPage>
->;
+type Page = import("./syncV2Snapshot.js").SnapshotPage;
+
+async function requestSnapshot(
+  userId: string,
+  query: Record<string, string>,
+): Promise<Page> {
+  let page: Page | undefined;
+  const req = { query, user: { id: userId } } as unknown as Request;
+  const res = {
+    json(payload: Page) {
+      page = payload;
+    },
+  } as unknown as Response;
+  await snapshotMod.syncV2Snapshot(req, res);
+  if (!page) throw new Error("Snapshot handler did not send a page");
+  return page;
+}
 
 async function snapshotPage(
   userId: string,
@@ -309,6 +326,92 @@ describe("snapshot (ADR-0105 §3.3)", () => {
     await setFloor(u, 777);
     expect((await snapshotPage(u)).as_of_op_id).toBe(777);
   });
+
+  it("відновлює знімок із першою межею, а новий оп доставляє pull", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const u = await newUser();
+    await testPool!.query(
+      `INSERT INTO routine_entries (id, user_id, name)
+       VALUES ('first', $1, 'first'), ('second', $1, 'second')`,
+      [u],
+    );
+    await emitOp(u, "before-snapshot");
+    const first = await requestSnapshot(u, { limit: "1" });
+    expect(first.as_of_op_id).toBe(await maxOpId(u));
+    expect(first.ops.map((op) => op.row["id"])).toEqual(["first"]);
+    if (!first.next_cursor) throw new Error("Expected a continuation cursor");
+
+    await emitOp(u, "after-snapshot");
+    const lateId = await maxOpId(u);
+    expect(lateId).toBeGreaterThan(first.as_of_op_id);
+
+    const next = await requestSnapshot(u, {
+      cursor: first.next_cursor,
+      as_of_op_id: String(first.as_of_op_id),
+    });
+    expect(next.as_of_op_id).toBe(first.as_of_op_id);
+    expect(next.ops.map((op) => op.row["id"])).toEqual(["second"]);
+    expect(next.next_cursor).toBeNull();
+
+    const incremental = await pull(u, next.as_of_op_id);
+    expect(incremental.error).toBeUndefined();
+    expect(incremental.body).toMatchObject({
+      ops: [{ id: lateId, row: { id: "after-snapshot" } }],
+    });
+  });
+
+  it("відхиляє продовження без початкової межі або з неповним ключем", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const u = await newUser();
+    const cursor = snapshotMod.encodeSnapshotCursor({
+      t: "routine_entries",
+      k: {},
+    });
+
+    await expect(requestSnapshot(u, { cursor })).rejects.toMatchObject({
+      name: "ValidationError",
+    });
+    await expect(
+      requestSnapshot(u, { cursor, as_of_op_id: "0" }),
+    ).rejects.toMatchObject({ name: "ValidationError" });
+    await expect(requestSnapshot(u, {})).resolves.toEqual({
+      ops: [],
+      as_of_op_id: 0,
+      next_cursor: null,
+    });
+  });
+
+  for (const [boundary, firstPage] of [
+    ["ліміт рядків", { limit: 1 }],
+    ["ліміт байтів", { budget: 1 }],
+  ] as const) {
+    it(`переходить від таблиці з одним рядком до наступної, якщо вичерпано ${boundary}`, async (ctx) => {
+      if (!ready) return ctx.skip();
+      const u = await newUser();
+      await testPool!.query(
+        "INSERT INTO nutrition_prefs (user_id, prefs_json) VALUES ($1, '{}')",
+        [u],
+      );
+      await testPool!.query(
+        "INSERT INTO finyk_budgets (id, user_id) VALUES ('after-prefs', $1)",
+        [u],
+      );
+      const tables = ["nutrition_prefs", "finyk_budgets"];
+      const first = await snapshotPage(u, { tables, ...firstPage });
+      expect(first.ops.map((op) => op.table)).toEqual(["nutrition_prefs"]);
+      if (!first.next_cursor) throw new Error("Expected a continuation cursor");
+
+      const next = await snapshotPage(u, {
+        tables,
+        cursor: first.next_cursor,
+        asOfOpId: first.as_of_op_id,
+      });
+      expect(next.ops.map((op) => [op.table, op.row["id"]])).toEqual([
+        ["finyk_budgets", "after-prefs"],
+      ]);
+      expect(next.next_cursor).toBeNull();
+    });
+  }
 
   it("пагінація за бюджетом і limit: повно, без дублів, стабільно, as_of на всіх сторінках однаковий", async (ctx) => {
     if (!ready) return ctx.skip();
