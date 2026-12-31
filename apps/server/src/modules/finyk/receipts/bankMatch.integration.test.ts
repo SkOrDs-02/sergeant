@@ -19,6 +19,7 @@ import type pg from "pg";
 import type {
   ReceiptBankDecisionResponse,
   ReceiptBankMatch,
+  ReceiptBankMatchesResponse,
 } from "@sergeant/shared";
 import {
   INTEGRATION_TIMEOUT_MS,
@@ -137,13 +138,12 @@ async function bank(
   );
 }
 
-const list = async (user = USER) =>
-  (
-    await call<{ matches: ReceiptBankMatch[] }>(
-      handlers.listReceiptBankMatchesHandler,
-      { user },
-    )
-  ).matches;
+const listResponse = (user = USER) =>
+  call<ReceiptBankMatchesResponse>(handlers.listReceiptBankMatchesHandler, {
+    user,
+  });
+
+const list = async (user = USER) => (await listResponse(user)).matches;
 
 const decide = (
   match: ReceiptBankMatch,
@@ -241,7 +241,10 @@ describe("чек, потім банк", () => {
     const answer = await decide(match!, "same");
     expect(answer.link).toEqual({ txKind: "mono", txRef: "tx" });
     expect(await spent()).toBe(8_000);
-    expect(await list()).toEqual([]);
+    expect(await listResponse()).toEqual({
+      matches: [],
+      merged: [{ receiptId: receipt.id, monoTxId: "tx" }],
+    });
 
     // Повтор після обриву зв'язку нічого не змінює.
     expect(await decide(match!, "same")).toEqual(answer);
@@ -260,7 +263,8 @@ describe("чек, потім банк", () => {
     await scan();
     await bank("tx");
     const [match] = await list();
-    await decide(match!, "different");
+    const answer = await decide(match!, "different");
+    expect(await decide(match!, "different")).toEqual(answer);
     expect(await spent()).toBe(16_000);
     expect(await list()).toEqual([]);
     await expect(decide(match!, "same")).rejects.toMatchObject(STALE);
@@ -532,6 +536,83 @@ describe("чек, потім банк", () => {
     expect((await list())[0]!.candidates.map((c) => c.monoTxId)).toEqual([
       "exact",
     ]);
+  });
+
+  pgIt("включає чек рівно з опівночі 1 січня за Києвом", async () => {
+    const receipt = await scan();
+    await bank("tx");
+    const setCreatedAt = (createdAt: string) =>
+      db.query("UPDATE receipts SET created_at = $2 WHERE id = $1", [
+        receipt.id,
+        createdAt,
+      ]);
+
+    await setCreatedAt("2026-12-31T21:59:59.999Z");
+    expect(await list()).toEqual([]);
+    await setCreatedAt("2026-12-31T22:00:00.000Z");
+    expect(await list()).toMatchObject([{ receiptId: receipt.id }]);
+  });
+
+  pgIt("для валютного рахунку порівнює гривневу суму покупки", async () => {
+    await scan();
+    await bank("hryvnia-purchase", { amount: -200 });
+    await bank("foreign-purchase");
+    await db.query(
+      "UPDATE mono_account SET currency_code = 840 WHERE user_id = $1",
+      [USER],
+    );
+    await db.query(
+      `UPDATE mono_transaction SET operation_amount = -8000
+        WHERE mono_tx_id = 'hryvnia-purchase'`,
+    );
+    await db.query(
+      `UPDATE mono_transaction SET currency_code = 840
+        WHERE mono_tx_id = 'foreign-purchase'`,
+    );
+
+    const [match] = await list();
+    expect(match?.candidates.map(({ monoTxId }) => monoTxId)).toEqual([
+      "hryvnia-purchase",
+    ]);
+  });
+
+  pgIt("скасування без збереженого обʼєднання повертає 404", async () => {
+    const receipt = await scan();
+    await bank("tx");
+
+    await expect(undo(receipt.id, "tx")).rejects.toMatchObject({ status: 404 });
+    expect(await spent()).toBe(16_000);
+    expect(await list()).toMatchObject([{ receiptId: receipt.id }]);
+  });
+
+  pgIt(
+    "скасування після видалення вихідної витрати зберігає чек на банку",
+    async () => {
+      const receipt = await scan();
+      await bank("tx");
+      await decide((await list())[0]!, "same");
+      await db.query("DELETE FROM finyk_manual_expenses WHERE id = $1", [
+        receipt.link.txRef,
+      ]);
+
+      await expect(undo(receipt.id, "tx")).rejects.toMatchObject(STALE);
+      expect(await spent()).toBe(8_000);
+      expect(await listResponse()).toEqual({
+        matches: [],
+        merged: [{ receiptId: receipt.id, monoTxId: "tx" }],
+      });
+    },
+  );
+
+  pgIt("відхиляє дробовий id чека до скасування", async () => {
+    const receipt = await scan();
+    await bank("tx");
+    await decide((await list())[0]!, "same");
+
+    await expect(undo(receipt.id + 0.5, "tx")).rejects.toMatchObject({
+      status: 400,
+    });
+    expect(await spent()).toBe(8_000);
   });
 
   pgIt(
