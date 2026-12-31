@@ -158,13 +158,20 @@ export function useReceiptBankMatches(
     visible: matches.filter((m) => snoozed[m.expenseId] !== today),
     maybeDoubled: (txId: string) => doubled.has(txId),
     busy: isPending,
-    /** Назва рахунку операції; `null`, якщо її не завантажено на цей екран. */
+    /**
+     * Назва рахунку операції; `null`, якщо її чи рахунку тут немає. Запасний
+     * підпис `accountLabel` бере хвіст внутрішнього id, а він схожий на номер
+     * картки, тож тут він не годиться.
+     */
     accountOf: (txId: string): string | null => {
       const tx = [...(mono?.realTx ?? []), ...(mono?.historyTx ?? [])].find(
         (t) => t.id === txId,
       );
-      const accountId = tx?.accountId ?? tx?._accountId;
-      return accountId ? accountLabel(accountId, mono?.accounts) : null;
+      const id = tx?.accountId ?? tx?._accountId;
+      const account = mono?.accounts?.find((a) => a.id === id);
+      return id && account?.type
+        ? accountLabel(id, mono?.accounts).replace(" • ", "\u00a0•\u00a0")
+        : null;
     },
     same: (match: ReceiptBankMatch, monoTxId: string) =>
       mutate({ kind: "same", match, monoTxId }),

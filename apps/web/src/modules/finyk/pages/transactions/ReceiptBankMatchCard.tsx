@@ -52,11 +52,13 @@ export function ReceiptBankMatchCard({
     .sort((a, b) => a.time.localeCompare(b.time));
   // Та сама назва й хвилина: рядки розрізняє лише рахунок.
   const bankRows = operations.map((row) => {
-    const twin = operations.some(
+    const twins = operations.filter(
       (o) => o.key !== row.key && o.name === row.name && o.at === row.at,
     );
-    const account = twin ? api.accountOf(row.monoTxId) : null;
-    return account ? { ...row, at: `${row.at} · ${account}` } : row;
+    const account = twins.length > 0 ? api.accountOf(row.monoTxId) : null;
+    // Дві картки з однаковим підписом він не розрізнить.
+    const unique = twins.every((o) => api.accountOf(o.monoTxId) !== account);
+    return account && unique ? { ...row, at: `${row.at} · ${account}` } : row;
   });
   const rows = [
     {
