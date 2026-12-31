@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react";
 import {
   formatLandingStartPayload,
   newLandingRef,
@@ -50,23 +51,28 @@ export default function TelegramCta({
       ? "bg-background text-foreground-strong hover:bg-card focus-visible:outline-ink-text"
       : "bg-foreground-strong text-background hover:bg-ink-hi focus-visible:outline-ink";
 
+  function trackActivation(e: MouseEvent<HTMLAnchorElement>) {
+    // Лише середня кнопка відкриває посилання через auxclick.
+    if (e.type === "auxclick" && e.button !== 1) return;
+    const ref = newLandingRef();
+    e.currentTarget.href = telegramStartLink(
+      formatLandingStartPayload(placement, ref),
+    );
+    track(ANALYTICS_EVENTS.LANDING_TELEGRAM_CLICKED, {
+      source: placement,
+      locale: LANDING_LOCALE,
+      ref,
+      path: window.location.pathname,
+    });
+  }
+
   return (
     <a
       href={telegramStartLink(placement)}
       target="_blank"
       rel="noreferrer"
-      onClick={(e) => {
-        const ref = newLandingRef();
-        e.currentTarget.href = telegramStartLink(
-          formatLandingStartPayload(placement, ref),
-        );
-        track(ANALYTICS_EVENTS.LANDING_TELEGRAM_CLICKED, {
-          source: placement,
-          locale: LANDING_LOCALE,
-          ref,
-          path: window.location.pathname,
-        });
-      }}
+      onClick={trackActivation}
+      onAuxClick={trackActivation}
       className={`inline-flex min-h-12 items-center justify-center rounded-xl px-6 py-3 text-base font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 ${palette}`}
     >
       {label ?? "Стати в чергу"}

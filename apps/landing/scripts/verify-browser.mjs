@@ -195,6 +195,17 @@ for (const [vw, tag] of [
     href ?? "null",
   );
 
+  await page.reload({ waitUntil: "networkidle" });
+  await page.evaluate(() =>
+    window.addEventListener("auxclick", (e) => e.preventDefault()),
+  );
+  await cta.click({ button: "middle" });
+  const middleHref = await cta.getAttribute("href");
+  ok(
+    "beta TelegramCta після кліку середньою кнопкою несе beta_<ref>",
+    /^https:\/\/t\.me\/.+\?start=beta_[a-z0-9]{16}$/.test(middleHref ?? ""),
+  );
+
   // Мета: noindex лише на /beta; JSON-LD на ключових сторінках
   const robots = await page
     .locator('meta[name="robots"]')
