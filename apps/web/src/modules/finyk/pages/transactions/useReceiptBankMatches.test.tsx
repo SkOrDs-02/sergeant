@@ -69,9 +69,14 @@ const toast = {
   show: vi.fn(),
 };
 const onLinked = vi.fn();
+let mono: Parameters<typeof useReceiptBankMatches>[2];
 
 function Host({ showBalance = true }: { showBalance?: boolean }) {
-  const bank = useReceiptBankMatches(toast as never, onLinked);
+  const bank = useReceiptBankMatches(
+    toast as never,
+    { recordReceiptLink: onLinked },
+    mono,
+  );
   const split = bank.splitFor("merged-tx");
   return (
     <>
@@ -112,6 +117,7 @@ async function press(name: string | RegExp) {
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
+  mono = undefined;
   flush.mockResolvedValue({ pending: 0, unknown: false });
   api.decideReceiptBankMatch.mockResolvedValue({
     link: { txKind: "mono", txRef: "tx-1" },
@@ -167,6 +173,65 @@ describe("«Схоже, це та сама покупка»", () => {
         ["tx-2", "different"],
       ]),
     );
+  });
+
+  describe("та сама назва й хвилина", () => {
+    const twins: ReceiptBankMatch = {
+      ...two,
+      candidates: two.candidates.map((c) => ({
+        ...c,
+        time: match.purchasedAt,
+      })),
+    };
+    const loaded = (accounts: object[]) =>
+      ({
+        realTx: [
+          { id: "tx-1", accountId: "acc-9999" },
+          { id: "tx-2", accountId: "acc-8888" },
+        ],
+        accounts,
+      }) as never;
+    const names = async () =>
+      (await screen.findAllByRole("button", { name: /^Обрати: / })).map((b) =>
+        b.getAttribute("aria-label")!.replaceAll("\u00a0", " "),
+      );
+    const black = (id: string, maskedPan?: string[]) => ({
+      id,
+      type: "black",
+      maskedPan,
+    });
+
+    it("рядки розрізняє рахунок, зокрема з прихованими сумами", async () => {
+      mono = loaded([
+        black("acc-9999", ["5375****1234"]),
+        { id: "acc-8888", type: "white" },
+      ]);
+      show([twins], [], false);
+      expect(await names()).toEqual([
+        expect.stringMatching(/12:00 · Чорна • 1234$/),
+        expect.stringMatching(/12:00 · Біла$/),
+      ]);
+    });
+
+    it("рахунок невідомий: хвіст внутрішнього id не показуємо", async () => {
+      mono = loaded([]);
+      show([twins]);
+      for (const name of await names()) expect(name).toMatch(/12:00$/);
+      expect(document.body.textContent).not.toMatch(/9999|8888/);
+    });
+
+    it("дві картки з однаковим підписом: підпису немає, «Пізніше» є", async () => {
+      mono = loaded([black("acc-9999"), black("acc-8888")]);
+      show([twins]);
+      for (const name of await names()) expect(name).toMatch(/12:00$/);
+      expect(screen.getByRole("button", { name: "Пізніше" })).toBeVisible();
+    });
+
+    it("хвилини різні: рахунку немає", async () => {
+      mono = loaded([black("acc-9999", ["5375****1234"])]);
+      show([two]);
+      for (const name of await names()) expect(name).toMatch(/12:0[12]$/);
+    });
   });
 
   it("час чека не прочитано: лише день; приховані суми не видно", async () => {

@@ -206,6 +206,8 @@ export const nutritionPageMessages = {
     ctaSetGoal: "Задати ціль",
     kcalUnit: "ккал",
     overshootSuffix: "ккал понад ціль",
+    /** Число поруч - залишок на весь день, тож прийом їжі тут не називаємо. */
+    remainingToday: "лишилось на сьогодні",
   },
 
   /** Прийоми дня рядками під hero. */

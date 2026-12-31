@@ -1,6 +1,6 @@
 # Playbook: Enable / Operate Silpo Integration
 
-> **Last touched:** 2026-10-08 by @claude. **Next review:** 2026-12-16. _(Trigger в один рядок — генератор INDEX бере лише перший.)_
+> **Last touched:** 2026-12-31 by @claude. **Next review:** 2027-03-31. _(Trigger в один рядок — генератор INDEX бере лише перший.)_
 > **Status:** Active
 > **Runtime-specific:** no
 
@@ -26,6 +26,7 @@
 
 **Q2: Це б'є по всіх користувачах чи по одному?**
 
+- По всіх, `Invalid client_id` на сторінці Сільпо → сервер лікує сам, див. вступ ACTION B
 - По всіх (спільний `client_id` затротлено/забанено) → **ACTION B: ре-реєстрація DCR**
 - По одному (у нього `reauth_required`) → **ACTION C: повторна авторизація користувача**
 
@@ -158,6 +159,20 @@ JSON `{"code":"UNAUTHORIZED"}` у вкладці замість екрана н�
 
 ## ACTION B: ре-реєстрація DCR (спільний client_id затротлено/забанено)
 
+**Забутий `client_id` сервер замінює сам (з 2026-12-31).** Того дня Сільпо
+без попередження перестало впізнавати наш `client_id`: «Звʼязати Сільпо»
+відкривало в браузері голий JSON `Invalid client_id`, а сервер про це не знав.
+Тепер `ensureLiveClientId()` (`modules/silpo/oauth.ts`) перед кожним
+«Звʼязати» і щогодини у фоновому полері питає token-ендпоінт Сільпо, чи знає
+той клієнта. Відповідь `invalid_client` означає нову реєстрацію: її `client_id`
+лягає в `silpo_oauth_client` і діє замість env. Сигнал у Sentry:
+`Silpo forgot our OAuth client` (тег `kind:client_lost`). Людям лишається
+перезвʼязати акаунт, коли токен від старого клієнта перестане оновлюватись.
+
+Ручні кроки нижче потрібні, якщо в Sentry стоїть `re-registration failed` або
+клієнта затротлено чи забанено (він «живий», тож автоматика його не міняє).
+Новий `SILPO_OAUTH_CLIENT_ID` в env завжди перемагає рядок у таблиці.
+
 Симптом: `429 SILPO_RATE_LIMITED` або 401/403 **одночасно у всіх**
 користувачів; у логах `recordExternalHttp("silpo", …)` сплеск помилок,
 circuit breaker відкритий (він глобальний, per-client — не per-user).
@@ -203,6 +218,7 @@ circuit breaker відкритий (він глобальний, per-client — 
 | breaker відкритий          | ті самі метрики + `upstream_unavailable` у логах                                      | MCP лежить; деградація вже автоматична                                                      |
 | частка чеків без mono-пари | `silpo.sync.completed` → `unmatched` vs `matched`                                     | калібрування matcher-а; поріг і дії — § нижче                                               |
 | синк зламався              | **картка «Сільпо» в налаштуваннях користувача** — показує останню помилку підключення | поломка тепер видима без логів; раніше тиша означала і «все добре», і «poller не стартував» |
+| `client_lost` у Sentry     | issue `Silpo forgot our OAuth client`                                                 | Сільпо стерло реєстрацію; `re-registered`: вилікувано, `re-registration failed`: ACTION B   |
 | фоновий синк мовчить       | `silpo.sync_all.completed` раз на добу в логах                                        | poller не стартував (шукай `silpo_sync_poller_started` у логах старту)                      |
 | онлайн-замовлення неповні  | логи пагінації замовлень                                                              | стеля береться з відповіді; битий рядок пропускається, прохід не обривається                |
 

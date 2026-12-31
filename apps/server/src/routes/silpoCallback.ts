@@ -1,5 +1,4 @@
 import type { Request, Response } from "express";
-import { env } from "../env/env.js";
 import { logger } from "../obs/logger.js";
 import { getWebAppOrigin } from "../auth/verificationMail.js";
 import {
@@ -10,6 +9,10 @@ import {
   clearOAuthBindingCookie,
   verifyOAuthBinding,
 } from "../modules/silpo/oauthBinding.js";
+import {
+  SILPO_CALLBACK_PATH,
+  callbackRedirectUri,
+} from "../modules/silpo/oauthRedirect.js";
 import { persistTokens, silpoKeyRing } from "../modules/silpo/tokenStore.js";
 import {
   assertSilpoEnabled,
@@ -27,13 +30,6 @@ import {
 
 /** Маркер «вже перенаправлено на хост сесії»: другий relay заборонено (захист від циклу). */
 const RELAY_MARKER = "silpo_relay";
-const CALLBACK_PATH = "/api/silpo/callback";
-
-export function callbackRedirectUri(): string | null {
-  return env.PUBLIC_API_BASE_URL
-    ? `${env.PUBLIC_API_BASE_URL}${CALLBACK_PATH}`
-    : null;
-}
 
 /** Redirects the browser back to the web Settings page with a `?silpo=` status flag. Falls back to a JSON body when the web origin cannot be resolved (misconfigured deploy — see `getWebAppOrigin`). */
 export function redirectToSettings(
@@ -73,7 +69,7 @@ function relayToSessionHost(req: Request, res: Response): boolean {
   // Той самий origin: relay нічого не змінить, а лише зациклить.
   if (new URL(webOrigin).origin === new URL(redirectUri).origin) return false;
 
-  const target = new URL(CALLBACK_PATH, webOrigin);
+  const target = new URL(SILPO_CALLBACK_PATH, webOrigin);
   for (const key of ["code", "state", "error"] as const) {
     const value = str(req.query[key]);
     if (value) target.searchParams.set(key, value);

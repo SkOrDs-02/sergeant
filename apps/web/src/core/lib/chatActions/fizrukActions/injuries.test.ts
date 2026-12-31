@@ -1,3 +1,5 @@
+import { clearUndoStack, pushUndoEntry } from "../undoStack";
+import { undoLastAction } from "../crossActions/undoHandlers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CachedInjury } from "../../../../modules/fizruk/lib/sqliteReader";
 
@@ -138,4 +140,183 @@ describe("markInjury", () => {
       summary: "Не впізнав зону «хвіст», травму не записано.",
     });
   });
+});
+
+describe("Бік травми у чаті", () => {
+  it("зберігає бік разом з уточненням", () => {
+    run({ action: "mark", site: "knee_l", note: "Після бігу" });
+    expect(persist.mock.calls[0]?.[0]?.[0]).toMatchObject({
+      note: "Лівий бік. Після бігу",
+    });
+  });
+  it.each([
+    "Лівий бік",
+    "Лівий бік. Після бігу",
+    "Болить ліве коліно",
+    "Обидва боки",
+  ])("не знімає позначку %s за запитом про праве коліно", (note) => {
+    read.mockReturnValue([{ ...knee, note }]);
+    const result = run({ action: "clear", site: "knee_r" });
+    expect(persist).not.toHaveBeenCalled();
+    expect(result).toContain("Не знайшов");
+  });
+  it("знімає позначку з тим самим боком", () => {
+    read.mockReturnValue([{ ...knee, note: "Лівий бік. Після бігу" }]);
+    run({ action: "clear", site: "ліве коліно" });
+    expect(persist).toHaveBeenCalledOnce();
+  });
+  it("не знімає праве плече за запитом про ліве навіть із id", () => {
+    read.mockReturnValue([{ ...knee, site: "shoulder", note: "Правий бік" }]);
+    const result = run({
+      action: "clear",
+      injury_id: knee.id,
+      site: "ліве плече",
+    });
+    expect(persist).not.toHaveBeenCalled();
+    expect(
+      buildActionCard({
+        name: "mark_injury",
+        input: {},
+        result: String(result),
+      }),
+    ).toMatchObject({ status: "failed" });
+  });
+});
+
+describe("Безпечне зняття позначки", () => {
+  it.each(["праве плече", "коліно і плече", "невідома зона"])(
+    "id коліна і зона %s не узгоджені",
+    (site) => {
+      read.mockReturnValue([knee]);
+      const result = run({ action: "clear", site, injury_id: knee.id });
+      expect(persist).not.toHaveBeenCalled();
+      expect(result).toContain("Не знайшов");
+    },
+  );
+  it("узгоджені id й зона дозволяють зняти позначку", () => {
+    read.mockReturnValue([knee]);
+    run({ action: "clear", site: "коліно", injury_id: knee.id });
+    expect(persist).toHaveBeenCalledOnce();
+  });
+  it.each(["ліве і праве коліно", "праве та ліве коліно"])(
+    "зберігає обидва боки для %s",
+    (site) => {
+      run({ action: "mark", site });
+      expect(persist.mock.calls[0]?.[0]?.[0]?.note).toBe("Обидва боки");
+    },
+  );
+});
+
+describe("Скасування після змін у Фізруку", () => {
+  it("не видаляє відредаговану позначку", () => {
+    const out = run({
+      action: "mark",
+      site: "knee",
+    }) as ChatActionUndoableResult;
+    const saved = persist.mock.calls[0]![0][0]!;
+    read.mockReturnValue([{ ...saved, note: "Уточнення з іншого пристрою" }]);
+    expect(() => out.undo?.()).toThrow();
+    expect(persist).toHaveBeenCalledOnce();
+  });
+  it.each(["нова позначка", "новіше зняття", "видалено"])(
+    "не відновлює застарілий стан: %s",
+    (mode) => {
+      read.mockReturnValue([knee]);
+      const out = run({
+        action: "clear",
+        site: "knee",
+      }) as ChatActionUndoableResult;
+      const saved = persist.mock.calls[0]![0][0]!;
+      read.mockReturnValue(
+        mode === "нова позначка"
+          ? [saved, { ...knee, id: "new" }]
+          : mode === "видалено"
+            ? []
+            : [{ ...saved, clearedAt: "2030-01-01T10:00:00.000Z" }],
+      );
+      expect(() => out.undo?.()).toThrow();
+      expect(persist).toHaveBeenCalledOnce();
+    },
+  );
+  it("скасовує своє зняття, зберігає пізнішу нотатку й іншу зону", () => {
+    read.mockReturnValue([knee]);
+    const out = run({
+      action: "clear",
+      site: "knee",
+    }) as ChatActionUndoableResult;
+    const saved = persist.mock.calls[0]![0][0]!;
+    const other = { ...knee, id: "new", site: "shoulder" };
+    read.mockReturnValue([{ ...saved, note: "Змінено" }, other]);
+    out.undo?.();
+    expect(persist).toHaveBeenLastCalledWith([
+      { ...knee, note: "Змінено" },
+      other,
+    ]);
+  });
+});
+
+it("застаріле скасування у стеку дає картку відмови без підказок моделі", () => {
+  clearUndoStack();
+  try {
+    const out = run({
+      action: "mark",
+      site: "knee_l",
+    }) as ChatActionUndoableResult;
+    const saved = persist.mock.calls[0]![0][0]!;
+    read.mockReturnValue([{ ...saved, note: "Новий запис" }]);
+    const previous = vi.fn();
+    pushUndoEntry({
+      tool: "save_note",
+      summary: "Нотатку збережено",
+      undo: previous,
+    });
+    pushUndoEntry({
+      tool: "mark_injury",
+      summary: "Травму оновлено",
+      undo: out.undo ?? null,
+    });
+    const response = undoLastAction();
+    const result = typeof response === "string" ? response : response.result;
+    const card = buildActionCard({
+      name: "undo_last_action",
+      input: {},
+      result,
+    });
+    expect(persist).toHaveBeenCalledOnce();
+    expect(previous).not.toHaveBeenCalled();
+    expect(card).toMatchObject({
+      status: "failed",
+      title: "Скасування, не вийшло",
+    });
+    expect(card?.summary).not.toContain("Скажи людині");
+  } finally {
+    clearUndoStack();
+  }
+});
+
+it.each([
+  ["ліве коліно", "після бігу", "knee", "Лівий бік. після бігу"],
+  ["праве плече", "", "shoulder", "Правий бік"],
+  ["обидва коліна", "", "knee", "Обидва боки"],
+])("зберігає зону і бік з живого запиту %s", (site, note, zone, expected) => {
+  run({ action: "mark", site, note });
+  expect(persist).toHaveBeenCalledOnce();
+  expect(persist.mock.calls[0]?.[0]).toMatchObject([
+    { site: zone, note: expected },
+  ]);
+});
+
+it.each([
+  "праве коліно, ліве не чіпай",
+  "ліве коліно а не праве",
+  "ліве коліно,не праве",
+  "left knee, not right",
+  "ліве коліно, праве — ні.",
+])("не трактує заперечення як згоду на обидва боки: %s", (site) => {
+  read.mockReturnValue([{ ...knee, note: "Обидва боки" }]);
+  run({ action: "clear", site });
+  expect(persist).not.toHaveBeenCalled();
+  read.mockReturnValue([]);
+  run({ action: "mark", site });
+  expect(persist).not.toHaveBeenCalled();
 });
