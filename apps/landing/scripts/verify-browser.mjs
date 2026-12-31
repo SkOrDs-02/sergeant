@@ -244,6 +244,31 @@ for (const [vw, tag] of [
   await ctx.close();
 }
 
+// ---------- FAQ: нативне відкриття й закриття питання з клавіатури ----------
+for (const [viewport, tag, javaScriptEnabled] of [
+  [{ width: 1280, height: 900 }, "desktop", true],
+  [{ width: 390, height: 844 }, "mobile без JS", false],
+]) {
+  const ctx = await browser.newContext({ viewport, javaScriptEnabled });
+  const page = await ctx.newPage();
+  await page.goto(BASE + "/pytannya", { waitUntil: "networkidle" });
+  const questions = page.locator("main details");
+  const first = questions.nth(0);
+  const second = questions.nth(1);
+  await first.locator("summary").press("Enter");
+  ok(
+    `FAQ ${tag} відкриває відповідь через Enter`,
+    await first.locator("p").isVisible(),
+  );
+  await second.locator("summary").press("Enter");
+  ok(
+    `FAQ ${tag} закриває попереднє питання при відкритті наступного`,
+    !(await first.locator("p").isVisible()) &&
+      (await second.locator("p").isVisible()),
+  );
+  await ctx.close();
+}
+
 // ---------- Мобільний: бургер-меню і таргети ----------
 {
   const { ctx, page } = await newPage({ width: 390, height: 844 });
