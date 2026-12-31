@@ -2,6 +2,11 @@ import { act, renderHook } from "@testing-library/react-native";
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 
 import {
+  clearNutritionSqliteCache,
+  refreshNutritionSqliteState,
+} from "@/modules/nutrition/lib/sqliteReader";
+import { notifyNutritionSqliteCacheRefresh } from "@/modules/nutrition/lib/sqliteReadGate";
+import {
   clearSqliteCompletionsCache,
   clearSqliteRoutineStateCache,
   refreshSqliteCompletions,
@@ -159,5 +164,88 @@ describe("бейдж Рутини зі сховища SQLite", () => {
       jest.advanceTimersByTime(30_000);
     });
     expect(result.current.routine).toBe("1");
+  });
+});
+
+describe("бейдж Харчування зі сховища SQLite", () => {
+  function mealRow(
+    id: string,
+    mealType: string,
+    date = "2026-09-16",
+    kcal = 180,
+  ) {
+    return {
+      id,
+      meal_type: mealType,
+      eaten_at: `${date}T12:00:00`,
+      kcal,
+    };
+  }
+
+  async function refreshMeals(userId: string, rows: unknown[]) {
+    const client: SqliteMigrationClient = {
+      all: jest.fn((sql: string) =>
+        sql.includes("FROM nutrition_meals") ? rows : [],
+      ) as SqliteMigrationClient["all"],
+      exec: jest.fn(),
+      run: jest.fn(),
+    };
+    await act(async () => {
+      await refreshNutritionSqliteState(client, userId);
+      notifyNutritionSqliteCacheRefresh();
+    });
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-09-15T22:30:00Z"));
+    clearNutritionSqliteCache();
+  });
+
+  afterEach(() => {
+    clearNutritionSqliteCache();
+    jest.useRealTimers();
+  });
+
+  it("показує пропущені типи прийомів лише для прогрітого акаунта", async () => {
+    const { result, rerender } = renderHook(
+      ({ userId }: { userId: string | null }) => useTabBadges(userId),
+      { initialProps: { userId: "u1" } },
+    );
+    expect(result.current.nutrition).toBeUndefined();
+    await refreshMeals("u1", [
+      mealRow("breakfast-oats", "breakfast"),
+      mealRow("breakfast-milk", "breakfast"),
+      mealRow("yesterday-lunch", "lunch", "2026-09-15"),
+      mealRow("empty-dinner", "dinner", "2026-09-16", 0),
+    ]);
+    expect(result.current.nutrition).toBe("2");
+
+    rerender({ userId: null });
+    expect(result.current.nutrition).toBeUndefined();
+    rerender({ userId: "u2" });
+    expect(result.current.nutrition).toBeUndefined();
+    await refreshMeals("u2", []);
+    expect(result.current.nutrition).toBe("3");
+  });
+
+  it("прибирає бейдж після трьох типів прийомів і оновлює його опівночі", async () => {
+    const { result } = renderHook(() => useTabBadges("u1"));
+    await refreshMeals("u1", [
+      mealRow("breakfast", "breakfast"),
+      mealRow("lunch", "lunch"),
+    ]);
+    expect(result.current.nutrition).toBe("1");
+    await refreshMeals("u1", [
+      mealRow("breakfast", "breakfast"),
+      mealRow("lunch", "lunch"),
+      mealRow("dinner", "dinner"),
+    ]);
+    expect(result.current.nutrition).toBeUndefined();
+    act(() => {
+      jest.setSystemTime(new Date("2026-09-16T21:00:00Z"));
+      jest.advanceTimersByTime(30_000);
+    });
+    expect(result.current.nutrition).toBe("3");
   });
 });
