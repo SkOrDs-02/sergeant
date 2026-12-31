@@ -37,7 +37,13 @@ function baseWorkout(
 describe("diffWorkoutsOps", () => {
   it("emits a workout-upsert for a workout new to next", () => {
     const ops = diffWorkoutsOps([], [baseWorkout()]);
-    expect(ops).toEqual([{ kind: "workout-upsert", workout: baseWorkout() }]);
+    expect(ops).toEqual([
+      {
+        kind: "workout-upsert",
+        removed: { items: [], sets: [] },
+        workout: baseWorkout(),
+      },
+    ]);
   });
 
   it("emits a workout-delete for a workout missing from next", () => {
@@ -60,7 +66,11 @@ describe("diffWorkoutsOps", () => {
     const prev = baseWorkout();
     const next = baseWorkout({ startedAt: "2026-07-01T11:00:00.000Z" });
     expect(diffWorkoutsOps([prev], [next])).toEqual([
-      { kind: "workout-upsert", workout: next },
+      {
+        kind: "workout-upsert",
+        removed: { items: [], sets: [] },
+        workout: next,
+      },
     ]);
   });
 
@@ -68,7 +78,11 @@ describe("diffWorkoutsOps", () => {
     const prev = baseWorkout();
     const next = baseWorkout({ endedAt: "2026-07-01T12:00:00.000Z" });
     expect(diffWorkoutsOps([prev], [next])).toEqual([
-      { kind: "workout-upsert", workout: next },
+      {
+        kind: "workout-upsert",
+        removed: { items: [], sets: [] },
+        workout: next,
+      },
     ]);
   });
 
@@ -76,7 +90,11 @@ describe("diffWorkoutsOps", () => {
     const prev = baseWorkout();
     const next = baseWorkout({ note: "Гарне тренування" });
     expect(diffWorkoutsOps([prev], [next])).toEqual([
-      { kind: "workout-upsert", workout: next },
+      {
+        kind: "workout-upsert",
+        removed: { items: [], sets: [] },
+        workout: next,
+      },
     ]);
   });
 
@@ -118,7 +136,11 @@ describe("diffWorkoutsOps", () => {
       groups: [{ id: "g1", itemIds: ["i1"], type: "circuit", restSec: 90 }],
     });
     expect(diffWorkoutsOps([prev], [next])).toEqual([
-      { kind: "workout-upsert", workout: next },
+      {
+        kind: "workout-upsert",
+        removed: { items: [], sets: [] },
+        workout: next,
+      },
     ]);
     expect(next.groups[0]).toEqual({
       id: "g1",
@@ -132,7 +154,11 @@ describe("diffWorkoutsOps", () => {
     const prev = baseWorkout({ kcalBurned: null });
     const next = baseWorkout({ kcalBurned: 320 });
     expect(diffWorkoutsOps([prev], [next])).toEqual([
-      { kind: "workout-upsert", workout: next },
+      {
+        kind: "workout-upsert",
+        removed: { items: [], sets: [] },
+        workout: next,
+      },
     ]);
   });
 
@@ -140,7 +166,11 @@ describe("diffWorkoutsOps", () => {
     const prev = baseWorkout();
     const next = baseWorkout({ programRef: { programId: "ppl", slot: 3 } });
     expect(diffWorkoutsOps([prev], [next])).toEqual([
-      { kind: "workout-upsert", workout: next },
+      {
+        kind: "workout-upsert",
+        removed: { items: [], sets: [] },
+        workout: next,
+      },
     ]);
     expect(diffWorkoutsOps([next], [baseWorkout({ ...next })])).toEqual([]);
   });
@@ -159,7 +189,11 @@ describe("diffWorkoutsOps", () => {
     const prev = withSets(50);
     const next = withSets(55);
     expect(diffWorkoutsOps([prev], [next])).toEqual([
-      { kind: "workout-upsert", workout: next },
+      {
+        kind: "workout-upsert",
+        removed: { items: [], sets: [] },
+        workout: next,
+      },
     ]);
   });
 

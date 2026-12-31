@@ -15,7 +15,7 @@ export function diffArray<T extends { readonly id: string }>(
   next: readonly T[],
   getId: (item: T) => string,
   hasChanged: (prev: T, next: T) => boolean,
-  onUpsert: (item: T) => void,
+  onUpsert: (item: T, previous?: T) => void,
   onDelete: (id: string) => void,
 ): void {
   const prevMap = new Map<string, T>();
@@ -29,9 +29,9 @@ export function diffArray<T extends { readonly id: string }>(
     const nextItem = nextMap.get(id)!;
     const prevItem = prevMap.get(id);
     if (!prevItem) {
-      onUpsert(nextItem);
+      onUpsert(nextItem, prevItem);
     } else if (prevItem !== nextItem && hasChanged(prevItem, nextItem)) {
-      onUpsert(nextItem);
+      onUpsert(nextItem, prevItem);
     }
   }
 

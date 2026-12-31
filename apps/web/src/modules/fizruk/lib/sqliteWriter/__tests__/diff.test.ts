@@ -70,7 +70,11 @@ describe("diffFizrukDualWriteOps", () => {
     const next: FizrukDualWriteState = { ...EMPTY, workouts: [w] };
     const ops = diffFizrukDualWriteOps(EMPTY, next);
     expect(ops).toHaveLength(1);
-    expect(ops[0]).toEqual({ kind: "workout-upsert", workout: w });
+    expect(ops[0]).toEqual({
+      kind: "workout-upsert",
+      removed: { items: [], sets: [] },
+      workout: w,
+    });
   });
 
   it("detects workout delete", () => {
@@ -88,7 +92,11 @@ describe("diffFizrukDualWriteOps", () => {
     const next: FizrukDualWriteState = { ...EMPTY, workouts: [w2] };
     const ops = diffFizrukDualWriteOps(prev, next);
     expect(ops).toHaveLength(1);
-    expect(ops[0]).toEqual({ kind: "workout-upsert", workout: w2 });
+    expect(ops[0]).toEqual({
+      kind: "workout-upsert",
+      removed: { items: [], sets: [] },
+      workout: w2,
+    });
   });
 
   it("skips workout when same reference (no change)", () => {

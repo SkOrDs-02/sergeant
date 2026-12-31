@@ -59,3 +59,38 @@ describe("useWorkouts — undo, поки delete ще в черзі dual-write", 
     expect(lastOpKinds()).toEqual(["workout-upsert"]);
   });
 });
+
+it("редагування ваги до сповіщення про повний кеш не видаляє решту вправ", () => {
+  const items: Workout["items"] = Array.from({ length: 5 }, (_, i) => ({
+    id: "item-" + i,
+    exerciseId: "exercise-" + i,
+    nameUk: "Вправа",
+    primaryGroup: "chest",
+    musclesPrimary: ["chest"],
+    musclesSecondary: [],
+    type: "strength",
+    sets: Array.from({ length: 3 }, () => ({ weightKg: 0, reps: 5 })),
+  }));
+  const workout = { ...WORKOUT, endedAt: null, items };
+  __setFizrukSqliteCacheForTests({
+    workouts: [{ ...workout, items: items.slice(0, 3) }],
+  });
+  const { result } = renderHook(() => useWorkouts());
+  __setFizrukSqliteCacheForTests({ workouts: [workout] });
+  act(() => {
+    result.current.updateItem(workout.id, "item-0", {
+      sets: [
+        { weightKg: 50, reps: 5 },
+        { weightKg: 0, reps: 5 },
+        { weightKg: 0, reps: 5 },
+      ],
+    });
+  });
+  const call = vi.mocked(triggerFizrukDualWrite).mock.calls.at(-1);
+  expect(call?.[0].workouts[0]?.items.map((item) => item.id)).toEqual([
+    "item-0",
+    "item-1",
+    "item-2",
+  ]);
+  expect(lastOpKinds()).toEqual(["workout-upsert"]);
+});
