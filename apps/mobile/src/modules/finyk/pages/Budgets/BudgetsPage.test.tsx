@@ -16,6 +16,7 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiClientProvider, apiQueryKeys } from "@sergeant/api-client/react";
 import { createApiClient } from "@sergeant/api-client";
+import { normalizeTransaction } from "@sergeant/finyk-domain/domain";
 import type { ReactElement } from "react";
 
 import { _getMMKVInstance } from "@/lib/storage";
@@ -194,6 +195,97 @@ describe("BudgetsPage — limits", () => {
       ? amount.props.children.flat(Infinity).join("")
       : String(amount.props.children);
     expect(amtText.replace(/\s/g, "")).toMatch(/0\/2.?000/);
+  });
+
+  it("counts weekly expenses from Monday in Kyiv and excludes hidden transactions", () => {
+    renderBudgets(
+      <BudgetsPage
+        now={FIXED_NOW}
+        seed={{
+          subscriptions: [],
+          monthlyPlan: {},
+          budgets: [
+            {
+              id: "weekly",
+              type: "limit",
+              period: "week",
+              limit: 100,
+              categoryId: "food",
+            },
+          ],
+          realTx: [
+            normalizeTransaction({
+              id: "sunday",
+              date: "2026-04-19T20:55:00Z",
+              amount: -7500,
+              mcc: 5411,
+              source: "mono",
+            }),
+            normalizeTransaction({
+              id: "monday",
+              date: "2026-04-19T21:05:00Z",
+              amount: -3000,
+              mcc: 5411,
+              source: "mono",
+            }),
+            normalizeTransaction({
+              id: "hidden",
+              date: "2026-04-20T12:00:00Z",
+              amount: -50000,
+              mcc: 5411,
+              source: "mono",
+            }),
+          ],
+          hiddenTxIds: ["hidden"],
+          manualExpenses: [
+            {
+              id: "manual",
+              date: "2026-04-20",
+              amount: 20,
+              category: "food",
+              description: "Продукти",
+            },
+          ],
+        }}
+      />,
+    );
+    expect(
+      screen.getByTestId("finyk-budgets-limit-weekly-status").props.children,
+    ).toBe("Залишок 50 ₴ · 50%");
+  });
+
+  it("counts only manual expenses in the current month for a legacy limit", () => {
+    renderBudgets(
+      <BudgetsPage
+        now={FIXED_NOW}
+        seed={{
+          subscriptions: [],
+          monthlyPlan: {},
+          budgets: [
+            { id: "monthly", type: "limit", limit: 100, categoryId: "food" },
+          ],
+          manualExpenses: [
+            {
+              id: "april",
+              date: "2026-04-20",
+              amount: 125,
+              category: "food",
+              description: "Продукти",
+            },
+            {
+              id: "march",
+              date: "2026-03-31",
+              amount: 80,
+              category: "food",
+              description: "Продукти",
+            },
+          ],
+        }}
+      />,
+    );
+    expect(
+      screen.getByTestId("finyk-budgets-limit-monthly-status").props.children,
+    ).toBe("Перевищено на 25 ₴");
   });
 
   it("adds a new limit budget through the AddBudgetSheet", async () => {
