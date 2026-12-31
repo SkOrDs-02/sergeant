@@ -47,7 +47,11 @@ async function saveNote(p: Page, action: string) {
     p.getByRole("button", { name: action, exact: true }).click(),
   ]);
 }
-for (const scenario of ["Редактор у тренуванні", "Дві чернетки"]) {
+for (const scenario of [
+  "Редактор у тренуванні",
+  "Дві чернетки",
+  "Синхронізація без локальних правок",
+]) {
   test("Фізрук · " + scenario, async ({ page, baseURL, browser }) => {
     test.setTimeout(210000);
     const origin = new URL(baseURL!).origin;
@@ -110,7 +114,7 @@ for (const scenario of ["Редактор у тренуванні", "Дві че
     await page.keyboard.press("Escape");
     await expect(edit(page, "Сидіння 4")).toBeVisible();
 
-    if (scenario === "Дві чернетки") {
+    if (scenario !== "Редактор у тренуванні") {
       const other = await browser.newContext({
         baseURL: origin,
         viewport: { width: 390, height: 844 },
@@ -124,6 +128,32 @@ for (const scenario of ["Редактор у тренуванні", "Дві че
         await open(p);
         await edit(p, "Сидіння 4").click({ timeout: 20000 });
         await edit(page, "Сидіння 4").click();
+        if (scenario === "Синхронізація без локальних правок") {
+          await field(p).fill("Сидіння 7");
+          await saveNote(p, "Зберегти");
+          await page.bringToFront();
+          await expect(field(page)).toHaveValue("Сидіння 7", {
+            timeout: 45000,
+          });
+          await expect(button(page, "Зберегти")).toBeDisabled();
+
+          await edit(p, "Сидіння 7").click();
+          await field(p).fill("");
+          await saveNote(p, "Прибрати");
+          await page.bringToFront();
+          await expect(field(page)).toHaveValue("", { timeout: 45000 });
+          await expect(button(page, "Зберегти")).toBeDisabled();
+
+          await add(p).click();
+          await field(p).fill("Сидіння 8");
+          await saveNote(p, "Зберегти");
+          await page.bringToFront();
+          await expect(field(page)).toHaveValue("Сидіння 8", {
+            timeout: 45000,
+          });
+          await expect(button(page, "Зберегти")).toBeDisabled();
+          return;
+        }
         await field(page).fill("Сидіння 9");
         await field(p).fill("Сидіння 7");
         await saveNote(p, "Зберегти");

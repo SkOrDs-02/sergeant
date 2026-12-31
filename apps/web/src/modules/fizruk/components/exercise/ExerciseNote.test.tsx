@@ -13,7 +13,7 @@ import {
   clearFizrukSqliteCache,
 } from "../../lib/sqliteReader";
 import { __resetFizrukSqliteReadGateForTests } from "../../lib/sqliteReadGate";
-import { ExerciseNoteBlock } from "./ExerciseNote";
+import { ExerciseNoteBlock, ExerciseNoteSheet } from "./ExerciseNote";
 
 beforeEach(() => {
   __resetFizrukSqliteReadGateForTests();
@@ -53,4 +53,38 @@ describe("ExerciseNoteBlock", () => {
       screen.getByRole("button", { name: "Додати нотатку" }),
     ).toBeInTheDocument();
   });
+});
+
+describe("ExerciseNoteSheet", () => {
+  const sheet = (note: string) => (
+    <ExerciseNoteSheet
+      exerciseName="Тяга блока"
+      note={note}
+      onSave={vi.fn()}
+      onClose={vi.fn()}
+    />
+  );
+  it.each([
+    ["", "Сидіння 4"],
+    ["Сидіння 4", "Сидіння 7"],
+    ["Сидіння 4", ""],
+  ])("без локальних змін приймає оновлення «%s» → «%s»", (initial, current) => {
+    const { rerender } = render(sheet(initial));
+    rerender(sheet(current));
+    expect(field()).toHaveValue(current);
+    expect(screen.getByRole("button", { name: "Зберегти" })).toBeDisabled();
+  });
+
+  it.each(["Сидіння 9", ""])(
+    "після синхронізації зберігає власну чернетку «%s»",
+    (draft) => {
+      const { rerender } = render(sheet("Сидіння 4"));
+      fireEvent.change(field(), { target: { value: draft } });
+      rerender(sheet("Сидіння 7"));
+      expect(field()).toHaveValue(draft);
+      expect(
+        screen.getByRole("button", { name: draft ? "Зберегти" : "Прибрати" }),
+      ).toBeEnabled();
+    },
+  );
 });
