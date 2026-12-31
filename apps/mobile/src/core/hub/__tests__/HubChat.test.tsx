@@ -15,6 +15,10 @@
  * smoke, щоб майбутні regressions у render/wire-up ловилися ранньо.
  */
 import { fireEvent, render, waitFor, act } from "@testing-library/react-native";
+import NetInfo, {
+  type NetInfoState,
+  type NetInfoStateType,
+} from "@react-native-community/netinfo";
 import { ApiClientProvider } from "@sergeant/api-client/react";
 import { createApiClient } from "@sergeant/api-client";
 
@@ -22,6 +26,13 @@ import { HubChat } from "../HubChat";
 import { ToastProvider } from "@/components/ui/Toast";
 import { ACTIVE_SESSION_KEY, SESSIONS_STORAGE_KEY } from "../hubChatSessions";
 import { lsRemove } from "../hubChatUtils";
+
+function emitNetwork(isConnected: boolean, isInternetReachable: boolean) {
+  const netInfo = NetInfo as typeof NetInfo & {
+    __setState: (state: Partial<NetInfoState>) => void;
+  };
+  netInfo.__setState({ isConnected, isInternetReachable });
+}
 
 function makeFetchImpl(payload: { text?: string; tool_calls?: unknown[] }) {
   return jest.fn(
@@ -58,6 +69,7 @@ describe("HubChat (mobile)", () => {
     lsRemove(SESSIONS_STORAGE_KEY);
     lsRemove(ACTIVE_SESSION_KEY);
     lsRemove("hub_chat_history");
+    emitNetwork(true, true);
   });
 
   it("рендерить empty-state на свіжій сесії", () => {
@@ -124,5 +136,52 @@ describe("HubChat (mobile)", () => {
       fireEvent.press(getByTestId("hub-chat-send"));
     });
     expect(await findByText("Ось твій звіт за тиждень.")).toBeTruthy();
+  });
+
+  it("пізня початкова перевірка не скасовує втрату зв’язку", async () => {
+    let finishInitialRead!: (state: NetInfoState) => void;
+    const initialRead = new Promise<NetInfoState>((resolve) => {
+      finishInitialRead = resolve;
+    });
+    jest.mocked(NetInfo.fetch).mockReturnValueOnce(initialRead);
+    const { findByText, getByTestId, queryByText, fetchImpl } = renderHubChat({
+      text: "Зв’язок відновлено",
+    });
+
+    act(() => emitNetwork(true, false));
+    expect(queryByText(/Офлайн ·/)).toBeTruthy();
+    await act(async () => {
+      finishInitialRead({
+        type: "unknown" as NetInfoStateType.unknown,
+        details: null,
+        isConnected: true,
+        isInternetReachable: null,
+      });
+    });
+
+    fireEvent.changeText(getByTestId("hub-chat-input"), "Запит без інтернету");
+    await act(async () => fireEvent.press(getByTestId("hub-chat-send")));
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(queryByText(/Немає підключення/)).toBeTruthy();
+
+    act(() => emitNetwork(true, true));
+    fireEvent.changeText(
+      getByTestId("hub-chat-input"),
+      "Запит після відновлення",
+    );
+    await act(async () => fireEvent.press(getByTestId("hub-chat-send")));
+    expect(await findByText("Зв’язок відновлено")).toBeTruthy();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("показує офлайн із початкового знімка, якщо подій ще не було", async () => {
+    jest.mocked(NetInfo.fetch).mockResolvedValueOnce({
+      type: "unknown" as NetInfoStateType.unknown,
+      details: null,
+      isConnected: false,
+      isInternetReachable: null,
+    });
+    const { findByText } = renderHubChat({ text: "noop" });
+    expect(await findByText(/Офлайн ·/)).toBeTruthy();
   });
 });

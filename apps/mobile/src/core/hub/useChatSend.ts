@@ -78,6 +78,7 @@ export interface UseChatSendResult {
 function useOnlineStatus(): boolean {
   const [online, setOnline] = useState(true);
   useEffect(() => {
+    let acceptInitialState = true;
     const apply = (state: NetInfoState): void => {
       const reachable =
         state.isInternetReachable === null
@@ -85,13 +86,21 @@ function useOnlineStatus(): boolean {
           : state.isInternetReachable !== false && state.isConnected !== false;
       setOnline(reachable);
     };
-    const unsub = NetInfo.addEventListener(apply);
+    const unsub = NetInfo.addEventListener((state) => {
+      acceptInitialState = false;
+      apply(state);
+    });
     NetInfo.fetch()
-      .then(apply)
+      .then((state) => {
+        if (acceptInitialState) apply(state);
+      })
       .catch(() => {
         /* netinfo undefined in tests — keep optimistic */
       });
-    return () => unsub();
+    return () => {
+      acceptInitialState = false;
+      unsub();
+    };
   }, []);
   return online;
 }
