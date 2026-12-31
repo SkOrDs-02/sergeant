@@ -16,7 +16,6 @@
     "shots": "node scripts/shot-pages.mjs",
     "test": "vitest run",
     "test:a11y": "playwright test",
-    "test:coverage": "vitest run --coverage",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "verify:browser": "node scripts/verify-browser.mjs"
   },
@@ -32,18 +31,15 @@
     "@axe-core/playwright": "^4.12.1",
     "@lhci/cli": "^0.16.1",
     "@playwright/test": "^1.63.0",
-    "@sergeant/config": "workspace:*",
     "@sergeant/design-tokens": "workspace:*",
     "@tailwindcss/vite": "^4.3.2",
     "@types/react": "^18.3.0",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^5.0.0",
-    "@vitest/coverage-v8": "4.1.11",
-    "jsdom": "^29.1.1",
     "playwright": "^1.63.0",
     "tailwindcss": "^4.3.2",
     "typescript": "^6.0.3",
     "vite": "^7.3.8",
-    "vitest": "4.1.11"
+    "vitest": "4.1.10"
   }
 }
