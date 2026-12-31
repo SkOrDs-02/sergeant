@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import {
+  navigateAfterDialogBack,
+  takeDismissedEntryForNavigation,
+} from "@shared/hooks/useHistoryDismiss";
 import { useBrowserLocation } from "../../../core/hooks/useBrowserLocation";
 import {
   parseLegacyRoutineHash,
@@ -60,7 +64,10 @@ export function useRoutineRoute(
     (next: RoutinePage) => {
       const target = routineRoutePath(next);
       if (location.pathname === target) return;
-      navigateRR(target, { replace: false });
+      // Закриття форми прибирає її запис з історії. Якщо Back уже почався,
+      // дочекаймося його, інакше замінимо запис форми вибраною вкладкою.
+      if (navigateAfterDialogBack(() => void navigateRR(target))) return;
+      void navigateRR(target, { replace: takeDismissedEntryForNavigation() });
     },
     [location.pathname, navigateRR],
   );
