@@ -682,6 +682,42 @@ describe("Workouts page — log view", () => {
     ).toBe(true);
   });
 
+  it("закриває аркуш додавання при зміні тренування, зберігаючи його в межах сесії", async () => {
+    mockedOrchestrator.mockImplementation(
+      ({ requestedWorkoutId } = {}) =>
+        makeOrchestrator("log", {
+          activeWorkout: {
+            id: requestedWorkoutId,
+            endedAt: null,
+            items: [{ id: requestedWorkoutId === "w1" ? "i1" : "i2" }],
+          },
+        }) as unknown as ReturnType<typeof useWorkoutsOrchestrator>,
+    );
+    const onNavigate = vi.fn();
+    const route = (workoutId: string, focusItemId?: string) => (
+      <ToastProvider>
+        <ActiveWorkout
+          workoutId={workoutId}
+          focusItemId={focusItemId}
+          onNavigate={onNavigate}
+        />
+      </ToastProvider>
+    );
+    const view = render(route("w1"));
+    const addCatalog = () =>
+      screen.queryByRole("dialog", { name: "Додати вправу" });
+
+    fireEvent.click(screen.getByTestId("journal-add-exercise"));
+    expect(addCatalog()).toBeVisible();
+    view.rerender(route("w1", "i1"));
+    expect(addCatalog()).toBeVisible();
+
+    view.rerender(route("w2"));
+    await waitFor(() => expect(addCatalog()).toBeNull());
+    view.rerender(route("w1"));
+    expect(addCatalog()).toBeNull();
+  });
+
   it("закриває каталог заміни лише після переходу до іншого тренування", async () => {
     mockedOrchestrator.mockImplementation(({ requestedWorkoutId } = {}) => {
       const activeWorkout = {
