@@ -168,6 +168,7 @@ export function useGroqVoiceInput({
           query,
           { signal: controller.signal },
         );
+        if (controller.signal.aborted) return;
         switch (result.outcome) {
           case "ok": {
             const text = result.data.text.trim();
@@ -212,12 +213,15 @@ export function useGroqVoiceInput({
             return;
         }
       } catch (err) {
+        if (controller.signal.aborted) return;
         if ((err as { name?: string })?.name === "AbortError") return;
         if ((err as { kind?: string })?.kind === "aborted") return;
         onError?.("Не вдалося надіслати аудіо. Перевір інтернет.");
       } finally {
-        setUploading(false);
-        abortRef.current = null;
+        if (abortRef.current === controller) {
+          abortRef.current = null;
+          if (!disposedRef.current) setUploading(false);
+        }
       }
     },
     [lang, promptHint, module, onResult, onError, onProviderUnavailable],
@@ -279,8 +283,10 @@ export function useGroqVoiceInput({
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err) {
+      const cancelled = disposedRef.current || cancelStartRef.current;
       endStarting();
       cleanup();
+      if (cancelled) return;
       const name = (err as { name?: string })?.name || "";
       if (name === "NotAllowedError" || name === "SecurityError") {
         // iOS standalone-PWA не запамʼятовує дозвіл (WebKit 327237) і
@@ -312,6 +318,8 @@ export function useGroqVoiceInput({
       ...(mimeType ? { mimeType } : {}),
     });
     recorderRef.current = recorder;
+    const isCurrent = () =>
+      !disposedRef.current && recorderRef.current === recorder;
     // Масив належить цьому запису: запізніла подія старого рекордера не
     // має потрапити в наступний запис.
     const chunks: BlobPart[] = [];
@@ -326,7 +334,7 @@ export function useGroqVoiceInput({
     // кнопка лишалась у «вмикаю мікрофон» і не реагувала на другий тап.
     let listeningBegun = false;
     const beginListening = () => {
-      if (listeningBegun) return;
+      if (listeningBegun || !isCurrent()) return;
       listeningBegun = true;
       endStarting();
       setListening(true);
@@ -346,7 +354,7 @@ export function useGroqVoiceInput({
       );
     };
     const finalize = () => {
-      if (finalized) return;
+      if (finalized || !isCurrent()) return;
       finalized = true;
       finalizeRef.current = null;
       setListening(false);
@@ -370,7 +378,7 @@ export function useGroqVoiceInput({
     recorder.addEventListener("start", beginListening);
     recorder.addEventListener("stop", finalize);
     recorder.addEventListener("error", () => {
-      if (finalized) return;
+      if (finalized || !isCurrent()) return;
       finalized = true;
       finalizeRef.current = null;
       onError?.("Не вдалося записати аудіо. Перевір доступ до мікрофона.");
@@ -406,6 +414,7 @@ export function useGroqVoiceInput({
     disposedRef.current = false;
     return () => {
       disposedRef.current = true;
+      cancelStartRef.current = true;
       try {
         abortRef.current?.abort();
       } catch {
