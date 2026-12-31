@@ -212,6 +212,35 @@ describe("Budgets page", () => {
     expect(screen.getByText(/500\s*із/)).toBeInTheDocument();
   });
 
+  it("відкриває порожню суму для вибраної категорії з Головної", () => {
+    renderBudgets({ newLimitCategoryId: "food" });
+    expect(
+      screen.getByText("Вкажи суму ліміту більше нуля."),
+    ).toBeInTheDocument();
+    expect(document.querySelector('input[id$="-limit-amount"]')).toHaveValue(
+      "",
+    );
+  });
+  it("не відкриває форму з невідомою категорією", () => {
+    renderBudgets({ newLimitCategoryId: "unknown-deleted-id" });
+    expect(document.querySelector('input[id$="-limit-amount"]')).toBeNull();
+  });
+  it("не дублює груповий ліміт", () => {
+    const storage = buildStorage({
+      budgets: [
+        {
+          id: "b1",
+          type: "limit",
+          categoryId: "restaurant",
+          categoryIds: ["restaurant", "food"],
+          limit: 1000,
+          period: "month",
+        } as Budget,
+      ],
+    });
+    renderBudgets({ newLimitCategoryId: "food", storage });
+    expect(document.querySelector('input[id$="-limit-amount"]')).toBeNull();
+  });
   it("renders with realTx data (no skeleton) and stat-based spend", () => {
     const realTx = [
       {

@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { readProfileSectionHash } from "../profile/profileSectionNavigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { type User } from "@sergeant/shared";
+import { getWeekKey, type User } from "@sergeant/shared";
 import { SuspenseWithMinDelay } from "@shared/components/ui/SuspenseWithMinDelay";
 import { ErrorBoundary } from "../ErrorBoundary";
 import { HubDashboard } from "../hub/HubDashboard";
@@ -61,6 +61,21 @@ const ProfilePage = lazyImport(
   () => import("../profile/ProfilePage"),
   "ProfilePage",
 );
+const LinkedWeeklyDigest = lazyImport(
+  () => import("../insights/LinkedWeeklyDigest"),
+  "LinkedWeeklyDigest",
+);
+
+function reportWeek(search: string) {
+  const week = new URLSearchParams(search).get("digestWeek");
+  if (!week || !/^\d{4}-\d{2}-\d{2}$/.test(week) || week >= getWeekKey())
+    return null;
+  const date = new Date(week + "T12:00:00");
+  return Number.isFinite(date.getTime()) && getWeekKey(date) === week
+    ? week
+    : null;
+}
+
 const HubReports = lazyImport(() => import("../hub/HubReports"), "HubReports");
 const HubSettingsPage = lazyImport(
   () => import("../hub/HubSettingsPage"),
@@ -110,6 +125,7 @@ export const HubMainContent = memo(function HubMainContent({
 }: HubMainContentProps) {
   const queryClient = useQueryClient();
   const location = useLocation();
+  const digestWeek = reportWeek(location.search);
 
   // Per-tab scroll persistence. Кожна hub-вкладка запамʼятовує свою
   // позицію скролу; при поверненні на вкладку її прокрутку відновлюємо
@@ -249,7 +265,18 @@ export const HubMainContent = memo(function HubMainContent({
               {/* Стеля на кількість підказок одночасно — див.
                   `bannerBudget.tsx` (анти-слоп аудит 2026-09-01, F3). */}
               <HubBannerBudgetProvider>
-                <HubDashboard onOpenModule={onOpenModule} user={user} />
+                {digestWeek && user ? (
+                  <SuspenseWithMinDelay
+                    fallback={<PageLoader variant="section" />}
+                  >
+                    <LinkedWeeklyDigest
+                      key={user.id + ":" + digestWeek}
+                      weekKey={digestWeek}
+                    />
+                  </SuspenseWithMinDelay>
+                ) : (
+                  <HubDashboard onOpenModule={onOpenModule} user={user} />
+                )}
                 <LocalOnlyDataBanner onSignIn={onShowAuth} />
               </HubBannerBudgetProvider>
             </div>

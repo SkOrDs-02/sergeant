@@ -35,6 +35,56 @@ function insight(over: Partial<Insight> & { id: string }): Insight {
   };
 }
 
+describe("Варто знати", () => {
+  it("передає ID категорії окремо від назви", () => {
+    const [item] = mergeNowItems(
+      [
+        rec({
+          id: "finyk_frequent_no_budget_x",
+          priority: 55,
+          module: "finyk",
+          action: "finyk",
+          limitCategoryId: "c&x=1",
+        }),
+      ],
+      [],
+    );
+    expect(item?.action).toMatchObject({
+      kind: "navigate",
+      path: "/finyk/budgets?newLimit=c%26x%3D1",
+      label: "Задати ліміт",
+    });
+  });
+  it("відкриває вправи однієї групи і залишає вибір між кількома", () => {
+    const one = {
+      muscle: "back-deltoids",
+      label: "Задні дельти",
+      days: 31,
+    } as const;
+    const two = { muscle: "chest", label: "Груди", days: 12 } as const;
+    const action = (muscleTargets: NonNullable<Rec["muscleTargets"]>) =>
+      mergeNowItems(
+        [
+          rec({
+            id: "fizruk_muscle_balance",
+            priority: 80,
+            module: "fizruk",
+            action: "fizruk",
+            muscleTargets,
+          }),
+        ],
+        [],
+      )[0]?.action;
+    expect(action([one])).toMatchObject({
+      kind: "navigate",
+      path: "/fizruk/atlas/back-deltoids?exercises=1",
+    });
+    expect(action([one, two])).toMatchObject({
+      kind: "choose_muscle",
+      choices: [{ label: one.label }, { label: two.label }],
+    });
+  });
+});
 describe("mergeNowItems — близнюки", () => {
   it("близнюк дає ОДИН рядок: дія з Rec, чип AI з Insight, обидва id походження", () => {
     const items = mergeNowItems(

@@ -606,7 +606,11 @@ describe("generateRecommendations", () => {
       (r) => r.id === "fizruk_muscle_balance",
     );
     expect(rec).toBeDefined();
-    expect(rec!.title).toBe("Груди не тренували 12 днів");
+    expect(rec!.title).toBe("Груди · 12 днів без записів");
+    expect(rec?.muscleTargets).toEqual([
+      { muscle: "chest", label: "Груди", days: 12 },
+    ]);
+    expect(rec?.pwaAction).toBeUndefined();
   });
 
   it("визначає мʼязи через muscleGroups поле вправи", () => {
@@ -673,7 +677,7 @@ describe("generateRecommendations", () => {
     const rec = generateRecommendations().find(
       (r) => r.id === "fizruk_muscle_balance",
     );
-    expect(rec?.title).toBe("Задня поверхня стегна не тренували 10 днів");
+    expect(rec?.title).toBe("Задня поверхня стегна · 10 днів без записів");
   });
 
   it("жодної англійської назви мʼяза в тексті картки — навіть для дрібної анатомії з каталогу", () => {

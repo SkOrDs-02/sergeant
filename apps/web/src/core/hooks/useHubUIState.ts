@@ -127,6 +127,7 @@ export function useHubUIState(): HubUIState {
       // `docs/initiatives/0006-frontend-routing-and-code-split.md`.
       const current = locationRef.current;
       const params = new URLSearchParams(current.search);
+      params.delete("digestWeek");
       if (view === "dashboard") {
         params.delete("tab");
       } else {

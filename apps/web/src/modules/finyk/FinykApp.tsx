@@ -118,6 +118,7 @@ export default function App({
   const receiptBank = useReceiptBankMatches(toast, receiptLinks, mono);
   const [page, navigate] = useFinykRoute();
   useFinykUrlHygiene(page);
+  const newLimitCategoryId = useFinykQueryParam("newLimit");
   const focusLimitCategoryId = useFinykQueryParam("cat");
   const focusAssetSection = useFinykQueryParam("section");
   const focusTransactionDate = useFinykQueryParam("date");
@@ -328,6 +329,7 @@ export default function App({
             mono={mergedMono}
             storage={storage}
             showBalance={showBalance}
+            newLimitCategoryId={newLimitCategoryId}
             focusLimitCategoryId={focusLimitCategoryId}
             planningSlot={
               <PlanningSubscriptions
