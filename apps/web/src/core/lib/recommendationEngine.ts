@@ -18,7 +18,9 @@ import { getCachedFizrukSqliteState } from "@fizruk/lib/sqliteReader";
 import {
   loadNutritionGoalPeriods,
   loadNutritionLog,
+  loadNutritionPrefs,
 } from "@nutrition/lib/nutritionStorage";
+import { readTodayProteinGoal } from "@nutrition/lib/trainingDayProtein";
 import { resolveEffectiveGoal } from "@sergeant/nutrition-domain";
 import { calcFinykPeriodAggregate } from "@sergeant/finyk-domain/lib/spending";
 import { weekWindowByMondayKey } from "@sergeant/finyk-domain/domain/weekSlices";
@@ -348,6 +350,8 @@ function buildFizrukRecs(): Rec[] {
   return recs;
 }
 
+const POST_WORKOUT_WINDOW_MS = 2 * 3_600_000;
+
 /** Ціль вважається заданою лише якщо це додатне число. `0` — не ціль. */
 function positiveTarget(value: number | null | undefined): number | null {
   return typeof value === "number" && Number.isFinite(value) && value > 0
@@ -379,7 +383,11 @@ function buildNutritionRecs(): Rec[] {
   // спершу встановити (browser QA 2026-08-05, F-010). Сигнали, що міряють
   // прогрес відносно цілі, без цілі просто мовчать.
   const targetKcal = positiveTarget(todayGoal.kcal);
-  const targetProtein = positiveTarget(todayGoal.proteinG);
+  const targetProtein = readTodayProteinGoal(
+    loadNutritionPrefs(),
+    todayGoal.proteinG,
+    today,
+  ).proteinGoalG;
 
   const hour = new Date().getHours();
 
@@ -432,11 +440,32 @@ function buildNutritionRecs(): Rec[] {
       });
     }
 
-    const pctProtein = targetProtein === null ? null : protein / targetProtein;
+    const lastEndedMs = Math.max(
+      ...parseFizrukWorkouts().map((w) =>
+        w.endedAt ? Date.parse(w.endedAt) || 0 : 0,
+      ),
+      0,
+    );
+    const justTrained = Date.now() - lastEndedMs < POST_WORKOUT_WINDOW_MS;
+    // Після тренування підказка та сама за змістом, тож стоїть одна з двох.
     if (
       targetProtein !== null &&
-      pctProtein !== null &&
-      pctProtein < 0.6 &&
+      justTrained &&
+      protein < 0.4 * targetProtein
+    ) {
+      recs.push({
+        id: "nutrition_post_workout_protein",
+        module: "nutrition",
+        priority: 88,
+        icon: "award",
+        title: `Після тренування: до цілі ще ${Math.round(targetProtein - protein)}\u00a0г білка`,
+        body: "Важить білок за весь день, поспішати не треба.",
+        action: "nutrition",
+        pwaAction: "add_meal",
+      });
+    } else if (
+      targetProtein !== null &&
+      protein < 0.6 * targetProtein &&
       hour >= 16
     ) {
       recs.push({
@@ -449,29 +478,6 @@ function buildNutritionRecs(): Rec[] {
         action: "nutrition",
         pwaAction: "add_meal",
       });
-    }
-
-    const workouts = parseFizrukWorkouts();
-    const completed = workouts.filter((w) => w.endedAt);
-    if (completed.length > 0) {
-      const sorted = [...completed].sort(
-        (a, b) =>
-          new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime(),
-      );
-      const lastHours =
-        (Date.now() - new Date(sorted[0]!.startedAt).getTime()) / 3_600_000;
-      if (lastHours < 2 && pctProtein !== null && pctProtein < 0.4) {
-        recs.push({
-          id: "nutrition_post_workout_protein",
-          module: "nutrition",
-          priority: 88,
-          icon: "award",
-          title: "Після тренування час на білок",
-          body: "Найкраще поїсти з білком протягом ~30 хвилин.",
-          action: "nutrition",
-          pwaAction: "add_meal",
-        });
-      }
     }
   }
 

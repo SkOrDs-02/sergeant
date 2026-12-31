@@ -32,6 +32,7 @@ import {
   loadNutritionLog,
   loadNutritionPrefs,
 } from "../../../modules/nutrition/lib/nutritionStorage";
+import { readTodayProteinGoal } from "../../../modules/nutrition/lib/trainingDayProtein";
 import { resolveKcalGoalsForDays } from "@sergeant/nutrition-domain";
 import { generateRecommendations } from "../recommendationEngine";
 import { generateInsights } from "../insightsEngine";
@@ -266,10 +267,14 @@ export function appendNutritionLines(lines: string[], now: Date): void {
 
     if (nutritionPrefs) {
       const tKcal = nutritionPrefs.dailyTargetKcal;
-      const tProt = nutritionPrefs.dailyTargetProtein_g;
+      const { proteinGoalG: tProt, bonusG } = readTodayProteinGoal(
+        nutritionPrefs,
+        nutritionPrefs.dailyTargetProtein_g,
+        todayKey,
+      );
       if (tKcal || tProt) {
         lines.push(
-          `[Харчування ціль] ${tKcal ? `${tKcal} ккал/день` : ""}${tKcal && tProt ? ", " : ""}${tProt ? `білок: ${tProt}г/день` : ""}`,
+          `[Харчування ціль] ${tKcal ? `${tKcal} ккал/день` : ""}${tKcal && tProt ? ", " : ""}${tProt ? `білок: ${tProt}г/день${bonusG > 0 ? ` (сьогодні, з них ${bonusG}г за тренувальний день)` : ""}` : ""}`,
         );
       }
     }

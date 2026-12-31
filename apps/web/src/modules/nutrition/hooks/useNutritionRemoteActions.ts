@@ -1,3 +1,4 @@
+import { readTodayProteinGoal } from "../lib/trainingDayProtein";
 import {
   useCallback,
   useEffect,
@@ -90,6 +91,7 @@ export interface RemoteActionsPrefs {
   dailyTargetProtein_g: number | null;
   dailyTargetFat_g: number | null;
   dailyTargetCarbs_g: number | null;
+  trainingDayProteinEnabled: boolean;
 }
 
 /**
@@ -454,7 +456,9 @@ export function useNutritionRemoteActions({
             ...(equipment ? { equipment } : {}),
             targets: {
               kcal: prefs.dailyTargetKcal,
-              protein_g: prefs.dailyTargetProtein_g,
+              // План саме на сьогодні, тож ціль із надбавкою за тренування.
+              protein_g: readTodayProteinGoal(prefs, prefs.dailyTargetProtein_g)
+                .proteinGoalG,
               fat_g: prefs.dailyTargetFat_g,
               carbs_g: prefs.dailyTargetCarbs_g,
             },

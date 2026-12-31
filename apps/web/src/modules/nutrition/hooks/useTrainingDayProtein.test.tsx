@@ -11,6 +11,8 @@ const fizruk = vi.hoisted(() => ({
   workouts: [] as unknown[],
   measurements: [] as unknown[],
   dailyLog: [] as unknown[],
+  programs: null as unknown,
+  monthlyPlan: null as unknown,
 }));
 
 vi.mock("../../../core/profile/useBiometrics", () => ({
@@ -24,6 +26,8 @@ vi.mock("../../fizruk/lib/sqliteReader", () => ({
     workouts: fizruk.workouts,
     measurements: fizruk.measurements,
     dailyLog: fizruk.dailyLog,
+    programs: fizruk.programs,
+    monthlyPlan: fizruk.monthlyPlan,
   }),
 }));
 vi.mock("../../fizruk/lib/sqliteReadGate", () => ({
@@ -33,6 +37,7 @@ vi.mock("@shared/hooks/useDeviceDayKey", () => ({
   useDeviceDayKey: () => deviceDayKey(),
 }));
 
+import { BUILTIN_PROGRAMS, weekdayIndex } from "@sergeant/fizruk-domain";
 import { useTrainingDayProtein } from "./useTrainingDayProtein";
 
 function prefs(enabled: boolean): NutritionPrefs {
@@ -49,6 +54,8 @@ describe("useTrainingDayProtein", () => {
     fizruk.workouts = [];
     fizruk.measurements = [{ at: todayAt(8), weightKg: 80 }];
     fizruk.dailyLog = [];
+    fizruk.programs = null;
+    fizruk.monthlyPlan = null;
   });
 
   it("є завершене тренування сьогодні: надбавка 25 г при 80 кг", () => {
@@ -56,14 +63,14 @@ describe("useTrainingDayProtein", () => {
     const { result } = renderHook(() =>
       useTrainingDayProtein(prefs(true), 120),
     );
-    expect(result.current).toEqual({ proteinGoalG: 145, bonusG: 25 });
+    expect(result.current).toMatchObject({ proteinGoalG: 145, bonusG: 25 });
   });
 
   it("немає тренування: ціль без змін", () => {
     const { result } = renderHook(() =>
       useTrainingDayProtein(prefs(true), 120),
     );
-    expect(result.current).toEqual({ proteinGoalG: 120, bonusG: 0 });
+    expect(result.current).toMatchObject({ proteinGoalG: 120, bonusG: 0 });
   });
 
   it("незавершене тренування не рахується", () => {
@@ -79,7 +86,7 @@ describe("useTrainingDayProtein", () => {
     const { result } = renderHook(() =>
       useTrainingDayProtein(prefs(false), 120),
     );
-    expect(result.current).toEqual({ proteinGoalG: 120, bonusG: 0 });
+    expect(result.current).toMatchObject({ proteinGoalG: 120, bonusG: 0 });
   });
 
   it("без ваги надбавка 20 г", () => {
@@ -88,12 +95,49 @@ describe("useTrainingDayProtein", () => {
     const { result } = renderHook(() =>
       useTrainingDayProtein(prefs(true), 100),
     );
-    expect(result.current).toEqual({ proteinGoalG: 120, bonusG: 20 });
+    expect(result.current).toMatchObject({ proteinGoalG: 120, bonusG: 20 });
   });
 
   it("без базової цілі нічого не робить", () => {
     fizruk.workouts = [{ startedAt: todayAt(9), endedAt: todayAt(10) }];
     const { result } = renderHook(() => useTrainingDayProtein(prefs(true), 0));
-    expect(result.current).toEqual({ proteinGoalG: null, bonusG: 0 });
+    expect(result.current).toMatchObject({ proteinGoalG: null, bonusG: 0 });
+  });
+
+  it("тренування в місячному плані: надбавка діє ще до нього", () => {
+    fizruk.monthlyPlan = { days: { [deviceDayKey()]: { templateId: "t1" } } };
+    const { result } = renderHook(() =>
+      useTrainingDayProtein(prefs(true), 120),
+    );
+    expect(result.current).toMatchObject({
+      proteinGoalG: 145,
+      source: "planned",
+    });
+  });
+
+  it("активна програма: надбавка лише в дні її розкладу", () => {
+    const program = BUILTIN_PROGRAMS[0]!;
+    fizruk.programs = { activeProgramId: program.id, run: null };
+    const scheduled = program.schedule.some(
+      (s) => s.day - 1 === weekdayIndex(),
+    );
+    const { result } = renderHook(() =>
+      useTrainingDayProtein(prefs(true), 120),
+    );
+    expect(result.current.source).toBe(scheduled ? "planned" : null);
+  });
+
+  it("пропозиція лише після завершеного тренування з вимкненим тумблером", () => {
+    fizruk.monthlyPlan = { days: { [deviceDayKey()]: { templateId: "t1" } } };
+    const { result, rerender } = renderHook(
+      ({ on }) => useTrainingDayProtein(prefs(on), 120),
+      { initialProps: { on: false } },
+    );
+    expect(result.current.offerG).toBe(0);
+    fizruk.workouts = [{ startedAt: todayAt(9), endedAt: todayAt(10) }];
+    rerender({ on: false });
+    expect(result.current.offerG).toBe(25);
+    rerender({ on: true });
+    expect(result.current).toMatchObject({ offerG: 0, source: "done" });
   });
 });

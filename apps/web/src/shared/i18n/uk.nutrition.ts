@@ -50,7 +50,18 @@ export const nutritionPageMessages = {
     invalid: "Введи число від {min} до {max} мл",
   },
   trainingDayNote: {
-    label: "Тренувальний день: +{grams}\u00a0г білка",
+    done: "Сьогодні тренування: +{grams}\u00a0г білка до цілі",
+    planned: "Тренування в плані на сьогодні: +{grams}\u00a0г білка до цілі",
+    field: "Сьогодні {grams}\u00a0г, бо день тренування",
+    settings: "Змінити",
+    settingsAria: "Змінити надбавку білка в налаштуваннях Їжі",
+  },
+  trainingDayOffer: {
+    title: "Більше білка в день тренування",
+    body: "Додам {grams}\u00a0г до цілі лише в такі дні, калорії не зміняться.",
+    accept: "Увімкнути",
+    decline: "Не треба",
+    accepted: "Увімкнено. Вимкнути можна в налаштуваннях Їжі.",
   },
   waterAdd: {
     submit: "Записати",
@@ -721,6 +732,11 @@ export const nutritionPageMessages = {
     reason:
       "За 14 днів середнє {intake} ккал, тренд ваги {delta} кг → витрата ≈{tdee} ккал.",
     goalNow: "Нова ціль: {kcal} ккал на добу.",
+    // Норма стара, а щотижневе уточнення ще не має даних.
+    staleHeading: "Норма порахована для іншої ваги",
+    stale: "Тоді було близько {from} кг, зараз {to} кг.",
+    staleAction: "Перерахувати",
+    staleDismiss: "Не зараз",
   },
 
   recipeBuilder: {

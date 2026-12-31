@@ -48,6 +48,7 @@ import { useTrainingDayProtein } from "../hooks/useTrainingDayProtein";
 import { Button } from "@shared/components/ui/Button";
 import { quickMealType } from "../lib/quickMealType";
 import { TrainingDayProteinNote } from "./TrainingDayProteinNote";
+import { TrainingDayProteinOffer } from "./TrainingDayProteinOffer";
 import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
 import {
   SilpoPantryOffersCard,
@@ -351,13 +352,15 @@ export function NutritionDashboard({
             }
           />
           {hasGoal && firstMeal}
-          <TrainingDayProteinNote bonusG={trainingProtein.bonusG} />
+          <TrainingDayProteinNote {...trainingProtein} />
         </div>
       </Card>
 
       {!isEmptyDay && !heroLoading && (
         <MealRows segments={segments} onPickMeal={onPickMeal} />
       )}
+
+      <TrainingDayProteinOffer offerG={trainingProtein.offerG} />
 
       <WaterTrackerCard goalMl={prefs.waterGoalMl ?? 2000} />
 
