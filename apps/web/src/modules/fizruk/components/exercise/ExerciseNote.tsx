@@ -46,9 +46,13 @@ export function ExerciseNoteSheet({
   onSave,
   onClose,
 }: ExerciseNoteSheetProps) {
-  const [draft, setDraft] = useState(note);
+  // Порожній рядок може бути свідомим видаленням. Лише null означає відсутність власної правки.
+  const [draft, setDraft] = useState<string | null>(null);
+  // Інший сеанс уже зберіг такий самий текст. Наступні зміни знову приймаємо.
+  if (draft === note) setDraft(null);
+  const value = draft ?? note;
   const id = useId();
-  const next = draft.trim();
+  const next = value.trim();
   const removes = note !== "" && next === "";
 
   return (
@@ -81,8 +85,10 @@ export function ExerciseNoteSheet({
         rows={3}
         maxLength={EXERCISE_NOTE_MAX_LENGTH}
         placeholder={t.placeholder}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
+        value={value}
+        onChange={(e) =>
+          setDraft(e.target.value === note ? null : e.target.value)
+        }
         aria-describedby={`${id}-hint`}
         data-autofocus
       />
