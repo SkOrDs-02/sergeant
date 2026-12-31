@@ -27,7 +27,7 @@ import {
 } from "@sergeant/nutrition-domain";
 import {
   deleteSavedRecipe,
-  listSavedRecipes,
+  listSavedRecipesOrThrow,
   saveRecipeToBook,
   type SavedRecipe,
 } from "../lib/recipeBook";
@@ -116,7 +116,7 @@ export function RecipesCard({
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const list = await listSavedRecipes(200);
+      const list = await listSavedRecipesOrThrow(200);
       if (!cancelled) setSaved(list);
     })()
       .catch(() => {
@@ -133,11 +133,25 @@ export function RecipesCard({
   async function refreshSaved() {
     setSavedBusy(true);
     try {
-      setSaved(await listSavedRecipes(200));
+      setSaved(await listSavedRecipesOrThrow(200));
       setSavedError(false);
+    } catch {
+      setSavedError(true);
     } finally {
       setSavedBusy(false);
     }
+  }
+
+  async function restoreSaved(recipe: SavedRecipe) {
+    const restored = await saveRecipeToBook(recipe);
+    if (!restored.ok) {
+      toast.error(restored.error || "Не вдалося повернути рецепт", undefined, {
+        label: "Повторити",
+        onClick: () => void restoreSaved(recipe),
+      });
+      return;
+    }
+    await refreshSaved();
   }
 
   async function removeSaved(removed: SavedRecipe) {
@@ -152,12 +166,7 @@ export function RecipesCard({
     }
     showUndoToast(toast, {
       msg: `Видалено рецепт «${removed.title}»`,
-      onUndo: () => {
-        void (async () => {
-          await saveRecipeToBook(removed);
-          await refreshSaved();
-        })();
-      },
+      onUndo: () => void restoreSaved(removed),
     });
   }
 
@@ -254,7 +263,7 @@ export function RecipesCard({
         saved={saved}
         savedBusy={savedBusy}
         savedError={savedError}
-        onRetry={() => void refreshSaved().catch(() => {})}
+        onRetry={() => void refreshSaved()}
         savedOpen={savedOpen}
         setSavedOpen={setSavedOpen}
         openSavedId={openSavedId}

@@ -15,6 +15,7 @@ import {
   within,
 } from "@testing-library/react";
 import type { Meal, NutritionPrefs } from "@sergeant/nutrition-domain";
+import type { ToastApi } from "@shared/hooks/useToast";
 
 const {
   mockListSavedRecipes,
@@ -30,9 +31,9 @@ const {
   // DOM-асертів на реальному провайдері — його анімаційні таймери роблять
   // текстові перевірки ламкими.
   toastSpies: {
-    show: vi.fn(() => 1),
+    show: vi.fn<ToastApi["show"]>(() => 1),
     success: vi.fn(() => 1),
-    error: vi.fn(() => 1),
+    error: vi.fn<ToastApi["error"]>(() => 1),
     info: vi.fn(() => 1),
     dismiss: vi.fn(),
   },
@@ -49,7 +50,7 @@ vi.mock("../../../core/db/kvStoreBoot", () => ({
 }));
 
 vi.mock("../lib/recipeBook", () => ({
-  listSavedRecipes: mockListSavedRecipes,
+  listSavedRecipesOrThrow: mockListSavedRecipes,
   saveRecipeToBook: mockSaveRecipeToBook,
   deleteSavedRecipe: mockDeleteSavedRecipe,
   scaleMacros: (macros: unknown, factor: unknown) => {
@@ -169,6 +170,46 @@ afterEach(() => {
 });
 
 describe("RecipesCard — delete confirm branches", () => {
+  it("offers a retry when the deleted recipe could not be restored", async () => {
+    mockListSavedRecipes
+      .mockResolvedValueOnce([SAVED_RECIPE])
+      .mockResolvedValue([]);
+    mockSaveRecipeToBook
+      .mockResolvedValueOnce({ ok: false, error: "Сховище недоступне" })
+      .mockImplementationOnce(async () => {
+        mockListSavedRecipes.mockResolvedValue([SAVED_RECIPE]);
+        return { ok: true, recipe: SAVED_RECIPE };
+      });
+
+    renderCard(makeProps());
+    await expandSavedSection();
+    fireEvent.click(screen.getByRole("button", { name: "Видалити" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Видалити" }));
+    await waitFor(() =>
+      expect(screen.queryByText(SAVED_RECIPE.title)).not.toBeInTheDocument(),
+    );
+    const undo = toastSpies.show.mock.calls.at(-1)?.[3];
+    expect(undo?.label).toBe("Повернути");
+    undo?.onClick();
+
+    await waitFor(() =>
+      expect(toastSpies.error).toHaveBeenCalledWith(
+        "Сховище недоступне",
+        undefined,
+        expect.objectContaining({ label: "Повторити" }),
+      ),
+    );
+    expect(screen.queryByText(SAVED_RECIPE.title)).not.toBeInTheDocument();
+    toastSpies.error.mock.calls.at(-1)?.[2]?.onClick();
+
+    expect(await screen.findByText(SAVED_RECIPE.title)).toBeInTheDocument();
+    expect(mockSaveRecipeToBook.mock.calls).toEqual([
+      [SAVED_RECIPE],
+      [SAVED_RECIPE],
+    ]);
+  });
+
   it("deletes saved recipe when confirm dialog is accepted", async () => {
     mockListSavedRecipes.mockResolvedValue([SAVED_RECIPE]);
     renderCard(makeProps());
@@ -222,6 +263,27 @@ describe("RecipesCard — delete confirm branches", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(mockDeleteSavedRecipe).not.toHaveBeenCalled();
   });
+});
+
+it("keeps the retry action until a recipe book read succeeds", async () => {
+  mockListSavedRecipes
+    .mockRejectedValueOnce(new Error("Сховище недоступне"))
+    .mockRejectedValueOnce(new Error("Сховище досі недоступне"))
+    .mockResolvedValueOnce([SAVED_RECIPE]);
+  renderCard(makeProps());
+  fireEvent.click(screen.getByRole("button", { name: /Мої рецепти/i }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Не вдалося прочитати збережені рецепти.",
+  );
+  const retry = screen.getByRole("button", { name: "Спробувати ще раз" });
+  fireEvent.click(retry);
+  await waitFor(() => expect(mockListSavedRecipes).toHaveBeenCalledTimes(2));
+  expect(screen.getByRole("alert")).toBeInTheDocument();
+  fireEvent.click(retry);
+
+  expect(await screen.findByText(SAVED_RECIPE.title)).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
 describe("RecipesCard — save-to-book branches", () => {

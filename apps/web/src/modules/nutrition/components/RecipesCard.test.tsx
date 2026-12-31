@@ -40,7 +40,7 @@ vi.mock("../../../core/db/kvStoreBoot", () => ({
 
 // ── Mock the IDB recipe-book ─────────────────────────────────────────
 vi.mock("../lib/recipeBook", () => ({
-  listSavedRecipes: mockListSavedRecipes,
+  listSavedRecipesOrThrow: mockListSavedRecipes,
   saveRecipeToBook: mockSaveRecipeToBook,
   deleteSavedRecipe: mockDeleteSavedRecipe,
   scaleMacros: (macros: unknown, factor: unknown) => {
