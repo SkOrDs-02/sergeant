@@ -106,6 +106,9 @@ export function createSyncEngineReaderRuntime(
   let intervalHandle: unknown = null;
   let inflight: Promise<SyncEnginePullResult> | null = null;
   let started = false;
+  // Сторінки пишуться в SQLite до завершення тіка. Якщо pull або refresh
+  // впаде, наступний успішний тік оновить кеш саме цього акаунта.
+  const pendingRefresh = new Map<string, Set<string>>();
 
   const pullOnce = async (): Promise<SyncEnginePullResult> => {
     if (inflight) return inflight;
@@ -129,7 +132,7 @@ export function createSyncEngineReaderRuntime(
       let skipped = 0;
       let rejected = 0;
       let maxOpId = since;
-      const affectedTables = new Set<string>();
+      let affectedTables = pendingRefresh.get(userId);
 
       for (;;) {
         const page = await deps.pull(since, {
@@ -159,6 +162,10 @@ export function createSyncEngineReaderRuntime(
           );
           if (outcome === "applied") {
             applied += 1;
+            if (!affectedTables) {
+              affectedTables = new Set();
+              pendingRefresh.set(userId, affectedTables);
+            }
             affectedTables.add(op.table);
           } else if (outcome === "skipped") {
             skipped += 1;
@@ -177,8 +184,9 @@ export function createSyncEngineReaderRuntime(
         since = page.next_cursor;
       }
 
-      if (applied > 0) {
+      if (affectedTables) {
         await refreshCachesAfterPull(client, userId, affectedTables);
+        pendingRefresh.delete(userId);
       }
 
       return {
