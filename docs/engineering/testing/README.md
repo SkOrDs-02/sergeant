@@ -254,8 +254,8 @@ Workspace-и з summary, але без явного floor-а гейтяться 
 `vitest-coverage-summary` того самого запуску. Для спільного виміру об’єднуй
 лічильники по файлах з одного SHA з обох `coverage-final.json`. Підсумкові
 відсотки двох звітів мають спільні рядки й гілки, тому їх не можна додавати.
-Для серверних порогів джоба `coverage` читає
-`apps/server/coverage/coverage-summary.json` із модульного прогону.
+Для серверних порогів джоба `coverage` читає згенерований
+`coverage-summary.json` модульного прогону сервера.
 
 Локально з Docker: `pnpm --filter @sergeant/server test:integration --coverage`.
 Звіт інтеграційних тестів зберігається в `apps/server/artifacts/server-integration-coverage/`.
