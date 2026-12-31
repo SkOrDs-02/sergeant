@@ -30,7 +30,7 @@ vi.mock("../lib/recipeBook", async (orig) => {
   const actual = await orig<typeof import("../lib/recipeBook")>();
   return {
     ...actual,
-    listSavedRecipes: mockList,
+    listSavedRecipesOrThrow: mockList,
     saveRecipeToBook: vi.fn(),
     deleteSavedRecipe: vi.fn(),
   };

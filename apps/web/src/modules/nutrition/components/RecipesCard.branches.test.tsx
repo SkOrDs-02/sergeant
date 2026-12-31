@@ -50,7 +50,7 @@ vi.mock("../../../core/db/kvStoreBoot", () => ({
 }));
 
 vi.mock("../lib/recipeBook", () => ({
-  listSavedRecipes: mockListSavedRecipes,
+  listSavedRecipesOrThrow: mockListSavedRecipes,
   saveRecipeToBook: mockSaveRecipeToBook,
   deleteSavedRecipe: mockDeleteSavedRecipe,
   scaleMacros: (macros: unknown, factor: unknown) => {
@@ -265,9 +265,10 @@ describe("RecipesCard — delete confirm branches", () => {
   });
 });
 
-it("reloads saved recipes after the first read fails", async () => {
+it("keeps the retry action until a recipe book read succeeds", async () => {
   mockListSavedRecipes
     .mockRejectedValueOnce(new Error("Сховище недоступне"))
+    .mockRejectedValueOnce(new Error("Сховище досі недоступне"))
     .mockResolvedValueOnce([SAVED_RECIPE]);
   renderCard(makeProps());
   fireEvent.click(screen.getByRole("button", { name: /Мої рецепти/i }));
@@ -275,7 +276,11 @@ it("reloads saved recipes after the first read fails", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Не вдалося прочитати збережені рецепти.",
   );
-  fireEvent.click(screen.getByRole("button", { name: "Спробувати ще раз" }));
+  const retry = screen.getByRole("button", { name: "Спробувати ще раз" });
+  fireEvent.click(retry);
+  await waitFor(() => expect(mockListSavedRecipes).toHaveBeenCalledTimes(2));
+  expect(screen.getByRole("alert")).toBeInTheDocument();
+  fireEvent.click(retry);
 
   expect(await screen.findByText(SAVED_RECIPE.title)).toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
