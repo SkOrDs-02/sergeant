@@ -3,6 +3,8 @@ import { getRedis } from "../../lib/redis.js";
 import { env } from "../../env/env.js";
 import { logger } from "../../obs/logger.js";
 import { waitUntilIdle } from "../../lib/pollerDrain.js";
+import { ensureLiveClientId } from "./oauth.js";
+import { callbackRedirectUri } from "./oauthRedirect.js";
 import { syncAllConnectedUsers, type SyncAllResult } from "./syncAll.js";
 
 /**
@@ -60,6 +62,20 @@ const DEFAULT_MIN_AGE_HOURS = 8;
  */
 const DEFAULT_START_DELAY_MS = 5 * 60 * 1000; // 5 хвилин
 
+/** Збій перевірки не скасовує синк: видані токени живуть і без неї. */
+async function checkOAuthClient(): Promise<void> {
+  const redirectUri = callbackRedirectUri();
+  if (!redirectUri) return;
+  try {
+    await ensureLiveClientId(redirectUri);
+  } catch (err) {
+    logger.warn({
+      msg: "silpo_oauth_client_check_failed",
+      err: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
 export interface SilpoSyncPollerOptions {
   tickMs?: number | undefined;
   minAgeHours?: number | undefined;
@@ -89,7 +105,10 @@ export class SilpoSyncPoller {
     this.enabled = options.enabled ?? env.SILPO_ENABLED;
     this.run =
       options.run ??
-      ((opts) => syncAllConnectedUsers({ minAgeHours: opts.minAgeHours }));
+      (async (opts) => {
+        await checkOAuthClient();
+        return syncAllConnectedUsers({ minAgeHours: opts.minAgeHours });
+      });
   }
 
   start(): void {
