@@ -50,7 +50,7 @@ export const frequentNoBudgetRule: Rule<FinanceContext> = {
     const spendHint =
       thisMonthSpend > 0
         ? `Цього місяця ${formatNumberUk(thisMonthSpend)} ₴`
-        : `Записів у категорії — ${best.count}`;
+        : `Записів у категорії – ${best.count}`;
 
     return [
       {
