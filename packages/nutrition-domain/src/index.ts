@@ -74,6 +74,7 @@ export * from "./shoppingCategories.js";
 // low-stock поріг, що і бейдж комори (`pantryLowStock.ts`).
 export * from "./pantryLowStock.js";
 export * from "./shoppingListPantryMath.js";
+export * from "./recipeAvailability.js";
 export * from "./dailyPlanValidation.js";
 // Пропозиція решти макро, коли задано не всі (рішення власника 2026-11-29).
 export * from "./macroSuggestion.js";
