@@ -225,10 +225,11 @@ export async function saveRecipeToBook(
     const db = await openSergeantDb();
     if (!db) return { ok: false, error: "Не вдалося зберегти рецепт" };
     const owner = getNutritionDualWriteUserId();
-    if (owner) recentlyDeleted.delete(tombstoneKey(owner, r.id));
     const tx = db.transaction(STORE, "readwrite");
     tx.objectStore(STORE).put(owner ? { ...r, ownerId: owner } : r);
     await txDone(tx);
+    // Старий кеш не має повертати видалений рецепт, якщо запис відкотився.
+    if (owner) recentlyDeleted.delete(tombstoneKey(owner, r.id));
     // data-09: лише дельта цієї дії, а не весь вміст спільної IDB.
     upsertNutritionRecipe(r);
     return { ok: true, recipe: r };
