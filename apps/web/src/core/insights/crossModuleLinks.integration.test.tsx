@@ -318,14 +318,16 @@ describe("крос-модульні звʼязки — синтетичний к
     expect(water, "пара «тренування × вода» має бути помічена").toBeDefined();
     expect(water!.pearson).toBeGreaterThan(NOTABLE_R);
     expect(water!.phrase).toBe(
-      "коли обсяг тренувань більший, ти пʼєш більше води",
+      "коли обсяг тренувань був більшим, води записано більше",
     );
 
     // ЗАКЛАДЕНО: більше виконаних звичок → краще самопочуття.
     const mood = find("habit_rate", "wellbeing");
     expect(mood, "пара «звички × самопочуття» має бути помічена").toBeDefined();
     expect(mood!.pearson).toBeGreaterThan(NOTABLE_R);
-    expect(mood!.phrase).toBe("коли тримаєш звички, почуваєшся краще");
+    expect(mood!.phrase).toBe(
+      "коли звичок виконано більше, самопочуття було кращим",
+    );
   });
 
   it("мовчить про пару, якої в даних немає (контрольна група)", () => {

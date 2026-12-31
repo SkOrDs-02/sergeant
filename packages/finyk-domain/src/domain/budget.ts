@@ -330,15 +330,52 @@ export const MIN_FORECAST_DAY = 3;
  * дні (включно з сьогодні) / кількість цих днів × днів у місяці. Рахує з
  * точної суми, округлює лише показ. `null` до `minDay`-го дня. Одна формула
  * для картки ліміту, картки плану, хаб-попередження і `calcForecast`.
+ *
+ * `recordedDays` (`getRecordedDays`) менше за `daysPassed` у місяці, коли
+ * людина почала вести: темп береться з днів із записами, а додається лише
+ * решта місяця, бо за дні до початку витрат ми не знаємо.
  */
 export function projectMonthEndSpend(
   spent: number,
   daysPassed: number,
   daysInMonth: number,
   minDay: number = MIN_FORECAST_DAY,
+  recordedDays: number = daysPassed,
 ): number | null {
-  if (daysPassed < Math.max(1, minDay) || daysInMonth <= 0) return null;
-  return (spent / daysPassed) * daysInMonth;
+  if (recordedDays < Math.max(1, minDay) || daysInMonth <= 0) return null;
+  return spent + (spent / recordedDays) * (daysInMonth - daysPassed);
+}
+
+/**
+ * Скільки днів поточного місяця охоплюють записи, включно з сьогодні. Менше
+ * за `daysPassed` лише тоді, коли найраніший запис усієї історії припадає на
+ * цей місяць: дні до нього невідомі, а не безвитратні. Передавай історію
+ * цілком, місячний зріз видав би тихий початок місяця за початок ведення.
+ */
+export function getRecordedDays(
+  transactions: readonly {
+    time?: number | undefined;
+    date?: string | undefined;
+  }[],
+  now: Date = new Date(),
+): number {
+  const { monthStart, daysPassed } = getCurrentMonthContext(now);
+  let firstMs = Infinity;
+  for (const tx of transactions) {
+    const ms =
+      typeof tx.time === "number"
+        ? txTimeMs(tx.time)
+        : tx.date
+          ? Date.parse(tx.date)
+          : NaN;
+    if (ms > 0 && ms < firstMs) firstMs = ms;
+  }
+  if (!Number.isFinite(firstMs) || firstMs < monthStart.getTime()) {
+    return daysPassed;
+  }
+  const firstKey = toKyivISODate(firstMs);
+  if (firstKey > toKyivISODate(now)) return daysPassed;
+  return daysPassed - Number(firstKey.slice(8, 10)) + 1;
 }
 
 export interface LimitPace {
@@ -364,11 +401,19 @@ export function calcLimitPace(
   budget: { limit?: number | undefined; period?: LimitPeriod | undefined },
   spent: number,
   now: Date = new Date(),
+  recordedDays?: number,
 ): LimitPace {
   if ((budget?.period ?? "month") !== "month") return NO_PACE;
   const limit = Number(budget?.limit) || 0;
   const { daysPassed, daysInMonth } = getCurrentMonthContext(now);
-  const forecast = projectMonthEndSpend(spent, daysPassed, daysInMonth);
+  const paceDays = recordedDays ?? daysPassed;
+  const forecast = projectMonthEndSpend(
+    spent,
+    daysPassed,
+    daysInMonth,
+    MIN_FORECAST_DAY,
+    paceDays,
+  );
   if (forecast === null) return NO_PACE;
   const forecastOverLimit =
     limit > 0 && spent > 0 && spent < limit && forecast > limit;
@@ -376,7 +421,7 @@ export function calcLimitPace(
     forecast,
     forecastOverLimit,
     daysUntilOver: forecastOverLimit
-      ? Math.ceil((limit - spent) / (spent / daysPassed))
+      ? Math.ceil((limit - spent) / (spent / paceDays))
       : null,
   };
 }
@@ -477,6 +522,7 @@ export function calcLimitUsages<
   opts: LimitUsagesOptions = {},
 ): LimitUsageEntry[] {
   const at = opts.now ?? new Date();
+  const recordedDays = getRecordedDays(transactions, at);
   const out: LimitUsageEntry[] = [];
   for (const budget of getLimitBudgets(budgets)) {
     const categoryIds = limitBudgetCategoryIds(budget);
@@ -487,7 +533,7 @@ export function calcLimitUsages<
     });
     out.push({
       ...calculateLimitUsage(budget, spent),
-      ...calcLimitPace(budget, spent, at),
+      ...calcLimitPace(budget, spent, at, recordedDays),
       budget,
       categoryIds,
       key: categoryIds.join("+"),

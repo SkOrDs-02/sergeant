@@ -115,7 +115,7 @@ export function ProfilePage({ scrollContainer }: ProfilePageProps = {}) {
       const done = await logout();
       // Тож ні тосту про вихід, ні редіректу на екран входу бути не має.
       if (!done) return;
-      toast.success("Ти вийшов з акаунта");
+      toast.success("Вихід виконано");
       // Send the signed-out user to the auth surface, not the hub root —
       // `logout()` has already cleared the query cache so `user` is `null`,
       // and `/sign-in` renders `AuthPage` instead of a momentary guest hub.

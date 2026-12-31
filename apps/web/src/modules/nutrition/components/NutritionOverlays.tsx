@@ -2,12 +2,13 @@
  * Last validated: 2026-06-15
  * Status: Active
  */
-import type { Dispatch, SetStateAction } from "react";
+import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import {
   todayISODate,
   type Meal,
   type MealTypeId,
   type NutritionPrefs,
+  recipeUsesProduct,
 } from "@sergeant/nutrition-domain";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import {
@@ -24,6 +25,7 @@ import type { useToast } from "@shared/hooks/useToast";
 import { mealsByTypeForDay } from "../lib/nutritionStats";
 import { PantryManagerSheet } from "./PantryManagerSheet";
 import { ItemEditSheet } from "./ItemEditSheet";
+import { PantryRecipesSheet } from "./PantryRecipesSheet";
 import { PantryVariantChoiceSheet } from "./PantryVariantChoiceSheet";
 import { BarcodeScanner } from "./BarcodeScanner";
 import { AddMealSheet } from "./AddMealSheet";
@@ -211,7 +213,21 @@ export function NutritionOverlays({
   });
   // «Мої рецепти» як джерело форми (OD-27 Х-3 в): книга читається, коли
   // аркуш відкрито на новий запис, тож щойно збережений рецепт уже є.
-  const recipeBook = useSavedRecipes(log.addMealSheetOpen && !editingMeal);
+  // Картка продукту комори читає її для «Знайти страву».
+  const recipeBook = useSavedRecipes(
+    (log.addMealSheetOpen && !editingMeal) || pantry.itemEdit.open,
+  );
+  const [findFor, setFindFor] = useState<string | null>(null);
+  const editedName = pantry.itemEdit.open ? pantry.itemEdit.name : "";
+  // Кнопка є лише тоді, коли з продуктом справді є збережена страва.
+  const hasRecipe = useMemo(
+    () =>
+      editedName !== "" &&
+      recipeBook.saved.some((r) =>
+        recipeUsesProduct(r.ingredients, editedName),
+      ),
+    [recipeBook.saved, editedName],
+  );
   // Х-3 (б): улюблені рецепти вгору «Моїх рецептів» у формі прийому.
   const favorites = useNutritionFavorites(prefs, setPrefs);
   const savedRecipes = useFavoritesFirst(recipeBook.saved, favorites.recipeIds);
@@ -261,6 +277,7 @@ export function NutritionOverlays({
         onRemove={removeEditedItem}
         onFinish={() => takeEditedItem()?.undo ?? null}
         onHalved={showHalved}
+        onFindRecipe={hasRecipe ? () => setFindFor(editedName) : undefined}
         onAddToShopping={
           onAddToShopping &&
           ((name) => {
@@ -273,6 +290,15 @@ export function NutritionOverlays({
         }
         places={pantry.pantries}
       />
+
+      {findFor !== null && (
+        <PantryRecipesSheet
+          product={findFor}
+          recipes={recipeBook.saved}
+          pantryItems={pantry.effectiveItems}
+          onClose={() => setFindFor(null)}
+        />
+      )}
 
       <PantryVariantChoiceSheet
         choice={pantry.variantChoice}

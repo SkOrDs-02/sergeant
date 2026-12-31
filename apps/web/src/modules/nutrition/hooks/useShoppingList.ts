@@ -27,7 +27,7 @@ import {
 import { usePantryFirstPullPending } from "./usePantryFirstPullPending";
 
 const SHOPPING_NOT_SAVED =
-  "Список не збережено: хмара ще не підтягнулась. Спробуй за хвилину.";
+  "Список не збережено: записи ще оновлюються. Спробуй за хвилину.";
 
 export interface UseShoppingListResult {
   shoppingList: ShoppingList;

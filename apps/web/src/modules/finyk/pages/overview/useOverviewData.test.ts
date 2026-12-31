@@ -562,12 +562,12 @@ describe("useOverviewData", () => {
         }),
       );
 
-      // daysPassed=4, daysInMonth=30, spent=100 → лінійний прогноз 750 ₴.
+      // Перший запис 2-го, сьогодні 4-те: 100 ₴ за 3 дні, попереду 26 днів.
       // Spotify (billingDay=6) ще попереду в цьому місяці → +199 ₴.
       expect(result.current.recurringOutThisMonth).toBeGreaterThan(0);
       expect(result.current.projectedSpendCapped).toBe(false);
       expect(result.current.projectedSpend).toBeCloseTo(
-        (100 / 4) * 30 + result.current.recurringOutThisMonth,
+        100 + (100 / 3) * 26 + result.current.recurringOutThisMonth,
         5,
       );
     });
@@ -717,7 +717,10 @@ describe("useOverviewData", () => {
       );
       expect(result.current.recurringOutThisMonth).toBe(0);
       expect(result.current.unknownOutCount).toBe(1);
-      expect(result.current.projectedSpend).toBeCloseTo(750, 5);
+      expect(result.current.projectedSpend).toBeCloseTo(
+        100 + (100 / 3) * 26,
+        5,
+      );
     });
   });
 

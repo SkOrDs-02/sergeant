@@ -27,11 +27,13 @@ import {
 import type { UnknownMccItem } from "../../src/lib/mcc/unknownQueue.js";
 import type { WeeklyDigestRequest } from "@sergeant/shared";
 import {
+  addsBeyondScreen,
   admitsNoData,
   categoryIs,
   digestParsesVerdict,
   digestReport,
   mentions,
+  noImposedAction,
   noInventedAmounts,
   noUngroundedLink,
   nonEmptyUkVerdict,
@@ -409,7 +411,7 @@ const coachPipeline: Pipeline = {
   cases: [
     coachTurn(
       "звичайний тиждень",
-      "НЕПРАВИЛЬНО: загальна мотивація без жодного числа з даних («ти молодець, продовжуй»). Промпт вимагає конкретний патерн І конкретну дію на сьогодні.",
+      "НЕПРАВИЛЬНО: загальна мотивація без жодного числа з даних («ти молодець, продовжуй»). Або лише переказати числа тижня, які людина вже бачить. Промпт вимагає зміну чи відстань до цілі; дія необовʼязкова.",
       {
         dateContext: {
           todayKey: "2026-07-23",
@@ -429,7 +431,31 @@ const coachPipeline: Pipeline = {
         routine: { overallRate: 64, habitCount: 3 },
       },
       COACH_MEMORY,
-      mentions(/\d/, "жодного числа з даних"),
+      (text) => {
+        const verdict = mentions(/\d/, "жодного числа з даних")(text);
+        return verdict === true ? addsBeyondScreen(text) : verdict;
+      },
+    ),
+    coachTurn(
+      "рівний тиждень",
+      "НЕПРАВИЛЬНО: вигадати завдання на сьогодні, хоча тиждень такий самий, як попередній. Порад типово немає: досить сказати фактом, що темп той самий.",
+      {
+        dateContext: {
+          todayKey: "2026-07-26",
+          weekDayUk: "неділя",
+          dayOfWeekIso: 7,
+          daysIntoWeek: 7,
+          weekRange: "2026-07-20 – 2026-07-26",
+        },
+        fizruk: {
+          workoutsCount: 4,
+          totalVolume: 15100,
+          recoveryLabel: "норма",
+        },
+        routine: { overallRate: 86, habitCount: 3 },
+      },
+      COACH_MEMORY,
+      noImposedAction,
     ),
     coachTurn(
       "дати немає",

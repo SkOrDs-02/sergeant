@@ -577,7 +577,7 @@ describe("ShoppingListCard — покласти в комору і питанн�
         })}
       />,
     );
-    expect(screen.getByText(/Підтягую список із хмари/)).toBeInTheDocument();
+    expect(screen.getByText(/Оновлюю список/)).toBeInTheDocument();
     expect(screen.getByText("Список не збережено")).toBeInTheDocument();
     expect(screen.getByRole("textbox")).toBeDisabled();
   });
@@ -795,7 +795,7 @@ describe("ShoppingListCard під час першого pull (prod-2026-11-30)",
   it("порожній список не показує «порожній», поки список їде з хмари", () => {
     markFirstPullPending();
     render(<ShoppingListCard {...baseProps()} />);
-    expect(screen.getByText("Завантажую з хмари…")).toBeInTheDocument();
+    expect(screen.getByText("Оновлюю записи…")).toBeInTheDocument();
     expect(screen.queryByText(/Список покупок порожній/)).toBeNull();
   });
 });

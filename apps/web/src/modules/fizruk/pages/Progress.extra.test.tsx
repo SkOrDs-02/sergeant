@@ -428,7 +428,7 @@ describe("Progress page — група «Час і дистанція»", () => 
     setHooks({ workouts: [plankWorkout()], exercises: [plank] });
     render(<Progress onNavigate={onNavigate} />);
     expect(screen.queryByText(/Поки немає силових рекордів/)).toBeNull();
-    expect(screen.queryByText("Рекорди")).toBeNull();
+    expect(screen.queryByText("Найкращі результати")).toBeNull();
   });
 
   it("без не-силових записів групи немає зовсім", () => {

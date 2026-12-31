@@ -19,6 +19,8 @@ export const GENERIC_ACTION_DONE_FALLBACK =
 const TOOL_OUTPUT_TAGS = /<\/?tool_output[^>]*>/g;
 // `(Алергії, id:mem_ab12)`, `, id:tx_1)`, `id:abc` у кінці рядка.
 const ID_IN_PARENS = /,\s*id:[^\s,)]+(?=\))/g;
+// Підказка моделі у відмові виконавця (`(для моделі: …)`), людині вона ні до чого.
+const MODEL_HINT = /\s*\(для моделі:[^)]*\)/g;
 const ID_TAIL = /\s*\(id:[^)]*\)/g;
 
 export function deterministicSynthesisFallback(
@@ -28,6 +30,7 @@ export function deterministicSynthesisFallback(
     .map((r) =>
       r
         .replace(TOOL_OUTPUT_TAGS, "")
+        .replace(MODEL_HINT, "")
         .replace(ID_IN_PARENS, "")
         .replace(ID_TAIL, "")
         .trim(),

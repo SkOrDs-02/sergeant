@@ -104,12 +104,17 @@ const thumbSize: Record<SliderSize, string> = {
   md: "w-5 h-5",
 };
 
+function decimalPlaces(value: number): number {
+  const [mantissa = "", exponent = "0"] = String(value).split("e");
+  return (mantissa.split(".")[1]?.length ?? 0) - Number(exponent);
+}
+
 function snapToStep(value: number, min: number, step: number): number {
   if (step <= 0) return value;
   const stepped = Math.round((value - min) / step) * step + min;
-  // Avoid floating-point drift like `0.1 + 0.2` for nice display.
-  const decimals = (step.toString().split(".")[1] ?? "").length;
-  return Number(stepped.toFixed(decimals));
+  // Точність сітки визначають і крок, і її початок.
+  const decimals = Math.max(0, decimalPlaces(step), decimalPlaces(min));
+  return decimals > 100 ? stepped : Number(stepped.toFixed(decimals));
 }
 
 function isRangeValue(value: number | RangeValue): value is RangeValue {
@@ -262,8 +267,12 @@ export const Slider = forwardRef<HTMLDivElement, SliderProps>(
 
     const onTrackPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
       if (activeThumb === null) return;
-      const raw = positionToValue(e.clientX, e.clientY);
-      updateThumb(activeThumb, raw, true);
+      if (e.type === "pointercancel") {
+        // Скасування завершує взаємодію на останньому значенні перетягування.
+        commit(currentValue, true);
+      } else {
+        updateThumb(activeThumb, positionToValue(e.clientX, e.clientY), true);
+      }
       setActiveThumb(null);
       // Bug fix: the drag-tooltip must not outlive the drag. Clear it here
       // (not just on thumb `onBlur`, which never fires on touch because
@@ -330,7 +339,8 @@ export const Slider = forwardRef<HTMLDivElement, SliderProps>(
     const highlightedThumb = activeThumb ?? tooltipThumb;
 
     // ── Render ───────────────────────────────────────────────────────────
-    const percent = (n: number) => ((n - min) / Math.max(1, max - min)) * 100;
+    const span = max - min;
+    const percent = (n: number) => (span > 0 ? ((n - min) / span) * 100 : 0);
     const rangeValues = isRange ? (currentValue as RangeValue) : null;
     const singleValue = !isRange ? (currentValue as number) : null;
     const lower = rangeValues ? percent(rangeValues[0]) : 0;

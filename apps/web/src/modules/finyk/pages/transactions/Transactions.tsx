@@ -15,6 +15,7 @@ import {
   FinykQuickActions,
   FinykDocuments,
 } from "../../components/FinykQuickActions";
+import { OtherQueue } from "./OtherQueue";
 import { TransactionFilters } from "./TransactionFilters";
 import { CategoryTrend } from "./CategoryTrend";
 import { TransactionList } from "./TransactionList";
@@ -94,6 +95,7 @@ export function Transactions({
   onClearDayFilter,
   onConnectBank,
   receiptLinks,
+  receiptBank,
   focusTxId,
   onFocusTxConsumed,
   onDuplicateManualExpense,
@@ -383,6 +385,7 @@ export function Transactions({
         accounts={accounts}
         customCategories={customCategories}
         hasReceipt={receiptLinks?.hasReceipt}
+        maybeDoubled={receiptBank?.maybeDoubled}
         onToggleSelect={selection.toggleSelect}
         onSwipeHideTx={selection.stableSwipeHideTx}
         onSwipeDeleteManual={selection.stableSwipeDeleteManual}
@@ -483,6 +486,7 @@ export function Transactions({
               accounts={accounts}
               showBalance={showBalance}
               toast={toast}
+              receiptBank={receiptBank}
               transfers={transfers}
               refunds={refunds}
               debtPayments={debtPayments}
@@ -504,7 +508,20 @@ export function Transactions({
               activeCategoryLabel={filters.activeCategoryLabel}
             />
             <div className="flex flex-wrap items-center justify-between gap-x-2">
-              <ReviewToggle filters={filters} />
+              {upsertMerchantRule ? (
+                <OtherQueue
+                  filters={filters}
+                  txCategories={txCategories}
+                  txSplits={txSplits}
+                  excludedTxIds={excludedTxIds}
+                  merchantRules={merchantRuleIndex}
+                  customCategories={customCategories}
+                  showBalance={showBalance}
+                  onCreateRule={merchantRuleActions.createRule}
+                />
+              ) : (
+                <ReviewToggle filters={filters} />
+              )}
               {!selection.selectMode && <FinykDocuments />}
             </div>
             {filters.activeCategoryLabel && (
@@ -611,6 +628,7 @@ export function Transactions({
           receiptId={
             receiptLinks?.getReceiptId(editingBankTransaction.id) ?? null
           }
+          onSplitReceipt={receiptBank?.splitFor(editingBankTransaction.id)}
           hideAmount={!showBalance}
           manualDebts={manualDebts}
           setManualDebts={setManualDebts}

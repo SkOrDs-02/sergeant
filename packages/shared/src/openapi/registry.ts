@@ -635,6 +635,30 @@ const ReceiptPantryAppliedResponse =
       "Відповідь POST /api/finyk/receipts/{id}/pantry-applied: момент першого застосування чека до комори.",
   });
 
+const ReceiptBankMatchesResponse =
+  receiptSchemas.ReceiptBankMatchesResponseSchema.meta({
+    id: "ReceiptBankMatchesResponse",
+    description:
+      "Відповідь GET /api/finyk/receipts/bank-matches: чеки, ручні витрати яких схожі на пізнішу операцію банку.",
+  });
+const ReceiptBankDecisionRequest =
+  receiptSchemas.ReceiptBankDecisionRequestSchema.meta({
+    id: "ReceiptBankDecisionRequest",
+    description:
+      "POST /api/finyk/receipts/{id}/bank-match: та сама покупка чи дві різні, разом із версією витрати.",
+  });
+const ReceiptBankUndoRequest = receiptSchemas.ReceiptBankUndoRequestSchema.meta(
+  {
+    id: "ReceiptBankUndoRequest",
+    description: "POST /api/finyk/receipts/{id}/bank-match/undo.",
+  },
+);
+const ReceiptBankDecisionResponse =
+  receiptSchemas.ReceiptBankDecisionResponseSchema.meta({
+    id: "ReceiptBankDecisionResponse",
+    description: "Куди чек привʼязано після відповіді чи скасування.",
+  });
+
 // ────────────────────── Масове ведення (/api/finyk/import/*) ──────────────
 const ImportScreenshotAnalyzeRequest =
   importSchemas.ImportScreenshotAnalyzeRequestSchema.meta({
@@ -843,6 +867,10 @@ export const namedSchemas = {
   ReceiptSaveResponse,
   ReceiptGetResponse,
   ReceiptPantryAppliedResponse,
+  ReceiptBankMatchesResponse,
+  ReceiptBankDecisionRequest,
+  ReceiptBankUndoRequest,
+  ReceiptBankDecisionResponse,
   ImportScreenshotAnalyzeRequest,
   ImportScreenshotAnalyzeResponse,
   ImportStatementPreviewRequest,

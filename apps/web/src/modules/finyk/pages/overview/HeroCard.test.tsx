@@ -194,7 +194,7 @@ describe("HeroCard", () => {
       firstPullPhase = "loading";
       render(<HeroCard {...noPlanProps} todaySpent={0} />);
       expect(screen.queryByTestId("hero-today-spent")).toBeNull();
-      expect(screen.getByText(/Завантажую з хмари/)).toBeInTheDocument();
+      expect(screen.getByText(/Оновлюю записи/)).toBeInTheDocument();
     });
 
     it("calls onSetPlan when the CTA is pressed", () => {

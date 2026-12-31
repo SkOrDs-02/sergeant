@@ -152,7 +152,7 @@ describe("Exercise page — strength history", () => {
       ],
     });
     render(<Exercise exerciseId="bench" onNavigate={onNavigate} />);
-    expect(screen.getByText("Особистий рекорд")).toBeInTheDocument();
+    expect(screen.getByText("Найкращий результат")).toBeInTheDocument();
     // Strength progression charts render.
     expect(
       screen.getAllByTestId("progress-chart").length,
@@ -361,7 +361,7 @@ describe("Exercise page — картка рекорду за типом вимі
     });
     render(<Exercise exerciseId="run" onNavigate={onNavigate} />);
     expect(screen.getByText("Найбільша дистанція")).toBeInTheDocument();
-    expect(screen.queryByText("Особистий рекорд")).toBeNull();
+    expect(screen.queryByText("Найкращий результат")).toBeNull();
     expect(screen.queryByText(/силових/)).toBeNull();
     expect(screen.getByText(/^8\s*км/)).toBeInTheDocument();
   });

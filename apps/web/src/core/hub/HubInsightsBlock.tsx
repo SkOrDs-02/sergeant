@@ -132,6 +132,9 @@ export function HubInsightsBlock({
                 : "Порада Сержанта на день"
       }
     >
+      {/* Спершу цифри, які порахував код, потім текст ШІ (рішення власника
+          2026-12-30). */}
+      <LocalWeekReport lines={weekReport} sectionRef={weekReportRef} />
       <AssistantAdviceCard
         insight={coachInsightText}
         loading={coachLoading}
@@ -140,8 +143,6 @@ export function HubInsightsBlock({
         adviceId={coachAdviceId}
         sectionOpen={insightsOpen}
       />
-      {/* AI-порада над локальним звітом, не замість нього (Р23). */}
-      <LocalWeekReport lines={weekReport} sectionRef={weekReportRef} />
       {activeNudge && !reengagementShow && (
         <DailyNudge
           nudge={activeNudge}

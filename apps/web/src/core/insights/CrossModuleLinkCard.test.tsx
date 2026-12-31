@@ -45,11 +45,13 @@ describe("CrossModuleLinkCard — напрямок звʼязку", () => {
         observations={STABLE_N}
         strength={-0.74}
         checks={REPEATED}
-        phrase="У дні тренувань ти витрачаєш менше"
+        phrase="Коли звичок виконано більше, витрачено менше"
       />,
     );
 
-    const phrase = screen.getByText("У дні тренувань ти витрачаєш менше");
+    const phrase = screen.getByText(
+      "Коли звичок виконано більше, витрачено менше",
+    );
     const tier = screen.getByText("Тримається стабільно, не причина");
     expect(phrase).toBeInTheDocument();
     // Порядок у DOM: спершу що саме збігається, потім наскільки впевнено.
@@ -242,11 +244,8 @@ describe("CrossModuleLinkCard — три ступені градації", () =>
 
     expect(screen.getByText("Поки що збіг, не причина")).toBeInTheDocument();
     expect(screen.getByText("2 тижні · 10 спостережень")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "У середньому 3+ тренування / тиждень і −18% витрат на доставку за день",
-      ),
-    ).toBeInTheDocument();
+    // Без поділу днів на групи чисел немає: одне середнє нічого не порівнює.
+    expect(screen.queryByText(/У середньому/)).toBeNull();
   });
 
   it("tier 2 — «повторюється», коли сила перетнула REPEATING_R", () => {

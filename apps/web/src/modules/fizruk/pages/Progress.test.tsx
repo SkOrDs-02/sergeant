@@ -131,7 +131,7 @@ describe("Progress page", () => {
     // The muscle-volume and PR-board sections never mount at all — no
     // second/third/fourth empty card stacked beneath the top one.
     expect(screen.queryByText("Підходи за тиждень")).not.toBeInTheDocument();
-    expect(screen.queryByText("Рекорди")).not.toBeInTheDocument();
+    expect(screen.queryByText("Найкращі результати")).not.toBeInTheDocument();
 
     const cta = screen.getByRole("button", { name: "Почати тренування" });
     fireEvent.click(cta);

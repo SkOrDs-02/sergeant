@@ -3,6 +3,7 @@
 import { act, render, screen, within } from "@testing-library/react";
 import { lazy } from "react";
 import { expect, it, vi } from "vitest";
+import type { AttachmentCheck } from "@sergeant/shared";
 import type { AttachmentKindSpec } from "./attachmentKinds";
 import { AttachmentReviewSheet } from "./AttachmentReviewSheet";
 import type { AttachmentCardState } from "./attachmentTypes";
@@ -67,3 +68,39 @@ it("показує статус завантаження аркуша до по�
   ).toBeVisible();
   expect(sheet.queryByRole("status")).toBeNull();
 });
+
+it.each([
+  [39050, 42000, "Сума чека 390,50 ₴, за позиціями 420 ₴"],
+  [39000, 38998, "Сума чека 390 ₴, за позиціями 389,98 ₴"],
+])("показує суми чека в гривнях: %i і %i копійок", (expected, actual, text) => {
+  renderCheck({ code: "receipt_items_sum", expected, actual });
+  expect(screen.getByText(text)).toBeVisible();
+});
+
+it.each([
+  ["total_reps", "Усього повторів: на екрані 40, з даних 42"],
+  ["total_tonnage", "Загальний тоннаж: на екрані 40, з даних 42"],
+] as const)("лишає %s у власних одиницях", (code, text) => {
+  renderCheck({ code, expected: 40, actual: 42 });
+  expect(screen.getByText(text)).toBeVisible();
+});
+
+function renderCheck(
+  check: Pick<AttachmentCheck, "code" | "expected" | "actual">,
+) {
+  render(
+    <AttachmentReviewSheet
+      open
+      onClose={vi.fn()}
+      card={{
+        ...card,
+        record: {
+          ...card.record,
+          checks: [{ ...check, ok: false, exerciseIndex: null }],
+        },
+      }}
+      spec={{ title: "Чек", summary: () => "", review: () => [] }}
+      onChange={vi.fn()}
+    />,
+  );
+}

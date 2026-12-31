@@ -111,6 +111,7 @@ describe("deleteDataHandler", () => {
       "silpo_tx_receipt_links",
       "silpo_tx_receipt_link_rejections",
       "finyk_tx_receipt_links",
+      "finyk_receipt_bank_decisions",
       "mono_ai_enrichment_queue",
       "mono_transaction",
       "mono_account",

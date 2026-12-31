@@ -16,6 +16,7 @@ import {
   calculateTotalExpenseFact,
   getCurrentMonthContext,
   getGoalBudgets,
+  getRecordedDays,
   getGoalMonthlyLabel,
   getLimitBudgets,
   getMonthlyPlanUsage,
@@ -200,6 +201,31 @@ describe("budget: limit usage", () => {
       expect(projectMonthEndSpend(100, 1, 30, 1)).toBe(3000);
     });
 
+    it("getRecordedDays: перший місяць рахує від першого запису, далі всі дні", () => {
+      const at = (iso: string) => ({ time: Date.parse(iso) / 1000 });
+      const now = sept(30);
+      expect(getRecordedDays([at("2026-09-07T09:00:00Z")], now)).toBe(24);
+      expect(
+        getRecordedDays(
+          [at("2026-09-07T09:00:00Z"), at("2026-08-20T09:00:00Z")],
+          now,
+        ),
+      ).toBe(30);
+      expect(getRecordedDays([], now)).toBe(30);
+      // Сьогоднішній перший запис: один день, а не нуль.
+      expect(getRecordedDays([at("2026-09-30T06:00:00Z")], now)).toBe(1);
+    });
+
+    it("темп береться з днів із записами, додається лише решта місяця", () => {
+      // 7-20 вересня: 14 днів по 100 ₴, попереду ще 10 днів.
+      expect(projectMonthEndSpend(1400, 20, 30, 3, 14)).toBe(2400);
+      expect(calcLimitPace({ limit: 2000 }, 1400, sept(20), 14)).toMatchObject({
+        forecastOverLimit: true,
+        daysUntilOver: 6,
+      });
+      expect(projectMonthEndSpend(100, 20, 30, 3, 2)).toBeNull();
+    });
+
     it("рахує з точного факту: 247,50 за 10 днів → 742,50", () => {
       expect(projectMonthEndSpend(247.5, 10, 30)).toBeCloseTo(742.5, 5);
     });
@@ -251,11 +277,12 @@ describe("budget: limit usage", () => {
         ],
         { now: sept(20) },
       );
+      // Перший запис 10-го: 11 днів по 10,9 ₴, до ліміту 30 ₴ → 3 дні.
       expect(usage).toMatchObject({
         spent: 120,
         overLimit: false,
         forecastOverLimit: true,
-        daysUntilOver: 5,
+        daysUntilOver: 3,
       });
     });
   });

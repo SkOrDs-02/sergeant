@@ -52,6 +52,7 @@ interface TxRowProps {
   /** Чи знає цей пристрій про привʼязаний чек — індикатор розгортки
    * (спека § Розгортка, `useFinykReceiptLinks`). */
   hasReceipt?: boolean | undefined;
+  maybeDoubled?: boolean | undefined;
   /**
    * Draw the built-in bottom hairline. Defaults to `true` for the Assets
    * pickers that stack rows directly. The transaction list (#13) sets this
@@ -76,6 +77,7 @@ function TxRowImpl({
   txSplits,
   customCategories = [],
   hasReceipt = false,
+  maybeDoubled = false,
   divider = true,
 }: TxRowProps) {
   const isIncome = tx.amount > 0;
@@ -175,6 +177,7 @@ function TxRowImpl({
           isCancelled={isCancelled}
           showAccount={(accounts?.length ?? 0) > 1}
           hasReceipt={hasReceipt}
+          maybeDoubled={maybeDoubled}
           note={note}
         />
       </div>

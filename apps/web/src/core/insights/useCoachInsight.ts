@@ -14,6 +14,7 @@ import {
 } from "@nutrition/lib/nutritionStorage";
 import { loadRoutineState } from "@routine/lib/routineStorage";
 import { dateKeyFromDate } from "@sergeant/routine-domain";
+import { calcRoutinePeriodCompletion } from "@sergeant/routine-domain/period-completion";
 import {
   deviceMondayStart,
   countModuleSignals,
@@ -32,14 +33,12 @@ import {
   finykRefundCategoryLabel,
 } from "./finykCategoryLabel";
 
-/* eslint-disable sergeant-design/prefer-kyiv-time, @typescript-eslint/no-non-null-assertion --
+/* eslint-disable sergeant-design/prefer-kyiv-time --
    prefer-kyiv-time: the "today" / week-window math intentionally reads
    host-local Date parts (see the AI-NOTE on `buildDateContext`) — on the Kyiv
    host the wall clock IS Kyiv, and `toISOString().slice(0,10)` would shift the
    day boundary and break evening Routine streaks. Kyiv-anchoring is tracked
-   burn-down (2026-Q3), out of scope for the tombstone read-side fix.
-   no-non-null-assertion: pre-existing guarded index access (`completions[h.id]!`
-   after an `Array.isArray` check). */
+   burn-down (2026-Q3), out of scope for the tombstone read-side fix. */
 
 const CACHE_KEY = "hub_coach_insight_cache_v1";
 
@@ -265,23 +264,30 @@ function aggregateCurrentSnapshot(): CoachSnapshot {
     // Канонічний стан рутини — SQLite warm cache (`hub_routine_v1` tombstoned).
     const state = loadRoutineState();
     const habits = state.habits.filter((h) => !h.archived);
-    const completions = state.completions;
-    if (habits.length > 0) {
-      let totalDone = 0;
-      for (let i = 0; i < 7; i++) {
-        const d = new Date(weekStart);
-        d.setDate(weekStart.getDate() + i);
-        const dk = localDateKey(d);
-        for (const h of habits) {
-          if (
-            Array.isArray(completions[h.id]) &&
-            completions[h.id]!.includes(dk)
-          )
-            totalDone++;
-        }
-      }
-      const overallRate = Math.round((totalDone / (habits.length * 7)) * 100);
-      routine = { habitCount: habits.length, overallRate };
+    const todayKey = localDateKey(now);
+    const daysToDate = Array.from({ length: mondayOffset + 1 }, (_, i) => {
+      const d = new Date(weekStart);
+      d.setDate(weekStart.getDate() + i);
+      return localDateKey(d);
+    });
+    // Ті самі правила, що в картці звичок у «Звітах» (`aggregateHabits`):
+    // заплановані дні без паузи й «не зміг», гнучка ціль замість семи днів.
+    const { pct, scheduled } = calcRoutinePeriodCompletion(
+      habits,
+      state.completions,
+      daysToDate,
+      {
+        pausedFrom: todayKey,
+        todayKey,
+        skips: state.skips ?? {},
+        weekInProgress: "by-attainability",
+      },
+    );
+    // Нічого не заплановано або щойно настав понеділок: оцінювати нема чого,
+    // а 0% коуч прочитав би як провал.
+    const tooEarly = scheduled === 0 || (mondayOffset === 0 && pct === 0);
+    if (!tooEarly) {
+      routine = { habitCount: habits.length, overallRate: pct };
     }
   } catch {
     /* non-fatal */

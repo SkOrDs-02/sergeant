@@ -71,8 +71,13 @@ export interface WeekKcalChartModel {
   goalKcal: number;
   /** Сума ккал за тиждень, без днів після `todayKey` (вони план, не факт). */
   totalKcal: number;
-  /** Середнє за день. Знаменник — дні з записами (канон §5.2). */
+  /**
+   * Середнє за завершені дні з записами (канон §5.2). Сьогодні ще триває,
+   * тож поруч із ціллю воно занижувало б середнє.
+   */
   avgKcal: number;
+  /** Скільки завершених днів дали `avgKcal`. */
+  avgDays: number;
   /** Скільки днів тижня до `todayKey` включно мають хоч якісь ккал. */
   daysLogged: number;
 }
@@ -100,7 +105,7 @@ export function computeWeekKcalChart(
    * Сьогоднішній день-ключ (`YYYY-MM-DD`, пристрій). Дні ПІСЛЯ нього
    * малюються, але в суму й середнє не йдуть: журнал навмисно відкриває
    * майбутні дні, і запис там — план, а не зʼїдене (аудит 2026-10-01,
-   * logic-43). Без ключа рахуються всі дні, як раніше.
+   * logic-43). Сам `todayKey` іде лише в суму. Без ключа рахуються всі дні.
    */
   todayKey?: string | null,
 ): WeekKcalChartModel {
@@ -148,13 +153,22 @@ export function computeWeekKcalChart(
     : kcals;
   const totalKcal = factKcals.reduce((sum, k) => sum + k, 0);
   const daysLogged = factKcals.filter((k) => k > 0).length;
+  const doneKcals = kcals.filter(
+    (k, i) =>
+      k > 0 && (!todayKey || String(safeRows[i]?.date ?? "") < todayKey),
+  );
+  const avgDays = doneKcals.length;
 
   return {
     bars,
     ceiling,
     goalKcal: lastGoal,
     totalKcal,
-    avgKcal: daysLogged > 0 ? Math.round(totalKcal / daysLogged) : 0,
+    avgKcal:
+      avgDays > 0
+        ? Math.round(doneKcals.reduce((sum, k) => sum + k, 0) / avgDays)
+        : 0,
+    avgDays,
     daysLogged,
   };
 }

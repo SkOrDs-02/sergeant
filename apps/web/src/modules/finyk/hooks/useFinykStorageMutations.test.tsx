@@ -1112,6 +1112,70 @@ describe("setTxNote", () => {
 });
 
 describe("custom categories", () => {
+  it("скасування видалення повертає категорію ліміту й зберігає нові суму та період", () => {
+    const budget = {
+      id: "monthly",
+      type: "limit",
+      limit: 1000,
+      categoryId: "c1",
+      categoryIds: ["c1", "food"],
+    } as const;
+    const { slots, state } = makeSlots({
+      customCategories: [{ id: "c1", label: "Книги" }],
+      budgets: [budget],
+    });
+    const { result } = renderMutations(slots);
+    const removal = result.current.removeCustomCategory("c1");
+    expect(removal).not.toBeNull();
+    expect(state["budgets"]).toMatchObject([
+      { id: "monthly", categoryId: "food", categoryIds: ["food"] },
+    ]);
+
+    slots.setBudgets((prev) =>
+      prev.map((item) =>
+        item.type === "limit"
+          ? { ...item, limit: 1300, label: "Оновлений", period: "week" }
+          : item,
+      ),
+    );
+    result.current.restoreCustomCategory(removal!);
+    expect(state["budgets"]).toEqual([
+      { ...budget, limit: 1300, label: "Оновлений", period: "week" },
+    ]);
+  });
+
+  it("скасування видалення зберігає новий набір категорій і окреме видалення ліміту", () => {
+    const before = {
+      type: "limit",
+      limit: 1000,
+      categoryId: "c1",
+      categoryIds: ["c1", "food"],
+    };
+    const single = { ...before, id: "single", categoryIds: ["c1"] };
+    const { slots, state } = makeSlots({
+      customCategories: [{ id: "c1", label: "Книги" }],
+      budgets: [
+        { ...before, id: "changed" },
+        { ...before, id: "deleted" },
+        single,
+      ],
+    });
+    const { result } = renderMutations(slots);
+    const removal = result.current.removeCustomCategory("c1");
+    expect(removal).not.toBeNull();
+
+    const changed = {
+      id: "changed",
+      type: "limit" as const,
+      limit: 500,
+      categoryId: "transport",
+      categoryIds: ["transport"],
+    };
+    slots.setBudgets([changed]);
+    result.current.restoreCustomCategory(removal!);
+    expect(state["budgets"]).toEqual([changed, single]);
+  });
+
   it("adds a custom category with optional fields", () => {
     const { slots, state } = makeSlots();
     const { result } = renderMutations(slots);
@@ -1271,6 +1335,46 @@ describe("custom categories", () => {
       state["manualExpenses"] as Array<Record<string, unknown>>
     ).map((e) => e["category"]);
     expect(cats).toEqual(["other", "food", "other-income"]);
+  });
+
+  it("скасування видалення категорії зберігає нові правки й очищення розбивки", () => {
+    const before = [
+      { categoryId: "c1", amount: 40 },
+      { categoryId: "food", amount: 60 },
+    ];
+    const changed = [
+      { categoryId: "other", amount: 35 },
+      { categoryId: "food", amount: 65 },
+    ];
+    const { slots, state } = makeSlots({
+      customCategories: [{ id: "c1", label: "Книги" }],
+      txSplits: { unchanged: before, edited: before, cleared: before },
+    });
+    const { result } = renderMutations(slots);
+
+    const removal = result.current.removeCustomCategory("c1");
+    expect(removal).not.toBeNull();
+    expect(state["txSplits"]).toMatchObject({
+      unchanged: [{ categoryId: "other", amount: 40 }, before[1]],
+    });
+    result.current.setSplitTx("edited", changed);
+    result.current.setSplitTx("cleared", null);
+    result.current.restoreCustomCategory(removal!);
+
+    expect(state["customCategories"]).toEqual([{ id: "c1", label: "Книги" }]);
+    expect(state["txSplits"]).toEqual({ unchanged: before, edited: changed });
+  });
+
+  it("видалення категорії не чистить стару розбивку іншої операції", () => {
+    const unrelated = [{ categoryId: "food", amount: 100 }];
+    const { slots, state } = makeSlots({
+      customCategories: [{ id: "c1", label: "Книги" }],
+      txSplits: { unrelated },
+    });
+    const { result } = renderMutations(slots);
+
+    expect(result.current.removeCustomCategory("c1")).not.toBeNull();
+    expect(state["txSplits"]).toEqual({ unrelated });
   });
 
   it("restoreCustomCategory повертає категорію, ліміти, мітки, спліти й витрати", () => {
