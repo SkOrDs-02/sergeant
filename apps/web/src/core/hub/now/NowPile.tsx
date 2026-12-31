@@ -20,7 +20,7 @@
 import { Icon } from "@shared/components/ui/Icon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { pluralHabits } from "@sergeant/shared";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { Button } from "@shared/components/ui/Button";
 import { MorphChevron } from "@shared/components/ui/MorphChevron";
 import { NavRow } from "@shared/components/ui/NavRow";
@@ -72,6 +72,8 @@ function isTask(item: NowItem): boolean {
 /** Назва-результат дії рядка: «Додати витрату», «Відкрити Рутину». */
 export function actionLabel(item: NowItem): string {
   const a = item.action;
+  if (a.kind === "navigate" && a.label) return a.label;
+  if (a.kind === "choose_muscle") return "Обрати групу мʼязів";
   if (a.kind === "module_action") {
     return (
       getModulePrimaryAction(a.module)?.label ??
@@ -195,33 +197,75 @@ function TaskRow({
 }
 
 /** Рядок поради: весь рядок веде до дії, хрестик ховає до завтра. */
+let tipReturn: { key: string; id: string; expanded: boolean } | undefined;
+
 function TipRow({
   item,
   onRun,
   onHide,
-}: RowProps & { onHide: (item: NowItem) => void }) {
+  restore,
+}: RowProps & { restore: boolean; onHide: (item: NowItem) => void }) {
+  const [choosing, setChoosing] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
+  const choices =
+    item.action.kind === "choose_muscle" ? item.action.choices : null;
+  useEffect(() => {
+    if (!restore || !tipReturn) return;
+    tipReturn = undefined;
+    ref.current?.focus({ preventScroll: true });
+    ref.current?.scrollIntoView?.({ block: "nearest" });
+  }, [restore]);
   return (
     <li data-testid="tip-row" className="flex min-h-14 items-center gap-2 py-1">
-      <button
-        type="button"
-        className="min-h-[44px] min-w-0 flex-1 rounded-lg text-left focus-ring"
-        onClick={() => onRun(item)}
-        aria-label={`${actionLabel(item)}: ${item.title}`}
-      >
-        <span
-          className={cn(
-            "block text-style-body font-semibold leading-snug",
-            item.severity === "danger" ? "text-danger-strong" : "text-text",
-          )}
+      <div className="min-w-0 flex-1">
+        <button
+          ref={ref}
+          aria-expanded={choices ? choosing : undefined}
+          type="button"
+          className="min-h-[44px] w-full rounded-lg text-left focus-ring"
+          onClick={() => (choices ? setChoosing(!choosing) : onRun(item))}
+          aria-label={`${actionLabel(item)}: ${item.title}`}
         >
-          {item.title}
-        </span>
-        {item.body && (
-          <span className="mt-0.5 block text-style-label text-muted">
-            {item.body}
+          <span
+            className={cn(
+              "block text-style-body font-semibold leading-snug",
+              item.severity === "danger" ? "text-danger-strong" : "text-text",
+            )}
+          >
+            {item.title}
           </span>
-        )}
-      </button>
+          {item.body && (
+            <span className="mt-0.5 block text-style-label text-muted">
+              {item.body}
+            </span>
+          )}
+          {(choices ||
+            (item.action.kind === "navigate" && item.action.label)) && (
+            <span className="mt-1 flex items-center gap-1 text-style-label font-semibold text-text">
+              {actionLabel(item)}
+              {choices ? (
+                <MorphChevron open={choosing} />
+              ) : (
+                <Icon name="chevron-right" size="sm" aria-hidden />
+              )}
+            </span>
+          )}
+        </button>
+        {choosing &&
+          choices?.map((choice) => (
+            <button
+              type="button"
+              key={choice.path}
+              className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg text-left text-style-body text-text focus-ring"
+              onClick={() =>
+                onRun({ ...item, action: { kind: "navigate", ...choice } })
+              }
+            >
+              {choice.label}
+              <Icon name="chevron-right" size="sm" aria-hidden />
+            </button>
+          ))}
+      </div>
       {item.checkbox?.kind !== "none" && (
         <button
           type="button"
@@ -271,7 +315,14 @@ export function NowPile({
   const { items, check, habitsClosed } = now;
   const runAction = useRunAction(onOpenTarget);
   const { announce } = useAnnounce();
-  const [tailOpen, setTailOpen] = useState(false);
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  const [returnTo] = useState(() =>
+    navigationType === "POP" && tipReturn?.key === location.key
+      ? tipReturn
+      : undefined,
+  );
+  const [tailOpen, setTailOpen] = useState(returnTo?.expanded ?? false);
   const { collapse } = coreMessages.actions;
 
   const tasks = items.filter(isTask);
@@ -294,6 +345,8 @@ export function NowPile({
         has_pwa_action: item.action.kind === "module_action",
       });
     }
+    if (item.action.kind === "navigate" && item.action.label)
+      tipReturn = { key: location.key, id: item.id, expanded: tailOpen };
     runAction(item, top ? "today_focus_cta" : "now_pile");
   };
 
@@ -395,7 +448,13 @@ export function NowPile({
           <ul className="divide-y divide-line">
             {(tailOpen ? [...visibleTips, ...tail] : visibleTips).map(
               (item) => (
-                <TipRow key={item.id} item={item} onRun={run} onHide={onHide} />
+                <TipRow
+                  restore={returnTo?.id === item.id}
+                  key={item.id}
+                  item={item}
+                  onRun={run}
+                  onHide={onHide}
+                />
               ),
             )}
             {news && (

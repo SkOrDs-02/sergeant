@@ -39,7 +39,8 @@ export type NowAction =
   /** `Rec.action === WEEK_REPORT_ACTION` — «Звіт тижня» на хабі, не модуль. */
   | { kind: "open_week_report" }
   /** `Insight.action` — маршрут, чат із префілом або колбек. */
-  | { kind: "navigate"; path: string }
+  | { kind: "navigate"; path: string; label?: string }
+  | { kind: "choose_muscle"; choices: { path: string; label: string }[] }
   | { kind: "open_chat"; prompt: string }
   | { kind: "callback"; fn: () => void };
 
@@ -167,6 +168,27 @@ function isTwin(rec: Rec, insight: Insight): boolean {
 }
 
 function actionOfRec(rec: Rec): NowAction {
+  if (rec.limitCategoryId)
+    return {
+      kind: "navigate",
+      path:
+        "/finyk/budgets?newLimit=" + encodeURIComponent(rec.limitCategoryId),
+      label: "Задати ліміт",
+    };
+  if (rec.muscleTargets?.length) {
+    const choices = rec.muscleTargets.map((t) => ({
+      path: "/fizruk/atlas/" + t.muscle + "?exercises=1",
+      label: t.label,
+    }));
+    const first = choices[0];
+    return first && choices.length === 1
+      ? {
+          kind: "navigate",
+          path: first.path,
+          label: "Вправи для цієї групи",
+        }
+      : { kind: "choose_muscle", choices };
+  }
   if (rec.action === Recommendations.WEEK_REPORT_ACTION) {
     return { kind: "open_week_report" };
   }

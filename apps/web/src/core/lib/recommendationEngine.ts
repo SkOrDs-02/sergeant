@@ -40,7 +40,10 @@ import {
 import { MOBILITY_GROUP } from "@sergeant/fizruk-domain/constants";
 
 const { FINANCE_RULES, runRules } = Recommendations;
-export type Rec = Recommendations.Rec & { pauseSince?: number };
+export type Rec = Recommendations.Rec & {
+  pauseSince?: number;
+  muscleTargets?: { muscle: BodyAtlasMuscleId; label: string; days: number }[];
+};
 
 interface Exercise {
   nameUk?: string;
@@ -310,17 +313,20 @@ function buildFizrukRecs(): Rec[] {
         priority: Math.min(55 + maxDays, 84),
         icon: "dumbbell",
         title: single
-          ? `${labels[0]} не тренували ${maxDays} ${pluralDays(maxDays)}`
-          : `${stale.length} ${pluralUa(stale.length, MUSCLE_GROUP_FORMS)} мʼязів без навантаження ${maxDays}+ ${pluralDays(maxDays)}`,
+          ? `${labels[0]} · ${maxDays} ${pluralDays(maxDays)} без записів`
+          : `${stale.length} ${pluralUa(stale.length, MUSCLE_GROUP_FORMS)} мʼязів без недавніх записів`,
         body: single
-          ? "Включи вправи на ці мʼязи в наступне тренування."
-          : `Найдовше без роботи: ${shown.join(", ")}${
+          ? ""
+          : `${shown.join(", ")}${
               labels.length > shown.length
                 ? ` і ще ${labels.length - shown.length}`
                 : ""
-            }. Додай їх у наступне тренування.`,
+            }`,
         action: "fizruk",
-        pwaAction: "start_workout",
+        muscleTargets: stale.map((target) => ({
+          ...target,
+          label: BODY_ATLAS_MUSCLE_LABELS_UK[target.muscle],
+        })),
       });
     }
   }

@@ -332,7 +332,16 @@ export function BodyAtlas({
   // інакше клавіатура й скрінрідер ідуть далі повз, а на телефоні їх не видно.
   useEffect(() => {
     if (pickCount > 0) detailsRef.current?.focus();
-  }, [pickCount]);
+    else if (
+      !compact &&
+      focusMuscleId &&
+      new URLSearchParams(window.location.search).get("exercises") === "1"
+    ) {
+      const details = detailsRef.current;
+      details?.focus({ preventScroll: true });
+      details?.scrollIntoView?.({ block: "center" });
+    }
+  }, [pickCount, compact, focusMuscleId]);
 
   /** Вибір зі списку: фігура сама повертається тим боком, де мʼяз видно. */
   function pickMuscle(id: BodyAtlasMuscleId) {

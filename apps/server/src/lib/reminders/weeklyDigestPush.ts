@@ -61,8 +61,6 @@ export const WEEKLY_DIGEST_TITLE = "Тижневий підсумок";
 export const WEEKLY_DIGEST_READY_BODY = "Підсумок минулого тижня готовий";
 export const WEEKLY_DIGEST_INVITE_BODY =
   "Відкрий застосунок, щоб зібрати підсумок тижня";
-/** Глибоке посилання на вкладку звітів хаба. */
-export const WEEKLY_DIGEST_URL = "/?tab=reports";
 /** Скільки хвилин після планового часу триває вікно довибору. */
 export const WEEKLY_DIGEST_WINDOW_MIN = 180;
 
@@ -264,7 +262,7 @@ async function deliverOne(
       title: WEEKLY_DIGEST_TITLE,
       body: ready ? WEEKLY_DIGEST_READY_BODY : WEEKLY_DIGEST_INVITE_BODY,
       tag: `weekly-digest-${d.weekKey}`,
-      url: WEEKLY_DIGEST_URL,
+      url: `/?digestWeek=${d.weekKey}`,
       data: { module: "sergeant" },
     },
     { module: "sergeant" },

@@ -12,7 +12,6 @@ const {
   isMondayKey,
   WEEKLY_DIGEST_READY_BODY,
   WEEKLY_DIGEST_INVITE_BODY,
-  WEEKLY_DIGEST_URL,
 } = await import("./weeklyDigestPush.js");
 
 /** Понеділок 2026-11-30, 09:30 за Києвом (UTC+2) = 07:30 UTC. */
@@ -79,7 +78,7 @@ describe("runWeeklyDigestPush", () => {
     expect(readStoredDigest).toHaveBeenCalledWith("u1", "2026-11-23");
     expect(sendToUserQuietly.mock.calls[0]?.[1]).toMatchObject({
       body: WEEKLY_DIGEST_READY_BODY,
-      url: WEEKLY_DIGEST_URL,
+      url: "/?digestWeek=2026-11-23",
     });
   });
 
@@ -89,6 +88,7 @@ describe("runWeeklyDigestPush", () => {
     await runWeeklyDigestPush(pool, MONDAY, null, { enabled: true });
     expect(sendToUserQuietly.mock.calls[0]?.[1]).toMatchObject({
       body: WEEKLY_DIGEST_INVITE_BODY,
+      url: "/?digestWeek=2026-11-23",
     });
   });
 

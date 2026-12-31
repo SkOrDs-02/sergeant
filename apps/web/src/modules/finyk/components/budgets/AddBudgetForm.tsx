@@ -80,6 +80,7 @@ interface AddBudgetFormProps {
    * значення на кожне відкриття без додаткового `useEffect`.
    */
   initialType?: BudgetFormType;
+  initialCategoryId?: string | null;
 }
 
 // Іконка цілі. Поле в даних історично зветься `emoji` (і так само зветься
@@ -210,6 +211,7 @@ function AddBudgetFormComponent({
   onSubmit,
   onCancel,
   initialType,
+  initialCategoryId,
 }: AddBudgetFormProps) {
   const [formType, setFormType] = useState<BudgetFormType>(
     initialType ?? "limit",
@@ -262,7 +264,9 @@ function AddBudgetFormComponent({
 
   const limitForm = useApiForm<LimitFormValues, void>({
     schema: limitFormSchema,
-    defaultValues: LIMIT_DEFAULTS,
+    defaultValues: initialCategoryId
+      ? { ...LIMIT_DEFAULTS, categoryIds: [initialCategoryId] }
+      : LIMIT_DEFAULTS,
     onSubmit: async (values) => {
       const label = values.label.trim();
       onSubmit({
@@ -486,7 +490,9 @@ function AddBudgetFormComponent({
             <p className="text-style-caption text-subtle" role="status">
               {hasFractionalAmount(limitAmount)
                 ? `${WHOLE_HRYVNIA_MESSAGE}.`
-                : "Обери категорію та вкажи суму ліміту більше нуля."}
+                : limitCategoryIds.length
+                  ? "Вкажи суму ліміту більше нуля."
+                  : "Обери категорію та вкажи суму ліміту більше нуля."}
             </p>
           ) : null}
           <div className="flex gap-2">

@@ -246,6 +246,7 @@ describe("frequentNoBudgetRule", () => {
     const recs = frequentNoBudgetRule.evaluate(ctx);
     expect(recs).toHaveLength(1);
     expect(recs[0]?.id).toBe("finyk_frequent_no_budget_food");
+    expect(recs[0]?.limitCategoryId).toBe("food");
     expect(recs[0]?.title).toContain("Продукти");
     expect(recs[0]?.body).toContain("1");
   });

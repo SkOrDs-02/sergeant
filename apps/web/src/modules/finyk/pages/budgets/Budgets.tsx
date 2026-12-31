@@ -108,6 +108,7 @@ export interface BudgetsMonoSlice {
  * the same reason as {@link BudgetsMonoSlice}.
  */
 export interface BudgetsStorageSlice {
+  storageReady?: boolean;
   budgets: Budget[];
   setBudgets: Dispatch<SetStateAction<Budget[]>>;
   excludedTxIds: Set<string>;
@@ -136,6 +137,7 @@ export interface BudgetsProps {
   storage: BudgetsStorageSlice;
   showBalance?: boolean;
   focusLimitCategoryId?: string | null;
+  newLimitCategoryId?: string | null;
   /**
    * When true, the embedded `MonthlyPlanCard` auto-opens its inline
    * editor once. Set on the user's first Finyk entry by `FinykApp` via
@@ -174,6 +176,7 @@ export function Budgets({
   storage,
   showBalance = true,
   focusLimitCategoryId = null,
+  newLimitCategoryId = null,
   monthlyPlanFirstRunHint = false,
   onDismissMonthlyPlanFirstRunHint,
   planningSlot,
@@ -287,6 +290,9 @@ export function Budgets({
   // «−1 750», а не «−1 751». Округлює лише показ (`Money`).
   const factIncome = monthlySummary.incomeMinor / 100;
   const [editIdx, setEditIdx] = useState<number | null>(null);
+  const [initialCategoryId, setInitialCategoryId] = useState<string | null>(
+    null,
+  );
   const [showForm, setShowForm] = useState(false);
   // Тип, з яким відкриється `AddBudgetForm` — обирається пунктом
   // «Ліміт» / «Ціль» комбінованого пікера «Запланувати» (F2).
@@ -396,17 +402,34 @@ export function Budgets({
   );
   const [pendingFocus, setPendingFocus] = useState<PendingFocus | null>(null);
   const clearCatParam = useClearCatParam();
-  const handledFocusRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!focusLimitCategoryId) {
-      handledFocusRef.current = null;
-      return;
+  // Запит з URL одноразовий. Підготовка форми відбувається до її першого показу.
+  const category =
+    newLimitCategoryId && (loadingTx || storage.storageReady === false)
+      ? null
+      : newLimitCategoryId || focusLimitCategoryId;
+  const [handledCategory, setHandledCategory] = useState<string | null>(null);
+  if (handledCategory !== category) {
+    setHandledCategory(category);
+    if (category) {
+      if (
+        !newLimitCategoryId ||
+        limitBudgets.some((b) => limitBudgetCategoryIds(b).includes(category))
+      ) {
+        setPendingFocus({ kind: "limit", key: category });
+      } else if (
+        !showForm &&
+        editIdx === null &&
+        expenseCategoryList.some((c) => c.id === category)
+      ) {
+        setInitialCategoryId(category);
+        setFormType("limit");
+        setShowForm(true);
+      }
     }
-    if (handledFocusRef.current === focusLimitCategoryId) return;
-    handledFocusRef.current = focusLimitCategoryId;
-    setPendingFocus({ kind: "limit", key: focusLimitCategoryId });
-    clearCatParam();
-  }, [focusLimitCategoryId, clearCatParam]);
+  }
+  useEffect(() => {
+    if (category) clearCatParam();
+  }, [category, clearCatParam]);
   useEffect(() => {
     if (!pendingFocus) return;
     // Дочекатись рендеру картки.
@@ -517,11 +540,12 @@ export function Budgets({
   const [formOpenTick, setFormOpenTick] = useState(0);
   const openBudgetForm = useCallback(
     (type: BudgetFormType) => {
+      setInitialCategoryId(null);
       setFormType(type);
       setShowForm(true);
       setFormOpenTick((t) => t + 1);
     },
-    [setFormType, setShowForm],
+    [setFormType, setShowForm, setInitialCategoryId],
   );
 
   // Форма зʼявляється внизу сторінки: без прокрутки й фокуса людина не бачила,
@@ -537,9 +561,11 @@ export function Budgets({
       block: "center",
     });
     el.querySelector<HTMLElement>(
-      "input:not([disabled]), select:not([disabled]), textarea:not([disabled])",
+      initialCategoryId && formType === "limit"
+        ? 'input[id$="-limit-amount"]'
+        : "input:not([disabled]), select:not([disabled]), textarea:not([disabled])",
     )?.focus({ preventScroll: true });
-  }, [showForm, formType, formOpenTick]);
+  }, [showForm, formType, formOpenTick, initialCategoryId]);
 
   // DataState contract: `data === undefined` triggers the skeleton slot.
   // First-paint of the Budgets page treats "loading and no realTx yet" as
@@ -729,6 +755,7 @@ export function Budgets({
                   // Вибір іншого типу відкриває нову форму.
                   key={formType}
                   initialType={formType}
+                  initialCategoryId={initialCategoryId}
                   onSubmit={handleAddBudget}
                   onCancel={handleCancelForm}
                 />

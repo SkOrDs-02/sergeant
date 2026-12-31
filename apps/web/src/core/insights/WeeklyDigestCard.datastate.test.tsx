@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 // `vi.mock` is hoisted above any plain `const`, so we use `vi.hoisted` to
 // share fresh `vi.fn()` instances between the mock factory and the tests.
@@ -54,6 +54,38 @@ describe("WeeklyDigestCard — DataState routing", () => {
   // DOM trees and leak state between tests.
   afterEach(() => {
     cleanup();
+  });
+
+  it("запрошення чекає дії і збирає тільки вказаний тиждень", () => {
+    const autoGenerate = vi.fn(),
+      generate = vi.fn();
+    useWeeklyDigestMock.mockReturnValue({
+      digest: null,
+      weekRange: "3–9 листоп.",
+      canGenerate: true,
+      isCurrentWeek: false,
+      autoGenerate,
+      generate,
+    });
+    render(<WeeklyDigestCard linkedWeek="2025-11-03" />);
+    expect(useWeeklyDigestMock).toHaveBeenCalledWith("2025-11-03");
+    expect(autoGenerate).not.toHaveBeenCalled();
+    expect(screen.queryByText("Поточний тиждень")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Зібрати звіт" }));
+    expect(autoGenerate).toHaveBeenCalledOnce();
+    expect(generate).not.toHaveBeenCalled();
+  });
+  it("не дозволяє зібрати інший тиждень зі старого сповіщення", () => {
+    useWeeklyDigestMock.mockReturnValue({
+      digest: null,
+      weekRange: "27 жовт. – 2 листоп.",
+      canGenerate: false,
+      isCurrentWeek: false,
+    });
+    render(<WeeklyDigestCard linkedWeek="2025-10-27" />);
+    expect(useWeeklyDigestMock).toHaveBeenCalledWith("2025-10-27");
+    expect(screen.getByText(/не збережено/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Зібрати звіт" })).toBeNull();
   });
 
   it("renders the loading skeleton (`aria-busy`) while a digest is generating", () => {

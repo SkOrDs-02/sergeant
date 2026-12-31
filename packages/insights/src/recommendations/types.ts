@@ -46,6 +46,7 @@ export interface Rec {
    * route-hash для активного модуля.
    */
   actionHash?: string;
+  limitCategoryId?: string;
   pwaAction?: HubModuleAction;
 }
 

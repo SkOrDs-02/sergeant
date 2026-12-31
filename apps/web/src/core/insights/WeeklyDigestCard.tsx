@@ -156,6 +156,7 @@ interface DigestContentProps {
   /** Скільки днів тижня залоговано в харчуванні — знаменник coverage. */
   nutritionCoverage?: { logged: number; total: number } | null;
   /** Юзер розгорнув тіло звіту — знімає бейдж «новий звіт». */
+  linked?: boolean;
   onOpened?: (() => void) | undefined;
 }
 
@@ -175,9 +176,10 @@ function DigestContent({
   surface,
   sectionOpen,
   nutritionCoverage,
+  linked = false,
   onOpened,
 }: DigestContentProps) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(linked);
   const amountsHidden = useBalanceHidden();
   const discuss = () => {
     if (digest) discussDigest(digest, weekRange, adviceId);
@@ -294,6 +296,11 @@ function DigestContent({
               ? "Звіт зʼявиться, коли тиждень завершиться."
               : "Звіт за цей тиждень ще не готовий."}
         </p>
+      )}
+      {linked && canGenerate && !isCurrentWeek && (
+        <Button className="w-full" onClick={onGenerate}>
+          {messages.sergeant.linkedDigest.generate}
+        </Button>
       )}
     </div>
   );
@@ -429,6 +436,7 @@ function DigestContent({
 }
 
 interface WeeklyDigestCardProps {
+  linkedWeek?: string;
   /**
    * Optional callback that collapses the card back to its single-line
    * default state (the `WeeklyDigestFooter` rendered by HubDashboard).
@@ -451,6 +459,7 @@ interface WeeklyDigestCardProps {
 }
 
 export function WeeklyDigestCard({
+  linkedWeek,
   onCollapse,
   surface = "hub_dashboard",
   sectionOpen = true,
@@ -468,6 +477,7 @@ export function WeeklyDigestCard({
   const autoDigestPending = useAutoDigestPending(previousWeekKey);
   const [pickedWeekKey, setSelectedWeekKey] = useState<string | null>(null);
   const selectedWeekKey =
+    linkedWeek ??
     pickedWeekKey ??
     (!hasDigestFor(currentWeekKey) && hasDigestFor(previousWeekKey)
       ? previousWeekKey
@@ -481,6 +491,7 @@ export function WeeklyDigestCard({
     insufficientData,
     weekRange,
     generate,
+    autoGenerate,
     isCurrentWeek,
     canGenerate,
   } = useWeeklyDigest(selectedWeekKey);
@@ -492,7 +503,7 @@ export function WeeklyDigestCard({
     () => safeReadStringLS(STORAGE_KEYS.WEEKLY_DIGEST_LAST_SEEN) ?? "",
   );
   const hasUnreadDigest =
-    !loading && !!digest && lastSeenWeekKey !== selectedWeekKey;
+    !linkedWeek && !loading && !!digest && lastSeenWeekKey !== selectedWeekKey;
 
   const markDigestSeen = () => {
     if (lastSeenWeekKey === selectedWeekKey) return;
@@ -500,6 +511,11 @@ export function WeeklyDigestCard({
     safeWriteLS(STORAGE_KEYS.WEEKLY_DIGEST_LAST_SEEN, selectedWeekKey);
   };
 
+  useEffect(() => {
+    if (linkedWeek && digest && lastSeenWeekKey !== linkedWeek) {
+      safeWriteLS(STORAGE_KEYS.WEEKLY_DIGEST_LAST_SEEN, linkedWeek);
+    }
+  }, [linkedWeek, digest, lastSeenWeekKey]);
   const handleGenerate = () => generate();
 
   // Дайджест — теж AI-порада, тож іде тією самою парою подій із
@@ -562,7 +578,7 @@ export function WeeklyDigestCard({
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            {history.length > 1 && (
+            {!linkedWeek && history.length > 1 && (
               <button
                 type="button"
                 onClick={() => setShowHistory((v) => !v)}
@@ -640,7 +656,7 @@ export function WeeklyDigestCard({
           </div>
         )}
 
-        {isPast && (
+        {!linkedWeek && isPast && (
           <div className="px-4 pb-1">
             {/* Тиха дія рядка (`variant="text"`): вага 600 і шеврон
                 відрізняють її від підпису, `TEXT_SIZE` дає 44 px. Раніше це
@@ -665,7 +681,8 @@ export function WeeklyDigestCard({
           isCurrentWeek={isCurrentWeek}
           canGenerate={canGenerate}
           autoDigestPending={autoDigestPending}
-          onGenerate={handleGenerate}
+          linked={!!linkedWeek}
+          onGenerate={linkedWeek ? autoGenerate : handleGenerate}
           onUpdate={handleGenerate}
           weekKey={selectedWeekKey}
           weekRange={weekRange}

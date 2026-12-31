@@ -20,7 +20,8 @@ function useClearCatParamRouted(): () => void {
   const navigate = useNavigate();
   return useCallback(() => {
     const params = new URLSearchParams(location.search);
-    if (!params.has("cat")) return;
+    if (!params.has("cat") && !params.has("newLimit")) return;
+    params.delete("newLimit");
     params.delete("cat");
     const search = params.toString();
     void navigate(
