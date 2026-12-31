@@ -34,6 +34,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -70,9 +71,12 @@ const EMPHASIS_TONES: Record<string, ReadonlySet<string>> = {
 };
 
 function walk(dir: string, out: string[] = []): string[] {
-  for (const name of readdirSync(dir)) {
-    const full = join(dir, name);
-    if (statSync(full).isDirectory()) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (
+      entry.isDirectory() ||
+      (entry.isSymbolicLink() && statSync(full).isDirectory())
+    ) {
       walk(full, out);
     } else if (
       (full.endsWith(".tsx") || full.endsWith(".ts")) &&
@@ -150,12 +154,28 @@ function variantCandidates(tag: string): string[] | null {
   return strings.length > 0 ? strings : null;
 }
 
-function findOffenders(): Offender[] {
+async function* readButtonSources() {
+  const files = walk(SRC);
+  const batchSize = 64;
+  for (let start = 0; start < files.length; start += batchSize) {
+    const batch = await Promise.all(
+      files
+        .slice(start, start + batchSize)
+        .map(async (file) => ({ file, src: await readFile(file, "utf8") })),
+    );
+    for (const source of batch) {
+      if (source.src.includes("<Button")) yield source;
+    }
+  }
+}
+
+async function scanButtons() {
   const offenders: Offender[] = [];
-  for (const file of walk(SRC)) {
-    const src = readFileSync(file, "utf8");
-    if (!src.includes("<Button")) continue;
-    for (const { tag, line } of buttonTags(src)) {
+  let seen = 0;
+  for await (const { file, src } of readButtonSources()) {
+    const tags = buttonTags(src);
+    seen += tags.length;
+    for (const { tag, line } of tags) {
       // Лише літеральні пропси: `tone={expr}` тест не розбирає й не
       // вгадує — інакше він рапортував би хибні спрацьовки на цілком
       // справних кнопках (на цьому я вже спіймався вручну з `AssetsBars`).
@@ -191,12 +211,15 @@ function findOffenders(): Offender[] {
       }
     }
   }
-  return offenders;
+  return { offenders, seen };
 }
 
 describe("Button: `tone` мусить щось означати (PR-C1, побічна знахідка)", () => {
-  it("жоден виклик не передає `tone`, який не буде застосовано", () => {
-    const offenders = findOffenders();
+  let scanResult: ReturnType<typeof scanButtons> | undefined;
+  const scan = () => (scanResult ??= scanButtons());
+
+  it("жоден виклик не передає `tone`, який не буде застосовано", async () => {
+    const { offenders } = await scan();
     expect(
       offenders.map(
         (o) => `${o.where}  variant=${o.variant} tone=${o.tone} — ${o.why}`,
@@ -204,13 +227,10 @@ describe("Button: `tone` мусить щось означати (PR-C1, побі
     ).toEqual([]);
   });
 
-  it("сканер справді бачить кнопки — інакше зелений нічого не вартий", () => {
+  it("сканер справді бачить кнопки — інакше зелений нічого не вартий", async () => {
     // Без цієї перевірки зламаний walk/парсер дав би порожній список
     // порушників і вічне зелене — рівно та хвороба, яку тест і лікує.
-    const seen = walk(SRC)
-      .map((f) => readFileSync(f, "utf8"))
-      .filter((s) => s.includes("<Button"))
-      .reduce((n, s) => n + buttonTags(s).length, 0);
+    const { seen } = await scan();
     expect(seen).toBeGreaterThan(100);
   });
 
