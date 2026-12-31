@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
+// Status: Active
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import type { Meal } from "@sergeant/nutrition-domain";
 import { handleQueryNutritionAction } from "./queryNutritionActions";
 import {
   __setNutritionSqliteCacheForTests,
@@ -26,28 +28,38 @@ function call(action: ChatAction): string {
   return typeof out === "string" ? out : out.result;
 }
 
-function meal(name: string, kcal: number, protein = 0, fat = 0, carbs = 0) {
+function meal(
+  name: string,
+  kcal: number | null,
+  protein: number | null = 0,
+  fat: number | null = 0,
+  carbs: number | null = 0,
+): Meal {
   return {
     id: `m_${name}`,
     name,
     macros: { kcal, protein_g: protein, fat_g: fat, carbs_g: carbs },
-    addedAt: "2026-04-22T08:00:00.000Z",
+    time: "08:00",
+    mealType: "breakfast",
+    label: "Сніданок",
+    source: "manual",
+    macroSource: "manual",
+    amount_g: null,
+    foodId: null,
   };
 }
 
 /** Seed the canonical nutrition SQLite warm cache (readLog reads it). */
 function seedLog(
-  byDay: Record<string, ReturnType<typeof meal>[]>,
+  byDay: Record<string, Meal[]>,
   waterLog: Record<string, number> = {},
 ): void {
-  const log: Record<string, { meals: ReturnType<typeof meal>[] }> = {};
-  for (const [day, meals] of Object.entries(byDay)) {
-    log[day] = { meals };
-  }
   __setNutritionSqliteCacheForTests({
-    log,
+    log: Object.fromEntries(
+      Object.entries(byDay).map(([day, meals]) => [day, { meals }]),
+    ),
     waterLog,
-  } as unknown as Parameters<typeof __setNutritionSqliteCacheForTests>[0]);
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -167,6 +179,58 @@ describe("query_nutrition", () => {
     expect(typeof out).toBe("string");
     expect(out.length).toBeGreaterThan(0);
   });
+
+  it("limits visible rows, keeping inclusive totals and rendering absent macros as zero", () => {
+    seedLog({
+      "2026-04-19": [meal("Перед періодом", 900)],
+      "2026-04-20": [meal("На початку", 200, 10, 3, 20)],
+      "2026-04-21": [meal("У середині", 300, 15, 7, 25)],
+      "2026-04-22": [meal("", null, null, null, null)],
+      "2026-04-23": [meal("Після періоду", 800)],
+    });
+
+    const out = call({
+      name: "query_nutrition",
+      input: { date_from: "2026-04-20", date_to: "2026-04-22", limit: 1 },
+    });
+
+    expect(out).toContain(
+      ": 3, разом 500 ккал (Б 25г · Ж 10г · В 45г) (показано 1 з 3):",
+    );
+    expect(out).toMatch(/2026-04-22 · Без назви · 0 ккал$/);
+    expect(out).not.toMatch(
+      /На початку|У середині|Перед періодом|Після періоду/,
+    );
+  });
+
+  it("includes only the seven latest positive water totals in the meal window", () => {
+    seedLog(
+      { "2026-04-22": [meal("Каша", 400)] },
+      {
+        "2026-04-14": 114,
+        "2026-04-23": 999,
+        "2026-04-22": 1250,
+        "2026-04-21": 0,
+        "2026-04-20": 120,
+        "2026-04-19": 119,
+        "2026-04-18": 118,
+        "2026-04-17": 117,
+        "2026-04-16": 116,
+        "2026-04-15": 115,
+        "2026-04-13": 113,
+      },
+    );
+
+    const out = call({
+      name: "query_nutrition",
+      input: { date_from: "2026-04-14", date_to: "2026-04-22" },
+    });
+
+    expect(out.split(". Вода: ")[1]).toBe(
+      "2026-04-22 1 250 мл; 2026-04-20 120 мл; 2026-04-19 119 мл; " +
+        "2026-04-18 118 мл; 2026-04-17 117 мл; 2026-04-16 116 мл; 2026-04-15 115 мл.",
+    );
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -185,6 +249,26 @@ describe("nutrition_averages", () => {
     });
     expect(out).toContain("Калорії: 500 ккал/день");
     expect(out).toContain("спадає (600 → 400 ккал/день)");
+  });
+
+  it("shows a stable calorie trend and averages macros over days with calories", () => {
+    seedLog({
+      "2026-04-22": [meal("Новий день", 800, 60, 20, 90)],
+      "2026-04-19": [meal("Перед періодом", 999)],
+      "2026-04-21": [meal("Без калорій", null, 80, null, null)],
+      "2026-04-20": [meal("Перший день", 800, 40, 30, 110)],
+      "2026-04-23": [meal("Після періоду", 999)],
+    });
+
+    const out = call({
+      name: "nutrition_averages",
+      input: { date_from: "2026-04-20", date_to: "2026-04-22" },
+    });
+
+    expect(out).toContain("2 днів із записами");
+    expect(out).toContain("Калорії: 800 ккал/день");
+    expect(out).toContain("Макроси/день: Б 50г · Ж 25г · В 100г");
+    expect(out).toContain("Тренд калорій: стабільно (800 → 800 ккал/день)");
   });
 
   it("happy: averages kcal/macros over days with records", () => {
