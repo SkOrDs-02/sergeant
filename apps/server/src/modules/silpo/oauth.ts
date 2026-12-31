@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import * as Sentry from "@sentry/node";
 import { z } from "zod";
 import { env } from "../../env/env.js";
 import { query as defaultQuery } from "../../db.js";
@@ -207,12 +208,7 @@ export async function buildAuthorizationUrl(opts: {
   const metadata = await discoverOAuthMetadata();
   const { codeVerifier, codeChallenge } = generatePkcePair();
   const state = base64url(crypto.randomBytes(24));
-
-  if (!env.SILPO_OAUTH_CLIENT_ID) {
-    throw new Error(
-      "SILPO_OAUTH_CLIENT_ID is not configured — cannot build the Silpo authorization URL",
-    );
-  }
+  const clientId = await ensureLiveClientId(opts.redirectUri, queryFn);
 
   // Пишемо стан ПЕРЕД тим, як віддати редірект: якщо INSERT упав, краще
   // показати помилку зараз, ніж відпустити людину в OAuth, з якого вона
@@ -226,7 +222,7 @@ export async function buildAuthorizationUrl(opts: {
 
   const url = new URL(metadata.authorization_endpoint);
   url.searchParams.set("response_type", "code");
-  url.searchParams.set("client_id", env.SILPO_OAUTH_CLIENT_ID);
+  url.searchParams.set("client_id", clientId);
   url.searchParams.set("redirect_uri", opts.redirectUri);
   url.searchParams.set("scope", SILPO_OAUTH_SCOPE);
   url.searchParams.set("state", state);
@@ -339,16 +335,15 @@ export async function exchangeCode(opts: {
   code: string;
   codeVerifier: string;
   redirectUri: string;
+  query?: OAuthQueryFn;
 }): Promise<SilpoTokenResponse> {
-  if (!env.SILPO_OAUTH_CLIENT_ID) {
-    throw new Error("SILPO_OAUTH_CLIENT_ID is not configured");
-  }
+  const clientId = await getActiveClientId(opts.query);
   return postTokenRequest(
     {
       grant_type: "authorization_code",
       code: opts.code,
       redirect_uri: opts.redirectUri,
-      client_id: env.SILPO_OAUTH_CLIENT_ID,
+      client_id: clientId,
       code_verifier: opts.codeVerifier,
     },
     "token_exchange",
@@ -358,21 +353,20 @@ export async function exchangeCode(opts: {
 /** Refreshes an access token. May return a new `refresh_token` (rotate) or omit it (reuse). */
 export async function refreshTokens(
   refreshToken: string,
+  queryFn?: OAuthQueryFn,
 ): Promise<SilpoTokenResponse> {
-  if (!env.SILPO_OAUTH_CLIENT_ID) {
-    throw new Error("SILPO_OAUTH_CLIENT_ID is not configured");
-  }
+  const clientId = await getActiveClientId(queryFn);
   return postTokenRequest(
     {
       grant_type: "refresh_token",
       refresh_token: refreshToken,
-      client_id: env.SILPO_OAUTH_CLIENT_ID,
+      client_id: clientId,
     },
     "token_refresh",
   );
 }
 
-// ───────────────────── Dynamic Client Registration (runbook) ───────────────
+// ─────────────────────── Dynamic Client Registration ───────────────────────
 
 const DcrResponseSchema = z
   .object({
@@ -384,12 +378,8 @@ export type SilpoDcrResponse = z.infer<typeof DcrResponseSchema>;
 
 /**
  * Dynamic Client Registration (RFC 7591) against `registration_endpoint`.
- * NOT called anywhere at runtime — spec § Рішення дизайну: "DCR — одноразово,
- * client_id у env". This is a one-off ops script entry point (documented
- * runbook step), kept here so it stays next to the metadata/PKCE code it
- * depends on rather than living as throwaway shell history. Re-registration
- * after Silpo revokes/bans the shared client_id is also a runbook step, not
- * an automatic fallback (spec § Ризики — "Спільний DCR client_id — SPOF").
+ * Two callers: the first-launch ops step (playbook `enable-silpo-integration.md`,
+ * ACTION A) and {@link ensureLiveClientId}, коли Сільпо забуло наш `client_id`.
  */
 export async function registerDynamicClient(opts: {
   redirectUris: string[];
@@ -418,4 +408,98 @@ export async function registerDynamicClient(opts: {
   }
   const json: unknown = await res.json();
   return DcrResponseSchema.parse(json);
+}
+
+/**
+ * `client_id`, яким зараз представляється сервер: заміна з `silpo_oauth_client`
+ * (міграція 195), якщо Сільпо вже забувало клієнта з env, інакше сам env.
+ * Рядок привʼязаний до значення env, тож новий `SILPO_OAUTH_CLIENT_ID` у
+ * Coolify завжди перемагає стару заміну.
+ */
+async function getActiveClientId(
+  queryFn: OAuthQueryFn = defaultQuery,
+): Promise<string> {
+  const configured = env.SILPO_OAUTH_CLIENT_ID;
+  if (!configured) throw new Error("SILPO_OAUTH_CLIENT_ID is not configured");
+  const { rows } = await queryFn<{ client_id: string }>(
+    `SELECT client_id FROM silpo_oauth_client WHERE configured_client_id = $1`,
+    [configured],
+    { op: "silpo_oauth_client_select" },
+  );
+  return rows[0]?.client_id ?? configured;
+}
+
+/**
+ * Чи забуло Сільпо цього клієнта. Token-ендпоінт перевіряє клієнта раніше за
+ * грант, тож свідомо негодящий refresh дає `invalid_client` для невідомого
+ * `client_id` і `invalid_grant` для живого (звірено наживо 2026-12-31).
+ * Будь-яка інша відповідь чи збій мережі нічого не доводить: `false`.
+ */
+async function isClientForgotten(clientId: string): Promise<boolean> {
+  try {
+    await postTokenRequest(
+      {
+        grant_type: "refresh_token",
+        refresh_token: "client-probe",
+        client_id: clientId,
+      },
+      "client_probe",
+    );
+    return false;
+  } catch (err) {
+    return (
+      err instanceof SilpoOAuthHttpError && err.oauthError === "invalid_client"
+    );
+  }
+}
+
+function reportClientLoss(message: string): void {
+  logger.error({ msg: "silpo_oauth_client_lost", detail: message });
+  try {
+    Sentry.captureMessage(message, {
+      level: "error",
+      tags: { integration: "silpo", kind: "client_lost" },
+    });
+  } catch {
+    /* Sentry ніколи не має ламати підключення */
+  }
+}
+
+/**
+ * Повертає `client_id`, який Сільпо точно не відкине на сторінці входу.
+ * Реєстрації там зникають без попередження (2026-12-31: голий JSON
+ * `Invalid client_id` замість входу, у всіх одразу), тож перед редіректом
+ * перевіряємо клієнта і за потреби реєструємо нового. Той самий виклик робить
+ * фоновий полер щогодини: помилку показує браузеру сторінка Сільпо, тож сервер
+ * сам її не бачить, доки не спитає.
+ */
+export async function ensureLiveClientId(
+  redirectUri: string,
+  queryFn: OAuthQueryFn = defaultQuery,
+): Promise<string> {
+  const current = await getActiveClientId(queryFn);
+  if (!(await isClientForgotten(current))) return current;
+
+  let fresh: string;
+  try {
+    ({ client_id: fresh } = await registerDynamicClient({
+      redirectUris: [redirectUri],
+    }));
+  } catch (err) {
+    reportClientLoss("Silpo forgot our OAuth client, re-registration failed");
+    throw err;
+  }
+  // WHERE пропускає лише першого з паралельних `/connect`: решта перечитає
+  // його клієнта, інакше `code` обміняли б не тим `client_id`.
+  await queryFn(
+    `INSERT INTO silpo_oauth_client (configured_client_id, client_id)
+     VALUES ($1, $2)
+     ON CONFLICT (configured_client_id) DO UPDATE
+       SET client_id = EXCLUDED.client_id, registered_at = NOW()
+     WHERE silpo_oauth_client.client_id = $3`,
+    [env.SILPO_OAUTH_CLIENT_ID, fresh, current],
+    { op: "silpo_oauth_client_upsert" },
+  );
+  reportClientLoss("Silpo forgot our OAuth client, re-registered");
+  return getActiveClientId(queryFn);
 }

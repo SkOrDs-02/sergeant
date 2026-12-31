@@ -19,9 +19,15 @@ const EMPTY = {
 const redis = vi.hoisted(() => vi.fn());
 vi.mock("../../lib/redis.js", () => ({ getRedis: redis }));
 vi.mock("../../env/env.js", () => ({
-  env: { SILPO_ENABLED: false, REDIS_URL: undefined },
+  env: {
+    SILPO_ENABLED: false,
+    REDIS_URL: undefined,
+    PUBLIC_API_BASE_URL: "https://api.example.com",
+  },
 }));
-vi.mock("./syncAll.js", () => ({ syncAllConnectedUsers: vi.fn() }));
+const deps = vi.hoisted(() => ({ syncAll: vi.fn(), ensureClient: vi.fn() }));
+vi.mock("./syncAll.js", () => ({ syncAllConnectedUsers: deps.syncAll }));
+vi.mock("./oauth.js", () => ({ ensureLiveClientId: deps.ensureClient }));
 
 afterEach(() => {
   redis.mockReset();
@@ -120,6 +126,18 @@ describe("SilpoSyncPoller", () => {
 
     await expect(poller.tick()).resolves.toBeNull();
     await expect(poller.tick()).resolves.toEqual(EMPTY);
+  });
+
+  it("щотику перевіряє реєстрацію клієнта, і її збій не скасовує синк", async () => {
+    deps.ensureClient.mockRejectedValueOnce(new Error("DCR failed"));
+    deps.syncAll.mockResolvedValueOnce(EMPTY);
+    const poller = new SilpoSyncPoller({ enabled: true });
+
+    await expect(poller.tick()).resolves.toEqual(EMPTY);
+
+    expect(deps.ensureClient).toHaveBeenCalledWith(
+      "https://api.example.com/api/silpo/callback",
+    );
   });
 
   it("stop до першого тика скасовує відкладений старт", async () => {
