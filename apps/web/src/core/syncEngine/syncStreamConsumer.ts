@@ -195,6 +195,8 @@ export function createSyncStreamConsumer(
       scheduleReconnect(backoffMs());
       return;
     }
+    // Відповідь могла надійти одночасно зі зупинкою цього з'єднання.
+    if (!running || ctrl.signal.aborted) return;
     if (
       response.status === 404 ||
       response.status === 401 ||
