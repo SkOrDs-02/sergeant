@@ -19,22 +19,19 @@ function makeApp(limiter = vi.fn(passLimiter)) {
   const app = express();
   const guard = createPreParseAuthGuard(limiter);
   applyPreParseAuthGuard(app, guard);
-  // Спостерігач «тіло прочитано»: якщо парсер відпрацював, req.body заповнений.
-  app.use((req, _res, next) => {
-    (req as { sawStreamBeforeParser?: boolean }).sawStreamBeforeParser =
-      !req.readableEnded && !req.complete;
-    next();
-  });
+  const beforeParser = vi.fn(passLimiter);
+  app.use(beforeParser);
   applyBodySizePolicy(app);
   app.all(/.*/, (req, res) => {
     res.status(200).json({
       parsed: req.body !== undefined && Object.keys(req.body ?? {}).length > 0,
     });
   });
-  return { app, limiter };
+  return { app, limiter, beforeParser };
 }
 
-const fiveMb = JSON.stringify({ data: "x".repeat(5 * 1024 * 1024) });
+const fiveMbBytes = 5 * 1024 * 1024;
+const fiveMb = JSON.stringify({ data: "x".repeat(fiveMbBytes) });
 
 describe("preParseAuthGuard (B28)", () => {
   it("політика: lише session-роути з лімітом >128kb мають requireCredentials", () => {
@@ -66,9 +63,8 @@ describe("preParseAuthGuard (B28)", () => {
     const res = await request(app)
       .post("/api/nutrition/analyze-photo")
       .set("Content-Type", "application/json")
-      .send(fiveMb);
-    // supertest може отримати EPIPE/reset, якщо сервер відповів до кінця
-    // аплоаду; 401 з ранньою відповіддю — це і є очікувана поведінка.
+      // Відповідь має прийти вже на заголовки, поки тіло ще не надійшло.
+      .set("Content-Length", String(Buffer.byteLength(fiveMb)));
     expect(res.status).toBe(401);
     expect(res.body).toEqual({
       error: "Потрібна автентифікація",
@@ -79,21 +75,17 @@ describe("preParseAuthGuard (B28)", () => {
   });
 
   it("парсер не викликається для анонімного запиту", async () => {
-    const { app } = makeApp();
-    let parserReached = false;
-    app.use((_req, _res, next) => {
-      parserReached = true;
-      next();
-    });
+    const { app, beforeParser } = makeApp();
     await request(app)
       .post("/api/transcribe")
       .set("Content-Type", "audio/webm")
-      .send(Buffer.alloc(5 * 1024 * 1024));
-    expect(parserReached).toBe(false);
+      .set("Content-Length", String(fiveMbBytes))
+      .expect(401);
+    expect(beforeParser).not.toHaveBeenCalled();
   });
 
   it("з cookie сесії -> проходить, ліміт викликано, тіло розпарсено", async () => {
-    const { app, limiter } = makeApp();
+    const { app, limiter, beforeParser } = makeApp();
     const res = await request(app)
       .post("/api/nutrition/analyze-photo")
       .set("Cookie", "__Secure-better-auth.session_token=abc.def")
@@ -102,6 +94,7 @@ describe("preParseAuthGuard (B28)", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ parsed: true });
     expect(limiter).toHaveBeenCalledTimes(1);
+    expect(beforeParser).toHaveBeenCalledTimes(1);
   });
 
   it("з Bearer -> проходить", async () => {
