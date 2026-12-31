@@ -13,21 +13,19 @@
  *   • dayPlan meals section with progress bar
  *   • Empty pantry hint
  */
+import type { ComponentType, ReactElement } from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 
 // Гейт тижневого плану тягне `usePlan` → react-query; поведінку гейта
 // покриває `core/billing/useFeatureGate.test.tsx`.
-vi.mock("@shared/hooks/useToast", () => ({
-  useToast: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }),
-}));
-
 vi.mock("../../../core/billing", () => ({
   useFeatureGate: () => ({ requireAccess: () => true, paywallOpen: false }),
   PaywallModal: () => null,
 }));
+import { ToastProvider } from "@shared/hooks/useToast";
 import { flatMatch } from "@shared/testing/numberText";
 import {
-  render,
+  render as rtlRender,
   screen,
   cleanup,
   fireEvent,
@@ -144,6 +142,9 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
 });
+
+const render = (ui: ReactElement) =>
+  rtlRender(ui, { wrapper: ToastProvider as ComponentType });
 
 // ─── Tests ────────────────────────────────────────────────────────────────
 
