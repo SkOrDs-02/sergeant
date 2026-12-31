@@ -22,8 +22,8 @@
  *   - рядок з `updated_at` пізніше за старт відновлення теж: його записали
  *     й, можливо, вже спушили (черга порожня) поки качався знімок, а власні
  *     оп-и pull назад не повертає;
- *   - таблиця, локальний первинний ключ якої не знайшовся в рядках знімка або
- *     в черзі, у зведенні не бере участі зовсім (не вгадуємо);
+ *   - таблиця з рядком знімка або черги без придатного значення первинного
+ *     ключа у зведенні не бере участі зовсім;
  *   - зведення — лише після повного проходу всіх сторінок; обрив посеред
  *     означає новий знімок із першої сторінки на наступному тіку.
  */
@@ -98,7 +98,7 @@ async function localPrimaryKey(
   }
 }
 
-/** Ключ рядка за локальним PK; `null` — у рядку бракує колонки ключа. */
+/** Ключ рядка за локальним PK; `null` — відсутнє або непридатне значення. */
 function rowKey(
   pk: readonly string[],
   row: Record<string, unknown>,
@@ -106,7 +106,7 @@ function rowKey(
   const parts: string[] = [];
   for (const col of pk) {
     const value = row[col];
-    if (value === undefined || value === null) return null;
+    if (typeof value !== "string" && typeof value !== "number") return null;
     parts.push(String(value));
   }
   return JSON.stringify(parts);
@@ -134,7 +134,7 @@ export async function restoreFromSnapshot(
     }
 
     // Таблиці, які зводити НЕ можна: немає локальної таблиці, немає PK або
-    // рядок знімка/черги без колонки ключа.
+    // рядок знімка/черги без придатного значення ключа.
     const unsweepable = new Set<string>();
     for (const [table, info] of pkByTable) {
       if (!info || info.pk.length === 0) unsweepable.add(table);
