@@ -29,6 +29,7 @@ function setup(
   options: Partial<SyncEnginePushSchedulerOptions> = {},
 ) {
   const rows = Array.from({ length: count }, (_, i) => queued(i));
+  const onTickError = vi.fn();
   const deps: SyncEnginePushDeps = {
     drain: vi.fn(async ({ limit }) => rows.slice(0, limit)),
     push: vi.fn(async (ops: readonly SyncV2PushOp[]) => ({
@@ -59,19 +60,56 @@ function setup(
       setInterval: (fn, ms) => setInterval(fn, ms),
       clearInterval: (handle) =>
         clearInterval(handle as ReturnType<typeof setInterval>),
-      setTimeout: (fn, ms) => setTimeout(fn, ms),
-      clearTimeout: (handle) =>
-        clearTimeout(handle as ReturnType<typeof setTimeout>),
+      onTickError,
     },
     { intervalMs: 30_000, limit: 2, catchUpDelayMs: 2_000, ...options },
   );
-  return { scheduler, deps };
+  return { scheduler, deps, onTickError };
 }
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("push scheduler — bounded backlog catch-up", () => {
+  it.each([0, -1, Infinity, NaN])(
+    "rejects an invalid pacing delay (%s) before arming timers",
+    (catchUpDelayMs) => {
+      expect(() => setup(5, { catchUpDelayMs })).toThrow(
+        "catchUpDelayMs must be positive and finite",
+      );
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
+  it("reports a catch-up drain failure and sends the retained rows on the next periodic tick", async () => {
+    const { scheduler, deps, onTickError } = setup(4);
+    const error = new Error("Outbox temporarily unavailable");
+    scheduler.start();
+    await scheduler.flushNow();
+    vi.mocked(deps.drain).mockRejectedValueOnce(error);
+
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    expect(onTickError).toHaveBeenCalledExactlyOnceWith(error);
+    expect(scheduler.isTicking()).toBe(false);
+    expect(deps.push).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(deps.markSuccess).mock.calls).toEqual([[0], [1]]);
+    expect(deps.markRetry).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(28_000);
+    expect(
+      vi.mocked(deps.push).mock.calls[1]?.[0].map((op) => op.idempotency_key),
+    ).toEqual(["backlog-2", "backlog-3"]);
+    expect(vi.mocked(deps.markSuccess).mock.calls).toEqual([
+      [0],
+      [1],
+      [2],
+      [3],
+    ]);
+    expect(onTickError).toHaveBeenCalledTimes(1);
+    scheduler.stop();
+  });
+
   it("continues a byte-limited partial batch and eventually sends every retained suffix row", async () => {
     const { scheduler, deps } = setup(5, { maxBodyBytes: 180 });
     scheduler.start();

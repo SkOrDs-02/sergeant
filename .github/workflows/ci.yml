@@ -760,7 +760,6 @@ jobs:
         with:
           name: vitest-coverage-html
           path: |
-            apps/landing/coverage
             apps/server/coverage
             apps/web/coverage
             apps/mobile-shell/coverage
@@ -775,7 +774,6 @@ jobs:
         with:
           name: vitest-coverage-summary
           path: |
-            apps/landing/coverage/coverage-summary.json
             apps/server/coverage/coverage-summary.json
             apps/web/coverage/coverage-summary.json
             apps/mobile-shell/coverage/coverage-summary.json

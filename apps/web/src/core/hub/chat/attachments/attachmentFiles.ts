@@ -32,13 +32,18 @@ export const THUMB_JPEG_QUALITY = 0.6;
  * XLSX ідуть окремим ендпоінтом (крок 5c).
  */
 export const ATTACHMENT_ACCEPT =
-  "image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  "image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.pdf,.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 const XLSX_MIME =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 export function isPdfFile(file: Blob): boolean {
-  return file.type === ATTACHMENT_PDF_MIME;
+  if (file.type === ATTACHMENT_PDF_MIME) return true;
+  // Файловий менеджер іноді передає PDF як звичайний двійковий файл.
+  return (
+    (file.type === "" || file.type === "application/octet-stream") &&
+    (file as File).name?.toLowerCase().endsWith(".pdf") === true
+  );
 }
 
 /**
@@ -129,21 +134,22 @@ export async function prepareAttachmentFiles(
   const out: PreparedAttachments["files"] = [];
   let total = 0;
   for (const file of files) {
-    const ready = isPdfFile(file)
+    const pdf = isPdfFile(file);
+    const ready = pdf
       ? file
       : ((await compressImageFile(file).catch(() => null)) ?? file);
-    if (!SERVER_MIMES.has(ready.type))
-      throw new AttachmentPrepError(COPY.notImage);
+    const mime = pdf ? ATTACHMENT_PDF_MIME : ready.type;
+    if (!SERVER_MIMES.has(mime)) throw new AttachmentPrepError(COPY.notImage);
     if (ready.size > ATTACHMENTS_MAX_FILE_BYTES) {
       throw new AttachmentPrepError(COPY.tooBig);
     }
-    if (isPdfFile(ready)) await checkPdf(ready);
+    if (pdf) await checkPdf(ready);
     total += ready.size;
     if (total > ATTACHMENTS_MAX_BATCH_BYTES) {
       throw new AttachmentPrepError(COPY.batchTooBig);
     }
     out.push({
-      mime_type: ready.type as AttachmentMime,
+      mime_type: mime as AttachmentMime,
       data_base64: await fileToBase64(ready),
     });
   }

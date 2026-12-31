@@ -104,7 +104,7 @@ export function SavedSection({
             >
               Нова страва
             </Button>
-            {saved.length === 0 && savedError ? (
+            {savedError && (
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-style-body text-danger-strong" role="alert">
                   Не вдалося прочитати збережені рецепти.
@@ -113,12 +113,15 @@ export function SavedSection({
                   type="button"
                   variant="text"
                   size="sm"
+                  disabled={savedBusy}
                   onClick={onRetry}
                 >
                   Спробувати ще раз
                 </Button>
               </div>
-            ) : saved.length === 0 && firstPullLoading ? (
+            )}
+            {saved.length === 0 && savedError ? null : saved.length === 0 &&
+              firstPullLoading ? (
               // Порожня книга під час першого pull ще не означає «рецептів
               // немає»: збережені їдуть з хмари (prod-2026-11-30).
               <p role="status" className="text-style-body text-muted">
