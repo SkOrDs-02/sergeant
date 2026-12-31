@@ -2,7 +2,6 @@ import { useEffect, useMemo } from "react";
 import {
   addDeviceDays,
   clampGoalDelta,
-  deviceDayKey,
   isDayFullyLogged,
   measuredTdeeStatus,
   type MeasuredTdeeStatus,
@@ -11,6 +10,7 @@ import {
   type NutritionPrefs,
 } from "@sergeant/nutrition-domain";
 import { computeWorkoutKcalBurned } from "@sergeant/fizruk-domain";
+import { useDeviceDayKey } from "@shared/hooks/useDeviceDayKey";
 import { computeAgeYears } from "../../../core/profile/biometrics";
 import { useBiometrics } from "../../../core/profile/useBiometrics";
 import { getCachedFizrukSqliteState } from "../../fizruk/lib/sqliteReader";
@@ -133,6 +133,7 @@ export function useAdaptiveNutritionGoal(
   // щойно завершене тренування лишали б ціль порахованою на старих даних.
   // Тік — канонічний спосіб підписки на цей кеш: так роблять усі
   // fizruk-хуки (`useWorkouts`, `useMeasurements`, …).
+  const today = useDeviceDayKey();
   const fizrukCacheTick = useFizrukSqliteReadTick();
   const analysis = useMemo(() => {
     // Тік — вхід інвалідації, а не значення: сам кеш читається нижче
@@ -140,7 +141,7 @@ export function useAdaptiveNutritionGoal(
     // вважає залежність зайвою і пропонує її прибрати — тобто повернути
     // memo до стану «ціль порахована на старих даних fizruk».
     void fizrukCacheTick;
-    const end = addDeviceDays(deviceDayKey(), -1);
+    const end = addDeviceDays(today, -1);
     const start = addDeviceDays(end, -13);
     const intakeDays: IntakeDay[] = [];
     for (let i = 0; i < 14; i += 1) {
@@ -176,7 +177,7 @@ export function useAdaptiveNutritionGoal(
       latestWeightKg: latestKg,
       // Разом із сьогоднішнім зважуванням: вікно вище бере лише повні дні,
       // тож підказка про застарілу норму запізнювалась би на добу.
-      currentWeightKg: latestWeightKg(collectWeights(start, deviceDayKey())),
+      currentWeightKg: latestWeightKg(collectWeights(start, today)),
       // Вага з профілю як фолбек: без неї `computeWorkoutKcalBurned`
       // повертає `null` для сесій, порахованих за MET (тобто для всіх, де
       // `kcalBurned` не записаний явно), і витрати тихо стають нулем — рівно
@@ -202,7 +203,7 @@ export function useAdaptiveNutritionGoal(
     // більше ніж на 10%), тож петля не має де розігнатись. Незалежним якорем був би BMR,
     // але він тут недосяжний без циклу: `profileTargets` сам залежить від
     // `analysis`.
-  }, [log, fizrukCacheTick, biometrics.weightKg, prefs.dailyTargetKcal]);
+  }, [log, today, fizrukCacheTick, biometrics.weightKg, prefs.dailyTargetKcal]);
 
   const profileTargets = useMemo(
     () =>
