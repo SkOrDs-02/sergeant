@@ -11,6 +11,13 @@ import type { FinanceContext } from "../financeContext.js";
 import { formatNumberUk } from "@sergeant/shared";
 import { MCC_CATEGORIES } from "@sergeant/finyk-domain/constants";
 
+/** Ціла сума без копійок, дробова з двома цифрами (як операції на Головній). */
+function money(amount: number): string {
+  const rounded = Math.round(amount * 100) / 100;
+  const digits = Number.isInteger(rounded) ? 0 : 2;
+  return `${formatNumberUk(rounded, { minimumFractionDigits: digits, maximumFractionDigits: digits })}\u202F₴`;
+}
+
 function resolveLabel(
   categoryId: string,
   customCategories: { id: string; label: string }[],
@@ -48,12 +55,11 @@ export const budgetLimitsRule: Rule<FinanceContext> = {
           priority: 90,
           severity: "danger" as const,
           icon: "flag",
-          // Обидві суми з копійками: заголовок показує точне перевищення, і
-          // округлений до гривні «Витрачено» з ним не сходився (4 792 − 3 000
-          // ≠ 1 791,5, аудит екранів з даними 2026-12-14). Вузький нерозривний
-          // пробіл не дає «₴» переноситись окремим рядком.
-          title: `Бюджет «${catLabel}» перевищено на ${formatNumberUk(usage.spent - usage.limit, { maximumFractionDigits: 2 })}\u202F₴`,
-          body: `Витрачено ${formatNumberUk(usage.spent, { maximumFractionDigits: 2 })}\u202F₴ з ${formatNumberUk(usage.limit, { maximumFractionDigits: 2 })}\u202F₴`,
+          // Перевищення названо один раз, у заголовку; під ним лише ліміт, від
+          // якого воно рахується. Вузький нерозривний пробіл не дає «₴»
+          // переноситись окремим рядком.
+          title: `Бюджет «${catLabel}» перевищено на ${money(usage.spent - usage.limit)}`,
+          body: `Ліміт ${money(usage.limit)}`,
           // Дія веде на картку ліміту в Плануванні, не у форму витрати.
           // AI-CONTEXT (повторний аудит слопу 2026-12-15, 5 моделей з 5):
           // «Додати витрату» під повідомленням про перевитрату читалось як

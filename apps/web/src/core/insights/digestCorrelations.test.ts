@@ -139,7 +139,9 @@ describe("correlationsFromSeries", () => {
       ),
     );
     expect(out).toHaveLength(1);
-    expect(out[0]).toContain("коли тримаєш звички, почуваєшся краще");
+    expect(out[0]).toContain(
+      "коли звичок виконано більше, самопочуття було кращим",
+    );
   });
 
   it("skips the expanded workouts↔habit_rate pair below the threshold", () => {

@@ -10,7 +10,7 @@
  * ця картка — його власна форма, а не ще один рядок.
  *
  * Форма йде від записів (рішення власника 2026-12-22): назва пари, речення
- * про напрямок, точка на кожен спільний день (`LinkScatter`), середні й
+ * про напрямок, точка на кожен спільний день (`LinkScatter`), порівняння двох груп днів і
  * ступінь словом поруч із «не причина». Два полюси з містком і декоративні
  * смужки знято: їхня форма не несла даних.
  *
@@ -111,6 +111,12 @@ export interface CrossModuleLinkCardProps {
    */
   phrase?: string;
   /**
+   * Те саме у двох числах: середнє в дні, коли перша метрика фрази була
+   * вищою, і в решту (`pairSplit`). Немає чесного поділу, немає й рядка:
+   * одне середнє по всіх днях нічого не порівнює.
+   */
+  comparison?: string | undefined;
+  /**
    * Ті самі спільні дні, які порахувала доказова смуга — щоб твердження
    * можна було перевірити, а не тільки прочитати.
    *
@@ -180,15 +186,6 @@ export function daysOfWindow(observations: number): string {
     .replace("{n}", String(n))
     .replace("{unit}", pluralDays(n))
     .replace("{window}", String(WINDOW_DAYS));
-}
-
-function averageText(pole: CrossModuleLinkPole): string {
-  return pole.metric
-    ? messages.crossModuleLink.metricAverage[pole.metric].replace(
-        "{v}",
-        pole.value,
-      )
-    : `${pole.value} ${pole.unit}`;
 }
 
 function formatDayLabel(key: string): string {
@@ -355,6 +352,7 @@ export function CrossModuleLinkCard({
   weeks,
   checks,
   phrase,
+  comparison,
   days,
   headingAs = "h2",
 }: CrossModuleLinkCardProps) {
@@ -424,11 +422,11 @@ export function CrossModuleLinkCard({
               />
             </div>
           )}
-          <p className="mt-2 text-style-label font-semibold tnum text-text">
-            {messages.crossModuleLink.average
-              .replace("{a}", averageText(poleA))
-              .replace("{b}", averageText(poleB))}
-          </p>
+          {comparison && (
+            <p className="mt-2 text-style-label font-semibold tnum text-text">
+              {comparison}
+            </p>
+          )}
           <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3">
             {days && days.length > 0 && (
               <Button

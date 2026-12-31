@@ -35,6 +35,8 @@ export interface ClosedTodayPileProps {
   checked?: readonly NowItem[] | undefined;
   /** Повертає сховане нагадування. */
   onUncheck?: ((item: NowItem) => void) | undefined;
+  /** «Зараз» уже каже, що всі звички закрито: другий рядок про те саме зайвий. */
+  habitsClosed?: boolean | undefined;
 }
 
 const ROW = "flex min-h-11 w-full items-center gap-3 py-1.5 text-left";
@@ -46,12 +48,15 @@ export function ClosedTodayPile({
   storageBump,
   checked = [],
   onUncheck,
+  habitsClosed = false,
 }: ClosedTodayPileProps) {
   const { announce } = useAnnounce();
   const items = useMemo(() => {
     void storageBump; // storage-write tick — перерахувати після запису
-    return computeClosedToday({ activeModules, recs });
-  }, [activeModules, recs, storageBump]);
+    return computeClosedToday({ activeModules, recs }).filter(
+      (item) => !(habitsClosed && item.module === "routine"),
+    );
+  }, [activeModules, recs, storageBump, habitsClosed]);
   if (items.length + checked.length === 0) return null;
 
   // Рядок розмонтовується разом зі сфокусованою кнопкою (останній ще й

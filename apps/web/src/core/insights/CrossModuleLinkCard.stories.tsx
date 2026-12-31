@@ -59,7 +59,7 @@ export const Stable: Story = {
     strength: 0.74,
     checks: REPEATED,
     weeks: 9,
-    phrase: "У дні тренувань ти витрачаєш менше",
+    phrase: "Коли звичок виконано більше, витрачено менше",
   },
 };
 
