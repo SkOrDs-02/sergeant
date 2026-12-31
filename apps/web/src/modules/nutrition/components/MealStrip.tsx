@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-12-22
+ * Last validated: 2026-12-31
  * Status: Active
  *
  * Числа дня в hero Їжі: з ціллю залишок до неї, без цілі зʼїдене поруч із
@@ -13,7 +13,6 @@ import { Button } from "@shared/components/ui/Button";
 import { messages } from "@shared/i18n/uk";
 import { coreMessages } from "@shared/i18n/uk.core";
 import { formatNumberUk } from "@sergeant/shared";
-import { REMAINING_TODAY_LABEL } from "../lib/nextMealLabel";
 
 export interface MealStripMacro {
   label: string;
@@ -32,8 +31,6 @@ export interface MealStripProps {
   totalKcal: number;
   /** `null` — норма не задана (`prefs.dailyTargetKcal <= 0`). */
   goalKcal: number | null;
-  /** «лишилось на …» / «лишилось сьогодні» — з `nextMealLabel`. */
-  remainingLabel: string;
   macros: MealStripMacro[];
   /**
    * CTA-обробник, коли норми немає. Без нього кнопка НЕ рендериться:
@@ -48,26 +45,13 @@ export interface MealStripProps {
   emptyDay?: boolean | undefined;
 }
 
-const REMAINING_ON_PREFIX = "лишилось на ";
-
 /**
  * Доступна назва блока залишку: єдине тут, що є картинкою з числом.
  */
-function buildRemainingAriaLabel(
-  remaining: number,
-  remainingLabel: string,
-): string {
-  const sentence =
-    remaining < 0
-      ? `${Math.round(Math.abs(remaining))} ккал понад ціль`
-      : remainingLabel === REMAINING_TODAY_LABEL
-        ? `лишилось ${Math.round(remaining)} ккал сьогодні`
-        : remainingLabel.startsWith(REMAINING_ON_PREFIX)
-          ? `лишилось ${Math.round(remaining)} ккал на ${remainingLabel.slice(
-              REMAINING_ON_PREFIX.length,
-            )}`
-          : remainingLabel;
-  return sentence.charAt(0).toUpperCase() + sentence.slice(1);
+function buildRemainingAriaLabel(remaining: number): string {
+  return remaining < 0
+    ? `${Math.round(Math.abs(remaining))} ккал понад ціль`
+    : `Лишилось ${Math.round(remaining)} ккал на сьогодні`;
 }
 
 /** На скільки спожите перевищує ціль; `0` на межі, нижче цілі і без цілі. */
@@ -78,7 +62,6 @@ export function macroOverage(consumed: number, goal: number): number {
 export function MealStrip({
   totalKcal,
   goalKcal,
-  remainingLabel,
   macros,
   onSetGoal,
   emptyDay = false,
@@ -90,10 +73,7 @@ export function MealStrip({
       {/* `rem` у межі контейнера росте разом зі шрифтом системи: при великому
           кеглі Б / Ж / В стають рядками, а не лягають одне на одного. */}
       {goalKcal != null && remaining != null && (
-        <div
-          role="img"
-          aria-label={buildRemainingAriaLabel(remaining, remainingLabel)}
-        >
+        <div role="img" aria-label={buildRemainingAriaLabel(remaining)}>
           {remaining < 0 ? (
             /* Без мінуса: підпис поруч уже каже «понад ціль», і
                «−250 … понад ціль» читалось як подвійне заперечення. */
@@ -107,7 +87,8 @@ export function MealStrip({
             <p className="text-style-display text-text tabular-nums">
               {formatNumberUk(Math.round(remaining))}{" "}
               <span className="inline-block text-style-label text-text">
-                {messages.nutrition.heroStrip.kcalUnit} · {remainingLabel}
+                {messages.nutrition.heroStrip.kcalUnit} ·{" "}
+                {messages.nutrition.heroStrip.remainingToday}
               </span>
             </p>
           )}
