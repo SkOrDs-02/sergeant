@@ -222,10 +222,9 @@ export async function restoreFromSnapshot(
         );
         params.push(startedAt);
       }
-      const scope =
-        conditions.length > 0 ? ` WHERE ${conditions.join(" AND ")}` : "";
+      const scope = conditions.join(" AND ");
       const rows = await client.all<Record<string, unknown>>(
-        `SELECT ${cols} FROM ${table}${scope}`,
+        `SELECT ${cols} FROM ${table}${scope ? ` WHERE ${scope}` : ""}`,
         params,
       );
       for (const row of rows) {
@@ -234,12 +233,15 @@ export async function restoreFromSnapshot(
         const id = `${table}\u0000${key}`;
         if (seen.has(id) || protectedKeys.has(id)) continue;
         const where = info.pk.map((c) => `${c} = ?`).join(" AND ");
-        await client.run(
-          `DELETE FROM ${table} WHERE ${where}${info.hasUserId ? " AND user_id = ?" : ""}`,
-          [...info.pk.map((c) => row[c]), ...(info.hasUserId ? [userId] : [])],
+        // Локальний запис може оновитися, поки воркер повертає результат SELECT.
+        const deleted = await client.all(
+          `DELETE FROM ${table} WHERE ${where}${scope ? ` AND ${scope}` : ""} RETURNING 1`,
+          [...info.pk.map((c) => row[c]), ...params],
         );
-        removed += 1;
-        deps.onTableChanged?.(table);
+        if (deleted.length > 0) {
+          removed += deleted.length;
+          deps.onTableChanged?.(table);
+        }
       }
     }
 

@@ -222,6 +222,47 @@ describe("snapshotRestore — копія приводиться до стану 
     expect(await habitIds()).toEqual(["h-fresh", "h1"]);
   });
 
+  it("зберігає локальну правку, записану після відбору рядків для зведення", async () => {
+    await seedLocal("h-edited", "h-stale");
+    const sqlite = client;
+    const onTableChanged = vi.fn();
+    client = {
+      ...sqlite,
+      all<R extends Record<string, unknown>>(
+        sql: string,
+        params?: readonly unknown[],
+      ) {
+        const rows = sqlite.all<R>(sql, params);
+        if (sql.startsWith("SELECT id FROM routine_habits WHERE")) {
+          db.prepare(
+            "UPDATE routine_habits SET name = ?, updated_at = ? WHERE id = ?",
+          ).run(
+            "fresh edit",
+            new Date(Date.now() + 1).toISOString(),
+            "h-edited",
+          );
+        }
+        return rows;
+      },
+    };
+
+    const result = await restoreFromSnapshot({
+      client,
+      userId: USER_ID,
+      fetchSnapshot: async () => snapshotPage([], 40, null),
+      isConstraintFailure,
+      onTableChanged,
+    });
+
+    expect(await habitIds()).toEqual(["h-edited"]);
+    expect(db.prepare("SELECT name FROM routine_habits").pluck().get()).toBe(
+      "fresh edit",
+    );
+    expect(result).toMatchObject({ status: "restored", removed: 1 });
+    expect(onTableChanged.mock.calls).toEqual([["routine_habits"]]);
+    expect(await readPullSinceCursor(client, USER_ID)).toBe(40);
+  });
+
   it("з неспушеним у черзі відкладається і нічого не змінює", async () => {
     await seedLocal("h-stale");
     queue("h-new", "pending");
