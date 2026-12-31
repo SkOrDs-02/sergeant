@@ -20,11 +20,13 @@ jest.mock("./refreshCachesAfterPull", () => ({
 }));
 
 import { createSyncEngineReaderRuntime } from "./syncEngineReader";
+import { refreshCachesAfterPull } from "./refreshCachesAfterPull";
 
 describe("createSyncEngineReaderRuntime (mobile)", () => {
   beforeEach(() => {
     mockApplyPullOp.mockClear();
     mockApplyPullOp.mockResolvedValue("applied" as const);
+    jest.mocked(refreshCachesAfterPull).mockClear();
   });
 
   it("pulls pages, applies ops, and advances the cursor", async () => {
@@ -253,6 +255,81 @@ describe("createSyncEngineReaderRuntime (mobile)", () => {
     expect(result.pulled).toBe(2);
     expect(result.applied).toBe(2);
   });
+
+  it.each(["pull", "refresh"])(
+    "повторює оновлення кешу потрібного акаунта після збою %s",
+    async (failure) => {
+      const error = new Error("temporary failure");
+      const refresh = jest.mocked(refreshCachesAfterPull);
+      const pull = jest.fn().mockResolvedValueOnce({
+        ops: [
+          {
+            id: 4,
+            table: "routine_entries",
+            op: "insert",
+            row: { id: "e1", user_id: "u1" },
+            client_ts: "2026-07-10T08:00:00.000Z",
+            server_ts: "2026-07-10T08:00:01.000Z",
+            origin_device_id: "device-b",
+          },
+        ],
+        next_cursor: failure === "pull" ? 4 : null,
+      });
+      if (failure === "pull") pull.mockRejectedValueOnce(error);
+      else refresh.mockRejectedValueOnce(error);
+      pull.mockResolvedValue({ ops: [], next_cursor: null });
+
+      let userId = "u1";
+      const cursors = new Map<unknown, number>();
+      const client = {
+        all: jest.fn((_sql: string, params?: readonly unknown[]) => {
+          const cursor = cursors.get(params?.[0]);
+          return (cursor === undefined ? [] : [{ value_int: cursor }]) as never;
+        }),
+        run: jest.fn((_sql: string, params: readonly unknown[]) => {
+          const [key, cursor] = params;
+          if (typeof cursor === "number") cursors.set(key, cursor);
+        }),
+        exec: jest.fn(),
+      };
+      const runtime = createSyncEngineReaderRuntime({
+        pull,
+        resolveClient: async () => client,
+        resolveUserId: async () => userId,
+        originDeviceId: "device-a",
+        setInterval: jest.fn(),
+        clearInterval: jest.fn(),
+        eventTarget: {
+          addEventListener: jest.fn(),
+          removeEventListener: jest.fn(),
+        },
+        intervalMs: 60_000,
+        limit: 100,
+      });
+
+      await expect(runtime.pullOnce()).rejects.toBe(error);
+      expect(mockApplyPullOp).toHaveBeenCalledTimes(1);
+      expect(client.run).toHaveBeenCalledTimes(1);
+      refresh.mockClear();
+
+      userId = "u2";
+      await runtime.pullOnce();
+      expect(refresh).not.toHaveBeenCalled();
+
+      userId = "u1";
+      expect(await runtime.pullOnce()).toMatchObject({
+        applied: 0,
+        lastOpId: 4,
+      });
+      expect(refresh).toHaveBeenCalledWith(
+        client,
+        "u1",
+        new Set(["routine_entries"]),
+      );
+      await runtime.pullOnce();
+      expect(refresh).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("forwards captureException on pull failure", async () => {
     const pull = jest.fn().mockRejectedValue(new Error("network error"));
