@@ -297,17 +297,17 @@ export function getSqliteDb(): Promise<SqliteDbHandle> {
   inFlightKey = key;
   const pending = initSqliteDb(key).then(
     ({ handle, open }) => {
-      // A user switch (setSqliteUser / wipeSqliteDb) may have landed while we
-      // were initialising. Only publish the handle if its key is still active;
-      // otherwise it's orphaned — close it so we don't leak an OPFS lock.
-      if (activeUserKey === key) {
-        resolved = handle;
-        resolvedKey = key;
-        currentOpen = open;
-      } else {
+      // Wipe and tab handoff can invalidate an opening without changing
+      // the user key. Only the current opening may populate the singleton.
+      if (inFlight !== pending) {
         void handle.close().catch(() => {});
+        return handle;
       }
-      if (inFlight === pending) inFlight = null;
+      resolved = handle;
+      resolvedKey = key;
+      currentOpen = open;
+      inFlight = null;
+      inFlightKey = null;
       return handle;
     },
     (err: unknown) => {

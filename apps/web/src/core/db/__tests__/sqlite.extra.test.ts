@@ -292,6 +292,43 @@ describe("getSqliteDb — orphan handle on user switch mid-init", () => {
     // singleton was torn down (it resolves but discards the handle).
     await expect(initPromise).resolves.toBeTruthy();
   });
+
+  it("не повертає старий хендл у кеш після скидання того самого розділу", async () => {
+    const defaultInit = sqlite3InitModuleMock.getMockImplementation();
+    if (!defaultInit) throw new Error("SQLite initializer is missing");
+    let continueInit = () => {};
+    const delay = new Promise<void>((resolve) => {
+      continueInit = resolve;
+    });
+    const slowInit = vi.fn(async () => {
+      await delay;
+      return defaultInit();
+    });
+    sqlite3InitModuleMock.mockImplementationOnce(slowInit);
+    const stale = getSqliteDb();
+
+    try {
+      await vi.waitFor(() => expect(slowInit).toHaveBeenCalledOnce());
+      await wipeSqliteDb();
+      const fresh = await getSqliteDb();
+
+      continueInit();
+      const obsolete = await stale;
+      expect(obsolete).not.toBe(fresh);
+      expect(await getSqliteDb()).toBe(fresh);
+      await vi.waitFor(async () =>
+        expect(obsolete.migrationClient().all("SELECT 1")).rejects.toThrow(
+          "connection closed",
+        ),
+      );
+      await expect(
+        fresh.migrationClient().all("SELECT 1"),
+      ).resolves.toBeDefined();
+    } finally {
+      continueInit();
+      await stale.catch(() => undefined);
+    }
+  });
 });
 
 // ------------------------------------------------------------------
