@@ -29,9 +29,6 @@ vi.mock("./useFinykStatTransactions", () => ({
 vi.mock("../lib/merchantCategoryRefiner", () => ({
   createMerchantCategoryRefiner: createRefiner,
 }));
-vi.mock("@shared/api", () => ({
-  apiClient: { finyk: { resolveMerchantCategories: vi.fn() } },
-}));
 
 const base: Transaction = {
   id: "t1",
