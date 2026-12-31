@@ -3,6 +3,7 @@
  * Status: Active
  */
 import { WorkoutReadError } from "../components/workouts/WorkoutReadError";
+import { useDeviceDayKey } from "@shared/hooks/useDeviceDayKey";
 import { useMemo, useState } from "react";
 import type { FizrukPage } from "../shell/fizrukRoute";
 import { Button } from "@shared/components/ui/Button";
@@ -82,7 +83,8 @@ export function Progress({ onNavigate }: ProgressProps) {
       }));
   }, [entries]);
 
-  const [nowMs] = useState(() => Date.now());
+  const today = useDeviceDayKey();
+  const nowMs = Date.parse(`${today}T12:00:00`);
 
   // П4 signature-view: матриця будувалась і тут-таки згорталась у один
   // тиждень (`keys[0]`), тобто три чверті вже порахованого викидались за
@@ -212,7 +214,10 @@ export function Progress({ onNavigate }: ProgressProps) {
     [workouts, exercises],
   );
 
-  const weekly = useMemo(() => weeklyVolumeSeriesNow(workouts), [workouts]);
+  const weekly = useMemo(
+    () => weeklyVolumeSeriesNow(workouts, nowMs),
+    [workouts, nowMs],
+  );
 
   const wellbeingData = useMemo(() => {
     return (workouts || [])
