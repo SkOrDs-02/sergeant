@@ -57,6 +57,7 @@ export default defineConfig({
     testTimeout: 30_000,
     coverage: {
       ...baseCoverageConfig,
+      reporter: [...baseCoverageConfig.reporter, "json"],
       include: ["src/**/*.ts"],
       // CLI-точки входу (`rag-eval:embed`, `rag-eval:live`, `eval:tools:judge`)
       // не імпортує ніхто: це `main()` + розбір аргументів + друк звіту, який

@@ -1,4 +1,5 @@
 import { defineConfig } from "vitest/config";
+import { baseCoverageConfig } from "@sergeant/config/vitest.base";
 import { existsSync } from "node:fs";
 import path from "path";
 
@@ -81,5 +82,12 @@ export default defineConfig({
     // file gets its own.
     pool: "forks",
     isolate: true,
+    coverage: {
+      ...baseCoverageConfig,
+      reporter: ["json", "json-summary"],
+      reportsDirectory: "./artifacts/server-integration-coverage",
+      include: ["src/**/*.ts"],
+      exclude: [...baseCoverageConfig.exclude, "src/scripts/**"],
+    },
   },
 });

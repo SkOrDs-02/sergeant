@@ -246,6 +246,20 @@ Workspace-и з summary, але без явного floor-а гейтяться 
 аудитом floors ратчетнуто до факт−5пп і додано всі domain-packages
 (до того вони сиділи на default 75 при факті 97–100%).
 
+### Покриття серверних інтеграційних тестів
+
+Щотижневий і ручний CI запускає сьюти Testcontainers з покриттям. Артефакт
+`server-integration-coverage` містить `coverage-summary.json` і `coverage-final.json`.
+Серверний `coverage-final.json` із модульного прогону доступний у
+`vitest-coverage-summary` того самого запуску. Для спільного виміру об’єднуй
+лічильники по файлах з одного SHA з обох `coverage-final.json`. Підсумкові
+відсотки двох звітів мають спільні рядки й гілки, тому їх не можна додавати.
+Для серверних порогів джоба `coverage` читає
+`apps/server/coverage/coverage-summary.json` із модульного прогону.
+
+Локально з Docker: `pnpm --filter @sergeant/server test:integration --coverage`.
+Звіт інтеграційних тестів зберігається в `apps/server/artifacts/server-integration-coverage/`.
+
 ## Cross-links
 
 - Initiative 0009 (Agent OS hardening, M3 — testing posture): [`docs/work/specs/initiatives/archive/_0009-agent-os-hardening.md`](https://github.com/Skords-01/Sergeant/blob/d068c73a2f21881d5c1305544fe99f3ea8be81f4/docs/90-work/initiatives/archive/_0009-agent-os-hardening.md).
