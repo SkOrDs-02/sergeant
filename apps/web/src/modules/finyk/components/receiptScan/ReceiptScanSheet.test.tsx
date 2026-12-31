@@ -142,21 +142,28 @@ function renderSheet(
       },
     });
   }
-  render(
+  const view = (open: boolean) => (
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <ReceiptScanSheet
-          open
           onClose={onClose}
           storage={storage}
           onReceiptLinked={onReceiptLinked}
           onSaved={onSaved}
           {...overrides}
+          open={open}
         />
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
-  return { storage, onClose, onSaved, onReceiptLinked };
+  const rendered = render(view(overrides.open ?? true));
+  return {
+    storage,
+    onClose,
+    onSaved,
+    onReceiptLinked,
+    setOpen: (open: boolean) => rendered.rerender(view(open)),
+  };
 }
 
 describe("ReceiptScanSheet — choose stage", () => {
@@ -382,6 +389,92 @@ describe("ReceiptScanSheet — photo upload path", () => {
     await waitFor(() =>
       expect(screen.getByDisplayValue("Сільпо")).toBeInTheDocument(),
     );
+  });
+
+  it("не запускає мережевий запит після закриття під час декодування фото", async () => {
+    qrGate.enabled = true;
+    let finishDecode!: (value: string) => void;
+    decodeQrFromImageFileMock.mockReturnValueOnce(
+      new Promise<string>((resolve) => {
+        finishDecode = resolve;
+      }),
+    );
+    const { setOpen } = renderSheet();
+    selectPhoto(
+      new File([new Uint8Array(10)], "receipt.jpg", { type: "image/jpeg" }),
+    );
+    expect(decodeQrFromImageFileMock).toHaveBeenCalledOnce();
+
+    setOpen(false);
+    await act(async () => {
+      finishDecode(DPS_URL);
+    });
+
+    expect(lookupReceiptMock).not.toHaveBeenCalled();
+    expect(analyzeReceiptMock).not.toHaveBeenCalled();
+  });
+
+  it("пізній результат розпізнавання попереднього фото не замінює новий чек", async () => {
+    qrGate.enabled = false;
+    let resolveOld!: (value: { draft: ReceiptDraft }) => void;
+    const oldResult = new Promise<{ draft: ReceiptDraft }>((resolve) => {
+      resolveOld = resolve;
+    });
+    analyzeReceiptMock.mockReturnValueOnce(oldResult).mockResolvedValueOnce({
+      draft: draft({ source: "vision", store: "Новий магазин" }),
+    });
+    const { setOpen } = renderSheet();
+
+    selectPhoto(
+      new File([new Uint8Array(10)], "old.jpg", { type: "image/jpeg" }),
+    );
+    await waitFor(() => expect(analyzeReceiptMock).toHaveBeenCalledTimes(1));
+    setOpen(false);
+    await act(async () => {});
+    setOpen(true);
+    selectPhoto(
+      new File([new Uint8Array(10)], "new.jpg", { type: "image/jpeg" }),
+    );
+    expect(
+      await screen.findByDisplayValue("Новий магазин"),
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      resolveOld({
+        draft: draft({ source: "vision", store: "Старий магазин" }),
+      });
+    });
+
+    expect(screen.getByDisplayValue("Новий магазин")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Старий магазин")).toBeNull();
+  });
+
+  it("пізня помилка попереднього QR-запиту не відкриває камеру знову", async () => {
+    qrGate.enabled = true;
+    let rejectOld!: (error: Error) => void;
+    lookupReceiptMock.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        rejectOld = reject;
+      }),
+    );
+    const { setOpen } = renderSheet();
+    fireEvent.click(screen.getByRole("button", { name: "Скан QR камерою" }));
+    await act(async () => {
+      onDetectedRef.current?.(DPS_URL);
+    });
+    await waitFor(() => expect(lookupReceiptMock).toHaveBeenCalledOnce());
+    setOpen(false);
+    await act(async () => {});
+    setOpen(true);
+
+    await act(async () => {
+      rejectOld(new Error("Попередній запит не завершився"));
+    });
+
+    expect(
+      screen.getByRole("button", { name: "Скан QR камерою" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Попередній запит не завершився")).toBeNull();
   });
 
   it("порожній vision-драфт (фото не чека) показує чесний банер над формою", async () => {
