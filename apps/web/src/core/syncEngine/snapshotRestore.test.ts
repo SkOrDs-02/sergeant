@@ -280,31 +280,33 @@ describe("snapshotRestore — копія приводиться до стану 
     expect(await habitIds()).toEqual(["h-stale"]);
   });
 
-  it.each([JSON.stringify({ name: "Незбережена звичка" }), "{"])(
-    "рядок черги з непридатним ключем (%s) захищає таблицю",
-    async (row) => {
-      await seedLocal("h-local", "h-other");
-      queue("h-local", "rejected");
-      db.prepare(
-        "UPDATE sync_op_outbox SET row = ? WHERE idempotency_key = ?",
-      ).run(row, "k-h-local");
+  it.each([
+    JSON.stringify({ name: "Незбережена звичка" }),
+    JSON.stringify({ id: ["h-local"] }),
+    JSON.stringify({ id: { toString: null } }),
+    "{",
+  ])("рядок черги з непридатним ключем (%s) захищає таблицю", async (row) => {
+    await seedLocal("h-local", "h-other");
+    queue("h-local", "rejected");
+    db.prepare(
+      "UPDATE sync_op_outbox SET row = ? WHERE idempotency_key = ?",
+    ).run(row, "k-h-local");
 
-      const result = await restoreFromSnapshot({
-        client,
-        userId: USER_ID,
-        fetchSnapshot: async () => snapshotPage(["h-cloud"], 40, null),
-        isConstraintFailure,
-      });
+    const result = await restoreFromSnapshot({
+      client,
+      userId: USER_ID,
+      fetchSnapshot: async () => snapshotPage(["h-cloud"], 40, null),
+      isConstraintFailure,
+    });
 
-      expect(result).toMatchObject({
-        status: "restored",
-        applied: 1,
-        removed: 0,
-      });
-      expect(await habitIds()).toEqual(["h-cloud", "h-local", "h-other"]);
-      expect(await readPullSinceCursor(client, USER_ID)).toBe(40);
-    },
-  );
+    expect(result).toMatchObject({
+      status: "restored",
+      applied: 1,
+      removed: 0,
+    });
+    expect(await habitIds()).toEqual(["h-cloud", "h-local", "h-other"]);
+    expect(await readPullSinceCursor(client, USER_ID)).toBe(40);
+  });
 
   function rejectHabitOnInsert() {
     db.exec(`
@@ -313,6 +315,69 @@ describe("snapshotRestore — копія приводиться до стану 
         BEGIN SELECT RAISE(ABORT, 'habit constraint'); END;
     `);
   }
+
+  it.each([
+    { id: null },
+    { id: true },
+    { id: ["h-local"] },
+    { id: { toString: null } },
+  ])(
+    "відхиляє рядок знімка з непридатним ключем $id, зберігаючи локальні звички",
+    async ({ id }) => {
+      await seedLocal("h-local");
+      const malformed = habitOp(40, "malformed", null);
+      const result = await restoreFromSnapshot({
+        client,
+        userId: USER_ID,
+        fetchSnapshot: async () => ({
+          ...snapshotPage([], 40, null),
+          ops: [
+            { ...malformed, row: { ...malformed.row, id } },
+            habitOp(40, "h-cloud", null),
+          ],
+        }),
+        isConstraintFailure,
+      });
+
+      expect(result).toEqual({
+        status: "restored",
+        asOfOpId: 40,
+        applied: 1,
+        rejected: 1,
+        removed: 0,
+      });
+      expect(await habitIds()).toEqual(["h-cloud", "h-local"]);
+      expect(await readPullSinceCursor(client, USER_ID)).toBe(40);
+    },
+  );
+
+  it("пропускає зведення таблиці, якщо її первинний ключ не вдалося прочитати", async () => {
+    await seedLocal("h-local");
+    const sqlite = client;
+    const failingClient: SqliteMigrationClient = {
+      ...sqlite,
+      all<R extends Record<string, unknown>>(
+        sql: string,
+        params?: readonly unknown[],
+      ) {
+        if (sql === "PRAGMA table_info(routine_habits)") {
+          throw new Error("SQLITE_IOERR: table info");
+        }
+        return sqlite.all<R>(sql, params);
+      },
+    };
+
+    const result = await restoreFromSnapshot({
+      client: failingClient,
+      userId: USER_ID,
+      fetchSnapshot: async () => snapshotPage([], 40, null),
+      isConstraintFailure,
+    });
+
+    expect(result).toMatchObject({ status: "restored", removed: 0 });
+    expect(await habitIds()).toEqual(["h-local"]);
+    expect(await readPullSinceCursor(client, USER_ID)).toBe(40);
+  });
 
   it("відхиляє окремий рядок із порушенням обмеження й дочитує знімок", async () => {
     rejectHabitOnInsert();
