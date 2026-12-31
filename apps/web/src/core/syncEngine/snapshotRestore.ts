@@ -57,6 +57,8 @@ export interface SnapshotRestoreDeps {
   /** Отруйний рядок (порушення CHECK/FK) не має зупиняти відновлення. */
   readonly isConstraintFailure: (error: unknown) => boolean;
   readonly onRejected?: (op: SyncV2PullOp, error: unknown) => void;
+  /** Сповіщає про запис одразу, навіть якщо потім знімок перерветься. */
+  readonly onTableChanged?: (table: string) => void;
   readonly limit?: number;
   /** Знімок посеред разового повного проходу (див. `ApplyPullOptions`). */
   readonly healTombstoneTie?: boolean;
@@ -70,7 +72,6 @@ export type SnapshotRestoreResult =
       readonly applied: number;
       readonly rejected: number;
       readonly removed: number;
-      readonly affectedTables: ReadonlySet<string>;
     };
 
 /** Локальні колонки первинного ключа таблиці; `null` — таблиці немає. */
@@ -140,7 +141,6 @@ export async function restoreFromSnapshot(
       if (!info || info.pk.length === 0) unsweepable.add(table);
     }
     const seen = new Set<string>();
-    const affectedTables = new Set<string>();
     let applied = 0;
     let rejected = 0;
 
@@ -165,7 +165,7 @@ export async function restoreFromSnapshot(
           );
           if (outcome === "applied") {
             applied += 1;
-            affectedTables.add(op.table);
+            deps.onTableChanged?.(op.table);
           } else if (outcome === "rejected") {
             rejected += 1;
           }
@@ -243,7 +243,7 @@ export async function restoreFromSnapshot(
           [...info.pk.map((c) => row[c]), ...(info.hasUserId ? [userId] : [])],
         );
         removed += 1;
-        affectedTables.add(table);
+        deps.onTableChanged?.(table);
       }
     }
 
@@ -257,7 +257,6 @@ export async function restoreFromSnapshot(
       applied,
       rejected,
       removed,
-      affectedTables,
     };
   } finally {
     setSnapshotRestoring(false);

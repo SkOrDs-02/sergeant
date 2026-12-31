@@ -487,6 +487,7 @@ export function createSyncEngineReaderRuntime(
             isConstraintFailure,
             healTombstoneTie: bootstrap,
             onRejected: (op, cause) => reportPullApplyFailure(deps, op, cause),
+            onTableChanged: (table) => affectedTables.add(table),
           });
           // Черга ще не доїхала: знімок перебив би правку. Тік закінчується
           // без мітки «pull завершено», наступний спробує знову.
@@ -495,8 +496,6 @@ export function createSyncEngineReaderRuntime(
           }
           applied += restored.applied;
           rejected += restored.rejected;
-          for (const table of restored.affectedTables)
-            affectedTables.add(table);
           since = restored.asOfOpId;
           maxOpId = Math.max(maxOpId, since);
           continue;
