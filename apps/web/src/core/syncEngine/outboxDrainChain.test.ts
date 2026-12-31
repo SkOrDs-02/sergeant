@@ -38,7 +38,11 @@ import {
   ROUTINE_MIGRATIONS_TABLE,
 } from "@sergeant/db-schema/sqlite";
 import { ApiError, runSyncEnginePushOnce } from "@sergeant/api-client";
-import type { SyncV2PushOp, SyncV2PushResponse } from "@sergeant/api-client";
+import type {
+  SyncEnginePushResult,
+  SyncV2PushOp,
+  SyncV2PushResponse,
+} from "@sergeant/api-client";
 
 import { enqueueOutboxUpsert } from "./enqueueOutboxUpsert.js";
 import {
@@ -85,6 +89,7 @@ describe("sync v2: ланцюг «локальний запис → HTTP-push»"
   let client: SqliteMigrationClient;
   /** Кожен виклик — один HTTP-запит на `/api/v2/sync/push`. */
   let pushCalls: SyncV2PushOp[][];
+  const onTickComplete = vi.fn<(result: SyncEnginePushResult) => void>();
 
   /** Скільки рядків узагалі лежить в аутбоксі, незалежно від статусу. */
   function rowCount(): number {
@@ -100,6 +105,7 @@ describe("sync v2: ланцюг «локальний запис → HTTP-push»"
     db = new Database(":memory:");
     client = makeSqliteClient(db);
     pushCalls = [];
+    onTickComplete.mockClear();
     await runMigrations({
       adapter: createSqliteAdapter(client),
       files: ROUTINE_CLIENT_MIGRATIONS,
@@ -123,6 +129,7 @@ describe("sync v2: ланцюг «локальний запис → HTTP-push»"
     network?: { target: EventTarget; firstPush: () => Promise<never> },
   ) {
     return createSyncEngineWriterRuntime({
+      onTickComplete,
       pushDeps: {
         drain: async (options) => {
           const userId = await resolveUserId();
@@ -253,6 +260,49 @@ describe("sync v2: ланцюг «локальний запис → HTTP-push»"
         expect(pushCalls).toHaveLength(2);
         expect(rowCount()).toBe(0);
         expect(reads).toBe(elapsed < 1250 ? 3 : 2);
+      } finally {
+        runtime.stop();
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it.each([100, 1250])(
+    "два online через %i мс сповіщають один раз про кожен тік",
+    async (elapsed) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-07-25T10:00:00.000Z"));
+      const target = new EventTarget();
+      const runtime = makeRuntime(
+        async () => AUTHED_USER_ID,
+        {},
+        {
+          target,
+          firstPush: async () => {
+            throw new ApiError({
+              kind: "network",
+              message: "transient",
+              url: "/api/v2/sync/push",
+            });
+          },
+        },
+      );
+
+      try {
+        await enqueueFinykOp(AUTHED_USER_ID, "reconnect-notify-once");
+        runtime.start();
+        expect(await runtime.flushNow()).toMatchObject({ retried: 1 });
+        onTickComplete.mockClear();
+        await vi.advanceTimersByTimeAsync(elapsed);
+        target.dispatchEvent(new Event("online"));
+        target.dispatchEvent(new Event("online"));
+        await vi.advanceTimersByTimeAsync(1250 - elapsed);
+
+        expect(pushCalls).toHaveLength(2);
+        expect(rowCount()).toBe(0);
+        expect(
+          onTickComplete.mock.calls.map(([result]) => result.pushed),
+        ).toEqual(elapsed < 1250 ? [0, 1] : [1]);
       } finally {
         runtime.stop();
         vi.useRealTimers();
