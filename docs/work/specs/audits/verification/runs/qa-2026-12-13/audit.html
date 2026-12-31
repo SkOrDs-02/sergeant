@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Status: Reference | QA 2026-12-13 / 2026-12-29 -->
+<!-- Status: Reference | QA 2026-12-13 / 2026-12-31 -->
 <html lang="uk">
   <meta charset="utf-8" /><meta
     name="viewport"
@@ -488,7 +488,7 @@
   <main>
     <div class="hero">
       <div class="line">
-        <small>Аудит продукту · 13–29 грудня 2026</small
+        <small>Аудит продукту · 13–31 грудня 2026</small
         ><svg viewBox="0 0 150 34" aria-hidden="true">
           <path
             d="M0 20H34L41 11L52 28L65 3L76 21H89L100 13L111 20H148"
@@ -511,6 +511,65 @@
         <div><b>−42%</b>час p95 на піку з двома процесами</div>
       </div>
     </div>
+    <section>
+      <small class="tag">31 грудня · перевірено локально</small>
+      <h2>Що змінилося за два дні</h2>
+      <div class="grid">
+        <article class="accent">
+          <h3>Одна вага за день</h3>
+          <p>
+            Якщо вага є і в щоденнику, і в замірах, чат міг рахувати її двічі.
+            Тепер він бере останнє зважування за добу пристрою. Перевірили 105
+            тестів, а межу доби окремо в Токіо й Лос-Анджелесі.
+          </p>
+          <a href="https://github.com/SkOrDs-02/sergeant/pull/2376"
+            >#2376 · розрахунок у чаті</a
+          >
+        </article>
+        <article>
+          <h3>Заміри на двох пристроях</h3>
+          <p>
+            Зупинили повторний імпорт ваги з профілю до першої синхронізації.
+            Якщо сьогодні записати тільки талію, попередній замір шиї
+            залишається видимим зі своєю датою. Обидва сценарії перевірили у
+            Chromium, Firefox і WebKit.
+          </p>
+          <a href="https://github.com/SkOrDs-02/sergeant/pull/2369"
+            >#2369 · імпорт</a
+          >
+          ·
+          <a href="https://github.com/SkOrDs-02/sergeant/pull/2372"
+            >#2372 · заміри</a
+          >
+        </article>
+        <article>
+          <h3>Повернення з діалогів</h3>
+          <p>
+            У WebKit після закриття діалогу перехід між вкладками міг зірватися.
+            Повторили переходи після нотатки до вправи, додавання боргу й
+            відміток звичок.
+          </p>
+          <a href="https://github.com/SkOrDs-02/sergeant/pull/2359">Фізрук</a> ·
+          <a href="https://github.com/SkOrDs-02/sergeant/pull/2361">Фінік</a> ·
+          <a href="https://github.com/SkOrDs-02/sergeant/pull/2355">Рутина</a>
+        </article>
+        <article>
+          <h3>Що ще потребує перевірки</h3>
+          <p>
+            У новому живому прогоні ШІ пройшов 149 із 150 сценаріїв. На запит
+            «Скільки я витратив?» модель пропустила підрахунок суми. Уточнений
+            опис дії спрацював 4 рази з 4. Повний повтор ще попереду.
+          </p>
+          <a href="https://github.com/SkOrDs-02/sergeant/pull/2315"
+            >#2315 · вибір дій</a
+          >
+        </article>
+      </div>
+      <p>
+        Посилання ведуть на зміни в GitHub. Для перевірки доступності у продукті
+        потрібен успішний деплой.
+      </p>
+    </section>
     <section id="user">
       <small class="tag">01 / Досвід користувача</small>
       <h2>Що перевірили й виправили</h2>
@@ -875,6 +934,66 @@
     const el = (id) => document.getElementById(id);
     const data = [
       [
+        [
+          "PR #2376",
+          "Вага в чаті й щоденнику",
+          "https://github.com/SkOrDs-02/sergeant/pull/2376",
+        ],
+        [
+          "PR #2372",
+          "Дати окремих замірів",
+          "https://github.com/SkOrDs-02/sergeant/pull/2372",
+        ],
+        [
+          "PR #2369",
+          "Повторний імпорт ваги",
+          "https://github.com/SkOrDs-02/sergeant/pull/2369",
+        ],
+        [
+          "PR #2366",
+          "Закриття вкладки з офлайн-нотаткою",
+          "https://github.com/SkOrDs-02/sergeant/pull/2366",
+        ],
+        [
+          "PR #2364",
+          "Збереження після перезапуску браузера",
+          "https://github.com/SkOrDs-02/sergeant/pull/2364",
+        ],
+        [
+          "PR #2361",
+          "Фінік після додавання боргу",
+          "https://github.com/SkOrDs-02/sergeant/pull/2361",
+        ],
+        [
+          "PR #2359",
+          "Фізрук після закриття нотатки",
+          "https://github.com/SkOrDs-02/sergeant/pull/2359",
+        ],
+        [
+          "PR #2355",
+          "Рутина після масової відмітки",
+          "https://github.com/SkOrDs-02/sergeant/pull/2355",
+        ],
+        [
+          "PR #2347",
+          "Зміна нотатки з другого пристрою",
+          "https://github.com/SkOrDs-02/sergeant/pull/2347",
+        ],
+        [
+          "PR #2342",
+          "Скасування підходів без мережі",
+          "https://github.com/SkOrDs-02/sergeant/pull/2342",
+        ],
+        [
+          "PR #2337",
+          "Повторна відмітка травми після помилки",
+          "https://github.com/SkOrDs-02/sergeant/pull/2337",
+        ],
+        [
+          "PR #2315",
+          "Вибір дії чату",
+          "https://github.com/SkOrDs-02/sergeant/pull/2315",
+        ],
         [
           "QA111-125",
           "Перевірка 21 грудня 2026",
