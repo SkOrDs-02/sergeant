@@ -8,6 +8,8 @@
  */
 import { describe, it, expect, beforeEach } from "vitest";
 import {
+  safeReadLSValidatedDurable,
+  safeWriteLSDurable,
   safeWriteStringLSDurable,
   safeReadStringLSDurable,
   safeRemoveLSDurable,
@@ -15,6 +17,7 @@ import {
   resolveLsStore,
   webKVStore,
 } from "./storage";
+import { z } from "zod";
 
 beforeEach(() => {
   localStorage.clear();
@@ -39,6 +42,32 @@ describe("durable LS helpers", () => {
     expect(safeReadStringLSDurable("k")).toBeNull();
     expect(localStorage.getItem("k")).toBeNull();
   });
+
+  it("preserves the previous valid value when serialization fails", () => {
+    const key = "preferences";
+    const schema = z.object({ compact: z.boolean() });
+    const previous = { compact: true };
+    const fallback = { compact: false };
+    const circular = { self: {} };
+    circular.self = circular;
+
+    expect(safeWriteLSDurable(key, previous)).toBe(true);
+    expect(safeWriteLSDurable(key, circular)).toBe(false);
+    expect(safeReadLSValidatedDurable(key, schema, fallback)).toEqual(previous);
+  });
+
+  it.each(["{", "null", '{"compact":"yes"}'])(
+    "falls back for malformed or invalid stored preferences (%s)",
+    (stored) => {
+      const schema = z.object({ compact: z.boolean() });
+      const fallback = { compact: false };
+      localStorage.setItem("preferences", stored);
+
+      expect(
+        safeReadLSValidatedDurable("preferences", schema, fallback),
+      ).toEqual(fallback);
+    },
+  );
 });
 
 describe("webKVStore adapter", () => {

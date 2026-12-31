@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, beforeAll } from "vitest";
+import { describe, it, expect, beforeEach, beforeAll, vi } from "vitest";
 import { z } from "zod";
 import {
   safeReadLS,
@@ -7,6 +7,7 @@ import {
   safeWriteLS,
   safeRemoveLS,
   safeReadStringSS,
+  safeListSSKeys,
   safeWriteSS,
   safeRemoveSS,
 } from "./storage";
@@ -149,6 +150,29 @@ describe("sessionStorage helpers (SS)", () => {
     expect(safeReadStringSS("mode")).toBeNull();
   });
 
+  it("lists only the current tab's stored keys", () => {
+    safeWriteSS("first", "a");
+    safeWriteSS("second", "b");
+    safeRemoveSS("first");
+
+    expect(safeListSSKeys()).toEqual(["second"]);
+  });
+
+  it("preserves the stored value when a write exceeds the browser quota", () => {
+    safeWriteSS("mode", "log");
+    const setItem = vi
+      .spyOn(sessionStorage, "setItem")
+      .mockImplementation(() => {
+        throw new DOMException("Storage full", "QuotaExceededError");
+      });
+    try {
+      expect(safeWriteSS("mode", "templates")).toBe(false);
+      expect(safeReadStringSS("mode")).toBe("log");
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
   it("never throws and reports false when sessionStorage access throws", () => {
     const original = Object.getOwnPropertyDescriptor(
       globalThis,
@@ -163,6 +187,7 @@ describe("sessionStorage helpers (SS)", () => {
     try {
       expect(safeReadStringSS("k", "fb")).toBe("fb");
       expect(safeWriteSS("k", "v")).toBe(false);
+      expect(safeListSSKeys()).toEqual([]);
       expect(safeRemoveSS("k")).toBe(false);
     } finally {
       if (original) {
