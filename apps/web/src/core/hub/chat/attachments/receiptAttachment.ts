@@ -20,7 +20,8 @@ export function receiptWriteBlocked(
 ): string | null {
   if (record.kind !== "receipt" || !record.data) return null;
   const d = record.data;
-  return d.source === "vision" && d.totalKopiykas <= 0
+  return d.source === "vision" &&
+    (d.totalKnown === false || d.totalKopiykas <= 0)
     ? COPY.receiptNoTotal
     : null;
 }

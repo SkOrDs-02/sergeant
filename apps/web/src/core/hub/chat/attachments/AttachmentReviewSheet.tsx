@@ -65,7 +65,15 @@ export function AttachmentReviewSheet({
   const sections = spec.review(card.record);
   const warnings = spec.warnings?.(card) ?? [];
   const Editor = spec.ReviewEditor;
-  const failed = card.record.checks.filter((c) => !c.ok);
+  // Новий редактор звіряє суми під позиціями з урахуванням ручних правок.
+  // Для давніх чернеток лишаємо підказку сервера.
+  const liveReceipt =
+    Editor &&
+    card.record.kind === "receipt" &&
+    card.record.data?.itemsComplete !== undefined;
+  const failed = card.record.checks.filter(
+    (c) => !c.ok && !(liveReceipt && c.code === "receipt_items_sum"),
+  );
   const names = sections.map((s) => s.title);
   return (
     <Sheet

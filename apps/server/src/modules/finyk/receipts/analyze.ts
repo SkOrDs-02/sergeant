@@ -50,6 +50,19 @@ function toSafeIntKopiykas(v: unknown, min: number, max: number): number {
   return clamp(Math.round(n), min, max);
 }
 
+// Значення після округлення чи обмеження межами придатне для старої
+// числової форми, але не доводить, що сума на фото відома.
+function isKnownAmount(raw: unknown, min: number): boolean {
+  const value =
+    typeof raw === "string" && /^-?\d+$/.test(raw.trim()) ? Number(raw) : raw;
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= min &&
+    value <= AMOUNT_MINOR_MAX
+  );
+}
+
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function isLeapYear(year: number): boolean {
@@ -197,6 +210,7 @@ export function normalizeVisionResult(raw: unknown): ReceiptDraft {
           -AMOUNT_MINOR_MAX,
           AMOUNT_MINOR_MAX,
         ),
+        sumKnown: isKnownAmount(item["sum_kopiykas"], -AMOUNT_MINOR_MAX),
         sumKopiykas: toSafeIntKopiykas(
           item["sum_kopiykas"],
           -AMOUNT_MINOR_MAX,
@@ -217,11 +231,22 @@ export function normalizeVisionResult(raw: unknown): ReceiptDraft {
     store,
     storeTaxId: null,
     purchasedAt: purchasedAt.toISOString(),
+    totalKnown: isKnownAmount(obj["total_kopiykas"], 0),
     totalKopiykas: toSafeIntKopiykas(
       obj["total_kopiykas"],
       0,
       AMOUNT_MINOR_MAX,
     ),
+    itemsComplete:
+      obj["items_complete"] === true &&
+      items.length > 0 &&
+      items.length === rawItems.length &&
+      rawItems.every(
+        (item) =>
+          isRecord(item) &&
+          typeof item["name"] === "string" &&
+          item["name"].trim().length > 0,
+      ),
     items,
     confidence,
     // Round-trip назад у save.ts (спека § Env: не логувати image_base64,

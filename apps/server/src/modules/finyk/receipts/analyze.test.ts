@@ -86,6 +86,7 @@ describe("normalizeVisionResult", () => {
         qty: 1,
         priceKopiykas: 3200,
         sumKopiykas: 3200,
+        sumKnown: true,
       },
     ]);
     // Kyiv 14:32 (EET, UTC+2) 2026-01-15 → 12:32 UTC.
@@ -98,6 +99,59 @@ describe("normalizeVisionResult", () => {
     expect(draft.items).toEqual([]);
     expect(draft.totalKopiykas).toBe(0);
     expect(draft.confidence).toBeNull();
+  });
+
+  it("розрізняє нуль, непрочитану суму й від’ємну знижку", () => {
+    const draft = normalizeVisionResult({
+      total_kopiykas: 0,
+      items_complete: true,
+      items: [
+        { name: "Подарунок", sum_kopiykas: 0 },
+        { name: "Чай", sum_kopiykas: null },
+        { name: "Знижка", sum_kopiykas: -99 },
+      ],
+    });
+    expect(draft).toMatchObject({
+      totalKnown: true,
+      totalKopiykas: 0,
+      itemsComplete: true,
+      items: [
+        { sumKopiykas: 0, sumKnown: true },
+        { sumKopiykas: 0, sumKnown: false },
+        { sumKopiykas: -99, sumKnown: true },
+      ],
+    });
+  });
+
+  it.each([null, undefined, "", " ", "0x10", "1e3", false, 1.5, 1_000_000_001])(
+    "не вважає виправлену або нечитабельну суму %j відомою",
+    (value) => {
+      const draft = normalizeVisionResult({
+        total_kopiykas: value,
+        items: [{ name: "Кава", sum_kopiykas: value }],
+      });
+      expect(draft.totalKnown).toBe(false);
+      expect(draft.items[0]?.sumKnown).toBe(false);
+    },
+  );
+
+  it.each([false, undefined, "true", 1])(
+    "вимагає явного підтвердження повноти переліку, отримано %j",
+    (value) => {
+      const draft = normalizeVisionResult({
+        items_complete: value,
+        items: [{ name: "Кава", sum_kopiykas: 8000 }],
+      });
+      expect(draft.itemsComplete).toBe(false);
+    },
+  );
+
+  it("порожні або пошкоджені позиції не дають підтвердити повноту", () => {
+    for (const items of [[], [null], [{ sum_kopiykas: 100 }]]) {
+      expect(
+        normalizeVisionResult({ items, items_complete: true }).itemsComplete,
+      ).toBe(false);
+    }
   });
 
   it("не падає на null/undefined", () => {
@@ -127,8 +181,10 @@ describe("normalizeVisionResult", () => {
       store: "x",
       total_kopiykas: 1,
       items,
+      items_complete: true,
     });
     expect(draft.items).toHaveLength(200);
+    expect(draft.itemsComplete).toBe(false);
   });
 
   // Review-фікс MAJOR: без клампінгу LLM-галюцинація валила б
@@ -142,6 +198,7 @@ describe("normalizeVisionResult", () => {
         items: [],
       });
       expect(draft.totalKopiykas).toBe(0);
+      expect(draft.totalKnown).toBe(false);
     });
 
     it("клампить totalKopiykas зверху до AMOUNT_MINOR_MAX", () => {
@@ -310,7 +367,7 @@ describe("analyzeReceiptHandler", () => {
     envMock.OPENROUTER_API_KEY = "or-key";
     anthropicMessages.mockResolvedValueOnce(
       anthropicResponses.text(
-        'Ось результат:\n```json\n{"store":"АТБ","total_kopiykas":500,"items":[]}\n```',
+        'Ось результат:\n```json\n{"store":"АТБ","total_kopiykas":500,"items_complete":true,"items":[{"name":"Хліб","sum_kopiykas":null}]}\n```',
       ),
     );
 
@@ -324,6 +381,11 @@ describe("analyzeReceiptHandler", () => {
     };
     expect(body.draft.store).toBe("АТБ");
     expect(body.draft.totalKopiykas).toBe(500);
+    expect(body.draft).toMatchObject({
+      totalKnown: true,
+      itemsComplete: true,
+      items: [{ sumKnown: false, sumKopiykas: 0 }],
+    });
   });
 });
 

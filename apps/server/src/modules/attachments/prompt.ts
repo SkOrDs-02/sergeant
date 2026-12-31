@@ -12,6 +12,8 @@
  * фото їжі: їх розбирають наявні `normalizeVisionResult` і
  * `normalizePhotoResult`.
  */
+import { RECEIPT_AMOUNT_RULES } from "../finyk/receipts/prompts.js";
+
 export const ATTACHMENTS_SYSTEM_PROMPT = `Ти розпізнаєш файли, які людина надіслала в чат застосунку Sergeant (фінанси, харчування, тренування, звички).
 Поверни ТІЛЬКИ валідний JSON без markdown і без тексту навколо. Тексти в JSON пиши українською, крім назв, які переписуєш з екрана.
 
@@ -80,11 +82,12 @@ export const ATTACHMENTS_SYSTEM_PROMPT = `Ти розпізнаєш файли, 
   "store": string,
   "date": "YYYY-MM-DD",
   "time": "HH:MM" | null,
-  "total_kopiykas": number,          // підсумок ДО ОПЛАТИ в мінімальних одиницях валюти, ціле (100.50 = 10050)
-  "items": [ { "name": string, "qty": number, "price_kopiykas": number, "sum_kopiykas": number } ],
+  "items_complete": boolean,
+  "total_kopiykas": number|null,          // підсумок ДО ОПЛАТИ в мінімальних одиницях валюти, ціле (100.50 = 10050)
+  "items": [ { "name": string, "qty": number, "price_kopiykas": number, "sum_kopiykas": number|null } ],
   "confidence": number
 }
-Знижки, «Готівка», «Картка», «Решта», ПДВ не є позиціями. Підсумку не видно: "total_kopiykas": 0.
+${RECEIPT_AMOUNT_RULES}
 
 === meal ===
 {

@@ -334,10 +334,10 @@ export function ReceiptScanSheet({
                 {saveErrorText}
               </p>
             )}
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               <Button
                 variant="outline"
-                className="flex-1"
+                className="flex-1 basis-auto"
                 onClick={onClose}
                 disabled={isSaving}
               >
@@ -345,7 +345,7 @@ export function ReceiptScanSheet({
               </Button>
               <Button
                 variant="solid"
-                className="flex-1"
+                className="flex-1 basis-auto"
                 onClick={() => void handleSave()}
                 loading={isSaving}
                 disabled={saveBlockedByTotal}

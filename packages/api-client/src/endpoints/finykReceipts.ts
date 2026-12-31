@@ -104,6 +104,9 @@ export interface FinykReceiptsEndpoints {
    * mirrors the nutrition `analyze-photo` request contract. Returns a
    * draft (`source: "vision"`, `fiscalNum: null`, `confidence: 0..1`)
    * WITHOUT persisting anything.
+   * З фото `totalKnown` та `items[].sumKnown` відрізняють прочитаний нуль
+   * від підставленого. `itemsComplete` стосується переліку позицій, а не
+   * сум. Старий сервер не надсилає цих ознак.
    *
    * `413`/`415` responses use a NON-standard envelope — NOT
    * `{error, message, code, requestId}` — see
@@ -195,7 +198,19 @@ export function createFinykReceiptsEndpoints(
       return ReceiptDraftResponseBodySchema.parse(raw);
     },
     saveReceipt: async (body, { signal } = {}) => {
-      const raw = await http.post<unknown>("/api/finyk/receipts", body, {
+      // Ознаки розпізнавання потрібні тільки у формі. Попередній сервер
+      // відхиляє невідомі поля під час збереження чернетки.
+      const {
+        totalKnown: _totalKnown,
+        itemsComplete: _itemsComplete,
+        items,
+        ...receipt
+      } = body;
+      const payload = {
+        ...receipt,
+        items: items.map(({ sumKnown: _sumKnown, ...item }) => item),
+      };
+      const raw = await http.post<unknown>("/api/finyk/receipts", payload, {
         signal,
       });
       return ReceiptSaveResponseBodySchema.parse(raw);
