@@ -87,7 +87,7 @@ function toNumber(v: unknown, max: number): number | null {
   const n =
     typeof v === "number"
       ? v
-      : typeof v === "string"
+      : typeof v === "string" && v.trim() !== ""
         ? Number(v.replace(",", "."))
         : NaN;
   if (!Number.isFinite(n) || n < 0 || n > max) return null;
