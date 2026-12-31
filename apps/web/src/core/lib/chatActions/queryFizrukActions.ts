@@ -311,7 +311,7 @@ export function queryBodyLog(action: QueryBodyLogAction): ChatActionResult {
     collect(readFizrukDailyLog(), metric.log);
   }
   if (points.length === 0) {
-    return `Немає записів "${metric.label.toLowerCase()}" за останні ${days} днів.`;
+    return `Немає записів "${metric.label.toLowerCase()}". Період охоплює ${days} ${pluralDays(days)}.`;
   }
   points.sort((a, b) => a.ts - b.ts);
   const values = points.map((p) => p.value);

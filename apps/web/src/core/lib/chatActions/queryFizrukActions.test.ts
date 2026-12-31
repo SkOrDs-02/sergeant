@@ -454,6 +454,19 @@ describe("query_body_log", () => {
     ).toContain("Сон за 30 днів");
   });
 
+  it.each([
+    [1, "1 день"],
+    [2, "2 дні"],
+    [11, "11 днів"],
+  ] as const)("порожній журнал за %i діб", (period_days, period) => {
+    __setFizrukSqliteCacheForTests({ measurements: [], dailyLog: [] });
+    expect(
+      call({
+        name: "query_body_log",
+        input: { metric: "weight", period_days },
+      }),
+    ).toContain("Період охоплює " + period + ".");
+  });
   it("error: невідомий показник і порожній період", () => {
     expect(
       call({ name: "query_body_log", input: { metric: "foo" } }),
