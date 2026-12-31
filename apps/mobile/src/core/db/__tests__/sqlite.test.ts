@@ -19,6 +19,9 @@
 import Database from "better-sqlite3";
 import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
 import { eq } from "drizzle-orm";
+import { KV_STORE_CLIENT_MIGRATIONS } from "@sergeant/db-schema/sqlite";
+import { MMKV } from "react-native-mmkv";
+import * as storage from "../../../lib/storage";
 
 // Variable name MUST start with `mock` so Jest's babel transform
 // allows the `jest.mock` factory below to reference it (otherwise the
@@ -36,9 +39,15 @@ jest.mock("expo-sqlite", () => {
 import {
   _resetSqliteForTests,
   DATABASE_NAME,
+  getSqliteMigrationClient,
   initSqlite,
   withTransaction,
 } from "../sqlite";
+import {
+  __resetKvStoreBootForTests,
+  bootstrapMobileKvStore,
+  getActiveSqliteKvStore,
+} from "../kvStoreBoot";
 
 /**
  * Tiny smoke schema used purely for the round-trip / rollback tests.
@@ -149,6 +158,15 @@ function makeFakeExpoSqliteDb(): {
   const fake: Record<string, unknown> = {
     runSync,
     prepareSync,
+    runAsync: async (source: string, params: unknown[]): Promise<unknown> =>
+      runSync(source, params),
+    execAsync: async (source: string): Promise<void> => {
+      db.exec(source);
+    },
+    getAllAsync: async (
+      source: string,
+      params: unknown[],
+    ): Promise<unknown[]> => db.prepare(source).all(...params),
     execSync: (source: string): void => {
       db.exec(source);
     },
@@ -162,6 +180,290 @@ function makeFakeExpoSqliteDb(): {
 beforeEach(() => {
   _resetSqliteForTests();
   mockOpenDatabaseAsync.mockReset();
+  __resetKvStoreBootForTests();
+});
+
+describe("bootstrapMobileKvStore — імпорт MMKV", () => {
+  it.each([new Error("open failed"), "open failed"])(
+    "повідомляє про відмову відкриття без переданого обробника (%s)",
+    async (error) => {
+      mockOpenDatabaseAsync.mockRejectedValueOnce(error);
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        expect(await bootstrapMobileKvStore()).toMatchObject({ loaded: false });
+        expect(getActiveSqliteKvStore()).toBeNull();
+        expect(warn).toHaveBeenCalledWith(
+          "[kvStoreBoot:mobile] sqlite-init failed",
+          error,
+        );
+      } finally {
+        warn.mockRestore();
+      }
+    },
+  );
+
+  it("відкриває SQLite без маркера, якщо джерело MMKV недоступне", async () => {
+    const { db, fake } = makeFakeExpoSqliteDb();
+    mockOpenDatabaseAsync.mockResolvedValue(fake);
+    db.exec(KV_STORE_CLIENT_MIGRATIONS.map(({ sql }) => sql).join("\n"));
+    db.exec(
+      "INSERT INTO kv_store (key, value) VALUES ('sqlite-only', 'existing')",
+    );
+    const getMmkv = jest
+      .spyOn(storage, "_getMMKVInstance")
+      .mockImplementation(() => {
+        throw new Error("MMKV unavailable");
+      });
+    try {
+      const result = await bootstrapMobileKvStore();
+      expect(result.loaded).toBe(true);
+      expect(getActiveSqliteKvStore()?.getString("sqlite-only")).toBe(
+        "existing",
+      );
+      expect(result.boot.warmCache.has("kv_store_mmkv_migrated_v1")).toBe(
+        false,
+      );
+      expect(getMmkv).toHaveBeenCalledTimes(1);
+    } finally {
+      getMmkv.mockRestore();
+      __resetKvStoreBootForTests();
+      db.close();
+    }
+  });
+
+  it("імпортує активний MMKV і повідомляє про асинхронну відмову SQLite", async () => {
+    const { db, fake } = makeFakeExpoSqliteDb();
+    mockOpenDatabaseAsync.mockResolvedValue(fake);
+    const original = storage._getMMKVInstance();
+    const mmkv = new MMKV({ id: "kv-store-boot-live-source" });
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      mmkv.set("first", "from MMKV");
+      mmkv.set("kv_store_mmkv_migrated_v1", "old marker in mirror");
+      storage._setMMKVInstance(mmkv);
+      const now = () => Date.parse("2026-12-31T10:00:00.000Z");
+      const { sqlite, boot } = await bootstrapMobileKvStore({ now });
+      expect(boot.warmCache.get("first")).toBe("from MMKV");
+      expect(boot.warmCache.get("kv_store_mmkv_migrated_v1")).toBe(
+        "2026-12-31T10:00:00.000Z",
+      );
+
+      await sqlite?.upsert({
+        key: "runtime",
+        value: "persisted",
+        updatedAt: now(),
+      });
+      const readValue = db
+        .prepare("SELECT value FROM kv_store WHERE key = ?")
+        .pluck();
+      expect(readValue.get("runtime")).toBe("persisted");
+      await sqlite?.remove("runtime");
+      expect(readValue.get("runtime")).toBeUndefined();
+
+      db.exec(`
+        CREATE TRIGGER reject_runtime_write BEFORE INSERT ON kv_store
+        WHEN NEW.key = 'blocked'
+        BEGIN SELECT RAISE(ABORT, 'write-back failed'); END;
+      `);
+      const store = getActiveSqliteKvStore();
+      if (!store) throw new Error("expected active SQLite store");
+      const reported = new Promise<void>((resolve) => {
+        warn.mockImplementationOnce(() => resolve());
+      });
+      store.setString("blocked", "cache value");
+      await reported;
+      expect(warn).toHaveBeenCalledWith(
+        '[kvStoreBoot:mobile] sqlite upsert for "blocked" failed',
+        expect.objectContaining({
+          message: expect.stringContaining("write-back failed"),
+        }),
+      );
+      expect(store.getString("blocked")).toBe("cache value");
+      expect(readValue.get("blocked")).toBeUndefined();
+
+      const client = await initSqlite();
+      const insert = jest.spyOn(client, "insert").mockImplementationOnce(() => {
+        throw "native write rejected";
+      });
+      try {
+        const reportedString = new Promise<void>((resolve) => {
+          warn.mockImplementationOnce(() => resolve());
+        });
+        store.setString("native-error", "cache only");
+        await reportedString;
+        expect(warn).toHaveBeenLastCalledWith(
+          '[kvStoreBoot:mobile] sqlite upsert for "native-error" failed',
+          "native write rejected",
+        );
+        expect(readValue.get("native-error")).toBeUndefined();
+      } finally {
+        insert.mockRestore();
+      }
+    } finally {
+      warn.mockRestore();
+      storage._setMMKVInstance(original);
+      __resetKvStoreBootForTests();
+      db.close();
+    }
+  });
+
+  it.each([
+    "sqlite-init",
+    "sqlite-migration-client",
+    "kv-store-migration",
+    "kv-store-scan",
+  ])(
+    "повертає резервний режим при збої %s і дозволяє повтор",
+    async (stage) => {
+      const { db, fake } = makeFakeExpoSqliteDb();
+      mockOpenDatabaseAsync.mockResolvedValue(fake);
+      const getDb = jest.fn(initSqlite);
+      const getMigrationClient = jest.fn(getSqliteMigrationClient);
+      const onError = jest.fn();
+      const error = new Error("temporarily unavailable");
+      try {
+        if (stage === "sqlite-init") getDb.mockRejectedValueOnce(error);
+        if (stage === "sqlite-migration-client") {
+          getMigrationClient.mockRejectedValueOnce(error);
+        }
+        if (stage === "kv-store-migration") {
+          getMigrationClient.mockImplementationOnce(async () => ({
+            ...(await getSqliteMigrationClient()),
+            exec() {
+              throw error;
+            },
+          }));
+        }
+        if (stage === "kv-store-scan") {
+          const sqlite = await initSqlite();
+          jest.spyOn(sqlite, "select").mockImplementationOnce(() => {
+            throw error;
+          });
+        }
+
+        const options = { getDb, getMigrationClient, onError, mmkv: null };
+        expect(await bootstrapMobileKvStore(options)).toMatchObject({
+          loaded: false,
+          sqlite: null,
+        });
+        expect(getActiveSqliteKvStore()).toBeNull();
+        expect(onError.mock.calls).toEqual([[stage, error]]);
+        const recovered = await bootstrapMobileKvStore(options);
+        expect(recovered.loaded).toBe(true);
+        expect(await bootstrapMobileKvStore(options)).toEqual(recovered);
+        expect(getDb).toHaveBeenCalledTimes(2);
+      } finally {
+        jest.restoreAllMocks();
+        __resetKvStoreBootForTests();
+        db.close();
+      }
+    },
+  );
+
+  it("об'єднує одночасні запуски в одну ініціалізацію сховища", async () => {
+    const { db, fake } = makeFakeExpoSqliteDb();
+    mockOpenDatabaseAsync.mockResolvedValue(fake);
+    const getDb = jest.fn(initSqlite);
+    const onError = jest.fn();
+    try {
+      const options = { getDb, onError, mmkv: null };
+      const [first, second] = await Promise.all([
+        bootstrapMobileKvStore(options),
+        bootstrapMobileKvStore(options),
+      ]);
+      expect(getDb).toHaveBeenCalledTimes(1);
+      expect(first.loaded).toBe(true);
+      expect(second.sqlite).toBe(first.sqlite);
+      expect(onError).not.toHaveBeenCalled();
+    } finally {
+      __resetKvStoreBootForTests();
+      db.close();
+    }
+  });
+
+  it.each(["second", "kv_store_mmkv_migrated_v1"])(
+    "лишає MMKV активним і повторює весь імпорт після збою запису %s",
+    async (failureKey) => {
+      const { db, fake } = makeFakeExpoSqliteDb();
+      mockOpenDatabaseAsync.mockResolvedValue(fake);
+      try {
+        db.exec(KV_STORE_CLIENT_MIGRATIONS.map(({ sql }) => sql).join("\n"));
+        db.exec(`
+          CREATE TABLE failing_kv_key (key TEXT);
+          CREATE TRIGGER reject_kv_insert BEFORE INSERT ON kv_store
+          WHEN NEW.key = (SELECT key FROM failing_kv_key)
+          BEGIN SELECT RAISE(ABORT, 'injected key write failure'); END;
+          INSERT INTO kv_store (key, value) VALUES ('sqlite-only', 'existing');
+        `);
+        db.prepare("INSERT INTO failing_kv_key (key) VALUES (?)").run(
+          failureKey,
+        );
+
+        const values = new Map([
+          ["first", "before fallback"],
+          ["second", "second value"],
+        ]);
+        const onError = jest.fn();
+        const options = {
+          mmkv: {
+            getAllKeys: () => [...values.keys(), "missing-value"],
+            getString: (key: string) => values.get(key),
+          },
+          onError,
+        };
+
+        const failure = await bootstrapMobileKvStore(options);
+        expect(failure).toMatchObject({ loaded: false, sqlite: null });
+        expect(failure.boot.loaded).toBe(false);
+        expect(getActiveSqliteKvStore()).toBeNull();
+        expect(onError).toHaveBeenCalledWith(
+          "mmkv-migration",
+          expect.objectContaining({
+            message: expect.stringContaining("injected key write failure"),
+          }),
+        );
+        expect(db.prepare("SELECT key, value FROM kv_store").all()).toEqual([
+          { key: "sqlite-only", value: "existing" },
+        ]);
+
+        // Користувач змінив значення в MMKV, поки SQLite був недоступний.
+        values.set("first", "updated during fallback");
+        db.exec("DROP TRIGGER reject_kv_insert");
+        const recovered = await bootstrapMobileKvStore(options);
+        expect(recovered.loaded).toBe(true);
+        expect(getActiveSqliteKvStore()?.getString("first")).toBe(
+          "updated during fallback",
+        );
+        expect(getActiveSqliteKvStore()?.getString("second")).toBe(
+          "second value",
+        );
+        expect(getActiveSqliteKvStore()?.getString("sqlite-only")).toBe(
+          "existing",
+        );
+        expect(
+          db
+            .prepare("SELECT value FROM kv_store WHERE key = ?")
+            .pluck()
+            .get("second"),
+        ).toBe("second value");
+        expect(recovered.boot.warmCache.has("kv_store_mmkv_migrated_v1")).toBe(
+          true,
+        );
+        expect(recovered.boot.warmCache.has("missing-value")).toBe(false);
+
+        __resetKvStoreBootForTests();
+        values.set("first", "outdated mirror");
+        await bootstrapMobileKvStore(options);
+        expect(getActiveSqliteKvStore()?.getString("first")).toBe(
+          "updated during fallback",
+        );
+        expect(onError).toHaveBeenCalledTimes(1);
+      } finally {
+        __resetKvStoreBootForTests();
+        db.close();
+      }
+    },
+  );
 });
 
 describe("initSqlite — concurrent dedup", () => {

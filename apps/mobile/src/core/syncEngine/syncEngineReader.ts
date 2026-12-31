@@ -106,6 +106,9 @@ export function createSyncEngineReaderRuntime(
   let intervalHandle: unknown = null;
   let inflight: Promise<SyncEnginePullResult> | null = null;
   let started = false;
+  // Сторінки пишуться в SQLite до завершення тіка. Якщо pull або refresh
+  // впаде, наступний успішний тік оновить кеш саме цього акаунта.
+  const pendingRefresh = new Map<string, Set<string>>();
 
   const pullOnce = async (): Promise<SyncEnginePullResult> => {
     if (inflight) return inflight;
@@ -123,19 +126,30 @@ export function createSyncEngineReaderRuntime(
       }
 
       const client = await deps.resolveClient();
-      let since = await readPullSinceCursor(client);
+      let since = await readPullSinceCursor(client, userId);
       let pulled = 0;
       let applied = 0;
       let skipped = 0;
       let rejected = 0;
       let maxOpId = since;
-      const affectedTables = new Set<string>();
+      let affectedTables = pendingRefresh.get(userId);
 
       for (;;) {
         const page = await deps.pull(since, {
           limit: deps.limit,
           originDeviceId: deps.originDeviceId,
         });
+
+        // Після зміни сесії HTTP-клієнт може отримати сторінку іншого акаунта.
+        // Її id не можуть просувати курсор акаунта, з якого почався цей тік.
+        if (
+          page.ops.some((op) => {
+            const owner = op.row["user_id"];
+            return typeof owner === "string" && owner !== userId;
+          })
+        ) {
+          break;
+        }
 
         for (const op of page.ops) {
           pulled += 1;
@@ -148,6 +162,10 @@ export function createSyncEngineReaderRuntime(
           );
           if (outcome === "applied") {
             applied += 1;
+            if (!affectedTables) {
+              affectedTables = new Set();
+              pendingRefresh.set(userId, affectedTables);
+            }
             affectedTables.add(op.table);
           } else if (outcome === "skipped") {
             skipped += 1;
@@ -159,15 +177,16 @@ export function createSyncEngineReaderRuntime(
 
         if (page.ops.length > 0) {
           since = maxOpId;
-          await writePullSinceCursor(client, maxOpId);
+          await writePullSinceCursor(client, userId, maxOpId);
         }
 
         if (page.next_cursor === null) break;
         since = page.next_cursor;
       }
 
-      if (applied > 0) {
+      if (affectedTables) {
         await refreshCachesAfterPull(client, userId, affectedTables);
+        pendingRefresh.delete(userId);
       }
 
       return {

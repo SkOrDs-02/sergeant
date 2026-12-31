@@ -266,3 +266,55 @@ describe("MiniLineChart", () => {
     expect(svg).not.toHaveClass("touch-none");
   });
 });
+
+describe("MiniLineChart: ціль", () => {
+  const goalLines = (c: HTMLElement) =>
+    c.querySelectorAll('line[stroke-dasharray="4 3"]').length;
+
+  it("близька ціль стоїть лінією і рядком", () => {
+    const { container } = render(
+      <MiniLineChart
+        data={points([80, 78])}
+        unit="кг"
+        color="#000"
+        goalValue={77}
+      />,
+    );
+    expect(goalLines(container)).toBe(1);
+    expect(container.textContent).toMatch(/77\s*кг, лишилось 1(,0)?\s*кг/);
+  });
+
+  it("далека ціль не сплющує графік: лише рядок", () => {
+    const { container } = render(
+      <MiniLineChart
+        data={points([80, 79])}
+        unit="кг"
+        color="#000"
+        goalValue={70}
+      />,
+    );
+    expect(goalLines(container)).toBe(0);
+    expect(container.textContent).toContain("лишилось 9");
+  });
+
+  it("вага нижча за ціль: досягнуто, а не лишилось", () => {
+    const { container } = render(
+      <MiniLineChart
+        data={points([80, 76])}
+        unit="кг"
+        color="#000"
+        goalValue={77}
+      />,
+    );
+    expect(container.textContent).toContain("досягнуто");
+    expect(container.textContent).not.toContain("лишилось");
+  });
+
+  it("без цілі нічого не додає", () => {
+    const { container } = render(
+      <MiniLineChart data={points([80, 79])} unit="кг" color="#000" />,
+    );
+    expect(goalLines(container)).toBe(0);
+    expect(container.textContent).not.toContain("Ціль");
+  });
+});

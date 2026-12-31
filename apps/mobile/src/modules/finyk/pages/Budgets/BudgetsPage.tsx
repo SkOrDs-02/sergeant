@@ -29,7 +29,7 @@ import {
   type Budget,
   type LimitBudget,
   buildExpenseCategoryList,
-  calcCategorySpent,
+  calcLimitBudgetSpent,
   calculateGoalProgress,
   calculateLimitUsage,
   calculateTotalExpenseFact,
@@ -42,6 +42,7 @@ import {
   getSubscriptionAmountMeta,
   formatLimitBudgetLabel,
   limitBudgetCategoryIds,
+  withManualExpenses,
 } from "@sergeant/finyk-domain/domain";
 import { calcForecast } from "@sergeant/finyk-domain/lib";
 
@@ -109,6 +110,15 @@ export function BudgetsPage({ seed, now, testID }: BudgetsPageProps) {
   const statTx = useMemo(
     () => filterStatTransactions(txStore.realTx, txStore.hiddenTxIds),
     [txStore.realTx, txStore.hiddenTxIds],
+  );
+
+  const limitStatTx = useMemo(
+    () =>
+      filterStatTransactions(
+        withManualExpenses(txStore.realTx, txStore.manualExpenses),
+        txStore.hiddenTxIds,
+      ),
+    [txStore.realTx, txStore.manualExpenses, txStore.hiddenTxIds],
   );
 
   const totalExpenseFact = useMemo(
@@ -203,18 +213,6 @@ export function BudgetsPage({ seed, now, testID }: BudgetsPageProps) {
     }
     return out;
   }, [forecasts]);
-
-  const calcSpent = useCallback(
-    (categoryId: string) =>
-      calcCategorySpent(
-        statTx,
-        categoryId,
-        txStore.txCategories,
-        txStore.txSplits,
-        txStore.customCategories ?? [],
-      ),
-    [statTx, txStore.txCategories, txStore.txSplits, txStore.customCategories],
-  );
 
   // Budget mutations -------------------------------------------------------
   const upsertBudget = useCallback(
@@ -355,13 +353,12 @@ export function BudgetsPage({ seed, now, testID }: BudgetsPageProps) {
           ) : (
             <View className="gap-2">
               {limitBudgets.map((b) => {
-                // Комбо-ліміт: факт — сума по всіх категоріях набору. Кожна
-                // транзакція резолвиться в одну категорію, тож сума по
-                // різних id не рахує нічого двічі.
-                const spent = limitBudgetCategoryIds(b).reduce(
-                  (sum, id) => sum + calcSpent(id),
-                  0,
-                );
+                const spent = calcLimitBudgetSpent(b, limitStatTx, {
+                  now: today,
+                  txCategories: txStore.txCategories,
+                  txSplits: txStore.txSplits,
+                  customCategories: txStore.customCategories,
+                });
                 const usage = calculateLimitUsage(b, spent);
                 return (
                   <LimitBudgetRow

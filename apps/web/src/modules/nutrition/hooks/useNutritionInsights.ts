@@ -22,6 +22,7 @@ import { getCachedNutritionSqliteState } from "../lib/sqliteReader";
 import { useNutritionSqliteReadTick } from "../lib/sqliteReadGate";
 import { defaultNutritionPrefs } from "@sergeant/nutrition-domain";
 import { useProteinLowInsight } from "./useProteinLowInsight";
+import { useTrainingDayProtein } from "./useTrainingDayProtein";
 import { useStreakSevenDaysInsight } from "./useStreakSevenDaysInsight";
 import type { Insight } from "@shared/lib/insights/types";
 
@@ -46,7 +47,15 @@ export function useNutritionInsights(): Insight[] {
     };
   }, [sqliteCacheTick]);
 
-  const proteinInsight = useProteinLowInsight(log, prefs);
+  const { proteinGoalG } = useTrainingDayProtein(
+    prefs,
+    prefs.dailyTargetProtein_g,
+  );
+  const todayPrefs = useMemo(
+    () => ({ ...prefs, dailyTargetProtein_g: proteinGoalG }),
+    [prefs, proteinGoalG],
+  );
+  const proteinInsight = useProteinLowInsight(log, todayPrefs);
   const streakInsight = useStreakSevenDaysInsight(log, goalPeriods);
 
   return useMemo((): Insight[] => {

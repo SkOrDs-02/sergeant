@@ -198,13 +198,14 @@ async function enqueueStaged(
       })) !== null;
   if (duplicate) return { id: null, inserted: false, skipped: null };
 
-  // Перевірки ключа ідемпотентності немає: `INSERT OR IGNORE` по
-  // унікальному ключу дає той самий результат без зайвого звернення.
+  // Пропускаємо повтор ключа ідемпотентності. Інші порушення обмежень
+  // мають відкочувати весь пакет, щоб локальний рядок не лишився без опа.
   staged.stageOutboxInsert(
     {
-      sql: `INSERT OR IGNORE INTO sync_op_outbox
+      sql: `INSERT INTO sync_op_outbox
        (user_id, table_name, op, row, client_ts, idempotency_key)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(idempotency_key) DO NOTHING`,
       bind: [userId, table, op, JSON.stringify(row), clientTs, idempotencyKey],
     },
     table,

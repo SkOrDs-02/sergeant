@@ -8,6 +8,10 @@ import type {
   SyncEngineFlushOnReconnect,
   SyncEnginePushResult,
 } from "@sergeant/api-client";
+import {
+  createSyncEngineFlushOnReconnect,
+  createSyncEnginePushScheduler,
+} from "@sergeant/api-client";
 
 import {
   createSyncEngineWriterRuntime,
@@ -111,6 +115,60 @@ describe("createSyncEngineWriterRuntime (mobile)", () => {
 
     const scheduler = firstMockResult(jest.mocked(deps.createScheduler!));
     expect(scheduler.flushNow).toHaveBeenCalledTimes(1);
+  });
+
+  it("повідомляє про доставку один раз, коли два online приєднуються до одного push", async () => {
+    const deps = makeDeps();
+    const clientTs = "2026-05-06T00:00:00.000Z";
+    const markSuccess = jest.fn().mockResolvedValue(undefined);
+    const push = jest.fn().mockResolvedValue({
+      results: [{ idempotency_key: "habit-op", status: "applied" }],
+    });
+    const onTickComplete = jest.fn();
+    const runtime = createSyncEngineWriterRuntime({
+      ...deps,
+      createScheduler: createSyncEnginePushScheduler,
+      createReconnect: createSyncEngineFlushOnReconnect,
+      pushDeps: {
+        ...deps.pushDeps,
+        drain: async () => [
+          {
+            id: 5,
+            table: "routine_habits",
+            op: "insert",
+            row: { id: "h1", user_id: "u1" },
+            clientTs,
+            idempotencyKey: "habit-op",
+            attempts: 0,
+            nextRetryAt: null,
+            lastError: null,
+            createdAt: clientTs,
+          },
+        ],
+        push,
+        markSuccess,
+      },
+      onTickComplete,
+    });
+
+    runtime.start();
+    try {
+      const online = jest
+        .mocked(deps.eventTarget.addEventListener)
+        .mock.calls.find(([type]) => type === "online")?.[1];
+      expect(online).toBeDefined();
+      const event = { type: "online" } as Event;
+      online?.(event);
+      online?.(event);
+
+      const result = await runtime.flushNow();
+      expect(result.pushed).toBe(1);
+      expect(push).toHaveBeenCalledTimes(1);
+      expect(markSuccess.mock.calls).toEqual([[5]]);
+      expect(onTickComplete.mock.calls).toEqual([[result]]);
+    } finally {
+      runtime.stop();
+    }
   });
 
   it("reports tick completions as Sentry breadcrumbs without row payloads", () => {

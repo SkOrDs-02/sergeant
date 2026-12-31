@@ -13,6 +13,7 @@
  *   • dayPlan meals section with progress bar
  *   • Empty pantry hint
  */
+import type { ComponentType, ReactElement } from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 
 // Гейт тижневого плану тягне `usePlan` → react-query; поведінку гейта
@@ -21,9 +22,10 @@ vi.mock("../../../core/billing", () => ({
   useFeatureGate: () => ({ requireAccess: () => true, paywallOpen: false }),
   PaywallModal: () => null,
 }));
+import { ToastProvider } from "@shared/hooks/useToast";
 import { flatMatch } from "@shared/testing/numberText";
 import {
-  render,
+  render as rtlRender,
   screen,
   cleanup,
   fireEvent,
@@ -141,6 +143,9 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+const render = (ui: ReactElement) =>
+  rtlRender(ui, { wrapper: ToastProvider as ComponentType });
+
 // ─── Tests ────────────────────────────────────────────────────────────────
 
 const openGoal = () =>
@@ -153,18 +158,36 @@ describe("DailyPlanCard — basic render", () => {
     expect(screen.getByRole("region", { name: "Меню на день" })).toBeTruthy();
   });
 
-  it("без пояснювального абзацу; автокалібрування - тиха кнопка в Налаштування", () => {
-    const onOpen = vi.fn();
-    window.addEventListener("hub:open-settings", onOpen);
-    render(<DailyPlanCard prefs={EMPTY_PREFS} {...defaultHandlers} />);
+  it("без пояснювального абзацу; вимкнене уточнення вмикається на місці", () => {
+    const setPrefs = vi.fn();
+    render(
+      <DailyPlanCard
+        {...defaultHandlers}
+        prefs={{ ...EMPTY_PREFS, adaptiveGoalEnabled: false }}
+        setPrefs={setPrefs}
+      />,
+    );
     expect(screen.queryByText(/Складу план прийомів їжі/i)).toBeNull();
     expect(screen.queryByText(/вмикається в Налаштуваннях/)).toBeNull();
     openGoal();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Коригувати норму за вагою" }),
-    );
-    window.removeEventListener("hub:open-settings", onOpen);
-    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByText(/Щотижневе уточнення норми за вагою вимкнено/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Увімкнути" }));
+    const update = setPrefs.mock.calls[0]![0] as (
+      p: typeof EMPTY_PREFS,
+    ) => typeof EMPTY_PREFS;
+    expect(
+      update({
+        ...EMPTY_PREFS,
+        dailyTargetKcal: 2300,
+        adaptiveGoalEnabled: false,
+      }),
+    ).toMatchObject({
+      dailyTargetKcal: 2300,
+      adaptiveGoalEnabled: true,
+      adaptiveGoalLastUpdatedAt: null,
+    });
   });
 
   it("renders the 'Скласти на сьогодні' button and calls fetchDayPlan on click", () => {
