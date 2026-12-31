@@ -1,13 +1,10 @@
+import { onHubBus } from "@shared/lib/modules/hubBus";
 import {
   __resetInitialPullStateForTests,
   markInitialPullComplete,
 } from "../../../core/syncEngine/initialPullState";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mockNotify = vi.fn();
-vi.mock("./sqliteReadGate.js", () => ({
-  notifyFizrukSqliteCacheRefresh: () => mockNotify(),
-}));
 const mockGetSqliteDb = vi.fn();
 const mockMigrate = vi.fn();
 const mockRefresh = vi.fn();
@@ -39,7 +36,6 @@ import {
 
 beforeEach(() => {
   __resetInitialPullStateForTests();
-  mockNotify.mockReset();
   mockGetSqliteDb.mockReset();
   mockMigrate.mockReset();
   mockRefresh.mockReset();
@@ -60,7 +56,11 @@ describe("bootFizrukSqliteReadPath", () => {
     expect(mockGetSqliteDb).not.toHaveBeenCalled();
   });
 
-  it("не імпортує вагу на чистому пристрої до завершення синхронізації цього акаунта", async () => {
+  it("не імпортує вагу на чистому пристрої до завершення синхронізації цього акаунта", async ({
+    onTestFinished,
+  }) => {
+    const updated = vi.fn();
+    onTestFinished(onHubBus("storageUpdated", updated));
     mockBootstrapBodyWeight.mockResolvedValueOnce(true);
     expect(await bootFizrukSqliteReadPath("u1")).toBe(true);
     expect(mockBootstrapBodyWeight).not.toHaveBeenCalled();
@@ -71,7 +71,7 @@ describe("bootFizrukSqliteReadPath", () => {
         "u1",
       ),
     );
-    await vi.waitFor(() => expect(mockNotify).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(updated).toHaveBeenCalledTimes(1));
     markInitialPullComplete("u1", {});
     expect(mockBootstrapBodyWeight).toHaveBeenCalledTimes(1);
   });
