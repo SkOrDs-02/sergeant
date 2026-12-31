@@ -1,9 +1,16 @@
 /** @vitest-environment jsdom */
 import type { ReactNode } from "react";
 import { act, renderHook } from "@testing-library/react";
-import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
+import {
+  MemoryRouter,
+  Routes,
+  Route,
+  useLocation,
+  useNavigationType,
+} from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useHistoryDismiss } from "@shared/hooks/useHistoryDismiss";
 import { useRoutineRoute } from "./useRoutineRoute";
 
 function wrapper(initialPath: string) {
@@ -81,4 +88,55 @@ describe("useRoutineRoute", () => {
     });
     expect(result.current.page).toBe("stats");
   });
+  it.each([false, true])(
+    "перехід після закриття форми, Back уже викликано: %s",
+    (started) => {
+      vi.useFakeTimers();
+      const previous = window.history.state;
+      const back = vi
+        .spyOn(window.history, "back")
+        .mockImplementation(() => {});
+      const { result, rerender, unmount } = renderHook(
+        ({ open }) => {
+          useHistoryDismiss(open, () => {});
+          return {
+            route: useRoutineRoute(),
+            path: useLocation().pathname,
+            type: useNavigationType(),
+          };
+        },
+        { initialProps: { open: true }, wrapper: wrapper("/routine/habits") },
+      );
+      const finish = () => {
+        window.history.replaceState(previous, "");
+        window.dispatchEvent(
+          new PopStateEvent("popstate", { state: previous }),
+        );
+      };
+      try {
+        rerender({ open: false });
+        if (started)
+          act(() => {
+            vi.advanceTimersByTime(200);
+          });
+        act(() => result.current.route.navigate("calendar"));
+        if (started) {
+          expect(back).toHaveBeenCalledOnce();
+          expect(result.current.path).toBe("/routine/habits");
+          act(finish);
+        } else {
+          act(() => {
+            vi.advanceTimersByTime(200);
+          });
+          expect(back).not.toHaveBeenCalled();
+        }
+        expect(result.current.path).toBe("/routine");
+        expect(result.current.type).toBe(started ? "PUSH" : "REPLACE");
+      } finally {
+        unmount();
+        finish();
+        vi.useRealTimers();
+      }
+    },
+  );
 });
