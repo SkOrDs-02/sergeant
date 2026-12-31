@@ -8,6 +8,7 @@ import { clamp, clampDays, normalizeText, round } from "./queryArgs";
 import type { Workout, WorkoutItem } from "@sergeant/fizruk-domain";
 import {
   MOBILITY_GROUP,
+  selectBodyWeightSamples,
   isWorkingSet,
   workoutTonnageKg,
 } from "@sergeant/fizruk-domain";
@@ -19,7 +20,7 @@ import type {
   ListFizrukItemsAction,
 } from "./types";
 import { itemTonnageKg } from "@sergeant/fizruk-domain/lib/workoutStats";
-import { formatNumberUk } from "@sergeant/shared";
+import { formatNumberUk, pluralUa, pluralDays } from "@sergeant/shared";
 import { formatDateShort } from "@shared/lib/time/formatDate";
 
 /**
@@ -257,8 +258,6 @@ const BODY_METRICS: Readonly<Record<string, BodyMetric>> = {
   weight: {
     label: "Вага",
     unit: "кг",
-    measurement: "weightKg",
-    log: "weightKg",
   },
   body_fat: { label: "Відсоток жиру", unit: "%", measurement: "bodyFatPct" },
   waist: { label: "Талія", unit: "см", measurement: "waistCm" },
@@ -291,8 +290,26 @@ export function queryBodyLog(action: QueryBodyLogAction): ChatActionResult {
       if (Number.isFinite(value)) points.push({ ts, value });
     }
   };
-  collect(readFizrukMeasurements(), metric.measurement);
-  collect(readFizrukDailyLog(), metric.log);
+  if (key === "weight") {
+    // Відсікаємо майбутнє до вибору останньої ваги доби, інакше
+    // майбутній запис сховає справжнє сьогоднішнє зважування.
+    const inPeriod = (row: { at?: string | null | undefined }) => {
+      const ts = Date.parse(row.at ?? "");
+      return ts >= cutoff && ts <= now;
+    };
+    const samples = selectBodyWeightSamples(
+      readFizrukDailyLog()
+        .filter(inPeriod)
+        .map(({ at, weightKg }) => ({ at, weightKg })),
+      readFizrukMeasurements().filter(inPeriod),
+    );
+    for (const sample of samples) {
+      points.push({ ts: Date.parse(sample.at), value: sample.weightKg });
+    }
+  } else {
+    collect(readFizrukMeasurements(), metric.measurement);
+    collect(readFizrukDailyLog(), metric.log);
+  }
   if (points.length === 0) {
     return `Немає записів "${metric.label.toLowerCase()}" за останні ${days} днів.`;
   }
@@ -303,7 +320,7 @@ export function queryBodyLog(action: QueryBodyLogAction): ChatActionResult {
   const diff = last - first;
   const fmt = (n: number) => formatNumberUk(n, { maximumFractionDigits: 1 });
   const lines = [
-    `${metric.label} за ${days} днів (${points.length} записів):`,
+    `${metric.label} за ${days} ${pluralDays(days)} (${points.length} ${pluralUa(points.length, { one: "запис", few: "записи", many: "записів" })}):`,
     `Перший: ${fmt(first)} ${metric.unit} → останній: ${fmt(last)} ${metric.unit} (${diff >= 0 ? "+" : ""}${fmt(diff)})`,
     `Мін: ${fmt(Math.min(...values))} | макс: ${fmt(Math.max(...values))} ${metric.unit}`,
   ];

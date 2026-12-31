@@ -342,6 +342,81 @@ describe("query_body_log", () => {
   const iso = (daysAgo: number) =>
     new Date(Date.now() - daysAgo * 86_400_000).toISOString();
 
+  const dailyFields = {
+    sleepHours: null,
+    energyLevel: null,
+    moodScore: null,
+    note: "",
+  };
+
+  it("одне зважування, віддзеркалене в журналі й замірах, не подвоює історію", () => {
+    __setFizrukSqliteCacheForTests({
+      measurements: [{ id: "m", at: iso(1), weightKg: 82 }],
+      dailyLog: [{ ...dailyFields, id: "d", at: iso(1), weightKg: 82 }],
+    });
+    const out = call({ name: "query_body_log", input: { metric: "weight" } });
+    expect(out).toContain("(1 запис)");
+    expect(out).not.toContain("Останні:");
+  });
+
+  it("бере останню вагу доби пристрою, за однакового часу перевага заміру", () => {
+    __setFizrukSqliteCacheForTests({
+      measurements: [
+        { id: "a", at: "2026-04-21T23:55:00", weightKg: 82 },
+        { id: "b", at: "2026-04-22T10:00:00", weightKg: 81 },
+        { id: "future", at: "2026-04-22T12:01:00", weightKg: 95 },
+      ],
+      dailyLog: [
+        {
+          ...dailyFields,
+          id: "early",
+          at: "2026-04-22T00:05:00",
+          weightKg: 90,
+        },
+        { ...dailyFields, id: "same", at: "2026-04-22T10:00:00", weightKg: 83 },
+      ],
+    });
+    const out = call({ name: "query_body_log", input: { metric: "weight" } });
+    expect(out).toContain("(2 записи)");
+    expect(out).toContain("82 кг → останній: 81 кг");
+    expect(out).toContain("Мін: 81 | макс: 82 кг");
+  });
+
+  it("не змішує неповні заміри шиї й талії та зберігає обидва обхвати за добу", () => {
+    __setFizrukSqliteCacheForTests({
+      measurements: [
+        { id: "a", at: "2026-04-22T08:00:00", neckCm: 38.5 },
+        { id: "b", at: "2026-04-22T09:00:00", waistCm: 88 },
+        { id: "c", at: "2026-04-22T10:00:00", neckCm: 39.5 },
+      ],
+    });
+    expect(
+      call({ name: "query_body_log", input: { metric: "neck" } }),
+    ).toContain("38,5 см → останній: 39,5 см (+1)");
+    expect(
+      call({ name: "query_body_log", input: { metric: "waist" } }),
+    ).toContain("88 см → останній: 88 см");
+  });
+
+  it("вага з пізнішого запису журналу замінює ранковий замір у межах однієї доби", () => {
+    __setFizrukSqliteCacheForTests({
+      measurements: [{ id: "m", at: "2026-04-22T08:00:00", weightKg: 84 }],
+      dailyLog: [
+        {
+          ...dailyFields,
+          id: "later",
+          at: "2026-04-22T11:00:00",
+          weightKg: 81.5,
+        },
+      ],
+    });
+    const out = call({
+      name: "query_body_log",
+      input: { metric: "weight", period_days: 1 },
+    });
+    expect(out).toContain("Вага за 1 день (1 запис)");
+    expect(out).toContain("Мін: 81,5 | макс: 81,5 кг");
+  });
   it("вага з майбутніх замірів і журналу не рахується останньою чи максимальною", () => {
     __setFizrukSqliteCacheForTests({
       measurements: [
@@ -354,7 +429,7 @@ describe("query_body_log", () => {
       ] as never,
     });
     const out = call({ name: "query_body_log", input: { metric: "weight" } });
-    expect(out).toContain("(2 записів)");
+    expect(out).toContain("(2 записи)");
     expect(out).toContain("82 кг → останній: 81 кг");
     expect(out).toContain("Мін: 81 | макс: 82 кг");
   });
@@ -365,7 +440,7 @@ describe("query_body_log", () => {
       dailyLog: [{ id: "d1", at: iso(2), weightKg: 80.5 }] as never,
     });
     const out = call({ name: "query_body_log", input: { metric: "weight" } });
-    expect(out).toContain("Вага за 30 днів (2 записів)");
+    expect(out).toContain("Вага за 30 днів (2 записи)");
     expect(out).toContain("82 кг → останній: 80,5 кг");
     expect(out).toContain("Мін: 80,5");
   });
