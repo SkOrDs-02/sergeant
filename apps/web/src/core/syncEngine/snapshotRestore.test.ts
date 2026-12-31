@@ -232,6 +232,115 @@ describe("snapshotRestore — копія приводиться до стану 
     expect(await habitIds()).toEqual(["h-stale"]);
   });
 
+  it.each([JSON.stringify({ name: "Незбережена звичка" }), "{"])(
+    "рядок черги з непридатним ключем (%s) захищає таблицю",
+    async (row) => {
+      await seedLocal("h-local", "h-other");
+      queue("h-local", "rejected");
+      db.prepare(
+        "UPDATE sync_op_outbox SET row = ? WHERE idempotency_key = ?",
+      ).run(row, "k-h-local");
+
+      const result = await restoreFromSnapshot({
+        client,
+        userId: USER_ID,
+        fetchSnapshot: async () => snapshotPage(["h-cloud"], 40, null),
+        isConstraintFailure,
+      });
+
+      expect(result).toMatchObject({
+        status: "restored",
+        applied: 1,
+        removed: 0,
+      });
+      expect(await habitIds()).toEqual(["h-cloud", "h-local", "h-other"]);
+      expect(await readPullSinceCursor(client, USER_ID)).toBe(40);
+    },
+  );
+
+  it("відхиляє окремий рядок із порушенням обмеження й дочитує знімок", async () => {
+    db.exec(`
+      CREATE TRIGGER reject_habit BEFORE INSERT ON routine_habits
+        WHEN NEW.id = 'h-rejected'
+        BEGIN SELECT RAISE(ABORT, 'habit constraint'); END;
+    `);
+    const onRejected = vi.fn();
+
+    const result = await restoreFromSnapshot({
+      client,
+      userId: USER_ID,
+      fetchSnapshot: async () =>
+        snapshotPage(["h-rejected", "h-valid"], 40, null),
+      isConstraintFailure: (error) =>
+        error instanceof Database.SqliteError &&
+        error.code === "SQLITE_CONSTRAINT_TRIGGER",
+      onRejected,
+    });
+
+    expect(result).toMatchObject({
+      status: "restored",
+      applied: 1,
+      rejected: 1,
+    });
+    expect(onRejected).toHaveBeenCalledOnce();
+    expect(onRejected).toHaveBeenCalledWith(
+      expect.objectContaining({
+        row: expect.objectContaining({ id: "h-rejected" }),
+      }),
+      expect.objectContaining({ code: "SQLITE_CONSTRAINT_TRIGGER" }),
+    );
+    expect(await habitIds()).toEqual(["h-valid"]);
+    expect(await readPullSinceCursor(client, USER_ID)).toBe(40);
+  });
+
+  it.each([
+    { step: "до запиту знімка", marker: "SELECT 1 AS one", status: "pending" },
+    {
+      step: "до очищення",
+      marker: "SELECT table_name, row",
+      status: "rejected",
+    },
+  ])(
+    "збій читання черги $step зберігає локальний рядок і курсор",
+    async ({ marker, status }) => {
+      await seedLocal("h-local");
+      await writePullSinceCursor(client, USER_ID, 7);
+      queue("h-local", status);
+      const fetchSnapshot = vi
+        .fn()
+        .mockResolvedValue(snapshotPage([], 40, null));
+      const all = client.all.bind(client);
+      const failingClient: SqliteMigrationClient = {
+        ...client,
+        all<T extends Record<string, unknown>>(
+          sql: string,
+          params?: readonly unknown[],
+        ) {
+          if (sql.includes(marker))
+            throw new Error("SQLITE_IOERR: outbox read");
+          return all<T>(sql, params);
+        },
+      };
+
+      await expect(
+        restoreFromSnapshot({
+          client: failingClient,
+          userId: USER_ID,
+          fetchSnapshot,
+          isConstraintFailure,
+        }),
+      ).rejects.toThrow("SQLITE_IOERR: outbox read");
+
+      expect(fetchSnapshot).toHaveBeenCalledTimes(status === "pending" ? 0 : 1);
+      expect(await habitIds()).toEqual(["h-local"]);
+      expect(await readPullSinceCursor(client, USER_ID)).toBe(7);
+      expect(
+        await readCursorValue(client, `replica_bootstrap:${USER_ID}`),
+      ).toBe(0);
+      expect(isSnapshotRestoring()).toBe(false);
+    },
+  );
+
   it("обрив посеред: зведення не відбувається, курсор не рухається", async () => {
     await seedLocal("h-stale");
     await writePullSinceCursor(client, USER_ID, 7);

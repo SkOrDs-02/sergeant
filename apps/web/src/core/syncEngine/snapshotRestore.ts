@@ -112,8 +112,7 @@ function rowKey(
 }
 
 /**
- * Відновити копію зі знімка. Не скидає позначку «триває» в UI при помилці:
- * `finally` гасить її завжди.
+ * Відновити копію зі знімка. `finally` скидає позначку «триває» і при помилці.
  */
 export async function restoreFromSnapshot(
   deps: SnapshotRestoreDeps,
@@ -185,26 +184,23 @@ export async function restoreFromSnapshot(
 
     // Захищене чергою: локальні правки, яких сервер не має (будь-який статус).
     const protectedKeys = new Set<string>();
-    try {
-      const queued = await client.all<{ table_name: string; row: string }>(
-        `SELECT table_name, row FROM sync_op_outbox WHERE user_id = ?`,
-        [userId],
-      );
-      for (const entry of queued) {
-        const info = pkByTable.get(entry.table_name);
-        if (!info || info.pk.length === 0) continue;
-        let row: Record<string, unknown> | null = null;
-        try {
-          row = JSON.parse(entry.row) as Record<string, unknown>;
-        } catch {
-          row = null;
-        }
-        const key = row ? rowKey(info.pk, row) : null;
-        if (key === null) unsweepable.add(entry.table_name);
-        else protectedKeys.add(`${entry.table_name}\u0000${key}`);
+    // Без прочитаної черги не знаємо, які рядки можна видаляти.
+    const queued = await client.all<{ table_name: string; row: string }>(
+      `SELECT table_name, row FROM sync_op_outbox WHERE user_id = ?`,
+      [userId],
+    );
+    for (const entry of queued) {
+      const info = pkByTable.get(entry.table_name);
+      if (!info || info.pk.length === 0) continue;
+      let row: Record<string, unknown> | null = null;
+      try {
+        row = JSON.parse(entry.row) as Record<string, unknown>;
+      } catch {
+        row = null;
       }
-    } catch {
-      // Черги в розділі немає: захищати нічого.
+      const key = row ? rowKey(info.pk, row) : null;
+      if (key === null) unsweepable.add(entry.table_name);
+      else protectedKeys.add(`${entry.table_name}\u0000${key}`);
     }
 
     let removed = 0;
