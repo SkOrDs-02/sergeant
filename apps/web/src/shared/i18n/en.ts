@@ -634,7 +634,7 @@ export const messagesEn: Partial<{
     weightSyncHint: "Synced with the Body journal in Fizruk",
     countWorkoutsLabel: "Count workouts in the target",
     countWorkoutsHint:
-      "Off: the target comes from your activity level, which already accounts for training up front. On: the target starts at rest and adds what you actually burned today, and the activity level stops accounting for training.",
+      "Off: the target comes from your activity level, which already accounts for training up front. On: the target starts from a sedentary day and adds your average workout burn over the last 14 days.",
     save: "Save",
     saveSuccess: "Biometrics saved",
     saveError: "Could not save biometrics",

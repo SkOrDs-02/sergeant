@@ -17,7 +17,6 @@
  */
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
-import { Switch } from "@shared/components/ui/Switch";
 import { useToast } from "@shared/hooks/useToast";
 import { messages } from "@shared/i18n/uk";
 import { useDailyLog } from "../../modules/fizruk/hooks/useDailyLog";
@@ -83,29 +82,7 @@ export function BiometricsSection({ online = true }: BiometricsSectionProps) {
       </div>
 
       <div className="divide-y divide-line/60">
-        <BiometricsFormFields
-          state={formState}
-          disabled={editingDisabled}
-          afterActivity={
-            /* Тумблер стоїть поруч із рівнем активності, бо він про ту саму
-               модель розрахунку: увімкнений, він забирає тренування з
-               множника і повертає їх явним доданком. */
-            <div className="px-4 py-4 space-y-2">
-              <Switch
-                checked={formState.form.countWorkoutsInGoal}
-                onChange={(checked) =>
-                  formState.setForm((prev) => ({
-                    ...prev,
-                    countWorkoutsInGoal: checked,
-                  }))
-                }
-                disabled={editingDisabled}
-                label={COPY.countWorkoutsLabel}
-                description={COPY.countWorkoutsHint}
-              />
-            </div>
-          }
-        />
+        <BiometricsFormFields state={formState} disabled={editingDisabled} />
 
         <div className="px-4 py-4 flex items-center justify-end gap-2">
           <Button
