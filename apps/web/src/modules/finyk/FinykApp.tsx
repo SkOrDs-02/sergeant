@@ -121,10 +121,7 @@ export default function App({
   // для індикатора в списку транзакцій І для write-through записувача
   // ReceiptScanSheet/BulkImportSheet (`FinykScanEntryPoints`).
   const receiptLinks = useFinykReceiptLinks();
-  const receiptBank = useReceiptBankMatches(
-    toast,
-    receiptLinks.recordReceiptLink,
-  );
+  const receiptBank = useReceiptBankMatches(toast, receiptLinks, mono);
   const [page, navigate] = useFinykRoute();
   useFinykUrlHygiene(page);
   const focusLimitCategoryId = useFinykQueryParam("cat");

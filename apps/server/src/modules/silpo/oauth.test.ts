@@ -4,7 +4,13 @@ import type { Mock } from "vitest";
 const mocks = vi.hoisted(() => ({
   loggerWarn: vi.fn(),
   recordExternalHttp: vi.fn(),
+  dbQuery: vi.fn(),
+  captureMessage: vi.fn(),
 }));
+
+vi.mock("@sentry/node", () => ({ captureMessage: mocks.captureMessage }));
+
+vi.mock("../../db.js", () => ({ query: mocks.dbQuery }));
 
 vi.mock("../../obs/logger.js", () => ({
   logger: { warn: mocks.loggerWarn, info: vi.fn(), error: vi.fn() },
@@ -54,9 +60,23 @@ function fetchMock(): Mock {
   return mock as Mock;
 }
 
+/** Відповідь token-ендпоінта на пробу живого клієнта: клієнт відомий, грант ні. */
+function clientAlive(): Response {
+  return jsonResponse({ error: "invalid_grant" }, 400);
+}
+
+/** Те саме для клієнта, якого Сільпо забуло. */
+function clientForgotten(): Response {
+  return jsonResponse(
+    { error: "invalid_client", error_description: "Client not found" },
+    401,
+  );
+}
+
 /**
- * In-memory stand-in for the `silpo_oauth_state` table — routes by SQL
- * substring, honours the TTL filter the real statements carry.
+ * In-memory stand-in for the `silpo_oauth_state` and `silpo_oauth_client`
+ * tables — routes by SQL substring, honours the TTL filter and the
+ * conditional upsert the real statements carry.
  */
 function makeStateDb(clock: { now: number }) {
   const rows = new Map<
@@ -68,7 +88,23 @@ function makeStateDb(clock: { now: number }) {
       created_at: number;
     }
   >();
+  const clients = new Map<string, string>();
   const query = (async (text: string, values: unknown[] = []) => {
+    if (text.includes("SELECT client_id FROM silpo_oauth_client")) {
+      const clientId = clients.get(values[0] as string);
+      return clientId
+        ? { rows: [{ client_id: clientId }], rowCount: 1 }
+        : { rows: [], rowCount: 0 };
+    }
+    if (text.includes("INSERT INTO silpo_oauth_client")) {
+      const [configured, fresh, replaced] = values as [string, string, string];
+      const existing = clients.get(configured);
+      if (existing !== undefined && existing !== replaced) {
+        return { rows: [], rowCount: 0 };
+      }
+      clients.set(configured, fresh);
+      return { rows: [], rowCount: 1 };
+    }
     if (text.includes("INSERT INTO silpo_oauth_state")) {
       const [state, userId, verifier, redirectUri] = values as string[];
       rows.set(state!, {
@@ -100,12 +136,14 @@ function makeStateDb(clock: { now: number }) {
     throw new Error(`fake db: unhandled query: ${text}`);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   }) as any;
-  return { query, size: () => rows.size };
+  return { query, clients, size: () => rows.size };
 }
 
 beforeEach(() => {
   mocks.recordExternalHttp.mockReset();
   mocks.loggerWarn.mockReset();
+  mocks.captureMessage.mockReset();
+  mocks.dbQuery.mockReset().mockResolvedValue({ rows: [], rowCount: 0 });
   __silpoOAuthTestHooks().clearMetadataCache();
 });
 
@@ -157,7 +195,9 @@ describe("discoverOAuthMetadata", () => {
 describe("buildAuthorizationUrl / consumeAuthorizationState", () => {
   it("builds a PKCE S256 authorize URL and stores state → verifier for one-time consumption", async () => {
     const mock = fetchMock();
-    mock.mockResolvedValueOnce(jsonResponse(METADATA));
+    mock
+      .mockResolvedValueOnce(jsonResponse(METADATA))
+      .mockResolvedValueOnce(clientAlive());
     const clock = { now: 1_700_000_000_000 };
     const db = makeStateDb(clock);
 
@@ -197,7 +237,9 @@ describe("buildAuthorizationUrl / consumeAuthorizationState", () => {
 
   it("refuses a state older than the TTL", async () => {
     const mock = fetchMock();
-    mock.mockResolvedValueOnce(jsonResponse(METADATA));
+    mock
+      .mockResolvedValueOnce(jsonResponse(METADATA))
+      .mockResolvedValueOnce(clientAlive());
     const clock = { now: 1_700_000_000_000 };
     const db = makeStateDb(clock);
 
@@ -215,7 +257,9 @@ describe("buildAuthorizationUrl / consumeAuthorizationState", () => {
     // Регресія: доки мапа була в памʼяті процесу, будь-який редеплой у
     // 10-хвилинне вікно авторизації повертав людину в `invalid_state`.
     const mock = fetchMock();
-    mock.mockResolvedValueOnce(jsonResponse(METADATA));
+    mock
+      .mockResolvedValueOnce(jsonResponse(METADATA))
+      .mockResolvedValueOnce(clientAlive());
     const clock = { now: 1_700_000_000_000 };
     const db = makeStateDb(clock);
 
@@ -235,7 +279,9 @@ describe("buildAuthorizationUrl / consumeAuthorizationState", () => {
 
   it("sweeps expired rows when a new authorization starts", async () => {
     const mock = fetchMock();
-    mock.mockResolvedValue(jsonResponse(METADATA));
+    mock
+      .mockResolvedValueOnce(jsonResponse(METADATA))
+      .mockImplementation(async () => clientAlive());
     const clock = { now: 1_700_000_000_000 };
     const db = makeStateDb(clock);
 
@@ -256,6 +302,127 @@ describe("buildAuthorizationUrl / consumeAuthorizationState", () => {
     expect(db.size()).toBe(1); // протухлий підметено, лишився новий
   });
 });
+describe("забутий client_id (інцидент 2026-12-31)", () => {
+  const REDIRECT_URI = "https://api.example.com/api/silpo/callback";
+  const connect = (db: ReturnType<typeof makeStateDb>) =>
+    buildAuthorizationUrl({
+      userId: "user-1",
+      redirectUri: REDIRECT_URI,
+      query: db.query,
+    });
+  const clientIdOf = (url: string) =>
+    new URL(url).searchParams.get("client_id");
+
+  it("реєструє нового клієнта і веде на сторінку входу вже з ним", async () => {
+    const mock = fetchMock();
+    mock
+      .mockResolvedValueOnce(jsonResponse(METADATA))
+      .mockResolvedValueOnce(clientForgotten())
+      .mockResolvedValueOnce(jsonResponse({ client_id: "client-b" }, 201));
+    const db = makeStateDb({ now: 1_700_000_000_000 });
+
+    const { url } = await connect(db);
+
+    expect(clientIdOf(url)).toBe("client-b");
+    const [registerUrl, init] = mock.mock.calls[2] as [string, RequestInit];
+    expect(registerUrl).toBe(METADATA.registration_endpoint);
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      redirect_uris: [REDIRECT_URI],
+      token_endpoint_auth_method: "none",
+    });
+    expect(mocks.captureMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("обмін коду й refresh після заміни йдуть з новим client_id", async () => {
+    const mock = fetchMock();
+    mock.mockResolvedValueOnce(jsonResponse(METADATA));
+    mock.mockImplementation(async () => jsonResponse({ access_token: "at" }));
+    const db = makeStateDb({ now: 1_700_000_000_000 });
+    db.clients.set("test-client-id", "client-b");
+
+    await exchangeCode({
+      code: "c",
+      codeVerifier: "v",
+      redirectUri: REDIRECT_URI,
+      query: db.query,
+    });
+    await refreshTokens("rt-1", db.query);
+
+    const sent = mock.mock.calls
+      .slice(1)
+      .map(([, init]) =>
+        new URLSearchParams((init as RequestInit).body as string).get(
+          "client_id",
+        ),
+      );
+    expect(sent).toEqual(["client-b", "client-b"]);
+  });
+
+  it("заміну теж можуть забути: реєструє наступного клієнта", async () => {
+    const mock = fetchMock();
+    mock
+      .mockResolvedValueOnce(jsonResponse(METADATA))
+      .mockResolvedValueOnce(clientForgotten())
+      .mockResolvedValueOnce(jsonResponse({ client_id: "client-c" }, 201));
+    const db = makeStateDb({ now: 1_700_000_000_000 });
+    db.clients.set("test-client-id", "client-b");
+
+    expect(clientIdOf((await connect(db)).url)).toBe("client-c");
+    expect(db.clients.get("test-client-id")).toBe("client-c");
+  });
+
+  it("паралельний /connect бере клієнта переможця, а не свого", async () => {
+    const mock = fetchMock();
+    const db = makeStateDb({ now: 1_700_000_000_000 });
+    mock
+      .mockResolvedValueOnce(jsonResponse(METADATA))
+      .mockResolvedValueOnce(clientForgotten())
+      .mockImplementationOnce(async () => {
+        db.clients.set("test-client-id", "client-winner");
+        return jsonResponse({ client_id: "client-loser" }, 201);
+      });
+
+    expect(clientIdOf((await connect(db)).url)).toBe("client-winner");
+  });
+
+  it.each([
+    ["503", async () => new Response("down", { status: 503 })],
+    ["429", async () => jsonResponse({ error: "slow_down" }, 429)],
+    [
+      "збій мережі",
+      async () => {
+        throw new Error("network");
+      },
+    ],
+  ])("%s на пробі не міняє клієнта", async (_name, probe) => {
+    const mock = fetchMock();
+    mock
+      .mockResolvedValueOnce(jsonResponse(METADATA))
+      .mockImplementationOnce(probe);
+    const db = makeStateDb({ now: 1_700_000_000_000 });
+
+    expect(clientIdOf((await connect(db)).url)).toBe("test-client-id");
+    expect(mock).toHaveBeenCalledTimes(2);
+    expect(db.clients.size).toBe(0);
+  });
+
+  it("реєстрація не вдалась: помилка, а не редірект у глухий кут", async () => {
+    const mock = fetchMock();
+    mock
+      .mockResolvedValueOnce(jsonResponse(METADATA))
+      .mockResolvedValueOnce(clientForgotten())
+      .mockResolvedValueOnce(new Response("no", { status: 500 }));
+    const db = makeStateDb({ now: 1_700_000_000_000 });
+
+    await expect(connect(db)).rejects.toThrow(/DCR failed: HTTP 500/);
+    expect(db.size()).toBe(0);
+    expect(mocks.captureMessage).toHaveBeenCalledWith(
+      "Silpo forgot our OAuth client, re-registration failed",
+      expect.objectContaining({ level: "error" }),
+    );
+  });
+});
+
 describe("exchangeCode", () => {
   it("posts the PKCE grant and parses the token response", async () => {
     const mock = fetchMock();

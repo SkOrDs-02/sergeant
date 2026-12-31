@@ -1,14 +1,19 @@
+// Status: Active
 import { describe, expect, it } from "vitest";
 
+import type { Workout, WorkoutItem, WorkoutSet } from "../types.js";
 import { PROGRAM_CATALOGUE } from "./catalogue.js";
 import { resolveProgramCursor } from "./cursor.js";
+import type { TrainingProgramDef } from "./types.js";
 import {
   isLighterWeekOffered,
   lighterWeekSets,
   parseProgramRun,
   PROGRAM_WEEKS_EPOCH,
+  programWeightChanges,
   resolveProgramProgress,
   resolveProgramWeek,
+  startProgramRun,
 } from "./week.js";
 
 const program = PROGRAM_CATALOGUE.find((p) => p.id === "starting_strength")!;
@@ -62,6 +67,7 @@ describe("resolveProgramProgress", () => {
       session(1, { reps: 0 }),
       { ...session(2), programRef: { programId: "ppl", slot: 0 } },
       { ...session(3), programRef: null },
+      { ...session(4), startedAt: null },
       session(40),
     ];
     expect(resolveProgramProgress(program, list, START)?.done).toBe(2);
@@ -117,6 +123,10 @@ describe("проходження програми", () => {
     }
   });
 
+  it("читає старе проходження без записаного вибору легших тижнів", () => {
+    expect(parseProgramRun({ ...run, lighterWeeks: null })).toEqual(run);
+  });
+
   it("проходження іншої програми не читається", () => {
     const state = resolveProgramWeek(program, sessions(4 * perWeek), {
       ...run,
@@ -137,5 +147,134 @@ describe("проходження програми", () => {
     expect(
       resolveProgramCursor(program, done, at, "2027-02-01T00:00:00.000Z")?.slot,
     ).toBe(0);
+  });
+
+  it.each([
+    { answer: true, lighter: true },
+    { answer: false, lighter: false },
+  ])("зберігає вибір легшого тижня: $answer", ({ answer, lighter }) => {
+    const stored = JSON.stringify({
+      ...startProgramRun(program.id, new Date(START)),
+      lighterWeeks: { 5: answer },
+    });
+    const restored = parseProgramRun(stored);
+    expect(restored?.startedAt).toBe(START);
+    expect(
+      resolveProgramWeek(program, sessions(4 * perWeek), restored),
+    ).toMatchObject({ week: 5, lighter, offerLighter: false });
+  });
+
+  it.each([{ schedule: [] }, { durationWeeks: 0 }])(
+    "програма без повного розкладу чи тривалості не має поточного тижня",
+    (override) => {
+      expect(
+        resolveProgramWeek({ ...program, ...override }, sessions(2), run),
+      ).toBeNull();
+    },
+  );
+});
+
+describe("підсумок робочої ваги", () => {
+  const summaryProgram: TrainingProgramDef = {
+    ...program,
+    schedule: [
+      { day: 1, sessionKey: "base", name: "База" },
+      { day: 3, sessionKey: "removed", name: "Вилучена сесія" },
+    ],
+    sessions: {
+      base: {
+        name: "База",
+        exerciseIds: ["squat", "bench", "row", "pullup"],
+        progressionKg: 2.5,
+        defaultRestSec: 120,
+      },
+    },
+  };
+
+  function lift(
+    exerciseId: string,
+    nameUk: string,
+    ...sets: WorkoutSet[]
+  ): WorkoutItem {
+    return {
+      id: exerciseId,
+      exerciseId,
+      nameUk,
+      primaryGroup: "",
+      musclesPrimary: [],
+      musclesSecondary: [],
+      type: "strength",
+      sets,
+    };
+  }
+
+  const working = (weightKg: number): WorkoutSet => ({ weightKg, reps: 5 });
+
+  function workout(index: number, items: WorkoutItem[]): Workout {
+    const saved = session(index);
+    return {
+      ...saved,
+      id: `workout-${index}`,
+      groups: [],
+      warmup: null,
+      cooldown: null,
+      note: "",
+      items,
+      programRef: { programId: summaryProgram.id, slot: 0 },
+    };
+  }
+
+  it("бере найважчий робочий підхід першого й останнього тренування", () => {
+    const first = workout(0, [
+      lift("squat", "Присідання", working(55), working(60)),
+      lift("bench", "Жим", working(35)),
+      lift("row", "Тяга", working(40)),
+    ]);
+    const middle = workout(1, [
+      lift("squat", "Присідання", working(110)),
+      lift("bench", "Жим", working(55)),
+      lift("row", "Тяга", working(50)),
+    ]);
+    const last = workout(2, [
+      lift("squat", "Присідання", working(75), working(70), {
+        ...working(125),
+        setType: "warmup",
+      }),
+      lift("bench", "Жим лежачи", working(45), {
+        ...working(90),
+        done: false,
+      }),
+      lift("row", "Тяга", working(55)),
+    ]);
+    const outside = workout(-1, last.items);
+    const invalidSlot = workout(3, middle.items);
+    invalidSlot.programRef = { programId: summaryProgram.id, slot: 99 };
+
+    expect(
+      programWeightChanges(
+        summaryProgram,
+        [last, outside, invalidSlot, first, middle],
+        START,
+      ),
+    ).toEqual([
+      { exerciseId: "squat", name: "Присідання", fromKg: 60, toKg: 75 },
+      { exerciseId: "bench", name: "Жим лежачи", fromKg: 35, toKg: 45 },
+    ]);
+  });
+
+  it("пропускає вправи без двох вимірів робочої ваги", () => {
+    const first = workout(0, [
+      lift("squat", "Присідання", working(60), working(55), working(55)),
+      lift("bench", "Жим", working(35)),
+      lift("pullup", "Підтягування", working(0)),
+    ]);
+    const last = workout(1, [
+      lift("squat", "Присідання", working(70), working(65), working(65)),
+      { ...lift("row", "Тяга"), sets: undefined },
+      lift("pullup", "Підтягування", working(0)),
+    ]);
+    expect(programWeightChanges(summaryProgram, [first, last], START)).toEqual([
+      { exerciseId: "squat", name: "Присідання", fromKg: 60, toKg: 70 },
+    ]);
   });
 });

@@ -6,7 +6,10 @@ import {
   createSqliteAdapter,
   type SqliteMigrationClient,
 } from "@sergeant/db-schema/migrate/sqlite";
-import { ROUTINE_CLIENT_MIGRATIONS } from "@sergeant/db-schema/sqlite";
+import {
+  NUTRITION_CLIENT_MIGRATIONS,
+  ROUTINE_CLIENT_MIGRATIONS,
+} from "@sergeant/db-schema/sqlite";
 import { runMigrations } from "@sergeant/db-schema/migrate/runner";
 import type { SyncV2PullOp } from "@sergeant/api-client";
 
@@ -153,6 +156,128 @@ describe("adoptStoredClientTs (data-51)", () => {
         .get(),
     ).toEqual({ updated_at: T0, deleted_at: T0 });
   });
+
+  it("розпізнає SQLite-формат тієї самої мітки та зберігає попереднє видалення", async () => {
+    db.prepare(
+      `UPDATE routine_habits
+          SET updated_at = '2026-11-21 12:01:30', deleted_at = ?
+        WHERE id = 'h-1'`,
+    ).run(B_TS);
+
+    expect(
+      await adoptStoredClientTs(client, {
+        table: "routine_habits",
+        op: "delete",
+        row: habitRow("з пристрою A"),
+        sentClientTs: A_LOCAL,
+        storedClientTs: T0,
+      }),
+    ).toBe(true);
+    expect(
+      db.prepare("SELECT updated_at, deleted_at FROM routine_habits").get(),
+    ).toEqual({ updated_at: T0, deleted_at: B_TS });
+  });
+
+  it("обмежує квитанцію акаунтом для таблиці з окремим ключем рядка", async () => {
+    expect(
+      await adoptStoredClientTs(client, {
+        table: "routine_habits",
+        op: "update",
+        row: { id: "h-1", user_id: "user-b" },
+        sentClientTs: A_LOCAL,
+        storedClientTs: T0,
+      }),
+    ).toBe(false);
+    expect(local().updated_at).toBe(A_LOCAL);
+  });
+
+  it("оновлює лише один рядок за повним складеним ключем після міграції модуля", async () => {
+    const day = "2026-11-21";
+    const input = {
+      table: "nutrition_water_log",
+      op: "update",
+      row: { user_id: USER, date_key: day },
+      sentClientTs: A_LOCAL,
+      storedClientTs: T0,
+    };
+    expect(await adoptStoredClientTs(client, input)).toBe(false);
+
+    await runMigrations({
+      adapter: createSqliteAdapter(client),
+      files: NUTRITION_CLIENT_MIGRATIONS,
+      tableName: "__nutrition_migrations",
+    });
+    const insert = db.prepare(
+      `INSERT INTO nutrition_water_log (user_id, date_key, volume_ml, updated_at)
+       VALUES (?, ?, ?, ?)`,
+    );
+    insert.run(USER, day, 450, A_LOCAL);
+    insert.run(USER, "2026-11-22", 600, A_LOCAL);
+    insert.run("user-b", day, 250, A_LOCAL);
+
+    expect(await adoptStoredClientTs(client, input)).toBe(true);
+    expect(await adoptStoredClientTs(client, input)).toBe(false);
+    expect(
+      db
+        .prepare(
+          `SELECT user_id, date_key, volume_ml, updated_at
+           FROM nutrition_water_log ORDER BY user_id, date_key`,
+        )
+        .all(),
+    ).toEqual([
+      { user_id: USER, date_key: day, volume_ml: 450, updated_at: T0 },
+      {
+        user_id: USER,
+        date_key: "2026-11-22",
+        volume_ml: 600,
+        updated_at: A_LOCAL,
+      },
+      { user_id: "user-b", date_key: day, volume_ml: 250, updated_at: A_LOCAL },
+    ]);
+  });
+
+  it("залишає мітки без змін, якщо в локальній таблиці відсутній первинний ключ", async () => {
+    db.exec(`CREATE TABLE nutrition_water_log (user_id TEXT, updated_at TEXT)`);
+    db.prepare("INSERT INTO nutrition_water_log VALUES (?, ?), (?, ?)").run(
+      USER,
+      A_LOCAL,
+      "user-b",
+      A_LOCAL,
+    );
+
+    expect(
+      await adoptStoredClientTs(client, {
+        table: "nutrition_water_log",
+        op: "update",
+        row: { user_id: USER, date_key: "2026-11-21" },
+        sentClientTs: A_LOCAL,
+        storedClientTs: T0,
+      }),
+    ).toBe(false);
+    expect(
+      db.prepare("SELECT DISTINCT updated_at FROM nutrition_water_log").all(),
+    ).toEqual([{ updated_at: A_LOCAL }]);
+  });
+
+  it.each([
+    { table: "unknown_table", row: { id: "h-1", user_id: USER } },
+    { table: "routine_habits", row: { user_id: USER } },
+    { table: "routine_habits", row: { id: { value: "h-1" }, user_id: USER } },
+  ])(
+    "залишає SQLite без змін за непридатної квитанції для $table",
+    async ({ table, row }) => {
+      expect(
+        await adoptStoredClientTs(client, {
+          table,
+          op: "update",
+          row,
+          sentClientTs: A_LOCAL,
+          storedClientTs: T0,
+        }),
+      ).toBe(false);
+      expect(local().updated_at).toBe(A_LOCAL);
+    },
+  );
 
   it("increment і таблиці без updated_at не чіпаються", async () => {
     expect(

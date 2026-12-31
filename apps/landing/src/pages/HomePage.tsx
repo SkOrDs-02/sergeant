@@ -54,7 +54,7 @@ function HeroCollage() {
         />
         <PhoneFrame
           src="/screens/hero-routine.webp"
-          alt="Огляд Рутини: сьогоднішні звички, усі пʼять виконано, найкраща серія 30 днів"
+          alt="Огляд Рутини: звички на сьогодні, усі пʼять виконано, найдовша активна серія 30 днів"
           className="mt-6 w-[46%] lg:absolute lg:right-0 lg:top-12 lg:mt-0 lg:w-[226px]"
         />
       </div>

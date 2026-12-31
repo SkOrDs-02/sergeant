@@ -186,6 +186,7 @@ pnpm check
 ### Фаза 3 — Realtime + ops
 
 - [x] Client SSE consumer (`syncStreamConsumer.ts`, fetch-стрім замість `EventSource` заради `X-Origin-Device-Id`) as optional fast-path before pull. Сигнал «зроби pull», не курсор; сервер за `SYNC_V2_STREAM_ENABLED` (дефолт off, 404). Ручний E2E з увімкненим прапорцем пройдено 2026-11-20 (два браузери одного акаунта, локальний стек як у `critical-flow`): чужий push доходить pull-ом за 0,8 с. Тим самим прогоном знайдено й виправлено дві речі: на SIGTERM стріми тримали `server.close()` увесь grace і обривались посеред chunked-відповіді (фази зупинки полерів після HTTP пропускались), а клієнт слав кожен такий обрив у Sentry. Тепер сервер закриває їх кадром `closed: shutdown`, обрив відкритого стріму в Sentry не йде, `closed: evicted` відкладає реконект на 5 хв.
+      Після перезапуску клієнт ігнорує HTTP-відповіді з попереднього з’єднання, щоб їхні статуси не впливали на повторні спроби поточного з’єднання.
 - [ ] ADR-0065 implementation: `sync_op_log` retention + PG NOTIFY multi-instance fan-out. _Рішення власника 2026-11-21: NOTIFY fan-out свідомо відкладено, тригер - другий інстанс API; поки інстанс один, SSE з одного процесу достатньо. Retention журналу реалізовано за прапорцем._
 - [ ] Wire SLO alert `BackendHealthP95High` (design-only today).
 

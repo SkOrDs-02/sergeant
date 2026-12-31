@@ -97,6 +97,10 @@ export const nutritionPagesMessages = {
     conditions: "Що врахувати",
     goal: "Ціль",
     goalEmpty: "не задано",
+    adaptiveOff:
+      "Щотижневе уточнення норми за вагою вимкнено, ціль сама не зміниться.",
+    adaptiveEnable: "Увімкнути",
+    adaptiveEnabled: "Уточнення норми за вагою ввімкнено",
     kcal: "ккал",
     pantry: "Комора",
     myFoodsHint: "Власні страви й упаковки",
