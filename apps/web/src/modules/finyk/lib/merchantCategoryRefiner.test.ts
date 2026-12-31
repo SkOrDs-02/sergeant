@@ -65,6 +65,40 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("фоновий refiner мерчантів", () => {
+  it("не записує пізню відповідь після знищення черги", async () => {
+    const merchant = item("кав'ярня тест");
+    let complete!: (value: MerchantCategoryResolveResponse) => void;
+    const response = new Promise<MerchantCategoryResolveResponse>((resolve) => {
+      complete = resolve;
+    });
+    const resolve = vi.fn(() => response);
+    const refiner = createMerchantCategoryRefiner({
+      resolve,
+      isOnline: () => true,
+      hasSession: () => true,
+    });
+    refiner.enqueue([merchant]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resolve).toHaveBeenCalledOnce();
+
+    refiner.dispose();
+    complete({
+      catalogVersion: MERCHANT_MODEL_CATALOG_VERSION,
+      entries: [
+        {
+          status: "resolved",
+          merchantKey: merchant.merchantKey,
+          categoryId: "food",
+          confidence: 0.9,
+        },
+      ],
+    });
+    await vi.runAllTimersAsync();
+    expect(readMerchantModelDecisions()).toEqual({});
+    expect(readAskedAt()).toEqual({});
+    expect(resolve).toHaveBeenCalledOnce();
+  });
+
   it("resolved потрапляє в стор, ключ позначено як спитаний", async () => {
     const { refiner, resolve } = setup((body) =>
       body.merchants.map((m) => ({

@@ -79,8 +79,8 @@ export function useMerchantCategoryRefine(options: Options): void {
   const auth = useAuthOptional();
   const online = useOnlineStatus();
   const storageReady = useStorageReady();
-  const hasSession = Boolean(auth?.user);
-  const sessionRef = useRef(hasSession);
+  const sessionUserId = auth?.user?.id ?? null;
+  const sessionRef = useRef(sessionUserId);
   const onlineRef = useRef(online);
   const refinerRef = useRef<MerchantCategoryRefiner | null>(null);
 
@@ -99,12 +99,18 @@ export function useMerchantCategoryRefine(options: Options): void {
   const itemsKey = items.map((i) => i.merchantKey).join("\u0001");
 
   useEffect(() => {
-    sessionRef.current = hasSession;
+    sessionRef.current = sessionUserId;
     onlineRef.current = online;
-  }, [hasSession, online]);
+  }, [sessionUserId, online]);
 
   useEffect(() => {
-    if (!storageReady || !hasSession || !online || items.length === 0) return;
+    if (
+      !storageReady ||
+      sessionUserId === null ||
+      !online ||
+      items.length === 0
+    )
+      return;
     let cancelled = false;
     const handle = whenIdle(() => {
       void import("../lib/merchantCategoryRefiner")
@@ -117,7 +123,7 @@ export function useMerchantCategoryRefine(options: Options): void {
               resolve: (body) =>
                 apiClient.finyk.resolveMerchantCategories(body),
               isOnline: () => onlineRef.current,
-              hasSession: () => sessionRef.current,
+              hasSession: () => sessionRef.current === sessionUserId,
             });
           }
           refinerRef.current.enqueue(items);
@@ -132,14 +138,15 @@ export function useMerchantCategoryRefine(options: Options): void {
     };
     // `items` відстежується через `itemsKey`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [itemsKey, hasSession, online, storageReady]);
+  }, [itemsKey, sessionUserId, online, storageReady]);
 
+  // Одна черга належить одному акаунту, навіть коли обидві сесії авторизовані.
   useEffect(
     () => () => {
       refinerRef.current?.dispose();
       refinerRef.current = null;
     },
-    [],
+    [sessionUserId],
   );
 }
 
