@@ -290,9 +290,14 @@ for (const [vw, tag] of [
     (await mobileNav.locator("p").allInnerTexts()).length >= 2,
   );
 
+  await mobileNav.getByRole("link", { name: "Гайди" }).focus();
   await page.keyboard.press("Escape");
   await page.waitForTimeout(250);
   ok("mobile меню закривається Escape", !(await mobileNav.isVisible()));
+  ok(
+    "mobile Escape повертає фокус на кнопку меню",
+    await trapBurger.evaluate((element) => document.activeElement === element),
+  );
 
   await trapBurger.click();
   await page.waitForTimeout(250);
