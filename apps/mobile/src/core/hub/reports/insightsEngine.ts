@@ -11,6 +11,7 @@
  */
 
 import { safeReadStringLS } from "@/lib/storage";
+import { weekStartKeyForDateKey } from "@sergeant/routine-domain";
 import { STORAGE_KEYS } from "@sergeant/shared";
 
 import {
@@ -20,7 +21,6 @@ import {
 
 import {
   completedWorkoutDates,
-  localDateKey,
   type RoutineState,
 } from "./hubReports.aggregation";
 
@@ -114,11 +114,7 @@ function bestHabitMonthInsight(): Insight | null {
       const mk = dk.slice(0, 7);
       monthDone[mk] = (monthDone[mk] ?? 0) + 1;
       totalCompletions++;
-      const d = new Date(dk);
-      const dow = (d.getDay() + 6) % 7;
-      const mon = new Date(d);
-      mon.setDate(d.getDate() - dow);
-      weekKeys.add(localDateKey(mon));
+      weekKeys.add(weekStartKeyForDateKey(dk));
     }
   }
 

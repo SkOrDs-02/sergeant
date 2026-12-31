@@ -141,6 +141,38 @@ describe("мобільні висновки у Звітах Hub", () => {
     expect(generateInsights()).toEqual([]);
   });
 
+  it("рахує понеділки за днем відмітки, коли 28 відміток охоплюють лише три тижні", () => {
+    const habits = ["read", "walk", "water", "sleep"].map((id) => ({
+      id,
+      name: id,
+    }));
+    const threeWeeks = [
+      ...days("2026-01", 2, 19),
+      ...days("2026-01", 2, 26),
+      ...days("2026-02", 3, 2),
+    ];
+    __setRoutineSqliteStateCacheForTests({ habits });
+    __setRoutineSqliteCompletionsCacheForTests({
+      completions: Object.fromEntries(habits.map(({ id }) => [id, threeWeeks])),
+    });
+
+    expect(generateInsights()).toEqual([]);
+
+    __setRoutineSqliteCompletionsCacheForTests({
+      completions: Object.fromEntries(
+        habits.map(({ id }) => [id, [...threeWeeks, "2026-02-09"]]),
+      ),
+    });
+
+    expect(generateInsights()).toEqual([
+      expect.objectContaining({
+        id: "best_habit_month",
+        stat: "14%",
+        detail: "Лютий 2026",
+      }),
+    ]);
+  });
+
   it("ховає висновок, коли найкращий місяць має менш як 10% виконання", () => {
     const habits = Array.from({ length: 6 }, (_, index) => ({
       id: `habit-${index}`,
