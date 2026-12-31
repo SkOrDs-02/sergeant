@@ -19,6 +19,8 @@ jest.mock("./refreshCachesAfterPull", () => ({
   refreshCachesAfterPull: jest.fn().mockResolvedValue(undefined),
 }));
 
+import type { SyncV2PullOp } from "@sergeant/api-client";
+
 import { createSyncEngineReaderRuntime } from "./syncEngineReader";
 import { refreshCachesAfterPull } from "./refreshCachesAfterPull";
 
@@ -139,40 +141,57 @@ describe("createSyncEngineReaderRuntime (mobile)", () => {
     expect(r1).toBe(r2);
   });
 
-  it("start/stop registers and removes eventTarget listener", () => {
-    const pull = jest.fn().mockResolvedValue({ ops: [], next_cursor: null });
-    const addEventListener = jest.fn();
-    const removeEventListener = jest.fn();
-    const setInterval = jest.fn();
-    const clearInterval = jest.fn();
+  it.each([123, null])(
+    "повторює pull при поверненні на передній план і знімає підписку (таймер %s)",
+    async (handle) => {
+      const pull = jest.fn().mockResolvedValue({ ops: [], next_cursor: null });
+      const addEventListener = jest.fn<void, [string, () => void]>();
+      const removeEventListener = jest.fn();
+      const setInterval = jest.fn(() => handle);
+      const clearInterval = jest.fn();
 
-    const runtime = createSyncEngineReaderRuntime({
-      pull,
-      resolveClient: async () =>
-        ({ all: jest.fn(() => []), run: jest.fn(), exec: jest.fn() }) as never,
-      resolveUserId: async () => "u1",
-      originDeviceId: "device-a",
-      setInterval,
-      clearInterval,
-      eventTarget: { addEventListener, removeEventListener },
-      intervalMs: 60_000,
-      limit: 100,
-    });
+      const runtime = createSyncEngineReaderRuntime({
+        pull,
+        resolveClient: async () =>
+          ({
+            all: jest.fn(() => []),
+            run: jest.fn(),
+            exec: jest.fn(),
+          }) as never,
+        resolveUserId: async () => "u1",
+        originDeviceId: "device-a",
+        setInterval,
+        clearInterval,
+        eventTarget: { addEventListener, removeEventListener },
+        intervalMs: 60_000,
+        limit: 100,
+      });
 
-    runtime.start();
-    expect(addEventListener).toHaveBeenCalledWith(
-      "visibilitychange",
-      expect.any(Function),
-    );
-    expect(setInterval).toHaveBeenCalledTimes(1);
+      runtime.stop();
+      expect(removeEventListener).not.toHaveBeenCalled();
+      runtime.start();
+      expect(addEventListener).toHaveBeenCalledWith(
+        "visibilitychange",
+        expect.any(Function),
+      );
+      expect(setInterval).toHaveBeenCalledTimes(1);
+      await runtime.pullOnce();
+      const foreground = addEventListener.mock.calls[0]?.[1];
+      if (!foreground) throw new Error("expected the foreground listener");
+      foreground();
+      await runtime.pullOnce();
+      expect(pull).toHaveBeenCalledTimes(2);
 
-    runtime.stop();
-    expect(removeEventListener).toHaveBeenCalledWith(
-      "visibilitychange",
-      expect.any(Function),
-    );
-    expect(clearInterval).toHaveBeenCalledTimes(1);
-  });
+      runtime.stop();
+      expect(removeEventListener).toHaveBeenCalledWith(
+        "visibilitychange",
+        expect.any(Function),
+      );
+      expect(clearInterval.mock.calls).toEqual(
+        handle === null ? [] : [[handle]],
+      );
+    },
+  );
 
   it("start is idempotent — registers listener only once", () => {
     const addEventListener = jest.fn();
@@ -331,7 +350,72 @@ describe("createSyncEngineReaderRuntime (mobile)", () => {
     },
   );
 
-  it("forwards captureException on pull failure", async () => {
+  it.each(["enabled", "missing", "throws"])(
+    "обробляє пропущену й відхилену операції при спостереженні %s",
+    async (reporting) => {
+      const op: SyncV2PullOp = {
+        id: 8,
+        table: "routine_entries",
+        op: "insert",
+        row: { id: "entry", user_id: "u1", note: "private payload" },
+        client_ts: "2026-07-10T08:00:00.000Z",
+        server_ts: "2026-07-10T08:00:01.000Z",
+        origin_device_id: "device-b",
+      };
+      mockApplyPullOp
+        .mockResolvedValueOnce("skipped")
+        .mockResolvedValueOnce("rejected");
+      const captureException = jest.fn(() => {
+        if (reporting === "throws") throw new Error("reporter unavailable");
+      });
+      const client = {
+        all: jest.fn(() => []),
+        run: jest.fn(),
+        exec: jest.fn(),
+      };
+      const runtime = createSyncEngineReaderRuntime({
+        pull: async () => ({ ops: [op, { ...op, id: 9 }], next_cursor: null }),
+        resolveClient: async () => client,
+        resolveUserId: async () => "u1",
+        originDeviceId: "device-a",
+        setInterval: jest.fn(),
+        clearInterval: jest.fn(),
+        eventTarget: {
+          addEventListener: jest.fn(),
+          removeEventListener: jest.fn(),
+        },
+        ...(reporting === "missing" ? {} : { captureException }),
+        intervalMs: 60_000,
+        limit: 100,
+      });
+
+      expect(await runtime.pullOnce()).toEqual({
+        pulled: 2,
+        applied: 0,
+        skipped: 1,
+        rejected: 1,
+        lastOpId: 9,
+      });
+      expect(client.run).toHaveBeenCalledTimes(1);
+      expect(refreshCachesAfterPull).not.toHaveBeenCalled();
+      if (reporting === "missing") {
+        expect(captureException).not.toHaveBeenCalled();
+      } else {
+        expect(captureException).toHaveBeenCalledWith(expect.any(Error), {
+          scope: "sync-v2-pull-apply",
+          tags: {
+            area: "sync",
+            sync_direction: "pull",
+            sync_table: "routine_entries",
+            sync_op: "insert",
+          },
+          opId: 9,
+        });
+      }
+    },
+  );
+
+  it("reports scheduled pull failure and rejects a manual pull waiting on it", async () => {
     const pull = jest.fn().mockRejectedValue(new Error("network error"));
     const captureException = jest.fn();
 
@@ -352,7 +436,9 @@ describe("createSyncEngineReaderRuntime (mobile)", () => {
       captureException,
     });
 
+    runtime.start();
     await expect(runtime.pullOnce()).rejects.toThrow("network error");
+    runtime.stop();
     expect(captureException).toHaveBeenCalledWith(expect.any(Error), {
       scope: "sync-v2-pull-tick",
     });
