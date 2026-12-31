@@ -208,8 +208,9 @@ export function MiniLineChart({
   const goalY = showGoalLine
     ? linearY(goalValue, minVal, range, padT, innerH)
     : undefined;
+  // Ціль приходить лише за мети «Схуднення», тож нижче цілі це досягнуто.
   const goalLeft =
-    goalValue === undefined ? 0 : Math.abs(goalValue - Number(lastValid.value));
+    goalValue === undefined ? 0 : Number(lastValid.value) - goalValue;
 
   return (
     <div className="w-full">

@@ -297,6 +297,19 @@ describe("MiniLineChart: ціль", () => {
     expect(container.textContent).toContain("лишилось 9");
   });
 
+  it("вага нижча за ціль: досягнуто, а не лишилось", () => {
+    const { container } = render(
+      <MiniLineChart
+        data={points([80, 76])}
+        unit="кг"
+        color="#000"
+        goalValue={77}
+      />,
+    );
+    expect(container.textContent).toContain("досягнуто");
+    expect(container.textContent).not.toContain("лишилось");
+  });
+
   it("без цілі нічого не додає", () => {
     const { container } = render(
       <MiniLineChart data={points([80, 79])} unit="кг" color="#000" />,
