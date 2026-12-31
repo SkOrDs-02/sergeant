@@ -1,6 +1,6 @@
 # Відкрита робота — єдиний дашборд
 
-> **Last validated:** 2026-12-30 by @codex. **Next review:** 2027-03-30.
+> **Last validated:** 2026-12-31 by @codex. **Next review:** 2027-03-31.
 > **Status:** Active
 
 <!-- AUTO-GENERATED FILE. Do not edit by hand. Regenerate via `pnpm docs:gen-open-work`. -->
