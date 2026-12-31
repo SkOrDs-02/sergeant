@@ -346,4 +346,94 @@ describe("createChatEndpoints.firstTurn (стрім першого ходу, С-
       CHAT_STREAM_INTERRUPTED,
     );
   });
+
+  it("складає UTF-8 і кадри CRLF з окремих чанків, пропускаючи службові рядки", async () => {
+    const final = { text: "Привіт" };
+    const bytes = new TextEncoder().encode(
+      ': keep-alive\r\ndata: {"future_frame":1}\r\n\r\n' +
+        'data: {"t":"Привіт"}\r\n\r\n' +
+        `data: ${JSON.stringify({ final })}\r\n\r\n`,
+    );
+    const cancel = vi.fn().mockRejectedValue(new Error("Потік уже закрито"));
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
+      },
+      cancel,
+    });
+    const { chat } = setup(
+      new Response(stream, {
+        headers: { "content-type": "text/event-stream; charset=utf-8" },
+      }),
+    );
+    const onText = vi.fn();
+
+    await expect(chat.firstTurn(payload, { onText })).resolves.toEqual(final);
+    expect(onText.mock.calls).toEqual([["Привіт"]]);
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it("скасовує читання, коли потік перевищує ліміт байтів", async () => {
+    const cancel = vi.fn();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(1024 * 1024));
+        controller.enqueue(Uint8Array.of(10));
+      },
+      cancel,
+    });
+    const { chat } = setup(
+      new Response(stream, {
+        headers: { "content-type": "text/event-stream" },
+      }),
+    );
+
+    await expect(chat.firstTurn(payload)).rejects.toThrow(
+      CHAT_STREAM_INTERRUPTED,
+    );
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it("розпізнає порожню SSE-відповідь як обрив", async () => {
+    const { chat } = setup(
+      new Response(null, { headers: { "content-type": "text/event-stream" } }),
+    );
+
+    await expect(chat.firstTurn(payload)).rejects.toBeInstanceOf(
+      ChatStreamError,
+    );
+  });
+
+  it("зберігає статус і ідентифікатор запиту, коли шлюз повертає HTML", async () => {
+    const body = "<h1>Bad Gateway</h1>";
+    const { chat } = setup(
+      new Response(body, {
+        status: 502,
+        headers: { "content-type": "text/html", "x-request-id": "request-123" },
+      }),
+    );
+
+    await expect(chat.firstTurn(payload)).rejects.toMatchObject({
+      name: "ApiError",
+      kind: "http",
+      status: 502,
+      message: "HTTP 502",
+      bodyText: body,
+      requestId: "request-123",
+    });
+  });
+
+  it("повідомляє про невалідний JSON навіть із успішним HTTP-статусом", async () => {
+    const { chat } = setup(
+      new Response("невірний JSON", {
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    await expect(chat.firstTurn(payload)).rejects.toMatchObject({
+      name: "ApiError",
+      kind: "parse",
+      bodyText: "невірний JSON",
+    });
+  });
 });
