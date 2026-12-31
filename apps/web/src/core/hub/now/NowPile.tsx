@@ -256,7 +256,7 @@ function TipRow({
             <button
               type="button"
               key={choice.path}
-              className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg text-left text-style-body text-text focus-ring"
+              className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg text-left text-style-body text-text focus-ring"
               onClick={() =>
                 onRun({ ...item, action: { kind: "navigate", ...choice } })
               }

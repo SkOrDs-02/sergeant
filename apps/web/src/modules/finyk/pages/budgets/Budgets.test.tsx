@@ -225,6 +225,45 @@ describe("Budgets page", () => {
     renderBudgets({ newLimitCategoryId: "unknown-deleted-id" });
     expect(document.querySelector('input[id$="-limit-amount"]')).toBeNull();
   });
+  it.each([true, false])(
+    "чекає на збережені ліміти перед відкриттям форми (груповий ліміт %s)",
+    (hasLimit) => {
+      const cold = buildStorage({ storageReady: false });
+      const { rerender } = renderBudgets({
+        newLimitCategoryId: "food",
+        storage: cold,
+      });
+      const amount = () => document.querySelector('input[id$="-limit-amount"]');
+      expect(amount()).toBeNull();
+      const ready = buildStorage({
+        storageReady: true,
+        budgets: hasLimit
+          ? [
+              {
+                id: "b1",
+                type: "limit",
+                categoryId: "restaurant",
+                categoryIds: ["restaurant", "food"],
+                limit: 1000,
+                period: "month",
+              } as Budget,
+            ]
+          : [],
+      });
+      rerender(
+        <Providers>
+          <Budgets
+            mono={buildMono()}
+            storage={ready}
+            newLimitCategoryId="food"
+          />
+        </Providers>,
+      );
+      if (hasLimit) expect(amount()).toBeNull();
+      else expect(amount()).toHaveValue("");
+    },
+  );
+
   it("не дублює груповий ліміт", () => {
     const storage = buildStorage({
       budgets: [

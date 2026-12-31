@@ -108,6 +108,7 @@ export interface BudgetsMonoSlice {
  * the same reason as {@link BudgetsMonoSlice}.
  */
 export interface BudgetsStorageSlice {
+  storageReady?: boolean;
   budgets: Budget[];
   setBudgets: Dispatch<SetStateAction<Budget[]>>;
   excludedTxIds: Set<string>;
@@ -403,7 +404,7 @@ export function Budgets({
   const clearCatParam = useClearCatParam();
   // Запит з URL одноразовий. Підготовка форми відбувається до її першого показу.
   const category =
-    newLimitCategoryId && loadingTx
+    newLimitCategoryId && (loadingTx || storage.storageReady === false)
       ? null
       : newLimitCategoryId || focusLimitCategoryId;
   const [handledCategory, setHandledCategory] = useState<string | null>(null);
