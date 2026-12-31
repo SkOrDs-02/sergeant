@@ -24,6 +24,8 @@ import type {
   NutritionWeekPlan,
 } from "../hooks/useNutritionUiState";
 import { DailyPlanMacroSummary } from "./DailyPlanMacroSummary";
+import { useTrainingDayProtein } from "../hooks/useTrainingDayProtein";
+import { TrainingDayProteinNote } from "./TrainingDayProteinNote";
 import { buildMacroSummary } from "../lib/planMacroSummary";
 import { WeekPlanButton } from "./WeekPlanButton";
 import {
@@ -147,12 +149,6 @@ export function DailyPlanCard({
         )
     : [];
   const sortedMeals = sortedEntries;
-  const macroSummary = buildMacroSummary(dayPlan, prefs);
-  // Нотатка моделі часто оцінює макро («білка трохи більше за ціль…») і
-  // розходиться з числами. Коли є підсумок і хоч один макро відхилений,
-  // підсумок говорить сам, а нотатку не показуємо (D6в).
-  const hideNote =
-    macroSummary != null && macroSummary.some((r) => r.deviation != null);
   const weekPlanDays = Array.isArray(weekPlan?.days)
     ? (weekPlan.days as WeekPlanDay[])
     : [];
@@ -161,6 +157,20 @@ export function DailyPlanCard({
   // перестати обіцяти «сьогодні», щойно доба змінилась. Без цього єдина
   // помітна користувачеві неправда — саме цей рядок.
   const freshness = describePlanFreshness(dayPlanSavedAt);
+  // Свіжий план складено під ціль із надбавкою за тренування, вчорашній - ні.
+  const todayProtein = useTrainingDayProtein(prefs, prefs.dailyTargetProtein_g);
+  const macroSummary = buildMacroSummary(
+    dayPlan,
+    freshness.stale
+      ? prefs
+      : { ...prefs, dailyTargetProtein_g: todayProtein.proteinGoalG },
+  );
+
+  // Нотатка моделі часто оцінює макро («білка трохи більше за ціль…») і
+  // розходиться з числами. Коли є підсумок і хоч один макро відхилений,
+  // підсумок говорить сам, а нотатку не показуємо (D6в).
+  const hideNote =
+    macroSummary != null && macroSummary.some((r) => r.deviation != null);
 
   // Копія мусить відповідати режиму комори: обіцяти «з урахуванням продуктів
   // з комори», коли користувач обрав «не враховувати», — це та сама неправда,
@@ -226,6 +236,7 @@ export function DailyPlanCard({
             {pantryIgnored ? t.heroTitleAny : t.heroTitle}
           </h2>
           {pantryLine && <p className="text-style-body">{pantryLine}</p>}
+          <TrainingDayProteinNote {...todayProtein} />
           {actions}
         </div>
       )}
@@ -325,6 +336,9 @@ export function DailyPlanCard({
           </div>
 
           {macroSummary && <DailyPlanMacroSummary rows={macroSummary} />}
+          {macroSummary && !freshness.stale && (
+            <TrainingDayProteinNote {...todayProtein} />
+          )}
 
           {dayPlan?.note && !hideNote && (
             <p className="text-style-caption text-muted">{dayPlan.note}</p>

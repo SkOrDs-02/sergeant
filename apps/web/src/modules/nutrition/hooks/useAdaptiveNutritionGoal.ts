@@ -9,7 +9,6 @@ import {
   type IntakeDay,
   type NutritionLog,
   type NutritionPrefs,
-  type WeightPoint,
 } from "@sergeant/nutrition-domain";
 import { computeWorkoutKcalBurned } from "@sergeant/fizruk-domain";
 import { computeAgeYears } from "../../../core/profile/biometrics";
@@ -22,12 +21,15 @@ import {
   patchAdaptiveNutritionPrefs,
   patchProfileNutritionPrefs,
 } from "../lib/nutritionStorage";
+import { collectWeights, latestWeightKg, pointDay } from "../lib/fizrukWeights";
 import { useNutritionPrefsHydrated } from "./useNutritionPrefsHydration";
 import {
   computeMacrosForKcal,
   computeNutritionTargetsFromBiometrics,
   goalDeltaKcal,
   mifflinStJeorBmr,
+  staleNormWeight,
+  type StaleNormWeight,
 } from "../lib/tdee";
 
 export interface AdaptiveGoalState {
@@ -51,6 +53,11 @@ export interface AdaptiveGoalState {
    * ціль активна або причини немає.
    */
   calibrationGap: Extract<MeasuredTdeeStatus, { ok: false }> | null;
+  /**
+   * Норма порахована для помітно іншої ваги, а щотижневе уточнення її не
+   * зрушить, бо даних бракує. `null` у решті випадків.
+   */
+  staleNorm: StaleNormWeight | null;
 }
 
 /** Вікно аналізу: 14 завершених днів до сьогодні. */
@@ -69,50 +76,6 @@ let lastScheduledSignature = "";
  */
 export function __resetAdaptiveGoalScheduleForTests(): void {
   lastScheduledSignature = "";
-}
-
-export function pointDay(at: string): string | null {
-  const parsed = new Date(at);
-  return Number.isNaN(parsed.getTime()) ? null : deviceDayKey(parsed);
-}
-
-export function collectWeights(start: string, end: string): WeightPoint[] {
-  const cache = getCachedFizrukSqliteState();
-  const byDay = new Map<string, number>();
-  for (const entry of [...cache.measurements, ...cache.dailyLog]) {
-    const value = entry.weightKg;
-    const dateKey = pointDay(entry.at);
-    if (
-      dateKey &&
-      dateKey >= start &&
-      dateKey <= end &&
-      typeof value === "number" &&
-      Number.isFinite(value) &&
-      value > 0 &&
-      !byDay.has(dateKey)
-    ) {
-      byDay.set(dateKey, value);
-    }
-  }
-  return [...byDay].map(([dateKey, weightKg]) => ({ dateKey, weightKg }));
-}
-
-/**
- * Найсвіжіша вага з вікна.
- *
- * Не `weights.at(-1)`: `collectWeights` наповнює `Map` у порядку кешу
- * fizruk (newest-first, спершу `measurements`, потім `dailyLog`), тож
- * останній елемент масиву — найСТАРІШИЙ день, ще й залежний від того,
- * який із двох джерельних масивів непорожній. Доменні функції
- * (`weightTrendEma`) сортують самі й цього не помічають, а ось
- * розрахунок цілі брав не ту вагу.
- */
-export function latestWeightKg(weights: readonly WeightPoint[]): number | null {
-  let latest: WeightPoint | null = null;
-  for (const point of weights) {
-    if (!latest || point.dateKey > latest.dateKey) latest = point;
-  }
-  return latest?.weightKg ?? null;
 }
 
 /**
@@ -211,6 +174,9 @@ export function useAdaptiveNutritionGoal(
       intakeDays,
       weights,
       latestWeightKg: latestKg,
+      // Разом із сьогоднішнім зважуванням: вікно вище бере лише повні дні,
+      // тож підказка про застарілу норму запізнювалась би на добу.
+      currentWeightKg: latestWeightKg(collectWeights(start, deviceDayKey())),
       // Вага з профілю як фолбек: без неї `computeWorkoutKcalBurned`
       // повертає `null` для сесій, порахованих за MET (тобто для всіх, де
       // `kcalBurned` не записаний явно), і витрати тихо стають нулем — рівно
@@ -356,6 +322,7 @@ export function useAdaptiveNutritionGoal(
       lastUpdatedAt: null,
       lastReason: null,
       calibrationGap: null,
+      staleNorm: null,
     };
   }
   if (!profileTargets) {
@@ -366,6 +333,7 @@ export function useAdaptiveNutritionGoal(
       lastUpdatedAt: prefs.adaptiveGoalLastUpdatedAt,
       lastReason: prefs.adaptiveGoalLastReason,
       calibrationGap: analysis.status.ok ? null : analysis.status,
+      staleNorm: null,
     };
   }
   return {
@@ -375,5 +343,13 @@ export function useAdaptiveNutritionGoal(
     lastUpdatedAt: prefs.adaptiveGoalLastUpdatedAt,
     lastReason: prefs.adaptiveGoalLastReason,
     calibrationGap: analysis.status.ok ? null : analysis.status,
+    staleNorm: analysis.measured
+      ? null
+      : staleNormWeight(
+          prefs.dailyTargetProtein_g,
+          prefs.dailyTargetFat_g,
+          prefs.adaptiveGoalIntent,
+          analysis.currentWeightKg ?? biometrics.weightKg,
+        ),
   };
 }

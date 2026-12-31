@@ -15,6 +15,7 @@ import { DisclosureRow } from "@shared/components/ui/DisclosureRow";
 import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
 import { fmtLoose } from "../lib/numberFmt";
 import { Measure } from "@shared/components/ui/Measure";
+import { useGoalWeightKg } from "../../../core/profile/useGoalWeight";
 import { MiniLineChart } from "../components/MiniLineChart";
 import { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
@@ -123,6 +124,7 @@ export function Body({ onOpenAtlas, evidenceDate }: BodyProps) {
       }));
   }, [recentWith]);
 
+  const goalWeightKg = useGoalWeightKg();
   const lastWeight = selectLatestBodyWeight(
     entries,
     measurementEntries,
@@ -136,8 +138,9 @@ export function Body({ onOpenAtlas, evidenceDate }: BodyProps) {
       color: chartStatusSeries.success,
       metricLabel: "вагу",
       // Канон Фізрука: цілі по вазі модуль не задає, тож ні зростання, ні
-      // зниження не «краще».
+      // зниження не «краще». Цільова вага приходить з «Моєї норми» в Їжі.
       deltaDirection: "neutral" as const,
+      goalValue: goalWeightKg,
     },
     {
       title: messages.fizruk.body.sleep,

@@ -13,6 +13,7 @@ import { Button } from "@shared/components/ui/Button";
 import { DisclosureRow } from "@shared/components/ui/DisclosureRow";
 import { useToast } from "@shared/hooks/useToast";
 import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
+import { messages } from "@shared/i18n/uk";
 import { coreMessages } from "@shared/i18n/uk.core";
 import { nutritionPagesMessages } from "@shared/i18n/uk.nutritionPages";
 import { applyGoalCommit } from "../lib/goalCommit";
@@ -25,8 +26,10 @@ import {
   MissingMacrosHint,
 } from "./DailyPlanWarnings";
 import { GoalNumberInput } from "./GoalNumberInput";
+import { useTrainingDayProtein } from "../hooks/useTrainingDayProtein";
 
 const t = nutritionPagesMessages.menu;
+const trainingCopy = messages.nutrition.trainingDayNote;
 
 const GOAL_FIELD = {
   dailyTargetKcal: "kcal",
@@ -50,6 +53,7 @@ export function DailyPlanGoals({
 }: DailyPlanGoalsProps) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
+  const todayProtein = useTrainingDayProtein(prefs, prefs.dailyTargetProtein_g);
   const hasTargets = prefs.dailyTargetKcal != null;
   // Холодний старт: поки перший pull іде, набране в полі цілі зітреться
   // приходом prefs з хмари, тож ввід не приймаємо (data-59/60).
@@ -122,6 +126,16 @@ export function DailyPlanGoals({
               aria-label={unit ? `${label} (${unit})` : label}
               disabled={busy || dayPlanBusy || firstPullLoading}
             />
+            {/* Поле тримає постійну ціль, а Огляд показує вищу на сьогодні:
+                без підпису два числа суперечать одне одному. */}
+            {key === "dailyTargetProtein_g" && todayProtein.bonusG > 0 && (
+              <p className="mt-1 text-style-caption text-text text-pretty">
+                {trainingCopy.field.replace(
+                  "{grams}",
+                  String(Math.round(todayProtein.proteinGoalG ?? 0)),
+                )}
+              </p>
+            )}
           </div>
         ))}
       </div>

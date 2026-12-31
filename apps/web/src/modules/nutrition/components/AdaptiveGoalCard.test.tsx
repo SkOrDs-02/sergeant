@@ -18,6 +18,7 @@ function state(overrides: Partial<AdaptiveGoalState>): AdaptiveGoalState {
     lastUpdatedAt: null,
     lastReason: null,
     calibrationGap: null,
+    staleNorm: null,
     ...overrides,
   };
 }
@@ -38,6 +39,30 @@ describe("AdaptiveGoalCard", () => {
       <AdaptiveGoalCard state={state({ mode: "active" })} />,
     );
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("стара норма: каже обидві ваги, веде в «Мою норму», «Не зараз» запамʼятовується", () => {
+    localStorage.clear();
+    const stale = state({
+      mode: "calibrating",
+      staleNorm: { fromKg: 80, toKg: 74.5 },
+    });
+    const view = render(<AdaptiveGoalCard state={stale} />);
+    expect(screen.getByTestId("stale-norm-notice").textContent).toMatch(
+      /близько 80 кг, зараз 74,5 кг/,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Перерахувати" }));
+    expect(screen.getByTestId("my-norm-sheet")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Не зараз" }));
+    expect(screen.queryByTestId("stale-norm-notice")).toBeNull();
+    view.unmount();
+    // Вага пішла далі ще на 4 кг: питаю знову.
+    render(
+      <AdaptiveGoalCard
+        state={{ ...stale, staleNorm: { fromKg: 80, toKg: 70 } }}
+      />,
+    );
+    expect(screen.getByTestId("stale-norm-notice")).toBeTruthy();
   });
 
   it("renders nothing for 'disabled'", () => {

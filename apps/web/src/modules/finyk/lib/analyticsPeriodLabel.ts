@@ -47,5 +47,9 @@ export function monthNames(dayKey: string): { month: string; monthOf: string } {
 
 /** «10 травня 2026 р.» для стану «дані лише з …» (Р5.5). */
 export function formatHistoryStart(dayKey: string): string {
-  return formatDateFull(keyDate(dayKey), { timeZone: "UTC" });
+  // Нерозривний пробіл: інакше «р.» лишається саме в новому рядку.
+  return formatDateFull(keyDate(dayKey), { timeZone: "UTC" }).replace(
+    " р.",
+    "\u00a0р.",
+  );
 }

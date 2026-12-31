@@ -5667,6 +5667,13 @@
       "canonical_owner": "docs/work/specs/fizruk-hero-recovery-bars.md"
     },
     {
+      "old_path": "docs/work/specs/fizruk-nutrition-links.md",
+      "new_path": "docs/work/specs/fizruk-nutrition-links.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/fizruk-nutrition-links.md"
+    },
+    {
       "old_path": "docs/work/specs/fizruk-program-plan-sets.md",
       "new_path": "docs/work/specs/fizruk-program-plan-sets.md",
       "action": "keep",

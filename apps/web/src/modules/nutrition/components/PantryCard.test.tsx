@@ -88,7 +88,7 @@ describe("PantryCard перший pull (rel-10)", () => {
   it("порожня комора до першого pull: «синхронізую» замість форми й порожнього стану", () => {
     pullPending.value = true;
     render(<Card {...baseProps()} />);
-    expect(screen.getByText("Синхронізую комору")).toBeTruthy();
+    expect(screen.getByText("Оновлюю продукти…")).toBeTruthy();
     expect(screen.queryByPlaceholderText("Продукт")).toBeNull();
     expect(screen.queryByText("У коморі ще немає продуктів")).toBeNull();
   });
@@ -103,12 +103,12 @@ describe("PantryCard перший pull (rel-10)", () => {
         })}
       />,
     );
-    expect(screen.queryByText("Синхронізую комору")).toBeNull();
+    expect(screen.queryByText("Оновлюю продукти…")).toBeNull();
   });
 
   it("після завершення pull порожня комора показує форму додавання", () => {
     render(<Card {...baseProps()} />);
-    expect(screen.queryByText("Синхронізую комору")).toBeNull();
+    expect(screen.queryByText("Оновлюю продукти…")).toBeNull();
     expect(screen.getByPlaceholderText("Продукт")).toBeTruthy();
   });
 });

@@ -98,7 +98,7 @@ export function TodayOperations({
                       <Money
                         amount={tx.amount / 100}
                         signed
-                        kopecks
+                        kopecks={tx.amount % 100 !== 0}
                         tone="inherit"
                       />
                     ) : (
@@ -118,6 +118,7 @@ export function TodayOperations({
       )}
       <Button variant="text" size="sm" className="-ml-2" onClick={onOpenAll}>
         {copy.allOperations}
+        <Icon name="chevron-right" size="sm" aria-hidden />
       </Button>
     </section>
   );
