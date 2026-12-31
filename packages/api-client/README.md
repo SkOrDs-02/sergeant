@@ -109,7 +109,7 @@ fetch(...) + uniform error → ApiError
 - `query?: Record<string, QueryValue>` автоматично сереалізується в query-string; `undefined`/`null` значення відкидаються.
 - `body` — plain object → `JSON.stringify`; `FormData`/`Blob`/`ArrayBuffer`/`ReadableStream`/`string` → передаються як є.
 - `getToken` додає `Authorization: Bearer <token>` до кожного запиту, якщо повернув токен.
-- `signal` + `timeoutMs` об'єднуються в один `AbortSignal`; скасування `abort()` приходить з правильною причиною.
+- `signal` і `timeoutMs` об'єднуються в один `AbortSignal`. Скасування і тайм-аут повертають `ApiError.kind = "aborted"` із різними повідомленнями, зокрема під час читання тіла відповіді.
 - `parse: "raw"` повертає `Response` без споживання body — використовується для SSE-стрімінгу (наприклад, `api.chat.stream`).
 
 ### `http.{get, post, put, patch, del, raw}`

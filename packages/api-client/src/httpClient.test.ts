@@ -52,6 +52,7 @@ beforeEach(() => {
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -406,14 +407,13 @@ describe("httpClient — AbortSignal", () => {
     expect(parseRetryAfterMs(pastDate, now)).toBeUndefined();
   });
 
-  it("timeoutMs кидає aborted-помилку", async () => {
+  it("timeoutMs повертає помилку тайм-ауту, коли fetch відхиляється з причиною сигналу", async () => {
     vi.useFakeTimers();
     globalThis.fetch = vi.fn(
       (_url: unknown, init?: RequestInit) =>
         new Promise((_resolve, reject) => {
           init?.signal?.addEventListener("abort", () => {
-            const e = new DOMException("aborted", "AbortError");
-            reject(e);
+            reject(init.signal?.reason);
           });
         }),
     ) as unknown as typeof fetch;
@@ -423,8 +423,56 @@ describe("httpClient — AbortSignal", () => {
     await vi.advanceTimersByTimeAsync(100);
     const err = await caught;
     expect(err).toBeInstanceOf(ApiError);
-    expect((err as ApiError).kind).toBe("aborted");
-    vi.useRealTimers();
+    expect(err).toMatchObject({
+      kind: "aborted",
+      message: "Час очікування вичерпано",
+    });
+  });
+
+  it("зберігає причину тайм-ауту, коли тіло відповіді відхиляється з AbortError", async () => {
+    vi.useFakeTimers();
+    globalThis.fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      const response = jsonResponse({ ok: true });
+      vi.spyOn(response, "text").mockImplementation(
+        () =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => {
+              reject(new DOMException("Читання скасовано", "AbortError"));
+            });
+          }),
+      );
+      return response;
+    }) as unknown as typeof fetch;
+
+    const caught = http
+      .get("/api/slow-body", { timeoutMs: 50 })
+      .catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(50);
+
+    expect(await caught).toMatchObject({
+      name: "ApiError",
+      kind: "aborted",
+      message: "Час очікування вичерпано",
+    });
+  });
+
+  it("передає вже скасований сигнал і зберігає відмінність від тайм-ауту", async () => {
+    const controller = new AbortController();
+    const reason = new Error("Екран закрито");
+    controller.abort(reason);
+    globalThis.fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      init?.signal?.throwIfAborted();
+      return jsonResponse({ ok: true });
+    }) as unknown as typeof fetch;
+
+    await expect(
+      http.get("/api/list", { signal: controller.signal, timeoutMs: 50 }),
+    ).rejects.toMatchObject({
+      name: "ApiError",
+      kind: "aborted",
+      message: "Запит скасовано",
+      cause: reason,
+    });
   });
 });
 
