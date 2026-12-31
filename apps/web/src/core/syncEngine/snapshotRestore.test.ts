@@ -37,7 +37,10 @@ import { refreshCachesAfterPull } from "./refreshCachesAfterPull.js";
 import { markReplicaBootstrapDone } from "./replicaBootstrap.js";
 import { restoreFromSnapshot } from "./snapshotRestore.js";
 import { isSnapshotRestoring } from "./snapshotRestoreState.js";
-import { createSyncEngineReaderRuntime } from "./syncEngineReader.js";
+import {
+  createSyncEngineReaderRuntime,
+  type SyncEngineReaderDeps,
+} from "./syncEngineReader.js";
 import {
   readCursorValue,
   readPullSinceCursor,
@@ -375,7 +378,7 @@ describe("snapshotRestore — копія приводиться до стану 
     function makeRuntime(
       pull: ReturnType<typeof vi.fn>,
       snapshot: ReturnType<typeof vi.fn>,
-      captureException?: ReturnType<typeof vi.fn>,
+      captureException?: SyncEngineReaderDeps["captureException"],
     ) {
       return createSyncEngineReaderRuntime({
         pull: pull as never,
@@ -383,7 +386,7 @@ describe("snapshotRestore — копія приводиться до стану 
         resolveClient: async () => client,
         resolveUserId: async () => USER_ID,
         originDeviceId: "device-phone",
-        captureException,
+        ...(captureException === undefined ? {} : { captureException }),
         setInterval: vi.fn(),
         clearInterval: vi.fn(),
         eventTarget: {
