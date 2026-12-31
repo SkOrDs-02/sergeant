@@ -11,6 +11,11 @@ import analyzeReceiptHandler from "../modules/finyk/receipts/analyze.js";
 import saveReceiptHandler from "../modules/finyk/receipts/save.js";
 import getReceiptHandler from "../modules/finyk/receipts/get.js";
 import markReceiptPantryAppliedHandler from "../modules/finyk/receipts/pantryApplied.js";
+import {
+  decideReceiptBankMatchHandler,
+  listReceiptBankMatchesHandler,
+  undoReceiptBankMatchHandler,
+} from "../modules/finyk/receipts/bankMatch.js";
 import screenshotAnalyzeHandler from "../modules/finyk/import/screenshotAnalyze.js";
 import statementPreviewHandler from "../modules/finyk/import/statementPreview.js";
 import commitImportHandler from "../modules/finyk/import/commit.js";
@@ -163,6 +168,35 @@ export function createFinykRouter(): Router {
       windowMs: 60_000,
     }),
     saveReceiptHandler,
+  );
+  // «Схоже, це та сама покупка». Список стоїть ПЕРЕД `/:id`, інакше
+  // «bank-matches» прочиталось би як id чека.
+  r.get(
+    "/api/finyk/receipts/bank-matches",
+    rateLimitExpress({
+      key: "finyk:receipts-bank-matches",
+      limit: 60,
+      windowMs: 60_000,
+    }),
+    listReceiptBankMatchesHandler,
+  );
+  r.post(
+    "/api/finyk/receipts/:id/bank-match",
+    rateLimitExpress({
+      key: "finyk:receipts-bank-match",
+      limit: 30,
+      windowMs: 60_000,
+    }),
+    decideReceiptBankMatchHandler,
+  );
+  r.post(
+    "/api/finyk/receipts/:id/bank-match/undo",
+    rateLimitExpress({
+      key: "finyk:receipts-bank-match-undo",
+      limit: 30,
+      windowMs: 60_000,
+    }),
+    undoReceiptBankMatchHandler,
   );
   r.get(
     "/api/finyk/receipts/:id",

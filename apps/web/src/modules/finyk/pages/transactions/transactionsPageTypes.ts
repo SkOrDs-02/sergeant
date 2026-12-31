@@ -6,6 +6,7 @@
  * описано, що саме сторінка бере з `useUnifiedFinanceData` і `useStorage`.
  * `Transactions.tsx` реекспортує типи, тож старі імпорти працюють.
  */
+import type { useReceiptBankMatches } from "./useReceiptBankMatches";
 import type { FinykTxTagsSlice } from "../../hooks/useFinykTxTags";
 import type { MerchantRuleActionsDeps } from "../../hooks/useMerchantRuleActions";
 import type { MerchantRuleIndex } from "@sergeant/finyk-domain/lib/merchantRules";
@@ -197,6 +198,8 @@ export interface TransactionsProps {
   /** Device-local чек↔транзакція лінки (спека § Розгортка) — optional so
    * existing test call-sites without receipt-scan context keep compiling. */
   receiptLinks?: UseFinykReceiptLinksResult;
+  /** «Схоже, це та сама покупка»: чек відсканували раніше за операцію банку. */
+  receiptBank?: ReturnType<typeof useReceiptBankMatches>;
   /**
    * Глибоке посилання `?tx=<id>` (Ф-2 а): відкрити саму операцію. Після
    * відкриття викликається `onFocusTxConsumed`, щоб власник прибрав параметр.

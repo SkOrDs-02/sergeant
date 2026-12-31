@@ -55,6 +55,7 @@ interface TxListItemProps {
   customCategories?: readonly CustomCategoryInput[] | undefined;
   /** Threaded straight to `TxRow` — see its docstring. */
   hasReceipt?: boolean | undefined;
+  maybeDoubled?: boolean | undefined;
   onToggleSelect: (id: string) => void;
   onRepeatExpense?: ((manualId: string) => void) | undefined;
   onSwipeHideTx?: ((id: string) => void) | undefined;
@@ -79,6 +80,7 @@ function TxListItemImpl({
   hideAmount,
   customCategories,
   hasReceipt = false,
+  maybeDoubled = false,
   onToggleSelect,
   onSwipeHideTx,
   onSwipeDeleteManual,
@@ -171,6 +173,7 @@ function TxListItemImpl({
                 note={isManual ? undefined : note}
                 customCategories={customCategories}
                 hasReceipt={hasReceipt}
+                maybeDoubled={maybeDoubled}
                 divider={false}
               />
             </div>

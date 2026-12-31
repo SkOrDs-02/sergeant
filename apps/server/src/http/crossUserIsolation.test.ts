@@ -632,6 +632,11 @@ const ISOLATION_CASES: IsolationCase[] = [
     },
   },
   {
+    route: "GET /api/finyk/receipts/bank-matches",
+    act: ({ app }) => asA(request(app).get("/api/finyk/receipts/bank-matches")),
+    statuses: [200],
+  },
+  {
     route: "GET /api/finyk/receipts/:id",
     act: ({ app, ids }) =>
       asA(request(app).get(`/api/finyk/receipts/${ids.bReceiptId}`)),
@@ -644,6 +649,33 @@ const ISOLATION_CASES: IsolationCase[] = [
         request(app)
           .post(`/api/finyk/receipts/${ids.bReceiptId}/pantry-applied`)
           .set(MUTATING),
+      ),
+    statuses: [404],
+  },
+  {
+    route: "POST /api/finyk/receipts/:id/bank-match",
+    act: ({ app, ids }) =>
+      asA(
+        request(app)
+          .post(`/api/finyk/receipts/${ids.bReceiptId}/bank-match`)
+          .set(MUTATING)
+          .send({
+            monoTxId: "tx",
+            decision: "same",
+            expenseId: "expense",
+            expenseUpdatedAt: "2026-12-31T10:00:00.000Z",
+          }),
+      ),
+    statuses: [404],
+  },
+  {
+    route: "POST /api/finyk/receipts/:id/bank-match/undo",
+    act: ({ app, ids }) =>
+      asA(
+        request(app)
+          .post(`/api/finyk/receipts/${ids.bReceiptId}/bank-match/undo`)
+          .set(MUTATING)
+          .send({ monoTxId: "tx" }),
       ),
     statuses: [404],
   },
