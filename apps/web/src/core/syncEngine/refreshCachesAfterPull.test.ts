@@ -1,6 +1,7 @@
+// @vitest-environment jsdom
 // Status: Active
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 import { CLIENT_PULL_SUPPORTED_TABLES } from "./applyPullOp";
 import { refreshCachesAfterPull } from "./refreshCachesAfterPull";
@@ -35,20 +36,11 @@ vi.mock("../../modules/routine/lib/routineStorage.js", () => ({
 vi.mock("../../modules/finyk/lib/sqliteReader.js", () => ({
   refreshFinykSqliteState: refresh.finyk,
 }));
-vi.mock("../../modules/finyk/lib/sqliteReadGate.js", () => ({
-  notifyFinykSqliteCacheRefresh: notify.finyk,
-}));
 vi.mock("../../modules/fizruk/lib/sqliteReader.js", () => ({
   refreshFizrukSqliteState: refresh.fizruk,
 }));
-vi.mock("../../modules/fizruk/lib/sqliteReadGate.js", () => ({
-  notifyFizrukSqliteCacheRefresh: notify.fizruk,
-}));
 vi.mock("../../modules/nutrition/lib/sqliteReader.js", () => ({
   refreshNutritionSqliteState: refresh.nutrition,
-}));
-vi.mock("../../modules/nutrition/lib/sqliteReadGate.js", () => ({
-  notifyNutritionSqliteCacheRefresh: notify.nutrition,
 }));
 
 const client: SqliteMigrationClient = {
@@ -64,10 +56,23 @@ const supportedTables = domains.flatMap((domain) =>
     .map((table) => ({ domain, table })),
 );
 
+const refreshEvent = "sergeant:sqlite-cache-refresh";
+function recordCacheRefresh(event: Event) {
+  const module = (event as CustomEvent<{ module: string }>).detail.module;
+  if (module === "finyk" || module === "fizruk" || module === "nutrition") {
+    notify[module]();
+  }
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
   refreshCompletions.mockResolvedValue(undefined);
   for (const domain of domains) refresh[domain].mockResolvedValue(undefined);
+  globalThis.addEventListener(refreshEvent, recordCacheRefresh);
+});
+
+afterEach(() => {
+  globalThis.removeEventListener(refreshEvent, recordCacheRefresh);
 });
 
 describe("refreshCachesAfterPull", () => {
