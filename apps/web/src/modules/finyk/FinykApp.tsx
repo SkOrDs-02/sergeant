@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, Suspense } from "react";
+import { useState, useRef, useCallback, Suspense } from "react";
 import { flushSync } from "react-dom";
 import { useDialogFocusTrap } from "@shared/hooks/useDialogFocusTrap";
 import { useHistoryDismiss } from "@shared/hooks/useHistoryDismiss";
@@ -46,6 +46,7 @@ import { FinykQuickActions } from "./components/FinykQuickActions";
 import { FinykScanEntryPoints } from "./components/FinykScanEntryPoints";
 import { NAV_ICONS, NAV_IDS, NAV_ITEMS } from "./components/finykNav";
 import { useFinykRoute, useFinykQueryParam } from "./hooks/useFinykRoute";
+import { useFinykShortcutAction } from "./hooks/useFinykShortcutAction";
 import { useFinykUrlHygiene } from "./useFinykUrlHygiene";
 import { FINYK_FOCUS_TX_PARAM } from "./lib/finykRouter";
 import { useStorageWarmGate } from "./hooks/useStorageWarmGate";
@@ -89,13 +90,6 @@ interface FinykAppProps {
   pwaAction?: string | null;
   onPwaActionConsumed?: () => void;
 }
-
-const FINYK_PWA_ACTIONS: ReadonlySet<string> = new Set([
-  "add_expense",
-  "set_budget",
-  "view_analytics",
-  "connect_bank",
-]);
 
 export default function App({
   onGoToHub,
@@ -216,19 +210,11 @@ export default function App({
   // Hub checklist steps land on the page where the step is done. Without the
   // three checklist cases every step opened Огляд, where «Підключити
   // Monobank» had nothing to tap once the no-bank banner hid itself.
-  const prevPwaActionRef = useRef<string | null | undefined>(null);
-  useEffect(() => {
-    if (!pwaAction || !FINYK_PWA_ACTIONS.has(pwaAction)) {
-      prevPwaActionRef.current = pwaAction;
-      return;
-    }
-    if (prevPwaActionRef.current === pwaAction) return;
-    prevPwaActionRef.current = pwaAction;
-
-    void Promise.resolve().then(() => {
-      if (pwaAction !== "add_expense") {
-        if (pwaAction === "connect_bank") setShowLoginOverlay(true);
-        else navigate(pwaAction === "set_budget" ? "budgets" : "analytics");
+  const runPwaAction = useCallback(
+    (action: string) => {
+      if (action !== "add_expense") {
+        if (action === "connect_bank") setShowLoginOverlay(true);
+        else navigate(action === "set_budget" ? "budgets" : "analytics");
         onPwaActionConsumed?.();
         return;
       }
@@ -245,16 +231,10 @@ export default function App({
       );
       setShowExpenseSheet(true);
       onPwaActionConsumed?.();
-    });
-  }, [
-    pwaAction,
-    navigate,
-    setEditingManualExpenseId,
-    setQuickAddCategory,
-    setQuickAddDescription,
-    setShowExpenseSheet,
-    onPwaActionConsumed,
-  ]);
+    },
+    [navigate, onPwaActionConsumed],
+  );
+  useFinykShortcutAction(pwaAction, runPwaAction);
 
   // Warm sibling page chunks at idle (see `pages/lazyPages`).
   useWarmFinykPages(NAV_IDS);

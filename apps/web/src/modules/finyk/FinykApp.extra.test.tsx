@@ -7,6 +7,7 @@
  * SyncPill balance toggle, and the corner add button.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { StrictMode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import {
   act,
@@ -602,6 +603,62 @@ describe("FinykApp (extra) — pwaAction='add_expense'", () => {
     await waitFor(() => {
       expect(consumePresetPrefill).toHaveBeenCalledWith("finyk");
     });
+  });
+
+  it("виконує лише актуальну швидку дію після зміни посилання", async () => {
+    const onPwaActionConsumed = vi.fn();
+    const { rerender } = render(
+      <FinykApp
+        onOpenAuth={NOOP_AUTH}
+        pwaAction="set_budget"
+        onPwaActionConsumed={onPwaActionConsumed}
+      />,
+    );
+    rerender(
+      <FinykApp
+        onOpenAuth={NOOP_AUTH}
+        pwaAction="add_expense"
+        onPwaActionConsumed={onPwaActionConsumed}
+      />,
+    );
+
+    expect(await screen.findByTestId("expense-sheet")).toBeInTheDocument();
+    expect(navigateMock.mock.calls).toEqual([["transactions"]]);
+    expect(onPwaActionConsumed).toHaveBeenCalledOnce();
+  });
+
+  it("скасовує швидку дію, якщо модуль закрився перед її виконанням", async () => {
+    const onPwaActionConsumed = vi.fn();
+    const { unmount } = render(
+      <FinykApp
+        onOpenAuth={NOOP_AUTH}
+        pwaAction="set_budget"
+        onPwaActionConsumed={onPwaActionConsumed}
+      />,
+    );
+
+    unmount();
+    await act(() => Promise.resolve());
+
+    expect(navigateMock).not.toHaveBeenCalled();
+    expect(onPwaActionConsumed).not.toHaveBeenCalled();
+  });
+
+  it("виконує швидку дію один раз після повторного підключення ефекту", async () => {
+    const onPwaActionConsumed = vi.fn();
+    render(
+      <StrictMode>
+        <FinykApp
+          onOpenAuth={NOOP_AUTH}
+          pwaAction="add_expense"
+          onPwaActionConsumed={onPwaActionConsumed}
+        />
+      </StrictMode>,
+    );
+
+    expect(await screen.findByTestId("expense-sheet")).toBeInTheDocument();
+    expect(navigateMock.mock.calls).toEqual([["transactions"]]);
+    expect(onPwaActionConsumed).toHaveBeenCalledOnce();
   });
 });
 
