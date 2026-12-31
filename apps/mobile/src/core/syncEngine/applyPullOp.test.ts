@@ -7,6 +7,7 @@
  */
 import Database from "better-sqlite3";
 import type { Database as BetterSqliteDatabase } from "better-sqlite3";
+import type { SyncV2PullOp } from "@sergeant/api-client";
 
 import {
   createSqliteAdapter,
@@ -19,7 +20,15 @@ import {
 import { runMigrations } from "@sergeant/db-schema/migrate/runner";
 
 import { applyPullOp, __resetApplyPullOpCachesForTests } from "./applyPullOp";
+import {
+  createSyncEngineReaderRuntime,
+  type SyncEngineReaderDeps,
+} from "./syncEngineReader";
 import { readPullSinceCursor, writePullSinceCursor } from "./syncOpCursor";
+
+jest.mock("./refreshCachesAfterPull", () => ({
+  refreshCachesAfterPull: jest.fn().mockResolvedValue(undefined),
+}));
 
 function makeSqliteClient(db: BetterSqliteDatabase): SqliteMigrationClient {
   return {
@@ -59,16 +68,106 @@ describe("syncOpCursor (mobile)", () => {
     db.close();
   });
 
+  function habitOp(userId: string, id: number): SyncV2PullOp {
+    return {
+      id,
+      table: "routine_habits",
+      op: "insert",
+      row: { id: `habit-${id}`, user_id: userId, name: "Morning run" },
+      client_ts: "2026-07-10T08:00:00.000Z",
+      server_ts: "2026-07-10T08:00:01.000Z",
+      origin_device_id: "device-b",
+    };
+  }
+
+  function makeReader(
+    pull: SyncEngineReaderDeps["pull"],
+    resolveUserId: SyncEngineReaderDeps["resolveUserId"],
+  ) {
+    return createSyncEngineReaderRuntime({
+      pull,
+      resolveClient: async () => client,
+      resolveUserId,
+      originDeviceId: "device-a",
+      setInterval: jest.fn(),
+      clearInterval: jest.fn(),
+      eventTarget: {
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+      },
+      intervalMs: 60_000,
+      limit: 100,
+    });
+  }
+
   it("defaults pull_since to 0 and persists updates", async () => {
-    expect(await readPullSinceCursor(client)).toBe(0);
-    await writePullSinceCursor(client, 42);
-    expect(await readPullSinceCursor(client)).toBe(42);
+    expect(await readPullSinceCursor(client, "u1")).toBe(0);
+    await writePullSinceCursor(client, "u1", 42);
+    expect(await readPullSinceCursor(client, "u1")).toBe(42);
   });
 
   it("is idempotent — writing the same value twice keeps the latest", async () => {
-    await writePullSinceCursor(client, 10);
-    await writePullSinceCursor(client, 10);
-    expect(await readPullSinceCursor(client)).toBe(10);
+    await writePullSinceCursor(client, "u1", 10);
+    await writePullSinceCursor(client, "u1", 10);
+    expect(await readPullSinceCursor(client, "u1")).toBe(10);
+  });
+
+  it("відновлює старіші операції другого акаунта у спільній SQLite", async () => {
+    db.prepare("INSERT INTO sync_op_cursor (key, value_int) VALUES (?, ?)").run(
+      "pull_since",
+      900,
+    );
+    let userId = "u1";
+    const log = [habitOp("u1", 100), habitOp("u2", 7)];
+    const requestedSince: number[] = [];
+    const reader = makeReader(
+      async (since) => {
+        requestedSince.push(since);
+        return {
+          ops: log.filter((op) => op.id > since && op.row.user_id === userId),
+          next_cursor: null,
+        };
+      },
+      async () => userId,
+    );
+
+    expect(await reader.pullOnce()).toMatchObject({
+      applied: 1,
+      lastOpId: 100,
+    });
+    userId = "u2";
+    expect(await reader.pullOnce()).toMatchObject({ applied: 1, lastOpId: 7 });
+    userId = "u1";
+    expect(await reader.pullOnce()).toMatchObject({
+      applied: 0,
+      lastOpId: 100,
+    });
+    expect(requestedSince).toEqual([0, 0, 100]);
+    expect(
+      db
+        .prepare("SELECT id, user_id FROM routine_habits ORDER BY user_id")
+        .all(),
+    ).toEqual([
+      { id: "habit-100", user_id: "u1" },
+      { id: "habit-7", user_id: "u2" },
+    ]);
+  });
+
+  it("не просуває курсор, якщо сторінка повернулася для іншої сесії", async () => {
+    const pull = jest
+      .fn()
+      .mockResolvedValueOnce({ ops: [habitOp("u2", 900)], next_cursor: null })
+      .mockImplementationOnce(async (since: number) => ({
+        ops: since < 7 ? [habitOp("u1", 7)] : [],
+        next_cursor: null,
+      }));
+    const reader = makeReader(pull, async () => "u1");
+
+    expect(await reader.pullOnce()).toMatchObject({ applied: 0, lastOpId: 0 });
+    expect(await reader.pullOnce()).toMatchObject({ applied: 1, lastOpId: 7 });
+    expect(db.prepare("SELECT id, user_id FROM routine_habits").all()).toEqual([
+      { id: "habit-7", user_id: "u1" },
+    ]);
   });
 });
 
