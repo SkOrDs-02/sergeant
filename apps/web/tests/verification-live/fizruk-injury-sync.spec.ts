@@ -1,4 +1,4 @@
-// Status: Active. Один синтетичний акаунт і три сеанси на рушій. Лише на одноразовій локальній БД.
+// Status: Active. Один синтетичний акаунт на сценарій. Лише на одноразовій локальній БД.
 import { randomUUID } from "node:crypto";
 import { test, expect, type Page, type BrowserContext } from "@playwright/test";
 import { seedFTUX } from "../utils/seedFTUX";
@@ -19,7 +19,7 @@ async function prepare(ctx: BrowserContext, origin: string) {
 }
 
 const seed = (p: Page) => seedFTUX(p, "post-ftux");
-test("Дві зони й вибіркове зняття", async ({ page, baseURL, browser }) => {
+async function startSession(page: Page, baseURL: string | undefined) {
   test.setTimeout(210000);
   const origin = new URL(baseURL!).origin;
   expect(origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
@@ -89,6 +89,14 @@ test("Дві зони й вибіркове зняття", async ({ page, baseUR
         .map((row) => row.status),
     ).toEqual(Array(count).fill("applied"));
   }
+  return { auth, body, button, list, origin, sync };
+}
+
+test("Дві зони й вибіркове зняття", async ({ page, baseURL, browser }) => {
+  const { auth, body, button, list, origin, sync } = await startSession(
+    page,
+    baseURL,
+  );
   await body(page);
   await button(page, "Коліно").click();
   await button(page, "Лікоть").click();
@@ -146,5 +154,75 @@ test("Дві зони й вибіркове зняття", async ({ page, baseUR
     } finally {
       await ctx.close();
     }
+  }
+});
+
+test("Повторне позначення коліна після 503 і скасування вибору ліктя", async ({
+  page,
+  baseURL,
+  browser,
+}) => {
+  const { auth, body, button, list, origin, sync } = await startSession(
+    page,
+    baseURL,
+  );
+  await body(page);
+  await button(page, "Коліно").click();
+  await sync(page, 1, () => button(page, "Позначити біль").click());
+
+  let blocked = true;
+  let failures = 0;
+  await page.route("**/api/v2/sync/push**", async (route) => {
+    const { ops } = route.request().postDataJSON() as {
+      ops: { table: string }[];
+    };
+    if (blocked && ops.some((op) => op.table === "fizruk_injuries")) {
+      await route.fulfill({
+        status: 503,
+        json: { error: "temporarily unavailable" },
+      });
+      failures++;
+    } else await route.continue();
+  });
+  await list(page).getByRole("button", { name: "Зняти" }).click();
+  await expect(list(page)).toHaveCount(0);
+  await expect.poll(() => failures, { timeout: 30000 }).toBeGreaterThan(0);
+
+  const elbow = button(page, "Лікоть");
+  await elbow.click();
+  await expect(elbow).toHaveAttribute("aria-pressed", "true");
+  await elbow.click();
+  await expect(elbow).toHaveAttribute("aria-pressed", "false");
+  await expect(button(page, "Позначити біль")).toBeDisabled();
+  await button(page, "Коліно").click();
+  await button(page, "Позначити біль").click();
+  await expect(list(page)).toContainText("Коліно");
+  await expect(list(page)).not.toContainText("Лікоть");
+  // Початковий і кінцевий вигляд збігаються. Перевіряємо обидві операції на сервері.
+  await sync(page, 2, async () => {
+    blocked = false;
+  });
+
+  const ctx = await browser.newContext({
+    baseURL,
+    serviceWorkers: "block",
+    viewport: { width: 320, height: 720 },
+  });
+  try {
+    await prepare(ctx, origin);
+    const p = await ctx.newPage();
+    await auth(p, false);
+    await seed(p);
+    await body(p);
+    await expect(list(p).getByRole("button", { name: "Зняти" })).toHaveCount(
+      1,
+      { timeout: 45000 },
+    );
+    await expect(list(p)).toContainText("Коліно");
+    await expect(list(p)).not.toContainText("Лікоть");
+    await expect(button(p, "Лікоть")).toBeEnabled();
+    await expect(button(p, "Коліно")).toBeDisabled();
+  } finally {
+    await ctx.close();
   }
 });
