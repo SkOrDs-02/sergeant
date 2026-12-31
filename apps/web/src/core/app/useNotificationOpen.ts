@@ -43,11 +43,11 @@ export function useNotificationOpen(
     const onMessage = (event: MessageEvent) => {
       const path = parseOpenPathMessage(event.data);
       if (!path) return;
-      const { pathname, search, hash } = window.location;
-      if (path === pathname + search + hash) return;
       // Діє лише останнє натиснуте сповіщення.
       if (askId !== null) latest.current.toast.dismiss(askId);
       askId = null;
+      const { pathname, search, hash } = window.location;
+      if (path === pathname + search + hash) return;
       if (!hasDirtyState()) {
         open(path);
         return;

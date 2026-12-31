@@ -81,6 +81,14 @@ describe("useNotificationOpen", () => {
     expect(toast.info).toHaveBeenCalledTimes(2);
   });
 
+  it("drops the previous question when the latest notification is about this screen", () => {
+    releaseDirty = registerDirtyState();
+    click({ type: "OPEN_PATH", path: "/finyk/budgets" });
+    click({ type: "OPEN_PATH", path: "/finyk/transactions" });
+    expect(toast.dismiss).toHaveBeenCalledExactlyOnceWith(7);
+    expect(toast.info).toHaveBeenCalledTimes(1);
+  });
+
   it("does nothing for the current address, other messages and foreign origins", () => {
     releaseDirty = registerDirtyState();
     click({ type: "OPEN_PATH", path: "/finyk/transactions" });
