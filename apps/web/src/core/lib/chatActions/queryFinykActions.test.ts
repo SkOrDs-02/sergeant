@@ -916,3 +916,111 @@ it("знаходить ручну та банківську операції р�
     expect(exact).toContain("b_exact:");
   }
 });
+
+describe("Копійки у фінансових підсумках чату", () => {
+  beforeEach(() => {
+    __setFinykSqliteStateCacheForTests({
+      manualExpenses: [
+        ...Array.from({ length: 11 }, (_, i) => ({
+          id: "m_" + i,
+          date: "2026-04-" + String(i + 1).padStart(2, "0"),
+          amount: 0.49,
+          description: "Кава",
+          category: "food",
+        })),
+        {
+          id: "m_before",
+          date: "2026-03-31",
+          amount: 0.5,
+          description: "Кава",
+          category: "food",
+        },
+        {
+          id: "m_after",
+          date: "2026-04-23",
+          amount: 100,
+          description: "Кава",
+          category: "food",
+        },
+      ] as unknown as ManualExpense[],
+    });
+  });
+
+  it("рахує всі 11 витрат від початку місяця до сьогодні", () => {
+    const out = call({ name: "aggregate_spending", input: {} });
+    expect(out).toContain("5,39 грн усього (11 операц.)");
+    expect(out).toContain("5,39 грн (11)");
+  });
+
+  it("зберігає 49 копійок у денній групі", () => {
+    const out = call({
+      name: "aggregate_spending",
+      input: {
+        group_by: "day",
+        date_from: "2026-04-01",
+        date_to: "2026-04-01",
+      },
+    });
+    expect(out).toContain("0,49 грн усього");
+    expect(out).toContain("0,49 грн (1)");
+  });
+
+  it("залишає копійки в доходах окремо від витрат", () => {
+    __setFinykMonoMirrorCacheForTests({
+      transactions: [
+        {
+          id: "b_credit",
+          date: "2026-04-16",
+          description: "Виплата",
+          amount: 1275,
+          category: "income",
+        },
+      ] as never[],
+    });
+    const out = call({ name: "aggregate_spending", input: { type: "income" } });
+    expect(out).toContain("12,75 грн усього (1 операц.)");
+  });
+
+  it.each([
+    ["2026-04-01", "2026-02-01", "+0,49 грн"],
+    ["2026-02-01", "2026-02-02", "+0 грн"],
+  ])("не вигадує відсоток від нульової бази для %s", (a, b, difference) => {
+    const out = call({
+      name: "compare_periods",
+      input: {
+        period_a_from: a,
+        period_a_to: a,
+        period_b_from: b,
+        period_b_to: b,
+      },
+    });
+    expect(out).toContain(difference);
+    expect(out).not.toContain("%");
+  });
+
+  it("зберігає падіння до нуля від ненульової суми", () => {
+    const out = call({
+      name: "compare_periods",
+      input: {
+        period_a_from: "2026-02-01",
+        period_a_to: "2026-02-01",
+        period_b_from: "2026-04-01",
+        period_b_to: "2026-04-01",
+      },
+    });
+    expect(out).toContain("-0,49 грн (-100%)");
+  });
+
+  it("порівнює 49 та 50 копійок без округлення до гривні", () => {
+    const out = call({
+      name: "compare_periods",
+      input: {
+        period_a_from: "2026-04-01",
+        period_a_to: "2026-04-01",
+        period_b_from: "2026-03-31",
+        period_b_to: "2026-03-31",
+      },
+    });
+    expect(out).toContain("-0,01 грн (-2%)");
+  });
+});

@@ -31,7 +31,7 @@ import { INTERNAL_TRANSFER_ID } from "@sergeant/finyk-domain/constants";
 import { assetTransferTxIds } from "@sergeant/finyk-domain/domain/assets";
 import { stripRefundMarker } from "@sergeant/finyk-domain/lib/refundCredits";
 import { getKyivDateParts, getKyivDayKey } from "@shared/lib/time/kyivTime";
-import { clamp, isoOrUndef, normalizeText, round } from "./queryArgs";
+import { clamp, isoOrUndef, normalizeText } from "./queryArgs";
 import { getCachedFinykSqliteState } from "../../../modules/finyk/lib/sqliteReader";
 import { getVisibleFinykMonoMirrorState } from "../../../modules/finyk/lib/monoMirrorReader";
 import {
@@ -341,9 +341,6 @@ function withinRange(
   return true;
 }
 
-// Домашня назва для округлення сум у гривнях; реалізація — спільний `round`.
-const roundGrn = round;
-
 /** Точна сума операцій: копійки зберігаються (до 2 знаків, кома). */
 function fmtGrnExact(n: number): string {
   return formatNumberUk(n, {
@@ -628,14 +625,11 @@ export function aggregateSpending(
   const sorted = [...groups.entries()]
     .sort((a, b) => b[1].sum - a[1].sum)
     .slice(0, top)
-    .map(
-      ([label, v]) =>
-        `${label}: ${formatNumberUk(roundGrn(v.sum))} грн (${v.count})`,
-    );
+    .map(([label, v]) => `${label}: ${fmtGrnExact(v.sum)} грн (${v.count})`);
 
   const dirTitle = direction === "income" ? "Дохід" : "Витрати";
   const more = groups.size > sorted.length ? ` з ${groups.size} груп` : "";
-  const summary = `${dirTitle} за ${finykRange(from, to)}: ${formatNumberUk(roundGrn(total))} грн усього (${rows.length} операц.).`;
+  const summary = `${dirTitle} за ${finykRange(from, to)}: ${fmtGrnExact(total)} грн усього (${rows.length} операц.).`;
   if (sorted.length === 0) return summary;
   return `${summary} Розбивка за ${groupLabel[groupBy]}${more}: ${sorted.join("; ")}`;
 }
@@ -673,10 +667,13 @@ export function comparePeriods(action: ComparePeriodsAction): ChatActionResult {
     );
   };
 
-  const a = roundGrn(measure(aFrom, aTo));
-  const b = roundGrn(measure(bFrom, bTo));
+  // Різницю та відсоток рахуємо до форматування, у копійках або цілих операціях.
+  const scale = metric === "count" ? 1 : 100;
+  const a = Math.round(measure(aFrom, aTo) * scale);
+  const b = Math.round(measure(bFrom, bTo) * scale);
   const delta = a - b;
-  const pct = b !== 0 ? (delta / b) * 100 : a !== 0 ? 100 : 0;
+  const pct = b === 0 ? null : (delta / b) * 100;
+  const formatValue = (value: number) => fmtGrnExact(value / scale);
   const unit = metric === "count" ? "операц." : "грн";
   const metricTitle =
     metric === "count"
@@ -685,7 +682,11 @@ export function comparePeriods(action: ComparePeriodsAction): ChatActionResult {
         ? "Дохід"
         : "Витрати";
   const sign = (n: number): string => (n >= 0 ? "+" : "");
-  return `${metricTitle}: A (${aFrom} – ${aTo}) = ${formatNumberUk(a)} ${unit}; B (${bFrom} – ${bTo}) = ${formatNumberUk(b)} ${unit}. Різниця (A − B): ${sign(delta)}${formatNumberUk(delta)} ${unit} (${sign(pct)}${formatNumberUk(pct, { maximumFractionDigits: 1 })}%).`;
+  const relative =
+    pct === null
+      ? ""
+      : ` (${sign(pct)}${formatNumberUk(pct, { maximumFractionDigits: 1 })}%)`;
+  return `${metricTitle}: A (${aFrom} – ${aTo}) = ${formatValue(a)} ${unit}; B (${bFrom} – ${bTo}) = ${formatValue(b)} ${unit}. Різниця (A − B): ${sign(delta)}${formatValue(delta)} ${unit}${relative}.`;
 }
 
 /**
