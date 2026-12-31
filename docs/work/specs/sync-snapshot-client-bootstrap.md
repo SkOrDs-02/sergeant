@@ -1,6 +1,6 @@
 # SPEC: Відновлення локальної копії зі знімка сервера (клієнт)
 
-> **Last touched:** 2026-12-31 by @dimastahov16012003. **Next review:** 2027-07-17.
+> **Last touched:** 2026-12-31 by @claude. **Next review:** 2027-07-17.
 > **Status:** Implemented - `snapshotRestore.ts`, `snapshotRestoreState.ts`, обробка `isSyncCursorExpiredError` у `syncEngineReader.ts`, `snapshotV2` у `singleton.ts`, «Відновлення з сервера» в `SyncStatusSheet.tsx`; коміт `0612ba267`. Ручна перевірка власника після деплою з `SYNC_SNAPSHOT_ENABLED=true` (§ Верифікація п. 3) не виконана, прапорець за замовчуванням вимкнено.
 
 ## Проблема
