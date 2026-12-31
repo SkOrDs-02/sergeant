@@ -33,7 +33,7 @@ export interface AppEffectsDeps {
 }
 
 // All AppInner-level side effects that bridge global signals (idle
-// prefetch, SW messages, cloud-sync requests, hub bus, hub open-module
+// prefetch, cloud-sync requests, hub bus, hub open-module
 // CustomEvent) into the React tree. Grouped into a single hook so
 // `App.tsx` stays a thin composition shell.
 export function useAppEffects(deps: AppEffectsDeps): void {
@@ -128,20 +128,6 @@ export function useAppEffects(deps: AppEffectsDeps): void {
       setHubView("dashboard");
     }
   }, [authLoading, storageReady, user, hubView, setHubView]);
-
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      if (event.data?.type === "OPEN_MODULE") {
-        openModule(event.data.module, { source: "pwa_shortcut" });
-      }
-    };
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.addEventListener("message", onMessage);
-      return () =>
-        navigator.serviceWorker.removeEventListener("message", onMessage);
-    }
-    return undefined;
-  }, [openModule]);
 
   // PR-H3 (2026-09-13 product review, "Тиха втрата даних"): module-level
   // pull-to-refresh gestures dispatch this event (e.g.

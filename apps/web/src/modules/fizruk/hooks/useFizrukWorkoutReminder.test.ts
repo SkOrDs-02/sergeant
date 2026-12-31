@@ -114,7 +114,8 @@ describe("useFizrukWorkoutReminder — Kyiv-time bug fix", () => {
     await flushMicrotasks();
 
     expect(showNotificationMock).toHaveBeenCalledTimes(1);
-    const [title] = showNotificationMock.mock.calls[0]!;
+    const [title, options] = showNotificationMock.mock.calls[0]!;
+    expect(options.data).toEqual({ module: "fizruk" });
     expect(title).toBe("Фізрук");
   });
 

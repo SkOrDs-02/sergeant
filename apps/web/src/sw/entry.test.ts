@@ -151,7 +151,7 @@ describe("service worker lifecycle", () => {
 });
 
 describe("service worker notification clicks", () => {
-  it("focuses the existing window and navigates to the exact screen with the streak day", async () => {
+  it("asks the open page to go to the exact screen and never reloads it", async () => {
     const existing = client("/");
     existing.navigate = vi.fn(async () => null);
     clients.matchAll.mockResolvedValue([existing]);
@@ -163,41 +163,12 @@ describe("service worker notification clicks", () => {
     await dispatchWorkerEvent("notificationclick", { notification: shown });
     expect(shown.close).toHaveBeenCalledTimes(1);
     expect(existing.focus).toHaveBeenCalledTimes(1);
-    expect(existing.navigate).toHaveBeenCalledWith(
-      "/routine?day=today&streakRiskShown=2026-12-29",
-    );
-    expect(existing.postMessage).not.toHaveBeenCalled();
-    expect(clients.openWindow).not.toHaveBeenCalled();
-  });
-
-  it("falls back to opening the module in the existing window when navigation fails", async () => {
-    const existing = client("/");
-    existing.navigate = vi.fn().mockRejectedValue(new Error("tab not ready"));
-    clients.matchAll.mockResolvedValue([existing]);
-
-    await dispatchWorkerEvent("notificationclick", {
-      notification: notification({ module: "finyk", url: "/finyk/budgets" }),
+    expect(existing.navigate).not.toHaveBeenCalled();
+    expect(existing.postMessage).toHaveBeenNthCalledWith(1, {
+      type: "OPEN_PATH",
+      path: "/routine?day=today&streakRiskShown=2026-12-29",
     });
-    await vi.waitFor(() =>
-      expect(existing.postMessage).toHaveBeenCalledWith({
-        type: "OPEN_MODULE",
-        module: "finyk",
-      }),
-    );
-    expect(clients.openWindow).not.toHaveBeenCalled();
-  });
-
-  it("focuses the window after a failed deep-link navigation without a module fallback", async () => {
-    const existing = client("/");
-    existing.navigate = vi.fn().mockRejectedValue(new Error("tab not ready"));
-    clients.matchAll.mockResolvedValue([existing]);
-
-    await dispatchWorkerEvent("notificationclick", {
-      notification: notification({ url: "/routine" }),
-    });
-    expect(existing.focus).toHaveBeenCalledTimes(1);
-    expect(existing.navigate).toHaveBeenCalledExactlyOnceWith("/routine");
-    expect(existing.postMessage).not.toHaveBeenCalled();
+    expect(existing.postMessage).toHaveBeenNthCalledWith(2, streakShown);
     expect(clients.openWindow).not.toHaveBeenCalled();
   });
 
@@ -213,8 +184,8 @@ describe("service worker notification clicks", () => {
     expect(outside.focus).not.toHaveBeenCalled();
     expect(inside.focus).toHaveBeenCalledTimes(1);
     expect(inside.postMessage).toHaveBeenCalledExactlyOnceWith({
-      type: "OPEN_MODULE",
-      module: "routine",
+      type: "OPEN_PATH",
+      path: "/?module=routine",
     });
   });
 
@@ -239,8 +210,8 @@ describe("service worker notification clicks", () => {
     });
     expect(existing.focus).toHaveBeenCalledTimes(1);
     expect(existing.postMessage).toHaveBeenNthCalledWith(1, {
-      type: "OPEN_MODULE",
-      module: "routine",
+      type: "OPEN_PATH",
+      path: "/?module=routine",
     });
     expect(existing.postMessage).toHaveBeenNthCalledWith(2, streakShown);
   });

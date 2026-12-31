@@ -36,7 +36,7 @@ describe("повідомлення воркер → вкладка", () => {
 
   it("ігнорує чужі й зіпсовані повідомлення", () => {
     expect(parseStreakRiskShownMessage(null)).toBeNull();
-    expect(parseStreakRiskShownMessage({ type: "OPEN_MODULE" })).toBeNull();
+    expect(parseStreakRiskShownMessage({ type: "OPEN_PATH" })).toBeNull();
     expect(
       parseStreakRiskShownMessage({
         type: ROUTINE_STREAK_RISK_SHOWN,

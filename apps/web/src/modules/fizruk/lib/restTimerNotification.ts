@@ -19,8 +19,11 @@
  * (там грає звук). Для заблокованого iPhone потрібен Web Push, і це окреме
  * рішення.
  */
+import { ACTIVE_WORKOUT_KEY } from "@sergeant/fizruk-domain";
+import { safeReadStringLS } from "@shared/lib/storage/storage";
 import { showReminderNotification } from "@shared/hooks/useModuleReminder";
 import { messages } from "@shared/i18n/uk";
+import { fizrukRoutePath } from "./fizrukRouter";
 
 /** Один тег на всі відпочинки: нове сповіщення замінює старе, а не множиться. */
 export const REST_NOTIFICATION_TAG = "fizruk-rest-timer";
@@ -31,10 +34,17 @@ export function notifyRestFinishedIfHidden(): boolean {
   if (typeof Notification === "undefined") return false;
   if (Notification.permission !== "granted") return false;
   const t = messages.fizruk.restTimer;
+  const workoutId = safeReadStringLS(ACTIVE_WORKOUT_KEY);
   void showReminderNotification(
     t.finished,
     t.notificationBody,
     REST_NOTIFICATION_TAG,
+    {
+      module: "fizruk",
+      url: workoutId
+        ? fizrukRoutePath("workout", workoutId)
+        : fizrukRoutePath("workouts"),
+    },
   );
   return true;
 }

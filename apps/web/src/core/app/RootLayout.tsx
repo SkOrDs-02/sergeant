@@ -46,6 +46,7 @@ import { useHubNavigation } from "../hooks/useHubNavigation";
 import { useHubUIState } from "../hooks/useHubUIState";
 import { usePwaActions } from "../hooks/usePwaActions";
 import { useAppEffects } from "./useAppEffects";
+import { useNotificationOpen } from "./useNotificationOpen";
 import { RedirectTo } from "./RedirectTo";
 import { sessionExpiredRedirectTarget } from "./sessionExpiredRedirect";
 import { DbBusyScreen, useDbIsBusyElsewhere } from "./DbBusyScreen";
@@ -438,6 +439,7 @@ function RootLayoutInner() {
     setPwaAction,
     validActions,
   });
+  useNotificationOpen(navigate, openModule);
 
   // Auth callback — `useOpenSignIn()` — єдина точка входу (A1, аудит
   // 2026-09-11 хвиля 2): решта поверхонь (Overview, PhotoStep,

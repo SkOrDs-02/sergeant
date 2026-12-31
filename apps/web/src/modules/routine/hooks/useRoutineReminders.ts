@@ -123,7 +123,9 @@ export function useRoutineReminders(routine: RoutineState): void {
           h,
           getRoutineReminderPrivacy(r.prefs),
         );
-        showReminderNotification(title, body, storageKey);
+        showReminderNotification(title, body, storageKey, {
+          module: "routine",
+        });
         // `safeWriteLS` keeps raw strings as-is (no JSON.stringify), so the
         // stored value matches the legacy `localStorage.setItem(_, "1")`
         // shape that `safeReadStringLS(_) → "1"` then short-circuits on

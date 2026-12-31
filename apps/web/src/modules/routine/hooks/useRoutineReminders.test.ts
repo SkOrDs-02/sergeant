@@ -239,6 +239,7 @@ describe("useRoutineReminders — scheduler", () => {
 
     expect(showNotificationMock).toHaveBeenCalledTimes(1);
     const [title, options] = showNotificationMock.mock.calls[0]!;
+    expect(options.data).toEqual({ module: "routine" });
     expect(title).toBe("Біг");
     expect(options.body).toBe("Час для звички");
 

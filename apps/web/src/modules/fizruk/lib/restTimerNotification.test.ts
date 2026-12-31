@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ACTIVE_WORKOUT_KEY } from "@sergeant/fizruk-domain";
 
 const show = vi.fn(async () => undefined);
 vi.mock("@shared/hooks/useModuleReminder", () => ({
@@ -43,6 +44,21 @@ describe("notifyRestFinishedIfHidden (logic-10)", () => {
       "Відпочинок завершено",
       "Час для наступного підходу",
       REST_NOTIFICATION_TAG,
+      { module: "fizruk", url: "/fizruk/workouts" },
+    );
+  });
+
+  it("leads back to the active workout", () => {
+    setVisibility("hidden");
+    setPermission("granted");
+    localStorage.setItem(ACTIVE_WORKOUT_KEY, "w1");
+    notifyRestFinishedIfHidden();
+    localStorage.removeItem(ACTIVE_WORKOUT_KEY);
+    expect(show).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(String),
+      REST_NOTIFICATION_TAG,
+      { module: "fizruk", url: "/fizruk/workout/w1" },
     );
   });
 

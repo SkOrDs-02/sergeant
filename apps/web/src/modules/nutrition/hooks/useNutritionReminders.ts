@@ -113,6 +113,7 @@ export function useNutritionReminders(prefs: NutritionReminderPrefs): void {
           "Їжа",
           "Час записати прийоми їжі.",
           `nutrition_notify_${dayKey}`,
+          { module: "nutrition" },
         ),
         SHOW_TIMEOUT_MS,
       )

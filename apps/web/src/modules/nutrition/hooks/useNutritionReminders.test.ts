@@ -115,7 +115,8 @@ describe("useNutritionReminders — Kyiv-time bug fix", () => {
     await flushMicrotasks();
 
     expect(showNotificationMock).toHaveBeenCalledTimes(1);
-    const [title] = showNotificationMock.mock.calls[0]!;
+    const [title, options] = showNotificationMock.mock.calls[0]!;
+    expect(options.data).toEqual({ module: "nutrition" });
     expect(title).toBe("Їжа");
   });
 
