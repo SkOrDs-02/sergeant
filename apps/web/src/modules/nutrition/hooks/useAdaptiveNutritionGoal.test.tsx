@@ -14,7 +14,7 @@
  * точку вікна, бо `collectWeights` наповнює `Map` у порядку кешу fizruk
  * (newest-first).
  */
-import { render } from "@testing-library/react";
+import { render, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const biometricsMock = vi.hoisted(() => ({
@@ -662,5 +662,22 @@ describe("useAdaptiveNutritionGoal · повнота дня без цілі", ()
     } as unknown as NutritionLog;
     render(<StateProbe log={log} onState={(n) => (completeDays = n)} />);
     expect(completeDays).toBe(1);
+  });
+});
+
+describe("useAdaptiveNutritionGoal · застаріла норма", () => {
+  it("сьогоднішнє зважування дає підказку одразу, а не назавтра", () => {
+    fizrukMock.measurements = [];
+    fizrukMock.dailyLog = [{ at: new Date().toISOString(), weightKg: 75 }];
+    const prefs = {
+      ...basePrefs(),
+      adaptiveGoalIntent: "cutting",
+      dailyTargetKcal: 2160,
+      dailyTargetProtein_g: 160,
+    } as NutritionPrefs;
+    const { result } = renderHook(() =>
+      useAdaptiveNutritionGoal(EMPTY_LOG, prefs),
+    );
+    expect(result.current.staleNorm).toEqual({ fromKg: 80, toKg: 75 });
   });
 });

@@ -12,6 +12,7 @@ import { NavRow } from "@shared/components/ui/NavRow";
 import { messages } from "@shared/i18n/uk";
 import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
 import { formatDayMonth } from "@shared/lib/time/formatDate";
+import { useGoalWeightKg } from "../../../../core/profile/useGoalWeight";
 import { MiniLineChart } from "../../components/MiniLineChart";
 import { WeeklyVolumeChart } from "../../components/WeeklyVolumeChart";
 import {
@@ -119,6 +120,7 @@ export function TrendRows({
 }) {
   const copy = messages.fizruk.progress;
   const weights = measured(weight);
+  const goalWeightKg = useGoalWeightKg();
   const fats = measured(fat);
   const lastWeight = weights[weights.length - 1];
   const lastFat = fats[fats.length - 1];
@@ -139,6 +141,7 @@ export function TrendRows({
             unit={kg}
             color={chartStatusSeries.success}
             metricLabel={copy.weightMetricLabel}
+            goalValue={goalWeightKg}
           />
         </ChartRow>
       )}

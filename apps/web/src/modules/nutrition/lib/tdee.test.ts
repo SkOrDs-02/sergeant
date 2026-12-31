@@ -16,6 +16,8 @@ import {
   computeNutritionTargetsFromBiometrics,
   computeTdee,
   estimateGoalDate,
+  staleNormWeight,
+  computeMacrosForKcal,
   explainNutritionTargets,
   mifflinStJeorBmr,
   weeklyRateDeficitKcal,
@@ -395,5 +397,21 @@ describe("estimateGoalDate", () => {
   it("ціль не нижче ваги -> null", () => {
     expect(estimateGoalDate(80, 80, 0.5)).toBeNull();
     expect(estimateGoalDate(70, 75, 0.5)).toBeNull();
+  });
+});
+
+describe("staleNormWeight", () => {
+  it("читає вагу старої норми з білка й мовчить до 4 кг різниці", () => {
+    const protein = computeMacrosForKcal(2000, 80, "cutting").protein_g;
+    expect(staleNormWeight(protein, "cutting", 76)).toEqual({
+      fromKg: 80,
+      toKg: 76,
+    });
+    expect(staleNormWeight(protein, "cutting", 76.5)).toBeNull();
+    expect(staleNormWeight(protein, "cutting", 85)).not.toBeNull();
+  });
+  it("без білка чи ваги відповіді немає", () => {
+    expect(staleNormWeight(null, "cutting", 70)).toBeNull();
+    expect(staleNormWeight(160, "cutting", null)).toBeNull();
   });
 });

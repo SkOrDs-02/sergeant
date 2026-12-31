@@ -1,8 +1,14 @@
 import { useState } from "react";
 
+import { formatNumberUk } from "@sergeant/shared";
+import { Button } from "@shared/components/ui/Button";
+import { safeReadStringLS, safeWriteLS } from "@shared/lib/storage/storage";
 import { useLocale } from "@shared/i18n/useLocale";
 import type { AdaptiveGoalState } from "../hooks/useAdaptiveNutritionGoal";
+import { STALE_NORM_WEIGHT_DELTA_KG } from "../lib/tdee";
 import { MyNormSheet } from "./MyNormSheet";
+
+const STALE_DISMISSED_KEY = "nutrition:stale-norm-dismissed-kg";
 
 interface AdaptiveGoalCardProps {
   state: AdaptiveGoalState;
@@ -92,8 +98,51 @@ export function AdaptiveGoalCard({ state }: AdaptiveGoalCardProps) {
   const { messages } = useLocale();
   const t = messages.nutrition.adaptiveGoal;
   const [normOpen, setNormOpen] = useState(false);
+  const [dismissedKg, setDismissedKg] = useState(() =>
+    Number(safeReadStringLS(STALE_DISMISSED_KEY) ?? Number.NaN),
+  );
 
   if (state.mode === "disabled") return null;
+
+  const stale = state.staleNorm;
+  // «Не зараз» діє, доки вага знову помітно не зміниться.
+  if (
+    stale &&
+    !(Math.abs(stale.toKg - dismissedKg) < STALE_NORM_WEIGHT_DELTA_KG)
+  ) {
+    return (
+      <div
+        className="border-y border-line py-3"
+        data-testid="stale-norm-notice"
+      >
+        <p className="text-style-body font-semibold text-text">
+          {t.staleHeading}
+        </p>
+        <p className="mt-0.5 text-style-label text-muted">
+          {fill(t.stale, {
+            from: formatNumberUk(stale.fromKg),
+            to: formatNumberUk(stale.toKg, { maximumFractionDigits: 1 }),
+          })}
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => setNormOpen(true)}>
+            {t.staleAction}
+          </Button>
+          <Button
+            variant="text"
+            size="sm"
+            onClick={() => {
+              safeWriteLS(STALE_DISMISSED_KEY, String(stale.toKg));
+              setDismissedKg(stale.toKg);
+            }}
+          >
+            {t.staleDismiss}
+          </Button>
+        </div>
+        <MyNormSheet open={normOpen} onClose={() => setNormOpen(false)} />
+      </div>
+    );
+  }
 
   const reason = state.lastReason;
   const justChanged =

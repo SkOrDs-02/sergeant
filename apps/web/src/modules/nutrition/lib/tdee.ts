@@ -287,6 +287,38 @@ export function computeMacrosForKcal(
   return { kcal: safeKcal, protein_g, fat_g, carbs_g };
 }
 
+/** Зміна ваги, від якої стара норма вже відчутно хибна, кг. */
+export const STALE_NORM_WEIGHT_DELTA_KG = 4;
+
+export interface StaleNormWeight {
+  /** Вага, під яку пораховано чинну норму, кг (ціле). */
+  fromKg: number;
+  /** Остання відома вага, кг. */
+  toKg: number;
+}
+
+/**
+ * Чи порахована чинна норма для помітно іншої ваги.
+ *
+ * Вага на момент розрахунку ніде не зберігається, але однозначно читається з
+ * білка: `computeMacrosForKcal` ставить його як вага × г/кг мети. Після ручної
+ * правки цілі це вже не так, тож викликач питає лише за ввімкненого
+ * `adaptiveGoalEnabled` (ручна правка його вимикає).
+ */
+export function staleNormWeight(
+  proteinG: number | null | undefined,
+  goal: NutritionGoalId | string,
+  latestKg: number | null | undefined,
+): StaleNormWeight | null {
+  if (!proteinG || !latestKg || !(proteinG > 0) || !(latestKg > 0)) return null;
+  const fromKg = Math.round(
+    proteinG / GOAL_MACRO_SPLIT[normalizeNutritionGoal(goal)].proteinPerKg,
+  );
+  return Math.abs(latestKg - fromKg) >= STALE_NORM_WEIGHT_DELTA_KG
+    ? { fromKg, toKg: latestKg }
+    : null;
+}
+
 /**
  * W1-WEIGHT-SOT стадія 1: канон fizruk §10 каже «fizruk володіє тілом,
  * nutrition читає». Тому вага береться з fizruk-селектора

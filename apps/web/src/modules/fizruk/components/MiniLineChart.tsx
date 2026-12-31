@@ -5,13 +5,13 @@ import {
   pointStep,
   xAt,
   linearY,
-  clampToDomain,
   buildLinePath,
   buildAreaPath,
   type ChartPoint,
 } from "@shared/charts";
 import { useChartScrub } from "@shared/hooks";
 import { ChartScrubOverlay, ChartGoalLine } from "@shared/components/charts";
+import { fizrukPagesMessages } from "@shared/i18n/uk.fizrukPages";
 import { fmt, fmtLoose } from "../lib/numberFmt";
 import { ChartXAxisLabels, ChartYAxisLabels } from "./chartAxisLabels";
 
@@ -39,10 +39,11 @@ interface MiniLineChartProps {
   color: string;
   metricLabel?: string;
   /**
-   * #2 — optional reference/goal value (e.g. target weight, TDEE).
-   * Rendered as a dashed goal line with a "Ціль" label.
+   * Ціль того самого ряду (цільова вага). Лінія стоїть лише тоді, коли ціль
+   * недалеко від замірів; далека сплющила б сам графік, тоді лишається рядок
+   * з числом під ним.
    */
-  goalValue?: number;
+  goalValue?: number | undefined;
   /**
    * Direction of improvement for the footer delta colour.
    * @default "down-is-good" — preserves the chart's original weight-loss-framed
@@ -126,7 +127,14 @@ export function MiniLineChart({
   }
 
   const vals = valid.map((d: MiniLineChartDataPoint) => Number(d.value));
-  const { min: minVal, max: maxVal, range } = seriesExtent(vals);
+  const own = seriesExtent(vals);
+  const showGoalLine =
+    goalValue !== undefined &&
+    goalValue >= own.min - own.range &&
+    goalValue <= own.max + own.range;
+  const { min: minVal, range } = showGoalLine
+    ? seriesExtent([...vals, goalValue])
+    : own;
 
   // Map each data point to x,y (null points get x position but no y)
   const points: MappedPoint[] = data.map(
@@ -197,17 +205,11 @@ export function MiniLineChart({
   const activeDotY = activePoint?.y ?? undefined;
   const activeVal = activePoint?.v;
 
-  // #2 — goal line y-position (clamp to visible range)
-  const goalY =
-    goalValue !== undefined
-      ? linearY(
-          clampToDomain(goalValue, minVal, maxVal),
-          minVal,
-          range,
-          padT,
-          innerH,
-        )
-      : undefined;
+  const goalY = showGoalLine
+    ? linearY(goalValue, minVal, range, padT, innerH)
+    : undefined;
+  const goalLeft =
+    goalValue === undefined ? 0 : Math.abs(goalValue - Number(lastValid.value));
 
   return (
     <div className="w-full">
@@ -251,10 +253,7 @@ export function MiniLineChart({
               y={goalY}
               x1={padL}
               x2={w - padR}
-              label="Ціль"
               color={color}
-              zone="below"
-              zoneTop={padT}
               gradId={`mlc${color.replace(/[^a-zA-Z0-9]/g, "")}`}
             />
           )}
@@ -320,6 +319,14 @@ export function MiniLineChart({
             .map((p) => ({ x: p.x, text: p.label }))}
         />
       </div>
+
+      {goalValue !== undefined && (
+        <p className="mt-1 text-style-caption text-muted">
+          {fizrukPagesMessages.chartGoal[goalLeft < 0.05 ? "reached" : "left"]
+            .replace("{goal}", `${fmtLoose(goalValue)}\u00a0${unit}`)
+            .replace("{left}", `${fmt(goalLeft, 1)}\u00a0${unit}`)}
+        </p>
+      )}
 
       <div id={summaryId} className="sr-only">
         <p>
