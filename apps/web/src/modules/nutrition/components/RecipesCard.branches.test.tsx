@@ -13,6 +13,7 @@ import {
   screen,
   waitFor,
   within,
+  act,
 } from "@testing-library/react";
 import type { Meal, NutritionPrefs } from "@sergeant/nutrition-domain";
 import type { ToastApi } from "@shared/hooks/useToast";
@@ -33,7 +34,7 @@ const {
   toastSpies: {
     show: vi.fn<ToastApi["show"]>(() => 1),
     success: vi.fn(() => 1),
-    error: vi.fn(() => 1),
+    error: vi.fn<ToastApi["error"]>(() => 1),
     info: vi.fn(() => 1),
     dismiss: vi.fn(),
   },
@@ -170,6 +171,46 @@ afterEach(() => {
 });
 
 describe("RecipesCard — delete confirm branches", () => {
+  it("offers a retry when the deleted recipe could not be restored", async () => {
+    mockListSavedRecipes
+      .mockResolvedValueOnce([SAVED_RECIPE])
+      .mockResolvedValue([]);
+    mockSaveRecipeToBook
+      .mockResolvedValueOnce({ ok: false, error: "Сховище недоступне" })
+      .mockImplementationOnce(async () => {
+        mockListSavedRecipes.mockResolvedValue([SAVED_RECIPE]);
+        return { ok: true, recipe: SAVED_RECIPE };
+      });
+
+    renderCard(makeProps());
+    await expandSavedSection();
+    fireEvent.click(screen.getByRole("button", { name: "Видалити" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Видалити" }));
+    await waitFor(() =>
+      expect(screen.queryByText(SAVED_RECIPE.title)).not.toBeInTheDocument(),
+    );
+    const undo = toastSpies.show.mock.calls.at(-1)?.[3];
+    expect(undo?.label).toBe("Повернути");
+    undo?.onClick();
+
+    await waitFor(() =>
+      expect(toastSpies.error).toHaveBeenCalledWith(
+        "Сховище недоступне",
+        undefined,
+        expect.objectContaining({ label: "Повторити" }),
+      ),
+    );
+    expect(screen.queryByText(SAVED_RECIPE.title)).not.toBeInTheDocument();
+    toastSpies.error.mock.calls.at(-1)?.[2]?.onClick();
+
+    expect(await screen.findByText(SAVED_RECIPE.title)).toBeInTheDocument();
+    expect(mockSaveRecipeToBook.mock.calls).toEqual([
+      [SAVED_RECIPE],
+      [SAVED_RECIPE],
+    ]);
+  });
+
   it("прибирає видалений рецепт і дозволяє повернути його після збою читання", async () => {
     mockListSavedRecipes
       .mockResolvedValueOnce([SAVED_RECIPE])
@@ -245,6 +286,27 @@ describe("RecipesCard — delete confirm branches", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(mockDeleteSavedRecipe).not.toHaveBeenCalled();
   });
+});
+
+it("ignores an older recipe book read that fails after a newer one succeeds", async () => {
+  let failOlderRead: (error: Error) => void = () => undefined;
+  mockListSavedRecipes
+    .mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          failOlderRead = reject;
+        }),
+    )
+    .mockResolvedValueOnce([SAVED_RECIPE]);
+  renderCard(makeProps({ recipes: [GENERATED_RECIPE] }));
+  fireEvent.click(screen.getByRole("button", { name: /Мої рецепти/i }));
+  fireEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+  expect(await screen.findByText(SAVED_RECIPE.title)).toBeInTheDocument();
+
+  await act(async () => failOlderRead(new Error("Запізніла помилка")));
+
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.getByText(SAVED_RECIPE.title)).toBeInTheDocument();
 });
 
 describe("RecipesCard — save-to-book branches", () => {
