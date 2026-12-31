@@ -86,6 +86,7 @@ let activeSqliteClient: SqliteKVStoreClient | null = null;
  * No `BroadcastChannel` on mobile — single process, no cross-tab.
  */
 let activeSqliteKvStore: KVStore | null = null;
+let bootstrapInFlight: Promise<BootstrapMobileKvStoreResult> | null = null;
 
 /** Test-only escape hatch — exported so unit tests can reset the singleton. */
 export function __resetKvStoreBootForTests(): void {
@@ -93,6 +94,7 @@ export function __resetKvStoreBootForTests(): void {
   kvStoreBoot.loaded = false;
   activeSqliteClient = null;
   activeSqliteKvStore = null;
+  bootstrapInFlight = null;
 }
 
 /**
@@ -114,26 +116,25 @@ export function getActiveSqliteKvStore(): KVStore | null {
   return activeSqliteKvStore;
 }
 
-/**
- * Build the {@link SqliteKVStoreClient} bound to the live Drizzle
- * handle. expo-sqlite Drizzle is async (returns Promises), which the
- * `SqliteKVStoreClient` interface supports (`void | Promise<void>`).
- */
+function upsertKvStoreRow(
+  db: Pick<SqliteDb, "insert">,
+  row: Parameters<SqliteKVStoreClient["upsert"]>[0],
+) {
+  const updatedAt = new Date(row.updatedAt);
+  return db
+    .insert(kvStore)
+    .values({ key: row.key, value: row.value, updatedAt })
+    .onConflictDoUpdate({
+      target: kvStore.key,
+      set: { value: row.value, updatedAt },
+    });
+}
+
+/** Адаптер асинхронного збереження для SQLite-кешу після запуску. */
 function makeSqliteKvStoreClient(db: SqliteDb): SqliteKVStoreClient {
   return {
     async upsert(row) {
-      const updatedAt = new Date(row.updatedAt);
-      await db
-        .insert(kvStore)
-        .values({
-          key: row.key,
-          value: row.value,
-          updatedAt,
-        })
-        .onConflictDoUpdate({
-          target: kvStore.key,
-          set: { value: row.value, updatedAt },
-        });
+      await upsertKvStoreRow(db, row);
     },
     async remove(key) {
       await db.delete(kvStore).where(eq(kvStore.key, key));
@@ -180,9 +181,8 @@ export interface MmkvMigrationSource {
  * leave `kvStoreBoot.loaded = false` so the MMKV fallback stays in
  * effect.
  *
- * Idempotent: if `bootstrapMobileKvStore` has already populated the
- * warm cache, the second call returns the existing state without
- * re-querying SQLite.
+ * Concurrent callers share one initialization. Once it succeeds, further
+ * calls return the active store without re-querying SQLite.
  */
 export async function bootstrapMobileKvStore(
   opts: BootstrapMobileKvStoreOptions = {},
@@ -195,6 +195,15 @@ export async function bootstrapMobileKvStore(
     };
   }
 
+  bootstrapInFlight ??= loadMobileKvStore(opts).finally(() => {
+    bootstrapInFlight = null;
+  });
+  return bootstrapInFlight;
+}
+
+async function loadMobileKvStore(
+  opts: BootstrapMobileKvStoreOptions,
+): Promise<BootstrapMobileKvStoreResult> {
   const onError =
     opts.onError ??
     ((stage, err) => {
@@ -239,12 +248,13 @@ export async function bootstrapMobileKvStore(
   }
 
   // 3. Populate warm cache from a single SELECT scan.
+  const warmCache = new Map<string, string>();
   try {
     const rows = await db
       .select({ key: kvStore.key, value: kvStore.value })
       .from(kvStore);
     for (const row of rows) {
-      kvStoreBoot.warmCache.set(row.key, row.value);
+      warmCache.set(row.key, row.value);
     }
   } catch (err) {
     onError("kv-store-scan", err);
@@ -255,23 +265,27 @@ export async function bootstrapMobileKvStore(
 
   // 4. One-time MMKV→kv_store import. Skipped if the marker is already
   // in the warm cache (or the caller passed mmkv: null).
-  if (!kvStoreBoot.warmCache.has(MMKV_MIGRATION_FLAG_KEY)) {
+  if (!warmCache.has(MMKV_MIGRATION_FLAG_KEY)) {
     const mmkv = resolveMmkv(opts.mmkv);
     if (mmkv) {
       try {
-        await migrateMmkvToKvStore({
+        migrateMmkvToKvStore({
+          db,
           mmkv,
-          sqliteClient,
-          warmCache: kvStoreBoot.warmCache,
+          warmCache,
           now: opts.now ?? Date.now,
         });
       } catch (err) {
         onError("mmkv-migration", err);
+        return { boot: kvStoreBoot, sqlite: null, loaded: false };
       }
     }
   }
 
   // 5. Flip loaded and build the KVStore adapter.
+  for (const [key, value] of warmCache) {
+    kvStoreBoot.warmCache.set(key, value);
+  }
   kvStoreBoot.loaded = true;
   activeSqliteClient = sqliteClient;
   activeSqliteKvStore = createSqliteKVStore({
@@ -307,41 +321,33 @@ export async function bootstrapMobileKvStore(
  * cache, then write the migration marker so a subsequent boot is a
  * no-op.
  */
-async function migrateMmkvToKvStore(args: {
+function migrateMmkvToKvStore(args: {
+  readonly db: SqliteDb;
   readonly mmkv: MmkvMigrationSource;
-  readonly sqliteClient: SqliteKVStoreClient;
   readonly warmCache: Map<string, string>;
   readonly now: () => number;
-}): Promise<void> {
-  const { mmkv, sqliteClient, warmCache, now } = args;
+}): void {
+  const { db, mmkv, warmCache, now } = args;
 
-  const keys = mmkv.getAllKeys();
-  for (const key of keys) {
-    if (key === MMKV_MIGRATION_FLAG_KEY) continue;
-    const value = mmkv.getString(key);
-    if (value === undefined) continue;
-    try {
-      const updatedAt = now();
-      await sqliteClient.upsert({ key, value, updatedAt });
+  // Синхронна транзакція Expo SQLite фіксує значення разом із маркером.
+  db.transaction((tx) => {
+    for (const key of mmkv.getAllKeys()) {
+      if (key === MMKV_MIGRATION_FLAG_KEY) continue;
+      const value = mmkv.getString(key);
+      if (value === undefined) continue;
+      upsertKvStoreRow(tx, { key, value, updatedAt: now() }).run();
       warmCache.set(key, value);
-    } catch (err) {
-      console.warn(
-        `[kvStoreBoot:mobile] mmkv-migration: skipped key "${key}"`,
-        err,
-      );
     }
-  }
 
-  const markerUpdatedAt = now();
-  await sqliteClient.upsert({
-    key: MMKV_MIGRATION_FLAG_KEY,
-    value: new Date(markerUpdatedAt).toISOString(),
-    updatedAt: markerUpdatedAt,
+    const updatedAt = now();
+    const value = new Date(updatedAt).toISOString();
+    upsertKvStoreRow(tx, {
+      key: MMKV_MIGRATION_FLAG_KEY,
+      value,
+      updatedAt,
+    }).run();
+    warmCache.set(MMKV_MIGRATION_FLAG_KEY, value);
   });
-  warmCache.set(
-    MMKV_MIGRATION_FLAG_KEY,
-    new Date(markerUpdatedAt).toISOString(),
-  );
 }
 
 /**
