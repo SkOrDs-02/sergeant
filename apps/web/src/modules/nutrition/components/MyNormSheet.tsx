@@ -14,6 +14,7 @@ import { Button } from "@shared/components/ui/Button";
 import { ChoiceGroup, type ChoiceItem } from "@shared/components/ui/Choice";
 import { FIELD_LABEL, Input } from "@shared/components/ui/Input";
 import { Sheet } from "@shared/components/ui/Sheet";
+import { Switch } from "@shared/components/ui/Switch";
 import { normalizeAmountInput } from "@shared/lib/format/amount";
 import { useToast } from "@shared/hooks/useToast";
 import { messages } from "@shared/i18n/uk";
@@ -266,6 +267,23 @@ function MyNormBody({ onClose }: { onClose: () => void }) {
         <BiometricsFormFields
           state={formState}
           fieldClassName="px-3 py-3 space-y-2"
+          afterActivity={
+            /* Тумблер лише тут, а не в Профілі: він міняє розрахунок, і
+               число внизу аркуша одразу показує наслідок. */
+            <div className="px-3 py-3">
+              <Switch
+                checked={form.countWorkoutsInGoal}
+                onChange={(checked) =>
+                  formState.setForm((prev) => ({
+                    ...prev,
+                    countWorkoutsInGoal: checked,
+                  }))
+                }
+                label={messages.biometrics.countWorkoutsLabel}
+                description={messages.biometrics.countWorkoutsHint}
+              />
+            </div>
+          }
         />
       </div>
 

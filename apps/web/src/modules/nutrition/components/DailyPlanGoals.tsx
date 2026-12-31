@@ -11,11 +11,11 @@ import { formatNumberUk } from "@sergeant/shared";
 import type { NutritionPrefs } from "@sergeant/nutrition-domain";
 import { Button } from "@shared/components/ui/Button";
 import { DisclosureRow } from "@shared/components/ui/DisclosureRow";
+import { useToast } from "@shared/hooks/useToast";
 import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
 import { messages } from "@shared/i18n/uk";
 import { coreMessages } from "@shared/i18n/uk.core";
 import { nutritionPagesMessages } from "@shared/i18n/uk.nutritionPages";
-import { openHubSettingsSection } from "@shared/lib/modules/hubNav";
 import { applyGoalCommit } from "../lib/goalCommit";
 import { DailyPlanGoalSelectors } from "./DailyPlanGoalSelectors";
 import { MacroRatioBar } from "./DailyPlanMacros";
@@ -51,12 +51,23 @@ export function DailyPlanGoals({
   busy,
   dayPlanBusy,
 }: DailyPlanGoalsProps) {
+  const toast = useToast();
   const [open, setOpen] = useState(false);
   const todayProtein = useTrainingDayProtein(prefs, prefs.dailyTargetProtein_g);
   const hasTargets = prefs.dailyTargetKcal != null;
   // Холодний старт: поки перший pull іде, набране в полі цілі зітреться
   // приходом prefs з хмари, тож ввід не приймаємо (data-59/60).
   const firstPullLoading = useFirstCloudPullPhase() === "loading";
+
+  // Те саме, що тумблер у налаштуваннях Їжі: перше уточнення без очікування.
+  const enableAdaptive = () => {
+    setPrefs((p) => ({
+      ...p,
+      adaptiveGoalEnabled: true,
+      adaptiveGoalLastUpdatedAt: null,
+    }));
+    toast.success(t.adaptiveEnabled);
+  };
 
   return (
     <DisclosureRow
@@ -128,6 +139,23 @@ export function DailyPlanGoals({
           </div>
         ))}
       </div>
+      {!prefs.adaptiveGoalEnabled && (
+        // Правка поля вище вимикає уточнення, тож про це сказано тут-таки.
+        <div role="status" className="flex items-center justify-between gap-3">
+          <p className="min-w-0 text-style-caption text-muted">
+            {t.adaptiveOff}
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="shrink-0"
+            disabled={busy || dayPlanBusy || firstPullLoading}
+            onClick={enableAdaptive}
+          >
+            {t.adaptiveEnable}
+          </Button>
+        </div>
+      )}
       <MacroRatioBar prefs={prefs} />
 
       <MissingMacrosHint prefs={prefs} setPrefs={setPrefs} busy={busy} />
@@ -137,16 +165,6 @@ export function DailyPlanGoals({
       <MacroKcalWarning prefs={prefs} setPrefs={setPrefs} busy={busy} />
 
       <GoalRangeWarning prefs={prefs} />
-
-      {!prefs.adaptiveGoalEnabled && (
-        <Button
-          variant="text"
-          className="-ml-2 self-start"
-          onClick={() => openHubSettingsSection("nutrition")}
-        >
-          Коригувати норму за вагою
-        </Button>
-      )}
 
       {/* Рядок «1 900 ккал · Б · Ж · В» під полями повторював їх слово в
               слово, тож лишилась тільки дія скидання (рішення власника
