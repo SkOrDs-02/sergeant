@@ -295,7 +295,7 @@ export function SyncStatusSheet({
       </div>
       {opfsWorker.reason && (
         <details className="mt-2 px-3">
-          <summary className="min-h-[44px] cursor-pointer rounded-panel py-3 text-style-label text-text focus-visible:ring-2 focus-visible:ring-focus/45">
+          <summary className="min-h-[44px] cursor-pointer rounded-panel py-3 text-style-label text-text focus-ring">
             {COPY.opfsWorkerDetails}
           </summary>
           <p className="text-style-caption text-muted [overflow-wrap:anywhere]">
@@ -317,7 +317,7 @@ export function SyncStatusSheet({
           className={cn(
             "mt-3 w-full min-h-[44px] rounded-lg font-semibold transition-colors",
             "bg-brand-soft text-brand-strong hover:bg-brand-soft-hover",
-            "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel",
+            "focus:outline-none focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-panel",
           )}
         >
           {COPY.retry}
@@ -340,7 +340,7 @@ export function SyncStatusSheet({
             className={cn(
               "mt-2 w-full min-h-[44px] rounded-lg font-semibold transition-colors",
               "bg-warning/10 text-warning-strong hover:bg-warning/15",
-              "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel",
+              "focus:outline-none focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-panel",
             )}
           >
             {COPY.purgeNoticeDismiss}
