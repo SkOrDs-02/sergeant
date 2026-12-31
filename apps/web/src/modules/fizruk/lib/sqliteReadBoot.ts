@@ -34,6 +34,12 @@
  * LS-payload до SQLite. Демо-режим знято 2026-09-17 разом із ним.
  */
 
+import {
+  hasCompletedInitialPull,
+  subscribeInitialPull,
+} from "../../../core/syncEngine/initialPullState.js";
+import { isSyncableUserId } from "../../../core/syncEngine/syncableUserId.js";
+import { notifyFizrukSqliteCacheRefresh } from "./sqliteReadGate.js";
 import { logger } from "@shared/lib";
 import { recordReadFallback } from "../../../core/observability/dualWriteTelemetry.js";
 import { getSqliteDb } from "../../../core/db/sqlite.js";
@@ -57,6 +63,7 @@ registerRealEntryCounter(
 );
 
 let booted = false;
+let stopWaiting: (() => void) | undefined;
 
 /**
  * Initialise the SQLite read path. Stage 8 PR #057f-flag drop: no flag
@@ -83,11 +90,31 @@ export async function bootFizrukSqliteReadPath(
     // в `fizruk_programs`, поки хук ще не прочитав кеш. Самоізольований, не кидає.
     await drainLegacyActiveProgram(client, userId);
 
-    // W1-WEIGHT-SOT стадія 3: seed the journal from the Profile
-    // biometrics cache when it has no weight sample yet — see
-    // `bodyWeightBootstrap.ts` (self-contained error handling; never
-    // throws, so it can't fail the rest of the boot).
-    await bootstrapBodyWeightFromBiometrics(client, userId);
+    // Профіль може приїхати раніше за журнал. На чистому пристрої
+    // імпорт до першого pull створював друге зважування з іншим id.
+    stopWaiting?.();
+    stopWaiting = undefined;
+    if (!isSyncableUserId(userId) || hasCompletedInitialPull(userId)) {
+      await bootstrapBodyWeightFromBiometrics(client, userId);
+    } else {
+      // Читання локальних даних не блокуємо навіть без мережі.
+      stopWaiting = subscribeInitialPull(() => {
+        if (!hasCompletedInitialPull()) return;
+        stopWaiting?.();
+        stopWaiting = undefined;
+        if (!hasCompletedInitialPull(userId)) return;
+        void bootstrapBodyWeightFromBiometrics(client, userId)
+          .then((added) => {
+            if (added) notifyFizrukSqliteCacheRefresh();
+          })
+          .catch((error: unknown) => {
+            logger.warn(
+              "[fizruk.sqliteRead] deferred weight import failed",
+              error instanceof Error ? error.message : error,
+            );
+          });
+      });
+    }
 
     booted = true;
     return true;
@@ -106,5 +133,7 @@ export async function bootFizrukSqliteReadPath(
 
 /** Test helper — reset boot state between specs. */
 export function __resetFizrukSqliteReadBootForTests(): void {
+  stopWaiting?.();
+  stopWaiting = undefined;
   booted = false;
 }

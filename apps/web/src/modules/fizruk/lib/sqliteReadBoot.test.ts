@@ -1,5 +1,13 @@
+import {
+  __resetInitialPullStateForTests,
+  markInitialPullComplete,
+} from "../../../core/syncEngine/initialPullState";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const mockNotify = vi.fn();
+vi.mock("./sqliteReadGate.js", () => ({
+  notifyFizrukSqliteCacheRefresh: () => mockNotify(),
+}));
 const mockGetSqliteDb = vi.fn();
 const mockMigrate = vi.fn();
 const mockRefresh = vi.fn();
@@ -30,6 +38,8 @@ import {
 } from "./sqliteReadBoot";
 
 beforeEach(() => {
+  __resetInitialPullStateForTests();
+  mockNotify.mockReset();
   mockGetSqliteDb.mockReset();
   mockMigrate.mockReset();
   mockRefresh.mockReset();
@@ -50,7 +60,39 @@ describe("bootFizrukSqliteReadPath", () => {
     expect(mockGetSqliteDb).not.toHaveBeenCalled();
   });
 
+  it("не імпортує вагу на чистому пристрої до завершення синхронізації цього акаунта", async () => {
+    mockBootstrapBodyWeight.mockResolvedValueOnce(true);
+    expect(await bootFizrukSqliteReadPath("u1")).toBe(true);
+    expect(mockBootstrapBodyWeight).not.toHaveBeenCalled();
+    markInitialPullComplete("u1", migrationClient);
+    await vi.waitFor(() =>
+      expect(mockBootstrapBodyWeight).toHaveBeenCalledWith(
+        migrationClient,
+        "u1",
+      ),
+    );
+    await vi.waitFor(() => expect(mockNotify).toHaveBeenCalledTimes(1));
+    markInitialPullComplete("u1", {});
+    expect(mockBootstrapBodyWeight).toHaveBeenCalledTimes(1);
+  });
+
+  it("не переносить імпорт у чужий сеанс", async () => {
+    await bootFizrukSqliteReadPath("u1");
+    markInitialPullComplete("u2", migrationClient);
+    markInitialPullComplete("u1", migrationClient);
+    expect(mockBootstrapBodyWeight).not.toHaveBeenCalled();
+  });
+
+  it("анонімний журнал не чекає мережі", async () => {
+    await bootFizrukSqliteReadPath("local-anon");
+    expect(mockBootstrapBodyWeight).toHaveBeenCalledWith(
+      migrationClient,
+      "local-anon",
+    );
+  });
+
   it("runs migrate → refresh and returns true", async () => {
+    markInitialPullComplete("u1", migrationClient);
     const ok = await bootFizrukSqliteReadPath("u1");
     expect(ok).toBe(true);
     expect(mockMigrate).toHaveBeenCalledWith(migrationClient);
