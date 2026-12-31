@@ -77,6 +77,7 @@ describe("hub reports aggregation helpers", () => {
       aggregateWorkouts(
         JSON.stringify({
           workouts: [
+            null,
             {
               startedAt: "2026-07-22T10:00:00Z",
               endedAt: "2026-07-22T11:00:00Z",

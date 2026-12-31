@@ -98,17 +98,28 @@ interface Workout {
  * (`[]` and `{ workouts: [] }`) and malformed JSON. Mirrors
  * `parseFizrukWorkouts` from the web side without the web-only import.
  */
-function parseWorkouts(raw: string | null): Workout[] {
+function parseWorkouts(raw: string | null): Array<Workout | null> {
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as
-      Workout[] | { workouts?: Workout[] } | null;
+      Array<Workout | null> | { workouts?: Array<Workout | null> } | null;
     if (Array.isArray(parsed)) return parsed;
     if (parsed && Array.isArray(parsed.workouts)) return parsed.workouts;
   } catch {
     /* malformed — treated as empty */
   }
   return [];
+}
+
+/** Дати завершених тренувань із коректним часом початку. */
+export function* completedWorkoutDates(raw: string | null): Iterable<Date> {
+  for (const workout of parseWorkouts(raw)) {
+    if (!workout?.endedAt) continue;
+    const started = workout.startedAt;
+    if (typeof started !== "number" && typeof started !== "string") continue;
+    const date = new Date(started);
+    if (!Number.isNaN(date.getTime())) yield date;
+  }
 }
 
 /**
@@ -119,22 +130,10 @@ export function aggregateWorkouts(
   rawWorkouts: string | null,
   dates: string[],
 ): WorkoutsAggregate {
-  const workouts = parseWorkouts(rawWorkouts);
-  if (!workouts.length) return { count: 0, daily: {} };
-
   const dateSet = new Set(dates);
   const daily: Record<string, number> = {};
   let count = 0;
-  for (const w of workouts) {
-    if (!w.endedAt) continue;
-    const started = w.startedAt;
-    const startedDate =
-      typeof started === "number"
-        ? new Date(started)
-        : typeof started === "string"
-          ? new Date(started)
-          : null;
-    if (!startedDate || Number.isNaN(startedDate.getTime())) continue;
+  for (const startedDate of completedWorkoutDates(rawWorkouts)) {
     const dk = localDateKey(startedDate);
     if (!dateSet.has(dk)) continue;
     count++;
