@@ -75,6 +75,19 @@ describe("ExerciseNoteSheet", () => {
     expect(screen.getByRole("button", { name: "Зберегти" })).toBeDisabled();
   });
 
+  it.each(["Сидіння 7", ""])(
+    "збіг із синхронізованим текстом «%s» завершує правку",
+    (draft) => {
+      const { rerender } = render(sheet("Сидіння 4"));
+      fireEvent.change(field(), { target: { value: draft } });
+      rerender(sheet(draft));
+      expect(screen.getByRole("button", { name: "Зберегти" })).toBeDisabled();
+      rerender(sheet("Сидіння 8"));
+      expect(field()).toHaveValue("Сидіння 8");
+      expect(screen.getByRole("button", { name: "Зберегти" })).toBeDisabled();
+    },
+  );
+
   it.each(["Сидіння 9", ""])(
     "після синхронізації зберігає власну чернетку «%s»",
     (draft) => {

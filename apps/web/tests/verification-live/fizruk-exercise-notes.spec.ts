@@ -50,7 +50,7 @@ async function saveNote(p: Page, action: string) {
 for (const scenario of [
   "Редактор у тренуванні",
   "Дві чернетки",
-  "Синхронізація без локальних правок",
+  "Синхронізація до та після збігу правок",
 ]) {
   test("Фізрук · " + scenario, async ({ page, baseURL, browser }) => {
     test.setTimeout(210000);
@@ -128,7 +128,7 @@ for (const scenario of [
         await open(p);
         await edit(p, "Сидіння 4").click({ timeout: 20000 });
         await edit(page, "Сидіння 4").click();
-        if (scenario === "Синхронізація без локальних правок") {
+        if (scenario === "Синхронізація до та після збігу правок") {
           await field(p).fill("Сидіння 7");
           await saveNote(p, "Зберегти");
           await page.bringToFront();
@@ -149,6 +149,26 @@ for (const scenario of [
           await saveNote(p, "Зберегти");
           await page.bringToFront();
           await expect(field(page)).toHaveValue("Сидіння 8", {
+            timeout: 45000,
+          });
+          await expect(button(page, "Зберегти")).toBeDisabled();
+
+          // Обидва сеанси прибрали текст. Перший не повинен запропонувати
+          // видалити наступну нотатку через застарілу порожню чернетку.
+          await field(page).fill("");
+          await expect(button(page, "Прибрати")).toBeEnabled();
+          await edit(p, "Сидіння 8").click();
+          await field(p).fill("");
+          await saveNote(p, "Прибрати");
+          await page.bringToFront();
+          await expect(button(page, "Зберегти")).toBeDisabled({
+            timeout: 45000,
+          });
+          await add(p).click();
+          await field(p).fill("Сидіння 10");
+          await saveNote(p, "Зберегти");
+          await page.bringToFront();
+          await expect(field(page)).toHaveValue("Сидіння 10", {
             timeout: 45000,
           });
           await expect(button(page, "Зберегти")).toBeDisabled();

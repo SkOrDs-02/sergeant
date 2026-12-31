@@ -48,6 +48,8 @@ export function ExerciseNoteSheet({
 }: ExerciseNoteSheetProps) {
   // Порожній рядок може бути свідомим видаленням. Лише null означає відсутність власної правки.
   const [draft, setDraft] = useState<string | null>(null);
+  // Інший сеанс уже зберіг такий самий текст. Наступні зміни знову приймаємо.
+  if (draft === note) setDraft(null);
   const value = draft ?? note;
   const id = useId();
   const next = value.trim();
