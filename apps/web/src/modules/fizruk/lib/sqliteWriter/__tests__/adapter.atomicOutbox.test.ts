@@ -153,6 +153,115 @@ describe("атомарний запис рядка й опа черги (FIZRUK-
     expect(await outbox()).toEqual([]);
   });
 
+  it("відхилений SQLite-обмеженням рядок outbox відкочує тренування", async () => {
+    await ensureOutboxSchema(db.client);
+    await db.client.exec(`
+      ALTER TABLE sync_op_outbox ADD COLUMN qa_guard INTEGER
+        CHECK (table_name <> 'fizruk_workout_sets')
+    `);
+    const op = workout(sets(1));
+
+    expect(await apply([op], TS1)).toEqual({
+      applied: 0,
+      errored: 1,
+      skipped: 0,
+    });
+    expect(await db.client.all("SELECT id FROM fizruk_workouts")).toEqual([]);
+    expect(await setRows()).toEqual([]);
+    expect(await outbox()).toEqual([]);
+
+    await db.client.exec("ALTER TABLE sync_op_outbox DROP COLUMN qa_guard");
+    expect(await apply([op], TS1, { replay: false })).toEqual({
+      applied: 1,
+      errored: 0,
+      skipped: 0,
+    });
+    expect(await outbox()).toContainEqual({
+      table_name: "fizruk_workout_sets",
+      op: "insert",
+      id: "bench:s0",
+      client_ts: TS1,
+    });
+  });
+
+  it("повтор того самого ключа ідемпотентності лишає одну операцію в пакеті", async () => {
+    db.rewriteBatch = (statements) =>
+      statements.flatMap((statement) =>
+        /INTO sync_op_outbox/i.test(statement.sql)
+          ? [statement, statement]
+          : [statement],
+      );
+
+    expect(await apply([workout(sets(1))], TS1)).toEqual({
+      applied: 1,
+      errored: 0,
+      skipped: 0,
+    });
+    expect(
+      (await outbox()).filter(
+        (row) => row.table_name === "fizruk_workout_sets",
+      ),
+    ).toEqual([
+      {
+        table_name: "fizruk_workout_sets",
+        op: "insert",
+        id: "bench:s0",
+        client_ts: TS1,
+      },
+    ]);
+    expect(await setRows()).toHaveLength(1);
+  });
+
+  it.each(["{", "null"])(
+    "новий запис доходить до черги за непридатного попереднього payload %s",
+    async (invalidPayload) => {
+      await apply([workout(sets(1))], TS1);
+      await db.client.run(
+        "UPDATE sync_op_outbox SET row = ? WHERE table_name = 'fizruk_workout_sets'",
+        [invalidPayload],
+      );
+
+      expect(await apply([workout(sets(1, 12))], TS2)).toEqual({
+        applied: 1,
+        errored: 0,
+        skipped: 0,
+      });
+      expect(await setRows()).toEqual([
+        { id: "bench:s0", reps: 12, deleted_at: null },
+      ]);
+      const queued = await db.client.all<{ row: string; client_ts: string }>(
+        `SELECT row, client_ts FROM sync_op_outbox
+          WHERE table_name = 'fizruk_workout_sets' ORDER BY id DESC`,
+      );
+      expect(queued).toHaveLength(2);
+      expect(queued[0]?.client_ts).toBe(TS2);
+      expect(JSON.parse(queued[0]!.row)).toMatchObject({
+        id: "bench:s0",
+        reps: 12,
+      });
+      expect(queued[1]?.row).toBe(invalidPayload);
+    },
+  );
+
+  it("пакет анонімного тренування зберігається локально без записів у черзі", async () => {
+    await ensureOutboxSchema(db.client);
+    const result = await applyFizrukDualWriteOps(
+      db.client,
+      [workout(sets(1))],
+      {
+        userId: "local-anon",
+        clientTs: TS1,
+        logger: silent,
+      },
+    );
+
+    expect(result).toEqual({ applied: 1, errored: 0, skipped: 0 });
+    expect(await setRows()).toEqual([
+      { id: "bench:s0", reps: 10, deleted_at: null },
+    ]);
+    expect(await outbox()).toEqual([]);
+  });
+
   it("два пристрої: зміна одного підходу шле лише його, чужий підхід не затирається (FIZRUK-2)", async () => {
     await apply([workout(sets(2))], TS1);
     const baseline = (await outbox()).length;
@@ -221,6 +330,104 @@ describe("атомарний запис рядка й опа черги (FIZRUK-
     expect(db.calls["run"]).toBeUndefined();
   });
 
+  it("читає підходи п’яти вправ одним запитом і шле лише змінений", async () => {
+    const op = workout(sets(3));
+    if (op.kind !== "workout-upsert") throw new Error("wrong fixture");
+    const items = Array.from({ length: 5 }, (_, i) => ({
+      ...op.workout.items[0]!,
+      id: `item-${i}`,
+      sets: sets(3),
+    }));
+    op.workout.items.splice(0, 1, ...items);
+    await apply([op], TS1);
+    const before = (await outbox()).length;
+    items[3]!.sets[2]!.reps = 17;
+    db.resetCalls();
+    await apply([op], TS2);
+    expect(db.calls).toEqual({ all: 10, batch: 1 });
+    expect((await outbox()).slice(before)).toEqual([
+      {
+        table_name: "fizruk_workout_sets",
+        op: "insert",
+        id: "item-3:s2",
+        client_ts: TS2,
+      },
+    ]);
+    expect((await setRows()).find((row) => row.id === "item-3:s2")?.reps).toBe(
+      17,
+    );
+  });
+
+  it.each([false, true])(
+    "надсилає лише перейменовану вправу (збій пакетного читання %s)",
+    async (fail) => {
+      const op = workout(sets(2));
+      if (op.kind !== "workout-upsert") throw new Error("wrong fixture");
+      const other = { ...op.workout.items[0]!, id: "second", sets: sets(2) };
+      op.workout.items.push(other);
+      await apply([op], TS1);
+      const before = (await outbox()).length;
+      other.nameUk = "Жим із паузою";
+      let attempts = 0;
+      const client = {
+        ...db.client,
+        all: async <R extends Record<string, unknown>>(
+          sql: string,
+          params?: readonly unknown[],
+        ): Promise<R[]> => {
+          if (
+            /SELECT id, workout_id,[\s\S]+FROM fizruk_workout_items/i.test(sql)
+          ) {
+            attempts++;
+            if (fail) throw new Error("SQLITE_BUSY");
+          }
+          return db.client.all<R>(sql, params);
+        },
+      };
+      const result = await applyFizrukDualWriteOps(client, [op], {
+        userId: UID,
+        clientTs: TS2,
+        logger: silent,
+      });
+      expect(attempts).toBe(1);
+      expect(result.errored).toBe(0);
+      expect((await outbox()).slice(before)).toEqual([
+        {
+          table_name: "fizruk_workout_items",
+          op: "insert",
+          id: "second",
+          client_ts: TS2,
+        },
+      ]);
+    },
+  );
+  it("за помилки читання всіх підходів звіряє їх по одному", async () => {
+    await apply([workout(sets(3))], TS1);
+    const before = await outbox();
+    let failed = false;
+    const broken = {
+      ...db.client,
+      all: async <R extends Record<string, unknown>>(
+        sql: string,
+        params?: readonly unknown[],
+      ): Promise<R[]> => {
+        if (/FROM fizruk_workout_sets[\s\S]+workout_item_id IN \(/i.test(sql)) {
+          failed = true;
+          throw new Error("SQLITE_BUSY");
+        }
+        return db.client.all<R>(sql, params);
+      },
+    };
+    const result = await applyFizrukDualWriteOps(broken, [workout(sets(3))], {
+      userId: UID,
+      clientTs: TS2,
+      logger: silent,
+    });
+    expect(failed).toBe(true);
+    expect(result.errored).toBe(0);
+    expect(await outbox()).toEqual(before);
+  });
+
   it("вартість: один підхід у тренуванні з 30 підходами — звернень до воркера не більше, ніж покроково", async () => {
     const base = sets(30);
     await apply([workout(base)], TS1);
@@ -241,10 +448,9 @@ describe("атомарний запис рядка й опа черги (FIZRUK-
     const atomicCalls = { ...db.calls };
     const atomicTotal = Object.values(atomicCalls).reduce((a, b) => a + b, 0);
 
-    // Замір 2026-11-30: покроково 41 (all 37 + run 4), пакетом 36
-    // (all 35 + batch 1): 32 читання «не змінився», 2 reconcile, 1 дедуп.
+    // Пакет читає тренування, вправу і всі підходи, робить два reconcile та один дедуп.
     expect(legacyCalls).toEqual({ all: 37, run: 4 });
-    expect(atomicCalls).toEqual({ all: 35, batch: 1 });
+    expect(atomicCalls).toEqual({ all: 6, batch: 1 });
     expect(atomicTotal).toBeLessThan(legacyTotal);
   });
 });

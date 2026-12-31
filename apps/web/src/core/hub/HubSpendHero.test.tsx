@@ -225,7 +225,7 @@ describe("HubSpendHero money presentation", () => {
 describe("HubSpendHero під час першого pull (bv-first-pull-gaps)", () => {
   const copy = coreMessages.firstCloudPull;
 
-  it("нуль дня до кінця першого pull: «Завантажую з хмари…», а не «0 ₴»", () => {
+  it("нуль дня до кінця першого pull: «Оновлюю записи…», а не «0 ₴»", () => {
     vi.mocked(safeReadStringLS).mockReturnValue(
       snap({ todaySpent: 0, dayPlan: 1000, todayPoints: [] }),
     );

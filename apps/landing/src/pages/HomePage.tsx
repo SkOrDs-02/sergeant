@@ -54,12 +54,12 @@ function HeroCollage() {
         />
         <PhoneFrame
           src="/screens/hero-routine.webp"
-          alt="Огляд Рутини: сьогоднішні звички, усі пʼять виконано, найкраща серія 30 днів"
+          alt="Огляд Рутини: звички на сьогодні, усі пʼять виконано, найдовша активна серія 30 днів"
           className="mt-6 w-[46%] lg:absolute lg:right-0 lg:top-12 lg:mt-0 lg:w-[226px]"
         />
       </div>
 
-      <figure className="paper-shadow-lg relative z-10 flex rotate-[1.5deg] flex-col gap-2.5 rounded-[var(--radius-card)] bg-note px-7 py-6 lg:absolute lg:bottom-0 lg:left-3 lg:min-h-[120px] lg:w-[400px]">
+      <figure className="paper-shadow-lg relative z-10 flex flex-col gap-2.5 rounded-[var(--radius-card)] bg-note px-7 py-6 lg:absolute lg:bottom-0 lg:left-3 lg:min-h-[120px] lg:w-[400px]">
         <blockquote className="text-lg font-medium leading-normal text-foreground sm:text-xl">
           «{HERO_NOTE}»
         </blockquote>

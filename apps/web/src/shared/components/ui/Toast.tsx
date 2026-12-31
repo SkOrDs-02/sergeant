@@ -302,7 +302,7 @@ function ToastRow({ toast, dismiss, pause, resume }: ToastRowProps) {
               "outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-1 focus-visible:ring-offset-transparent",
             )}
           >
-            {toast.action.label || "Дія"}
+            {toast.action.label}
           </button>
         )}
         {toast.action?.dismissLabel ? (

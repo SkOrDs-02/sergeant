@@ -233,7 +233,7 @@ export function RoutineCalendarPanel({
       id="routine-panel-calendar"
       aria-labelledby="routine-tab-calendar"
       hidden={panelHidden}
-      className="space-y-7"
+      className="mx-auto w-full max-w-2xl space-y-7"
     >
       {showControls && (
         <RoutineRangeSwitch timeMode={timeMode} applyTimeMode={applyTimeMode} />
@@ -308,7 +308,7 @@ export function RoutineCalendarPanel({
           тиждень і фільтр під ним.
           «Відмітити всі» тиха дія в шапці невиконаного, і лише коли там
           дві звички або більше. */}
-      <section className="space-y-3 pb-2 max-w-2xl mx-auto">
+      <section className="space-y-3 pb-2">
         {monthMode && (
           <SectionHeading
             as="h2"

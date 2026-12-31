@@ -42,7 +42,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PactV4 } from "@pact-foundation/pact";
 
 import { createHttpClient } from "../../httpClient";
-import { createFinykReceiptsEndpoints } from "../../endpoints/finykReceipts";
+import {
+  createFinykReceiptsEndpoints,
+  ReceiptDraftResponseBodySchema,
+} from "../../endpoints/finykReceipts";
 import { isApiError } from "../../ApiError";
 import { isImageValidationErrorBody } from "../../endpoints/imageValidationError";
 import { CONTRACT_SUITE_OPTIONS, createPact } from "./_pact";
@@ -115,6 +118,9 @@ describe(
           expect(out.draft.source).toBe("dps");
           expect(out.draft.fiscalNum).toBe("4000123456");
           expect(out.draft.confidence).toBeNull();
+          expect(out.draft.totalKnown).toBeUndefined();
+          expect(out.draft.itemsComplete).toBeUndefined();
+          expect(out.draft.items[0]!.sumKnown).toBeUndefined();
           // Hard Rule #1 sibling: money fields are `number`, never a
           // bigint-string leak.
           expect(typeof out.draft.totalKopiykas).toBe("number");
@@ -219,6 +225,8 @@ describe(
               storeTaxId: null,
               purchasedAt: "2026-01-15T09:10:00.000Z",
               totalKopiykas: 8900,
+              totalKnown: true,
+              itemsComplete: true,
               items: [
                 {
                   position: 1,
@@ -226,6 +234,7 @@ describe(
                   qty: 1,
                   priceKopiykas: 2500,
                   sumKopiykas: 2500,
+                  sumKnown: true,
                 },
                 {
                   position: 2,
@@ -233,6 +242,7 @@ describe(
                   qty: 2,
                   priceKopiykas: 3200,
                   sumKopiykas: 6400,
+                  sumKnown: true,
                 },
               ],
               confidence: 0.82,
@@ -252,9 +262,42 @@ describe(
           expect(out.draft.fiscalNum).toBeNull();
           expect(typeof out.draft.confidence).toBe("number");
           expect(out.draft.confidence).toBe(0.82);
+          expect(out.draft.totalKopiykas).toBe(8900);
+          expect(out.draft.totalKnown).toBe(true);
+          expect(out.draft.itemsComplete).toBe(true);
           expect(out.draft.items).toHaveLength(2);
+          expect(out.draft.items[1]!.sumKopiykas).toBe(6400);
+          expect(out.draft.items[1]!.sumKnown).toBe(true);
           expect(typeof out.draft.items[1]!.priceKopiykas).toBe("number");
         });
+    });
+
+    it("accepts a legacy vision draft without assuming a numeric zero was read", () => {
+      const { draft } = ReceiptDraftResponseBodySchema.parse({
+        draft: {
+          source: "vision",
+          fiscalNum: null,
+          store: "АТБ",
+          storeTaxId: null,
+          purchasedAt: "2026-01-15T09:10:00.000Z",
+          totalKopiykas: 0,
+          items: [
+            {
+              position: 1,
+              name: "Хліб",
+              qty: 1,
+              priceKopiykas: 0,
+              sumKopiykas: 0,
+            },
+          ],
+          confidence: 0.6,
+          rawPayload: {},
+        },
+      });
+      expect(draft.totalKopiykas).toBe(0);
+      expect(draft.totalKnown).toBeUndefined();
+      expect(draft.itemsComplete).toBeUndefined();
+      expect(draft.items[0]!.sumKnown).toBeUndefined();
     });
 
     it("415s with the non-standard image-validation envelope on a magic-byte mismatch", async () => {
@@ -502,6 +545,7 @@ describe(
         .executeTest(async (mockServer) => {
           const http = createHttpClient({ baseUrl: mockServer.url });
           const receipts = createFinykReceiptsEndpoints(http);
+          // Pact expects the old strict save body even after a new vision draft.
           const out = await receipts.saveReceipt({
             source: "vision",
             fiscalNum: null,
@@ -509,6 +553,8 @@ describe(
             storeTaxId: null,
             purchasedAt: "2026-01-15T09:10:00.000Z",
             totalKopiykas: 8900,
+            totalKnown: true,
+            itemsComplete: false,
             items: [
               {
                 position: 1,
@@ -516,6 +562,7 @@ describe(
                 qty: 1,
                 priceKopiykas: 2500,
                 sumKopiykas: 2500,
+                sumKnown: true,
               },
             ],
             confidence: 0.82,

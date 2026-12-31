@@ -12,6 +12,16 @@
  */
 export const finykReceiptTotalMessages = {
   receiptTotal: {
+    total: "Сума чека",
+    quantityLabel: "К-сть",
+    priceLabel: "Ціна",
+    sumLabel: "Сума",
+    itemsSum: "За позиціями",
+    over: "Понад суму чека",
+    under: "До суми чека",
+    checkItems: "Перевір суми в позиціях.",
+    missingItem: "Введи суму позиції.",
+    positiveTotal: "Введи суму, більшу за нуль.",
     /** Підказка під полем «Сума» на екрані перевірки чека. */
     hint: "Підсумку на фото не видно, введи суму.",
     /** Пояснення під неактивною кнопкою «Зберегти». */

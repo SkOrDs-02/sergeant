@@ -5,16 +5,15 @@
  *   - routine: habits due today that are not yet checked off
  *   - finyk:   over-budget categories or unreviewed transactions
  *   - fizruk:  missed workouts this week
- *   - nutrition: unlogged meals today
+ *   - nutrition: meal types missing from today's log
  *
  * Returns `undefined` (no badge) when the count is 0 or unavailable, and
  * a numeric string (capped at "99+") when there are pending items.
  * Expo Router / React Navigation renders `tabBarBadge` as a red pill when
  * the value is a non-empty string or a positive number.
  *
- * Data is read directly from MMKV (synchronous) to avoid a flicker on
- * initial render. The hook subscribes to storage-change events so badges
- * update within the same frame as the write.
+ * Routine and Nutrition subscribe to SQLite cache refreshes and use the
+ * current account's data. Other counters and the device day update periodically.
  */
 
 import { useEffect, useState, useMemo } from "react";
@@ -24,15 +23,16 @@ import {
   toKyivISODate,
 } from "@sergeant/shared";
 import { safeReadLS } from "@/lib/storage";
+import { useNutritionSqliteReadTick } from "@/modules/nutrition/lib/sqliteReadGate";
+import { getCachedMissingNutritionMealTypeCount } from "@/modules/nutrition/lib/sqliteReader";
+import { useRoutineSqliteReadTick } from "@/modules/routine/lib/sqliteReadGate";
+import { getCachedOpenRoutineHabitCount } from "@/modules/routine/lib/sqliteReader";
 
 // Storage keys for each module
-const ROUTINE_HABITS_KEY = "routine_habits_v1";
-const ROUTINE_LOG_KEY = "routine_daily_log_v1";
 const FINYK_BUDGETS_KEY = "finyk_budgets_v1";
 const FINYK_TRANSACTIONS_KEY = "finyk_transactions_v1";
 const FIZRUK_WORKOUTS_KEY = "fizruk_workouts_v1";
 const FIZRUK_SCHEDULE_KEY = "fizruk_schedule_v1";
-const NUTRITION_MEALS_KEY = "nutrition_meals_v1";
 
 /**
  * День-ключ за годинником ПРИСТРОЮ (ADR-0078): звички, страви й тренування —
@@ -57,33 +57,6 @@ export function getWeekStart(now: Date = new Date()): string {
  */
 export function getBudgetMonthKey(now: Date = new Date()): string {
   return toKyivISODate(now).slice(0, 7);
-}
-
-/**
- * Count habits that are active today but not yet completed.
- */
-function countPendingHabits(): number {
-  try {
-    const habitsRaw = safeReadLS<unknown>(ROUTINE_HABITS_KEY, null);
-    const logRaw = safeReadLS<unknown>(ROUTINE_LOG_KEY, null);
-
-    if (!Array.isArray(habitsRaw)) return 0;
-
-    const todayKey = getTodayKey();
-    const log: Record<string, boolean> =
-      logRaw && typeof logRaw === "object" && !Array.isArray(logRaw)
-        ? (logRaw as Record<string, boolean>)
-        : {};
-
-    return habitsRaw.filter((h) => {
-      if (!h || typeof h !== "object") return false;
-      const habit = h as { id?: string; active?: boolean };
-      if (!habit.id || habit.active === false) return false;
-      return !log[`${habit.id}:${todayKey}`];
-    }).length;
-  } catch {
-    return 0;
-  }
 }
 
 /**
@@ -177,33 +150,6 @@ function countMissedWorkouts(): number {
   }
 }
 
-/**
- * Count unlogged meals today (expected 3 meals: breakfast, lunch, dinner).
- */
-function countUnloggedMeals(): number {
-  try {
-    const mealsRaw = safeReadLS<unknown>(NUTRITION_MEALS_KEY, null);
-    const todayKey = getTodayKey();
-
-    let loggedToday = 0;
-    if (Array.isArray(mealsRaw)) {
-      for (const m of mealsRaw) {
-        if (!m || typeof m !== "object") continue;
-        const meal = m as { date?: string };
-        if (meal.date?.startsWith(todayKey)) {
-          loggedToday++;
-        }
-      }
-    }
-
-    // Expect 3 main meals per day
-    const expectedMeals = 3;
-    return Math.max(0, expectedMeals - loggedToday);
-  } catch {
-    return 0;
-  }
-}
-
 function formatBadge(count: number): string | undefined {
   if (count <= 0) return undefined;
   return count > 99 ? "99+" : String(count);
@@ -216,28 +162,26 @@ export interface TabBadges {
   finyk: string | undefined;
   /** Badge for the Fizruk tab — missed workouts this week. */
   fizruk: string | undefined;
-  /** Badge for the Nutrition tab — unlogged meals today. */
+  /** Badge for the Nutrition tab — meal types missing from today's log. */
   nutrition: string | undefined;
 }
 
-export function useTabBadges(): TabBadges {
-  const [routineCount, setRoutineCount] = useState(() => countPendingHabits());
+export function useTabBadges(userId: string | null): TabBadges {
+  useRoutineSqliteReadTick();
+  useNutritionSqliteReadTick();
+  const [today, setToday] = useState(getTodayKey);
+  const routineCount = getCachedOpenRoutineHabitCount(userId, today);
+  const nutritionCount = getCachedMissingNutritionMealTypeCount(userId, today);
   const [finykCount, setFinykCount] = useState(() =>
     countOverBudgetCategories(),
   );
   const [fizrukCount, setFizrukCount] = useState(() => countMissedWorkouts());
-  const [nutritionCount, setNutritionCount] = useState(() =>
-    countUnloggedMeals(),
-  );
 
   useEffect(() => {
-    // Re-evaluate on every focus / visibility change so the badge is
-    // up-to-date when the user switches back to the hub tab.
     const refresh = () => {
-      setRoutineCount(countPendingHabits());
+      setToday(getTodayKey());
       setFinykCount(countOverBudgetCategories());
       setFizrukCount(countMissedWorkouts());
-      setNutritionCount(countUnloggedMeals());
     };
 
     // React Native doesn't have a universal storage-change event, but

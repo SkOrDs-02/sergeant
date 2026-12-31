@@ -78,10 +78,9 @@ describe("стан ліміту: хаб-картка, рекомендація �
 
     const recs = generateRecommendations();
     const over = recs.find((r) => r.id === "budget_over_food");
-    // Рекомендація показує суму з копійками (`maximumFractionDigits: 2`),
-    // тож 807,5 − 500 = «307,5 ₴», а не округлені 308.
+    // Рекомендація показує суму з копійками: 807,5 − 500 = «307,50 ₴».
     expect(over?.title).toContain(
-      `перевищено на ${formatNumberUk(expected.exceededBy, { maximumFractionDigits: 2 })}\u202F₴`,
+      `перевищено на ${formatNumberUk(expected.exceededBy, { minimumFractionDigits: 2 })}\u202F₴`,
     );
 
     const { result } = renderHook(() =>

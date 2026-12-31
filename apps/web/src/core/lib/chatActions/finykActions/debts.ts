@@ -1,3 +1,4 @@
+/** Status: Active. */
 /* eslint-disable @typescript-eslint/no-non-null-assertion --
    The non-null assertion is pre-existing. Стан читається з SQLite warm
    cache (`warmFinykCache`), а не з kv (data-08). */
@@ -115,17 +116,16 @@ export function markDebtPaid(action: MarkDebtPaidAction): ChatActionResult {
   // Залишок рахуємо так само, як чат-контекст і UI (`txLinks` → сума).
   // Борг із нульовим залишком не погашаємо вдруге: без цього «закрий мої
   // борги» створювало б другу ручну витрату на ту саму суму.
-  if (debtRemaining(debt) <= 0 && Number(debt.totalAmount) > 0) {
+  const remaining = debtRemaining(debt);
+  if (remaining <= 0 && Number(debt.totalAmount) > 0) {
     return `Борг "${debt.name}" уже закрито.`;
   }
   const payAmount =
-    amount != null && Number.isFinite(Number(amount))
-      ? Math.abs(Number(amount))
-      : // Без суми гасимо залишок, а не повну суму боргу: частково сплачений
-        // борг інакше давав ручну витрату на всю суму, а борг зі зростанням
-        // (`increase`) не закривався.
-        debtRemaining(debt) || Number(debt.totalAmount) || 0;
-  if (payAmount <= 0) return "Сума погашення має бути додатною.";
+    amount === undefined
+      ? remaining || Number(debt.totalAmount) || 0
+      : Number(amount);
+  if (!Number.isFinite(payAmount) || payAmount <= 0)
+    return "Сума погашення має бути додатною.";
   const txId = `m_${crypto.randomUUID()}`;
   const debtId = debt.id;
   const manualExpenses: ManualExpenseRow[] = [...cache.manualExpenses];
@@ -262,10 +262,11 @@ export function settleReceivable(
     return `Дебіторку "${recv.name}" уже закрито.`;
   }
   const payAmount =
-    amount != null && Number.isFinite(Number(amount))
-      ? Math.abs(Number(amount))
-      : remaining || Number(recv.amount) || 0;
-  if (payAmount <= 0) return "Сума повернення має бути додатною.";
+    amount === undefined
+      ? remaining || Number(recv.amount) || 0
+      : Number(amount);
+  if (!Number.isFinite(payAmount) || payAmount <= 0)
+    return "Сума повернення має бути додатною.";
   const txId = `m_${crypto.randomUUID()}`;
   const manualExpenses: ManualExpenseRow[] = [...cache.manualExpenses];
   manualExpenses.unshift({

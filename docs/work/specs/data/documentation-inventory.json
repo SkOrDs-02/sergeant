@@ -5562,6 +5562,13 @@
       "canonical_owner": "docs/work/specs/finyk-operations-filters.md"
     },
     {
+      "old_path": "docs/work/specs/finyk-receipt-bank-duplicate.md",
+      "new_path": "docs/work/specs/finyk-receipt-bank-duplicate.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/finyk-receipt-bank-duplicate.md"
+    },
+    {
       "old_path": "docs/work/specs/finyk-receipt-total-not-visible.md",
       "new_path": "docs/work/specs/finyk-receipt-total-not-visible.md",
       "action": "keep",
@@ -5658,6 +5665,13 @@
       "action": "keep",
       "genre": "active-work",
       "canonical_owner": "docs/work/specs/fizruk-hero-recovery-bars.md"
+    },
+    {
+      "old_path": "docs/work/specs/fizruk-nutrition-links.md",
+      "new_path": "docs/work/specs/fizruk-nutrition-links.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/fizruk-nutrition-links.md"
     },
     {
       "old_path": "docs/work/specs/fizruk-program-plan-sets.md",
@@ -6015,6 +6029,13 @@
       "action": "keep",
       "genre": "active-work",
       "canonical_owner": "docs/work/specs/nutrition-norm-without-login.md"
+    },
+    {
+      "old_path": "docs/work/specs/nutrition-pantry-find-recipe.md",
+      "new_path": "docs/work/specs/nutrition-pantry-find-recipe.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/nutrition-pantry-find-recipe.md"
     },
     {
       "old_path": "docs/work/specs/nutrition-photo-training-dataset.md",

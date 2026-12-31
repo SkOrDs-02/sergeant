@@ -1,5 +1,7 @@
 import {
   ReceiptAnalyzeRequestSchema,
+  ReceiptBankDecisionResponseSchema,
+  ReceiptBankMatchesResponseSchema,
   ReceiptDraftResponseSchema,
   ReceiptGetResponseSchema,
   ReceiptLookupRequestSchema,
@@ -7,6 +9,11 @@ import {
   ReceiptSaveRequestSchema,
   ReceiptSaveResponseSchema,
   z,
+} from "@sergeant/shared";
+import type {
+  ReceiptBankDecisionRequest,
+  ReceiptBankDecisionResponse,
+  ReceiptBankMatchesResponse,
 } from "@sergeant/shared";
 import type { HttpClient } from "../httpClient";
 import type { RequestOptions } from "../types";
@@ -57,6 +64,11 @@ export type ReceiptPantryAppliedResponse = z.infer<
 // `@sergeant/shared` directly.
 export type {
   Receipt,
+  ReceiptBankCandidate,
+  ReceiptBankDecisionRequest,
+  ReceiptBankDecisionResponse,
+  ReceiptBankMatch,
+  ReceiptBankMatchesResponse,
   ReceiptDraft,
   ReceiptDraftItem,
   ReceiptDraftSource,
@@ -92,6 +104,9 @@ export interface FinykReceiptsEndpoints {
    * mirrors the nutrition `analyze-photo` request contract. Returns a
    * draft (`source: "vision"`, `fiscalNum: null`, `confidence: 0..1`)
    * WITHOUT persisting anything.
+   * З фото `totalKnown` та `items[].sumKnown` відрізняють прочитаний нуль
+   * від підставленого. `itemsComplete` стосується переліку позицій, а не
+   * сум. Старий сервер не надсилає цих ознак.
    *
    * `413`/`415` responses use a NON-standard envelope — NOT
    * `{error, message, code, requestId}` — see
@@ -142,6 +157,26 @@ export interface FinykReceiptsEndpoints {
     id: number,
     opts?: Pick<RequestOptions, "signal">,
   ) => Promise<ReceiptPantryAppliedResponse>;
+  /** Receipts whose manual expense looks like a later bank operation. */
+  getReceiptBankMatches: (
+    opts?: Pick<RequestOptions, "signal">,
+  ) => Promise<ReceiptBankMatchesResponse>;
+  /**
+   * Same purchase or two purchases. Safe to retry with the same body. `409`
+   * changes nothing: `RECEIPT_BANK_MATCH_STALE` (reload the list) or
+   * `RECEIPT_BANK_MATCH_BLOCKED` (the expense has a split or a debt).
+   */
+  decideReceiptBankMatch: (
+    id: number,
+    body: ReceiptBankDecisionRequest,
+    opts?: Pick<RequestOptions, "signal">,
+  ) => Promise<ReceiptBankDecisionResponse>;
+  /** Splits a merged pair back into two purchases. Safe to retry. */
+  undoReceiptBankMatch: (
+    id: number,
+    monoTxId: string,
+    opts?: Pick<RequestOptions, "signal">,
+  ) => Promise<ReceiptBankDecisionResponse>;
 }
 
 export function createFinykReceiptsEndpoints(
@@ -163,7 +198,19 @@ export function createFinykReceiptsEndpoints(
       return ReceiptDraftResponseBodySchema.parse(raw);
     },
     saveReceipt: async (body, { signal } = {}) => {
-      const raw = await http.post<unknown>("/api/finyk/receipts", body, {
+      // Ознаки розпізнавання потрібні тільки у формі. Попередній сервер
+      // відхиляє невідомі поля під час збереження чернетки.
+      const {
+        totalKnown: _totalKnown,
+        itemsComplete: _itemsComplete,
+        items,
+        ...receipt
+      } = body;
+      const payload = {
+        ...receipt,
+        items: items.map(({ sumKnown: _sumKnown, ...item }) => item),
+      };
+      const raw = await http.post<unknown>("/api/finyk/receipts", payload, {
         signal,
       });
       return ReceiptSaveResponseBodySchema.parse(raw);
@@ -181,6 +228,28 @@ export function createFinykReceiptsEndpoints(
         { signal },
       );
       return ReceiptPantryAppliedResponseBodySchema.parse(raw);
+    },
+    getReceiptBankMatches: async ({ signal } = {}) => {
+      const raw = await http.get<unknown>("/api/finyk/receipts/bank-matches", {
+        signal,
+      });
+      return ReceiptBankMatchesResponseSchema.parse(raw);
+    },
+    decideReceiptBankMatch: async (id, body, { signal } = {}) => {
+      const raw = await http.post<unknown>(
+        `/api/finyk/receipts/${id}/bank-match`,
+        body,
+        { signal },
+      );
+      return ReceiptBankDecisionResponseSchema.parse(raw);
+    },
+    undoReceiptBankMatch: async (id, monoTxId, { signal } = {}) => {
+      const raw = await http.post<unknown>(
+        `/api/finyk/receipts/${id}/bank-match/undo`,
+        { monoTxId },
+        { signal },
+      );
+      return ReceiptBankDecisionResponseSchema.parse(raw);
     },
   };
 }

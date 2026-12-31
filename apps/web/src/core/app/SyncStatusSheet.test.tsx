@@ -145,7 +145,7 @@ describe("SyncStatusSheet", () => {
     ).toBeInTheDocument();
   });
 
-  it("показує відповідь розвідки OPFS, а не ховає її", async () => {
+  it("показує дослівну причину збою OPFS лише після розгортання деталей", async () => {
     opfsProbeRef.value = Promise.resolve({
       kind: "unavailable",
       reason: "async close() — OPFS API too old",
@@ -160,9 +160,16 @@ describe("SyncStatusSheet", () => {
       />,
     );
 
-    // Причина має бути видимою дослівно: «ні» без причини вже одного разу
+    // У деталях зберігаємо текст дослівно: «ні» без причини вже одного разу
     // коштувало двох хибних гіпотез.
-    expect(await screen.findByText(/OPFS API too old/)).toBeInTheDocument();
+    const message = await screen.findByText(/OPFS API too old/);
+    expect(message).not.toBeVisible();
+    expect(screen.getByText("Недоступне")).toBeVisible();
+    const toggle = screen.getByText("Технічні деталі сховища");
+    fireEvent.click(toggle);
+    expect(message).toBeVisible();
+    fireEvent.click(toggle);
+    expect(message).not.toBeVisible();
   });
 
   it("renders nothing while closed", () => {

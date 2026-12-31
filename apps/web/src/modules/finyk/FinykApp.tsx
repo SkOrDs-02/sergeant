@@ -55,6 +55,7 @@ import { useAssetEventRates } from "./hooks/useAssetEventRates";
 import { useFinykQuickStatsWriter } from "./hooks/useFinykQuickStatsWriter";
 import { useFinykPersonalization } from "./hooks/useFinykPersonalization";
 import { useFinykMerchantCategoryRefine } from "./hooks/useMerchantCategoryRefine";
+import { useReceiptBankMatches } from "./pages/transactions/useReceiptBankMatches";
 import { useFinykReceiptLinks } from "./hooks/useFinykReceiptLinks";
 import { useMonoTokenMigration } from "./hooks/useMonoTokenMigration";
 import { useSessionReady } from "../../core/auth/useSessionReady";
@@ -120,6 +121,7 @@ export default function App({
   // для індикатора в списку транзакцій І для write-through записувача
   // ReceiptScanSheet/BulkImportSheet (`FinykScanEntryPoints`).
   const receiptLinks = useFinykReceiptLinks();
+  const receiptBank = useReceiptBankMatches(toast, receiptLinks, mono);
   const [page, navigate] = useFinykRoute();
   useFinykUrlHygiene(page);
   const focusLimitCategoryId = useFinykQueryParam("cat");
@@ -313,6 +315,7 @@ export default function App({
             storage={storage}
             showBalance={showBalance}
             receiptLinks={receiptLinks}
+            receiptBank={receiptBank}
             categoryFilter={categoryFilter}
             categoryMonth={categoryMonth}
             categoryRange={categoryRange}

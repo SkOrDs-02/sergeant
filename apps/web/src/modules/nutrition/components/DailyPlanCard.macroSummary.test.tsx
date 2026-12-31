@@ -9,6 +9,10 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { NutritionPrefs } from "@sergeant/nutrition-domain";
 
+vi.mock("@shared/hooks/useToast", () => ({
+  useToast: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }),
+}));
+
 vi.mock("../../../core/billing", () => ({
   useFeatureGate: () => ({ requireAccess: () => true, paywallOpen: false }),
   PaywallModal: () => null,

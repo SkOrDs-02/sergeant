@@ -59,7 +59,9 @@ const COPY = {
   restoreActive: "Відновлюю дані…",
   opfsWorker: "Файлове сховище у фоні",
   opfsWorkerChecking: "Перевіряю…",
-  opfsWorkerOk: "Доступний",
+  opfsWorkerOk: "Доступне",
+  opfsWorkerUnavailable: "Недоступне",
+  opfsWorkerDetails: "Технічні деталі сховища",
   retry: "Повторити синхронізацію",
   purgeNoticeTitle: "Старі записи прибрано",
   purgeNoticeDismiss: "Зрозуміло",
@@ -162,6 +164,7 @@ function describeVfs(vfs: SqliteVfsName | null): {
  * лише читаємо закешований результат.
  */
 function useOpfsWorkerStatus(open: boolean): {
+  reason?: string;
   value: string;
   tone: RowTone;
 } {
@@ -180,7 +183,11 @@ function useOpfsWorkerStatus(open: boolean): {
   if (!result) return { value: COPY.opfsWorkerChecking, tone: "ok" };
   return result.kind === "ok"
     ? { value: COPY.opfsWorkerOk, tone: "ok" }
-    : { value: result.reason, tone: "warn" };
+    : {
+        value: COPY.opfsWorkerUnavailable,
+        reason: result.reason,
+        tone: "warn",
+      };
 }
 
 export function SyncStatusSheet({
@@ -286,6 +293,16 @@ export function SyncStatusSheet({
           </div>
         ))}
       </div>
+      {opfsWorker.reason && (
+        <details className="mt-2 px-3">
+          <summary className="min-h-[44px] cursor-pointer rounded-panel py-3 text-style-label text-text focus-ring">
+            {COPY.opfsWorkerDetails}
+          </summary>
+          <p className="text-style-caption text-muted [overflow-wrap:anywhere]">
+            {opfsWorker.reason}
+          </p>
+        </details>
+      )}
       {rejected > 0 && <SyncRejectedList />}
       {deadLetter + rejected > 0 && (
         <SyncPurgeWarning canRetry={deadLetter > 0} />
@@ -300,7 +317,7 @@ export function SyncStatusSheet({
           className={cn(
             "mt-3 w-full min-h-[44px] rounded-lg font-semibold transition-colors",
             "bg-brand-soft text-brand-strong hover:bg-brand-soft-hover",
-            "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel",
+            "focus:outline-none focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-panel",
           )}
         >
           {COPY.retry}
@@ -323,7 +340,7 @@ export function SyncStatusSheet({
             className={cn(
               "mt-2 w-full min-h-[44px] rounded-lg font-semibold transition-colors",
               "bg-warning/10 text-warning-strong hover:bg-warning/15",
-              "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-offset-2 focus-visible:ring-offset-panel",
+              "focus:outline-none focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-panel",
             )}
           >
             {COPY.purgeNoticeDismiss}

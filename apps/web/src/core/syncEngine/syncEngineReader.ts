@@ -301,12 +301,27 @@ function retryAfterFloorMs(error: unknown): number {
   return Math.min(retryAfterMs, MAX_RATE_LIMIT_WAIT_MS);
 }
 
+const STOPPED_PULL = Symbol("stopped pull");
+
+function waitForRateLimit(delay: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, delay);
+    signal.addEventListener("abort", finish, { once: true });
+  });
+}
+
 export function createSyncEngineReaderRuntime(
   deps: SyncEngineReaderDeps,
 ): SyncEngineReaderRuntime {
   let intervalHandle: unknown = null;
   let retryHandle: unknown = null;
   let inflight: Promise<SyncEnginePullResult> | null = null;
+  let inflightController: AbortController | null = null;
   let started = false;
   let pauses = 0;
 
@@ -333,9 +348,16 @@ export function createSyncEngineReaderRuntime(
       return { pulled: 0, applied: 0, skipped: 0, rejected: 0, lastOpId: 0 };
     }
 
+    const controller = new AbortController();
+    inflightController = controller;
+    const { signal } = controller;
+    const ensureActive = () => {
+      if (signal.aborted) throw STOPPED_PULL;
+    };
     let finishInjuries: (() => void) | undefined;
     inflight = (async () => {
       const userId = await deps.resolveUserId();
+      ensureActive();
       if (!userId) {
         // Немає сесії (logout): прапор попереднього користувача не чинний.
         reconcileInitialPull(null, null);
@@ -350,6 +372,7 @@ export function createSyncEngineReaderRuntime(
       }
 
       const client = await deps.resolveClient();
+      ensureActive();
       // Інший користувач або нова партиція бази = початковий pull знову
       // «не завершено» (див. `initialPullState.ts`).
       reconcileInitialPull(userId, client);
@@ -361,9 +384,10 @@ export function createSyncEngineReaderRuntime(
         userId,
         await readPullSinceCursor(client, userId),
       );
+      ensureActive();
       const bootstrap = resolved.mode === "bootstrap";
       // data-59/60: копія без жодного повного pull (новий пристрій, евікція
-      // сховища) показує «Завантажую з хмари» замість порожнього стану.
+      // сховища) показує «Оновлюю записи» замість порожнього стану.
       // Примусовий повтор наповненої копії (`sync-lost-ops-repull`) — ні.
       // За наявності локальної черги bootstrap відкладається, але перший
       // звичайний pull ще наповнює копію (зокрема позначки болю Фізрука).
@@ -391,22 +415,34 @@ export function createSyncEngineReaderRuntime(
 
       // Лічильник чекань рейт-ліміту спільний для догону й основного циклу.
       let rateLimitWaits = 0;
-      const fetchPage = async (from: number): Promise<SyncV2PullResponse> => {
+      const fetchWithBackoff = async <T>(
+        request: () => Promise<T>,
+      ): Promise<T> => {
         for (;;) {
+          ensureActive();
+          let response: T;
           try {
-            return await deps.pull(from, {
-              limit: deps.limit,
-              originDeviceId: pullOriginId,
-            });
+            response = await request();
           } catch (error) {
             const waitMs = rateLimitWaitMs(error);
-            if (waitMs === null || rateLimitWaits >= MAX_RATE_LIMIT_WAITS)
+            if (
+              signal.aborted ||
+              waitMs === null ||
+              rateLimitWaits >= MAX_RATE_LIMIT_WAITS
+            )
               throw error;
             rateLimitWaits += 1;
-            await new Promise((resolve) => setTimeout(resolve, waitMs));
+            await waitForRateLimit(waitMs, signal);
+            continue;
           }
+          ensureActive();
+          return response;
         }
       };
+      const fetchPage = (from: number): Promise<SyncV2PullResponse> =>
+        fetchWithBackoff(() =>
+          deps.pull(from, { limit: deps.limit, originDeviceId: pullOriginId }),
+        );
 
       const startedFresh = since === 0;
 
@@ -429,6 +465,7 @@ export function createSyncEngineReaderRuntime(
             isConstraintFailure,
           });
         } catch (error) {
+          if (signal.aborted) throw error;
           if (isSyncCursorExpiredError(error) && deps.snapshot)
             expiredBeforePull = error;
           else
@@ -454,20 +491,11 @@ export function createSyncEngineReaderRuntime(
       ): Promise<SyncV2SnapshotResponse> => {
         const snapshot = deps.snapshot;
         if (!snapshot) throw new Error("sync reader: snapshot is not wired");
-        for (;;) {
-          try {
-            return await snapshot(opts);
-          } catch (error) {
-            const waitMs = rateLimitWaitMs(error);
-            if (waitMs === null || rateLimitWaits >= MAX_RATE_LIMIT_WAITS)
-              throw error;
-            rateLimitWaits += 1;
-            await new Promise((resolve) => setTimeout(resolve, waitMs));
-          }
-        }
+        return fetchWithBackoff(() => snapshot(opts));
       };
 
       for (;;) {
+        ensureActive();
         let page: SyncV2PullResponse;
         try {
           if (expiredBeforePull !== null) {
@@ -479,7 +507,12 @@ export function createSyncEngineReaderRuntime(
         } catch (error) {
           // Журнал обрізано нижче курсора (ADR-0105): дочитати неможливо,
           // копію відновлює знімок, далі pull від `as_of_op_id`.
-          if (!isSyncCursorExpiredError(error) || !deps.snapshot) throw error;
+          if (
+            signal.aborted ||
+            !isSyncCursorExpiredError(error) ||
+            !deps.snapshot
+          )
+            throw error;
           const restored = await restoreFromSnapshot({
             client,
             userId,
@@ -487,7 +520,9 @@ export function createSyncEngineReaderRuntime(
             isConstraintFailure,
             healTombstoneTie: bootstrap,
             onRejected: (op, cause) => reportPullApplyFailure(deps, op, cause),
+            onTableChanged: (table) => affectedTables.add(table),
           });
+          ensureActive();
           // Черга ще не доїхала: знімок перебив би правку. Тік закінчується
           // без мітки «pull завершено», наступний спробує знову.
           if (restored.status === "postponed") {
@@ -495,8 +530,6 @@ export function createSyncEngineReaderRuntime(
           }
           applied += restored.applied;
           rejected += restored.rejected;
-          for (const table of restored.affectedTables)
-            affectedTables.add(table);
           since = restored.asOfOpId;
           maxOpId = Math.max(maxOpId, since);
           continue;
@@ -509,6 +542,7 @@ export function createSyncEngineReaderRuntime(
           finishInjuries = beginInjuryPull();
         }
         for (const op of page.ops) {
+          ensureActive();
           pulled += 1;
           maxOpId = Math.max(maxOpId, op.id);
           let outcome: Awaited<ReturnType<typeof applyPullOp>>;
@@ -560,6 +594,7 @@ export function createSyncEngineReaderRuntime(
         }
         since = page.next_cursor;
       }
+      ensureActive();
 
       // Повний pull з нуля вже охопив і нотатки: догін не потрібен. Але не
       // тоді, коли сервер притримав рядки: серед них можуть бути нотатки.
@@ -575,6 +610,7 @@ export function createSyncEngineReaderRuntime(
         await refreshCachesAfterPull(client, userId, new Set(affectedTables));
         affectedTables.clear();
       }
+      ensureActive();
 
       // Сюди доходимо лише через `break` на `next_cursor === null` (будь-яка
       // помилка вилітає вище). Ставимо ПІСЛЯ оновлення кешів, щоб споживач,
@@ -592,6 +628,15 @@ export function createSyncEngineReaderRuntime(
       };
     })()
       .catch((error: unknown) => {
+        if (error === STOPPED_PULL)
+          return {
+            pulled: 0,
+            applied: 0,
+            skipped: 0,
+            rejected: 0,
+            lastOpId: 0,
+          };
+        if (signal.aborted) throw error;
         // Той самий класифікатор, що й у push-тіку: офлайн — не помилка.
         // Тут немає breadcrumb-каналу в deps, тож офлайн просто не
         // репортиться; лічильники тіка й далі веде викликач.
@@ -608,7 +653,10 @@ export function createSyncEngineReaderRuntime(
       })
       .finally(() => {
         inflight = null;
+        inflightController = null;
         finishInjuries?.();
+        // start() міг приєднатися до тіка, який stop() ще завершує.
+        if (signal.aborted && started) scheduleTick();
       });
 
     return inflight;
@@ -685,6 +733,7 @@ export function createSyncEngineReaderRuntime(
     stop() {
       if (!started) return;
       started = false;
+      inflightController?.abort();
       pendingRefresh = null;
       clearFirstPullRetry();
       resetInitialPull();

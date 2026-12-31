@@ -247,7 +247,7 @@ describe("HubInsightsBlock", () => {
 
   // Р23 спеки аналітики v2: локальний звіт тижня під AI-порадою, і підпис
   // згорнутого блоку не чекає моделі.
-  it("renders the local week report below the AI advice and uses it as the loading subtitle", () => {
+  it("renders the local week report above the AI advice and uses it as the loading subtitle", () => {
     weekReportState.lines = [
       "Найбільше за тиждень: Продукти, 807 ₴",
       "Виросло проти минулого тижня: Кафе, +120 ₴",
@@ -261,7 +261,7 @@ describe("HubInsightsBlock", () => {
     expect(within(report).getAllByRole("listitem")).toHaveLength(2);
     const advice = screen.getByTestId("assistant-advice");
     expect(
-      advice.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING,
+      report.compareDocumentPosition(advice) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(screen.getByTestId("collapsed-subtitle")).toHaveTextContent(
       "Найбільше за тиждень: Продукти, 807 ₴",

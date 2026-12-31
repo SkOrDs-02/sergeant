@@ -64,8 +64,8 @@ describe("useToast", () => {
     });
     // 4-й аргумент без `onClick` — не action, тост рендериться без кнопки.
     expect(result.current.toasts[4]?.action).toBeNull();
-    // Порожній label нормалізується до дефолтного.
-    expect(result.current.toasts[0]?.action?.label).toBe("Дія");
+    // Кнопка без назви нічого не каже, тож порожній label її прибирає.
+    expect(result.current.toasts[0]?.action).toBeNull();
 
     unmount();
   });

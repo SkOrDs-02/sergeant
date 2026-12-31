@@ -283,6 +283,31 @@ describe("createSyncEngineWriterRuntime", () => {
     expect(scheduler.flushNow).toHaveBeenCalledTimes(1);
   });
 
+  it("відновлення, розпочате до stop, не запускає push після нового start", async () => {
+    const deps = makeDeps();
+    type Recovery = Awaited<
+      ReturnType<SyncEngineWriterDeps["recoverDeadLetter"]>
+    >;
+    let finishRecovery!: (result: Recovery) => void;
+    vi.mocked(deps.recoverDeadLetter).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishRecovery = resolve;
+        }),
+    );
+    const runtime = createSyncEngineWriterRuntime(deps);
+    runtime.start();
+    const recovery = runtime.recoverAllDeadLetters();
+    runtime.stop();
+    runtime.start();
+    finishRecovery({ recovered: [10], skipped: [] });
+
+    await expect(recovery).resolves.toEqual({ recovered: [10], skipped: [] });
+    const scheduler = firstMockResult(vi.mocked(deps.createScheduler));
+    expect(scheduler.flushNow).not.toHaveBeenCalled();
+    runtime.stop();
+  });
+
   it("stops timers and reconnect listeners idempotently", () => {
     const deps = makeDeps();
     const runtime = createSyncEngineWriterRuntime(deps);

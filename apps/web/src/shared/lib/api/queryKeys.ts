@@ -88,6 +88,7 @@ export const finykKeys = {
   // key needed) — only the by-id GET used for the transaction drill-down
   // is cached here.
   receipt: (id: number) => ["finyk", "receipt", id] as const,
+  receiptBankMatches: ["finyk", "receipt-bank-matches"] as const,
 
   // Bulk import batches (spec § Фаза 2 — Масове ведення). `commitImport`/
   // `analyzeImportScreenshot`/`previewImportStatement` are mutations;

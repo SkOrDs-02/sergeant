@@ -77,6 +77,8 @@ export const ReceiptDraftItemSchema = z.object({
   qty: receiptItemQtySchema,
   priceKopiykas: receiptItemMoneySchema,
   sumKopiykas: receiptItemMoneySchema,
+  /** У чернетці з фото false означає, що числовий нуль замінює непрочитану суму. */
+  sumKnown: z.boolean().optional(),
 });
 export type ReceiptDraftItem = z.infer<typeof ReceiptDraftItemSchema>;
 
@@ -172,6 +174,10 @@ export const ReceiptDraftSchema = z.object({
       { message: "Дата чека поза допустимим діапазоном (1970..2100)" },
     ),
   totalKopiykas: z.number().int().min(0).max(AMOUNT_MINOR_MAX),
+  /** Ознаки розпізнавання для звірки. Давні клієнти читають лише числові поля. */
+  totalKnown: z.boolean().optional(),
+  /** Повний перелік позицій на фото, незалежно від читабельності окремих сум. */
+  itemsComplete: z.boolean().optional(),
   items: receiptDraftItemsSchema,
   /** Лише для `source: 'vision'` — review-екран показує бейдж «перевір
    * суми». `null` для `'dps'` (структуровані дані, довіра висока). */
@@ -315,4 +321,66 @@ export const ReceiptPantryAppliedResponseSchema = z.object({
 });
 export type ReceiptPantryAppliedResponse = z.infer<
   typeof ReceiptPantryAppliedResponseSchema
+>;
+
+// ─────────── «Схоже, це та сама покупка» (чек, потім банк) ───────────
+/** Операція банку, яка може бути тією самою покупкою, що й чек. */
+export const ReceiptBankCandidateSchema = z.object({
+  monoTxId: z.string(),
+  time: z.string(),
+  description: z.string(),
+});
+export type ReceiptBankCandidate = z.infer<typeof ReceiptBankCandidateSchema>;
+
+/** Чек, його ручна витрата і схожі операції банку. */
+export const ReceiptBankMatchSchema = z.object({
+  receiptId: z.number().int().positive(),
+  store: z.string(),
+  totalKopiykas: z.number().int(),
+  purchasedAt: z.string(),
+  /** `false`: час на фото не прочитано, показувати лише день. */
+  timeKnown: z.boolean(),
+  expenseId: z.string(),
+  /** Версія витрати, яку бачить людина; відповідь несе її назад. */
+  expenseUpdatedAt: z.string(),
+  candidates: z.array(ReceiptBankCandidateSchema).min(1),
+});
+export type ReceiptBankMatch = z.infer<typeof ReceiptBankMatchSchema>;
+
+export const ReceiptBankMatchesResponseSchema = z.object({
+  matches: z.array(ReceiptBankMatchSchema),
+  /** Уже обʼєднані пари: для них у деталях операції є «Це дві різні покупки». */
+  merged: z.array(
+    z.object({ receiptId: z.number().int().positive(), monoTxId: z.string() }),
+  ),
+});
+export type ReceiptBankMatchesResponse = z.infer<
+  typeof ReceiptBankMatchesResponseSchema
+>;
+
+export const ReceiptBankDecisionRequestSchema = z
+  .object({
+    monoTxId: z.string().min(1).max(200),
+    decision: z.enum(["same", "different"]),
+    expenseId: z.string().min(1).max(200),
+    expenseUpdatedAt: z.string().datetime({ offset: true }),
+  })
+  .strict();
+export type ReceiptBankDecisionRequest = z.infer<
+  typeof ReceiptBankDecisionRequestSchema
+>;
+
+export const ReceiptBankUndoRequestSchema = z
+  .object({ monoTxId: z.string().min(1).max(200) })
+  .strict();
+export type ReceiptBankUndoRequest = z.infer<
+  typeof ReceiptBankUndoRequestSchema
+>;
+
+/** Де чек лежить після відповіді чи скасування. */
+export const ReceiptBankDecisionResponseSchema = z.object({
+  link: ReceiptLinkSchema.nullable(),
+});
+export type ReceiptBankDecisionResponse = z.infer<
+  typeof ReceiptBankDecisionResponseSchema
 >;

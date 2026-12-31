@@ -182,6 +182,7 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
       {hasEntry && (
         <ModulePanel
           showingPurchase={record?.kind === "expense"}
+          spendInHero={!record}
           activeModules={s.activeModules}
           storageBump={s.storageBump}
         />
@@ -197,6 +198,7 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
           storageBump={s.storageBump}
           checked={now.checked}
           onUncheck={now.uncheck}
+          habitsClosed={now.habitsClosed}
         />
       )}
 

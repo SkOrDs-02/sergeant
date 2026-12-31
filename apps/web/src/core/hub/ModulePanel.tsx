@@ -36,6 +36,8 @@ export interface ModulePanelProps {
   activeModules: readonly string[];
   /** Тік сховища з батька: перечитати значення після запису в модулі. */
   showingPurchase?: boolean;
+  /** Витрати дня вже стоять у hero, тож рядок Фініка їх не повторює. */
+  spendInHero?: boolean;
   storageBump?: number | undefined;
 }
 
@@ -43,6 +45,7 @@ export function ModulePanel({
   activeModules,
   storageBump,
   showingPurchase,
+  spendInHero = false,
 }: ModulePanelProps) {
   const balanceHidden = isFinykBalanceHidden();
   // Знімок Фініка дійсний лише в день запису: о київській півночі рядок
@@ -99,7 +102,9 @@ export function ModulePanel({
                 <span className="max-w-full break-words text-right text-style-body font-medium tnum text-text">
                   {showingPurchase
                     ? (next?.label ?? coreMessages.actions.open)
-                    : (readModuleFact(id, preview, balanceHidden) ?? "–")}
+                    : spendInHero && id === "finyk" && preview.main !== null
+                      ? null
+                      : (readModuleFact(id, preview, balanceHidden) ?? "–")}
                 </span>
               </button>
             </li>

@@ -89,6 +89,8 @@ export interface BankTransactionDetailsSheetProps {
   /** Device-local чек, привʼязаний до цієї транзакції (спека § Розгортка)
    * — `null` коли цей пристрій про чек не знає (`useFinykReceiptLinks`). */
   receiptId?: number | null | undefined;
+  /** Операцію обʼєднано з витратою чека: «Це дві різні покупки». */
+  onSplitReceipt?: (() => void) | undefined;
   hideAmount?: boolean | undefined;
   /** Пасиви + мутатори для мостика «Борг → пасив» (спека finyk-observations,
    * PR-3; узагальнено 2026-09-11 на обидва напрямки) — потрібні для
@@ -175,6 +177,7 @@ export function BankTransactionDetailsSheet({
   onCreateMerchantRule,
   onRemoveMerchantRule,
   receiptId = null,
+  onSplitReceipt,
   hideAmount = false,
   manualDebts,
   setManualDebts,
@@ -375,6 +378,17 @@ export function BankTransactionDetailsSheet({
         </div>
 
         {receiptId != null && <ReceiptItemsSection receiptId={receiptId} />}
+        {onSplitReceipt && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              onSplitReceipt();
+              onClose();
+            }}
+          >
+            {messages.finyk.receiptBank.split}
+          </Button>
+        )}
 
         <section aria-labelledby="bank-transaction-category-title">
           <h3

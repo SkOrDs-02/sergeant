@@ -59,7 +59,12 @@ import {
   WORKOUT_ITEM_UPSERT_SQL,
   WORKOUT_UPSERT_SQL,
 } from "./adapter.sql.js";
-import { itemMeasureColumn, upsertWorkoutSet } from "./adapter.sets.js";
+import {
+  itemMeasureColumn,
+  upsertWorkoutSet,
+  readChildren,
+  type LiveChildren,
+} from "./adapter.sets.js";
 import { liveRowUnchanged } from "./adapter.unchanged.js";
 
 /**
@@ -338,8 +343,9 @@ export type WorkoutSet = {
 async function upsertWorkout(
   client: SqliteMigrationClient,
   w: FizrukWorkoutSnapshot,
-  { userId, clientTs, replay }: DualWriteRuntime,
+  runtime: DualWriteRuntime,
 ): Promise<void> {
+  const { userId, clientTs, replay } = runtime;
   const groupsJson = JSON.stringify(w.groups ?? []);
   const warmupJson = w.warmup ? JSON.stringify(w.warmup) : null;
   const cooldownJson = w.cooldown ? JSON.stringify(w.cooldown) : null;
@@ -422,8 +428,9 @@ async function upsertWorkout(
   }
 
   const items = w.items ?? [];
+  const children = await readChildren(client, w.id, items, userId);
   for (const [i, item] of items.entries()) {
-    await upsertWorkoutItem(client, item, w.id, userId, clientTs, i, replay);
+    await upsertWorkoutItem(client, item, w.id, runtime, i, children);
   }
 
   const itemIds = items.map((it) => it.id);
@@ -442,11 +449,11 @@ async function upsertWorkoutItem(
   client: SqliteMigrationClient,
   item: FizrukItemSnapshot,
   workoutId: string,
-  userId: string,
-  clientTs: string,
+  runtime: DualWriteRuntime,
   sortOrder: number,
-  replay: boolean | undefined,
+  { liveItems, liveSets }: LiveChildren,
 ): Promise<void> {
+  const { userId, clientTs, replay } = runtime;
   const musclesPrimary = JSON.stringify(item.musclesPrimary ?? []);
   const musclesSecondary = JSON.stringify(item.musclesSecondary ?? []);
 
@@ -470,6 +477,7 @@ async function upsertWorkoutItem(
       sort_order: sortOrder,
     },
     replay ? clientTs : undefined,
+    liveItems,
   );
 
   if (!itemUnchanged) {
@@ -528,16 +536,7 @@ async function upsertWorkoutItem(
   const sets = item.sets ?? [];
   for (const [s, set] of sets.entries()) {
     const setId = `${item.id}:s${s}`;
-    await upsertWorkoutSet(
-      client,
-      setId,
-      item.id,
-      userId,
-      clientTs,
-      set,
-      s,
-      replay,
-    );
+    await upsertWorkoutSet(client, setId, item.id, runtime, set, s, liveSets);
   }
 
   const setIds = sets.map((_, s) => `${item.id}:s${s}`);

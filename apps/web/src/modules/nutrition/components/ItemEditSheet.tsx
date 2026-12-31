@@ -74,6 +74,8 @@ interface ItemEditSheetProps {
   onFinish: () => (() => void) | null;
   /** Додати назву в список покупок; false лишає аркуш відкритим. */
   onAddToShopping?: ((name: string) => boolean | void) | undefined;
+  /** «Знайти страву»; без значення страв із цим продуктом немає. */
+  onFindRecipe?: (() => void) | undefined;
   /** Збережено половину: власник показує тост із відкатом. */
   onHalved: (left: string) => void;
   /** Місця зберігання — для перемикача нижче. */
@@ -88,6 +90,7 @@ export function ItemEditSheet({
   onRemove,
   onFinish,
   onAddToShopping,
+  onFindRecipe,
   onHalved,
   places,
 }: ItemEditSheetProps) {
@@ -285,6 +288,16 @@ export function ItemEditSheet({
         >
           {t.out}
         </Button>
+        {onFindRecipe && qty !== 0 && (
+          <Button
+            variant="outline"
+            className="col-span-2"
+            {...keepFieldFocusProps}
+            onClick={onFindRecipe}
+          >
+            {nutritionPagesMessages.findRecipe.open}
+          </Button>
+        )}
       </div>
 
       <div className="mt-4">

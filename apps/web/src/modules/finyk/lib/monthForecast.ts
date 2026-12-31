@@ -45,6 +45,7 @@ export function areFundsKnown({
 export function forecastMonthSpend({
   spent,
   daysPassed,
+  recordedDays = daysPassed,
   daysInMonth,
   plannedOut,
   expectedIn,
@@ -53,6 +54,8 @@ export function forecastMonthSpend({
 }: {
   spent: number;
   daysPassed: number;
+  /** Дні місяця, які охоплюють записи (`getRecordedDays`): з них темп. */
+  recordedDays?: number;
   daysInMonth: number;
   /** Планові платежі до кінця місяця, гривні. */
   plannedOut: number;
@@ -63,7 +66,7 @@ export function forecastMonthSpend({
   fundsKnown: boolean;
 }): { projectedSpend: number; capped: boolean; reliable: boolean } {
   const pace =
-    daysPassed > 0 ? (spent / daysPassed) * (daysInMonth - daysPassed) : 0;
+    recordedDays > 0 ? (spent / recordedDays) * (daysInMonth - daysPassed) : 0;
   const future = Math.max(0, pace) + plannedOut;
   const available = Math.max(0, funds + expectedIn);
   const capped = future > available;

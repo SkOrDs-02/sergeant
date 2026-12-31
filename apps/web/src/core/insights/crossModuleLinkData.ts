@@ -29,7 +29,11 @@ import {
   type DailyMetric,
   type DailySeries,
 } from "../lib/chatActions/crossActions/dailySeries";
-import { CURATED_PAIRS, type NotablePair } from "./digestCorrelations";
+import {
+  CURATED_PAIRS,
+  splitMetric,
+  type NotablePair,
+} from "./digestCorrelations";
 import type {
   CrossModuleLinkCardProps,
   CrossModuleLinkDay,
@@ -140,6 +144,67 @@ export function pairwiseMeans(
   return { meanA: sumA / n, meanB: sumB / n, n };
 }
 
+/** Менша група днів дає випадкове середнє: тоді порівняння немає. */
+const MIN_SPLIT_DAYS = 3;
+
+/**
+ * Два середні тієї самої метрики: у дні, коли `by` була вищою, і в решту.
+ * Дні ті самі, з яких пораховано `r`. Межа медіана `by`; коли вона збігається
+ * з найбільшим значенням (усі звички виконано в більшості днів), вищою групою
+ * стають дні з цим найбільшим значенням.
+ *
+ * `null`, коли одна з груп менша за `MIN_SPLIT_DAYS` або різниця йде проти
+ * знака `r`: речення над числами тоді казало б протилежне.
+ */
+export function pairSplit(
+  series: DailySeries,
+  by: DailyMetric,
+  of: DailyMetric,
+  pearson: number,
+): { high: number; low: number } | null {
+  const colBy = series.raw[by];
+  const colOf = series.raw[of];
+  if (!colBy || !colOf) return null;
+  const days: { by: number; of: number }[] = [];
+  colBy.forEach((x, i) => {
+    const y = colOf[i];
+    if (x === undefined || y === undefined) return;
+    if (Number.isFinite(x) && Number.isFinite(y)) days.push({ by: x, of: y });
+  });
+  const sorted = days.map((d) => d.by).sort((x, y) => x - y);
+  const median = sorted[Math.floor(sorted.length / 2)];
+  if (median === undefined) return null;
+  const atTop = median === sorted.at(-1);
+  const high: number[] = [];
+  const low: number[] = [];
+  for (const d of days) {
+    const isHigh = atTop ? d.by >= median : d.by > median;
+    (isHigh ? high : low).push(d.of);
+  }
+  if (high.length < MIN_SPLIT_DAYS || low.length < MIN_SPLIT_DAYS) return null;
+  const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
+  const split = { high: mean(high), low: mean(low) };
+  return (split.high - split.low) * pearson > 0 ? split : null;
+}
+
+/** «У середньому 640 ₴, коли звичок виконано більше, і 1 120 ₴ в решту днів». */
+function comparisonText(
+  series: DailySeries,
+  pair: NotablePair,
+): string | undefined {
+  const by = splitMetric(pair.a, pair.b);
+  const of = by === pair.a ? pair.b : pair.a;
+  const split = pairSplit(series, by, of, pair.pearson);
+  if (!split) return undefined;
+  const copy = messages.crossModuleLink;
+  const amount = (v: number) =>
+    copy.metricAverage[of].replace("{v}", formatPoleValue(v, of));
+  return copy.comparison
+    .replace("{high}", amount(split.high))
+    .replace("{when}", copy.metricHigher[by])
+    .replace("{low}", amount(split.low));
+}
+
 /**
  * Фрази в `PAIRS` написані як продовження рядка дайджесту («у дні
  * тренувань…»), тож із малої. На картці це самостійне речення — велика
@@ -208,7 +273,7 @@ export function isCrossModule(a: DailyMetric, b: DailyMetric): boolean {
  * AI-CONTEXT: курований набір `PAIRS` зібраний для дайджест-рядків, і одна
  * пара там — `workout_volume × wellbeing` — обидві половини має у Фізруку
  * (`wellbeing` належить фізруковому щоденнику — див. `METRIC_MODULE` вище).
- * Рядку дайджесту це не шкодить («коли обсяг тренувань більший, почуваєшся краще» —
+ * Рядку дайджесту це не шкодить («коли обсяг тренувань був більшим, самопочуття було кращим» —
  * коректне спостереження), але картка КРОС-модульного звʼязку намалювала б
  * «Фізрук × Фізрук», тобто збрехала б формою. Тому фільтр тут, а не в
  * `digestCorrelations`: там пара легітимна.
@@ -226,6 +291,7 @@ export function linkFromPair(
     observations: pair.n,
     strength: pair.pearson,
     grade: pair.weakest,
+    comparison: comparisonText(series, pair),
     phrase:
       pair.a === "weight" && pair.b === "kcal"
         ? `За спільні дні (${pair.n}) вища вага збігалася з ${pair.pearson > 0 ? "більшою" : "меншою"} калорійністю записаного`

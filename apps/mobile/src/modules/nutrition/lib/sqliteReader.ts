@@ -18,7 +18,11 @@ import type {
   PantryItemSource,
   ShoppingList,
 } from "@sergeant/nutrition-domain";
-import { normalizeShoppingList } from "@sergeant/nutrition-domain";
+import {
+  getDaySummary,
+  MIN_MEAL_TYPES_FOR_COMPLETE_DAY,
+  normalizeShoppingList,
+} from "@sergeant/nutrition-domain";
 import type { NullableMacros } from "@sergeant/shared";
 
 import type { SavedRecipe } from "./recipeBookStore";
@@ -65,10 +69,21 @@ const EMPTY_CACHE: SqliteNutritionCache = {
 };
 
 let cache: SqliteNutritionCache = { ...EMPTY_CACHE };
+let cacheOwner: string | null = null;
 
 /** Returns the current cached nutrition state (sync, zero-cost). */
 export function getCachedNutritionSqliteState(): SqliteNutritionCache {
   return cache;
+}
+
+/** Скільки типів прийомів бракує до денного порогу поточного акаунта. */
+export function getCachedMissingNutritionMealTypeCount(
+  userId: string | null,
+  today: string,
+): number {
+  if (!userId || cacheOwner !== userId) return 0;
+  const { loggedMealTypesCount } = getDaySummary(cache.log, today);
+  return Math.max(0, MIN_MEAL_TYPES_FOR_COMPLETE_DAY - loggedMealTypesCount);
 }
 
 // -----------------------------------------------------------------------
@@ -411,12 +426,14 @@ export async function refreshNutritionSqliteState(
     goalPeriods,
     refreshedAt: new Date().toISOString(),
   };
+  cacheOwner = userId;
   return cache;
 }
 
 /** Reset cache — used by tests and when the flag is toggled off. */
 export function clearNutritionSqliteCache(): void {
   cache = { ...EMPTY_CACHE };
+  cacheOwner = null;
 }
 
 /**

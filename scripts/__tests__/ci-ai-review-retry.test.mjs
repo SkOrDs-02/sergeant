@@ -14,6 +14,10 @@
 //      має Read. Тому копія скорочена за білим списком: вміст прочитаних
 //      файлів не йде взагалі, токени і JWT вичищаються, а джоба не має
 //      `id-token: write`.
+//   4. Причини мовчання з 150 транскриптів (19-30 грудня 2026) не
+//      повертаються: лінзи не йдуть у фон, рецензент сам нічого не публікує
+//      (це робить джоба), а вичерпаний ліміт підписки видно в статусі і
+//      повтору він не запускає.
 //
 // Скрипти кроків беруться з воркфлоу і виконуються як є; підмінюються лише
 // шляхи в `/tmp`. Парсер рядковий і без залежностей, як у сусідніх ci-*-тестах.
@@ -24,6 +28,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdtempSync,
   readFileSync,
@@ -130,6 +135,7 @@ test("порядок кроків: промпт, спроба, транскри�
     "name: Keep the transcript of a silent attempt",
     "name: Upload the transcript of a silent attempt",
     "name: Retry a silent review once",
+    "name: Publish review summary",
     "name: Publish verdict status",
   ].map((marker) => STEPS.findIndex((body) => body.startsWith(marker)));
   assert.ok(!order.includes(-1), `усі кроки мають існувати: ${order}`);
@@ -165,9 +171,8 @@ test("крок збирає промпт з номером PR і назвою р
     const text = out.slice(1, -2).join("\n");
     assert.ok(!text.includes("__PR__") && !text.includes("__REPO__"));
     assert.ok(text.includes("`gh pr diff 1234`"));
-    assert.ok(
-      text.includes("gh pr comment 1234 --body-file /tmp/ai-review.md"),
-    );
+    assert.ok(!text.includes("gh pr comment"), "коментар публікує джоба");
+    assert.ok(text.includes("`/tmp/ai-review.md`"));
     assert.ok(text.includes("`/tmp/ai-review-verdict`"));
     assert.ok(!text.includes("AI_REVIEW_PROMPT_END"));
   } finally {
@@ -175,15 +180,18 @@ test("крок збирає промпт з номером PR і назвою р
   }
 });
 
-/** Скрипт кроку з транскриптом, де `/tmp/ai-review*` живе в пісочниці. */
-function silentScript(dir) {
-  return runScript(step("name: Keep the transcript of a silent attempt"))
+/** Скрипт кроку, де `/tmp/ai-review*` живе в пісочниці. */
+function sandboxed(name, dir) {
+  return runScript(step(`name: ${name}`))
     .replaceAll("/tmp/ai-review-verdict", join(dir, "verdict"))
-    .replaceAll("/tmp/ai-review-silent", join(dir, "silent"));
+    .replaceAll("/tmp/ai-review-silent", join(dir, "silent"))
+    .replaceAll("/tmp/ai-review-comment.md", join(dir, "comment.md"))
+    .replaceAll("/tmp/ai-review.md", join(dir, "summary.md"));
 }
 
 function runSilent({
   verdict,
+  summary = "Підсумок\n",
   transcript,
   outcome,
   viaOutput = false,
@@ -193,13 +201,14 @@ function runSilent({
   const runnerTemp = join(box.dir, "runner-temp");
   execFileSync("mkdir", ["-p", runnerTemp]);
   if (verdict !== undefined) writeFileSync(join(box.dir, "verdict"), verdict);
+  writeFileSync(join(box.dir, "summary.md"), summary);
   const execFile = join(
     runnerTemp,
     viaOutput ? "elsewhere.json" : "claude-execution-output.json",
   );
   if (transcript !== undefined) writeFileSync(execFile, transcript);
   writeFileSync(box.output, "");
-  bash(silentScript(box.dir), {
+  bash(sandboxed("Keep the transcript of a silent attempt", box.dir), {
     GITHUB_OUTPUT: box.output,
     RUNNER_TEMP: runnerTemp,
     EXEC_FILE: viaOutput ? execFile : "",
@@ -212,6 +221,9 @@ function runSilent({
   const result = {
     output: readFileSync(box.output, "utf-8"),
     saved: existsSync(saved) ? readFileSync(saved, "utf-8") : null,
+    left: ["verdict", "summary.md"].filter((name) =>
+      existsSync(join(box.dir, name)),
+    ),
   };
   box.cleanup();
   return result;
@@ -243,6 +255,109 @@ test("немає вердикту після успішної спроби: тр
       { type: "result", subtype: "success" },
     ]);
   }
+});
+
+test("вердикт без підсумку: спроба мовчазна, неповну пару прибрано", () => {
+  const { output, left } = runSilent({
+    verdict: "pass\n",
+    summary: "",
+    transcript: RESULT,
+    outcome: "success",
+  });
+  assert.equal(output, "saved=true\nretry=true\n");
+  assert.deepEqual(left, []);
+});
+
+const LIMIT = JSON.stringify([
+  {
+    type: "result",
+    subtype: "success",
+    result: "You've hit your weekly limit · resets Dec 23, 7pm (UTC)",
+  },
+]);
+
+test("ліміт підписки: транскрипт зберігається, марного повтору немає", () => {
+  const { output } = runSilent({ transcript: LIMIT, outcome: "success" });
+  assert.equal(output, "saved=true\n");
+});
+
+test("лінзи не йдуть у фон, а рецензент не може публікувати коментар", () => {
+  const env = AI_REVIEW.slice(
+    AI_REVIEW.indexOf("\n    env:\n"),
+    AI_REVIEW.indexOf("\n    steps:\n"),
+  );
+  assert.match(env, /\n {6}CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"\n/);
+  const allowed = env.match(/--allowedTools "([^"]*)"/)?.[1].split(",");
+  assert.ok(allowed?.includes("Write"), "файли пише інструмент Write");
+  assert.ok(!allowed.some((rule) => rule.startsWith("Bash(gh pr comment")));
+});
+
+/** Кроки публікації з файлами рецензента; `gh` записує свої аргументи. */
+function runPublish({ verdict, summary, transcript }) {
+  const box = sandbox();
+  try {
+    if (verdict !== undefined) writeFileSync(join(box.dir, "verdict"), verdict);
+    if (summary !== undefined)
+      writeFileSync(join(box.dir, "summary.md"), summary);
+    if (transcript !== undefined)
+      writeFileSync(join(box.dir, "claude-execution-output.json"), transcript);
+    const log = join(box.dir, "gh.log");
+    writeFileSync(log, "");
+    writeFileSync(
+      join(box.dir, "gh"),
+      `#!/usr/bin/env bash\nprintf '%s\\n' "$@" >> "${log}"\n`,
+    );
+    chmodSync(join(box.dir, "gh"), 0o755);
+    for (const name of ["Publish review summary", "Publish verdict status"]) {
+      bash(sandboxed(name, box.dir), {
+        PATH: `${box.dir}:${process.env.PATH}`,
+        RUNNER_TEMP: box.dir,
+        GITHUB_REPOSITORY: "o/r",
+        GITHUB_SERVER_URL: "https://github.com",
+        GITHUB_RUN_ID: "1",
+        PR_NUMBER: "7",
+        SHA: "abc",
+      });
+    }
+    const comment = join(box.dir, "comment.md");
+    return {
+      log: readFileSync(log, "utf-8"),
+      comment: existsSync(comment) ? readFileSync(comment, "utf-8") : null,
+    };
+  } finally {
+    box.cleanup();
+  }
+}
+
+test("джоба публікує підсумок з маркером і статус за вердиктом", () => {
+  const marker = "<!-- sergeant-ai-review -->\n";
+  for (const [verdict, state] of [
+    ["pass\n", "success"],
+    ["fail", "failure"],
+  ]) {
+    for (const summary of [`${marker}## AI review\n`, "## AI review\n"]) {
+      const { log, comment } = runPublish({ verdict, summary });
+      assert.equal(comment, `${marker}## AI review\n`);
+      assert.match(log, /^repos\/o\/r\/issues\/7\/comments$/m);
+      assert.match(log, new RegExp(`^state=${state}$`, "m"));
+    }
+  }
+});
+
+test("без підсумку вердикт не зараховується і коментаря немає", () => {
+  const { log, comment } = runPublish({ verdict: "pass" });
+  assert.equal(comment, null);
+  assert.match(log, /^state=error$/m);
+  assert.match(log, /^description=Рецензент не записав вердикт$/m);
+});
+
+test("вичерпаний ліміт видно в описі статусу", () => {
+  const { log } = runPublish({ transcript: LIMIT });
+  assert.match(log, /^state=error$/m);
+  assert.match(
+    log,
+    /^description=Ліміт Claude вичерпано: .*weekly limit · resets Dec 23, 7pm \(UTC\)$/m,
+  );
 });
 
 test("action впав: транскрипт зберігається, повтору немає", () => {

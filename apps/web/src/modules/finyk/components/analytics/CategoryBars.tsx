@@ -2,6 +2,7 @@ import { memo, useState } from "react";
 import { cn } from "@shared/lib/ui/cn";
 import { Money } from "@shared/components/ui/Money";
 import { Button } from "@shared/components/ui/Button";
+import { Icon } from "@shared/components/ui/Icon";
 import { finykPagesMessages } from "@shared/i18n/uk.finykPages";
 import { messages } from "@shared/i18n/uk";
 import { formatNumberUk } from "@sergeant/shared";
@@ -146,6 +147,11 @@ function CategoryBarsComponent({
           {showAll
             ? "Показати менше"
             : (allLabel ?? `Показати всі (${sorted.length})`)}
+          <Icon
+            name={showAll ? "chevron-up" : "chevron-down"}
+            size="sm"
+            aria-hidden
+          />
         </Button>
       )}
     </div>

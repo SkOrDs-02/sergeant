@@ -415,9 +415,15 @@ export function NowPile({
       )}
 
       {hasChecklist && checklist && (
-        <details className="border-t border-line">
-          <summary className="focus-ring min-h-11 cursor-pointer py-3 text-style-label text-muted">
+        <details className="group border-t border-line">
+          <summary className="focus-ring flex min-h-11 cursor-pointer list-none items-center justify-between py-3 text-style-label text-muted [&::-webkit-details-marker]:hidden">
             {copy.moduleSettings} · {checklist.steps.length}
+            <Icon
+              name="chevron-right"
+              size="sm"
+              className="group-open:rotate-90"
+              aria-hidden
+            />
           </summary>
           <ul className="divide-y divide-line">
             <ChecklistNowRows {...checklist} />

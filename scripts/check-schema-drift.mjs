@@ -801,6 +801,10 @@ const SQL_ONLY_TABLES = [
   "receipts",
   "receipt_items",
   "finyk_tx_receipt_links",
+  // Рішення «чек і банківська операція: одна покупка чи ні» (міграція 194).
+  // Читає й пише лише серверний finyk/receipts/bankMatch (raw pg), клієнт
+  // бачить серіалізовані відповіді.
+  "finyk_receipt_bank_decisions",
   "import_batches",
   // Silpo MCP integration (міграції 125–126, spec silpo-mcp-integration.md,
   // Track A walking skeleton). Той самий контур, що й mono_connection /
@@ -821,6 +825,9 @@ const SQL_ONLY_TABLES = [
   // (state → code_verifier). Живе хвилини, згорає одноразовим
   // `DELETE ... RETURNING`; клієнт про нього не знає взагалі.
   "silpo_oauth_state",
+  // silpo_oauth_client (міграція 195) - client_id, отриманий замість
+  // забутого Сільпо. Читає і пише лише сервер (modules/silpo/oauth.ts).
+  "silpo_oauth_client",
   // silpo_tx_receipt_link_rejections (міграція 127) — памʼять про пари
   // «транзакція ↔ чек», які користувач розлінкував руками. Той самий
   // контур, що й silpo_tx_receipt_links: пише і читає лише сервер

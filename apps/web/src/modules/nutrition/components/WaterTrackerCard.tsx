@@ -100,30 +100,26 @@ export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
 
   return (
     <Card as="section" padding="md">
-      <SectionHeading
-        size="lg"
-        meta={
-          <span className="tabular-nums">
+      {/* Власний ряд, а не `meta` і `action`: з великим текстом обсяг і перехід
+          до історії переносяться, а не виходять за край картки. */}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <SectionHeading size="lg">Вода</SectionHeading>
+        <div className="flex flex-wrap items-center gap-x-3">
+          <span className="text-style-label tabular-nums text-muted">
             {todayText}
             {goalMl > 0 && ` із ${fmt(goalMl)}`}
           </span>
-        }
-        action={
-          /* Вхід у журнал раніше був самим хедером-кнопкою без жодного
-             візуального афордансу — його не знаходили. Тепер це названа
-             кнопка. */
           <button
             type="button"
             onClick={() => setHistoryOpen(true)}
-            className="touch-target rounded-lg text-style-label font-semibold text-text focus-ring"
+            className="touch-target inline-flex items-center gap-1 rounded-lg text-style-label font-semibold text-text focus-ring"
             aria-label={`${messages.nutrition.waterHistory.openLabel}: ${todayText}${goalMl > 0 ? ` із ${fmt(goalMl)}` : ""}`}
           >
             Історія
+            <Icon name="chevron-right" size="sm" aria-hidden />
           </button>
-        }
-      >
-        Вода
-      </SectionHeading>
+        </div>
+      </div>
 
       <WaterHistorySheet
         open={historyOpen}
@@ -136,7 +132,7 @@ export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
 
       {syncing && (
         <Notice role="status" tone="ink" className="mt-2">
-          Підтягую воду з хмари. Записувати можна за кілька секунд.
+          Оновлюю записи про воду. Після цього можна буде додати.
         </Notice>
       )}
       {storageErr && !addOpen && !historyOpen && (

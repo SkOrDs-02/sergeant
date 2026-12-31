@@ -6,9 +6,11 @@
  * з бекофом 2/5/15 с, а фаза для порожніх станів модулів іде
  * `loading` → `failed`; наповнена копія лишається `idle`.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError, SYNC_CURSOR_EXPIRED_CODE } from "@sergeant/api-client";
 
-vi.mock("./applyPullOp.js", () => ({
+vi.mock("./applyPullOp.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./applyPullOp.js")>()),
   applyPullOp: vi.fn().mockResolvedValue("applied"),
 }));
 vi.mock("./refreshCachesAfterPull.js", () => ({
@@ -41,13 +43,18 @@ function makeClient(seeded: boolean) {
 
 type ReaderDeps = Parameters<typeof createSyncEngineReaderRuntime>[0];
 
-function makeRuntime(opts: { seeded: boolean; pull: ReaderDeps["pull"] }) {
+function makeRuntime(opts: {
+  seeded: boolean;
+  pull: ReaderDeps["pull"];
+  snapshot?: ReaderDeps["snapshot"];
+}) {
   const client = makeClient(opts.seeded);
   const timers: { handler: () => void; ms: number }[] = [];
   const clearTimeoutMock = vi.fn();
   const eventTarget = new EventTarget();
   const runtime = createSyncEngineReaderRuntime({
     pull: opts.pull,
+    ...(opts.snapshot === undefined ? {} : { snapshot: opts.snapshot }),
     resolveClient: async () => client,
     resolveUserId: async () => "u1",
     originDeviceId: "device-a",
@@ -72,6 +79,7 @@ async function settle(): Promise<void> {
 }
 
 beforeEach(() => __resetInitialPullStateForTests());
+afterEach(() => vi.useRealTimers());
 
 describe("перший pull: бекоф і фаза порожнього стану (data-59/60)", () => {
   it("копія без повного pull: loading, повтори 2/5/15 с, потім failed", async () => {
@@ -291,5 +299,110 @@ describe("перший pull: бекоф і фаза порожнього ста�
     runtime.stop();
     expect(clearTimeoutMock).toHaveBeenCalledWith(1);
     expect(getFirstPullPhase()).toBe("idle");
+  });
+
+  it.each(["pull", "snapshot"] as const)(
+    "stop() скасовує очікування Retry-After всередині %s",
+    async (endpoint) => {
+      vi.useFakeTimers();
+      const throttled = Object.assign(new Error("rate limited"), {
+        status: 429,
+        retryAfterMs: 20_000,
+      });
+      const pull = vi
+        .fn<ReaderDeps["pull"]>()
+        .mockResolvedValue({ ops: [], next_cursor: null });
+      const snapshot = vi
+        .fn<NonNullable<ReaderDeps["snapshot"]>>()
+        .mockRejectedValueOnce(throttled)
+        .mockResolvedValue({ ops: [], as_of_op_id: 10, next_cursor: null });
+      if (endpoint === "snapshot") {
+        pull.mockRejectedValueOnce(
+          new ApiError({
+            kind: "http",
+            status: 410,
+            message: "cursor expired",
+            url: "/api/v2/sync/pull",
+            body: { code: SYNC_CURSOR_EXPIRED_CODE },
+          }),
+        );
+      } else {
+        pull.mockRejectedValueOnce(throttled);
+      }
+      const { runtime } = makeRuntime({ seeded: true, pull, snapshot });
+      runtime.start();
+      await vi.advanceTimersByTimeAsync(0);
+      const throttledRequest = endpoint === "pull" ? pull : snapshot;
+      expect(throttledRequest).toHaveBeenCalledOnce();
+      expect(vi.getTimerCount()).toBe(1);
+
+      runtime.stop();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(throttledRequest).toHaveBeenCalledOnce();
+      expect(hasCompletedInitialPull("u1")).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
+  it("після stop/start новий pull стартує без очікування старого Retry-After", async () => {
+    vi.useFakeTimers();
+    const pull = vi
+      .fn<ReaderDeps["pull"]>()
+      .mockRejectedValueOnce(
+        Object.assign(new Error("rate limited"), {
+          status: 429,
+          retryAfterMs: 20_000,
+        }),
+      )
+      .mockResolvedValue({ ops: [], next_cursor: null });
+    const { runtime } = makeRuntime({ seeded: true, pull });
+    runtime.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pull).toHaveBeenCalledOnce();
+
+    runtime.stop();
+    runtime.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pull).toHaveBeenCalledTimes(2);
+    expect(hasCompletedInitialPull("u1")).toBe(true);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(pull).toHaveBeenCalledTimes(2);
+    runtime.stop();
+  });
+
+  it("відповідь зупиненого pull не просуває курсор і не змінює стан готовності", async () => {
+    type Page = Awaited<ReturnType<ReaderDeps["pull"]>>;
+    let respond!: (page: Page) => void;
+    const pull = vi.fn<ReaderDeps["pull"]>().mockReturnValue(
+      new Promise((resolve) => {
+        respond = resolve;
+      }),
+    );
+    const { runtime, client } = makeRuntime({ seeded: true, pull });
+    runtime.start();
+    await settle();
+    expect(pull).toHaveBeenCalledOnce();
+    const pending = runtime.pullOnce();
+    client.run.mockClear();
+
+    runtime.stop();
+    respond({
+      ops: [
+        {
+          id: 9,
+          table: "routine_habits",
+          op: "insert",
+          row: { id: "h1", user_id: "u1", name: "Вода" },
+          client_ts: "2026-12-01T10:00:00Z",
+          server_ts: "2026-12-01T10:00:00Z",
+          origin_device_id: "device-b",
+        },
+      ],
+      next_cursor: null,
+    });
+
+    expect(await pending).toMatchObject({ pulled: 0, applied: 0, lastOpId: 0 });
+    expect(client.run).not.toHaveBeenCalled();
+    expect(hasCompletedInitialPull("u1")).toBe(false);
   });
 });

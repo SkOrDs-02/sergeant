@@ -6,6 +6,7 @@ import {
   SYNC_STREAM_DISABLED_RETRY_MS,
   SYNC_STREAM_EVICTED_RETRY_MS,
   SYNC_STREAM_HEALTHY_MS,
+  SYNC_STREAM_RECONNECT_MAX_MS,
   SYNC_STREAM_RECONNECT_MIN_MS,
   SYNC_STREAM_SIGNAL_DEBOUNCE_MS,
 } from "./syncStreamConsumer";
@@ -33,14 +34,17 @@ function droppedSseResponse(chunks: string[]): Response {
   return new Response(body, { status: 200 });
 }
 
-function harness(fetchImpl: typeof fetch, opts: { now?: () => number } = {}) {
+function harness(
+  fetchImpl: typeof fetch,
+  opts: { now?: () => number; getSince?: () => Promise<number | null> } = {},
+) {
   const timers: Array<{ handler: () => void; ms: number; live: boolean }> = [];
   const onSignal = vi.fn();
   const captureException = vi.fn();
   const consumer = createSyncStreamConsumer({
     url: "/api/v2/sync/stream",
     originDeviceId: "dev-1",
-    getSince: async () => 42,
+    getSince: opts.getSince ?? (async () => 42),
     onSignal,
     fetch: fetchImpl,
     setTimeout: (handler, ms) => {
@@ -66,6 +70,14 @@ function harness(fetchImpl: typeof fetch, opts: { now?: () => number } = {}) {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+function deferredResponse() {
+  let resolve!: (response: Response) => void;
+  const promise = new Promise<Response>((resolvePromise) => {
+    resolve = resolvePromise;
+  });
+  return { promise, resolve };
+}
+
 describe("parseSseFrames", () => {
   it("розбирає кадри, пропускає heartbeat і лишає неповний хвіст", () => {
     const { frames, rest } = parseSseFrames(
@@ -79,6 +91,13 @@ describe("parseSseFrames", () => {
   it("приймає CRLF", () => {
     const { frames } = parseSseFrames("event: op\r\ndata: x\r\n\r\n");
     expect(frames).toEqual([{ event: "op", data: "x" }]);
+  });
+
+  it("збирає багаторядкові дані й пропускає службові поля", () => {
+    const { frames } = parseSseFrames(
+      "id: 15\nretry: 1000\n\ndata: a\ndata\ndata:b\n\n",
+    );
+    expect(frames).toEqual([{ event: "message", data: "a\n\nb" }]);
   });
 });
 
@@ -135,19 +154,126 @@ describe("createSyncStreamConsumer", () => {
     consumer.stop();
   });
 
-  it("404 (прапорець вимкнено) відкладає спробу надовго без сигналів", async () => {
-    const { consumer, onSignal, timers } = harness(
-      (async () =>
-        new Response("nf", { status: 404 })) as unknown as typeof fetch,
-    );
+  it.each([401, 403, 404])(
+    "HTTP %i відкладає спробу надовго без сигналів",
+    async (status) => {
+      const { consumer, onSignal, timers } = harness(
+        async () => new Response(null, { status }),
+      );
+      consumer.start();
+      await flush();
+      expect(timers.some((t) => t.ms === SYNC_STREAM_DISABLED_RETRY_MS)).toBe(
+        true,
+      );
+      expect(onSignal).not.toHaveBeenCalled();
+      consumer.stop();
+    },
+  );
+
+  it.each([403, 503])(
+    "ігнорує HTTP %i від зупиненого з'єднання після нового start()",
+    async (status) => {
+      const stale = deferredResponse();
+      const active = deferredResponse();
+      const fetchMock = vi
+        .fn<typeof fetch>()
+        .mockReturnValueOnce(stale.promise)
+        .mockReturnValueOnce(active.promise);
+      const { consumer, timers } = harness(fetchMock);
+      consumer.start();
+      await flush();
+      consumer.stop();
+      consumer.start();
+      await flush();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+
+      stale.resolve(new Response(null, { status }));
+      await flush();
+      expect(timers.filter((timer) => timer.live)).toEqual([]);
+
+      active.resolve(new Response(null, { status: 503 }));
+      await flush();
+      expect(
+        timers.filter((timer) => timer.live).map((timer) => timer.ms),
+      ).toEqual([SYNC_STREAM_RECONNECT_MIN_MS * 2]);
+      consumer.stop();
+    },
+  );
+
+  it("чекає на курсор сесії перед першим запитом", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(sseResponse([]));
+    const getSince = vi
+      .fn<() => Promise<number | null>>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(93);
+    const { consumer, fire, timers } = harness(fetchMock, { getSince });
     consumer.start();
     await flush();
-    expect(timers.some((t) => t.ms === SYNC_STREAM_DISABLED_RETRY_MS)).toBe(
-      true,
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(
+      timers.filter((timer) => timer.live).map((timer) => timer.ms),
+    ).toEqual([SYNC_STREAM_RECONNECT_MAX_MS]);
+    fire(SYNC_STREAM_RECONNECT_MAX_MS);
+    await flush();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v2/sync/stream?since=93",
+      expect.any(Object),
     );
-    expect(onSignal).not.toHaveBeenCalled();
     consumer.stop();
   });
+
+  it("використовує браузерні fetch і таймери та скасовує повтор після stop()", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(null));
+    vi.stubGlobal("fetch", fetchMock);
+    const consumer = createSyncStreamConsumer({
+      url: "/api/v2/sync/stream",
+      originDeviceId: "dev-1",
+      getSince: async () => 42,
+      onSignal: vi.fn(),
+    });
+    try {
+      consumer.start();
+      consumer.start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(1);
+      consumer.stop();
+      await vi.advanceTimersByTimeAsync(SYNC_STREAM_RECONNECT_MAX_MS);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      consumer.stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['{"reason":"session_revoked"}', SYNC_STREAM_DISABLED_RETRY_MS],
+    ['{"reason":42}', SYNC_STREAM_RECONNECT_MIN_MS * 2],
+    ["{}", SYNC_STREAM_RECONNECT_MIN_MS * 2],
+    ["null", SYNC_STREAM_RECONNECT_MIN_MS * 2],
+    ["{", SYNC_STREAM_RECONNECT_MIN_MS * 2],
+  ])(
+    "кадр closed з даними %s відкладає наступне підключення на %i мс",
+    async (data, delay) => {
+      const { consumer, timers } = harness(
+        async () => sseResponse([`event: closed\ndata: ${data}\n\n`]),
+        { now: () => 0 },
+      );
+      consumer.start();
+      await flush();
+      expect(
+        timers.filter((timer) => timer.live).map((timer) => timer.ms),
+      ).toEqual([delay]);
+      consumer.stop();
+    },
+  );
 
   it("після закриття стріму перепідключається, stop() гасить усе", async () => {
     const fetchMock = vi.fn(async () => sseResponse([]));

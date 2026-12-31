@@ -149,15 +149,6 @@ export function AssistantAdviceCard({
             <SectionHeading as="span" size="xs" variant="muted">
               {messages.sergeant.adviceCardTitle}
             </SectionHeading>
-            {/* Градація впевненості (Хвиля 4, hub-coach § G2): порада дня —
-                суцільний вільний текст моделі, тож рівень «припущення»
-                проставляється детерміновано на рівні картки, а не promt-ом.
-                Показуємо лише коли текст реально є (не на скелетоні). */}
-            {insight && (
-              <Badge variant="neutral" size="xs">
-                {messages.sergeant.insightAssumptionBadge}
-              </Badge>
-            )}
             {degradedLabel && (
               <Badge variant="neutral" size="xs">
                 {degradedLabel}
@@ -204,12 +195,9 @@ export function AssistantAdviceCard({
               </p>
             )}
 
-            {/* Розкриття авторства — під ТІЛОМ поради і лише коли тіло є, та
-                сама форма, що в `WeeklyDigestCard`: підписувати скелетон або
-                порожній стан нема чого, там немає згенерованого тексту.
-                Бейдж «Припущення» у шапці цього не замінює — він про ступінь
-                впевненості й однаково стоятиме над текстом, який написала
-                людина (знахідка PR-A10). */}
+            {/* Авторство ШІ і рівень впевненості одним рядком під ТІЛОМ
+                поради, лише коли тіло є, як у `WeeklyDigestCard`
+                (PR-A10; рішення власника 2026-12-30). */}
             {insight && (
               <p className="mt-1.5 text-style-caption text-subtle leading-snug">
                 {messages.sergeant.adviceAiSignature}

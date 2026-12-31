@@ -100,6 +100,12 @@ export async function deleteDataHandler(
       [userId],
     );
 
+    // Відповіді «та сама покупка» теж прив'язані до операцій банку без FK.
+    await client.query(
+      "DELETE FROM finyk_receipt_bank_decisions WHERE user_id = $1",
+      [userId],
+    );
+
     // Відхилені пари чек-операція (Сільпо): ключ за id операцій банку, без FK.
     await client.query(
       `DELETE FROM silpo_tx_receipt_link_rejections r

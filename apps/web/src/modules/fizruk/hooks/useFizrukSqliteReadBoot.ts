@@ -14,7 +14,10 @@ import { useEffect, useRef } from "react";
 import { logger } from "@shared/lib";
 import { useLocalUserId } from "../../../core/auth/useLocalUserId";
 import { bootFizrukSqliteReadPath } from "../lib/sqliteReadBoot";
-import { notifyFizrukSqliteCacheRefresh } from "../lib/sqliteReadGate";
+import {
+  hasPendingFizrukWrites,
+  notifyFizrukSqliteCacheRefresh,
+} from "../lib/sqliteReadGate";
 
 /**
  * Чи бут читання ЗАРАЗ У ПОЛЬОТІ.
@@ -45,7 +48,8 @@ let bootSettled = false;
 // Журнал розрізняє очікування першої спроби й завершення без даних.
 // Одночасно стартувати можуть і FizrukApp, і фоновий FizrukBootCluster.
 export function hasFizrukReadBootSettled(): boolean {
-  return bootSettled && pendingBoots === 0;
+  // Поки відтворюємо журнал, читач ще не отримав перший знімок.
+  return bootSettled && pendingBoots === 0 && !hasPendingFizrukWrites();
 }
 
 /** @see pendingBoots */

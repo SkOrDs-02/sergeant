@@ -5,7 +5,7 @@
  * Unit tests for the IndexedDB-backed saved-recipes book.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { IDBFactory } from "fake-indexeddb";
+import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
 
 const triggerSpy = vi.fn();
 
@@ -38,6 +38,7 @@ import {
   deleteSavedRecipe,
   listSavedRecipes,
   listSavedRecipesOrThrow,
+  mirrorRestoredRecipesToIdb,
   normalizeRecipeForSave,
   saveRecipeToBook,
   scaleMacros,
@@ -458,6 +459,57 @@ describe("data-09: дельта і партиція книги рецептів"
     expect((await listSavedRecipes()).map((r) => r.id)).toEqual(["rcp_server"]);
   });
 
+  it("обирає свіжіші версії за id і застосовує ліміт після злиття", async () => {
+    const olderLocal = recipeCacheRow("rcp_newer_cache", "Старіший локальний");
+    const newerLocal = recipeCacheRow("rcp_newer_idb", "Свіжіший локальний");
+    const sameTimestamp = recipeCacheRow("rcp_tie", "Локальний за рівності");
+    await putRawRecipe({ ...olderLocal, ownerId: currentUserId });
+    await putRawRecipe({ ...newerLocal, ownerId: currentUserId, updatedAt: 9 });
+    await putRawRecipe({
+      ...sameTimestamp,
+      ownerId: currentUserId,
+      updatedAt: 6,
+    });
+    __setNutritionSqliteCacheForTests({
+      recipes: [
+        { ...olderLocal, title: "Свіжіший кешований", updatedAt: 7 },
+        { ...newerLocal, title: "Старіший кешований", updatedAt: 2 },
+        { ...sameTimestamp, title: "Кешований за рівності", updatedAt: 6 },
+      ],
+    });
+
+    expect((await listSavedRecipesOrThrow()).map((r) => r.title)).toEqual([
+      "Свіжіший локальний",
+      "Свіжіший кешований",
+      "Локальний за рівності",
+    ]);
+    expect((await listSavedRecipesOrThrow(2)).map((r) => r.id)).toEqual([
+      newerLocal.id,
+      olderLocal.id,
+    ]);
+  });
+
+  it.each([false, true])(
+    "відновлення бекапу з prune=%s зберігає рецепти іншого акаунта",
+    async (prune) => {
+      const own = recipeCacheRow("rcp_backup_own", "Свій старий рецепт");
+      const foreign = recipeCacheRow("rcp_backup_foreign", "Рецепт іншого");
+      const restored = recipeCacheRow("rcp_backup_new", "Рецепт із бекапу");
+      await putRawRecipe({ ...own, ownerId: currentUserId });
+      await putRawRecipe({ ...foreign, ownerId: "user-b" });
+      __setNutritionSqliteCacheForTests({ recipes: [own] });
+
+      await mirrorRestoredRecipesToIdb([restored], { prune });
+
+      expect((await listSavedRecipesOrThrow()).map((r) => r.id).sort()).toEqual(
+        prune ? [restored.id] : [restored.id, own.id],
+      );
+      clearNutritionSqliteCache();
+      currentUserId = "user-b";
+      expect(await listSavedRecipesOrThrow()).toEqual([foreign]);
+    },
+  );
+
   it("безвласний запис без копії в кеші невідомого походження не показується", async () => {
     await putRawRecipe(recipeCacheRow("rcp_orphan", "Невідомий"));
     expect(await listSavedRecipes()).toEqual([]);
@@ -534,5 +586,41 @@ describe("data-09: дельта і партиція книги рецептів"
     expect(await listSavedRecipes()).toEqual([]);
     await saveRecipeToBook({ id: "rcp_u", title: "Undo" });
     expect((await listSavedRecipes()).map((r) => r.id)).toEqual(["rcp_u"]);
+  });
+
+  it("після відкоченого запису видалений рецепт не повертається зі старого кешу", async () => {
+    const cached = recipeCacheRow("rcp_restore_aborted", "Гарбузовий суп");
+    __setNutritionSqliteCacheForTests({ recipes: [cached] });
+    expect(await deleteSavedRecipe(cached.id)).toBe(true);
+    expect(await listSavedRecipesOrThrow()).toEqual([]);
+    triggerSpy.mockClear();
+
+    const put = IDBObjectStore.prototype.put;
+    const abortRestore = vi
+      .spyOn(IDBObjectStore.prototype, "put")
+      .mockImplementationOnce(function (this: IDBObjectStore, value, key) {
+        const request = put.call(this, value, key);
+        this.transaction.abort();
+        return request;
+      });
+    try {
+      expect(await saveRecipeToBook(cached)).toMatchObject({ ok: false });
+      expect(abortRestore).toHaveBeenCalledOnce();
+    } finally {
+      abortRestore.mockRestore();
+    }
+
+    expect(await listSavedRecipesOrThrow()).toEqual([]);
+    expect(await idbIds()).toEqual([]);
+    expect(emittedRecipeOps()).toEqual([]);
+
+    expect(await saveRecipeToBook(cached)).toMatchObject({ ok: true });
+    expect(await listSavedRecipesOrThrow()).toMatchObject([
+      { id: cached.id, title: cached.title },
+    ]);
+    expect(await idbIds()).toEqual([cached.id]);
+    expect(emittedRecipeOps()).toEqual([
+      expect.objectContaining({ kind: "recipe-upsert" }),
+    ]);
   });
 });

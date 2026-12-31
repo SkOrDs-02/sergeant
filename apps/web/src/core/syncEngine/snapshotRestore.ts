@@ -22,8 +22,8 @@
  *   - рядок з `updated_at` пізніше за старт відновлення теж: його записали
  *     й, можливо, вже спушили (черга порожня) поки качався знімок, а власні
  *     оп-и pull назад не повертає;
- *   - таблиця, локальний первинний ключ якої не знайшовся в рядках знімка або
- *     в черзі, у зведенні не бере участі зовсім (не вгадуємо);
+ *   - таблиця з рядком знімка або черги без придатного значення первинного
+ *     ключа у зведенні не бере участі зовсім;
  *   - зведення — лише після повного проходу всіх сторінок; обрив посеред
  *     означає новий знімок із першої сторінки на наступному тіку.
  */
@@ -57,6 +57,8 @@ export interface SnapshotRestoreDeps {
   /** Отруйний рядок (порушення CHECK/FK) не має зупиняти відновлення. */
   readonly isConstraintFailure: (error: unknown) => boolean;
   readonly onRejected?: (op: SyncV2PullOp, error: unknown) => void;
+  /** Сповіщає про запис одразу, навіть якщо потім знімок перерветься. */
+  readonly onTableChanged?: (table: string) => void;
   readonly limit?: number;
   /** Знімок посеред разового повного проходу (див. `ApplyPullOptions`). */
   readonly healTombstoneTie?: boolean;
@@ -70,7 +72,6 @@ export type SnapshotRestoreResult =
       readonly applied: number;
       readonly rejected: number;
       readonly removed: number;
-      readonly affectedTables: ReadonlySet<string>;
     };
 
 /** Локальні колонки первинного ключа таблиці; `null` — таблиці немає. */
@@ -97,7 +98,7 @@ async function localPrimaryKey(
   }
 }
 
-/** Ключ рядка за локальним PK; `null` — у рядку бракує колонки ключа. */
+/** Ключ рядка за локальним PK; `null` — відсутнє або непридатне значення. */
 function rowKey(
   pk: readonly string[],
   row: Record<string, unknown>,
@@ -105,15 +106,14 @@ function rowKey(
   const parts: string[] = [];
   for (const col of pk) {
     const value = row[col];
-    if (value === undefined || value === null) return null;
+    if (typeof value !== "string" && typeof value !== "number") return null;
     parts.push(String(value));
   }
   return JSON.stringify(parts);
 }
 
 /**
- * Відновити копію зі знімка. Не скидає позначку «триває» в UI при помилці:
- * `finally` гасить її завжди.
+ * Відновити копію зі знімка. `finally` скидає позначку «триває» і при помилці.
  */
 export async function restoreFromSnapshot(
   deps: SnapshotRestoreDeps,
@@ -134,13 +134,12 @@ export async function restoreFromSnapshot(
     }
 
     // Таблиці, які зводити НЕ можна: немає локальної таблиці, немає PK або
-    // рядок знімка/черги без колонки ключа.
+    // рядок знімка/черги без придатного значення ключа.
     const unsweepable = new Set<string>();
     for (const [table, info] of pkByTable) {
       if (!info || info.pk.length === 0) unsweepable.add(table);
     }
     const seen = new Set<string>();
-    const affectedTables = new Set<string>();
     let applied = 0;
     let rejected = 0;
 
@@ -165,7 +164,7 @@ export async function restoreFromSnapshot(
           );
           if (outcome === "applied") {
             applied += 1;
-            affectedTables.add(op.table);
+            deps.onTableChanged?.(op.table);
           } else if (outcome === "rejected") {
             rejected += 1;
           }
@@ -185,26 +184,23 @@ export async function restoreFromSnapshot(
 
     // Захищене чергою: локальні правки, яких сервер не має (будь-який статус).
     const protectedKeys = new Set<string>();
-    try {
-      const queued = await client.all<{ table_name: string; row: string }>(
-        `SELECT table_name, row FROM sync_op_outbox WHERE user_id = ?`,
-        [userId],
-      );
-      for (const entry of queued) {
-        const info = pkByTable.get(entry.table_name);
-        if (!info || info.pk.length === 0) continue;
-        let row: Record<string, unknown> | null = null;
-        try {
-          row = JSON.parse(entry.row) as Record<string, unknown>;
-        } catch {
-          row = null;
-        }
-        const key = row ? rowKey(info.pk, row) : null;
-        if (key === null) unsweepable.add(entry.table_name);
-        else protectedKeys.add(`${entry.table_name}\u0000${key}`);
+    // Без прочитаної черги не знаємо, які рядки можна видаляти.
+    const queued = await client.all<{ table_name: string; row: string }>(
+      `SELECT table_name, row FROM sync_op_outbox WHERE user_id = ?`,
+      [userId],
+    );
+    for (const entry of queued) {
+      const info = pkByTable.get(entry.table_name);
+      if (!info || info.pk.length === 0) continue;
+      let row: Record<string, unknown> | null = null;
+      try {
+        row = JSON.parse(entry.row) as Record<string, unknown>;
+      } catch {
+        row = null;
       }
-    } catch {
-      // Черги в розділі немає: захищати нічого.
+      const key = row ? rowKey(info.pk, row) : null;
+      if (key === null) unsweepable.add(entry.table_name);
+      else protectedKeys.add(`${entry.table_name}\u0000${key}`);
     }
 
     let removed = 0;
@@ -226,10 +222,9 @@ export async function restoreFromSnapshot(
         );
         params.push(startedAt);
       }
-      const scope =
-        conditions.length > 0 ? ` WHERE ${conditions.join(" AND ")}` : "";
+      const scope = conditions.join(" AND ");
       const rows = await client.all<Record<string, unknown>>(
-        `SELECT ${cols} FROM ${table}${scope}`,
+        `SELECT ${cols} FROM ${table}${scope ? ` WHERE ${scope}` : ""}`,
         params,
       );
       for (const row of rows) {
@@ -238,12 +233,15 @@ export async function restoreFromSnapshot(
         const id = `${table}\u0000${key}`;
         if (seen.has(id) || protectedKeys.has(id)) continue;
         const where = info.pk.map((c) => `${c} = ?`).join(" AND ");
-        await client.run(
-          `DELETE FROM ${table} WHERE ${where}${info.hasUserId ? " AND user_id = ?" : ""}`,
-          [...info.pk.map((c) => row[c]), ...(info.hasUserId ? [userId] : [])],
+        // Локальний запис може оновитися, поки воркер повертає результат SELECT.
+        const deleted = await client.all(
+          `DELETE FROM ${table} WHERE ${where}${scope ? ` AND ${scope}` : ""} RETURNING 1`,
+          [...info.pk.map((c) => row[c]), ...params],
         );
-        removed += 1;
-        affectedTables.add(table);
+        if (deleted.length > 0) {
+          removed += deleted.length;
+          deps.onTableChanged?.(table);
+        }
       }
     }
 
@@ -257,7 +255,6 @@ export async function restoreFromSnapshot(
       applied,
       rejected,
       removed,
-      affectedTables,
     };
   } finally {
     setSnapshotRestoring(false);

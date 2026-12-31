@@ -42,6 +42,20 @@ export const nutritionPagesMessages = {
     undo: "Повернути в комору",
     done: "Готово",
   },
+  /** «Знайти страву» з картки продукту: збережені рецепти проти Комори. */
+  findRecipe: {
+    open: "Знайти страву",
+    title: "Страви",
+    product: "Продукт",
+    allProducts: "Усі",
+    onlyReady: "Лише з наявного",
+    ready: "Усе є",
+    check: "Звір: {list}",
+    missing: "Бракує: {list}",
+    andMore: "і ще {n}",
+    nothingReady:
+      "На жодну страву не вистачає продуктів. Вимкни «Лише з наявного», щоб побачити, чого бракує.",
+  },
   /** «Журнал»: день, тиждень і середні трьома сегментами. */
   log: {
     viewsAria: "Вигляд журналу",
@@ -83,6 +97,10 @@ export const nutritionPagesMessages = {
     conditions: "Що врахувати",
     goal: "Ціль",
     goalEmpty: "не задано",
+    adaptiveOff:
+      "Щотижневе уточнення норми за вагою вимкнено, ціль сама не зміниться.",
+    adaptiveEnable: "Увімкнути",
+    adaptiveEnabled: "Уточнення норми за вагою ввімкнено",
     kcal: "ккал",
     pantry: "Комора",
     myFoodsHint: "Власні страви й упаковки",

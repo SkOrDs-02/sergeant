@@ -85,6 +85,43 @@ it.each([
   expect(screen.getByText(text)).toBeVisible();
 });
 
+it("не повторює застаріле серверне порівняння над живою звіркою чека", () => {
+  if (card.record.kind !== "receipt" || !card.record.data)
+    throw Error("fixture");
+  const Editor = () => <p>За позиціями</p>;
+  render(
+    <AttachmentReviewSheet
+      open
+      onClose={vi.fn()}
+      card={{
+        ...card,
+        record: {
+          ...card.record,
+          data: { ...card.record.data, itemsComplete: true },
+          checks: [
+            {
+              code: "receipt_items_sum",
+              expected: 1250,
+              actual: 1500,
+              ok: false,
+              exerciseIndex: null,
+            },
+          ],
+        },
+      }}
+      spec={{
+        title: "Чек",
+        summary: () => "",
+        review: () => [],
+        ReviewEditor: Editor,
+      }}
+      onChange={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("За позиціями")).toBeVisible();
+  expect(screen.queryByText(/Сума чека 12/)).toBeNull();
+});
+
 function renderCheck(
   check: Pick<AttachmentCheck, "code" | "expected" | "actual">,
 ) {
