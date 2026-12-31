@@ -190,7 +190,11 @@ function combineSignals(
     if (userSignal.aborted) ac.abort(userSignal.reason);
     else userSignal.addEventListener("abort", onUserAbort, { once: true });
   }
-  const timer = setTimeout(() => ac.abort(new Error("timeout")), timeoutMs);
+  const timer = setTimeout(() => {
+    const error = new Error("timeout");
+    error.name = "TimeoutError";
+    ac.abort(error);
+  }, timeoutMs);
   return {
     signal: ac.signal,
     cancel: () => {
@@ -303,6 +307,33 @@ function networkMessage(cause: unknown): string {
   return msg || "Мережева помилка";
 }
 
+function transportError(
+  cause: unknown,
+  signal: AbortSignal | undefined,
+  url: string,
+): ApiError {
+  // Під час читання тіла fetch може віддати AbortError замість причини сигналу.
+  const reason = signal?.aborted ? (signal.reason ?? cause) : cause;
+  const name = (reason as { name?: unknown } | null | undefined)?.name;
+  if (signal?.aborted || name === "AbortError" || name === "TimeoutError") {
+    return new ApiError({
+      kind: "aborted",
+      message:
+        name === "TimeoutError"
+          ? "Час очікування вичерпано"
+          : "Запит скасовано",
+      url,
+      cause: reason,
+    });
+  }
+  return new ApiError({
+    kind: "network",
+    message: networkMessage(cause),
+    url,
+    cause,
+  });
+}
+
 /**
  * Створює типізований HTTP-клієнт із заданим базовим URL та опційним
  * провайдером токена. Усі endpoint-обгортки (`createSyncV2Endpoints` тощо)
@@ -397,27 +428,7 @@ export function createHttpClient(config: HttpClientConfig = {}): HttpClient {
       }
     } catch (cause) {
       cancel();
-      const name =
-        cause && typeof (cause as { name?: unknown }).name === "string"
-          ? (cause as { name: string }).name
-          : "";
-      if (name === "AbortError" || name === "TimeoutError") {
-        throw new ApiError({
-          kind: "aborted",
-          message:
-            name === "TimeoutError"
-              ? "Час очікування вичерпано"
-              : "Запит скасовано",
-          url,
-          cause,
-        });
-      }
-      throw new ApiError({
-        kind: "network",
-        message: networkMessage(cause),
-        url,
-        cause,
-      });
+      throw transportError(cause, signal, url);
     }
 
     if (opts.parse === "raw") {
@@ -430,12 +441,7 @@ export function createHttpClient(config: HttpClientConfig = {}): HttpClient {
       bodyText = await res.text();
     } catch (cause) {
       cancel();
-      throw new ApiError({
-        kind: "network",
-        message: networkMessage(cause),
-        url,
-        cause,
-      });
+      throw transportError(cause, signal, url);
     }
     cancel();
 
