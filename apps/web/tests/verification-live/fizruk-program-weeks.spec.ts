@@ -37,13 +37,16 @@ test("Фізрук · відновлення журналу й вхід з ін�
 });
 
 for (const mode of ["remove", "insert"] as const) {
-  test(
-    "Фізрук · повернення підходу після " +
-      (mode === "remove" ? "зміни ваги" : "додавання нового"),
-    async ({ page, baseURL, browser }) => {
-      await runProgram(page, baseURL, browser, mode);
-    },
-  );
+  for (const offline of [false, true]) {
+    test(
+      "Фізрук · повернення підходу після " +
+        (mode === "remove" ? "зміни ваги" : "додавання нового") +
+        (offline ? " офлайн" : ""),
+      async ({ page, baseURL, browser }) => {
+        await runProgram(page, baseURL, browser, mode, offline);
+      },
+    );
+  }
 }
 
 type Mode = "full" | "reload" | "remove" | "insert";
@@ -85,6 +88,7 @@ async function runProgram(
   baseURL: string | undefined,
   browser: Browser,
   mode: Mode,
+  offline = false,
 ) {
   const reload = mode !== "full";
   const origin = new URL(baseURL!).origin;
@@ -165,6 +169,12 @@ async function runProgram(
       await weight.nth(i).fill("50");
       await reps.nth(i).fill("8");
     }
+    if (n === 0 && offline) {
+      await page.context().setOffline(true);
+      await expect
+        .poll(() => page.evaluate(() => navigator.onLine))
+        .toBe(false);
+    }
     if (n === 0 && (mode === "remove" || mode === "insert"))
       await exerciseUndo(page, mode);
     await b("Завершити").click();
@@ -177,6 +187,27 @@ async function runProgram(
       { timeout: 15000 },
     );
     await page.keyboard.press("Escape");
+    if (n === 0 && offline) {
+      const response = page.waitForResponse(
+        (r) => {
+          if (new URL(r.url()).pathname !== "/api/v2/sync/push" || !r.ok())
+            return false;
+          const { ops } = r.request().postDataJSON() as {
+            ops: { table: string }[];
+          };
+          return ops.some((op) => op.table === "fizruk_workout_sets");
+        },
+        { timeout: 60000 },
+      );
+      await page.context().setOffline(false);
+      const { results } = (await (await response).json()) as {
+        results: { status: string }[];
+      };
+      expect(results.length).toBeGreaterThan(0);
+      expect(results.map((row) => row.status)).toEqual(
+        Array(results.length).fill("applied"),
+      );
+    }
     await page.waitForTimeout(4000);
     if (reload) {
       if (n === 0)
