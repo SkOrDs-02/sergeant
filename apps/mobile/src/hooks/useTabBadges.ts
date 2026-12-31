@@ -12,9 +12,8 @@
  * Expo Router / React Navigation renders `tabBarBadge` as a red pill when
  * the value is a non-empty string or a positive number.
  *
- * Data is read directly from MMKV (synchronous) to avoid a flicker on
- * initial render. The hook subscribes to storage-change events so badges
- * update within the same frame as the write.
+ * Routine reads the current account's SQLite cache and subscribes to its
+ * refresh signal. Other counters and the device day are checked periodically.
  */
 
 import { useEffect, useState, useMemo } from "react";
@@ -24,10 +23,10 @@ import {
   toKyivISODate,
 } from "@sergeant/shared";
 import { safeReadLS } from "@/lib/storage";
+import { useRoutineSqliteReadTick } from "@/modules/routine/lib/sqliteReadGate";
+import { getCachedOpenRoutineHabitCount } from "@/modules/routine/lib/sqliteReader";
 
 // Storage keys for each module
-const ROUTINE_HABITS_KEY = "routine_habits_v1";
-const ROUTINE_LOG_KEY = "routine_daily_log_v1";
 const FINYK_BUDGETS_KEY = "finyk_budgets_v1";
 const FINYK_TRANSACTIONS_KEY = "finyk_transactions_v1";
 const FIZRUK_WORKOUTS_KEY = "fizruk_workouts_v1";
@@ -57,33 +56,6 @@ export function getWeekStart(now: Date = new Date()): string {
  */
 export function getBudgetMonthKey(now: Date = new Date()): string {
   return toKyivISODate(now).slice(0, 7);
-}
-
-/**
- * Count habits that are active today but not yet completed.
- */
-function countPendingHabits(): number {
-  try {
-    const habitsRaw = safeReadLS<unknown>(ROUTINE_HABITS_KEY, null);
-    const logRaw = safeReadLS<unknown>(ROUTINE_LOG_KEY, null);
-
-    if (!Array.isArray(habitsRaw)) return 0;
-
-    const todayKey = getTodayKey();
-    const log: Record<string, boolean> =
-      logRaw && typeof logRaw === "object" && !Array.isArray(logRaw)
-        ? (logRaw as Record<string, boolean>)
-        : {};
-
-    return habitsRaw.filter((h) => {
-      if (!h || typeof h !== "object") return false;
-      const habit = h as { id?: string; active?: boolean };
-      if (!habit.id || habit.active === false) return false;
-      return !log[`${habit.id}:${todayKey}`];
-    }).length;
-  } catch {
-    return 0;
-  }
 }
 
 /**
@@ -220,8 +192,10 @@ export interface TabBadges {
   nutrition: string | undefined;
 }
 
-export function useTabBadges(): TabBadges {
-  const [routineCount, setRoutineCount] = useState(() => countPendingHabits());
+export function useTabBadges(userId: string | null): TabBadges {
+  useRoutineSqliteReadTick();
+  const [today, setToday] = useState(getTodayKey);
+  const routineCount = getCachedOpenRoutineHabitCount(userId, today);
   const [finykCount, setFinykCount] = useState(() =>
     countOverBudgetCategories(),
   );
@@ -231,10 +205,8 @@ export function useTabBadges(): TabBadges {
   );
 
   useEffect(() => {
-    // Re-evaluate on every focus / visibility change so the badge is
-    // up-to-date when the user switches back to the hub tab.
     const refresh = () => {
-      setRoutineCount(countPendingHabits());
+      setToday(getTodayKey());
       setFinykCount(countOverBudgetCategories());
       setFizrukCount(countMissedWorkouts());
       setNutritionCount(countUnloggedMeals());
