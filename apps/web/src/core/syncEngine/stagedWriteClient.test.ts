@@ -159,9 +159,13 @@ describe("createStagedWriteClient", () => {
     expect(inProcessWorkerKinds).not.toContain("batch");
 
     const localOnly = createStagedWriteClient(target);
-    await localOnly.run("SELECT 1");
+    await localOnly.run(insertHabit, habitValues);
     await localOnly.commit();
     expect(inProcessWorkerKinds).toContain("batch");
+    expect(await target.all(readHabits)).toEqual([
+      { id: "habit-1", user_id: userId, name: "Вода" },
+    ]);
+    expect(await target.all(readOutbox)).toEqual([]);
     expect(nudge).not.toHaveBeenCalled();
   });
 });
