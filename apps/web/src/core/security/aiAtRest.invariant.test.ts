@@ -4,6 +4,7 @@
 // послідовностях операцій (детермінований PRNG) над машиною станів слота:
 // свіжий / нерозібраний / замкнений / готовий × зміна епохи × записи,
 // читання, гідратація, зовнішні записи, барʼєр, збій ключа і шифрування.
+import { setImmediate } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
@@ -70,7 +71,8 @@ const isEnvelope = (raw: string | null) =>
   raw !== null && raw.startsWith('{"v":');
 
 async function tick(n = 6): Promise<void> {
-  for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0));
+  // Чекаємо обробки черги промісів, без затримки системного таймера.
+  for (let i = 0; i < n; i++) await setImmediate();
 }
 
 // ── оракул ──────────────────────────────────────────────────────────────────
