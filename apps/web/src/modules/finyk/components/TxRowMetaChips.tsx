@@ -65,6 +65,8 @@ interface TxRowMetaChipsProps {
    * Розгортка позицій живе в `BankTransactionDetailsSheet`/
    * `ManualExpenseSheet` (спека § Розгортка); тут — лише індикатор. */
   hasReceipt?: boolean | undefined;
+  /** Чек і операція банку схожі на одну покупку, відповіді ще немає. */
+  maybeDoubled?: boolean | undefined;
   /** User's own free-text annotation — rendered last, truncates first. */
   note?: string | undefined;
 }
@@ -82,6 +84,7 @@ export function TxRowMetaChips({
   accountName,
   showAccount = true,
   hasReceipt = false,
+  maybeDoubled = false,
   note,
   isExcludedFromStats = false,
   isCancelled = false,
@@ -93,6 +96,7 @@ export function TxRowMetaChips({
   const uncategorized = catId === "other" && !isIncome && !tx._manual;
   // Порядок фіксований: рахунок → переказ → «змін.» → П24 → спліт.
   const statuses: string[] = [];
+  if (maybeDoubled) statuses.push(messages.finyk.receiptBank.mark);
   if (isCreditCard) statuses.push(messages.finykRedesign.creditCard);
   // Переказ виключений НЕЯВНО (доменне правило), явне виключення —
   // окремою дією людини; обидва шляхи ведуть до того самого видимого

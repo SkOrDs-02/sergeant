@@ -152,6 +152,7 @@ export interface TransactionListProps {
    * indicator (спека § Розгортка). Optional so existing test call-sites
    * that don't care about receipts keep compiling. */
   hasReceipt?: ((txId: string) => boolean) | undefined;
+  maybeDoubled?: ((txId: string) => boolean) | undefined;
   onToggleSelect: (id: string) => void;
   onSwipeHideTx: (id: string) => void;
   onSwipeDeleteManual: (tx: Transaction) => void;
@@ -224,6 +225,7 @@ export function TransactionList({
   accounts,
   customCategories,
   hasReceipt,
+  maybeDoubled,
   onToggleSelect,
   onSwipeHideTx,
   onSwipeDeleteManual,
@@ -509,6 +511,7 @@ export function TransactionList({
                       hideAmount={!showBalance}
                       customCategories={customCategories}
                       hasReceipt={hasReceipt?.(t.id) ?? false}
+                      maybeDoubled={maybeDoubled?.(t.id) ?? false}
                       onToggleSelect={onToggleSelect}
                       onSwipeHideTx={onSwipeHideTx}
                       onSwipeDeleteManual={handleSwipeDeleteManual}

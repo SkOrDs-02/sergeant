@@ -92,7 +92,7 @@ export function ResetPasswordPage() {
       return true as const;
     },
     onSuccess: () => {
-      toast.success("Пароль оновлено");
+      toast.success("Новий пароль встановлено");
       window.setTimeout(
         () => navigate("/sign-in", { replace: true }),
         POST_SUCCESS_REDIRECT_MS,
@@ -243,7 +243,8 @@ export function ResetPasswordPage() {
                       : "text-style-caption text-text bg-brand-500/10 border border-brand-500/30 rounded-panel px-4 py-2.5"
                   }
                 >
-                  {serverError || "Пароль оновлено. Зараз перенесу на вхід…"}
+                  {serverError ||
+                    "Новий пароль встановлено. Зараз перенесу на вхід…"}
                 </div>
               )}
 

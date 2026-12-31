@@ -8,6 +8,8 @@ import {
   CALQUE,
   CHATBOT_RESIDUE,
   FALSE_RANGE,
+  FORMAL_CONNECTOR,
+  FRESH_CLICHE,
   META_HONESTY,
   NEGATIVE_PARALLELISM,
   NEGATION_STACK,
@@ -319,7 +321,8 @@ describe("копія без суфлера", () => {
  *  - стос заперечень («Без X. Без Y.», «без X, без Y»);
  *  - кліше генератора й мета-чесність («чесні серії», «інсайти»);
  *  - друга хвиля (ресьорч 2026-12-22): анонс думки, залишок чат-бота,
- *    хибний діапазон, кальки.
+ *    хибний діапазон, кальки;
+ *  - третя хвиля (2026-12-30): затерті фрази й формальні сполучники.
  *
  * Обхід той самий, що в інших тестах копії (`webCopySources`: без
  * `core/DesignShowcase` і юридичного `core/legal`), плюс текст JSX між
@@ -335,6 +338,8 @@ const AI_PATTERNS: ReadonlyArray<readonly [string, RegExp]> = [
   ["залишок чат-бота", CHATBOT_RESIDUE],
   ["хибний діапазон", FALSE_RANGE],
   ["калька", CALQUE],
+  ["затерта фраза", FRESH_CLICHE],
+  ["формальний сполучник", FORMAL_CONNECTOR],
 ];
 
 /** Файл → чому його рядки не є копією для людини. Лише текст для моделі. */

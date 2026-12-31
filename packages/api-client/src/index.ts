@@ -372,6 +372,7 @@ export {
   type FinykReceiptsEndpoints,
   type Receipt,
   type ReceiptAnalyzeRequest,
+  type ReceiptBankMatch,
   type ReceiptDraft,
   type ReceiptDraftItem,
   type ReceiptDraftResponse,

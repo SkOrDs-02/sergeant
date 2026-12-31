@@ -28,7 +28,7 @@ function series(kcalUntil: number, workoutsUntil: number): DailySeries {
 const PAIR: NotablePair = {
   a: "workout_volume",
   b: "kcal",
-  phrase: "коли обсяг тренувань більший, калорій записано більше",
+  phrase: "коли обсяг тренувань був більшим, калорій записано більше",
   n: 12,
   pearson: 0.6,
   weakest: { n: 12, pearson: 0.6 },

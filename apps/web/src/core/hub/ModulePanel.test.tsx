@@ -44,6 +44,15 @@ it("після покупки озвучує і модуль, і дію без �
   }
   expect(screen.queryByText(/₴/)).toBeNull();
 });
+it("не повторює витрати дня, коли їх уже показує hero", () => {
+  render(<ModulePanel spendInHero activeModules={["finyk", "routine"]} />);
+  const finance = screen.getByRole("button", {
+    name: "Перейти до модуля Фінік",
+  });
+  expect(finance).toHaveTextContent(/^Фінік$/);
+  expect(screen.getByText("2/4")).toBeVisible();
+});
+
 describe("ModulePanel money privacy", () => {
   it("маскує тільки фінансовий показник та відновлює його після явного показу сум", () => {
     vi.mocked(isFinykBalanceHidden).mockReturnValue(true);

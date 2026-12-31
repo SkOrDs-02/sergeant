@@ -174,7 +174,9 @@ describe("computeWeekKcalChart", () => {
     const model = computeWeekKcalChart(rows, flat(2000, 4), "2026-08-11");
     expect(model.totalKcal).toBe(2500);
     expect(model.daysLogged).toBe(2);
-    expect(model.avgKcal).toBe(1250);
+    // Сьогодні (11-те) ще триває, тож у середнє входить лише 10-те.
+    expect(model.avgKcal).toBe(1000);
+    expect(model.avgDays).toBe(1);
     expect(model.bars[3]?.kcal).toBe(500);
   });
 

@@ -14,6 +14,8 @@ import type { useRefundSuggestions } from "../../hooks/useRefundSuggestions";
 import { DebtPaymentSuggestions } from "../../components/DebtPaymentSuggestions";
 import { AssetLinkSuggestions } from "./AssetLinkSuggestions";
 import type { AssetLinkSuggestion } from "./useAssetLinks";
+import { ReceiptBankMatchCard } from "./ReceiptBankMatchCard";
+import type { useReceiptBankMatches } from "./useReceiptBankMatches";
 import { RefundSuggestionList } from "./RefundSuggestionList";
 import { SavedFiltersBar, type SavedFiltersBarProps } from "./SavedFiltersBar";
 import type { TxAccount } from "./Transactions";
@@ -26,6 +28,7 @@ export interface TransactionsSuggestionStackProps {
   accounts: ReadonlyArray<TxAccount> | undefined;
   showBalance: boolean;
   toast: ReturnType<typeof useToast>;
+  receiptBank: ReturnType<typeof useReceiptBankMatches> | undefined;
   transfers: ReturnType<typeof useTransferSuggestions>;
   refunds: ReturnType<typeof useRefundSuggestions>;
   debtPayments: ReturnType<typeof useTransactionDebtSuggestions>;
@@ -39,6 +42,7 @@ export function TransactionsSuggestionStack({
   accounts,
   showBalance,
   toast,
+  receiptBank,
   transfers,
   refunds,
   debtPayments,
@@ -48,6 +52,14 @@ export function TransactionsSuggestionStack({
 }: TransactionsSuggestionStackProps) {
   return (
     <>
+      {receiptBank?.visible.map((match) => (
+        <ReceiptBankMatchCard
+          key={match.expenseId}
+          match={match}
+          api={receiptBank}
+          showBalance={showBalance}
+        />
+      ))}
       <TransferSuggestions
         suggestions={transfers.suggestions}
         accounts={accounts}

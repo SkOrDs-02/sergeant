@@ -136,7 +136,7 @@ export function WaterTrackerCard({ goalMl = 2000 }: WaterTrackerCardProps) {
 
       {syncing && (
         <Notice role="status" tone="ink" className="mt-2">
-          Підтягую воду з хмари. Записувати можна за кілька секунд.
+          Оновлюю записи про воду. Додавати можна за кілька секунд.
         </Notice>
       )}
       {storageErr && !addOpen && !historyOpen && (

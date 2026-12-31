@@ -535,6 +535,7 @@ describe("buildMeExport — contract fixture (Hard Rule #3)", () => {
     }
     // Таблиця без власного `user_id` — через join на `receipts`.
     expect(result.data.finyk).toHaveProperty("finyk_tx_receipt_links");
+    expect(result.data.finyk).toHaveProperty("finyk_receipt_bank_decisions");
     // Мертві таблиці віджимань (міграції 139 і 140) не воскресають.
     expect(result.data.routine).not.toHaveProperty("routine_pushups");
     expect(result.data.fizruk).not.toHaveProperty("fizruk_pushups");

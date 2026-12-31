@@ -7,6 +7,7 @@ import type {
 } from "../lib/chatActions/crossActions/dailySeries";
 import { notablePairsFromSeries } from "./digestCorrelations";
 import {
+  pairSplit,
   pairwiseMeans,
   pairwiseDays,
   isCrossModule,
@@ -268,6 +269,49 @@ describe("closestCrossModulePair", () => {
     expect(best).not.toBeNull();
     expect(best!.n).toBe(0);
     expect(isCrossModule(best!.a, best!.b)).toBe(true);
+  });
+});
+
+describe("pairSplit", () => {
+  it("ділить дні за медіаною і рахує два середні тієї самої метрики", () => {
+    const s = series(
+      {
+        workout_volume: [0, 0, 0, 0, 100, 200, 300],
+        kcal: [1000, 1100, 900, 1000, 2000, 2100, 1900],
+      },
+      7,
+    );
+    expect(pairSplit(s, "workout_volume", "kcal", 0.9)).toEqual({
+      high: 2000,
+      low: 1000,
+    });
+  });
+
+  it("усі звички виконано в більшості днів: порівнює ці дні з рештою", () => {
+    const s = series(
+      {
+        habit_rate: [100, 100, 100, 100, 50, 0, 50],
+        spending: [100, 100, 100, 100, 300, 300, 300],
+      },
+      7,
+    );
+    expect(pairSplit(s, "habit_rate", "spending", -0.9)).toEqual({
+      high: 100,
+      low: 300,
+    });
+  });
+
+  it("мовчить, коли група менша за три дні або різниця проти знака r", () => {
+    const s = series(
+      { water: [1, 1, 1, 1, 2, 2], kcal: [1, 1, 1, 1, 9, 9] },
+      6,
+    );
+    expect(pairSplit(s, "water", "kcal", 0.9)).toBeNull();
+    const t = series(
+      { water: [1, 1, 1, 2, 2, 2], kcal: [1, 1, 1, 9, 9, 9] },
+      6,
+    );
+    expect(pairSplit(t, "water", "kcal", -0.4)).toBeNull();
   });
 });
 

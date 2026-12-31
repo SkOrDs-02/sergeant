@@ -5,11 +5,6 @@ import { useManualExpenseRemovalStash } from "./useManualExpenseRemovalStash";
 import type { ManualEntrySource } from "./manualExpenseLifecycle";
 import { hubKeys } from "@shared/lib/api/queryKeys";
 import { generatePrefixedId } from "@sergeant/shared";
-import type { Budget } from "@sergeant/finyk-domain/domain/types";
-import {
-  limitBudgetCategoryIds,
-  normalizeLimitBudget,
-} from "@sergeant/finyk-domain/domain/budget";
 import {
   readManualFx,
   type ManualExpenseFx,
@@ -44,8 +39,11 @@ import {
 } from "@sergeant/finyk-domain/lib/refundCredits";
 import {
   planCustomCategoryRemoval,
+  removeCategoryFromBudgets,
+  removeCategoryFromSplits,
   restoreBudgetList,
   restoreCategoryList,
+  restoreCategorySplits,
   type CustomCategoryRemoval,
 } from "./customCategoryRemoval";
 import {
@@ -625,37 +623,13 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
       prev.map((e) => (e.category === id ? { ...e, category: target } : e)),
     );
     if (removal.manualExpenseIds.length > 0) invalidateFinykPreview();
-    setTxSplits((prev: TxSplitsMap) => {
-      const out: TxSplitsMap = { ...prev };
-      for (const txId of Object.keys(out)) {
-        const splits = out[txId];
-        if (!Array.isArray(splits)) continue;
-        const nextSplits: TxSplit[] = splits.map((s) =>
-          s.categoryId === id ? { ...s, categoryId: target } : s,
-        );
-        const multi = nextSplits.filter(
-          (s) => s.categoryId && (Number(s.amount) || 0) > 0,
-        );
-        if (multi.length >= 2) out[txId] = nextSplits;
-        else delete out[txId];
-      }
-      return out;
-    });
+    setTxSplits((prev) => removeCategoryFromSplits(prev, removal));
     // Комбінований ліміт читається через `limitBudgetCategoryIds` (пара
     // `categoryId` + `categoryIds`), а не лише за першою категорією:
     // фільтр за `b.categoryId` знищував ліміт разом з іншими категоріями,
     // якщо видалена стояла першою, і лишав мертвий id, якщо не першою.
     // Ліміт зникає лише тоді, коли після зняття id категорій не лишилось.
-    setBudgets((bs) =>
-      bs.flatMap((b): Budget[] => {
-        if (b.type !== "limit") return [b];
-        const all = limitBudgetCategoryIds(b);
-        if (!all.includes(id)) return [b];
-        const ids = all.filter((c) => c !== id);
-        if (ids.length === 0) return [];
-        return [{ ...normalizeLimitBudget({ ...b, categoryIds: ids }) }];
-      }),
-    );
+    setBudgets((bs) => removeCategoryFromBudgets(bs, id));
     return removal;
   };
 
@@ -678,7 +652,7 @@ export function useFinykStorageMutations(slots: FinykStorageSlots) {
       }
       return next;
     });
-    setTxSplits((prev: TxSplitsMap) => ({ ...prev, ...r.splits }));
+    setTxSplits((prev) => restoreCategorySplits(prev, r));
     const ids = new Set(r.manualExpenseIds);
     setManualExpenses((prev) =>
       prev.map((e) =>

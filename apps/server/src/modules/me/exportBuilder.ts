@@ -150,6 +150,7 @@ export const EXPORT_EXPLICIT_TABLES: readonly string[] = [
   "push_subscriptions",
   "push_devices",
   "finyk_tx_receipt_links",
+  "finyk_receipt_bank_decisions",
   "receipts",
   "receipt_items",
   "import_batches",
@@ -448,6 +449,12 @@ const EXTRA_SQL = {
                  FROM silpo_tx_receipt_links
                 WHERE user_id = $1
                 ORDER BY transaction_id`,
+  receiptBankDecisions: `SELECT receipt_id, mono_tx_id, decision,
+                                merged_expense_id, previous_state,
+                                created_at, updated_at
+                           FROM finyk_receipt_bank_decisions
+                          WHERE user_id = $1
+                          ORDER BY receipt_id, mono_tx_id`,
   silpoRejections: `SELECT transaction_id, receipt_id, created_at
                       FROM silpo_tx_receipt_link_rejections
                      WHERE user_id = $1
@@ -503,6 +510,7 @@ export interface ExtraExportSections {
     receipts: Row[];
     receipt_items: Row[];
     import_batches: Row[];
+    finyk_receipt_bank_decisions: Row[];
   };
 }
 
@@ -531,6 +539,7 @@ export async function fetchExtraExportSections(
     silpoReceiptItems,
     silpoLinks,
     silpoRejections,
+    receiptBankDecisions,
   ] = await Promise.all([
     q(EXTRA_SQL.profile),
     q(EXTRA_SQL.avatar),
@@ -550,6 +559,7 @@ export async function fetchExtraExportSections(
     q(EXTRA_SQL.silpoReceiptItems),
     q(EXTRA_SQL.silpoLinks),
     q(EXTRA_SQL.silpoRejections),
+    q(EXTRA_SQL.receiptBankDecisions),
   ]);
 
   return {
@@ -588,6 +598,9 @@ export async function fetchExtraExportSections(
         "sum_kopiykas",
       ]),
       import_batches: coerceNumberColumns(importBatches, ["id"]),
+      finyk_receipt_bank_decisions: coerceNumberColumns(receiptBankDecisions, [
+        "receipt_id",
+      ]),
     },
   };
 }

@@ -124,6 +124,56 @@ describe("HubChatBody", () => {
       expect.anything(),
     );
   });
+  it("показує тижневий звіт рядком із періодом, а текст відкриває тапом", async () => {
+    list.mockResolvedValueOnce({
+      items: [
+        {
+          id: 7,
+          content:
+            "Тижневий звіт 3 серп. — 9 серп.. finyk: Витрати 1 200 грн. | overall: Лягай раніше",
+        },
+        { id: 5, content: "Довгий факт ".repeat(10) },
+      ],
+      nextCursor: null,
+    });
+    renderBody({
+      memoryOwner: "one",
+      messages: [
+        msg("u", "user", "Запит"),
+        { ...msg("a", "assistant", "Відповідь"), memoryIds: [7, 5] },
+      ],
+    });
+    fireEvent.click(screen.getByText("Що враховано"));
+    const title = await screen.findByText("Тижневий звіт, 3 серп. — 9 серп.");
+    const row = title.closest("details");
+    expect(row?.open).toBe(false);
+    expect(row).toHaveTextContent("Фінік. Витрати 1 200 грн.");
+    expect(row).toHaveTextContent("Що далі. Лягай раніше");
+    expect(row).not.toHaveTextContent(/finyk|overall/);
+    const fact = screen.getByText(/^Довгий факт/);
+    expect(fact).toHaveClass("truncate");
+  });
+  it("не показує блок памʼяті там, де Сержант лише зробив запис", () => {
+    const card = (toolName: string, module: string) =>
+      ({ id: toolName, toolName, module, status: "completed" }) as never;
+    const reply = (cards: never[]) => [
+      msg("u", "user", "Болить коліно"),
+      { ...msg("a", "assistant", "Записав"), memoryIds: [7], cards },
+    ];
+    const { props, rerender } = renderBody({
+      memoryOwner: "one",
+      messages: reply([card("mark_injury", "fizruk")]),
+    });
+    expect(screen.queryByText("Що враховано")).toBeNull();
+    for (const cards of [
+      [],
+      [card("remember", "hub")],
+      [card("mark_injury", "fizruk"), card("find_transaction", "finyk")],
+    ]) {
+      rerender(<HubChatBody {...props} messages={reply(cards)} />);
+      expect(screen.getByText("Що враховано")).toBeInTheDocument();
+    }
+  });
   it("перериває незавершений запит при зміні акаунта", () => {
     list.mockClear();
     list.mockImplementationOnce(() => new Promise(() => {}));

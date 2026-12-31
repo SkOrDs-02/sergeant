@@ -49,6 +49,12 @@ describe("receiptLinks", () => {
     expect(readReceiptLinks()).toEqual({ "mono-tx-1": 42 });
   });
 
+  it("чек має одну операцію: новий лінк прибирає старий", () => {
+    writeReceiptLink("manual", 7);
+    writeReceiptLink("other", 8);
+    expect(writeReceiptLink("mono", 7)).toEqual({ other: 8, mono: 7 });
+  });
+
   it("caps the map at 500 entries, dropping the oldest insertions first", () => {
     for (let i = 0; i < 501; i++) {
       writeReceiptLink(`tx-${i}`, i + 1);

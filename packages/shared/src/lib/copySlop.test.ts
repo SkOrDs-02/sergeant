@@ -4,6 +4,9 @@ import {
   CHATBOT_RESIDUE,
   countMatches,
   FALSE_RANGE,
+  FORMAL_CONNECTOR,
+  FRESH_CLICHE,
+  HEDGE,
   NEGATIVE_PARALLELISM,
   SIGNPOST,
 } from "./copySlop";
@@ -50,6 +53,32 @@ describe("copySlop: друга хвиля шаблонів (ресьорч 2026-
       CALQUE,
       NEGATIVE_PARALLELISM,
     ])
+      expect(countMatches(text, re)).toBe(0);
+  });
+});
+
+describe("copySlop: третя хвиля шаблонів (ресьорч 2026-12-30)", () => {
+  it.each([
+    [FRESH_CLICHE, "Розминка була підготовкою, присід розвʼязкою."],
+    [FRESH_CLICHE, "Уявіть, що всі витрати в одному списку."],
+    [FRESH_CLICHE, "Коротко, по суті, без зайвої води."],
+    [FORMAL_CONNECTOR, "Саме тому звіт приходить у понеділок."],
+    [FORMAL_CONNECTOR, "Таким чином, сума сходиться."],
+    [HEDGE, "Збіг сам по собі не є причиною."],
+    [HEDGE, "Цей збіг ще не означає, що одне спричинило друге."],
+    [HEDGE, "Його слід розглядати радше як підказку."],
+    [HEDGE, "Не варто плутати це з порадою."],
+  ] as const)("%s ловить «%s»", (re, text) => {
+    expect(countMatches(text, re)).toBeGreaterThan(0);
+  });
+
+  it.each([
+    "Уяви, що телефон украли: картку блокуєш сам.",
+    "Підготовка до тренування займає 5 хвилин.",
+    "Забутий обід не означає голод.",
+    "Варто знати",
+  ])("не чіпає: %s", (text) => {
+    for (const re of [FRESH_CLICHE, FORMAL_CONNECTOR, HEDGE])
       expect(countMatches(text, re)).toBe(0);
   });
 });

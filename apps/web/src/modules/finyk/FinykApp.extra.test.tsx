@@ -17,10 +17,17 @@ import {
   fireEvent,
   waitFor,
 } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 // Реальний `useFinykUrlHygiene` читає роутер: обгортаємо в MemoryRouter.
 function render(ui: React.ReactElement, options?: RenderOptions) {
-  return rtlRender(ui, { wrapper: MemoryRouter, ...options });
+  const client = new QueryClient();
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={client}>
+      <MemoryRouter>{children}</MemoryRouter>
+    </QueryClientProvider>
+  );
+  return rtlRender(ui, { wrapper, ...options });
 }
 
 // ── Stable mock references ────────────────────────────────────────────────────

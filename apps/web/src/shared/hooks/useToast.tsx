@@ -388,9 +388,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       const a: ToastAction | null =
         action &&
         typeof action === "object" &&
+        action.label &&
         typeof action.onClick === "function"
           ? {
-              label: String(action.label || "Дія"),
+              label: String(action.label),
               onClick: action.onClick,
               ...(action.dismissLabel
                 ? { dismissLabel: String(action.dismissLabel) }
