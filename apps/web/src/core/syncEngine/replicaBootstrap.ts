@@ -114,22 +114,17 @@ function repullKey(userId: string): string {
   return `sync_repull:${userId}`;
 }
 
-/** Чи є в черзі ще не відправлені записи цього користувача. */
+/** Чи є в черзі не відправлені записи. Збій читання перериває відновлення. */
 export async function hasPendingOutbox(
   client: SqliteMigrationClient,
   userId: string,
 ): Promise<boolean> {
-  try {
-    const rows = await client.all<{ one: number }>(
-      `SELECT 1 AS one FROM sync_op_outbox
-        WHERE user_id = ? AND status = 'pending' LIMIT 1`,
-      [userId],
-    );
-    return rows.length > 0;
-  } catch {
-    // Черги в цьому розділі ще немає: нічого й не чекає відправки.
-    return false;
-  }
+  const rows = await client.all<{ one: number }>(
+    `SELECT 1 AS one FROM sync_op_outbox
+      WHERE user_id = ? AND status = 'pending' LIMIT 1`,
+    [userId],
+  );
+  return rows.length > 0;
 }
 
 /**
