@@ -280,6 +280,37 @@ describe("формат дельти: контракт", () => {
   });
 });
 
+describe("сумісність із майбутніми полями налаштувань", () => {
+  it("видаляє застаріле поле й захищає від видалення службові поля через extra", () => {
+    const current = cols({
+      _sync: { revision: 2 },
+      obsoleteField: true,
+      remoteField: 42,
+    });
+    const delta = parsePrefsDelta({
+      v: 2,
+      extra: {
+        set: {
+          _sync: { revision: 0 },
+          newField: false,
+          absentField: undefined,
+        },
+        remove: ["_sync", "obsoleteField"],
+      },
+    });
+
+    expect(delta).toEqual({
+      v: 2,
+      extra: { set: { newField: false }, remove: ["obsoleteField"] },
+    });
+    expect(
+      resolvePulledPrefs(current, [
+        { key: "pending", row: { prefs_delta: delta } },
+      ]).prefsJson,
+    ).toBe('{"_sync":{"revision":2},"remoteField":42,"newField":false}');
+  });
+});
+
 describe("legacyFullToDelta і resolvePulledPrefs", () => {
   it("повний знімок не несе remove/clear", () => {
     const d = legacyFullToDelta(
@@ -322,6 +353,75 @@ describe("legacyFullToDelta і resolvePulledPrefs", () => {
     );
     expect(d.cash?.create?.createdAt).toBe(1000);
     expect(d.cash?.clear).toBeUndefined();
+  });
+});
+
+describe("синхронізація місячного плану", () => {
+  const original = cols(
+    {},
+    {
+      monthlyPlanJson: JSON.stringify({
+        income: 10_000,
+        expense: 6_000,
+        savings: 2_000,
+      }),
+    },
+  );
+
+  it("очищує заощадження й зберігає нуль витрат після паралельної зміни доходу", () => {
+    const local = {
+      ...original,
+      monthlyPlanJson: '{"income":10000,"expense":0}',
+    };
+    const remote = {
+      ...original,
+      monthlyPlanJson: '{"income":12000,"expense":6000,"savings":2000}',
+    };
+    const delta = computePrefsDelta(
+      columnsToLike(original),
+      columnsToLike(local),
+    );
+
+    expect(delta.scalars?.planFields).toEqual(["expense", "savings"]);
+    expect(
+      resolvePulledPrefs(remote, [
+        { key: "local", row: { prefs_delta: delta } },
+      ]),
+    ).toEqual({
+      ...remote,
+      monthlyPlanJson: '{"income":12000,"expense":0}',
+    });
+  });
+
+  it("зберігає невідомі поля імпортованого плану у повному знімку", () => {
+    const imported = {
+      ...original,
+      monthlyPlanJson:
+        '{"income":10000,"expense":6000,"savings":2000,"label":"2027"}',
+    };
+    const delta = computePrefsDelta(
+      columnsToLike(original),
+      columnsToLike(imported),
+    );
+
+    expect(delta).toEqual({
+      v: 2,
+      scalars: { monthlyPlanJson: imported.monthlyPlanJson },
+    });
+    expect(applyPrefsDeltaToColumns(original, delta)).toEqual(imported);
+  });
+
+  it("ігнорує зміну порядку й форматування полів плану", () => {
+    const reordered = {
+      ...original,
+      monthlyPlanJson: '{ "savings": 2000, "expense": 6000, "income": 10000 }',
+    };
+
+    expect(
+      computePrefsDelta(columnsToLike(original), columnsToLike(reordered)),
+    ).toEqual({
+      v: 2,
+    });
   });
 });
 

@@ -162,6 +162,8 @@ export function RecipesCard({
 
   async function removeSaved(removed: SavedRecipe) {
     const deleted = await deleteSavedRecipe(removed.id);
+    if (deleted)
+      setSaved((recipes) => recipes.filter((r) => r.id !== removed.id));
     await refreshSaved();
     if (!deleted) {
       toast.error("Не вдалося видалити рецепт", undefined, {

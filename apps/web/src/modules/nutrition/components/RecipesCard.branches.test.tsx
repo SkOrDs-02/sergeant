@@ -211,6 +211,28 @@ describe("RecipesCard — delete confirm branches", () => {
     ]);
   });
 
+  it("прибирає видалений рецепт і дозволяє повернути його після збою читання", async () => {
+    mockListSavedRecipes
+      .mockResolvedValueOnce([SAVED_RECIPE])
+      .mockRejectedValueOnce(new Error("Read after delete unavailable"))
+      .mockResolvedValueOnce([SAVED_RECIPE]);
+    renderCard(makeProps());
+    await expandSavedSection();
+
+    fireEvent.click(screen.getByRole("button", { name: "Видалити" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Видалити" }));
+
+    await waitFor(() => expect(toastSpies.show).toHaveBeenCalledOnce());
+    expect(screen.queryByText(SAVED_RECIPE.title)).toBeNull();
+    expect(screen.getByRole("alert")).toBeTruthy();
+    toastSpies.show.mock.calls[0]?.[3]?.onClick();
+
+    expect(await screen.findByText(SAVED_RECIPE.title)).toBeTruthy();
+    expect(mockSaveRecipeToBook).toHaveBeenCalledExactlyOnceWith(SAVED_RECIPE);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("deletes saved recipe when confirm dialog is accepted", async () => {
     mockListSavedRecipes.mockResolvedValue([SAVED_RECIPE]);
     renderCard(makeProps());
@@ -266,55 +288,85 @@ describe("RecipesCard — delete confirm branches", () => {
   });
 });
 
-it("keeps the retry action until a recipe book read succeeds", async () => {
-  mockListSavedRecipes
-    .mockRejectedValueOnce(new Error("Сховище недоступне"))
-    .mockRejectedValueOnce(new Error("Сховище досі недоступне"))
-    .mockResolvedValueOnce([SAVED_RECIPE]);
-  renderCard(makeProps());
-  fireEvent.click(screen.getByRole("button", { name: /Мої рецепти/i }));
-
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Не вдалося прочитати збережені рецепти.",
-  );
-  const retry = screen.getByRole("button", { name: "Спробувати ще раз" });
-  fireEvent.click(retry);
-  await waitFor(() => expect(mockListSavedRecipes).toHaveBeenCalledTimes(2));
-  expect(screen.getByRole("alert")).toBeInTheDocument();
-  fireEvent.click(retry);
-
-  expect(await screen.findByText(SAVED_RECIPE.title)).toBeInTheDocument();
-  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-});
-
 it("ignores an older recipe book read that fails after a newer one succeeds", async () => {
   let failOlderRead: (error: Error) => void = () => undefined;
   mockListSavedRecipes
-    .mockRejectedValueOnce(new Error("Сховище недоступне"))
     .mockImplementationOnce(
       () =>
         new Promise((_resolve, reject) => {
           failOlderRead = reject;
         }),
     )
-    .mockResolvedValueOnce([]);
-  renderCard(makeProps());
+    .mockResolvedValueOnce([SAVED_RECIPE]);
+  renderCard(makeProps({ recipes: [GENERATED_RECIPE] }));
   fireEvent.click(screen.getByRole("button", { name: /Мої рецепти/i }));
-  const retry = await screen.findByRole("button", {
-    name: "Спробувати ще раз",
-  });
-  fireEvent.click(retry);
-  fireEvent.click(retry);
-  await waitFor(() =>
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument(),
-  );
+  fireEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+  expect(await screen.findByText(SAVED_RECIPE.title)).toBeInTheDocument();
 
   await act(async () => failOlderRead(new Error("Запізніла помилка")));
 
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.getByText(SAVED_RECIPE.title)).toBeInTheDocument();
 });
 
 describe("RecipesCard — save-to-book branches", () => {
+  it("після двох помилок читання дозволяє відновити список", async () => {
+    mockListSavedRecipes
+      .mockRejectedValueOnce(new Error("Storage unavailable"))
+      .mockRejectedValueOnce(new Error("Still unavailable"))
+      .mockResolvedValueOnce([SAVED_RECIPE]);
+    renderCard(makeProps());
+    fireEvent.click(screen.getByRole("button", { name: /Мої рецепти/i }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Не вдалося прочитати збережені рецепти",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Спробувати ще раз" }));
+    await waitFor(() => expect(mockListSavedRecipes).toHaveBeenCalledTimes(2));
+    const retry = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Спробувати ще раз",
+    });
+    await waitFor(() => expect(retry.disabled).toBe(false));
+    expect(screen.getByRole("alert")).toBeTruthy();
+
+    fireEvent.click(retry);
+    expect(await screen.findByText(SAVED_RECIPE.title)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("підтверджує збереження і показує старий список із повтором, коли оновлення не вдалося", async () => {
+    mockListSavedRecipes
+      .mockResolvedValueOnce([SAVED_RECIPE])
+      .mockRejectedValueOnce(new Error("Read after save unavailable"))
+      .mockResolvedValueOnce([
+        SAVED_RECIPE,
+        { ...SAVED_RECIPE, ...GENERATED_RECIPE },
+      ]);
+    mockSaveRecipeToBook.mockResolvedValueOnce({
+      ok: true,
+      recipe: { ...SAVED_RECIPE, ...GENERATED_RECIPE },
+    });
+    renderCard(makeProps({ recipes: [GENERATED_RECIPE] }));
+    await waitFor(() => expect(mockListSavedRecipes).toHaveBeenCalledOnce());
+
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+
+    await waitFor(() =>
+      expect(toastSpies.success).toHaveBeenCalledWith(
+        `Рецепт «${GENERATED_RECIPE.title}» збережено`,
+      ),
+    );
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Не вдалося прочитати збережені рецепти",
+    );
+    expect(screen.getByText(SAVED_RECIPE.title)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Спробувати ще раз" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(screen.getAllByText(GENERATED_RECIPE.title)).toHaveLength(2);
+    expect(mockSaveRecipeToBook).toHaveBeenCalledOnce();
+  });
+
   it("calls saveRecipeToBook and refreshes when generated recipe is saved", async () => {
     renderCard(makeProps({ recipes: [GENERATED_RECIPE] }));
     await waitFor(() => expect(mockListSavedRecipes).toHaveBeenCalled());
