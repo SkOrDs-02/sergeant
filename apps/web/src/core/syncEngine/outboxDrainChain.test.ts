@@ -34,11 +34,16 @@ import {
   markOutboxSuccess,
   markOutboxSuccessBatch,
   planRetry,
+  recoverDeadLetter,
   ROUTINE_CLIENT_MIGRATIONS,
   ROUTINE_MIGRATIONS_TABLE,
 } from "@sergeant/db-schema/sqlite";
 import { ApiError, runSyncEnginePushOnce } from "@sergeant/api-client";
-import type { SyncV2PushOp, SyncV2PushResponse } from "@sergeant/api-client";
+import type {
+  SyncEnginePushResult,
+  SyncV2PushOp,
+  SyncV2PushResponse,
+} from "@sergeant/api-client";
 
 import { enqueueOutboxUpsert } from "./enqueueOutboxUpsert.js";
 import {
@@ -85,6 +90,7 @@ describe("sync v2: ланцюг «локальний запис → HTTP-push»"
   let client: SqliteMigrationClient;
   /** Кожен виклик — один HTTP-запит на `/api/v2/sync/push`. */
   let pushCalls: SyncV2PushOp[][];
+  const onTickComplete = vi.fn<(result: SyncEnginePushResult) => void>();
 
   /** Скільки рядків узагалі лежить в аутбоксі, незалежно від статусу. */
   function rowCount(): number {
@@ -100,6 +106,7 @@ describe("sync v2: ланцюг «локальний запис → HTTP-push»"
     db = new Database(":memory:");
     client = makeSqliteClient(db);
     pushCalls = [];
+    onTickComplete.mockClear();
     await runMigrations({
       adapter: createSqliteAdapter(client),
       files: ROUTINE_CLIENT_MIGRATIONS,
@@ -120,9 +127,13 @@ describe("sync v2: ланцюг «локальний запис → HTTP-push»"
   function makeRuntime(
     resolveUserId: () => Promise<string | null>,
     backlog: { catchUpDelayMs?: number; flushOnStart?: boolean } = {},
-    network?: { target: EventTarget; firstPush: () => Promise<never> },
+    network?: {
+      target: EventTarget;
+      firstPush: () => Promise<SyncV2PushResponse>;
+    },
   ) {
     return createSyncEngineWriterRuntime({
+      onTickComplete,
       pushDeps: {
         drain: async (options) => {
           const userId = await resolveUserId();
@@ -149,7 +160,14 @@ describe("sync v2: ланцюг «локальний запис → HTTP-push»"
         removeEventListener() {},
       },
       getStatus: () => countOutboxByStatus(client),
-      recoverDeadLetter: () => Promise.resolve({ recovered: [], skipped: [] }),
+      recoverDeadLetter: async (target) => {
+        const userId = await resolveUserId();
+        if (!userId) return { recovered: [], skipped: [] };
+        return recoverDeadLetter(
+          client,
+          target.all ? { userId, all: true } : { userId, ids: target.ids },
+        );
+      },
       intervalMs: 30_000,
       limit: 100,
       ...backlog,
@@ -166,6 +184,62 @@ describe("sync v2: ланцюг «локальний запис → HTTP-push»"
       idempotencyKey,
     });
   }
+
+  it.each([false, true])(
+    "ручне відновлення під час push враховує зупинку writer=%s",
+    async (stopDuringPush) => {
+      await enqueueFinykOp(AUTHED_USER_ID, "in-flight");
+      await enqueueFinykOp(AUTHED_USER_ID, "recovered");
+      db.prepare(
+        "UPDATE sync_op_outbox SET status = 'dead_letter', attempts = 10 WHERE idempotency_key = ?",
+      ).run("recovered");
+      let respond!: (response: SyncV2PushResponse) => void;
+      const firstPush = new Promise<SyncV2PushResponse>((resolve) => {
+        respond = resolve;
+      });
+      const writer = makeRuntime(
+        async () => AUTHED_USER_ID,
+        {},
+        {
+          target: new EventTarget(),
+          firstPush: () => firstPush,
+        },
+      );
+
+      writer.start();
+      try {
+        const initial = writer.flushNow();
+        await vi.waitFor(() => expect(pushCalls).toHaveLength(1));
+        expect(pushCalls[0]?.map((op) => op.idempotency_key)).toEqual([
+          "in-flight",
+        ]);
+        const recovery = writer.recoverAllDeadLetters();
+        await vi.waitFor(() =>
+          expect(
+            db
+              .prepare(
+                "SELECT status FROM sync_op_outbox WHERE idempotency_key = ?",
+              )
+              .get("recovered"),
+          ).toEqual({ status: "pending" }),
+        );
+        expect(pushCalls).toHaveLength(1);
+        if (stopDuringPush) writer.stop();
+        respond(applyAll(pushCalls[0]!));
+
+        await initial;
+        expect(await recovery).toEqual({ recovered: [2], skipped: [] });
+        expect(
+          pushCalls.map((ops) => ops.map((op) => op.idempotency_key)),
+        ).toEqual(
+          stopDuringPush ? [["in-flight"]] : [["in-flight"], ["recovered"]],
+        );
+        expect(rowCount()).toBe(stopDuringPush ? 1 : 0);
+      } finally {
+        writer.stop();
+      }
+    },
+  );
 
   it.each(["early", "inflight", "stop", "429", "503"] as const)(
     "повтор після online враховує дедлайн SQLite (%s)",
@@ -253,6 +327,49 @@ describe("sync v2: ланцюг «локальний запис → HTTP-push»"
         expect(pushCalls).toHaveLength(2);
         expect(rowCount()).toBe(0);
         expect(reads).toBe(elapsed < 1250 ? 3 : 2);
+      } finally {
+        runtime.stop();
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it.each([100, 1250])(
+    "два online через %i мс сповіщають один раз про кожен тік",
+    async (elapsed) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-07-25T10:00:00.000Z"));
+      const target = new EventTarget();
+      const runtime = makeRuntime(
+        async () => AUTHED_USER_ID,
+        {},
+        {
+          target,
+          firstPush: async () => {
+            throw new ApiError({
+              kind: "network",
+              message: "transient",
+              url: "/api/v2/sync/push",
+            });
+          },
+        },
+      );
+
+      try {
+        await enqueueFinykOp(AUTHED_USER_ID, "reconnect-notify-once");
+        runtime.start();
+        expect(await runtime.flushNow()).toMatchObject({ retried: 1 });
+        onTickComplete.mockClear();
+        await vi.advanceTimersByTimeAsync(elapsed);
+        target.dispatchEvent(new Event("online"));
+        target.dispatchEvent(new Event("online"));
+        await vi.advanceTimersByTimeAsync(1250 - elapsed);
+
+        expect(pushCalls).toHaveLength(2);
+        expect(rowCount()).toBe(0);
+        expect(
+          onTickComplete.mock.calls.map(([result]) => result.pushed),
+        ).toEqual(elapsed < 1250 ? [0, 1] : [1]);
       } finally {
         runtime.stop();
         vi.useRealTimers();

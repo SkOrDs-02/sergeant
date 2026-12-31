@@ -107,11 +107,19 @@ export function workoutChecks(w: AttachmentWorkout): AttachmentCheck[] {
 }
 
 /**
- * Сума позицій проти підсумку чека. Без підсумку (`0`, чек обрізано) чи без
- * позицій перевіряти нічого. Допуск 1 копійка на округлення вагових товарів.
+ * Звіряємо лише повний перелік із відомими сумами та додатним підсумком.
+ * Допуск 1 копійка на округлення вагових товарів.
  */
 export function receiptChecks(r: ReceiptDraft): AttachmentCheck[] {
   if (r.totalKopiykas <= 0 || r.items.length === 0) return [];
+  if (
+    r.source === "vision" &&
+    (!r.totalKnown ||
+      !r.itemsComplete ||
+      r.items.some((item) => !item.sumKnown))
+  ) {
+    return [];
+  }
   const actual = r.items.reduce((acc, it) => acc + it.sumKopiykas, 0);
   return [
     {

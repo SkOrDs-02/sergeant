@@ -219,21 +219,25 @@ describe("зоровий стенд шле те саме тіло, що прод
     }
   });
 
-  it("обрізаний чек: промпт велить ставити 0, а суддя приймає лише 0 (рішення власника 2026-11-19)", () => {
+  it("обрізаний чек: невідомий підсумок має бути явним null у відповіді моделі", () => {
     const p = pipeline("receipt-scan");
-    expect(p.shape.system).toContain("не рахуй суму видимих позицій");
+    expect(p.shape.system).toContain('"total_kopiykas": null');
+    expect(p.shape.system).toContain("Не підсумовуй товари замість нього");
     const cut = p.cases.find((c) => c.name.startsWith("обрізаний знизу"));
     if (!cut?.judge) throw new Error("кейс обрізаного чека зник");
-    const answer = (total: number) =>
+    const answer = (total: number | null | undefined) =>
       JSON.stringify({
         store: "Сільпо",
         date: "2026-11-19",
         time: null,
         total_kopiykas: total,
+        items_complete: false,
         items: [],
         confidence: 0.5,
       });
-    expect(cut.judge(answer(0))).toBe(true);
+    expect(cut.judge(answer(null))).toBe(true);
+    expect(cut.judge(answer(undefined))).not.toBe(true);
+    expect(cut.judge(answer(0))).not.toBe(true);
     expect(cut.judge(answer(4250))).not.toBe(true);
   });
 });

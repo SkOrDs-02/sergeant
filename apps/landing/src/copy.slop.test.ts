@@ -51,7 +51,10 @@ const PAGES: Record<string, { files: string[]; words: number }> = {
   "/trenuvannia": { files: ["pages/TrenuvanniaPage.tsx"], words: 800 },
   "/ruchna-robota": { files: ["pages/RuchnaRobotaPage.tsx"], words: 400 },
   "/vyhid": { files: ["pages/VyhidPage.tsx"], words: 400 },
-  "/guides": { files: ["pages/GuidesPage.tsx"], words: 400 },
+  "/guides": {
+    files: ["pages/GuidesPage.tsx", "pages/guideCatalog.ts"],
+    words: 400,
+  },
   "/zvyazky": { files: ["pages/ZvyazkyPage.tsx"], words: 550 },
   "/pomichnyk": { files: ["pages/PomichnykPage.tsx"], words: 550 },
   "/stan": { files: ["pages/StanPage.tsx"], words: 400 },

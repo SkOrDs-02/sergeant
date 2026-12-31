@@ -15,6 +15,7 @@ import { Card } from "@shared/components/ui/Card";
 import { Button } from "@shared/components/ui/Button";
 import { DateField } from "@shared/components/ui/DateField";
 import { Input } from "@shared/components/ui/Input";
+import { Money } from "@shared/components/ui/Money";
 import { Label } from "@shared/components/ui/FormField";
 import { Select } from "@shared/components/ui/Select";
 import { messages } from "@shared/i18n/uk";
@@ -32,6 +33,7 @@ import {
   draftDateKey,
   draftLooksUnrecognized,
   receiptTotalMissing,
+  receiptComparison,
   removeDraftItem,
   updateDraftDate,
   updateDraftItem,
@@ -93,10 +95,15 @@ export function ReceiptReviewForm({
   // Підсумку на фото не видно (рішення власника 2026-11-19): поле «Сума»
   // підсвічене з підказкою. Порожня чернетка («не чек») має власний банер
   // у викликача, тож тут мовчимо, щоб не було двох попереджень.
+  const labels = messages.finyk.receiptTotal;
   const totalHint =
     receiptTotalMissing(draft) && !draftLooksUnrecognized(draft)
-      ? messages.finyk.receiptTotal.hint
+      ? draft.totalKnown
+        ? labels.positiveTotal
+        : labels.hint
       : undefined;
+  const comparison = receiptComparison(draft);
+  const difference = comparison?.differenceKopiykas;
 
   const handleEditItem = (index: number, patch: EditableItemPatch) =>
     setDraft((d) => updateDraftItem(d, index, patch));
@@ -111,7 +118,7 @@ export function ReceiptReviewForm({
           variant="warning"
           tone="soft"
           size="sm"
-          className="inline-flex items-center gap-1.5"
+          className="inline-flex h-auto min-h-6 max-w-full items-center gap-1.5 whitespace-normal py-1"
         >
           розпізнано з фото, перевір суми
         </Badge>
@@ -130,7 +137,7 @@ export function ReceiptReviewForm({
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <div className="min-w-0">
           <Label htmlFor={dateId}>Дата</Label>
           {/* Спільний примітив замість сирого `Input type="date"` з
@@ -156,49 +163,33 @@ export function ReceiptReviewForm({
           />
         </div>
         <div className="min-w-0">
-          <Label htmlFor={totalId}>Сума</Label>
-          <ReceiptMoneyInput
-            id={totalId}
-            kopiykas={draft.totalKopiykas}
-            onCommitKopiykas={(k) =>
-              setDraft((d) => updateDraftTotalKopiykas(d, k))
-            }
-            ariaLabel="Сума чека"
+          <Label htmlFor={categoryId}>Категорія</Label>
+          <Select
+            id={categoryId}
+            value={categorySlug}
             disabled={disabled}
-            size="md"
-            error={totalHint !== undefined}
-            helperText={totalHint}
-          />
+            onChange={(e) => setCategory(e.target.value)}
+          >
+            <option value="" disabled>
+              Обери категорію
+            </option>
+            {categorySlugs.map((slug) => (
+              <option key={slug} value={slug}>
+                {categoryDisplay[slug]?.label ?? slug}
+              </option>
+            ))}
+          </Select>
         </div>
       </div>
 
       <div>
-        <Label htmlFor={categoryId}>Категорія</Label>
-        <Select
-          id={categoryId}
-          value={categorySlug}
-          disabled={disabled}
-          onChange={(e) => setCategory(e.target.value)}
-        >
-          <option value="" disabled>
-            Обери категорію
-          </option>
-          {categorySlugs.map((slug) => (
-            <option key={slug} value={slug}>
-              {categoryDisplay[slug]?.label ?? slug}
-            </option>
-          ))}
-        </Select>
-      </div>
-
-      <div>
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-x-2">
           <span className="text-style-label text-text">
             Позиції ({draft.items.length})
           </span>
           <Button
             type="button"
-            variant="ghost"
+            variant="text"
             size="xs"
             onClick={handleAddItem}
             disabled={disabled}
@@ -207,7 +198,7 @@ export function ReceiptReviewForm({
           </Button>
         </div>
         {draft.items.length > 0 ? (
-          <ul className="mt-1 rounded-panel border border-line bg-panel px-3">
+          <ul className="border-y border-line">
             {draft.items.map((item, index) => (
               <ReceiptReviewItemRow
                 key={`${item.position}-${index}`}
@@ -224,6 +215,54 @@ export function ReceiptReviewForm({
             Позиції не розпізнано, лише сума й магазин.
           </p>
         )}
+      </div>
+      <div className="space-y-2">
+        <div>
+          <Label htmlFor={totalId}>{labels.total}</Label>
+          <ReceiptMoneyInput
+            id={totalId}
+            kopiykas={draft.totalKopiykas}
+            known={draft.totalKnown}
+            onCommitKopiykas={(k, known) =>
+              setDraft((d) => updateDraftTotalKopiykas(d, k, known))
+            }
+            ariaLabel={labels.total}
+            disabled={disabled}
+            size="md"
+            error={totalHint !== undefined}
+            helperText={totalHint}
+          />
+        </div>
+        <div role="status" className="space-y-1 empty:hidden">
+          {comparison && (
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-style-body text-muted">
+              <span>{labels.itemsSum}</span>
+              <Money
+                amount={comparison.sumKopiykas / 100}
+                kopecks
+                tone="inherit"
+              />
+            </div>
+          )}
+          {difference != null && difference !== 0 && (
+            <>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-style-body font-medium text-text">
+                <span>{difference > 0 ? labels.over : labels.under}</span>
+                <Money
+                  amount={Math.abs(difference) / 100}
+                  kopecks
+                  tone="inherit"
+                />
+              </div>
+              {/* Показуємо точну різницю, допуск попередження як у чаті. */}
+              {Math.abs(difference) > 1 && (
+                <p className="text-style-caption text-muted">
+                  {labels.checkItems}
+                </p>
+              )}
+            </>
+          )}
+        </div>
       </div>
     </Card>
   );

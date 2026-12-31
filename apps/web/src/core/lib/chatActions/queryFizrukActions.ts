@@ -94,9 +94,13 @@ function itemMatches(
 
 /** Completed workouts within the last `days`, newest first. */
 function completedSince(days: number): Workout[] {
-  const cutoff = Date.now() - days * DAY_MS;
+  const now = Date.now();
+  const cutoff = now - days * DAY_MS;
   return readFizrukWorkouts()
-    .filter((w) => w.endedAt && startedTs(w) >= cutoff)
+    .filter((w) => {
+      const started = startedTs(w);
+      return w.endedAt && started >= cutoff && started <= now;
+    })
     .sort((a, b) => startedTs(b) - startedTs(a));
 }
 
@@ -274,7 +278,8 @@ export function queryBodyLog(action: QueryBodyLogAction): ChatActionResult {
     return `Невідомий показник "${key}". Доступні: ${Object.keys(BODY_METRICS).join(", ")}.`;
   }
   const days = clampDays(action.input?.period_days, 30);
-  const cutoff = Date.now() - days * DAY_MS;
+  const now = Date.now();
+  const cutoff = now - days * DAY_MS;
   const points: Array<{ ts: number; value: number }> = [];
   const collect = (rows: ReadonlyArray<object>, field?: string) => {
     if (!field) return;
@@ -282,7 +287,7 @@ export function queryBodyLog(action: QueryBodyLogAction): ChatActionResult {
       const row = item as Record<string, unknown>;
       const ts = new Date(String(row["at"] ?? "")).getTime();
       const value = Number(row[field]);
-      if (row[field] == null || !Number.isFinite(ts) || ts < cutoff) continue;
+      if (row[field] == null || !(ts >= cutoff && ts <= now)) continue;
       if (Number.isFinite(value)) points.push({ ts, value });
     }
   };

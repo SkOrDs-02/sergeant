@@ -16,6 +16,9 @@ import {
   computeNutritionTargetsFromBiometrics,
   computeTdee,
   estimateGoalDate,
+  NUTRITION_GOALS,
+  staleNormWeight,
+  computeMacrosForKcal,
   explainNutritionTargets,
   mifflinStJeorBmr,
   weeklyRateDeficitKcal,
@@ -395,5 +398,36 @@ describe("estimateGoalDate", () => {
   it("ціль не нижче ваги -> null", () => {
     expect(estimateGoalDate(80, 80, 0.5)).toBeNull();
     expect(estimateGoalDate(70, 75, 0.5)).toBeNull();
+  });
+});
+
+describe("staleNormWeight", () => {
+  const { protein_g, fat_g } = computeMacrosForKcal(2000, 80, "cutting");
+
+  it("читає вагу старої норми з макро й мовчить до 4 кг різниці", () => {
+    expect(staleNormWeight(protein_g, fat_g, "cutting", 76)).toEqual({
+      fromKg: 80,
+      toKg: 76,
+    });
+    expect(staleNormWeight(protein_g, fat_g, "cutting", 76.5)).toBeNull();
+    expect(staleNormWeight(protein_g, fat_g, "cutting", 85)).not.toBeNull();
+  });
+  it("розраховану ціль упізнає для будь-якої ваги й мети", () => {
+    for (const goal of NUTRITION_GOALS) {
+      for (let kg = 45; kg <= 140; kg += 0.5) {
+        const m = computeMacrosForKcal(2500, kg, goal);
+        expect(
+          staleNormWeight(m.protein_g, m.fat_g, goal, kg + 10),
+        ).not.toBeNull();
+      }
+    }
+  });
+  it("білок, змінений руками, не видає за стару вагу", () => {
+    expect(staleNormWeight(120, fat_g, "cutting", 80)).toBeNull();
+  });
+  it("без макро чи ваги відповіді немає", () => {
+    expect(staleNormWeight(null, fat_g, "cutting", 70)).toBeNull();
+    expect(staleNormWeight(160, null, "cutting", 70)).toBeNull();
+    expect(staleNormWeight(160, 64, "cutting", null)).toBeNull();
   });
 });

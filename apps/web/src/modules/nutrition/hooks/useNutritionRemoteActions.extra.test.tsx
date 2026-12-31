@@ -100,6 +100,7 @@ function makeHarness(overrides: Partial<UseNutritionRemoteActionsParams> = {}) {
       dailyTargetProtein_g: 120,
       dailyTargetFat_g: 70,
       dailyTargetCarbs_g: 200,
+      trainingDayProteinEnabled: false,
     },
     recipes: [],
     setRecipes,

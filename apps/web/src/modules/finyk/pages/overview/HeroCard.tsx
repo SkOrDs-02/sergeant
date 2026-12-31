@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { Card } from "@shared/components/ui/Card";
 import { Button } from "@shared/components/ui/Button";
+import { Icon } from "@shared/components/ui/Icon";
 import { Money } from "@shared/components/ui/Money";
 import { FirstCloudPullGate } from "@shared/components/ui/EmptyState";
 import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
@@ -102,6 +103,7 @@ const HeroCardImpl = function HeroCard({
             {onSetPlan && (
               <Button variant="text" className="-mx-2" onClick={onSetPlan}>
                 {copy.setPlan}
+                <Icon name="chevron-right" size="sm" aria-hidden />
               </Button>
             )}
           </div>

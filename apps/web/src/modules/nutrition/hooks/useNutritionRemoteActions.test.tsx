@@ -69,6 +69,7 @@ const BASE_PREFS: UseNutritionRemoteActionsParams["prefs"] = {
   dailyTargetProtein_g: 120,
   dailyTargetFat_g: 70,
   dailyTargetCarbs_g: 200,
+  trainingDayProteinEnabled: false,
 };
 
 function makeHarness(overrides: Partial<UseNutritionRemoteActionsParams> = {}) {

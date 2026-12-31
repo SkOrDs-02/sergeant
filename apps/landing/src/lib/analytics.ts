@@ -39,8 +39,8 @@ type Payload = Record<string, unknown>;
 type Capture = (event: string, payload: Payload) => void;
 
 let capture: Capture | null = null;
-/** Події, що сталися до готовності SDK. Порожня, якщо ключа немає. */
-let queue: Array<[string, Payload]> = [];
+/** Черга існує лише під час завантаження SDK. */
+let queue: Array<[string, Payload]> | undefined;
 let started = false;
 
 /**
@@ -51,6 +51,8 @@ export function initAnalytics(): void {
   const key = import.meta.env["VITE_POSTHOG_KEY"];
   if (!key || started) return;
   started = true;
+  const pending: Array<[string, Payload]> = [];
+  queue = pending;
 
   void import("posthog-js")
     .then(({ default: posthog }) => {
@@ -96,12 +98,12 @@ export function initAnalytics(): void {
       });
 
       capture = (event, payload) => posthog.capture(event, payload);
-      for (const [event, payload] of queue) capture(event, payload);
-      queue = [];
+      queue = undefined;
+      for (const [event, payload] of pending) track(event, payload);
     })
     .catch(() => {
       // Блокувальник реклами чи збій мережі – не привід ламати сторінку.
-      queue = [];
+      queue = undefined;
     });
 }
 
@@ -110,10 +112,9 @@ export function initAnalytics(): void {
  * права зламати сабміт форми.
  */
 export function track(event: string, payload: Payload = {}): void {
-  if (!started) return;
   try {
     if (capture) capture(event, payload);
-    else queue.push([event, payload]);
+    else queue?.push([event, payload]);
   } catch {
     // Аналітика – не критичний шлях.
   }

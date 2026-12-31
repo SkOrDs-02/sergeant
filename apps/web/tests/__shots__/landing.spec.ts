@@ -99,10 +99,32 @@ const FRAMES: Array<[string, (page: Page) => Promise<void>]> = [
 ];
 
 const ONLY = process.env["LANDING_ONLY"]?.split(",");
+/**
+ * Момент на кадрі (ISO зі зсувом поясу): нічний прогін дав би операції о 04:00,
+ * а перше число порожній місяць. Операції світу рахує Node, решту браузер, тож
+ * зсуваємо обидва годинники однаково. `page.clock` тут не годиться: він сам
+ * звіряється з годинником Node, який уже зсунуто.
+ */
+const NOW = process.env["LANDING_NOW"];
+const SHIFT_MS = NOW ? Date.parse(NOW) - Date.now() : 0;
+
+function shiftClock(shift: number) {
+  const RealDate = Date;
+  globalThis.Date = new Proxy(RealDate, {
+    construct: (target, args: []) =>
+      args.length > 0 ? new target(...args) : new target(target.now() + shift),
+    get: (target, key) =>
+      key === "now"
+        ? () => target.now() + shift
+        : (Reflect.get(target, key) as unknown),
+  });
+}
+if (SHIFT_MS !== 0) shiftClock(SHIFT_MS);
 
 for (const [name, open] of FRAMES) {
   if (ONLY && !ONLY.includes(name)) continue;
   test(`landing ${name}`, async ({ page }) => {
+    if (SHIFT_MS !== 0) await page.addInitScript(shiftClock, SHIFT_MS);
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await seedFTUX(page, "post-ftux", { theme: "light" });
     await open(page);

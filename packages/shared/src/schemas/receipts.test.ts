@@ -31,6 +31,26 @@ function validDraft(overrides: Partial<Record<string, unknown>> = {}) {
 }
 
 describe("ReceiptDraftSchema", () => {
+  it("зберігає ознаки повноти та розрізняє відсутню суму і явний нуль", () => {
+    const draft = validDraft({
+      source: "vision",
+      totalKopiykas: 0,
+      totalKnown: false,
+      itemsComplete: true,
+      items: [true, false].map((sumKnown, index) => ({
+        ...validDraft().items[0],
+        position: index + 1,
+        sumKopiykas: 0,
+        sumKnown,
+      })),
+    });
+    expect(ReceiptDraftSchema.parse(draft)).toEqual(draft);
+    expect(
+      ReceiptDraftSchema.safeParse({ ...draft, itemsComplete: "false" })
+        .success,
+    ).toBe(false);
+  });
+
   it("приймає валідну dps-чернетку", () => {
     const r = ReceiptDraftSchema.safeParse(validDraft());
     expect(r.success).toBe(true);

@@ -6,6 +6,7 @@
  * — спека § Web UI: "позиції списком" на review-екрані.
  */
 import { useDecimalDraft } from "@shared/hooks/useDecimalDraft";
+import { messages } from "@shared/i18n/uk";
 import { Icon } from "@shared/components/ui/Icon";
 import { Input } from "@shared/components/ui/Input";
 import type { ReceiptDraftItem } from "@sergeant/api-client";
@@ -19,7 +20,10 @@ const ITEM_NAME_MAX_LEN = 300;
 const ITEM_QTY_MAX = 1_000_000;
 
 export type EditableItemPatch = Partial<
-  Pick<ReceiptDraftItem, "name" | "qty" | "priceKopiykas" | "sumKopiykas">
+  Pick<
+    ReceiptDraftItem,
+    "name" | "qty" | "priceKopiykas" | "sumKopiykas" | "sumKnown"
+  >
 >;
 
 export interface ReceiptReviewItemRowProps {
@@ -88,6 +92,20 @@ export function ReceiptReviewItemRow({
           <Icon name="trash" size="sm" aria-hidden />
         </button>
       </div>
+      {index === 0 && (
+        <div
+          aria-hidden="true"
+          className="mt-1.5 grid grid-cols-3 gap-1.5 text-style-caption text-muted [overflow-wrap:anywhere]"
+        >
+          <span>{messages.finyk.receiptTotal.quantityLabel}</span>
+          <span className="text-right">
+            {messages.finyk.receiptTotal.priceLabel}
+          </span>
+          <span className="text-right">
+            {messages.finyk.receiptTotal.sumLabel}
+          </span>
+        </div>
+      )}
       <div className="mt-1.5 grid grid-cols-3 gap-1.5">
         <QtyInput
           qty={item.qty}
@@ -95,6 +113,7 @@ export function ReceiptReviewItemRow({
           onCommit={(qty) => onEditItem(index, { qty })}
         />
         <ReceiptMoneyInput
+          allowNegative
           kopiykas={item.priceKopiykas}
           onCommitKopiykas={(priceKopiykas) =>
             onEditItem(index, { priceKopiykas })
@@ -104,13 +123,22 @@ export function ReceiptReviewItemRow({
           className="bg-panel"
         />
         <ReceiptMoneyInput
+          allowNegative
           kopiykas={item.sumKopiykas}
-          onCommitKopiykas={(sumKopiykas) => onEditItem(index, { sumKopiykas })}
+          known={item.sumKnown}
+          onCommitKopiykas={(sumKopiykas, sumKnown) =>
+            onEditItem(index, { sumKopiykas, sumKnown })
+          }
           ariaLabel={`Сума позиції ${index + 1}`}
           disabled={disabled}
           className="bg-panel font-semibold"
         />
       </div>
+      {item.sumKnown === false && (
+        <p className="mt-1 text-style-caption text-muted">
+          {messages.finyk.receiptTotal.missingItem}
+        </p>
+      )}
     </li>
   );
 }

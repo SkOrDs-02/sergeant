@@ -31,14 +31,16 @@ const EMPTY_CACHE: SqliteMonoMirrorCache = {
 };
 
 let cache: SqliteMonoMirrorCache = EMPTY_CACHE;
+let refreshVersion = 0;
 
 /** Sync getter used by the read overlay inside the consuming store. */
 export function getCachedFinykMonoMirrorState(): SqliteMonoMirrorCache {
   return cache;
 }
 
-/** Test-only escape hatch: clears the cache between specs. */
+/** Clear the cache and invalidate any in-flight refresh. */
 export function clearFinykMonoMirrorCache(): void {
+  refreshVersion += 1;
   cache = EMPTY_CACHE;
 }
 
@@ -69,10 +71,11 @@ export async function refreshFinykMonoMirrorState(
   userId: string,
 ): Promise<SqliteMonoMirrorCache> {
   if (!userId) {
-    cache = EMPTY_CACHE;
+    clearFinykMonoMirrorCache();
     return cache;
   }
 
+  const version = ++refreshVersion;
   const [txRows, accRows] = await Promise.all([
     client.all<TxRow>(
       `SELECT data_json, mono_time FROM finyk_mono_transactions
@@ -85,6 +88,10 @@ export async function refreshFinykMonoMirrorState(
       [userId],
     ),
   ]);
+
+  // Both tables must come from the same refresh, and a superseded read
+  // must not replace a newer snapshot or repopulate a cleared cache.
+  if (version !== refreshVersion) return cache;
 
   const transactions: Transaction[] = [];
   for (const row of txRows) {

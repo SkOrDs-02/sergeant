@@ -195,6 +195,17 @@ for (const [vw, tag] of [
     href ?? "null",
   );
 
+  await page.reload({ waitUntil: "networkidle" });
+  await page.evaluate(() =>
+    window.addEventListener("auxclick", (e) => e.preventDefault()),
+  );
+  await cta.click({ button: "middle" });
+  const middleHref = await cta.getAttribute("href");
+  ok(
+    "beta TelegramCta після кліку середньою кнопкою несе beta_<ref>",
+    /^https:\/\/t\.me\/.+\?start=beta_[a-z0-9]{16}$/.test(middleHref ?? ""),
+  );
+
   // Мета: noindex лише на /beta; JSON-LD на ключових сторінках
   const robots = await page
     .locator('meta[name="robots"]')
@@ -244,6 +255,31 @@ for (const [vw, tag] of [
   await ctx.close();
 }
 
+// ---------- FAQ: нативне відкриття й закриття питання з клавіатури ----------
+for (const [viewport, tag, javaScriptEnabled] of [
+  [{ width: 1280, height: 900 }, "desktop", true],
+  [{ width: 390, height: 844 }, "mobile без JS", false],
+]) {
+  const ctx = await browser.newContext({ viewport, javaScriptEnabled });
+  const page = await ctx.newPage();
+  await page.goto(BASE + "/pytannya", { waitUntil: "networkidle" });
+  const questions = page.locator("main details");
+  const first = questions.nth(0);
+  const second = questions.nth(1);
+  await first.locator("summary").press("Enter");
+  ok(
+    `FAQ ${tag} відкриває відповідь через Enter`,
+    await first.locator("p").isVisible(),
+  );
+  await second.locator("summary").press("Enter");
+  ok(
+    `FAQ ${tag} закриває попереднє питання при відкритті наступного`,
+    !(await first.locator("p").isVisible()) &&
+      (await second.locator("p").isVisible()),
+  );
+  await ctx.close();
+}
+
 // ---------- Мобільний: бургер-меню і таргети ----------
 {
   const { ctx, page } = await newPage({ width: 390, height: 844 });
@@ -290,9 +326,14 @@ for (const [vw, tag] of [
     (await mobileNav.locator("p").allInnerTexts()).length >= 2,
   );
 
+  await mobileNav.getByRole("link", { name: "Гайди" }).focus();
   await page.keyboard.press("Escape");
   await page.waitForTimeout(250);
   ok("mobile меню закривається Escape", !(await mobileNav.isVisible()));
+  ok(
+    "mobile Escape повертає фокус на кнопку меню",
+    await trapBurger.evaluate((element) => document.activeElement === element),
+  );
 
   await trapBurger.click();
   await page.waitForTimeout(250);

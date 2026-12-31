@@ -20,8 +20,29 @@ export function updateDraftStore(
 export function updateDraftTotalKopiykas(
   draft: ReceiptDraft,
   totalKopiykas: number,
+  known = true,
 ): ReceiptDraft {
-  return { ...draft, totalKopiykas };
+  return { ...draft, totalKopiykas, totalKnown: known };
+}
+
+/** Складаємо саме суми рядків, бо в ціні чи сумі вже може бути знижка.
+ * Старі чернетки не відрізняють пропущених значень від справжніх нулів. */
+export function receiptComparison(
+  draft: ReceiptDraft,
+): { sumKopiykas: number; differenceKopiykas: number | null } | null {
+  if (!draft.itemsComplete || !draft.items.length) return null;
+  let sumKopiykas = 0;
+  for (const item of draft.items) {
+    if (!item.sumKnown) return null;
+    sumKopiykas += item.sumKopiykas;
+  }
+  return {
+    sumKopiykas,
+    differenceKopiykas:
+      draft.totalKnown && draft.totalKopiykas > 0
+        ? sumKopiykas - draft.totalKopiykas
+        : null,
+  };
 }
 
 /** `dayKey` — `YYYY-MM-DD`, той самий формат, що `<input type="date">`
@@ -45,7 +66,7 @@ export function draftDateKey(draft: ReceiptDraft): string {
 }
 
 export type EditableItemField =
-  "name" | "qty" | "priceKopiykas" | "sumKopiykas";
+  "name" | "qty" | "priceKopiykas" | "sumKopiykas" | "sumKnown";
 
 export function updateDraftItem(
   draft: ReceiptDraft,
@@ -80,6 +101,7 @@ export function addBlankDraftItem(draft: ReceiptDraft): ReceiptDraft {
     qty: 1,
     priceKopiykas: 0,
     sumKopiykas: 0,
+    sumKnown: false,
   };
   return { ...draft, items: [...draft.items, item] };
 }
@@ -101,5 +123,8 @@ export function draftLooksUnrecognized(draft: ReceiptDraft): boolean {
  * 0 ₴. Сервер відхиляє той самий випадок (`RECEIPT_TOTAL_REQUIRED`). Лише
  * `vision`: чек ДПС несе суму зі структурованих даних і поводиться як раніше. */
 export function receiptTotalMissing(draft: ReceiptDraft): boolean {
-  return draft.source === "vision" && draft.totalKopiykas <= 0;
+  return (
+    draft.source === "vision" &&
+    (draft.totalKnown === false || draft.totalKopiykas <= 0)
+  );
 }

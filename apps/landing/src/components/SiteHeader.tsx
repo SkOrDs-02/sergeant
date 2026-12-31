@@ -65,6 +65,7 @@ export default function SiteHeader() {
   const currentProps = (href: string) =>
     href === current ? ({ "aria-current": "page" } as const) : {};
   const headerRef = useRef<HTMLElement>(null);
+  const menuRef = useRef<HTMLDetailsElement>(null);
 
   // Відкрите меню має закриватись і без повторного тапу по бургеру:
   // Escape із клавіатури і тап повз меню – базові очікування від
@@ -72,7 +73,12 @@ export default function SiteHeader() {
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key !== "Escape") return;
+      const menu = menuRef.current;
+      if (menu?.contains(document.activeElement)) {
+        menu.querySelector("summary")?.focus();
+      }
+      setOpen(false);
     };
     const onPointer = (e: PointerEvent) => {
       if (!headerRef.current?.contains(e.target as Node)) setOpen(false);
@@ -135,6 +141,7 @@ export default function SiteHeader() {
               лише синхронізує стан і додає закриття по Escape і тапу повз
               меню. Меню позиціюється від `<header>` (`relative`). */}
           <details
+            ref={menuRef}
             open={open}
             onToggle={(e) => setOpen(e.currentTarget.open)}
             className="group lg:hidden"
