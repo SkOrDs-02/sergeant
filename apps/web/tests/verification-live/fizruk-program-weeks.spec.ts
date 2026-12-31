@@ -121,7 +121,14 @@ async function runProgram(
   }
   await prepare(page.context(), origin);
   await auth(page, true);
-  await page.clock.install({ time: new Date("2026-12-30T12:00:00Z") });
+  // Обидва дні в минулому, щоб перехід на легший тиждень
+  // не випередив серверний годинник і не зупинив синхронізацію.
+  const end = new Date();
+  end.setUTCHours(12, 0, 0, 0);
+  end.setUTCDate(end.getUTCDate() - 1);
+  const start = new Date(end);
+  start.setUTCDate(start.getUTCDate() - 2);
+  await page.clock.install({ time: start });
   await seedFTUX(page, "post-ftux");
 
   const b = (name: string | RegExp) =>
@@ -144,7 +151,7 @@ async function runProgram(
     ).toBeVisible({ timeout: 20000 });
     if (n === 12) {
       // Після зміни дня імітуємо повернення у вкладку.
-      await page.clock.setSystemTime(new Date("2027-01-01T12:00:00Z"));
+      await page.clock.setSystemTime(end);
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
       await b("Назад: Огляд").click();
       await b("Огляд").click();
@@ -334,6 +341,41 @@ async function runProgram(
     /6 тижнів\s*·\s*18 тренувань/,
     { timeout: 15000 },
   );
+  await expect
+    .poll(
+      async () => {
+        const workouts = new Set<string>();
+        const items = new Set<string>();
+        const sets = new Set<string>();
+        const tables = new Map([
+          ["fizruk_workouts", workouts],
+          ["fizruk_workout_items", items],
+          ["fizruk_workout_sets", sets],
+        ]);
+        let since = 0;
+        for (;;) {
+          const response = await page.request.get(
+            `${origin}/api/v2/sync/pull?since=${since}&limit=500`,
+          );
+          expect(response.ok()).toBeTruthy();
+          const { ops, next_cursor: next } = (await response.json()) as {
+            ops: { table: string; op: string; row: { id: string } }[];
+            next_cursor: number | null;
+          };
+          for (const { table, op, row } of ops) {
+            const ids = tables.get(table);
+            if (op === "delete") ids?.delete(row.id);
+            else ids?.add(row.id);
+          }
+          if (next === null) break;
+          expect(next).toBeGreaterThan(since);
+          since = next;
+        }
+        return [workouts.size, items.size, sets.size];
+      },
+      { timeout: 30000, intervals: [1000, 2000, 4000] },
+    )
+    .toEqual([18, 90, 255]);
   await b("Пройти ще раз").click();
   await b("Тренування").click();
   await b(/^Програми(?: Активна:|$)/).click();
