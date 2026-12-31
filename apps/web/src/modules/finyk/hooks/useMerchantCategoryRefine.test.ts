@@ -1,7 +1,37 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
-import { collectMerchantAskItems } from "./useMerchantCategoryRefine";
+import type {
+  MerchantCategoryRefiner,
+  MerchantRefinerDeps,
+} from "../lib/merchantCategoryRefiner";
+import {
+  collectMerchantAskItems,
+  useFinykMerchantCategoryRefine,
+  useMerchantCategoryRefine,
+} from "./useMerchantCategoryRefine";
+
+const { auth, online, ready, mirror, createRefiner } = vi.hoisted(() => ({
+  auth: vi.fn<() => { user: { id: string } } | null>(),
+  online: vi.fn<() => boolean>(),
+  ready: vi.fn<() => boolean>(),
+  mirror: vi.fn<() => Transaction[]>(),
+  createRefiner:
+    vi.fn<(deps: MerchantRefinerDeps) => MerchantCategoryRefiner>(),
+}));
+vi.mock("../../../core/auth/AuthContext", () => ({ useAuthOptional: auth }));
+vi.mock("@shared/hooks/useOnlineStatus", () => ({ useOnlineStatus: online }));
+vi.mock("../../../core/db/storageReady", () => ({ useStorageReady: ready }));
+vi.mock("./useFinykStatTransactions", () => ({
+  useFinykMirrorTransactions: mirror,
+}));
+vi.mock("../lib/merchantCategoryRefiner", () => ({
+  createMerchantCategoryRefiner: createRefiner,
+}));
+vi.mock("@shared/api", () => ({
+  apiClient: { finyk: { resolveMerchantCategories: vi.fn() } },
+}));
 
 const base: Transaction = {
   id: "t1",
@@ -80,5 +110,87 @@ describe("collectMerchantAskItems", () => {
 
   it("невідомий MCC стає null", () => {
     expect(collect([{ ...base, mcc: 0 }])[0]?.mcc).toBeNull();
+  });
+});
+
+describe("фонове уточнення категорій", () => {
+  const transactions = [base];
+  const options = {
+    transactions,
+    txCategories: undefined,
+    merchantRuleIndex: null,
+    customCategories: undefined,
+  };
+  const first = { enqueue: vi.fn(), dispose: vi.fn() };
+  const second = { enqueue: vi.fn(), dispose: vi.fn() };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.useFakeTimers();
+    vi.stubGlobal("requestIdleCallback", undefined);
+    auth.mockReturnValue({ user: { id: "account-a" } });
+    online.mockReturnValue(true);
+    ready.mockReturnValue(true);
+    mirror.mockReturnValue(transactions);
+    createRefiner.mockReturnValueOnce(first).mockReturnValueOnce(second);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  async function passIdleDelay() {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+      await vi.dynamicImportSettled();
+    });
+  }
+
+  it("викидає чергу попереднього акаунта навіть за тих самих ключів мерчанта", async () => {
+    const { rerender } = renderHook(() => useMerchantCategoryRefine(options));
+    await passIdleDelay();
+    expect(first.enqueue).toHaveBeenCalledExactlyOnceWith(
+      collect(transactions),
+    );
+    const firstSession = createRefiner.mock.calls[0]?.[0];
+    expect(firstSession?.hasSession()).toBe(true);
+
+    auth.mockReturnValue({ user: { id: "account-b" } });
+    rerender();
+
+    expect(first.dispose).toHaveBeenCalledOnce();
+    expect(firstSession?.hasSession()).toBe(false);
+    await passIdleDelay();
+    expect(second.enqueue).toHaveBeenCalledExactlyOnceWith(
+      collect(transactions),
+    );
+  });
+
+  it.each(["анонім", "офлайн", "сховище не готове"])(
+    "не створює черги за умови «%s»",
+    async (state) => {
+      if (state === "анонім") auth.mockReturnValue(null);
+      if (state === "офлайн") online.mockReturnValue(false);
+      if (state === "сховище не готове") ready.mockReturnValue(false);
+      renderHook(() => useFinykMerchantCategoryRefine({}));
+      await passIdleDelay();
+      expect(createRefiner).not.toHaveBeenCalled();
+    },
+  );
+
+  it("скасовує браузерне очікування після виходу з акаунта", () => {
+    const requestIdle = vi.fn().mockReturnValue(42);
+    const cancelIdle = vi.fn();
+    vi.stubGlobal("requestIdleCallback", requestIdle);
+    vi.stubGlobal("cancelIdleCallback", cancelIdle);
+    const { rerender } = renderHook(() => useMerchantCategoryRefine(options));
+    expect(requestIdle).toHaveBeenCalledOnce();
+
+    auth.mockReturnValue(null);
+    rerender();
+
+    expect(cancelIdle).toHaveBeenCalledExactlyOnceWith(42);
+    expect(createRefiner).not.toHaveBeenCalled();
   });
 });
