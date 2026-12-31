@@ -133,6 +133,7 @@ export function ReceiptScanSheet({
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [processing, setProcessing] = useState<ScanStatusState>(RECOGNIZING);
   const [pendingPhotos, setPendingPhotos] = useState<File[] | null>(null);
+  const scanAttempt = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const armPinchZoomReset = useResetPinchZoomAfterCameraCapture();
   const bulkReceipts = useBulkReceiptsImport({ storage, onReceiptLinked });
@@ -156,7 +157,11 @@ export function ReceiptScanSheet({
   } = useReceiptSave({ storage, onReceiptLinked });
 
   useEffect(() => {
-    if (open) return;
+    if (open) {
+      return () => {
+        scanAttempt.current += 1;
+      };
+    }
     // Deferred to a microtask — a synchronous `setState` directly in the
     // effect body trips `react-hooks/set-state-in-effect` (same pattern as
     // `ManualExpenseSheet.tsx`'s own reset-on-close effect).
@@ -189,20 +194,23 @@ export function ReceiptScanSheet({
       setCameraKey((k) => k + 1);
       return;
     }
+    const attempt = ++scanAttempt.current;
     setFlowError(null);
     setProcessing(DPS_LOOKUP);
     setStage("processing");
     try {
       const { draft: nextDraft } = await lookupMutation.mutateAsync(req);
+      if (attempt !== scanAttempt.current) return;
       openReview(nextDraft);
     } catch (err) {
+      if (attempt !== scanAttempt.current) return;
       setFlowError(formatReceiptError(err, "Не вдалось знайти чек."));
       setStage("camera");
       setCameraKey((k) => k + 1);
     }
   };
 
-  const analyzeSingleFile = async (file: File) => {
+  const analyzeSingleFile = async (file: File, attempt: number) => {
     setFlowError(null);
     // Спінер до першого `await`: QR-декод і стиснення фото самі по собі
     // помітна пауза, і саме вона першою читається як зависання.
@@ -213,12 +221,14 @@ export function ReceiptScanSheet({
     // гарантована відмова + зайва латентність перед vision.
     if (DPS_QR_SCAN_ENABLED) {
       const qrText = await decodeQrFromImageFile(file).catch(() => null);
+      if (attempt !== scanAttempt.current) return;
       const lookupReq = qrText ? parseDpsReceiptQrUrl(qrText) : null;
       if (lookupReq) {
         setProcessing(DPS_LOOKUP);
         try {
           const { draft: nextDraft } =
             await lookupMutation.mutateAsync(lookupReq);
+          if (attempt !== scanAttempt.current) return;
           openReview(nextDraft);
           return;
         } catch {
@@ -228,11 +238,13 @@ export function ReceiptScanSheet({
       }
     }
 
+    if (attempt !== scanAttempt.current) return;
     if (!visionPaywall.requireAccess()) {
       setStage("choose");
       return;
     }
     const imageResult = await readReceiptImageFile(file);
+    if (attempt !== scanAttempt.current) return;
     if (!imageResult.ok) {
       setFlowError(imageResult.error);
       setStage("choose");
@@ -243,8 +255,10 @@ export function ReceiptScanSheet({
       const { draft: nextDraft } = await analyzeMutation.mutateAsync(
         imageResult.payload,
       );
+      if (attempt !== scanAttempt.current) return;
       openReview(nextDraft);
     } catch (err) {
+      if (attempt !== scanAttempt.current) return;
       visionPaywall.onError(err);
       setFlowError(formatReceiptError(err, "Не вдалось розпізнати чек."));
       setStage("choose");
@@ -269,7 +283,8 @@ export function ReceiptScanSheet({
   const analyzePhotos = (files: File[]) => {
     const first = files[0];
     if (!first) return;
-    if (files.length === 1) void analyzeSingleFile(first);
+    const attempt = ++scanAttempt.current;
+    if (files.length === 1) void analyzeSingleFile(first, attempt);
     else analyzeBatch(files);
   };
 
