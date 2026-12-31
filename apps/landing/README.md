@@ -27,6 +27,7 @@ pnpm --filter @sergeant/landing build           # клієнтська + SSR-з�
 pnpm --filter @sergeant/landing preview         # превʼю збірки на :3100
 pnpm --filter @sergeant/landing lint            # ESLint
 pnpm --filter @sergeant/landing test            # Vitest
+pnpm --filter @sergeant/landing test:coverage   # Vitest і звіти HTML та JSON
 pnpm --filter @sergeant/landing typecheck       # TypeScript
 pnpm --filter @sergeant/landing shots           # скріншоти сторінок (`scripts/shot-pages.mjs`)
 pnpm --filter @sergeant/landing verify:browser  # браузерна перевірка збірки (`scripts/verify-browser.mjs`)
@@ -37,7 +38,12 @@ pnpm --filter @sergeant/landing fonts:subset    # перегенерувати �
 pnpm --filter @sergeant/landing preview:lhci    # превʼю на :4175 для прогону Lighthouse
 ```
 
-Обидва гейти якості будують сайт самі й міряють пререндерений `dist/`, тобто
+Щотижневий і ручний CI вимірюють покриття коду в `src/` та публікують звіти
+`vitest-coverage-html` і `vitest-coverage-summary`. Мінімум покриття рядків
+задано в [coverage-thresholds.json](../../coverage-thresholds.json). Відсутній
+JSON-звіт або покриття нижче порога зупиняють перевірку.
+
+Гейти axe-core і Lighthouse будують сайт самі й міряють пререндерений `dist/`, тобто
 рівно те, що бачать людина і краулер. Пороги Lighthouse і причина саме таких
 чисел лежать у `lighthouserc.json`; мобільний прогін (`lighthouserc.mobile.json`)
 тримає ті самі адреси, але метрики швидкодії там `warn`, поки немає базової
