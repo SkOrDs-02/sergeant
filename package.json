@@ -217,6 +217,18 @@
     ]
   },
   "pnpm": {
+    "packageExtensions": {
+      "@vitest/coverage-v8@4.1.11": {
+        "peerDependencies": {
+          "vite": "*"
+        },
+        "peerDependenciesMeta": {
+          "vite": {
+            "optional": true
+          }
+        }
+      }
+    },
     "onlyBuiltDependencies": [
       "better-sqlite3",
       "esbuild",

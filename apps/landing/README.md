@@ -27,6 +27,7 @@ pnpm --filter @sergeant/landing build           # клієнтська + SSR-з�
 pnpm --filter @sergeant/landing preview         # превʼю збірки на :3100
 pnpm --filter @sergeant/landing lint            # ESLint
 pnpm --filter @sergeant/landing test            # Vitest
+pnpm --filter @sergeant/landing test:coverage   # Vitest із покриттям V8
 pnpm --filter @sergeant/landing typecheck       # TypeScript
 pnpm --filter @sergeant/landing shots           # скріншоти сторінок (`scripts/shot-pages.mjs`)
 pnpm --filter @sergeant/landing verify:browser  # браузерна перевірка збірки (`scripts/verify-browser.mjs`)
@@ -36,6 +37,12 @@ pnpm --filter @sergeant/landing lighthouse:mobile  # те саме з мобіл
 pnpm --filter @sergeant/landing fonts:subset    # перегенерувати підмножини шрифтів (потрібен fonttools)
 pnpm --filter @sergeant/landing preview:lhci    # превʼю на :4175 для прогону Lighthouse
 ```
+
+Звіт покриття формується в `coverage/` і входить до зведення CI.
+Поріг для рядків задано в [`coverage-thresholds.json`](../../coverage-thresholds.json).
+Розширення опису пакета `@vitest/coverage-v8` у кореневому `package.json`
+додає Vite до його peer-залежностей. Це дає окремі записи lockfile для
+Vite 7 на лендінгу та Vite 8 в інших пакетах під час `pnpm dedupe --check`.
 
 Обидва гейти якості будують сайт самі й міряють пререндерений `dist/`, тобто
 рівно те, що бачать людина і краулер. Пороги Lighthouse і причина саме таких
