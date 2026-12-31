@@ -344,19 +344,25 @@ export async function softDeleteRemovedChildren(
   userId: string,
   clientTs: string,
   keepIds: string[],
+  removedIds?: string[],
 ): Promise<void> {
+  if (removedIds?.length === 0) return;
+  const scope = removedIds
+    ? ` AND id IN (${removedIds.map(() => "?").join(",")})`
+    : "";
   const sql = buildReconcileChildren(
     { table: tableName, parentColumn: parentCol },
     keepIds.length,
     { lwwGuard: true },
   );
-  await client.run(sql, [
+  await client.run(sql + scope, [
     clientTs,
     clientTs,
     parentId,
     userId,
     ...keepIds,
     clientTs,
+    ...(removedIds ?? []),
   ]);
 }
 

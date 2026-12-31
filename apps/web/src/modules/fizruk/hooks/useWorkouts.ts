@@ -17,13 +17,10 @@ import {
   getFizrukWriteOwner,
 } from "../lib/sqliteWriter/index";
 import {
+  EMPTY_FIZRUK_DUAL_WRITE_STATE,
   extractWorkoutSnapshots,
   peekFizrukDualWriteState,
 } from "../lib/fizrukDualWriteState";
-import {
-  fizrukDualWriteTransition,
-  useFizrukIntendedSlice,
-} from "../lib/fizrukDualWriteIntent";
 import { getCachedFizrukSqliteState } from "../lib/sqliteReader";
 import { hasFizrukReadBootSettled } from "./useFizrukSqliteReadBoot";
 import { useFizrukSqliteReadTick } from "../lib/sqliteReadGate";
@@ -135,7 +132,6 @@ export function useWorkouts() {
    * pending UI reflects the change until the boot wires up the
    * context.
    */
-  const intended = useFizrukIntendedSlice<"workouts">(sqliteCacheTick);
 
   const persist = useCallback(
     (nextOrUpdater: Workout[] | ((prev: Workout[]) => Workout[])) => {
@@ -145,13 +141,15 @@ export function useWorkouts() {
             ? nextOrUpdater(previous.workouts)
             : nextOrUpdater;
 
-        const transition = fizrukDualWriteTransition(
-          "workouts",
-          intended,
-          extractWorkoutSnapshots(next),
-        );
+        // Визначаємо видалення відносно того самого списку, який редагував
+        // користувач. Кеш може вже містити наступну порцію синхронізації.
+        const cached =
+          peekFizrukDualWriteState() ?? EMPTY_FIZRUK_DUAL_WRITE_STATE;
         try {
-          triggerFizrukDualWrite(transition.prev, transition.next);
+          triggerFizrukDualWrite(
+            { ...cached, workouts: extractWorkoutSnapshots(previous.workouts) },
+            { ...cached, workouts: extractWorkoutSnapshots(next) },
+          );
         } catch (err) {
           // The trigger is fire-and-forget — it should never throw, but
           // surface unexpected sync failures via the existing banner so
@@ -175,7 +173,7 @@ export function useWorkouts() {
         return { ...previous, workouts: next };
       });
     },
-    [intended, setSnapshot],
+    [setSnapshot],
   );
 
   /**

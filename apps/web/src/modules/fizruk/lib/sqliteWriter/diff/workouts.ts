@@ -61,6 +61,8 @@ export interface FizrukWorkoutSnapshot {
 export interface WorkoutUpsertOp {
   readonly kind: "workout-upsert";
   readonly workout: FizrukWorkoutSnapshot;
+  /** У старих записах журналу немає переліку вилучень. */
+  readonly removed?: { items: string[]; sets: string[] };
 }
 
 export interface WorkoutDeleteOp {
@@ -80,7 +82,27 @@ export function diffWorkoutsOps(
     next,
     (w) => w.id,
     workoutChanged,
-    (w) => ops.push({ kind: "workout-upsert", workout: w }),
+    (w, previous) => {
+      const removed: NonNullable<WorkoutUpsertOp["removed"]> = {
+        items: [],
+        sets: [],
+      };
+      const counts = new Map(
+        w.items.map((item) => [item.id, item.sets?.length ?? 0]),
+      );
+      for (const item of previous?.items ?? []) {
+        const count = counts.get(item.id);
+        if (count === undefined) {
+          removed.items.push(item.id);
+          continue;
+        }
+        // Ідентифікатори підходів позиційні. Зникає лише хвіст списку.
+        for (let i = count; i < (item.sets?.length ?? 0); i++) {
+          removed.sets.push(`${item.id}:s${i}`);
+        }
+      }
+      ops.push({ kind: "workout-upsert", workout: w, removed });
+    },
     (id) => ops.push({ kind: "workout-delete", workoutId: id }),
   );
   return ops;

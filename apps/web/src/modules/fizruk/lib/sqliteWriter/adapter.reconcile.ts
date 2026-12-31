@@ -29,7 +29,10 @@ export async function reconcileRemovedChildren(
   userId: string,
   clientTs: string,
   keepIds: string[],
+  removedIds?: string[],
 ): Promise<void> {
+  // Відсутність у частковому знімку не означає видалення.
+  if (removedIds?.length === 0) return;
   // Ті самі умови, що й в UPDATE (`buildReconcileChildren` з LWW-захистом):
   // зібрати id ДО апдейту, бо після нього `deleted_at` уже не NULL.
   const notIn =
@@ -44,6 +47,7 @@ export async function reconcileRemovedChildren(
   // `clientTs`), а от tombstone-и в черзі й апдейт осиротілих підходів за
   // списком id зачепили б, тому такі id відкидаємо.
   const written = stagedRowIds(client, tableName);
+  const allowed = removedIds && new Set(removedIds);
   const doomed = (
     await client.all<{ id: string }>(
       `SELECT id FROM ${tableName}
@@ -51,7 +55,7 @@ export async function reconcileRemovedChildren(
         AND updated_at < ?`,
       [parentId, userId, ...keepIds, clientTs],
     )
-  ).filter(({ id }) => !written.has(id));
+  ).filter(({ id }) => !written.has(id) && (!allowed || allowed.has(id)));
 
   await softDeleteRemovedChildren(
     client,
@@ -61,6 +65,7 @@ export async function reconcileRemovedChildren(
     userId,
     clientTs,
     keepIds,
+    removedIds,
   );
 
   for (const { id } of doomed) {
