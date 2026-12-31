@@ -176,6 +176,7 @@ export function ReceiptScanSheet({
       resetSave();
       resetBulkReceipts();
     });
+    return undefined;
   }, [open, resetSave, resetBulkReceipts]);
 
   const openReview = (nextDraft: ReceiptDraft) => {
