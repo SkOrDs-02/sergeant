@@ -15,10 +15,12 @@ vi.mock("../auth/authClient", () => ({
 // і гілку послідовника ніхто б не перевірив.
 const ownership = vi.hoisted(() => ({
   value: "leader" as "leader" | "follower",
+  yielding: false,
   listeners: new Set<() => void>(),
 }));
 vi.mock("../db/dbOwnership", () => ({
-  claimDbOwnership: () => Promise.resolve(ownership.value),
+  claimDbOwnership: () =>
+    Promise.resolve(ownership.yielding ? "follower" : ownership.value),
   readDbOwnership: () => ownership.value,
   subscribeDbOwnership: (fn: () => void) => {
     ownership.listeners.add(fn);
@@ -30,6 +32,11 @@ function becomeFollower(): void {
   ownership.value = "follower";
   for (const fn of [...ownership.listeners]) fn();
 }
+
+const handoffPhases = [
+  { phase: "закриття SQLite ще триває", closed: false },
+  { phase: "базу вже передано", closed: true },
+];
 
 import {
   __resetSyncEngineWriterForTests,
@@ -53,6 +60,7 @@ function makeRuntime(): SyncEngineWriterRuntime {
 beforeEach(() => {
   __resetSyncEngineWriterForTests();
   ownership.value = "leader";
+  ownership.yielding = false;
   ownership.listeners.clear();
 });
 
@@ -153,6 +161,24 @@ describe("bootSyncEngineWriter", () => {
     expect(getSyncEngineWriter()).toBeNull();
   });
 
+  it.each(handoffPhases)(
+    "не запускає writer, якщо $phase",
+    async ({ closed }) => {
+      const writer = makeRuntime();
+      const createRuntime = vi.fn(async () => {
+        ownership.yielding = true;
+        if (closed) becomeFollower();
+        return writer;
+      });
+
+      await expect(bootSyncEngineWriter({ createRuntime })).resolves.toBeNull();
+      expect(createRuntime).toHaveBeenCalledOnce();
+      expect(writer.start).not.toHaveBeenCalled();
+      expect(getSyncEngineWriter()).toBeNull();
+      expect(ownership.listeners.size).toBe(0);
+    },
+  );
+
   // Догін курсора робить саме reader: 51 запит /api/v2/sync/pull за 80 с із
   // вкладки-послідовника, заміряно на планшеті 2026-09-23.
   it("не піднімає reader у вкладці-послідовнику", async () => {
@@ -179,6 +205,29 @@ describe("bootSyncEngineWriter", () => {
     expect(reader.stop).toHaveBeenCalledTimes(1);
     expect(getSyncEngineReader()).toBeNull();
   });
+
+  it.each(handoffPhases)(
+    "не запускає reader, якщо $phase",
+    async ({ closed }) => {
+      const reader = {
+        start: vi.fn(),
+        stop: vi.fn(),
+        pullOnce: vi.fn(),
+        pause: vi.fn(),
+      };
+      const createRuntime = vi.fn(async () => {
+        ownership.yielding = true;
+        if (closed) becomeFollower();
+        return reader;
+      });
+
+      await expect(bootSyncEngineReader({ createRuntime })).resolves.toBeNull();
+      expect(createRuntime).toHaveBeenCalledOnce();
+      expect(reader.start).not.toHaveBeenCalled();
+      expect(getSyncEngineReader()).toBeNull();
+      expect(ownership.listeners.size).toBe(0);
+    },
+  );
 
   it("does not throw when boot dependencies are unavailable", async () => {
     const captureException = vi.fn();

@@ -149,8 +149,10 @@ export function bootSyncEngineWriter(
   // пише лише в локальну базу), але це чистий шум, трафік і батарея.
   inFlight = claimDbOwnership()
     .then((owner) => (owner === "follower" ? null : createRuntime()))
-    .then((created) => {
-      if (!created) return null;
+    .then(async (created) => {
+      // Підготовка асинхронна. Поступка вже змінює результат claim,
+      // поки OPFS закривається й публічний стан ще показує лідера.
+      if (!created || (await claimDbOwnership()) === "follower") return null;
       runtime = created;
       runtime.start();
       // Лідерство можна віддати кнопкою «Працювати тут» уже після старту.
@@ -276,8 +278,8 @@ export function bootSyncEngineReader(
   // планшеті: 51 запит за 80 секунд із вкладки, яка нічого не показує.
   readerInFlight = claimDbOwnership()
     .then((owner) => (owner === "follower" ? null : createRuntime()))
-    .then((created) => {
-      if (!created) {
+    .then(async (created) => {
+      if (!created || (await claimDbOwnership()) === "follower") {
         // Вкладка-послідовник: pull робить лідер, тут «Завантажую…» не буде.
         settleSyncBootPending();
         return null;
