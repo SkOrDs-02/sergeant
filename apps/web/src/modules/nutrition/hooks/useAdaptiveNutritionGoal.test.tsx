@@ -674,6 +674,7 @@ describe("useAdaptiveNutritionGoal · застаріла норма", () => {
       adaptiveGoalIntent: "cutting",
       dailyTargetKcal: 2160,
       dailyTargetProtein_g: 160,
+      dailyTargetFat_g: 64,
     } as NutritionPrefs;
     const { result } = renderHook(() =>
       useAdaptiveNutritionGoal(EMPTY_LOG, prefs),

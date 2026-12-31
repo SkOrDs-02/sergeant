@@ -347,6 +347,7 @@ export function useAdaptiveNutritionGoal(
       ? null
       : staleNormWeight(
           prefs.dailyTargetProtein_g,
+          prefs.dailyTargetFat_g,
           prefs.adaptiveGoalIntent,
           analysis.currentWeightKg ?? biometrics.weightKg,
         ),

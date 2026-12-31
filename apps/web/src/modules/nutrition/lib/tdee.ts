@@ -300,20 +300,23 @@ export interface StaleNormWeight {
 /**
  * Чи порахована чинна норма для помітно іншої ваги.
  *
- * Вага на момент розрахунку ніде не зберігається, але однозначно читається з
- * білка: `computeMacrosForKcal` ставить його як вага × г/кг мети. Після ручної
- * правки цілі це вже не так, тож викликач питає лише за ввімкненого
- * `adaptiveGoalEnabled` (ручна правка його вимикає).
+ * Вага на момент розрахунку ніде не зберігається, але читається з білка й жиру:
+ * `computeMacrosForKcal` ставить обидва як вага × г/кг мети. Якщо вони дають
+ * різну вагу, ціль правили руками, і старої ваги ми не знаємо. Прапорця
+ * `adaptiveGoalEnabled` для цього мало: після правки його вмикають знову.
  */
 export function staleNormWeight(
   proteinG: number | null | undefined,
+  fatG: number | null | undefined,
   goal: NutritionGoalId | string,
   latestKg: number | null | undefined,
 ): StaleNormWeight | null {
-  if (!proteinG || !latestKg || !(proteinG > 0) || !(latestKg > 0)) return null;
-  const fromKg = Math.round(
-    proteinG / GOAL_MACRO_SPLIT[normalizeNutritionGoal(goal)].proteinPerKg,
-  );
+  if (!proteinG || !fatG || !latestKg) return null;
+  if (!(proteinG > 0) || !(fatG > 0) || !(latestKg > 0)) return null;
+  const split = GOAL_MACRO_SPLIT[normalizeNutritionGoal(goal)];
+  const fromKg = Math.round(proteinG / split.proteinPerKg);
+  // Допуск 1 г: обидва числа округлені до грама.
+  if (Math.abs(fatG - fromKg * split.fatPerKg) > 1) return null;
   return Math.abs(latestKg - fromKg) >= STALE_NORM_WEIGHT_DELTA_KG
     ? { fromKg, toKg: latestKg }
     : null;
