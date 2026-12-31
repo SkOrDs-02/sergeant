@@ -660,11 +660,11 @@ export function startMemoryIngestWorker(): StartedMemoryIngestWorker | null {
       err: serializeError(err, { includeStack: false }),
     });
     // Retries exhausted — write до DLQ. BullMQ emit-ить `failed` після КОЖНОЇ
-    // failed-спроби; ми пишемо лише коли retries-exhausted (final-attempt).
+    // failed-спроби; ліміт зберігається в job і переживає зміну env воркера.
     if (
       job &&
       isRetryableIngestError(err) &&
-      job.attemptsMade >= env.AI_MEMORY_INGEST_ATTEMPTS
+      job.attemptsMade >= (job.opts.attempts ?? 1)
     ) {
       aiMemoryIngestProcessedTotal.inc({
         outcome: "dlq",

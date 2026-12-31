@@ -805,17 +805,21 @@ describe("memory ingest BullMQ lifecycle and stats", () => {
     expect(bullmqMocks.queueAdd).toHaveBeenCalledWith("cofounder", payload, {});
   });
 
-  it("records enqueue_error when BullMQ add fails", async () => {
+  it("reports enqueue_error and propagates it to strict replay", async () => {
     const fresh = await loadFreshMemoryIngestModule();
     fresh.createBullConnectionMock.mockReturnValue({
       quit: vi.fn(),
       disconnect: vi.fn(),
     });
-    bullmqMocks.queueAdd.mockRejectedValue(new Error("redis write failed"));
+    const enqueueError = new Error("redis write failed");
+    bullmqMocks.queueAdd.mockRejectedValue(enqueueError);
 
     await expect(
       fresh.mod.enqueueMemoryIngest(samplePayload),
     ).resolves.toBeUndefined();
+    await expect(
+      fresh.mod.enqueueMemoryIngestStrict(samplePayload),
+    ).rejects.toBe(enqueueError);
 
     expect(fresh.enqueuedInc).toHaveBeenCalledWith({
       mode: "enqueue_error",
@@ -882,6 +886,58 @@ describe("memory ingest BullMQ lifecycle and stats", () => {
     expect(bullmqMocks.workerClose).toHaveBeenCalledOnce();
     expect(connection.quit).toHaveBeenCalledOnce();
   });
+
+  it.each([
+    {
+      scenario: "задача вичерпала дві спроби до поточного ліміту воркера",
+      opts: { attempts: 2 },
+      attemptsMade: 2,
+      goesToDlq: true,
+    },
+    {
+      scenario: "поточний ліміт воркера менший за ліміт задачі",
+      opts: { attempts: 7 },
+      attemptsMade: 5,
+      goesToDlq: false,
+    },
+    {
+      scenario: "задачу поставлено без повторних спроб",
+      opts: {},
+      attemptsMade: 1,
+      goesToDlq: true,
+    },
+  ])(
+    "застосовує збережені спроби задачі: $scenario",
+    async ({ opts, attemptsMade, goesToDlq }) => {
+      vi.stubEnv("AI_MEMORY_INGEST_ATTEMPTS", "5");
+      const fresh = await loadFreshMemoryIngestModule();
+      fresh.createBullConnectionMock.mockReturnValue({
+        quit: vi.fn(),
+        disconnect: vi.fn(),
+      });
+      const worker = fresh.mod.startMemoryIngestWorker();
+      try {
+        const failed = bullmqMocks.workerInstances[0]?.handlers["failed"];
+        if (!failed)
+          throw new Error("Worker did not register its failed handler");
+        const error = new Error("temporary embedding provider error");
+        failed({ data: samplePayload, attemptsMade, opts }, error);
+
+        if (goesToDlq) {
+          expect(recordIngestDlqMock).toHaveBeenCalledExactlyOnceWith({
+            payload: samplePayload,
+            errorMsg: error.message,
+            attempts: attemptsMade,
+          });
+        } else {
+          expect(recordIngestDlqMock).not.toHaveBeenCalled();
+        }
+      } finally {
+        await worker?.close();
+        vi.unstubAllEnvs();
+      }
+    },
+  );
 
   it("skips worker startup when disabled or Redis is unavailable", async () => {
     process.env["AI_MEMORY_ENABLED"] = "false";

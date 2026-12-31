@@ -59,7 +59,7 @@ Worker idempotency: BullMQ jobId = `${userId}:${source}:${sourceRef}`. На по
 Permanent-fail jobs пишуться у [`ai_memory_ingest_failed`](../../../apps/server/src/migrations/069_ai_memory_ingest_failed.sql) (migration 069) у двох випадках:
 
 1. **Non-retryable error** — `processMemoryIngestJob` ловить, log + `recordIngestDlq()`.
-2. **Retries-exhausted** — BullMQ emit-ить `failed`-event після `attemptsMade >= AI_MEMORY_INGEST_ATTEMPTS`; worker.on("failed") handler пише у DLQ.
+2. **Retries-exhausted** — BullMQ надсилає `failed` після кожної невдалої спроби. Воркер пише у DLQ, коли `attemptsMade` досягає ліміту зі збережених параметрів задачі. Зміна `AI_MEMORY_INGEST_ATTEMPTS` задає ліміт для нових задач.
 
 DLQ-row — `(user_id, source, source_ref, payload_json, error_msg, attempts, last_attempt_at, replayed_at, replay_count)`. Partial-UNIQUE `(user_id, source, source_ref) WHERE source_ref IS NOT NULL AND replayed_at IS NULL` гарантує idempotent INSERT — повторне permanent-fail тієї ж job-и bump-ить `attempts/last_attempt_at`, не плодить дублі.
 
