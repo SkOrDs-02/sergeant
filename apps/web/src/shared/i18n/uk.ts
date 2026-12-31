@@ -526,8 +526,8 @@ export const messages = {
       dismiss: "Скасувати",
     },
     pantrySyncing: {
-      title: "Синхронізую комору",
-      description: "Підтягую продукти з акаунта, це кілька секунд.",
+      title: "Оновлюю продукти…",
+      description: "Продукти з інших пристроїв зʼявляться тут.",
     },
     pantryEmpty: {
       // Не «Комора порожня» — цей рядок уже показує NutritionPantrySelector
