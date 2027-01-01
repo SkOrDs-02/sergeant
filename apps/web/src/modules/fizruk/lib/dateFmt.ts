@@ -13,7 +13,22 @@
  */
 
 import { deviceDayKey } from "@sergeant/shared";
-import { formatDateShort } from "@shared/lib/time/formatDate";
+import {
+  formatDateFull,
+  formatDateShort,
+  formatDayMonth,
+} from "@shared/lib/time/formatDate";
+
+/** Історія показує повний місяць і додає рік лише для дат іншого року. */
+export function formatHistoryDate(
+  date: Date,
+  todayKey: string = deviceDayKey(),
+): string {
+  if (!Number.isFinite(date.getTime())) return "";
+  return deviceDayKey(date).slice(0, 4) === todayKey.slice(0, 4)
+    ? formatDayMonth(date)
+    : formatDateFull(date);
+}
 
 /**
  * Той самий формат, що в доменних підписах «Прогресу» й журналу

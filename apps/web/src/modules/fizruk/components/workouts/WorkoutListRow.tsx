@@ -13,7 +13,7 @@ import {
 import { useMemo } from "react";
 import { NavRow } from "@shared/components/ui/NavRow";
 import { messages } from "@shared/i18n/uk";
-import { formatShortDate } from "../../lib/dateFmt";
+import { formatHistoryDate, formatShortDate } from "../../lib/dateFmt";
 import {
   joinMetaParts,
   workoutHistoryMetaLines,
@@ -35,12 +35,12 @@ export type WorkoutShape = {
 export function WorkoutListRow({
   workout,
   onOpen,
-  showKcal = true,
+  history = false,
 }: {
   workout: WorkoutShape;
   onOpen: () => void;
-  /** У довгій історії рядок коротший, витрати видно в записі. */
-  showKcal?: boolean;
+  /** В Історії місяць пишемо повністю, а калорії видно в самому записі. */
+  history?: boolean;
 }) {
   const full = useMemo(
     () => ({ ...workout, items: workout.items ?? [] }),
@@ -53,9 +53,11 @@ export function WorkoutListRow({
   const lines = useMemo(() => workoutHistoryMetaLines(full as never), [full]);
   // Обʼєм лишається в самому записі: тут рядок відповідає на «що й коли».
   const meta = [
-    formatShortDate(workout.startedAt),
+    history
+      ? formatHistoryDate(new Date(workout.startedAt))
+      : formatShortDate(workout.startedAt),
     lines.secondary.slice(0, 2).join(", "),
-    showKcal && typeof workout.kcalBurned === "number" && workout.kcalBurned > 0
+    !history && typeof workout.kcalBurned === "number" && workout.kcalBurned > 0
       ? `${workout.kcalBurned} ккал`
       : "",
   ].filter(Boolean);
@@ -82,7 +84,13 @@ export function WorkoutListRow({
       }
       caption={
         <>
-          {joinMetaParts(meta)}
+          {history ? (
+            <span className="block text-style-label">
+              {joinMetaParts(meta)}
+            </span>
+          ) : (
+            joinMetaParts(meta)
+          )}
           {workout.note && (
             <span className="mt-0.5 block line-clamp-2 italic">
               {workout.note}
@@ -91,6 +99,7 @@ export function WorkoutListRow({
         </>
       }
       value={lines.primary[0]}
+      stackValueWhenNarrow={history}
     />
   );
 }

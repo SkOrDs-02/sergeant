@@ -241,7 +241,64 @@ describe("ActiveHabitsSection", () => {
           }}
         />,
       );
-      expect(screen.getByText("2 із 30")).toBeInTheDocument();
+      expect(screen.getByText("2 із 30 днів")).toBeInTheDocument();
+      expect(screen.getByText("Щодня · за 30 днів")).toBeVisible();
+      expect(
+        screen.queryByText(/Натисни, щоб змінити/),
+      ).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("визначає період за початком звички, а не за кількістю днів у плані", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-03-10T12:00:00Z"));
+    try {
+      const initial = makeRoutine([
+        {
+          ...makeHabit("a", "Вода", 0),
+          startDate: "2026-03-03",
+          countTarget: 8,
+        },
+        { ...makeHabit("b", "Біг", 1), startDate: "2026-03-10" },
+        {
+          ...makeHabit("c", "Книга", 2),
+          startDate: "2026-02-09",
+          pauseIntervals: [{ from: "2026-02-09", to: "2026-03-01" }],
+        },
+        {
+          ...makeHabit("d", "Справа", 3),
+          recurrence: "once",
+          startDate: "2026-03-10",
+        },
+        {
+          ...makeHabit("e", "Плавання", 4),
+          recurrence: "flexible",
+          weeklyTargetHistory: [{ from: "2026-01-01", target: 2 }],
+        },
+        { ...makeHabit("f", "Відпочинок", 5), startDate: "2026-03-10" },
+      ]);
+      initial.skips = {
+        c: { "2026-03-07": { reason: "rest", at: "2026-03-07T10:00:00Z" } },
+        f: { "2026-03-10": { reason: "busy", at: "2026-03-10T10:00:00Z" } },
+      };
+      render(<Harness initial={initial} />);
+      const row = (name: string) =>
+        screen.getByRole("button", { name: new RegExp(name) });
+      expect(row("Вода")).toHaveTextContent("Щодня · від початку");
+      expect(row("Вода")).toHaveTextContent("0 із 8 днів");
+      expect(row("Біг")).toHaveTextContent("0 із 1 дня");
+      expect(row("Книга")).toHaveTextContent("Щодня · за 30 днів");
+      expect(row("Книга")).toHaveTextContent("0 із 8 днів");
+      expect(row("Плавання")).toHaveTextContent(
+        "2 рази на тиждень · за 30 днів",
+      );
+      expect(row("Плавання")).toHaveTextContent("0%");
+      expect(row("Справа")).not.toHaveTextContent(/із|за 30 днів|від початку/);
+      expect(row("Відпочинок")).not.toHaveTextContent(
+        /із|за 30 днів|від початку/,
+      );
     } finally {
       vi.useRealTimers();
     }

@@ -109,7 +109,13 @@ vi.mock("@parse/node-apn", () => {
 vi.stubGlobal("fetch", fetchMock);
 
 // ───────────────────────── Test imports ──────────────────────────
-import { retryDelayMs, sendAPNs, sendFCM, sendToUser } from "./send.js";
+import {
+  retryDelayMs,
+  sendAPNs,
+  sendFCM,
+  sendToUser,
+  sendToUserQuietly,
+} from "./send.js";
 import { loadApnsKey } from "./apnsClient.js";
 
 beforeEach(() => {
@@ -635,6 +641,69 @@ describe("sendToUser", () => {
     expect(deleteCall?.[1]).toEqual(["ios", "ios-tok"]);
   });
 
+  it.each([
+    { outcome: "збій запису", rowCount: null, cleaned: 0, expectedErrors: 2 },
+    { outcome: "вже очищені", rowCount: 0, cleaned: 0, expectedErrors: 0 },
+    {
+      outcome: "обидва записи змінені",
+      rowCount: 1,
+      cleaned: 2,
+      expectedErrors: 0,
+    },
+  ])(
+    "рахує лише збережене очищення та продовжує доставку ($outcome)",
+    async ({ rowCount, cleaned, expectedErrors }) => {
+      poolMock.query
+        .mockResolvedValueOnce({
+          rows: [
+            { token: "ios-tok", platform: "ios" },
+            { token: "android-tok", platform: "android" },
+          ],
+        })
+        .mockResolvedValueOnce({
+          rows: [
+            { endpoint: "https://push.example/sub", p256dh: "p", auth: "a" },
+          ],
+        });
+      if (rowCount === null) {
+        poolMock.query.mockRejectedValue(new Error("cleanup write failed"));
+      } else {
+        poolMock.query.mockResolvedValue({ rowCount });
+      }
+
+      apnsProviderSendMock.mockResolvedValueOnce({
+        sent: [],
+        failed: [
+          {
+            device: "ios-tok",
+            status: 410,
+            response: { reason: "Unregistered" },
+          },
+        ],
+      });
+      fetchMock.mockResolvedValueOnce(new Response(null, { status: 200 }));
+      sendWebPushMock.mockResolvedValueOnce({
+        outcome: "invalid_endpoint",
+        durationMs: 1,
+        attempts: 1,
+      });
+
+      const result = await sendToUser("u1", { title: "hi" });
+
+      expect(result.delivered).toEqual({ ios: 0, android: 1, web: 0 });
+      expect(result.cleaned).toBe(cleaned);
+      expect(result.errors).toHaveLength(expectedErrors);
+      if (rowCount === null) {
+        expect(result.errors).toEqual(
+          expect.arrayContaining([
+            { platform: "ios", reason: "cleanup_failed" },
+            { platform: "web", reason: "cleanup_failed" },
+          ]),
+        );
+      }
+    },
+  );
+
   it("cleans up dead FCM token on UNREGISTERED", async () => {
     poolMock.query
       .mockResolvedValueOnce({
@@ -817,6 +886,44 @@ describe("FCM upstream call is bounded", () => {
     // Сигнал саме таймаутний, а не вічно-відкритий: прив'язаний до
     // `PUSH_FCM_TIMEOUT_MS`, тож `aborted` ще false, але сигнал існує.
     expect(init.signal?.aborted).toBe(false);
+  });
+});
+
+describe("sendToUserQuietly", () => {
+  it("завершує виклик після збою читання підписок і фіксує контекст", async () => {
+    poolMock.query.mockRejectedValue(new Error("subscriptions unavailable"));
+
+    await expect(
+      sendToUserQuietly("u1", { title: "hi" }, { module: "routine" }),
+    ).resolves.toBeUndefined();
+    expect(loggerMock.warn).toHaveBeenCalledWith({
+      msg: "push.sendToUser failed (swallowed)",
+      module: "routine",
+      user_id: "u1",
+      err: { message: "subscriptions unavailable" },
+    });
+  });
+
+  it("логує нульове очищення й помилку, коли деактивація не збереглася", async () => {
+    poolMock.query
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({
+        rows: [
+          { endpoint: "https://push.example/sub", p256dh: "p", auth: "a" },
+        ],
+      })
+      .mockRejectedValueOnce(new Error("cleanup write failed"));
+    sendWebPushMock.mockResolvedValueOnce({ outcome: "invalid_endpoint" });
+
+    await sendToUserQuietly("u1", { title: "hi" }, { module: "routine" });
+
+    expect(loggerMock.info).toHaveBeenCalledWith({
+      msg: "push: delivered ios=0 android=0 web=0",
+      module: "routine",
+      user_id: "u1",
+      cleaned: 0,
+      errors: 1,
+    });
   });
 });
 
