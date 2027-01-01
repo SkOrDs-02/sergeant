@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { openHubModule } from "@shared/lib/modules/hubNav";
 import { useActiveFizrukWorkout } from "@shared/hooks/useActiveFizrukWorkout";
 import {
@@ -54,12 +54,35 @@ function ActiveWorkoutBannerTimer({ activeId }: { activeId: string }) {
   const startMs = findWorkoutStartedAtMs(activeId) ?? fallbackStartMs;
 
   const [nowMs, setNowMs] = useState(() => Date.now());
-  // Тост-трей стоїть НАД цією плашкою. Раніше він читав
-  // `--active-workout-banner-offset`, якої ніхто у репо не ставив — тобто
-  // змінна завжди розгорталась у `0px`, і на вузькому екрані (де тост
-  // 92vw) вони накладались. Публікуємо реальну зайняту смугу.
   const bannerRef = useRef<HTMLDivElement>(null);
   useBottomInsetVar(bannerRef, WORKOUT_BANNER_INSET_VAR);
+
+  // Після «Назад» дані тренування іноді приходять уже після повернення
+  // фокуса. Рядок звузив видиму область. Показуємо дію без зміни фокуса.
+  useLayoutEffect(() => {
+    const row = bannerRef.current;
+    if (!row) return;
+    const reveal = () => {
+      const target = document.activeElement;
+      if (
+        !(target instanceof HTMLElement) ||
+        target === document.body ||
+        !row.parentElement?.contains(target) ||
+        row.contains(target) ||
+        target.closest('nav, dialog, [role="dialog"]')
+      )
+        return;
+      const rect = target.getBoundingClientRect();
+      const top = row.getBoundingClientRect().top;
+      if (rect.bottom > top && rect.top < window.innerHeight)
+        target.scrollIntoView({ block: "nearest", behavior: "instant" });
+    };
+    reveal();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -71,31 +94,28 @@ function ActiveWorkoutBannerTimer({ activeId }: { activeId: string }) {
   const elapsedMin = computeElapsedMinutes(nowMs, startMs);
 
   const label =
-    elapsedMin > 0
-      ? `${elapsedMin} хв · Тренування триває`
-      : "Тренування триває";
+    elapsedMin > 0 ? `Тренування · ${elapsedMin} хв` : "Тренування триває";
 
   return (
     <div
       ref={bannerRef}
-      className="fixed left-4 z-40 pointer-events-none"
-      style={{ bottom: "calc(5.25rem + env(safe-area-inset-bottom, 0px))" }}
+      className="mx-auto w-full max-w-lg shrink-0 bg-bg px-4 py-2"
       aria-live="polite"
     >
       <button
         type="button"
         onClick={() => openHubModule("fizruk", `#workout/${activeId}`)}
-        className="pointer-events-auto flex items-center h-12 px-4 rounded-lg border border-control bg-panel text-text shadow-float hover:bg-panelHi transition-colors focus-ring"
+        className="flex w-full min-h-12 items-center rounded-lg border border-control bg-panel px-4 py-1.5 text-start text-text hover:bg-panelHi transition-colors focus-ring"
         aria-label={messages.fizruk.returnToActiveWorkout}
       >
-        <span className="text-style-label whitespace-nowrap">{label}</span>
+        <span className="min-w-0 text-style-label">{label}</span>
       </button>
     </div>
   );
 }
 
 /**
- * Persistent "return to active workout" CTA.
+ * Повернення до сесії окремим рядком перед видимим нижнім меню.
  *
  * Fizruk remembers the open workout in `fizruk_active_workout_id_v1`. If
  * the user navigates to the Hub (or another module) mid-set, the workout

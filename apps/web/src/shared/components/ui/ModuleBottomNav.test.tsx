@@ -5,6 +5,7 @@ import {
   resetVisualKeyboardInsetAdapter,
   setVisualKeyboardInsetAdapter,
 } from "@sergeant/shared";
+import { BottomNavRow } from "../layout/bottomNavRow";
 import { ModuleBottomNav } from "./ModuleBottomNav";
 
 const items = [
@@ -21,6 +22,24 @@ const items = [
 ] as const;
 
 describe("ModuleBottomNav", () => {
+  it.each([0, 320])("рядок над меню при висоті клавіатури %i", (inset) => {
+    setVisualKeyboardInsetAdapter(() => inset);
+    render(
+      <BottomNavRow.Provider value={<button>Тренування</button>}>
+        <ModuleBottomNav
+          items={items}
+          activeId="overview"
+          onChange={vi.fn()}
+          module="finyk"
+          ariaLabel="Module sections"
+        />
+      </BottomNavRow.Provider>,
+    );
+    const row = screen.queryByText("Тренування");
+    if (inset) expect(row).toBeNull();
+    else expect(row?.nextElementSibling).toBe(screen.getByRole("navigation"));
+  });
+
   afterEach(() => {
     cleanup();
     resetVisualKeyboardInsetAdapter();

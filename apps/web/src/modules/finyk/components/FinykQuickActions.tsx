@@ -3,9 +3,7 @@ import { createContext, useContext, useRef, type ReactNode } from "react";
 import { useVisualKeyboardInset } from "@sergeant/shared";
 import {
   useBottomInsetVar,
-  BOTTOM_NAV_INSET_VAR,
   QUICK_ACTIONS_INSET_VAR,
-  WORKOUT_BANNER_INSET_VAR,
 } from "@shared/hooks/useBottomInsetVar";
 import { Button } from "@shared/components/ui/Button";
 import { Icon } from "@shared/components/ui/Icon";
@@ -51,14 +49,7 @@ export function FinykQuickActions() {
           : "shrink-0 bg-bg"
       }
     >
-      {/* Коли внизу йде тренування, резервуємо тільки простір над меню.
-          Відступ у дочірньому блоці змінює висоту row і піднімає тост. */}
-      <div
-        className="mx-auto grid max-w-lg grid-cols-2 gap-2 px-4 pt-1"
-        style={{
-          paddingBottom: `calc(0.5rem + max(0px, var(${WORKOUT_BANNER_INSET_VAR}, 0px) - var(${BOTTOM_NAV_INSET_VAR}, 0px)))`,
-        }}
-      >
+      <div className="mx-auto grid max-w-lg grid-cols-2 gap-2 px-4 pt-1 pb-2">
         <Button
           tabIndex={keyboard ? -1 : undefined}
           className="min-h-11 min-w-0 px-2"

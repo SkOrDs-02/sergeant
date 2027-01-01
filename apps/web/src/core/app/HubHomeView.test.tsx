@@ -57,7 +57,12 @@ vi.mock("./HubMainContent", () => ({
   HubMainContent: () => <div data-testid="hub-main" />,
 }));
 vi.mock("./HubBottomNav", () => ({
-  HubBottomNav: () => <div data-testid="hub-bottom-nav" />,
+  HubBottomNav: ({ aboveNav }: { aboveNav?: ReactNode }) => (
+    <>
+      {aboveNav}
+      <div data-testid="hub-bottom-nav" />
+    </>
+  ),
 }));
 vi.mock("./HubModals", () => ({ HubModals: () => null }));
 vi.mock("./ActiveWorkoutBanner", () => ({

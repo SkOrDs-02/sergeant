@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { BottomNavRow } from "@shared/components/layout/bottomNavRow";
 import { useModuleNoticeSlot } from "@shared/components/layout/moduleNoticeSlot";
 import { cn } from "@shared/lib/ui/cn";
 import { lazyImport } from "../../core/lib/lazyImport";
@@ -80,7 +81,6 @@ export function ModuleShell({
     <div className="h-dvh flex flex-col bg-bg text-text overflow-hidden">
       <OfflineBanner />
       {noticeSlot ? createPortal(storageNotices, noticeSlot) : storageNotices}
-      {moduleId !== "fizruk" && <ActiveWorkoutBanner />}
       <Tag
         id="main"
         tabIndex={-1}
@@ -88,7 +88,11 @@ export function ModuleShell({
         className={cn(moduleAnimClass, "h-full flex flex-col outline-none")}
       >
         <ModuleErrorBoundary moduleId={moduleId} onBackToHub={goToHub}>
-          {children}
+          <BottomNavRow.Provider
+            value={moduleId === "fizruk" ? null : <ActiveWorkoutBanner />}
+          >
+            {children}
+          </BottomNavRow.Provider>
         </ModuleErrorBoundary>
       </Tag>
       <HubModals
