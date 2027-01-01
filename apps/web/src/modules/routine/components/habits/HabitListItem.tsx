@@ -114,7 +114,7 @@ export const HabitListItem = memo(function HabitListItem({
       draggable
       aria-grabbed={dragging}
       className={cn(
-        "flex min-h-[52px] cursor-grab items-center gap-1 py-2 active:cursor-grabbing",
+        "flex min-h-[52px] cursor-grab flex-wrap items-center gap-1 py-2 active:cursor-grabbing",
         dragging && "opacity-70",
       )}
       onDragStart={onDragStart}
@@ -122,30 +122,32 @@ export const HabitListItem = memo(function HabitListItem({
       onDragOver={onDragOver}
       onDrop={onDrop}
     >
-      <span className="min-w-0 flex-1">
+      <span className="max-w-full min-w-0 flex-[1_1_min-content]">
         <span className="block text-style-body font-semibold text-text">
           {title}
         </span>
         <span className="block text-style-caption text-muted">{caption}</span>
       </span>
-      <IconButton
-        size="sm"
-        variant="ghost"
-        className={ROUTINE_OUTLINE_ICON_BUTTON}
-        aria-label={fillName(COPY.moveUp, h.name)}
-        onClick={onMoveUp}
-      >
-        <Icon name="chevron-up" size="sm" aria-hidden />
-      </IconButton>
-      <IconButton
-        size="sm"
-        variant="ghost"
-        className={ROUTINE_OUTLINE_ICON_BUTTON}
-        aria-label={fillName(COPY.moveDown, h.name)}
-        onClick={onMoveDown}
-      >
-        <Icon name="chevron-down" size="sm" aria-hidden />
-      </IconButton>
+      <span className="ml-auto flex gap-1">
+        <IconButton
+          size="sm"
+          variant="ghost"
+          className={ROUTINE_OUTLINE_ICON_BUTTON}
+          aria-label={fillName(COPY.moveUp, h.name)}
+          onClick={onMoveUp}
+        >
+          <Icon name="chevron-up" size="sm" aria-hidden />
+        </IconButton>
+        <IconButton
+          size="sm"
+          variant="ghost"
+          className={ROUTINE_OUTLINE_ICON_BUTTON}
+          aria-label={fillName(COPY.moveDown, h.name)}
+          onClick={onMoveDown}
+        >
+          <Icon name="chevron-down" size="sm" aria-hidden />
+        </IconButton>
+      </span>
     </li>
   );
 });

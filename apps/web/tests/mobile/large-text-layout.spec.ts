@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { getWorld } from "../fixtures/worlds";
 import nutritionDay from "../fixtures/worlds/nutrition-day.json" with { type: "json" };
 import { applyScenario } from "../utils/scenario";
@@ -95,4 +95,89 @@ test("у Журналі повністю видно назви страв на 3
   await expect(
     page.getByRole("button", { name: /Додати: Вечеря/ }),
   ).toBeVisible();
+});
+
+for (const width of [320, 360]) {
+  test(`фільтри Програм показують вибране і не рухаються на ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto("/fizruk/programs");
+    const filters = ["Днів", "Місце", "Рівень"].map((name) =>
+      page.getByRole("combobox", { name, exact: true }),
+    );
+    const [days, place, level] = filters as [Locator, Locator, Locator];
+    await expect(days).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    // Відносно першого поля: сторінка ще може рухатись через анімацію входу.
+    const boxes = () =>
+      days.evaluate((first) => {
+        const origin = first.getBoundingClientRect();
+        return [...document.querySelectorAll("main select")].map((el) => {
+          const r = el.getBoundingClientRect();
+          return [r.x - origin.x, r.y - origin.y, r.width, r.height].map(
+            Math.round,
+          );
+        });
+      });
+    const before = await boxes();
+    expect(before).toHaveLength(3);
+    // На дотикових екранах текст полів 16px: місце й рівень поруч від 360 px.
+    if (width === 360) expect(before[1]?.[1]).toBe(before[2]?.[1]);
+
+    const check = async () => {
+      expect(await boxes()).toEqual(before);
+      for (const filter of filters) {
+        const spare = await filter.evaluate((el) => {
+          const select = el as HTMLSelectElement;
+          const css = getComputedStyle(select);
+          const ctx = document.createElement("canvas").getContext("2d");
+          if (!ctx) throw new Error("canvas 2d");
+          ctx.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+          return (
+            select.clientWidth -
+            parseFloat(css.paddingLeft) -
+            parseFloat(css.paddingRight) -
+            ctx.measureText(select.selectedOptions[0]?.text ?? "").width
+          );
+        });
+        expect(spare).toBeGreaterThanOrEqual(0);
+      }
+    };
+    await check();
+    // Зворотний порядок вибору, потім скидання по одному.
+    await level.selectOption({ label: "середній" });
+    await check();
+    await place.selectOption({ label: "Власна вага" });
+    await check();
+    await days.selectOption({ label: "3 дні на тиждень" });
+    await check();
+    for (const filter of filters) {
+      await filter.selectOption("");
+      await check();
+    }
+  });
+}
+
+test("стрілки порядку звичок тримаються разом на 320 px при 200%", async ({
+  page,
+}) => {
+  await applyScenario(page, "routine-streaks", "/routine/habits");
+  await page.getByRole("button", { name: "Змінити порядок" }).click();
+  await largeText(page);
+  const row = page.getByRole("listitem").filter({ hasText: "Прогулянка" });
+  const up = row.getByRole("button", { name: "Вище: Прогулянка" });
+  const down = row.getByRole("button", { name: "Нижче: Прогулянка" });
+  const lines = await row
+    .getByText("Прогулянка", { exact: true })
+    .evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getClientRects().length;
+    });
+  expect(lines).toBe(1);
+  expect((await up.boundingBox())?.y).toBe((await down.boundingBox())?.y);
+
+  await up.click();
+  await expect(up).toBeFocused();
 });
