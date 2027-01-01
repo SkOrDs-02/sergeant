@@ -86,6 +86,78 @@ describe("Варто знати", () => {
   });
 });
 describe("mergeNowItems — близнюки", () => {
+  it("після тренування зберігає одну пораду про білок за день і обидва id", () => {
+    const path = "/nutrition/log?date=2026-04-27";
+    const row = rec({
+      id: "nutrition_post_workout_protein",
+      priority: 88,
+      destination: { path, label: "Переглянути журнал" },
+    });
+    const twins = (target: string) =>
+      mergeNowItems(
+        [row],
+        [
+          insight({
+            id: "nutrition-protein-low",
+            action: { type: "navigate", path: target },
+          }),
+        ],
+      );
+    expect(twins(path)).toMatchObject([
+      {
+        id: row.id,
+        insightId: "nutrition-protein-low",
+        action: { kind: "navigate", path },
+      },
+    ]);
+    expect(twins("/nutrition/log?date=2026-04-26")).toHaveLength(2);
+  });
+  it("обʼєднує лише дві пропозиції створити ліміт на кафе та ресторани", () => {
+    const path = "/finyk/budgets?newLimit=restaurant";
+    const coffee = insight({
+      id: "finyk-coffee-limit-2026-04",
+      module: "finyk",
+      action: { type: "navigate", path },
+    });
+    const rows = (limitCategoryId: string) =>
+      mergeNowItems(
+        [
+          rec({
+            id: `finyk_frequent_no_budget_${limitCategoryId}`,
+            module: "finyk",
+            priority: 55,
+            limitCategoryId,
+          }),
+        ],
+        [coffee],
+      );
+    expect(rows("restaurant")).toMatchObject([
+      { insightId: coffee.id, action: { kind: "navigate", path } },
+    ]);
+    expect(rows("food")).toHaveLength(2);
+  });
+  it("не плутає ліміти однієї категорії і різні періоди", () => {
+    const row = rec({
+      id: "budget_over_food",
+      module: "finyk",
+      priority: 90,
+      actionHash: "budgets?limit=a&period=2026-04",
+    });
+    const rows = (query: string) =>
+      mergeNowItems(
+        [row],
+        [
+          insight({
+            id: "finyk-budget-overrun-food",
+            module: "finyk",
+            action: { type: "navigate", path: `/finyk/budgets?${query}` },
+          }),
+        ],
+      );
+    expect(rows("limit=a&period=2026-04")).toHaveLength(1);
+    expect(rows("limit=b&period=2026-04")).toHaveLength(2);
+    expect(rows("limit=a&period=2026-05")).toHaveLength(2);
+  });
   it("близнюк дає ОДИН рядок: дія з Rec, чип AI з Insight, обидва id походження", () => {
     const items = mergeNowItems(
       [

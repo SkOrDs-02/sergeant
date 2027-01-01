@@ -67,13 +67,13 @@ describe("useProteinLowInsight", () => {
     expect(result.current).toMatchObject({
       id: "nutrition-protein-low",
       module: "nutrition",
-      action: { type: "navigate", path: "/nutrition/log" },
+      action: { type: "navigate", path: "/nutrition/log?date=2026-06-23" },
     });
     expect(result.current?.title).toContain("30");
     expect(result.current?.title).toContain("120");
     // Зйомка 2026-11-18: «з 120г» без пробілу перед одиницею.
-    expect(result.current?.title).toBe("Білку: 30 з 120\u00a0г");
-    expect(result.current?.subtitle).toBe("Додати джерело білка");
+    expect(result.current?.title).toBe("Білок · 30 з 120\u00a0г");
+    expect(result.current?.subtitle).toBe("Переглянути журнал");
   });
 
   it("softens the subtitle instead of silencing the nudge when the day is mostly photoAI-estimated (nutrition audit E-5)", () => {
@@ -82,6 +82,6 @@ describe("useProteinLowInsight", () => {
       useProteinLowInsight(log, { dailyTargetProtein_g: 120 } as never),
     );
     expect(result.current?.subtitle).toContain("Білка, схоже, мало");
-    expect(result.current?.subtitle).not.toBe("Додати джерело білка");
+    expect(result.current?.subtitle).not.toBe("Переглянути журнал");
   });
 });

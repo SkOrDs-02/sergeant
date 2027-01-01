@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { logger } from "@shared/lib";
-import { deviceDayKey } from "@sergeant/shared";
+import { deviceDayKey, habitReminderPath } from "@sergeant/shared";
 import {
   safeListLSKeys,
   safeReadStringLS,
@@ -94,6 +94,10 @@ export function useRoutineReminders(routine: RoutineState): void {
       // Звички, чиє нагадування за часом припадає на цю хвилину: у вечірнє
       // зведення «серія під загрозою» вони не дублюються.
       const dueNowHabitIds = new Set<string>();
+      const pending: {
+        habit: RoutineState["habits"][number];
+        storageKey: string;
+      }[] = [];
 
       for (const h of r.habits) {
         if (h.archived) continue;
@@ -119,13 +123,30 @@ export function useRoutineReminders(routine: RoutineState): void {
         const storageKey = `${ROUTINE_NOTIFY_PREFIX}${h.id}_${hm}_${dk}`;
         if (safeReadStringLS(storageKey, null)) continue;
 
-        const { title, body } = reminderNotificationContent(
-          h,
-          getRoutineReminderPrivacy(r.prefs),
-        );
-        showReminderNotification(title, body, storageKey, {
+        pending.push({ habit: h, storageKey });
+      }
+      const first = pending[0];
+      if (first) {
+        const privacy = getRoutineReminderPrivacy(r.prefs);
+        const grouped = pending.length > 1;
+        const { title, body } = grouped
+          ? {
+              title: "Нагадування",
+              body:
+                privacy === "minimal"
+                  ? "Переглянь звички на сьогодні."
+                  : "Сьогодні: " +
+                    [...new Set(pending.map((p) => p.habit.name))].join(", ") +
+                    ".",
+            }
+          : reminderNotificationContent(first.habit, privacy);
+        const tag = grouped ? "reminders-" + dk + "-" + hm : first.storageKey;
+        void showReminderNotification(title, body, tag, {
           module: "routine",
+          url: habitReminderPath(dk, grouped ? undefined : first.habit.id),
         });
+      }
+      for (const { storageKey } of pending) {
         // `safeWriteLS` keeps raw strings as-is (no JSON.stringify), so the
         // stored value matches the legacy `localStorage.setItem(_, "1")`
         // shape that `safeReadStringLS(_) → "1"` then short-circuits on

@@ -20,7 +20,7 @@
 import {
   ROUTINE_NOTIFY_PREFIX,
   STREAK_AT_RISK_HM,
-  STREAK_AT_RISK_URL,
+  streakAtRiskPath,
   isStreakAtRiskAlertActive,
   selectStreaksAtRisk,
   streakAtRiskNotificationContent,
@@ -94,11 +94,12 @@ async function deliver(
   title: string,
   body: string,
   storageKey: string,
+  url: string,
 ): Promise<void> {
   if (await alreadyPending(storageKey)) return;
   await showReminderNotification(title, body, storageKey, {
     module: "routine",
-    url: STREAK_AT_RISK_URL,
+    url,
   });
 }
 
@@ -148,6 +149,6 @@ export function maybeNotifyStreakAtRisk(
   // наступний тік не має стартувати другу доставку; і коли сповіщення вже
   // висить від push, мітка потрібна так само.
   markStreakAtRiskShown(dayKey);
-  void deliver(title, body, storageKey);
+  void deliver(title, body, storageKey, streakAtRiskPath(dayKey, items));
   return true;
 }

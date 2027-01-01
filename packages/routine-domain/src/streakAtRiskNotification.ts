@@ -13,7 +13,7 @@
  * лишається кількість і число днів.
  */
 
-import { pluralDays, pluralHabits } from "@sergeant/shared";
+import { habitReminderPath, pluralDays, pluralHabits } from "@sergeant/shared";
 
 import { ROUTINE_NOTIFY_PREFIX } from "./reminders.js";
 import type { StreakAtRisk } from "./streakAtRisk.js";
@@ -21,7 +21,15 @@ import type { StreakAtRisk } from "./streakAtRisk.js";
 export const STREAK_AT_RISK_TITLE = "Серія під загрозою";
 
 /** Куди веде клік по сповіщенню (вкладка й push). */
-export const STREAK_AT_RISK_URL = "/routine/today";
+export function streakAtRiskPath(
+  day: string,
+  items: readonly Pick<StreakAtRisk, "habitId">[],
+) {
+  return habitReminderPath(
+    day,
+    items.length === 1 ? items[0]?.habitId : undefined,
+  );
+}
 
 /** Режим приватності нагадувань (`routineReminderPrivacy`). */
 export type StreakAtRiskPrivacy = "full" | "minimal";

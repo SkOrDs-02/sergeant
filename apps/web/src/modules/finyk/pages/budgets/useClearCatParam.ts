@@ -2,10 +2,8 @@
  * Last validated: 2026-11-29
  * Status: Active
  *
- * Прибирає одноразовий `?cat=…` з URL після того, як сторінка Планування його
- * опрацювала (розгорнула «Ліміти» і підсвітила картку). Без цього параметр
- * лишається в адресі й ефект розгортання спрацьовує знову на кожну зміну
- * `limitsOpen`, тож секцію неможливо згорнути.
+ * Прибирає одноразові параметри плану після вибору картки або форми.
+ * Зберігає сторонні параметри.
  *
  * `replace: true` — службова навігація, нового запису в історії не буде.
  * Поза `<Router>` (ізольовані тести сторінки) хук нічого не робить: вибір
@@ -20,9 +18,10 @@ function useClearCatParamRouted(): () => void {
   const navigate = useNavigate();
   return useCallback(() => {
     const params = new URLSearchParams(location.search);
-    if (!params.has("cat") && !params.has("newLimit")) return;
-    params.delete("newLimit");
-    params.delete("cat");
+    const keys = ["cat", "newLimit", "goal", "limit"];
+    if (!keys.some((key) => params.has(key))) return;
+    if (params.has("limit")) params.delete("period");
+    for (const key of keys) params.delete(key);
     const search = params.toString();
     void navigate(
       { pathname: location.pathname, search: search ? `?${search}` : "" },

@@ -88,6 +88,16 @@ export function finykLimitPeriodKey(
   return toKyivISODate(nowMs).slice(0, 7);
 }
 
+/** Спільна адреса підказки й push всередині Фініка. Разовий ліміт не має періоду. */
+export function finykLimitRoute(
+  budgetId: string | undefined,
+  periodKey: string | null,
+): string {
+  if (!budgetId) return "budgets";
+  const period = periodKey ? `&period=${encodeURIComponent(periodKey)}` : "";
+  return `budgets?limit=${encodeURIComponent(budgetId)}${period}`;
+}
+
 /** Ключ дедупу `push_reminder_log` для порога ліміту. */
 export function finykLimitDedupKey(
   budgetId: string,

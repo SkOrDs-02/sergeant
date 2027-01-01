@@ -12,7 +12,14 @@ import {
   isApplyingInjuries,
   subscribeInjuryPull,
 } from "../../core/syncEngine/injuryPullState";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useToast } from "@shared/hooks/useToast";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   ModuleShell,
   StorageErrorBanner,
@@ -87,7 +94,7 @@ function FizrukAppBody({
   onPwaActionConsumed,
 }: FizrukAppProps = {}) {
   const [side, setSide] = useState<"front" | "back">("front");
-  const { page, segments, navigate, evidenceDate } =
+  const { page, segments, navigate, evidenceDate, reminderTemplateId } =
     useFizrukRoute("dashboard");
   const exerciseId =
     page === "exercise" && segments[0] ? segments[0] : undefined;
@@ -132,6 +139,21 @@ function FizrukAppBody({
   } = useWorkouts();
   const firstPull = useFirstCloudPullPhase();
   const programPending = journalLoaded === false || firstPull === "loading";
+  const { info } = useToast();
+  const handledReminder = useRef<string | null>(null);
+  useEffect(() => {
+    if (!reminderTemplateId) {
+      handledReminder.current = null;
+      return;
+    }
+    if (programPending || handledReminder.current === reminderTemplateId)
+      return;
+    handledReminder.current = reminderTemplateId;
+    if (monthlyPlan.todayTemplateId !== reminderTemplateId)
+      info(
+        "План на сьогодні змінився. Перевір, яке тренування заплановано зараз.",
+      );
+  }, [programPending, reminderTemplateId, monthlyPlan.todayTemplateId, info]);
   // Журнал веде курсор програми (П-10): сьогоднішня сесія — слот після
   // останнього повноцінного тренування програми, а не день тижня.
   const {
@@ -150,6 +172,7 @@ function FizrukAppBody({
 
   useFizrukWorkoutReminder({
     enabled: !!monthlyPlan.todayTemplateId,
+    templateId: monthlyPlan.todayTemplateId,
     reminderEnabled: monthlyPlan.reminderEnabled,
     reminderHour: monthlyPlan.reminderHour,
     reminderMinute: monthlyPlan.reminderMinute,

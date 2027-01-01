@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   STREAK_AT_RISK_TITLE,
-  STREAK_AT_RISK_URL,
+  streakAtRiskPath,
   streakAtRiskNotificationContent,
   streakAtRiskNotifyKey,
 } from "./streakAtRiskNotification.js";
@@ -52,7 +52,13 @@ describe("streakAtRiskNotificationContent", () => {
     );
   });
 
-  it("лінк веде на сьогоднішній екран", () => {
-    expect(STREAK_AT_RISK_URL).toBe("/routine/today");
+  it("обирає день та єдину звичку, для кількох залишає день", () => {
+    const one = { habitId: "a/b" };
+    expect(streakAtRiskPath("2026-12-31", [one])).toBe(
+      "/routine?routineDay=2026-12-31&habit=a%2Fb",
+    );
+    expect(streakAtRiskPath("2026-12-31", [one, { habitId: "x" }])).toBe(
+      "/routine?routineDay=2026-12-31",
+    );
   });
 });

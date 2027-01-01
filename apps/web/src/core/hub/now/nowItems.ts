@@ -143,6 +143,7 @@ export const REC_INSIGHT_TWINS: ReadonlyArray<{
   parametric?: true;
 }> = [
   { rec: "nutrition_protein_low", insight: "nutrition-protein-low" },
+  { rec: "nutrition_post_workout_protein", insight: "nutrition-protein-low" },
   { rec: "routine_evening_reminder", insight: "routine-todo-evening" },
   { rec: "fizruk_upcoming", insight: "fizruk-rest-day-overdue" },
   { rec: "fizruk_long_break", insight: "fizruk-rest-day-overdue" },
@@ -153,21 +154,55 @@ export const REC_INSIGHT_TWINS: ReadonlyArray<{
 ];
 
 function isTwin(rec: Rec, insight: Insight): boolean {
+  const path =
+    insight.action.type === "navigate" ? insight.action.path : undefined;
+  if (
+    rec.limitCategoryId === "restaurant" &&
+    insight.id.startsWith("finyk-coffee-limit-")
+  ) {
+    return path === "/finyk/budgets?newLimit=restaurant";
+  }
   for (const twin of REC_INSIGHT_TWINS) {
     if (twin.parametric) {
       if (!rec.id.startsWith(twin.rec) || !insight.id.startsWith(twin.insight))
         continue;
+      // Для нових адрес потрібен збіг ліміту й періоду. Зіставлення
+      // категорій лишається тільки для пари старих адрес.
+      if (
+        rec.actionHash?.startsWith("budgets?limit=") ||
+        path?.startsWith("/finyk/budgets?limit=")
+      ) {
+        return path === `/finyk/${rec.actionHash}`;
+      }
       const recKeys = rec.id.slice(twin.rec.length).split("+");
       const insightKey = insight.id.slice(twin.insight.length);
       if (recKeys.includes(insightKey)) return true;
       continue;
     }
-    if (rec.id === twin.rec && insight.id === twin.insight) return true;
+    if (rec.id === twin.rec && insight.id === twin.insight) {
+      if (
+        rec.destination &&
+        (rec.module === "nutrition" || rec.module === "routine")
+      ) {
+        return rec.destination.path === path;
+      }
+      return true;
+    }
   }
   return false;
 }
 
 function actionOfRec(rec: Rec): NowAction {
+  if (rec.destination) return { kind: "navigate", ...rec.destination };
+  if (rec.module === "finyk" && rec.actionHash) {
+    const path = `/finyk/${rec.actionHash}`;
+    if (rec.id.startsWith("goal_almost_"))
+      return { kind: "navigate", path, label: "Переглянути ціль" };
+    if (rec.id === "finyk_daily_vs_weekly_pace")
+      return { kind: "navigate", path, label: "Переглянути витрати" };
+    if (rec.actionHash.startsWith("budgets?limit="))
+      return { kind: "navigate", path, label: "Переглянути ліміт" };
+  }
   if (rec.limitCategoryId)
     return {
       kind: "navigate",
@@ -261,7 +296,9 @@ function fromRec(rec: Rec, insight?: Insight): NowItem {
     title: rec.title,
     body: rec.body || undefined,
     action: actionOfRec(rec),
-    askAiPrompt: insight?.askAiPrompt,
+    askAiPrompt: insight?.askAiPrompt
+      ? maskAmountsInText(insight.askAiPrompt)
+      : undefined,
     recId: rec.id,
     pauseSince: rec.pauseSince,
     insightId: insight?.id,
@@ -278,7 +315,9 @@ function fromInsight(insight: Insight): NowItem {
     // «Приховати суми» їх маскуємо, решта тексту лишається.
     body: insight.subtitle ? maskAmountsInText(insight.subtitle) : undefined,
     action: actionOfInsight(insight),
-    askAiPrompt: insight.askAiPrompt,
+    askAiPrompt: insight.askAiPrompt
+      ? maskAmountsInText(insight.askAiPrompt)
+      : undefined,
     insightId: insight.id,
   };
 }

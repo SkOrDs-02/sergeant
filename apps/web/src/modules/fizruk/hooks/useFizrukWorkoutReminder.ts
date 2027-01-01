@@ -1,3 +1,4 @@
+import { workoutReminderPath } from "@sergeant/shared";
 import { useCallback, useEffect, useRef } from "react";
 import { safeReadStringLS, safeWriteLS } from "@shared/lib/storage/storage";
 import {
@@ -21,11 +22,13 @@ function readLastFiredDay(): string | null {
  */
 export function useFizrukWorkoutReminder({
   enabled,
+  templateId,
   reminderHour,
   reminderMinute,
   reminderEnabled,
 }: {
   enabled: boolean;
+  templateId?: string | null;
   reminderHour: number;
   reminderMinute: number;
   reminderEnabled: boolean;
@@ -36,10 +39,10 @@ export function useFizrukWorkoutReminder({
   const firedRef = useRef<string | null>(readLastFiredDay());
 
   // Keep a stable ref so onMinuteTick closure doesn't need to list these as deps.
-  const configRef = useRef({ reminderHour, reminderMinute });
+  const configRef = useRef({ reminderHour, reminderMinute, templateId });
   useEffect(() => {
-    configRef.current = { reminderHour, reminderMinute };
-  }, [reminderHour, reminderMinute]);
+    configRef.current = { reminderHour, reminderMinute, templateId };
+  }, [reminderHour, reminderMinute, templateId]);
 
   // AI-CONTEXT: тут раніше стояв `postMessage("FIZRUK_STATE_UPDATE")`, що
   // живив цикл нагадувань усередині сервіс-воркера. Цикл прибрано — він не
@@ -79,7 +82,10 @@ export function useFizrukWorkoutReminder({
         // шляхи можуть спрацювати на одну хвилину, і лише однаковий тег
         // робить другий банер заміщенням, а не другим рядком у шторці.
         `fizruk_notify_${dayKey}`,
-        { module: "fizruk" },
+        {
+          module: "fizruk",
+          url: workoutReminderPath(dayKey, configRef.current.templateId),
+        },
       )
         .then(persistFired)
         .catch(onShowFailed);

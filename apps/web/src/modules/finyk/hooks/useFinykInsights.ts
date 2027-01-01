@@ -74,6 +74,7 @@ export function useFinykInsights(
   });
 
   const coffeeInsight = useCoffeeLimitInsight({
+    budgets: slots.budgets,
     transactions: statTransactions,
     txCategories: slots.txCategories,
     txSplits: slots.txSplits,

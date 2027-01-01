@@ -59,6 +59,20 @@ describe("BudgetAlertsList", () => {
     expect(container.textContent).not.toMatch(/понад \d+%/);
   });
 
+  it("не округлює попередження за копійку до ліміту до 100%", () => {
+    render(
+      <BudgetAlertsList
+        budgetAlerts={usages([makeBudget(1000)], [makeTx("t1", -99_999)], {
+          t1: CATEGORY,
+        })}
+        onOpenLimit={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /99%/ })).toHaveTextContent(
+      "99%",
+    );
+  });
+
   it("renders an over-limit row marked перевищено when spend exceeds the limit", () => {
     const tx = makeTx("t1", -150000); // 1500 ₴
     const onOpenLimit = vi.fn();

@@ -91,6 +91,7 @@ export function FinykInsightsBlock({
   });
 
   const coffeeInsight = useCoffeeLimitInsight({
+    budgets,
     transactions,
     txCategories,
     txSplits,
@@ -147,7 +148,7 @@ export function FinykInsightsBlock({
           onActivate={() => handleActivate(insight)}
           onAskAi={() =>
             emitHubBus("openChat", {
-              message: insight.askAiPrompt,
+              message: maskAmountsInText(insight.askAiPrompt, hidden),
               autoSend: false,
             })
           }

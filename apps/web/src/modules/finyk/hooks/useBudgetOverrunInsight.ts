@@ -25,10 +25,15 @@ import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundCredits";
 import {
   calcLimitUsages,
   getCurrentMonthContext,
+  formatBudgetAmount,
   formatLimitBudgetLabel,
   formatLimitUsedLabel,
   type LimitUsageEntry,
 } from "@sergeant/finyk-domain/domain/budget";
+import {
+  finykLimitPeriodKey,
+  finykLimitRoute,
+} from "@sergeant/finyk-domain/domain/limitPush";
 import { resolveExpenseCategoryMeta } from "@sergeant/finyk-domain/domain/categories";
 import type { Insight } from "@shared/lib/insights/types";
 import type {
@@ -37,7 +42,6 @@ import type {
 } from "@sergeant/finyk-domain/domain/types";
 import type { Budget } from "@sergeant/finyk-domain/domain/types";
 import {
-  formatNumberUk,
   kyivDayStartMs,
   kyivMondayStartMs,
   pluralDays,
@@ -111,10 +115,14 @@ export function useBudgetOverrunInsight({
     // Same base as the Overview budget plashka (`BudgetAlertsList`): percent
     // of the limit used, not percent above it. The two surfaces render side by
     // side, so a shared base is what keeps them from reading as a data bug.
-    const pct = Math.round(pctRaw);
-    const overage = Math.round(spent - limit);
+    const overage =
+      Math.round(worst.exceededBy * 100) > 0
+        ? `Перевищено на ${formatBudgetAmount(worst.exceededBy)}`
+        : "Ліміт вичерпано";
     // eslint-disable-next-line no-restricted-syntax -- wall-clock instant, passed straight into Kyiv-anchored period helpers
-    const daysLeft = daysLeftInLimitPeriod(budget.period, new Date());
+    const now = new Date();
+    const daysLeft = daysLeftInLimitPeriod(budget.period, now);
+    const period = finykLimitPeriodKey(budget, now.getTime());
     const catLabel =
       formatLimitBudgetLabel(
         budget,
@@ -125,17 +133,17 @@ export function useBudgetOverrunInsight({
       id: `finyk-budget-overrun-${budget.categoryId}`,
       module: "finyk",
       title: `${catLabel}: ${formatLimitUsedLabel(pctRaw)}`,
-      subtitle: `+${formatNumberUk(overage)}\u202F₴.${
+      subtitle: `${overage}.${
         daysLeft === null
           ? ""
           : daysLeft === 0
             ? " Сьогодні останній день періоду."
             : ` Залишилось ${daysLeft} ${pluralDays(daysLeft)}.`
       }`,
-      askAiPrompt: `У Фініку категорія "${catLabel}" вже ${formatNumberUk(Math.round(spent))}\u202F₴ із бюджету ${formatNumberUk(Math.round(limit))}\u202F₴ (+${pct - 100}%). Це разовий сплеск чи тренд? Що підрізати?`,
+      askAiPrompt: `За лімітом «${catLabel}» витрачено ${formatBudgetAmount(spent)} із ${formatBudgetAmount(limit)}. ${overage}. Це разовий сплеск чи тренд?`,
       action: {
         type: "navigate",
-        path: `/finyk/budgets?cat=${budget.categoryId}`,
+        path: `/finyk/${finykLimitRoute(budget.id, period)}`,
       },
       // Hub-only (Фаза 3, finyk-observations spec PR-1): BudgetAlertsList
       // already shows every overrun category on the Finyk Overview itself,

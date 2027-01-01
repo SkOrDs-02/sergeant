@@ -379,8 +379,8 @@ export function NutritionDashboard({
           onActivate={() => {
             if (insight.action.type === "navigate") {
               // Map insight paths to in-module navigation callbacks.
-              if (insight.action.path === "/nutrition/log") {
-                onGoToLog?.();
+              if (insight.action.path.split("?")[0] === "/nutrition/log") {
+                onGoToLog?.(today);
               } else if (insight.action.path === "/nutrition/menu") {
                 onGoToDailyPlan?.();
               }

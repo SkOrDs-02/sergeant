@@ -1,3 +1,8 @@
+import {
+  habitReminderPath,
+  mealReminderPath,
+  workoutReminderPath,
+} from "@sergeant/shared";
 /**
  * Чиста логіка «які нагадування мають спрацювати саме зараз».
  *
@@ -142,7 +147,7 @@ export function routineDueNow({
       title: privacyMinimal ? "Рутина" : habit.name,
       // Тіло однакове в обох режимах: назву звички ховає лише заголовок.
       body: "Час для звички",
-      url: "/?module=routine",
+      url: habitReminderPath(dayKey, habit.id),
       at: hm,
       label: privacyMinimal ? "звичка" : habit.name,
     });
@@ -158,6 +163,7 @@ export interface FizrukPlanRow {
   reminderMinute: number;
   /** Чи призначено на `dayKey` тренування (є `templateId`). */
   hasWorkoutToday: boolean;
+  templateId?: string;
 }
 
 /** Київський `HH:MM` нагадування про тренування для рядка плану. */
@@ -189,7 +195,7 @@ export function fizrukDueNow(
       dedupKey: `fizruk_notify_${dayKey}`,
       title: "Фізрук",
       body: "Сьогодні за планом тренування",
-      url: "/?module=fizruk",
+      url: workoutReminderPath(dayKey, row.templateId),
       at: hm,
       label: "тренування",
     });
@@ -228,7 +234,7 @@ export function nutritionDueNow(
       dedupKey: `nutrition_notify_${dayKey}`,
       title: "Їжа",
       body: "Час записати прийом їжі",
-      url: "/?module=nutrition",
+      url: mealReminderPath(dayKey),
       at: hm,
       label: "запис їжі",
     });

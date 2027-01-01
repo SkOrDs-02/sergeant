@@ -28,6 +28,7 @@ import { TxTagsField } from "./TxTagsField";
 import { Switch } from "@shared/components/ui/Switch";
 import { messages } from "@shared/i18n/uk";
 import {
+  CURRENCY_SYMBOL,
   INTERNAL_TRANSFER_ID,
   MCC_CATEGORIES,
   mergeExpenseCategoryDefinitions,
@@ -262,10 +263,14 @@ export function BankTransactionDetailsSheet({
   );
   const remaining = Math.round((totalAmount - splitTotal) * 100) / 100;
   const account = accounts.find((item) => item.id === transaction._accountId);
+  // До перерахунку amount у валюті картки. Розподіл, борги й чеки
+  // приймають лише копійки, тому чекають на гривневу суму.
+  const foreignCode = foreignAccountCurrencyCode(transaction);
+  const hasUahAmount = foreignCode === null;
   // Курс НБУ тут видимим текстом: у рядку списку він лише в `title`, а
   // на сенсорному екрані підказки немає.
   const conversion =
-    foreignAccountCurrencyCode(transaction) === null
+    hasUahAmount && !hideAmount
       ? fxConversion({
           accountAmount: transaction["accountAmount"],
           accountCurrencyCode: transaction["accountCurrencyCode"],
@@ -354,7 +359,14 @@ export function BankTransactionDetailsSheet({
               </div>
               <p className="shrink-0 text-style-title tabular-nums text-text">
                 <MaskedAmount masked={hideAmount}>
-                  <Money amount={transaction.amount / 100} signed kopecks />
+                  <Money
+                    amount={transaction.amount / 100}
+                    signed
+                    kopecks
+                    {...(foreignCode !== null
+                      ? { symbol: CURRENCY_SYMBOL[foreignCode] ?? "¤" }
+                      : {})}
+                  />
                 </MaskedAmount>
               </p>
             </div>
@@ -453,7 +465,7 @@ export function BankTransactionDetailsSheet({
           />
         )}
 
-        {isIncome && category.id === "debt-income" && (
+        {hasUahAmount && isIncome && category.id === "debt-income" && (
           <DebtTxLinkSection
             txId={transaction.id}
             txAmountKop={transaction.amount}
@@ -465,7 +477,8 @@ export function BankTransactionDetailsSheet({
           />
         )}
 
-        {!isIncome &&
+        {hasUahAmount &&
+          !isIncome &&
           category.id === "debt" &&
           debtPaymentSplitAmountUAH !== 0 && (
             <DebtTxLinkSection
@@ -480,7 +493,7 @@ export function BankTransactionDetailsSheet({
             />
           )}
 
-        {!isIncome && (
+        {hasUahAmount && !isIncome && (
           <section className="rounded-panel border border-line bg-panel p-3">
             <div className="flex items-center justify-between gap-3">
               <div>
@@ -527,7 +540,7 @@ export function BankTransactionDetailsSheet({
           </section>
         )}
 
-        {!isIncome && (
+        {hasUahAmount && !isIncome && (
           <SilpoReceiptSection
             transactionId={transaction.id}
             transactionDescription={transaction.description}

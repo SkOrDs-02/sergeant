@@ -285,10 +285,24 @@ export function calculateSafeToSpendPerDay(
   return Math.max(0, Math.floor(remaining / daysLeft));
 }
 
+// Округлення не повинно оголошувати про досягнення порога завчасно.
+function roundedProgress(pctRaw: number): number {
+  return pctRaw < 100 ? Math.min(99, Math.round(pctRaw)) : Math.round(pctRaw);
+}
+
 // Єдиний підпис відсотка ліміту для всіх поверхонь (Планування, Огляд, хаб):
 // без стелі на 100 %, «222% використано» лишається чесним числом.
 export function formatLimitUsedLabel(pctRaw: number): string {
-  return `${Math.round(pctRaw)}% використано`;
+  const pct = roundedProgress(pctRaw);
+  if (pctRaw > 100 && pct === 100) return "понад 100% використано";
+  return `${pct}% використано`;
+}
+
+/** Сума для звірки ліміту чи цілі з записами, з копійками для дробових сум. */
+export function formatBudgetAmount(amountUah: number): string {
+  const rounded = Math.round(amountUah * 100) / 100;
+  const digits = Number.isInteger(rounded) ? 0 : 2;
+  return `${formatNumberUk(rounded, { minimumFractionDigits: digits, maximumFractionDigits: digits })}\u202F₴`;
 }
 
 // Повний набір метрик для картки ліміт-бюджету. UI рендерить саме ці поля
@@ -296,11 +310,13 @@ export function formatLimitUsedLabel(pctRaw: number): string {
 // overLimit/warnLimit → кольорова градація).
 export function calculateLimitUsage(
   budget: { limit?: number | undefined },
-  spent: number,
+  spentUah: number,
 ) {
+  // Сума дробових гривень може відхилятися від межі на похибку float.
+  const spent = Math.round(spentUah * 100) / 100;
   const limit = Number(budget?.limit) || 0;
   const pctRaw = rawPct(spent, limit);
-  const pctRounded = Math.round(pctRaw);
+  const pctRounded = roundedProgress(pctRaw);
   const signal = limit > 0 ? limitSignal(pctRaw) : "ok";
   const overLimit = signal === "over";
   const warnLimit = signal === "warn";
@@ -730,7 +746,7 @@ export function calculateGoalProgress(
   const target = Number(goal?.targetAmount) || 0;
   const saved = Number(goal?.savedAmount) || 0;
   const pct =
-    target > 0 ? Math.min(100, Math.round((saved / target) * 100)) : 0;
+    target > 0 ? Math.min(100, roundedProgress((saved / target) * 100)) : 0;
   // Нечитана дата -> null (не NaN: картка читала б це як «Термін минув»);
   // `|| 0` прибирає -0 у день дедлайну.
   const targetRaw = goal?.targetDate ? String(goal.targetDate) : null;

@@ -1,3 +1,4 @@
+import { habitReminderPath } from "@sergeant/shared";
 /**
  * Спільний бюджет нагадувань: скільки пушів на добу і коли саме.
  *
@@ -151,18 +152,25 @@ export function collapseReminders(
       module: only.module,
     };
   }
+  const habitsOnly =
+    reasons.length > 1 && reasons.every((r) => r.module === "routine");
   const nudge = reasons.find((r) => r.module === "sergeant");
   const labels = [
     ...new Set(
       reasons.filter((r) => r.module !== "sergeant").map((r) => r.label),
     ),
   ];
-  const list = labels.length > 0 ? `Сьогодні: ${labels.join(", ")}.` : "";
+  const list =
+    habitsOnly && labels.length === 1 && labels[0] === "звичка"
+      ? "Переглянь звички на сьогодні."
+      : labels.length > 0
+        ? `Сьогодні: ${labels.join(", ")}.`
+        : "";
   return {
     title: nudge ? nudge.title : "Нагадування",
     body: nudge ? [nudge.body, list].filter(Boolean).join("\n") : list,
     tag: `reminders-${dayKey}-${sendAt}`,
-    url: "/",
-    module: "reminders",
+    url: habitsOnly ? habitReminderPath(dayKey) : "/",
+    module: habitsOnly ? "routine" : "reminders",
   };
 }

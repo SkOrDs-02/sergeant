@@ -128,6 +128,8 @@ describe("collapseReminders", () => {
       "2026-08-03",
       "08:30",
     );
-    expect(pushed.body).toBe("Сьогодні: звичка.");
+    expect(pushed.body).toBe("Переглянь звички на сьогодні.");
+    expect(pushed.url).toBe("/routine?routineDay=2026-08-03");
+    expect(pushed.module).toBe("routine");
   });
 });

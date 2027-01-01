@@ -88,7 +88,7 @@ describe("useStreakRecordPendingInsight", () => {
       subtitle: "Ще день, і повториш рекорд 7 днів",
       askAiPrompt:
         "Моя серія зараз 6 днів, а особистий рекорд 7 днів. Ще день, і я його повторю. Дай коротку мотивацію і підкажи, як не зірватись завтра.",
-      action: { type: "navigate", path: "/routine/today" },
+      action: { type: "navigate", path: "/routine?routineDay=2026-07-19" },
       showOn: "both",
     });
   });

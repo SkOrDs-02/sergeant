@@ -173,6 +173,26 @@ describe("buildFinanceContext — thisMonthTx filtering", () => {
 });
 
 describe("buildFinanceContext — limitUsage (Р5: одне джерело стану ліміту)", () => {
+  it("віднімає підтверджене повернення у вікні ліміту", () => {
+    const time = FIXED_NOW.getTime() / 1000;
+    setMirrorTxs([
+      { id: "sale", amount: -60_000, time },
+      { id: "refund", amount: 20_001, time },
+    ]);
+    seedSqlite({
+      budgets: [{ id: "b1", type: "limit", categoryId: "food", limit: 500 }],
+      txCategories: { sale: "food", refund: "refund:food" },
+      excludedStatTxIds: ["refund"],
+    });
+    const ctx = buildFinanceContext();
+    expect(ctx.canonicalMonthSpend.get("food")).toBe(399.99);
+    expect(ctx.limitUsage[0]).toMatchObject({
+      spent: 399.99,
+      overLimit: false,
+      warnLimit: false,
+    });
+  });
+
   it("scores a limit against bank spend with the same numbers as the Planning card", () => {
     const seconds = Math.floor(FIXED_NOW.getTime() / 1000);
     setMirrorTxs([{ id: "t1", amount: -100_000, time: seconds }]);

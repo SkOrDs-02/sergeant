@@ -400,6 +400,9 @@ export function toFizrukCandidates(
         typeof data.reminderHour === "number" ? data.reminderHour : 18,
       reminderMinute:
         typeof data.reminderMinute === "number" ? data.reminderMinute : 0,
+      ...(typeof today?.templateId === "string" && today.templateId
+        ? { templateId: today.templateId }
+        : {}),
       hasWorkoutToday:
         typeof today?.templateId === "string" && !!today.templateId,
     });

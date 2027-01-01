@@ -48,6 +48,14 @@ describe("useFizrukRoute", () => {
     expect(result.current.segments).toEqual([]);
   });
 
+  it("після зміни дня показує історію дати сповіщення, не сьогоднішній план", () => {
+    const { result } = renderHook(() => useFizrukRoute(), {
+      wrapper: wrapper("/fizruk?date=2020-12-31&template=old"),
+    });
+    expect(result.current.page).toBe("history");
+    expect(result.current.evidenceDate).toBe("2020-12-31");
+    expect(result.current.reminderTemplateId).toBeNull();
+  });
   it("resolves a named page", () => {
     const { result } = renderHook(() => useFizrukRoute(), {
       wrapper: wrapper("/fizruk/workouts"),

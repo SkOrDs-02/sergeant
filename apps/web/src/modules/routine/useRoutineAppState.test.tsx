@@ -21,6 +21,7 @@ const routineAppMocks = vi.hoisted(() => ({
   goToToday: vi.fn(),
   applyTimeMode: vi.fn(),
   deepLinkDay: vi.fn(),
+  timeMode: "week",
   location: {
     pathname: "/routine",
     search: "",
@@ -126,7 +127,7 @@ vi.mock("./RoutineApp.helpers", () => ({
 }));
 vi.mock("./useRoutineTimeState", () => ({
   useRoutineTimeState: () => ({
-    timeMode: "week",
+    timeMode: routineAppMocks.timeMode,
     monthCursor: "2026-06",
     selectedDay: "2026-06-25",
     setTimeMode: routineAppMocks.setTimeMode,
@@ -147,6 +148,7 @@ describe("useRoutineAppState", () => {
     vi.clearAllMocks();
     routineAppMocks.location.pathname = "/routine";
     routineAppMocks.location.search = "";
+    routineAppMocks.timeMode = "week";
     routineAppMocks.location.hash = "";
     routineAppMocks.route.page = "calendar";
     routineAppMocks.route.navigate = routineAppMocks.routeNavigate;
@@ -241,6 +243,33 @@ describe("useRoutineAppState", () => {
       undefined,
       expect.objectContaining({ label: "Повторити" }),
     );
+  });
+
+  it("фокусує назву звички лише за вказаний день без відмітки й підтримує повторний вхід", () => {
+    const row = document.createElement("button");
+    row.dataset["routineHabit"] = "h1";
+    row.dataset["routineDate"] = "2026-06-25";
+    document.body.append(row);
+    try {
+      const search = "?routineDay=2026-06-25&habit=h1";
+      routineAppMocks.location.search = search;
+      const { result, rerender } = renderHook(() => useRoutineAppState({}));
+      expect(routineAppMocks.reactNavigate).toHaveBeenCalledWith(
+        { pathname: "/routine", search: "", hash: "" },
+        { replace: true },
+      );
+      routineAppMocks.timeMode = "day";
+      routineAppMocks.location.search = "";
+      rerender();
+      expect(document.activeElement).toBe(row);
+      expect(result.current.routine.completions).toEqual({});
+      expect(routineAppMocks.hapticTap).not.toHaveBeenCalled();
+      routineAppMocks.location.search = search;
+      rerender();
+      expect(routineAppMocks.deepLinkDay).toHaveBeenCalledTimes(2);
+    } finally {
+      row.remove();
+    }
   });
 
   it("does not auto-open first-run quick add and consumes valid routineDay deep links", async () => {

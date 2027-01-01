@@ -102,11 +102,33 @@ describe("тексти push", () => {
     );
     expect(p.title).toBe("Ліміт «Продукти» майже вичерпано");
     expect(p.body).toBe("850 ₴ з 1 000 ₴, 85% використано");
-    expect(p.url).toBe(FINYK_PLANNING_URL);
+    expect(p.url).toBe(`${FINYK_PLANNING_URL}?limit=b1&period=2026-11`);
     expect(p.tag).toBe("finyk-limit-b1-2026-11");
   });
 
-  it("100 %: «перевищено», той самий тег, що й 80 %", () => {
+  it.each([
+    [99_999, "майже вичерпано", "999,99 ₴ з 1\u00a0000 ₴, 99% використано"],
+    [100_000, "вичерпано", "1\u00a0000 ₴ з 1\u00a0000 ₴, 100% використано"],
+    [100_001, "перевищено", "Перевищення на 0,01 ₴, понад 100% використано"],
+  ] as const)("копійки на межі, витрачено %d", (spentMinor, state, body) => {
+    const input = {
+      budgetId: "b&1",
+      label: "Продукти",
+      threshold: spentMinor < 100_000 ? (80 as const) : (100 as const),
+      spentMinor,
+      limitMinor: 100_000,
+      pctRaw: spentMinor / 1000,
+      periodKey: "2026-W45",
+    };
+    expect(buildFinykLimitPush(input, false)).toMatchObject({
+      title: `Ліміт «Продукти» ${state}`,
+      body,
+      url: "/finyk/budgets?limit=b%261&period=2026-W45",
+    });
+    expect(buildFinykLimitPush(input, true).body).not.toContain("₴");
+  });
+
+  it("понад 100 %: «перевищено», той самий тег, що й 80 %", () => {
     const p = buildFinykLimitPush(
       {
         budgetId: "b1",

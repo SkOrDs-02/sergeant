@@ -142,7 +142,7 @@ describe("f3: «Відкрити» з тижневої картки веде в 
     expect(low?.action).toBe(WEEK_REPORT_ACTION);
   });
 
-  it("денна картка лишається імперативною: ведe в «Додати витрату»", () => {
+  it("денна картка веде до сьогоднішніх операцій", () => {
     const NOW = new Date("2025-06-18T13:00:00Z"); // 16:00 за Києвом
     const rec = dailyVsWeeklyPaceRule.evaluate(
       ctx({
@@ -155,13 +155,14 @@ describe("f3: «Відкрити» з тижневої картки веде в 
         ],
       }),
     )[0];
-    expect(rec?.pwaAction).toBe("add_expense");
+    expect(rec?.pwaAction).toBeUndefined();
+    expect(rec?.actionHash).toBe("transactions?date=today");
     expect(rec?.action).not.toBe(WEEK_REPORT_ACTION);
   });
 });
 
 describe("f4: текст денної картки", () => {
-  it("просить додати готівку, а не «зафіксувати поточні витрати»", () => {
+  it("пояснює середнє за попередні сім днів", () => {
     const NOW = new Date("2025-06-18T13:00:00Z"); // 16:00 за Києвом
     const rec = dailyVsWeeklyPaceRule.evaluate(
       ctx({
@@ -175,9 +176,7 @@ describe("f4: текст денної картки", () => {
       }),
     )[0];
     expect(rec?.title).toBe("Сьогодні 500 ₴, на 150% вище середнього");
-    expect(rec?.body).toBe(
-      "7-денна середня: 200 ₴/день. Якщо платив готівкою, додай, поки памʼятаєш.",
-    );
+    expect(rec?.body).toBe("За попередні 7 днів у середньому 200 ₴ на день.");
     expect(rec?.body).not.toContain("Зафіксуй");
   });
 });

@@ -84,7 +84,7 @@ describe("useTodoEveningInsight", () => {
       subtitle: "Відмітити до кінця дня",
       askAiPrompt:
         "Вечір, а зі звичок сьогодні не відмічені: Вода, Вода, Вода. Допоможи вирішити, що з цього ще реально зробити, а що перенести.",
-      action: { type: "navigate", path: "/routine/today" },
+      action: { type: "navigate", path: "/routine?routineDay=2026-07-19" },
       showOn: "both",
     });
   });

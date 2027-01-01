@@ -203,7 +203,8 @@ export function buildMonoPushPayload(
       monoTxId: item.id,
       monoAccountId,
     },
-    url: "/?module=finyk",
+    tag: "mono_tx_" + item.id,
+    url: "/finyk/transactions?tx=" + encodeURIComponent(item.id),
   };
 }
 

@@ -1,3 +1,4 @@
+import { mealReminderPath } from "@sergeant/shared";
 import { useCallback, useEffect, useRef } from "react";
 import { useStorageReady } from "../../../core/db/storageReady";
 import { getDaySummary } from "@sergeant/nutrition-domain";
@@ -111,9 +112,9 @@ export function useNutritionReminders(prefs: NutritionReminderPrefs): void {
       withTimeout(
         showReminderNotification(
           "Їжа",
-          "Час записати прийоми їжі.",
+          "Час записати прийом їжі",
           `nutrition_notify_${dayKey}`,
-          { module: "nutrition" },
+          { module: "nutrition", url: mealReminderPath(dayKey) },
         ),
         SHOW_TIMEOUT_MS,
       )

@@ -120,6 +120,9 @@ export default function App({
   useFinykUrlHygiene(page);
   const newLimitCategoryId = useFinykQueryParam("newLimit");
   const focusLimitCategoryId = useFinykQueryParam("cat");
+  const focusLimitId = useFinykQueryParam("limit");
+  const focusLimitPeriod = useFinykQueryParam("period");
+  const focusGoalId = useFinykQueryParam("goal");
   const focusAssetSection = useFinykQueryParam("section");
   const focusTransactionDate = useFinykQueryParam("date");
   // Ф-2 (а): `?tx=<id>` з хабового пошуку відкриває саму операцію. Після
@@ -331,6 +334,9 @@ export default function App({
             showBalance={showBalance}
             newLimitCategoryId={newLimitCategoryId}
             focusLimitCategoryId={focusLimitCategoryId}
+            focusLimitId={focusLimitId}
+            focusLimitPeriod={focusLimitPeriod}
+            focusGoalId={focusGoalId}
             planningSlot={
               <PlanningSubscriptions
                 mono={mergedMono}

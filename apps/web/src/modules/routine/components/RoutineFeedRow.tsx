@@ -107,6 +107,8 @@ export function RoutineFeedRow({
                   "cursor-pointer min-h-[44px] rounded-lg focus-ring",
               )}
               role={e.habitId || e.fizruk ? "button" : undefined}
+              data-routine-habit={habitId}
+              data-routine-date={habitId ? e.date : undefined}
               tabIndex={e.habitId || e.fizruk ? 0 : undefined}
               onClick={() => {
                 if (e.habitId)

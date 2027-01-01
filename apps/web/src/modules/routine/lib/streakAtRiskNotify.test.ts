@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  STREAK_AT_RISK_URL,
   defaultRoutineState,
   streakAtRiskNotificationContent,
   streakAtRiskNotifyKey,
@@ -90,14 +89,14 @@ afterEach(() => {
 });
 
 describe("maybeNotifyStreakAtRisk", () => {
-  it("о 20:00 шле одне сповіщення з міткою дня і веде на /routine/today", async () => {
+  it("о 20:00 шле одне сповіщення з міткою дня і веде до звички на дату нагадування", async () => {
     expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "20:00")).toBe(true);
     await flush();
     expect(show).toHaveBeenCalledWith(
       "Серія під загрозою",
       "Зарядка: 8 днів поспіль. Познач сьогодні, щоб не обірвати.",
       streakAtRiskNotifyKey(TODAY),
-      { module: "routine", url: STREAK_AT_RISK_URL },
+      { module: "routine", url: "/routine?routineDay=" + TODAY + "&habit=h1" },
     );
     // Повторний тік тієї ж доби не дублює.
     expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "20:00")).toBe(false);

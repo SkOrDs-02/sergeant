@@ -33,6 +33,7 @@ describe("useCoffeeLimitInsight", () => {
   it("returns null with no transactions", () => {
     const { result } = renderHook(() =>
       useCoffeeLimitInsight({
+        budgets: [],
         transactions: [],
         txCategories: {},
         txSplits: {},
@@ -46,6 +47,7 @@ describe("useCoffeeLimitInsight", () => {
     const lastM = spendTx("b", new Date(2026, 4, 5).getTime(), 10000);
     const { result } = renderHook(() =>
       useCoffeeLimitInsight({
+        budgets: [],
         transactions: [thisM, lastM],
         txCategories: { a: COFFEE_CATEGORY_SLUG, b: COFFEE_CATEGORY_SLUG },
         txSplits: {},
@@ -58,6 +60,7 @@ describe("useCoffeeLimitInsight", () => {
     const thisM = spendTx("a", new Date(2026, 5, 5).getTime(), 50000);
     const { result } = renderHook(() =>
       useCoffeeLimitInsight({
+        budgets: [],
         transactions: [thisM],
         txCategories: { a: COFFEE_CATEGORY_SLUG },
         txSplits: {},
@@ -72,6 +75,7 @@ describe("useCoffeeLimitInsight", () => {
     const lastM = spendTx("b", new Date(2026, 4, 5).getTime(), 10000);
     const { result } = renderHook(() =>
       useCoffeeLimitInsight({
+        budgets: [],
         transactions: [thisM, lastM],
         txCategories: { a: COFFEE_CATEGORY_SLUG, b: COFFEE_CATEGORY_SLUG },
         txSplits: {},
@@ -82,8 +86,33 @@ describe("useCoffeeLimitInsight", () => {
     expect(result.current!.id).toContain("finyk-coffee-limit");
     expect(result.current!.action).toEqual({
       type: "navigate",
-      path: `/finyk/budgets?cat=${COFFEE_CATEGORY_SLUG}`,
+      path: `/finyk/budgets?newLimit=${COFFEE_CATEGORY_SLUG}`,
     });
     expect(result.current!.title).toContain("100%");
+    expect(result.current!.title).toContain("Кафе та ресторани");
+    expect(result.current!.askAiPrompt).toContain("Кафе та ресторани");
+  });
+
+  it("не пропонує ліміт для категорії, яка вже входить у спільний ліміт", () => {
+    const { result } = renderHook(() =>
+      useCoffeeLimitInsight({
+        budgets: [
+          {
+            id: "b",
+            type: "limit",
+            categoryId: "food",
+            categoryIds: ["food", "restaurant"],
+            limit: 500,
+          },
+        ],
+        transactions: [
+          spendTx("a", Date.UTC(2026, 5, 5), 20000),
+          spendTx("b", Date.UTC(2026, 4, 5), 10000),
+        ],
+        txCategories: { a: COFFEE_CATEGORY_SLUG, b: COFFEE_CATEGORY_SLUG },
+        txSplits: {},
+      }),
+    );
+    expect(result.current).toBeNull();
   });
 });

@@ -42,6 +42,7 @@ describe("routineDueNow", () => {
     // Гліф звички — icon-slug, у заголовок пуша він не потрапляє.
     expect(due[0]?.title).toBe("Зарядка");
     expect(due[0]?.module).toBe("routine");
+    expect(due[0]?.url).toBe("/routine?routineDay=2026-08-03&habit=hab_1");
   });
 
   it("мовчить у будь-яку іншу хвилину", () => {
@@ -156,6 +157,9 @@ describe("fizrukDueNow", () => {
     const due = fizrukDueNow([base], DAY, "18:00");
     expect(due).toHaveLength(1);
     expect(due[0]?.dedupKey).toBe("fizruk_notify_2026-08-03");
+    expect(
+      fizrukDueNow([{ ...base, templateId: "a&b" }], DAY, "18:00")[0]?.url,
+    ).toBe("/fizruk?date=2026-08-03&template=a%26b");
   });
 
   it("мовчить, коли тренування на сьогодні не призначено", () => {
@@ -181,7 +185,9 @@ describe("nutritionDueNow", () => {
   const base = { userId: "u1", reminderEnabled: true, reminderHour: 12 };
 
   it("шле рівно о вибраній годині", () => {
-    expect(nutritionDueNow([base], DAY, "12:00")).toHaveLength(1);
+    expect(nutritionDueNow([base], DAY, "12:00")[0]?.url).toBe(
+      "/nutrition/log?date=2026-08-03",
+    );
     expect(nutritionDueNow([base], DAY, "12:30")).toHaveLength(0);
   });
 

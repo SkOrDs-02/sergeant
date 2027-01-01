@@ -113,6 +113,21 @@ describe("useBudgetOverrunInsight", () => {
       }),
     );
     expect(result.current!.title).toContain("100% використано");
+    expect(result.current!.subtitle).toContain("Ліміт вичерпано");
+    expect(result.current!.askAiPrompt).not.toContain("+0%");
+  });
+
+  it("показує перевищення на одну копійку без округлення до нуля", () => {
+    const { result } = renderHook(() =>
+      useBudgetOverrunInsight({
+        budgets: [mkBudget("b1", "food", 1000)],
+        transactions: [mkTx("t1", -100_001)],
+        txCategories: { t1: "food" },
+        txSplits: {},
+      }),
+    );
+    expect(result.current?.subtitle).toContain("Перевищено на 0,01\u202F₴");
+    expect(result.current?.askAiPrompt).toContain("0,01\u202F₴");
   });
 
   it("fires an insight when spend exceeds the overrun threshold", () => {
@@ -133,7 +148,7 @@ describe("useBudgetOverrunInsight", () => {
     expect(result.current!.title).toContain("120% використано");
     expect(result.current!.action).toMatchObject({
       type: "navigate",
-      path: expect.stringContaining("food"),
+      path: "/finyk/budgets?limit=b1&period=2026-06",
     });
   });
 
@@ -178,6 +193,9 @@ describe("useBudgetOverrunInsight", () => {
       vi.setSystemTime(new Date("2026-06-16T09:00:00Z")); // вівторок
       const insight = run(weekBudget(), JUNE_10_2026 + 6 * 86_400);
       expect(insight!.subtitle).toContain("Залишилось 5 днів");
+      expect(insight!.action).toMatchObject({
+        path: expect.stringContaining("&period=2026-W25"),
+      });
       expect(insight!.subtitle).not.toContain("14");
     });
 
@@ -202,6 +220,9 @@ describe("useBudgetOverrunInsight", () => {
       );
       expect(insight).not.toBeNull();
       expect(insight!.subtitle).not.toContain("Залишилось");
+      expect(insight!.action).toMatchObject({
+        path: "/finyk/budgets?limit=bo",
+      });
     });
 
     it("місячний ліміт: дні до кінця місяця", () => {

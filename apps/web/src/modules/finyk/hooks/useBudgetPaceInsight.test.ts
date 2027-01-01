@@ -73,6 +73,9 @@ describe("useBudgetPaceInsight", () => {
     ]);
     expect(overrun).toBeNull();
     expect(pace?.id).toBe("finyk-budget-pace-transport");
+    expect(pace?.action).toMatchObject({
+      path: "/finyk/budgets?limit=b1&period=2026-09",
+    });
     // Темп 6 ₴/день, до ліміту 30 ₴ → 5 днів.
     expect(pace?.title).toBe(
       "Транспорт: за темпом перевищиш ліміт через 5 днів",

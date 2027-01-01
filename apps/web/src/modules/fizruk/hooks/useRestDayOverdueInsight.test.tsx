@@ -55,8 +55,22 @@ describe("useRestDayOverdueInsight", () => {
     expect(result.current!.title).toContain("без тренування");
     expect(result.current!.action).toEqual({
       type: "navigate",
-      path: "/fizruk/workouts",
+      path: "/fizruk/workout/w1",
     });
+  });
+
+  it("коли заняття вже триває, веде до нього без старту іншого", () => {
+    const { result } = renderHook(() =>
+      useRestDayOverdueInsight(
+        [completed("old", "2024-01-01T10:00:00Z"), completed("a/b", null)],
+        true,
+      ),
+    );
+    expect(result.current?.action).toEqual({
+      type: "navigate",
+      path: "/fizruk/workout/a%2Fb",
+    });
+    expect(result.current?.title).toBe("Тренування триває");
   });
 
   it("питання до AI каже те саме, що й заголовок", () => {

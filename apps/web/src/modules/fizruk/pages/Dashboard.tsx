@@ -651,7 +651,13 @@ export function Dashboard({
             id={prPendingInsight.id}
             title={prPendingInsight.title}
             subtitle={prPendingInsight.subtitle}
-            onActivate={() => onNavigate("workouts")}
+            onActivate={() => {
+              if (prPendingInsight.action.type === "navigate") {
+                onNavigate(
+                  prPendingInsight.action.path.replace(/^\/fizruk\//, ""),
+                );
+              }
+            }}
             onAskAi={() =>
               emitHubBus("openChat", {
                 message: prPendingInsight.askAiPrompt,

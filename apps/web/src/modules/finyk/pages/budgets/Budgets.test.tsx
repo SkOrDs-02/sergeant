@@ -95,6 +95,72 @@ describe("Budgets page", () => {
     vi.useRealTimers();
   });
 
+  it("після завантаження знаходить ліміт за ID навіть з однаковою категорією", async () => {
+    const budgets = ["limit1", "limit2"].map((id, index) => ({
+      id,
+      type: "limit",
+      categoryId: "food",
+      limit: index + 100,
+    })) as Budget[];
+    const view = (ready: boolean) => (
+      <Providers>
+        <Budgets
+          mono={buildMono()}
+          storage={buildStorage({
+            budgets: ready ? budgets : [],
+            storageReady: ready,
+          })}
+          focusLimitId="limit1"
+          focusLimitPeriod="2026-06"
+        />
+      </Providers>
+    );
+    const { container, rerender } = render(view(false));
+    rerender(view(true));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(container.querySelectorAll(".ring-2")).toHaveLength(1);
+    expect(container.querySelector(".ring-2")?.textContent).toContain("100");
+  });
+  it("не підсвічує поточний ліміт за посиланням з минулого місяця", async () => {
+    const budgets = [
+      { id: "limit1", type: "limit", categoryId: "food", limit: 100 },
+    ] as Budget[];
+    const { container } = renderBudgets({
+      storage: buildStorage({ budgets }),
+      focusLimitId: "limit1",
+      focusLimitPeriod: "2026-05",
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(container.querySelector(".ring-2")).toBeNull();
+  });
+  it("виділяє ціль без відкриття поповнення", async () => {
+    const budgets = [
+      {
+        id: "g1",
+        type: "goal",
+        contributions: [],
+        name: "Відпустка",
+        targetAmount: 500,
+        savedAmount: 499,
+      },
+    ] as Budget[];
+    const { container } = renderBudgets({
+      storage: buildStorage({ budgets }),
+      focusGoalId: "g1",
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(container.querySelector(".ring-2")?.textContent).toContain(
+      "Відпустка",
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("renders the loading skeleton when loadingTx and no realTx", () => {
     const { container } = render(
       <Providers>

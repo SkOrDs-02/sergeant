@@ -835,7 +835,7 @@ describe("Dashboard — navigation callbacks", () => {
     expect(screen.queryByText("Є позначка болю")).not.toBeInTheDocument();
   });
 
-  it("calls onNavigate('workouts') when InsightCard is activated", () => {
+  it("відкриває вправу з підказки про рекорд", () => {
     vi.mocked(usePrPendingInsight).mockReturnValueOnce({
       id: "pr-pending",
       module: "fizruk" as const,
@@ -843,14 +843,13 @@ describe("Dashboard — navigation callbacks", () => {
       title: "Побий рекорд!",
       subtitle: "Завтра шанс для нового PR",
       askAiPrompt: "Питання про PR",
-      action: { type: "navigate", path: "workouts" },
+      action: { type: "navigate", path: "/fizruk/workout/w1/i1" },
     });
 
     render(<Dashboard {...defaultProps} />);
     // The InsightCard activate button wraps title + subtitle text.
-    // Clicking the title fires onActivate → onNavigate("workouts").
     fireEvent.click(screen.getByText("Побий рекорд!"));
-    expect(mockNavigate).toHaveBeenCalledWith("workouts");
+    expect(mockNavigate).toHaveBeenCalledWith("workout/w1/i1");
   });
 
   it("веде на КАНОНІЧНИЙ маршрут шаблонів, а не на 'workouts' із прапорцем", () => {

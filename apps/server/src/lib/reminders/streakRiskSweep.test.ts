@@ -278,7 +278,7 @@ describe("runStreakRiskPushSweep", () => {
       title: "Серія під загрозою",
       body: "Зарядка: 5 днів поспіль. Познач сьогодні, щоб не обірвати.",
       tag: KEY,
-      url: "/routine/today",
+      url: "/routine?routineDay=" + DAY + "&habit=h1",
       data: { module: "routine" },
     });
     expect(ctx).toEqual({ module: "routine" });

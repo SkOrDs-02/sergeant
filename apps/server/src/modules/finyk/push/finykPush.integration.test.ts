@@ -161,7 +161,7 @@ describe("push ліміту Фініка", () => {
     expect(sendToUserQuietly).toHaveBeenCalledTimes(1);
     const [, payload] = sendToUserQuietly.mock.calls[0]!;
     expect(payload.title).toBe("Ліміт «Продукти» майже вичерпано");
-    expect(payload.url).toBe("/finyk/budgets");
+    expect(payload.url).toBe(`/finyk/budgets?limit=${budgetId}&period=2026-11`);
     expect(await logKeys(USER_A)).toEqual([
       `finyk_limit_${budgetId}_2026-11_80`,
       "push-budget-2026-11-19-1",
