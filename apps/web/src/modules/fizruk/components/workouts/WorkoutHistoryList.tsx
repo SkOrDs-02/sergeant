@@ -94,9 +94,15 @@ export function WorkoutHistoryList({
 
   // У попередньому записі браузера зберігаємо тренування і його місце на екрані.
   // Новий вхід в Історію отримує власний запис, без цього маркера.
-  const [anchor] = useState(() => {
-    const saved = window.history.state?.fizrukHistoryRow as
-      { id: string; top: number; next?: string; previous?: string } | undefined;
+  const [saved] = useState(
+    () =>
+      window.history.state?.fizrukHistoryRow as
+        | { id: string; top: number; next?: string; previous?: string }
+        | undefined,
+  );
+  // Перший знімок після «Назад» інколи ще містить видалене тренування.
+  // Визначаємо ціль знову, коли надходить оновлений список.
+  const anchor = useMemo(() => {
     if (!saved || !Number.isFinite(saved.top)) return;
     // Після видалення повертаємось до сусіда, навіть якщо порядок змінився.
     let index = workoutList.findIndex((w) => w.id === saved.id);
@@ -114,16 +120,31 @@ export function WorkoutHistoryList({
       top: saved.top,
       offset: Math.max(0, offset - saved.top),
     };
-  });
-  const restored = useRef(false);
+  }, [saved, workoutList, weekHeaders]);
+  const restored = useRef<string | null>(null);
   const restore = useCallback(
     (node: HTMLDivElement | null) => {
-      if (!node || !anchor || !scrollElement || restored.current) return;
+      if (
+        !node ||
+        !anchor?.id ||
+        !scrollElement ||
+        restored.current === anchor.id
+      )
+        return;
+      const target = anchor.id;
       const button = node.querySelector("button");
       if (!button) return;
       const frame = requestAnimationFrame(() => {
-        if (!button.isConnected || restored.current) return;
-        restored.current = true;
+        if (!button.isConnected || restored.current === target) return;
+        // Дозволяємо один перехід з видаленого рядка на сусіда.
+        // «Повернути» і подальші зміни списку не перехоплюють фокус.
+        if (
+          restored.current &&
+          (restored.current !== saved?.id ||
+            document.activeElement !== document.body)
+        )
+          return;
+        restored.current = target;
         const top = Math.min(
           anchor.top,
           scrollElement.clientHeight - button.offsetHeight,
@@ -136,7 +157,7 @@ export function WorkoutHistoryList({
       });
       return () => cancelAnimationFrame(frame);
     },
-    [anchor, scrollElement],
+    [anchor, scrollElement, saved],
   );
 
   function openWorkout(id: string, index: number) {
