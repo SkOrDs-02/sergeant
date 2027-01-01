@@ -23,7 +23,7 @@ import {
   normalizeDateKey,
 } from "./dateKeys.js";
 import { DEFAULT_ROUTINE_GLYPH, upgradeHabitGlyph } from "./glyphs.js";
-import { reconcileHabitOrder } from "./habitOrder.js";
+import { mergeActiveHabitOrder, reconcileHabitOrder } from "./habitOrder.js";
 import {
   SKIP_REASONS,
   type Category,
@@ -309,7 +309,7 @@ export function defaultRoutineState(): RoutineState {
 
 /**
  * Return `state` with `habitOrder` normalized so it references every
- * active habit exactly once, and flag whether it actually changed —
+ * active habit exactly once (archived ones keep their slot), and flag whether it actually changed —
  * so callers can persist only when needed.
  */
 export function ensureHabitOrder(state: RoutineState): {
@@ -317,8 +317,13 @@ export function ensureHabitOrder(state: RoutineState): {
   changed: boolean;
 } {
   const active = state.habits.filter((h) => !h.archived).map((h) => h.id);
-  const order = reconcileHabitOrder(active, state.habitOrder || []);
   const prev = state.habitOrder || [];
+  const known = new Set(state.habits.map((h) => h.id));
+  const order = mergeActiveHabitOrder(
+    state.habits,
+    prev.filter((id) => known.has(id)),
+    reconcileHabitOrder(active, prev),
+  );
   const same =
     order.length === prev.length && order.every((id, i) => id === prev[i]);
   if (same) return { state, changed: false };

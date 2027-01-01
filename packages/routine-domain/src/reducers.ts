@@ -19,7 +19,7 @@ import {
 } from "./glyphs.js";
 import { habitScheduledOnDate } from "./schedule.js";
 import { completionNoteKey } from "./completionNoteKey.js";
-import { reconcileHabitOrder } from "./habitOrder.js";
+import { mergeActiveHabitOrder, reconcileHabitOrder } from "./habitOrder.js";
 import {
   SKIP_NOTE_MAX_LENGTH,
   normalizeCompletionList,
@@ -441,7 +441,14 @@ export function applyMoveHabitInOrder(
     copy[i] = b;
     copy[j] = a;
   }
-  return { ...state, habitOrder: copy };
+  return {
+    ...state,
+    habitOrder: mergeActiveHabitOrder(
+      state.habits,
+      state.habitOrder || [],
+      copy,
+    ),
+  };
 }
 
 /** Повний порядок активних звичок (наприклад після drag-and-drop). */
@@ -450,8 +457,12 @@ export function applySetHabitOrder(
   orderedActiveIds: string[],
 ): RoutineState {
   const active = state.habits.filter((h) => !h.archived).map((h) => h.id);
-  const order = reconcileHabitOrder(active, orderedActiveIds);
   const prev = state.habitOrder || [];
+  const order = mergeActiveHabitOrder(
+    state.habits,
+    prev,
+    reconcileHabitOrder(active, orderedActiveIds),
+  );
   if (order.length === prev.length && order.every((id, i) => id === prev[i])) {
     return state;
   }

@@ -177,7 +177,8 @@ describe("routine-domain/storage", () => {
     const result = ensureHabitOrder(input);
 
     expect(result.changed).toBe(true);
-    expect(result.state.habitOrder).toEqual(["a", "b"]);
+    // Архівна тримає своє місце, але без місця сама не додається.
+    expect(result.state.habitOrder).toEqual(["a", "archived", "b"]);
 
     const stable = ensureHabitOrder(
       state({ habits: [habit({ id: "a" })], habitOrder: ["a"] }),

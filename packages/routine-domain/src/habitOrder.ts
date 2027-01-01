@@ -25,6 +25,23 @@ export function reconcileHabitOrder(
   return order;
 }
 
+/**
+ * Записує новий порядок активних звичок, лишаючи архівні на своїх місцях,
+ * щоб після відновлення звичка повернулась туди, де стояла.
+ */
+export function mergeActiveHabitOrder(
+  habits: readonly Habit[],
+  fullOrder: readonly string[],
+  activeOrder: readonly string[],
+): string[] {
+  const archived = new Set(habits.filter((h) => h.archived).map((h) => h.id));
+  const rest = [...activeOrder];
+  const order = [...new Set(fullOrder)].flatMap((id) =>
+    archived.has(id) ? [id] : rest.splice(0, 1),
+  );
+  return [...order, ...rest];
+}
+
 export function sortHabitsByOrder<T extends Habit = Habit>(
   habits: T[],
   order: string[] | null | undefined,

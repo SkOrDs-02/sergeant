@@ -30,7 +30,11 @@ import {
   applyUpdateTag,
   snapshotHabit,
 } from "./reducers.js";
-import { defaultRoutineState, normalizeHabit } from "./storage.js";
+import {
+  defaultRoutineState,
+  ensureHabitOrder,
+  normalizeHabit,
+} from "./storage.js";
 import type { Habit, RoutineState } from "./types.js";
 
 function baseState(): RoutineState {
@@ -398,6 +402,24 @@ describe("routine-domain/reducers — звички CRUD", () => {
   });
 
   describe("applySetHabitArchived", () => {
+    const order = (s: RoutineState) => ensureHabitOrder(s).state;
+    const ids = ["a", "b", "c", "d"];
+    const start = () => stateWithHabits(ids.map((id) => makeHabit({ id })));
+
+    it("після архіву й відновлення звичка стоїть на своєму місці", () => {
+      const archived = order(applySetHabitArchived(start(), "b", true));
+      const restored = order(applySetHabitArchived(archived, "b", false));
+      expect(restored.habitOrder).toEqual(ids);
+    });
+
+    it("переміщення активних повз архівну не стирає її місця", () => {
+      const archived = order(applySetHabitArchived(start(), "b", true));
+      const moved = order(applyMoveHabitInOrder(archived, "c", -1));
+      expect(moved.habitOrder).toEqual(["c", "b", "a", "d"]);
+      const dragged = order(applySetHabitOrder(moved, ["d", "c", "a"]));
+      expect(dragged.habitOrder).toEqual(["d", "b", "c", "a"]);
+    });
+
     it("повертає state без змін для невідомого id", () => {
       const s = stateWithHabits([makeHabit({ id: "h1" })]);
       expect(applySetHabitArchived(s, "missing", true)).toBe(s);

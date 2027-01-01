@@ -259,27 +259,29 @@ export function WaterHistorySheet({
                 return (
                   <div
                     key={d.dayKey}
-                    className="flex-1 flex flex-col items-center gap-1"
-                  >
-                    <div className="w-full h-24 flex items-end">
-                      <div
-                        className={cn(
-                          "w-full rounded-t-[3px] transition-[height]",
-                          d.ml > 0
-                            ? met
-                              ? "bg-chart-nutrition"
-                              : "bg-chart-nutrition/40"
-                            : "bg-line/40",
-                        )}
-                        style={{ height: `${d.ml > 0 ? pct : 2}%` }}
-                      />
-                    </div>
-                    <span className="text-style-caption text-subtle">
-                      {weekdayLabel(d.dayKey)}
-                    </span>
-                  </div>
+                    className={cn(
+                      "flex-1 rounded-t-[3px] transition-[height]",
+                      d.ml > 0
+                        ? met
+                          ? "bg-chart-nutrition"
+                          : "bg-chart-nutrition/40"
+                        : "bg-line/40",
+                    )}
+                    style={{ height: `${d.ml > 0 ? pct : 2}%` }}
+                  />
                 );
               })}
+            </div>
+            {/* Поза блоком графіка: підпис не піднімає стовпчики над лінією цілі. */}
+            <div className="mt-1 flex gap-2">
+              {week.map((d) => (
+                <span
+                  key={d.dayKey}
+                  className="min-w-0 flex-1 text-center text-style-caption text-subtle"
+                >
+                  {weekdayLabel(d.dayKey)}
+                </span>
+              ))}
             </div>
           </div>
 
