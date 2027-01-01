@@ -16,7 +16,13 @@
  * MMKV (`FINYK_TX_CACHE` / `FINYK_TX_CACHE_LAST_GOOD`) and the Mono
  * mirror SQLite path.
  */
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import {
   FINYK_BACKUP_STORAGE_KEYS,
@@ -37,7 +43,10 @@ import {
 
 import type { ManualExpensePayload } from "../components/ManualExpenseSheet";
 
-import { getCachedFinykSqliteState } from "./sqliteReader";
+import {
+  getCachedFinykSqliteOwner,
+  getCachedFinykSqliteState,
+} from "./sqliteReader";
 import { useFinykSqliteReadTick } from "./sqliteReadGate";
 import { useUser } from "@sergeant/api-client/react";
 import { getSqliteMigrationClient } from "@/core/db/sqlite";
@@ -142,7 +151,7 @@ export interface UseFinykTransactionsStoreReturn {
   unhideTx: (id: string) => void;
   overrideCategory: (txId: string, categoryId: string | null) => void;
   setSplitTx: (txId: string, splits: TxSplitEntry[]) => void;
-  /** Re-read every persisted slice from MMKV. Used by pull-to-refresh. */
+  /** Refresh bank transactions and any slices still on the legacy fallback. */
   refresh: () => void;
 }
 
@@ -224,27 +233,71 @@ function genId(): string {
   return `me_${Date.now().toString(36)}_${crypto.randomUUID()}`;
 }
 
-/**
- * Read-through MMKV hook for the Transactions page slices. Mirrors the
- * `useFinykAssetsStore` shape exactly so future consolidation into a
- * single Finyk root store is mechanical.
- */
+type TransactionEdits = Pick<
+  UseFinykTransactionsStoreReturn,
+  "manualExpenses" | "txCategories" | "txSplits" | "hiddenTxIds"
+>;
+
+function readLegacyEdits(): TransactionEdits {
+  return {
+    manualExpenses: read(KEY_MANUAL, []),
+    txCategories: read(KEY_TX_CATS, {}),
+    txSplits: read(KEY_TX_SPLITS, {}),
+    hiddenTxIds: read(KEY_HIDDEN_TXS, []),
+  };
+}
+
+function readOwnedCache(userId: string | null) {
+  const cache = getCachedFinykSqliteState();
+  return userId && getCachedFinykSqliteOwner() === userId && cache.refreshedAt
+    ? cache
+    : null;
+}
+
+function editsFromCache(cache: NonNullable<ReturnType<typeof readOwnedCache>>) {
+  const txCategories: Record<string, string> = {};
+  for (const [id, category] of Object.entries(cache.txCategories)) {
+    if (typeof category === "string") txCategories[id] = category;
+  }
+  const txSplits: Record<string, TxSplitEntry[]> = {};
+  for (const [id, splits] of Object.entries(cache.txSplits)) {
+    if (Array.isArray(splits)) txSplits[id] = splits;
+  }
+  return {
+    manualExpenses: cache.manualExpenses,
+    hiddenTxIds: cache.hiddenTransactions,
+    txCategories,
+    txSplits,
+  };
+}
+
 export function useFinykTransactionsStore(
   seed?: FinykTransactionsSeed,
 ): UseFinykTransactionsStoreReturn {
-  const [manualExpenses, setManualState] = useState<ManualExpenseRecord[]>(
-    () => seed?.manualExpenses ?? read<ManualExpenseRecord[]>(KEY_MANUAL, []),
-  );
-  const [txCategories, setTxCatsState] = useState<Record<string, string>>(
-    () => seed?.txCategories ?? read<Record<string, string>>(KEY_TX_CATS, {}),
-  );
-  const [txSplits, setTxSplitsState] = useState<Record<string, TxSplitEntry[]>>(
-    () =>
-      seed?.txSplits ?? read<Record<string, TxSplitEntry[]>>(KEY_TX_SPLITS, {}),
-  );
-  const [hiddenTxIds, setHiddenState] = useState<string[]>(
-    () => seed?.hiddenTxIds ?? read<string[]>(KEY_HIDDEN_TXS, []),
-  );
+  const { data: meData } = useUser({
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const userId = meData?.user?.id ?? null;
+  const [edits, setEdits] = useState<TransactionEdits>(() => {
+    const cache = readOwnedCache(userId);
+    const stored = cache ? editsFromCache(cache) : readLegacyEdits();
+    return {
+      manualExpenses: seed?.manualExpenses ?? stored.manualExpenses,
+      txCategories: seed?.txCategories ?? stored.txCategories,
+      txSplits: seed?.txSplits ?? stored.txSplits,
+      hiddenTxIds: seed?.hiddenTxIds ?? stored.hiddenTxIds,
+    };
+  });
+  const latestEdits = useRef(edits);
+  useLayoutEffect(() => {
+    latestEdits.current = edits;
+  }, [edits]);
+
+  const updateEdits = useCallback((next: TransactionEdits) => {
+    latestEdits.current = next;
+    setEdits(next);
+  }, []);
   const [realTx, setRealTxState] = useState<Transaction[]>(
     () => seed?.realTx ?? readBankTxCache(),
   );
@@ -252,8 +305,8 @@ export function useFinykTransactionsStore(
     { id: string; label: string }[]
   >(() => {
     if (seed?.customCategories) return seed.customCategories;
-    const cached = getCachedFinykSqliteState();
-    if (cached.refreshedAt !== null) {
+    const cached = readOwnedCache(userId);
+    if (cached) {
       return cached.customCategories.map(({ id, label }) => ({
         id,
         label: label ?? "",
@@ -294,47 +347,28 @@ export function useFinykTransactionsStore(
     return () => sub.remove();
   }, []);
 
-  // Stage 8 PR #057k-tombstone — overlay every persisted slice from
-  // the local SQLite cache once it's warm. MMKV reads above stay as
-  // a synchronous first-paint fallback; MMKV writes are gone.
-  // Render-time update avoids `react-hooks/set-state-in-effect` (init 0021).
   const sqliteCacheTick = useFinykSqliteReadTick();
-  const [prevTick, setPrevTick] = useState(sqliteCacheTick);
-  if (sqliteCacheTick !== prevTick) {
-    setPrevTick(sqliteCacheTick);
-    const cache = getCachedFinykSqliteState();
-    if (cache.refreshedAt !== null) {
-      // The cache's `ManualExpense` shape mirrors `ManualExpenseRecord`
-      // exactly (kept in sync inside `sqliteReader.ts` to avoid a
-      // circular import); the assignment is a structural pass-through.
-      setManualState(cache.manualExpenses);
-      // `TxCategoriesMap` declares `string | undefined` values; the
-      // `_State` setter takes `Record<string, string>`. Sweep
-      // `undefined`-valued entries (cache rows always carry a defined
-      // `category_id` so this is defensive only).
-      const txCats: Record<string, string> = {};
-      for (const [k, v] of Object.entries(cache.txCategories)) {
-        if (typeof v === "string") txCats[k] = v;
-      }
-      setTxCatsState(txCats);
-      // `TxSplitsMap` declares `TxSplit[] | undefined`; the
-      // `_State` setter takes `Record<string, TxSplitEntry[]>`. Same
-      // sweep — drop `undefined`-valued buckets.
-      const txSplitsMap: Record<string, TxSplitEntry[]> = {};
-      for (const [k, v] of Object.entries(cache.txSplits)) {
-        if (Array.isArray(v)) txSplitsMap[k] = v;
-      }
-      setTxSplitsState(txSplitsMap);
-      setHiddenState(cache.hiddenTransactions);
-      // Overlay `customCategories` from SQLite so settings changes
-      // (written via `useFinykCustomCategories`) are immediately
-      // visible to the Transactions screen without a remount.
+  const [observedCache, setObservedCache] = useState({
+    tick: sqliteCacheTick,
+    userId,
+  });
+  if (
+    sqliteCacheTick !== observedCache.tick ||
+    userId !== observedCache.userId
+  ) {
+    setObservedCache({ tick: sqliteCacheTick, userId });
+    const cache = readOwnedCache(userId);
+    if (cache) {
+      setEdits(editsFromCache(cache));
       setCustomCategoriesState(
         cache.customCategories.map(({ id, label }) => ({
           id,
           label: label ?? "",
         })),
       );
+    } else if (userId !== observedCache.userId) {
+      setEdits(readLegacyEdits());
+      setCustomCategoriesState([]);
     }
   }
 
@@ -357,11 +391,6 @@ export function useFinykTransactionsStore(
   // every `realTx` change (the slice updates whenever cloud-sync
   // propagates the web snapshot through `KEY_TX_CACHE`). LS write
   // remains the source-of-truth until the read overlay flag is on.
-  const { data: meData } = useUser({
-    retry: false,
-    refetchOnWindowFocus: false,
-  });
-  const userId = meData?.user?.id ?? null;
   useEffect(() => {
     if (!userId || realTx.length === 0) return;
     let cancelled = false;
@@ -386,14 +415,17 @@ export function useFinykTransactionsStore(
     };
   }, [realTx, userId]);
 
-  const writeManual = useCallback((next: ManualExpenseRecord[]) => {
-    const prev = read<ManualExpenseRecord[]>(KEY_MANUAL, []);
-    setManualState(next);
-    triggerFinykDualWrite(
-      stateWithSlice("manualExpenses", blobsFromArray(prev)),
-      stateWithSlice("manualExpenses", blobsFromArray(next)),
-    );
-  }, []);
+  const writeManual = useCallback(
+    (next: ManualExpenseRecord[]) => {
+      const prev = latestEdits.current.manualExpenses;
+      updateEdits({ ...latestEdits.current, manualExpenses: next });
+      triggerFinykDualWrite(
+        stateWithSlice("manualExpenses", blobsFromArray(prev)),
+        stateWithSlice("manualExpenses", blobsFromArray(next)),
+      );
+    },
+    [updateEdits],
+  );
 
   const addManualExpense = useCallback(
     (entry: ManualExpensePayload): ManualExpenseRecord => {
@@ -405,9 +437,8 @@ export function useFinykTransactionsStore(
         amount: entry.amount,
         category: entry.category,
       };
-      // Reuse the latest persisted snapshot so back-to-back adds don't
-      // race the React state setter.
-      const current = read<ManualExpenseRecord[]>(KEY_MANUAL, []);
+      // Include earlier edits from the same turn before React commits.
+      const current = latestEdits.current.manualExpenses;
       writeManual([record, ...current.filter((e) => e.id !== id)]);
       return record;
     },
@@ -416,7 +447,7 @@ export function useFinykTransactionsStore(
 
   const updateManualExpense = useCallback(
     (id: string, patch: ManualExpensePayload) => {
-      const current = read<ManualExpenseRecord[]>(KEY_MANUAL, []);
+      const current = latestEdits.current.manualExpenses;
       const next = current.map((e) =>
         e.id === id
           ? {
@@ -435,80 +466,83 @@ export function useFinykTransactionsStore(
 
   const removeManualExpense = useCallback(
     (id: string) => {
-      const current = read<ManualExpenseRecord[]>(KEY_MANUAL, []);
+      const current = latestEdits.current.manualExpenses;
       writeManual(current.filter((e) => e.id !== id));
     },
     [writeManual],
   );
 
-  const hideTx = useCallback((id: string) => {
-    const current = read<string[]>(KEY_HIDDEN_TXS, []);
-    if (current.includes(id)) return;
-    const next = [...current, id];
-    setHiddenState(next);
-    triggerFinykDualWrite(
-      stateWithSlice("hiddenTransactions", idsFromArray(current)),
-      stateWithSlice("hiddenTransactions", idsFromArray(next)),
-    );
-  }, []);
+  const hideTx = useCallback(
+    (id: string) => {
+      const current = latestEdits.current.hiddenTxIds;
+      if (current.includes(id)) return;
+      const next = [...current, id];
+      updateEdits({ ...latestEdits.current, hiddenTxIds: next });
+      triggerFinykDualWrite(
+        stateWithSlice("hiddenTransactions", idsFromArray(current)),
+        stateWithSlice("hiddenTransactions", idsFromArray(next)),
+      );
+    },
+    [updateEdits],
+  );
 
-  const unhideTx = useCallback((id: string) => {
-    const current = read<string[]>(KEY_HIDDEN_TXS, []);
-    if (!current.includes(id)) return;
-    const next = current.filter((x) => x !== id);
-    setHiddenState(next);
-    triggerFinykDualWrite(
-      stateWithSlice("hiddenTransactions", idsFromArray(current)),
-      stateWithSlice("hiddenTransactions", idsFromArray(next)),
-    );
-  }, []);
+  const unhideTx = useCallback(
+    (id: string) => {
+      const current = latestEdits.current.hiddenTxIds;
+      if (!current.includes(id)) return;
+      const next = current.filter((x) => x !== id);
+      updateEdits({ ...latestEdits.current, hiddenTxIds: next });
+      triggerFinykDualWrite(
+        stateWithSlice("hiddenTransactions", idsFromArray(current)),
+        stateWithSlice("hiddenTransactions", idsFromArray(next)),
+      );
+    },
+    [updateEdits],
+  );
 
   const overrideCategory = useCallback(
     (txId: string, categoryId: string | null) => {
-      const current = read<Record<string, string>>(KEY_TX_CATS, {});
+      const current = latestEdits.current.txCategories;
       const next = { ...current };
       if (categoryId == null || categoryId === "") {
         delete next[txId];
       } else {
         next[txId] = categoryId;
       }
-      setTxCatsState(next);
+      updateEdits({ ...latestEdits.current, txCategories: next });
       triggerFinykDualWrite(
         stateWithSlice("txCategories", txCatsFromMap(current)),
         stateWithSlice("txCategories", txCatsFromMap(next)),
       );
     },
-    [],
+    [updateEdits],
   );
 
-  const setSplitTx = useCallback((txId: string, splits: TxSplitEntry[]) => {
-    const current = read<Record<string, TxSplitEntry[]>>(KEY_TX_SPLITS, {});
-    const next = { ...current };
-    if (!splits || splits.length === 0) {
-      delete next[txId];
-    } else {
-      next[txId] = splits;
-    }
-    setTxSplitsState(next);
-    triggerFinykDualWrite(
-      stateWithSlice("txSplits", txSplitsFromMap(current)),
-      stateWithSlice("txSplits", txSplitsFromMap(next)),
-    );
-  }, []);
+  const setSplitTx = useCallback(
+    (txId: string, splits: TxSplitEntry[]) => {
+      const current = latestEdits.current.txSplits;
+      const next = { ...current };
+      if (!splits || splits.length === 0) {
+        delete next[txId];
+      } else {
+        next[txId] = splits;
+      }
+      updateEdits({ ...latestEdits.current, txSplits: next });
+      triggerFinykDualWrite(
+        stateWithSlice("txSplits", txSplitsFromMap(current)),
+        stateWithSlice("txSplits", txSplitsFromMap(next)),
+      );
+    },
+    [updateEdits],
+  );
 
   const refresh = useCallback(() => {
-    setManualState(read<ManualExpenseRecord[]>(KEY_MANUAL, []));
-    setTxCatsState(read<Record<string, string>>(KEY_TX_CATS, {}));
-    setTxSplitsState(read<Record<string, TxSplitEntry[]>>(KEY_TX_SPLITS, {}));
-    setHiddenState(read<string[]>(KEY_HIDDEN_TXS, []));
+    if (!readOwnedCache(userId)) updateEdits(readLegacyEdits());
     setRealTxState(readBankTxCache());
-  }, []);
+  }, [updateEdits, userId]);
 
   return {
-    manualExpenses,
-    txCategories,
-    txSplits,
-    hiddenTxIds,
+    ...edits,
     realTx,
     accounts: seed?.accounts ?? [],
     // `customCategories` is overlaid from the SQLite cache via the
