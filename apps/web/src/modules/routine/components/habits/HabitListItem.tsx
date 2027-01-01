@@ -82,7 +82,7 @@ export const HabitListItem = memo(function HabitListItem({
           className="h-[22px] w-[22px] shrink-0 rounded-full border border-dashed border-muted"
         />
       )}
-      <span className="min-w-0 [overflow-wrap:anywhere]">{h.name}</span>
+      <span className="min-w-0 wrap-break-word">{h.name}</span>
     </span>
   );
   const caption = `${recLabel}${h.timeOfDay ? ` · ${h.timeOfDay}` : ""}${

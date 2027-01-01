@@ -26,7 +26,13 @@ export function NavRow({
   const content = (
     <>
       <span
-        className={cn("min-w-0 flex-1", stackValueWhenNarrow && "basis-32")}
+        // 8rem ростуть разом із текстом. На вужчих екранах достатньо
+        // ширини рядка, а для довшої назви спершу поступається число.
+        className={
+          stackValueWhenNarrow
+            ? "min-w-[min(100%,8rem)] flex-[1_1_min-content]"
+            : "min-w-0 flex-1"
+        }
       >
         <span className="block text-style-body font-semibold text-text wrap-break-word">
           {title}
