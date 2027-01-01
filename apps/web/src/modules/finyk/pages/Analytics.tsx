@@ -87,7 +87,13 @@ export interface AnalyticsProps {
    * Аналітику не глухим кутом: доти вона казала «скільки», але дійти від
    * числа до самих операцій було ніяк.
    */
-  onSelectCategory?: (categoryId: string, period: AnalyticsPeriod) => void;
+  onSelectCategory?: (
+    categoryId: string,
+    state: AnalyticsUrlState,
+    expanded?: boolean,
+  ) => void;
+  restoreCategoryId?: string | undefined;
+  restoreExpanded?: boolean | undefined;
   /** Відкрити оверлей підключення Monobank (без навігації, URL не чіпає). */
   onConnectBank?: (() => void) | undefined;
   /** Відкрити форму нової витрати: дія єдиного порожнього стану вкладки. */
@@ -116,6 +122,8 @@ export function Analytics({
   mono,
   storage,
   onSelectCategory,
+  restoreCategoryId,
+  restoreExpanded,
   onConnectBank,
   onAddExpense,
   showBalance = true,
@@ -175,8 +183,7 @@ export function Analytics({
     manualExpenses: storage.manualExpenses,
   });
 
-  // Фільтр «За рахунками» (Р4.2) звужує всі блоки нижче, крім самого
-  // розрізу і помісячного тренду (той читає всю історію з дзеркала).
+  // Вибір рахунку й тегу поширюється і на тренд з усієї історії.
   // Фільтр тегу (Р6.4) діє поверх рахунку.
   const [accountFilter, setAccountFilter] = useState<string | null>(
     initialUrlState.accountFilter,
@@ -321,6 +328,7 @@ export function Analytics({
     { ...storage, merchantRules: storage.merchantRuleIndex },
     null,
     mono.fetchRange,
+    { accountKey: accountFilter, tagKey: tagFilter },
   );
 
   const categoryDeltas = useMemo(
@@ -505,6 +513,8 @@ export function Analytics({
             <Suspense fallback={<ChartFallback className="h-40" />}>
               <CategoryBars
                 data={categoryRows}
+                restoreCategoryId={restoreCategoryId}
+                restoreExpanded={restoreExpanded}
                 previous={categoryDeltas}
                 showBalance={showBalance}
                 allLabel={t.allCategories.replace(
@@ -519,8 +529,10 @@ export function Analytics({
                   ? {
                       // Несемо обраний період Аналітики, інакше Операції
                       // відкриються на поточному місяці (PR-F6, Р5.6).
-                      onSelectCategory: (categoryId: string) =>
-                        onSelectCategory(categoryId, period),
+                      onSelectCategory: (
+                        categoryId: string,
+                        expanded?: boolean,
+                      ) => onSelectCategory(categoryId, urlState, expanded),
                     }
                   : {})}
               />

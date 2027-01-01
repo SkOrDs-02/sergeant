@@ -3,6 +3,11 @@
  * Status: Active
  */
 import { useEffect, useMemo } from "react";
+import { filterByAccountKey } from "@sergeant/finyk-domain/domain/accountBreakdown";
+import {
+  filterByTagKey,
+  type TxTagsMap,
+} from "@sergeant/finyk-domain/domain/tags";
 import { getRecordedDays } from "@sergeant/finyk-domain/domain/budget";
 import { withManualExpenses } from "@sergeant/finyk-domain/domain/transactions";
 import {
@@ -27,6 +32,7 @@ import { useMonoHistoryEpoch } from "../lib/monoHistoryEpoch";
 import { useFinykMirrorTransactions } from "./useFinykStatTransactions";
 
 export interface MonthlyTrendStorage {
+  txTags?: TxTagsMap | undefined;
   excludedTxIds: Set<string> | Iterable<string>;
   txSplits: TxSplitsMap;
   manualExpenses?: ManualExpense[] | undefined;
@@ -73,6 +79,10 @@ export function useMonthlyTrend(
   storage: MonthlyTrendStorage,
   categoryId: string | null = null,
   fetchRange?: FetchBankRange,
+  {
+    accountKey = null,
+    tagKey = null,
+  }: { accountKey?: string | null; tagKey?: string | null } = {},
 ): MonthlyTrend {
   const bank: readonly Transaction[] = useFinykMirrorTransactions();
   const modelDecisions = useMerchantModelDecisions();
@@ -95,6 +105,7 @@ export function useMonthlyTrend(
   const {
     excludedTxIds,
     txSplits,
+    txTags,
     manualExpenses,
     txCategories,
     merchantRules,
@@ -104,7 +115,11 @@ export function useMonthlyTrend(
   } = storage;
   return useMemo(() => {
     void dayKey;
-    const all = withManualExpenses(bank, manualExpenses);
+    const all = filterByTagKey(
+      filterByAccountKey(withManualExpenses(bank, manualExpenses), accountKey),
+      txTags ?? {},
+      tagKey,
+    );
     // Повернення збираємо з усієї історії (самі вони виключені зі статистики).
     const refundCredits = collectRefundCredits({
       transactions: all,
@@ -139,6 +154,9 @@ export function useMonthlyTrend(
   }, [
     dayKey,
     bank,
+    accountKey,
+    tagKey,
+    txTags,
     manualExpenses,
     excludedTxIds,
     txSplits,
