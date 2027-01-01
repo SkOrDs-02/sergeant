@@ -263,6 +263,146 @@ describe("snapshotRestore — копія приводиться до стану 
     expect(await readPullSinceCursor(client, USER_ID)).toBe(40);
   });
 
+  it.each(["pending", "rejected", "dead_letter"])(
+    "захищає запис, який потрапив у чергу як %s між відбором і видаленням",
+    async (status) => {
+      const timestamp = "2026-11-19T10:00:00.000Z";
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(timestamp) });
+      await seedLocal("h-edited", "h-stale");
+      const sqlite = client;
+      client = {
+        ...sqlite,
+        all<R extends Record<string, unknown>>(
+          sql: string,
+          params?: readonly unknown[],
+        ) {
+          if (
+            sql.startsWith("DELETE FROM routine_habits ") &&
+            params?.[0] === "h-edited"
+          ) {
+            // Відхилену правку може повторно поставити у чергу відновлення,
+            // тому її мітка може бути старшою за початок зведення.
+            const editedAt =
+              status === "pending" ? timestamp : "2026-11-19T09:59:59.000Z";
+            db.prepare(
+              "UPDATE routine_habits SET name = ?, updated_at = ? WHERE id = ?",
+            ).run("local", editedAt, "h-edited");
+            queue("h-edited", status);
+          }
+          return sqlite.all<R>(sql, params);
+        },
+      };
+
+      const result = await restoreFromSnapshot({
+        client,
+        userId: USER_ID,
+        fetchSnapshot: async () => snapshotPage([], 40, null),
+        isConstraintFailure,
+      });
+
+      expect(await habitIds()).toEqual(["h-edited"]);
+      expect(db.prepare("SELECT name FROM routine_habits").pluck().get()).toBe(
+        "local",
+      );
+      expect(
+        db.prepare("SELECT status FROM sync_op_outbox").pluck().get(),
+      ).toBe(status);
+      expect(result).toMatchObject({ status: "restored", removed: 1 });
+      expect(await readPullSinceCursor(client, USER_ID)).toBe(40);
+    },
+  );
+
+  it("захищає таблицю від пізнього запису черги з непридатним ключем", async () => {
+    await seedLocal("h-first", "h-other");
+    const sqlite = client;
+    client = {
+      ...sqlite,
+      all<R extends Record<string, unknown>>(
+        sql: string,
+        params?: readonly unknown[],
+      ) {
+        if (
+          sql.startsWith("DELETE FROM routine_habits ") &&
+          params?.[0] === "h-first"
+        ) {
+          queue("h-first", "rejected");
+          db.prepare(
+            "UPDATE sync_op_outbox SET row = ? WHERE idempotency_key = ?",
+          ).run("{", "k-h-first");
+        }
+        return sqlite.all<R>(sql, params);
+      },
+    };
+
+    const result = await restoreFromSnapshot({
+      client,
+      userId: USER_ID,
+      fetchSnapshot: async () => snapshotPage([], 40, null),
+      isConstraintFailure,
+    });
+
+    expect(await habitIds()).toEqual(["h-first", "h-other"]);
+    expect(result).toMatchObject({ status: "restored", removed: 0 });
+  });
+
+  it("перевіряє всі частини складеного ключа і враховує акаунт пізньої операції", async () => {
+    const insertNote = db.prepare(
+      "INSERT INTO routine_completion_notes (user_id, note_key, note, updated_at) VALUES (?, ?, 'note', '2026-10-01')",
+    );
+    insertNote.run(USER_ID, "key-a");
+    insertNote.run(USER_ID, "key-b");
+    insertNote.run("other-user", "key-b");
+    const sqlite = client;
+    client = {
+      ...sqlite,
+      all<R extends Record<string, unknown>>(
+        sql: string,
+        params?: readonly unknown[],
+      ) {
+        if (
+          sql.startsWith(
+            "SELECT user_id, note_key FROM routine_completion_notes ",
+          )
+        ) {
+          const queueNote = db.prepare(
+            `INSERT INTO sync_op_outbox (table_name, op, row, client_ts, idempotency_key, user_id)
+             VALUES ('routine_completion_notes', 'update', ?, '2026-10-01', ?, ?)`,
+          );
+          queueNote.run(
+            JSON.stringify({ user_id: USER_ID, note_key: "key-a" }),
+            "note-a",
+            USER_ID,
+          );
+          queueNote.run(
+            JSON.stringify({ user_id: "other-user", note_key: "key-b" }),
+            "note-b",
+            "other-user",
+          );
+        }
+        return sqlite.all<R>(sql, params);
+      },
+    };
+
+    const result = await restoreFromSnapshot({
+      client,
+      userId: USER_ID,
+      fetchSnapshot: async () => snapshotPage([], 40, null),
+      isConstraintFailure,
+    });
+
+    expect(
+      db
+        .prepare(
+          "SELECT user_id, note_key FROM routine_completion_notes ORDER BY user_id",
+        )
+        .all(),
+    ).toEqual([
+      { user_id: "other-user", note_key: "key-b" },
+      { user_id: USER_ID, note_key: "key-a" },
+    ]);
+    expect(result).toMatchObject({ status: "restored", removed: 1 });
+  });
+
   it("з неспушеним у черзі відкладається і нічого не змінює", async () => {
     await seedLocal("h-stale");
     queue("h-new", "pending");
