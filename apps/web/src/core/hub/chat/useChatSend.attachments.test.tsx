@@ -5,6 +5,7 @@ import { act, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { AttachmentRecord } from "@sergeant/shared";
 import { hubChatAttachmentsMessages } from "@shared/i18n/uk.hubChatAttachments";
+import { hasDirtyState } from "@shared/lib/ui/dirtyState";
 
 // Вкладення в ході чату (спека `hubchat-attachments.md` § Відповідь чату):
 // пачка без тексту дає лише картки, з текстом робить хід, і розпізнане
@@ -162,6 +163,31 @@ beforeEach(() => {
 });
 
 describe("useChatSend — вкладення", () => {
+  it("поки надісланий файл розпізнається, хід теж вважається незбереженим", async () => {
+    let finish: (value: { records: AttachmentRecord[] }) => void = () => {};
+    recognizeMock.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const { result, unmount } = setup([png()]);
+    expect(hasDirtyState()).toBe(false);
+
+    let sent: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      sent = Promise.resolve(result.current.send());
+      await vi.waitFor(() => expect(recognizeMock).toHaveBeenCalled());
+    });
+    expect(hasDirtyState()).toBe(true);
+
+    await act(async () => {
+      finish({ records: [WORKOUT] });
+      await sent;
+    });
+    expect(hasDirtyState()).toBe(false);
+    unmount();
+  });
+
   it("таблиця йде окремим запитом і дає одну картку на файл", async () => {
     recognizeMock.mockResolvedValue({ records: [WORKOUT] });
     tableMock.mockResolvedValue({
