@@ -14,6 +14,7 @@ import {
   within,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { hapticSuccess } from "@shared/lib/adapters/haptic";
 import { AddMealSheet } from "./AddMealSheet";
 import { upsertFood } from "../lib/foodDb/foodDb";
 import {
@@ -1162,6 +1163,26 @@ describe("AddMealSheet — editing an existing meal", () => {
     expect(screen.getByTestId("macros-editor")).toBeInTheDocument();
     // Should NOT show the 'Обрати джерело' link for edited meals
     expect(screen.queryByText("Обрати джерело")).not.toBeInTheDocument();
+  });
+
+  it("правка зниклого запису: ні збереження, ні вібрації успіху", () => {
+    vi.mocked(hapticSuccess).mockClear();
+    const onSave = vi.fn();
+    const canSaveEdit = vi.fn(() => false);
+    renderSheet({
+      onSave,
+      canSaveEdit,
+      initialMeal: {
+        id: "gone-1",
+        name: "Гречка",
+        mealType: "lunch",
+        macros: { kcal: 200, protein_g: 8, fat_g: 2, carbs_g: 40 },
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
+    expect(canSaveEdit).toHaveBeenCalledTimes(1);
+    expect(onSave).not.toHaveBeenCalled();
+    expect(hapticSuccess).not.toHaveBeenCalled();
   });
 
   it("preserves foodId from initialMeal when saving an edit", async () => {

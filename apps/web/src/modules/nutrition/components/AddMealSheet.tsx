@@ -113,6 +113,7 @@ export function AddMealSheet({
   open,
   onClose,
   onSave,
+  canSaveEdit,
   initialStep,
   initialSourceTab,
   initialMealType,
@@ -400,6 +401,8 @@ export function AddMealSheet({
   }
 
   function finalizeSave(meals: Meal[], template: MealSaveTemplate) {
+    // До списання з комори, шаблону й вібрації успіху.
+    if (initialMeal?.id && canSaveEdit?.() === false) return;
     savePicked.persist(pickedFood);
     bindMissedBarcode(pickedFood);
     // Квитанція списання «З комори» їде разом із записом: «Скасувати» в
@@ -428,14 +431,13 @@ export function AddMealSheet({
       initialMeal?.id && initialDate && date && date !== initialDate
         ? date
         : undefined;
-    const extras = { multiRow: meals.length > 1, pantryTicket };
     reportPhotoFeedback(appliedPhoto?.imageBase64, meals);
     meals.forEach((meal) =>
       onSave(
         initialMeal?.demo ? { ...meal, demo: true } : meal,
         appliedPhoto?.file ?? null,
         movedTo,
-        extras,
+        { multiRow: meals.length > 1, pantryTicket },
       ),
     );
   }

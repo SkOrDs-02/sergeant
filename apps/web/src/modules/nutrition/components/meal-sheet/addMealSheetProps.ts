@@ -56,6 +56,8 @@ export interface AddMealSheetProps {
    * там тип уже є в самому записі.
    */
   initialMealType?: MealTypeId | null | undefined;
+  /** `false`: запис прибрали, поки правка відкрита; нічого не виконуємо. */
+  canSaveEdit?: (() => boolean) | undefined;
   initialMeal?: Partial<Meal> | null | undefined;
   mealTemplates?: MealTemplate[] | undefined;
   setPrefs?: Dispatch<SetStateAction<NutritionPrefs>> | undefined;

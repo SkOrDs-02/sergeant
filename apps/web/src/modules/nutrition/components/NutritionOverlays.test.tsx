@@ -86,8 +86,10 @@ vi.mock("./AddMealSheet", () => ({
     onQuickAddMeal,
     onPhotoSave,
     recordDate,
+    canSaveEdit,
   }: {
     recordDate?: string;
+    canSaveEdit?: () => boolean;
     open: boolean;
     onClose: () => void;
     onQuickAddMeal?: (chip: { id: string }) => void;
@@ -116,6 +118,7 @@ vi.mock("./AddMealSheet", () => ({
           photo-save
         </button>
         <button onClick={onClose}>close-add-meal</button>
+        <button onClick={() => canSaveEdit?.()}>save-edit</button>
         <button onClick={() => onQuickAddMeal?.({ id: "recent-1" })}>
           quick-chip
         </button>
@@ -328,10 +331,19 @@ describe("NutritionOverlays", () => {
     );
     fireEvent.click(screen.getByText("save-item"));
     expect(warning).not.toHaveBeenCalled();
-    rerender(<NutritionOverlays {...props([])} />);
+    // На тому самому індексі вже інший продукт.
+    const show = vi.fn();
+    rerender(
+      <NutritionOverlays
+        {...props([{ id: "i-cheese", name: "Сир" }])}
+        toast={{ warning, show, dismiss: vi.fn() } as never}
+      />,
+    );
     fireEvent.click(screen.getByText("save-item"));
+    fireEvent.click(screen.getByText("halve-item"));
+    expect(show).not.toHaveBeenCalled();
     expect(warning).toHaveBeenCalledWith(
-      "Зміни не збережено: «Молоко» уже немає в коморі.",
+      "Зміни не збережено. У коморі вже немає продукту «Молоко». За потреби додай його знову.",
     );
   });
 
@@ -437,6 +449,38 @@ describe("NutritionOverlays", () => {
     );
     fireEvent.click(screen.getByText("quick-chip"));
     expect(onQuickAddMeal).toHaveBeenCalledWith({ id: "recent-1" }, undefined);
+  });
+
+  it("правка страви, яку прибрали або перенесли, закривається з поясненням", () => {
+    const warning = vi.fn();
+    const setEditingMeal = vi.fn();
+    const setAddMealSheetOpen = vi.fn();
+    const ui = (day: string) => (
+      <NutritionOverlays
+        {...baseProps({
+          toast: { warning, show: vi.fn(), dismiss: vi.fn() } as never,
+          log: makeLog({
+            addMealSheetOpen: true,
+            setAddMealSheetOpen,
+            nutritionLog: { [day]: { meals: [{ id: "m1" }] } },
+          }),
+          editingMeal: { id: "m1", name: "Каша", date: "2026-01-01" },
+          setEditingMeal,
+        })}
+      />
+    );
+    const { rerender } = render(ui("2026-01-01"));
+    fireEvent.click(screen.getByText("save-edit"));
+    expect(warning).not.toHaveBeenCalled();
+
+    // Та сама страва вже в іншому дні.
+    rerender(ui("2026-01-02"));
+    fireEvent.click(screen.getByText("save-edit"));
+    expect(warning).toHaveBeenCalledWith(
+      "Зміни не збережено. Страву прибрали або перенесли. Перевір журнал.",
+    );
+    expect(setAddMealSheetOpen).toHaveBeenCalledWith(false);
+    expect(setEditingMeal).toHaveBeenCalledWith(null);
   });
 
   it("clears meal-editing state when AddMealSheet closes", () => {
