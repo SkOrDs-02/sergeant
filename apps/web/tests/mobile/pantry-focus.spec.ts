@@ -1,5 +1,7 @@
 // Status: Active
 import { expect, test } from "@playwright/test";
+import { getWorld } from "../fixtures/worlds";
+import receiptNames from "../fixtures/worlds/pantry-receipt-names.json" with { type: "json" };
 import { applyScenario } from "../utils/scenario";
 import { seedFTUX } from "../utils/seedFTUX";
 
@@ -35,6 +37,35 @@ test("видалення й «Повернути» тримають пошук �
   await expect(removed).toBeFocused();
   await expect(rows).toHaveCount(1);
   await expect(search).toHaveValue("350");
+});
+
+test("останній продукт Комори: фокус на способі додавання, потім на продукті", async ({
+  page,
+}) => {
+  const world = getWorld("pantry-receipt-names");
+  await applyScenario(page, "pantry-receipt-names", "/nutrition/pantry", {
+    ...world,
+    local: {
+      ...receiptNames.local,
+      pantryItems: receiptNames.local.pantryItems.slice(0, 1),
+    },
+  });
+  const row = page.getByRole("button", { name: /^Редагувати / });
+  const single = page.getByRole("button", { name: "По одному" });
+  await expect(row).toBeVisible();
+  // Онлайн порожня комора до 10 с чекає на перший pull без форми додавання.
+  await page.context().setOffline(true);
+
+  await row.click();
+  await page.getByRole("button", { name: "Прибрати з комори" }).click();
+  await expect(single).toBeFocused();
+  await page.getByRole("button", { name: "Повернути" }).last().click();
+  await expect(row).toBeFocused();
+
+  await row.click();
+  await page.getByRole("button", { name: "Закінчилось" }).click();
+  await page.keyboard.press("Escape");
+  await expect(single).toBeFocused();
 });
 
 test("вкладки «Додати продукти» цілі на 320 px при 200%", async ({ page }) => {

@@ -32,6 +32,7 @@ import { mealsByTypeForDay } from "../lib/nutritionStats";
 import { PantryManagerSheet } from "./PantryManagerSheet";
 import { ItemEditSheet } from "./ItemEditSheet";
 import {
+  focusRestoredPantryRow,
   neighborPantryRowKey,
   pantryListFallback,
   pantryRowButton,
@@ -189,14 +190,9 @@ export function NutritionOverlays({
       msg: t.removed.replace("{name}", taken.name),
       onUndo: () => {
         taken.undo();
-        // Після рендера: рядок щойно повернувся. Якщо його ховає фільтр або
-        // людина вже на іншій сторінці, фокус не чіпаємо.
-        setTimeout(() => {
-          returnRow.current = null;
-          const row = pantryRowButton(taken.key);
-          row?.focus({ preventScroll: true });
-          row?.scrollIntoView?.({ block: "nearest" });
-        });
+        returnRow.current = null;
+        // Після рендера: рядок щойно повернувся.
+        setTimeout(() => focusRestoredPantryRow(taken.key));
       },
     });
   };

@@ -30,7 +30,21 @@ export function pantryRowButton(key: string | null): HTMLElement | null {
   return row?.querySelector<HTMLElement>("button") ?? null;
 }
 
-/** Рядків не лишилось: поле пошуку, без нього кнопка «Продукт». */
+/**
+ * Рядків не лишилось: поле пошуку, без нього кнопка «Продукт», а в порожній
+ * коморі обраний спосіб додавання (поле відкрило б клавіатуру).
+ */
 export const pantryListFallback = (): HTMLElement | null =>
   document.querySelector<HTMLElement>("[data-pantry-search]") ??
   document.querySelector<HTMLElement>("[data-pantry-add]");
+
+/** Після «Повернути» в підказці, яка от-от зникне разом із фокусом. */
+export function focusRestoredPantryRow(key: string): void {
+  if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+  const row = pantryRowButton(key);
+  // Рядок сховав фільтр: фокус, що вже стоїть на сторінці, не чіпаємо.
+  if (!row && document.activeElement?.closest("main")) return;
+  const target = row ?? pantryListFallback();
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView?.({ block: "nearest" });
+}

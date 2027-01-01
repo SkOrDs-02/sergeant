@@ -79,6 +79,7 @@ function SegmentButton({ seg }: { seg: Segment }) {
       disabled={seg.disabled}
       aria-label={seg.ariaLabel}
       aria-pressed={seg.active}
+      data-pantry-add={seg.active ? "" : undefined}
       className={cn(
         "min-h-[44px] w-full rounded-lg border border-border-strong px-1.5 py-2 flex items-center justify-center whitespace-nowrap",
         "text-style-label font-semibold text-text transition-colors",
