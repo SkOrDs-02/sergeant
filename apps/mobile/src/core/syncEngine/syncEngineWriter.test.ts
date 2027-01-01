@@ -117,6 +117,44 @@ describe("createSyncEngineWriterRuntime (mobile)", () => {
     expect(scheduler.flushNow).toHaveBeenCalledTimes(1);
   });
 
+  it("розрізняє помилки планового push, відновлення мережі та запису в чергу", async () => {
+    const deps = makeDeps();
+    const runtime = createSyncEngineWriterRuntime(deps);
+    runtime.start();
+    const [schedulerDeps] = jest.mocked(deps.createScheduler!).mock.calls[0]!;
+    const [reconnectDeps] = jest.mocked(deps.createReconnect!).mock.calls[0]!;
+    const scheduler = firstMockResult(jest.mocked(deps.createScheduler!));
+    const tickError = new Error("tick");
+    const reconnectError = new Error("reconnect");
+    const enqueueError = new Error("enqueue");
+
+    schedulerDeps.onTickError?.(tickError);
+    reconnectDeps.onFlushError?.(reconnectError);
+    jest.mocked(scheduler.flushNow).mockRejectedValueOnce(enqueueError);
+    runtime.notifyEnqueued();
+    await Promise.resolve();
+
+    expect(jest.mocked(deps.captureException!).mock.calls).toEqual([
+      [tickError, { scope: "sync-v2-push-tick" }],
+      [reconnectError, { scope: "sync-v2-flush-on-reconnect" }],
+      [enqueueError, { scope: "sync-v2-push-on-enqueue" }],
+    ]);
+  });
+
+  it("фіксує пропущений тік без даних операції", () => {
+    const deps = makeDeps();
+    createSyncEngineWriterRuntime(deps).start();
+    const [schedulerDeps] = jest.mocked(deps.createScheduler!).mock.calls[0]!;
+
+    schedulerDeps.onSkippedTick?.();
+
+    expect(deps.addBreadcrumb).toHaveBeenCalledWith({
+      category: "sync.v2.push",
+      level: "debug",
+      message: "sync v2 push tick skipped while in flight",
+    });
+  });
+
   it("повідомляє про доставку один раз, коли два online приєднуються до одного push", async () => {
     const deps = makeDeps();
     const clientTs = "2026-05-06T00:00:00.000Z";
