@@ -152,7 +152,7 @@ export function __resetSyncEngineWriterForTests(): void {
 async function createDefaultReaderRuntime(): Promise<SyncEngineReaderRuntime> {
   const [
     { getSqliteMigrationClient, withSqlitePullTransaction },
-    { apiClient },
+    { apiClient, readBearerToken },
     observability,
     { authClient },
     AppStateModule,
@@ -194,6 +194,7 @@ async function createDefaultReaderRuntime(): Promise<SyncEngineReaderRuntime> {
     },
     withPullTransaction: withSqlitePullTransaction,
     resolveUserId,
+    readSessionKey: readBearerToken,
     originDeviceId,
     setInterval: (handler, ms) =>
       (globalThis.setInterval as (h: () => void, ms: number) => unknown)(

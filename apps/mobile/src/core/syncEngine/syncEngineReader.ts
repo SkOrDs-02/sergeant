@@ -41,6 +41,8 @@ export interface SyncEngineReaderDeps {
     apply: (transaction: SqliteMigrationClient) => Promise<void>,
   ) => Promise<void>;
   readonly resolveUserId: () => Promise<string | null>;
+  /** Локальний ключ сесії, без мережевого запиту. */
+  readonly readSessionKey?: () => Promise<string | null>;
   readonly originDeviceId: string;
   readonly setInterval: (handler: () => void, ms: number) => unknown;
   readonly clearInterval: (handle: unknown) => void;
@@ -112,12 +114,14 @@ export function createSyncEngineReaderRuntime(
   // Сторінки пишуться в SQLite до завершення тіка. Якщо pull або refresh
   // впаде, наступний успішний тік оновить кеш саме цього акаунта.
   const pendingRefresh = new Map<string, Set<string>>();
+  const readSessionKey = deps.readSessionKey;
 
   const pullOnce = async (): Promise<SyncEnginePullResult> => {
     if (inflight) return inflight;
 
     inflight = (async () => {
-      const userId = await deps.resolveUserId();
+      const sessionKey = await readSessionKey?.();
+      const userId = sessionKey === null ? null : await deps.resolveUserId();
       if (!userId) {
         return {
           pulled: 0,
@@ -137,11 +141,16 @@ export function createSyncEngineReaderRuntime(
       let maxOpId = since;
       let affectedTables = pendingRefresh.get(userId);
 
+      const isCurrentSession = async (): Promise<boolean> =>
+        !readSessionKey || (await readSessionKey()) === sessionKey;
+
       for (;;) {
+        if (!(await isCurrentSession())) break;
         const page = await deps.pull(since, {
           limit: deps.limit,
           originDeviceId: deps.originDeviceId,
         });
+        if (!(await isCurrentSession())) break;
 
         // Після зміни сесії HTTP-клієнт може отримати сторінку іншого акаунта.
         // Її id не можуть просувати курсор акаунта, з якого почався цей тік.
@@ -195,7 +204,7 @@ export function createSyncEngineReaderRuntime(
         since = page.next_cursor;
       }
 
-      if (affectedTables) {
+      if (affectedTables && (await isCurrentSession())) {
         await refreshCachesAfterPull(client, userId, affectedTables);
         pendingRefresh.delete(userId);
       }
