@@ -229,10 +229,11 @@ describe("createSyncEngineWriterRuntime (mobile)", () => {
     const deps = makeDeps();
     const runtime = createSyncEngineWriterRuntime(deps);
 
-    await expect(runtime.getStatus()).resolves.toEqual({
+    await expect(runtime.getStatus("account-a")).resolves.toEqual({
       pending: 2,
       rejected: 1,
       dead_letter: 3,
     });
+    expect(deps.getStatus).toHaveBeenCalledWith("account-a");
   });
 });

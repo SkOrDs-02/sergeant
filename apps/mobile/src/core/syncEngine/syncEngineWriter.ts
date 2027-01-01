@@ -39,7 +39,7 @@ export interface SyncEngineWriterRuntime {
   stop(): void;
   flushNow(): Promise<SyncEnginePushResult>;
   notifyEnqueued(): void;
-  getStatus(): Promise<SyncOpOutboxStatusCounts>;
+  getStatus(userId: string): Promise<SyncOpOutboxStatusCounts>;
   recoverAllDeadLetters(): Promise<RecoverDeadLetterResult>;
 }
 
@@ -48,7 +48,7 @@ export interface SyncEngineWriterDeps {
   readonly setInterval: (handler: () => void, ms: number) => unknown;
   readonly clearInterval: (handle: unknown) => void;
   readonly eventTarget: SyncEngineEventTarget;
-  readonly getStatus: () => Promise<SyncOpOutboxStatusCounts>;
+  readonly getStatus: (userId: string) => Promise<SyncOpOutboxStatusCounts>;
   /**
    * Скоуп власника цей шар НЕ передає — він оперує чергою, а не сесією.
    * `userId` домішує адаптер у `singleton.ts`, де є `resolveUserId`; саме
@@ -185,8 +185,8 @@ export function createSyncEngineWriterRuntime(
     notifyEnqueued(): void {
       flushAndReport("sync-v2-push-on-enqueue");
     },
-    getStatus(): Promise<SyncOpOutboxStatusCounts> {
-      return deps.getStatus();
+    getStatus(userId: string): Promise<SyncOpOutboxStatusCounts> {
+      return deps.getStatus(userId);
     },
     async recoverAllDeadLetters(): Promise<RecoverDeadLetterResult> {
       const result = await deps.recoverDeadLetter({ all: true });
