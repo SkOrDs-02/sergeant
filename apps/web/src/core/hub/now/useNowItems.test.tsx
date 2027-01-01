@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { VisibleWorkoutContext } from "./VisibleWorkoutContext";
 import { act, renderHook } from "@testing-library/react";
 import { setActiveModules } from "@sergeant/shared";
 import { webKVStore } from "@shared/lib/storage/storage";
@@ -74,6 +75,34 @@ describe("useNowItems", () => {
   });
   afterEach(() => {
     localStorage.clear();
+  });
+
+  it("ховає тільки перехід до тієї ж сесії, поки видно рядок над меню", () => {
+    const resume: Insight = {
+      ...insight("fizruk-rest-day-overdue", "hub"),
+      module: "fizruk",
+      action: { type: "navigate", path: "/fizruk/workout/w-1" },
+    };
+    fizrukMock.mockReturnValue([resume]);
+    let visible: string | null = null;
+    const { result, rerender } = renderHook(() => useNowItems(), {
+      wrapper: ({ children }) => (
+        <VisibleWorkoutContext.Provider value={visible}>
+          {children}
+        </VisibleWorkoutContext.Provider>
+      ),
+    });
+    expect(result.current.items).toHaveLength(1);
+    visible = "w-2";
+    rerender();
+    expect(result.current.items).toHaveLength(1);
+    visible = "w-1";
+    rerender();
+    expect(result.current.items).toEqual([]);
+    expect(result.current.checked).toEqual([]);
+    visible = null;
+    rerender();
+    expect(result.current.items).toHaveLength(1);
   });
 
   // Рішення власника 2026-12-22: ліміт вимкненого Фініка на хабі мовчить.

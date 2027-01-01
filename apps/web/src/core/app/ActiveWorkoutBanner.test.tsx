@@ -66,6 +66,22 @@ describe("ActiveWorkoutBanner", () => {
     vi.useRealTimers();
   });
 
+  it("повідомляє Головній лише про видиму сесію і скидає її при демонтажі", () => {
+    const onVisibleChange = vi.fn();
+    mockUseActive.mockReturnValue("w-1");
+    const { rerender, unmount } = render(
+      <ActiveWorkoutBanner onVisibleChange={onVisibleChange} />,
+    );
+    expect(onVisibleChange).toHaveBeenLastCalledWith("w-1");
+    rerender(<ActiveWorkoutBanner hidden onVisibleChange={onVisibleChange} />);
+    expect(onVisibleChange).toHaveBeenLastCalledWith(null);
+    mockUseActive.mockReturnValue("w-2");
+    rerender(<ActiveWorkoutBanner onVisibleChange={onVisibleChange} />);
+    expect(onVisibleChange).toHaveBeenLastCalledWith("w-2");
+    unmount();
+    expect(onVisibleChange).toHaveBeenLastCalledWith(null);
+  });
+
   it("renders nothing when there is no active workout", () => {
     const { container } = render(<ActiveWorkoutBanner />);
     expect(container.firstChild).toBeNull();
