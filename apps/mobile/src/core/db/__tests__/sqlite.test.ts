@@ -183,6 +183,30 @@ beforeEach(() => {
   __resetKvStoreBootForTests();
 });
 
+it("ділить raw-клієнт між міграторами одного SQLite-хендла", async () => {
+  const first = makeFakeExpoSqliteDb();
+  const second = makeFakeExpoSqliteDb();
+  mockOpenDatabaseAsync
+    .mockResolvedValueOnce(first.fake)
+    .mockResolvedValueOnce(second.fake);
+
+  try {
+    const [left, right] = await Promise.all([
+      getSqliteMigrationClient(),
+      getSqliteMigrationClient(),
+    ]);
+    expect(left).toBe(right);
+    expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1);
+
+    _resetSqliteForTests();
+    await expect(getSqliteMigrationClient()).resolves.not.toBe(left);
+    expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(2);
+  } finally {
+    first.db.close();
+    second.db.close();
+  }
+});
+
 describe("bootstrapMobileKvStore — імпорт MMKV", () => {
   it.each([new Error("open failed"), "open failed"])(
     "повідомляє про відмову відкриття без переданого обробника (%s)",

@@ -156,12 +156,14 @@ async function createDefaultReaderRuntime(): Promise<SyncEngineReaderRuntime> {
     observability,
     { authClient },
     AppStateModule,
+    { ensurePullSchemas },
   ] = await Promise.all([
     import("@/core/db/sqlite"),
     import("@/api/apiClient"),
     import("@/lib/observability"),
     import("@/auth/authClient"),
     import("react-native"),
+    import("./ensurePullSchemas"),
   ]);
 
   const client = await getSqliteMigrationClient();
@@ -186,7 +188,10 @@ async function createDefaultReaderRuntime(): Promise<SyncEngineReaderRuntime> {
         limit: opts.limit,
         originDeviceId: opts.originDeviceId,
       }),
-    resolveClient: async () => client,
+    resolveClient: async () => {
+      await ensurePullSchemas(client);
+      return client;
+    },
     resolveUserId,
     originDeviceId,
     setInterval: (handler, ms) =>

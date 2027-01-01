@@ -69,8 +69,21 @@ const SAFE_TABLE_SQL: Readonly<Record<string, string>> = Object.freeze(
   ),
 );
 
-const columnCache = new Map<string, string[]>();
-const pkCache = new Map<string, string[]>();
+interface PullTableSchema {
+  columns: string[];
+  primaryKey: string[];
+}
+
+const tableSchemas = new WeakMap<
+  SqliteMigrationClient,
+  Map<string, PullTableSchema>
+>();
+
+export function invalidatePullTableSchemas(
+  client: SqliteMigrationClient,
+): void {
+  tableSchemas.delete(client);
+}
 
 function clientTsMs(op: SyncV2PullOp): number {
   return new Date(op.client_ts).getTime();
@@ -83,37 +96,34 @@ function isStaleLocal(updatedAt: string | null, incomingMs: number): boolean {
   return localMs >= incomingMs;
 }
 
-async function getTableColumns(
+async function getPullTableSchema(
   client: SqliteMigrationClient,
   table: string,
-): Promise<string[]> {
-  const cached = columnCache.get(table);
-  if (cached) return cached;
-  const info = await client.all<{ name: string }>(
-    `SELECT name FROM pragma_table_info(?)`,
-    [table],
-  );
-  const cols = info.map((row) => row.name);
-  columnCache.set(table, cols);
-  return cols;
-}
-
-async function getPrimaryKeyColumns(
-  client: SqliteMigrationClient,
-  table: string,
-): Promise<string[]> {
-  const cached = pkCache.get(table);
+): Promise<PullTableSchema> {
+  let cache = tableSchemas.get(client);
+  if (!cache) {
+    cache = new Map();
+    tableSchemas.set(client, cache);
+  }
+  const cached = cache.get(table);
   if (cached) return cached;
   const info = await client.all<{ name: string; pk: number }>(
     `SELECT name, pk FROM pragma_table_info(?)`,
     [table],
   );
-  const pk = info
-    .filter((row) => row.pk > 0)
-    .sort((a, b) => a.pk - b.pk)
-    .map((row) => row.name);
-  pkCache.set(table, pk);
-  return pk;
+  if (info.length === 0) {
+    // Збій тіку залишає курсор на попередній сторінці, щоб повторити оп.
+    throw new Error(`Sync pull table is not ready: ${table}`);
+  }
+  const schema = {
+    columns: info.map((row) => row.name),
+    primaryKey: info
+      .filter((row) => row.pk > 0)
+      .sort((a, b) => a.pk - b.pk)
+      .map((row) => row.name),
+  };
+  cache.set(table, schema);
+  return schema;
 }
 
 function coerceSqliteValue(value: unknown): string | number | null {
@@ -254,8 +264,10 @@ async function applyGenericRegistryRow(
   const safeTable = SAFE_TABLE_SQL[table];
   if (safeTable === undefined) return "rejected";
 
-  const columns = await getTableColumns(client, safeTable);
-  const pkColumns = await getPrimaryKeyColumns(client, safeTable);
+  const { columns, primaryKey: pkColumns } = await getPullTableSchema(
+    client,
+    safeTable,
+  );
   if (pkColumns.length === 0) return "rejected";
 
   const pkValues = pkColumns.map((col) => {
@@ -444,10 +456,4 @@ export async function applyPullOp(
     return special(client, op, userId);
   }
   return applyGenericRegistryRow(client, op.table, op, userId);
-}
-
-/** Test-only: clear pragma caches between cases. */
-export function __resetApplyPullOpCachesForTests(): void {
-  columnCache.clear();
-  pkCache.clear();
 }
