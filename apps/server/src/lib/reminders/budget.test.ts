@@ -131,5 +131,6 @@ describe("collapseReminders", () => {
     expect(pushed.body).toBe("Переглянь звички на сьогодні.");
     expect(pushed.url).toBe("/routine?routineDay=2026-08-03");
     expect(pushed.module).toBe("routine");
+    expect(pushed.tag).toBe("habits-2026-08-03-08:30");
   });
 });

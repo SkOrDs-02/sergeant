@@ -6,6 +6,10 @@ export function habitReminderPath(day: string, habitId?: string) {
     (habitId ? "&habit=" + encodeURIComponent(habitId) : "")
   );
 }
+/** A local group must never replace a mixed-module notification. */
+export function habitGroupTag(day: string, time: string) {
+  return "habits-" + day + "-" + time;
+}
 export function mealReminderPath(day: string) {
   return "/nutrition/log?date=" + day;
 }

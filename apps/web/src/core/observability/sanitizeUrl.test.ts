@@ -11,6 +11,11 @@ describe("sanitizeUrl", () => {
     ).toBe("https://sergeant.vercel.app/hub?vibe=finyk&step=2");
   });
 
+  it("прибирає ID операції з адреси для аналітики", () => {
+    expect(
+      sanitizeUrl("https://example.test/finyk/transactions?tx=bank-id"),
+    ).toBe("https://example.test/finyk/transactions?tx=%5Bredacted%5D");
+  });
   it("стрипає magic-link токен", () => {
     const out = sanitizeUrl(
       "https://sergeant.vercel.app/auth/callback?token=abc123def&email=u%40x",

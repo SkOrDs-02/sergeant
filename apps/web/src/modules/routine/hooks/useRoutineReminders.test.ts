@@ -264,7 +264,7 @@ describe("useRoutineReminders — scheduler", () => {
     expect(showNotificationMock).toHaveBeenCalledExactlyOnceWith(
       "Нагадування",
       expect.objectContaining({
-        tag: "reminders-" + KYIV_TODAY + "-" + KYIV_HM,
+        tag: "habits-" + KYIV_TODAY + "-" + KYIV_HM,
         body: "Переглянь звички на сьогодні.",
         data: { module: "routine", url: "/routine?routineDay=" + KYIV_TODAY },
       }),

@@ -1,8 +1,3 @@
-import {
-  habitReminderPath,
-  mealReminderPath,
-  workoutReminderPath,
-} from "@sergeant/shared";
 /**
  * Чиста логіка «які нагадування мають спрацювати саме зараз».
  *
@@ -25,6 +20,11 @@ import {
  * серверним пушем і локальним таймером відкритої вкладки: другий банер
  * заміщує перший, а не лягає під ним.
  */
+import {
+  habitReminderPath,
+  mealReminderPath,
+  workoutReminderPath,
+} from "@sergeant/shared";
 
 import {
   habitScheduledOnDate,

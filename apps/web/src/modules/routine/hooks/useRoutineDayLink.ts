@@ -17,7 +17,11 @@ export function useRoutineDayLink(
   const { pathname, search, hash } = useLocation();
   const navigate = useNavigate();
   const handled = useRef(false);
-  const pending = useRef<{ day: string; habit: string } | null>(null);
+  const pending = useRef<{
+    day: string;
+    habit: string;
+    previousFocus: Element | null;
+  } | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(search);
@@ -29,7 +33,9 @@ export function useRoutineDayLink(
     if (handled.current || !parseKyivDate(day)) return;
     handled.current = true;
     const habit = params.get("habit");
-    pending.current = habit ? { day, habit } : null;
+    pending.current = habit
+      ? { day, habit, previousFocus: document.activeElement }
+      : null;
     deepLinkDay(day);
     params.delete("routineDay");
     params.delete("habit");
@@ -45,11 +51,19 @@ export function useRoutineDayLink(
     if (!target || new URLSearchParams(search).has("routineDay")) return;
     // Не забирати фокус після переходу до іншого дня або форми,
     // якщо потрібна звичка зʼявилася пізніше під час синхронізації.
+    const active = document.activeElement;
+    const busy =
+      active &&
+      active !== document.body &&
+      (active !== target.previousFocus ||
+        active.closest(
+          'input,textarea,select,[contenteditable="true"],[role="textbox"],dialog,[role="dialog"],[role="alertdialog"]',
+        ));
     if (
       pathname !== "/routine" ||
       timeMode !== "day" ||
       selectedDay !== target.day ||
-      (document.activeElement && document.activeElement !== document.body)
+      busy
     ) {
       pending.current = null;
       return;

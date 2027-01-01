@@ -5,6 +5,7 @@ import type {
 } from "@sergeant/finyk-domain/domain/types";
 import { HIGHLIGHT_CLEAR_MS } from "@shared/lib/ui/timeouts";
 import { motionScrollBehavior } from "@shared/lib/ui/motion";
+import { useFirstCloudPullPhase } from "@shared/hooks/useFirstCloudPullPhase";
 import { useToast } from "@shared/hooks/useToast";
 import { finykLimitPeriodKey } from "@sergeant/finyk-domain/domain/limitPush";
 import { isGoalArchived } from "../../lib/goalContributions";
@@ -33,6 +34,7 @@ export function useBudgetFocus({
   clearCatParam,
 }: Options) {
   const toast = useToast();
+  const firstPull = useFirstCloudPullPhase();
   const limitCardRefs = useRef(new Map<string, HTMLDivElement | null>());
   const goalCardRefs = useRef(new Map<string, HTMLDivElement | null>());
   const [highlightedLimitKey, setHighlightedLimitKey] = useState<string | null>(
@@ -44,7 +46,7 @@ export function useBudgetFocus({
   const [pendingFocus, setPendingFocus] = useState<PendingFocus | null>(null);
 
   const key =
-    !waiting && (focusLimitId || focusGoalId)
+    !waiting && firstPull !== "loading" && (focusLimitId || focusGoalId)
       ? JSON.stringify([focusLimitId, focusLimitPeriod, focusGoalId])
       : null;
   const [handled, setHandled] = useState<string | null>(null);
@@ -54,7 +56,7 @@ export function useBudgetFocus({
     setNotice(null);
     if (key && focusLimitId) {
       const limit = limitBudgets.find((b) => b.id === focusLimitId);
-      if (!limit) setNotice("Цього ліміту немає в плані.");
+      if (!limit) setNotice("Не вдалося знайти ліміт у плані.");
       else if (
         focusLimitPeriod &&
         finykLimitPeriodKey(limit, nowMs) !== focusLimitPeriod
@@ -65,7 +67,7 @@ export function useBudgetFocus({
       else setPendingFocus({ kind: "limit", key: "limit:" + focusLimitId });
     } else if (key && focusGoalId) {
       const goal = goalBudgets.find((b) => b.id === focusGoalId);
-      if (!goal) setNotice("Цієї цілі немає в плані.");
+      if (!goal) setNotice("Не вдалося знайти ціль у плані.");
       else if (isGoalArchived(goal)) setNotice("Ця ціль в архіві.");
       else setPendingFocus({ kind: "goal", id: focusGoalId });
     }

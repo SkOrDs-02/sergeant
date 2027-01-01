@@ -63,19 +63,14 @@ const fill = (tpl: string, vars: Record<string, string | number>) =>
  * (П-15 (А)). Чекбокс рядка звички відмічає її (П-16 (А)); у рядка «ще N»
  * чекбокса немає, тап веде в Рутину.
  */
-export function habitNowItems(habits: HabitsForNow, day: string): NowItem[] {
-  const path = `/routine?routineDay=${day}`;
+export function habitNowItems(habits: HabitsForNow): NowItem[] {
   const rows: NowItem[] = habits.items.map((h) => ({
     id: `${HABIT_ROW_ID_PREFIX}${h.habitId}`,
     module: "routine",
     priority: HABIT_ROW_PRIORITY,
     title: h.name,
     body: h.timeOfDay || undefined,
-    action: {
-      kind: "navigate",
-      path: `${path}&habit=${encodeURIComponent(h.habitId)}`,
-      label: "Переглянути звичку",
-    },
+    action: { kind: "open_module", module: "routine", hash: "stats" },
     checkbox: { kind: "habit", habitId: h.habitId },
   }));
   if (habits.moreCount > 0) {
@@ -87,7 +82,7 @@ export function habitNowItems(habits: HabitsForNow, day: string): NowItem[] {
         count: habits.moreCount,
         unit: pluralHabits(habits.moreCount),
       }),
-      action: { kind: "navigate", path, label: "Переглянути день" },
+      action: { kind: "open_module", module: "routine" },
       checkbox: { kind: "none" },
       represents: habits.moreCount,
     });

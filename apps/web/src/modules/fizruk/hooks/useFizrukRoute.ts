@@ -64,6 +64,7 @@ export interface UseFizrukRouteResult {
   segments: readonly string[];
   evidenceDate?: string | undefined;
   reminderTemplateId?: string | null;
+  clearWorkoutReminder?: () => void;
   navigate: (
     next: FizrukPage | string,
     options?: FizrukNavigateOptions,
@@ -117,7 +118,8 @@ export function useFizrukRoute(
   }, [location.pathname, defaultPage]);
 
   const shownDay = evidenceDay(location.search);
-  const reminder = parsed.page === "dashboard" && shownDay;
+  const reminder =
+    parsed.page === "dashboard" && shownDay && shownDay <= deviceDayKey();
   // A plan from yesterday must not resolve to today's start button.
   const outdated = reminder && shownDay !== deviceDayKey();
   const page = outdated ? "history" : parsed.page;
@@ -222,6 +224,20 @@ export function useFizrukRoute(
     segments,
     navigate,
     evidenceDate: shownDay,
+    clearWorkoutReminder: () => {
+      const params = new URLSearchParams(location.search);
+      if (!params.has("template")) return;
+      params.delete("template");
+      params.delete("date");
+      void navigateRR(
+        {
+          pathname: location.pathname,
+          search: params.toString(),
+          hash: routerLocation.hash,
+        },
+        { replace: true, state: routerLocation.state },
+      );
+    },
     reminderTemplateId:
       reminder && !outdated
         ? new URLSearchParams(location.search).get("template")

@@ -42,7 +42,6 @@ import {
 import { readActiveModules } from "@shared/lib/modules/moduleFacts";
 import { useHubPref } from "../../settings/hubPrefs";
 import { useHabitsForNow } from "@routine/hooks/useHabitsForNow";
-import { useDeviceDayKey } from "@shared/hooks/useDeviceDayKey";
 import { useFinykDueCharges } from "@finyk/hooks/useFinykDueCharges";
 import { isFinykBalanceHidden } from "@finyk/lib/balanceVisibility";
 import { dueChargesNowItem, habitNowItems, withModuleRows } from "./hubNowRows";
@@ -100,12 +99,11 @@ export function useNowItems(): UseNowItemsResult {
   const [showInsights] = useHubPref<boolean>("showInsights", true);
   // Рядки з даних модулів (звички дня, «спишеться»): `hubNowRows.ts`.
   const habits = useHabitsForNow();
-  const day = useDeviceDayKey();
   const dueCharges = useFinykDueCharges();
   const ranked = mergeNowItems(recs, insights);
   const merged = withModuleRows(
     ranked,
-    habitNowItems(habits, day),
+    habitNowItems(habits),
     dueChargesNowItem(dueCharges, isFinykBalanceHidden()),
   );
   const all = showInsights ? merged : merged.map(withoutWeekReportTarget);

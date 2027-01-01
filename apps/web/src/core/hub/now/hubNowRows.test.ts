@@ -38,21 +38,14 @@ function ranked(id: string, priority: number, over: Partial<NowItem> = {}) {
 
 describe("habitNowItems", () => {
   it("дві звички і рядок «ще N звичок» без чекбокса (П-15 (А))", () => {
-    const rows = habitNowItems(
-      {
-        items: [
-          { habitId: "h1", name: "Вода", timeOfDay: "08:00" },
-          { habitId: "h2", name: "Читання", timeOfDay: "" },
-        ],
-        moreCount: 3,
-        totalOpen: 5,
-        closedCount: 0,
-      },
-      "2026-11-19",
-    );
-    expect(rows[0]?.action).toMatchObject({
-      kind: "navigate",
-      path: "/routine?routineDay=2026-11-19&habit=h1",
+    const rows = habitNowItems({
+      items: [
+        { habitId: "h1", name: "Вода", timeOfDay: "08:00" },
+        { habitId: "h2", name: "Читання", timeOfDay: "" },
+      ],
+      moreCount: 3,
+      totalOpen: 5,
+      closedCount: 0,
     });
     expect(rows.map((r) => r.title)).toEqual([
       "Вода",
@@ -66,7 +59,7 @@ describe("habitNowItems", () => {
       id: HABITS_MORE_ROW_ID,
       checkbox: { kind: "none" },
       represents: 3,
-      action: { kind: "navigate", path: "/routine?routineDay=2026-11-19" },
+      action: { kind: "open_module", module: "routine" },
     });
     expect(rows.every((r) => r.priority === HABIT_ROW_PRIORITY)).toBe(true);
     expect(countNowItems(rows)).toBe(5);
@@ -74,10 +67,7 @@ describe("habitNowItems", () => {
 
   it("немає відкритих звичок: рядків немає", () => {
     expect(
-      habitNowItems(
-        { items: [], moreCount: 0, totalOpen: 0, closedCount: 0 },
-        "2026-11-19",
-      ),
+      habitNowItems({ items: [], moreCount: 0, totalOpen: 0, closedCount: 0 }),
     ).toEqual([]);
   });
 });
@@ -125,15 +115,12 @@ describe("dueChargesNowItem", () => {
 });
 
 describe("withModuleRows", () => {
-  const habits = habitNowItems(
-    {
-      items: [{ habitId: "h1", name: "Вода", timeOfDay: "" }],
-      moreCount: 0,
-      totalOpen: 1,
-      closedCount: 0,
-    },
-    "2026-11-19",
-  );
+  const habits = habitNowItems({
+    items: [{ habitId: "h1", name: "Вода", timeOfDay: "" }],
+    moreCount: 0,
+    totalOpen: 1,
+    closedCount: 0,
+  });
 
   it("рядки звичок замінюють близнюка «Сьогодні ще не виконано»", () => {
     const merged = withModuleRows(

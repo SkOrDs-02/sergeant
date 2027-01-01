@@ -20,6 +20,7 @@
  */
 
 const SENSITIVE_QUERY_KEYS = new Set([
+  "tx",
   "token",
   "access_token",
   "accesstoken",

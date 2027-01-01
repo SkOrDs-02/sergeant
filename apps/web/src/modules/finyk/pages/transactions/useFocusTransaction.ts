@@ -1,4 +1,3 @@
-import { useToast } from "@shared/hooks/useToast";
 /**
  * Last validated: 2026-11-18
  * Status: Active
@@ -14,6 +13,7 @@ import { useToast } from "@shared/hooks/useToast";
  * один раз, тож повторний рендер з тим самим параметром аркуш не
  * перевідкриває.
  */
+import { useToast } from "@shared/hooks/useToast";
 import { useEffect, useRef } from "react";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 import type { ManualExpense } from "@sergeant/finyk-domain/domain/personalization";

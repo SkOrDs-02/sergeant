@@ -87,7 +87,30 @@ describe("BudgetAlertsList", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /Відкрити ліміт у плануванні/ }),
     );
-    expect(onOpenLimit).toHaveBeenCalledWith(CATEGORY);
+    expect(onOpenLimit).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^\/finyk\/budgets\?limit=b-food&period=\d{4}-\d{2}$/,
+      ),
+    );
+  });
+
+  it("розрізняє місячний і тижневий ліміти тієї самої категорії", () => {
+    const onOpenLimit = vi.fn();
+    const same = makeBudget(1000);
+    const usage = usages([same], [makeTx("t1", -150000)], { t1: CATEGORY })[0]!;
+    render(
+      <BudgetAlertsList
+        budgetAlerts={[
+          usage,
+          { ...usage, budget: { ...same, id: "week/1", period: "week" } },
+        ]}
+        onOpenLimit={onOpenLimit}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /тиждень/ }));
+    expect(onOpenLimit).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("/finyk/budgets?limit=week%2F1&period="),
+    );
   });
 
   it("falls back to the raw categoryId and 0% when no label resolves and limit is 0", () => {

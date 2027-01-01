@@ -94,8 +94,14 @@ function FizrukAppBody({
   onPwaActionConsumed,
 }: FizrukAppProps = {}) {
   const [side, setSide] = useState<"front" | "back">("front");
-  const { page, segments, navigate, evidenceDate, reminderTemplateId } =
-    useFizrukRoute("dashboard");
+  const {
+    page,
+    segments,
+    navigate,
+    evidenceDate,
+    reminderTemplateId,
+    clearWorkoutReminder,
+  } = useFizrukRoute("dashboard");
   const exerciseId =
     page === "exercise" && segments[0] ? segments[0] : undefined;
   const workoutId = page === "workout" && segments[0] ? segments[0] : undefined;
@@ -149,11 +155,18 @@ function FizrukAppBody({
     if (programPending || handledReminder.current === reminderTemplateId)
       return;
     handledReminder.current = reminderTemplateId;
+    clearWorkoutReminder?.();
     if (monthlyPlan.todayTemplateId !== reminderTemplateId)
       info(
         "План на сьогодні змінився. Перевір, яке тренування заплановано зараз.",
       );
-  }, [programPending, reminderTemplateId, monthlyPlan.todayTemplateId, info]);
+  }, [
+    programPending,
+    reminderTemplateId,
+    monthlyPlan.todayTemplateId,
+    info,
+    clearWorkoutReminder,
+  ]);
   // Журнал веде курсор програми (П-10): сьогоднішня сесія — слот після
   // останнього повноцінного тренування програми, а не день тижня.
   const {

@@ -1,4 +1,3 @@
-import { habitReminderPath } from "@sergeant/shared";
 /**
  * Спільний бюджет нагадувань: скільки пушів на добу і коли саме.
  *
@@ -14,6 +13,7 @@ import { habitReminderPath } from "@sergeant/shared";
  * як і в сусідньому `./due.ts`.
  */
 
+import { habitReminderPath, habitGroupTag } from "@sergeant/shared";
 import type { DueReminder } from "./due.js";
 import {
   hmToMinute as toMinutes,
@@ -169,7 +169,9 @@ export function collapseReminders(
   return {
     title: nudge ? nudge.title : "Нагадування",
     body: nudge ? [nudge.body, list].filter(Boolean).join("\n") : list,
-    tag: `reminders-${dayKey}-${sendAt}`,
+    tag: habitsOnly
+      ? habitGroupTag(dayKey, sendAt)
+      : `reminders-${dayKey}-${sendAt}`,
     url: habitsOnly ? habitReminderPath(dayKey) : "/",
     module: habitsOnly ? "routine" : "reminders",
   };

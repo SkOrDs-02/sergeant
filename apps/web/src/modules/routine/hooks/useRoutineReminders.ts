@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef } from "react";
 import { logger } from "@shared/lib";
-import { deviceDayKey, habitReminderPath } from "@sergeant/shared";
+import {
+  deviceDayKey,
+  habitReminderPath,
+  habitGroupTag,
+} from "@sergeant/shared";
 import {
   safeListLSKeys,
   safeReadStringLS,
@@ -140,7 +144,7 @@ export function useRoutineReminders(routine: RoutineState): void {
                     ".",
             }
           : reminderNotificationContent(first.habit, privacy);
-        const tag = grouped ? "reminders-" + dk + "-" + hm : first.storageKey;
+        const tag = grouped ? habitGroupTag(dk, hm) : first.storageKey;
         void showReminderNotification(title, body, tag, {
           module: "routine",
           url: habitReminderPath(dk, grouped ? undefined : first.habit.id),

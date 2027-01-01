@@ -173,7 +173,7 @@ function TaskRow({
         type="button"
         className="flex min-h-[44px] min-w-11 flex-1 items-center gap-2 rounded-lg text-left focus-ring"
         onClick={() => onRun(item)}
-        aria-label={`${habitId === null || item.action.kind === "navigate" ? actionLabel(item) : copy.habitHistory}: ${item.title}`}
+        aria-label={`${habitId === null ? actionLabel(item) : copy.habitHistory}: ${item.title}`}
       >
         <span className="min-w-0 flex-1 pl-2">
           <span className="block text-style-body font-semibold leading-snug text-text">
@@ -345,7 +345,7 @@ export function NowPile({
         has_pwa_action: item.action.kind === "module_action",
       });
     }
-    if (!isTask(item) && item.action.kind === "navigate" && item.action.label)
+    if (item.action.kind === "navigate" && item.action.label)
       tipReturn = { key: location.key, id: item.id, expanded: tailOpen };
     runAction(item, top ? "today_focus_cta" : "now_pile");
   };
