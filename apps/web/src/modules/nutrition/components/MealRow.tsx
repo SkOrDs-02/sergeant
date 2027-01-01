@@ -99,8 +99,8 @@ export function MealRow({
           onEdit ? "cursor-pointer" : "cursor-default",
         )}
       >
-        <span className="flex min-w-0 grow basis-[112px] flex-col">
-          <span className="text-style-body font-semibold text-text [overflow-wrap:anywhere]">
+        <span className="flex min-w-[min(100%,112px)] flex-[1_1_min-content] flex-col">
+          <span className="text-style-body font-semibold text-text wrap-break-word">
             {meal.name}
           </span>
           <span className="flex flex-wrap gap-x-2 text-style-caption text-muted">
