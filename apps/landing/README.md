@@ -259,3 +259,10 @@ pnpm --filter @sergeant/landing content:hashes
 
 Новий контентний маршрут = запис у `routeMeta.json` з `ogImage` + прогін
 генератора в тому ж PR.
+
+## HTML і Markdown
+
+Лендінг віддає Markdown, коли `Accept` явно називає `text/markdown`
+із додатною вагою і не надає HTML вищого пріоритету. За інших умов
+звичайну відповідь обирає платформа. Звіт Vitest охоплює цю логіку в
+`middleware.ts` разом із кодом під `src/`.
