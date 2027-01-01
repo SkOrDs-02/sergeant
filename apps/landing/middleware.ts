@@ -40,9 +40,39 @@ const NOT_FOUND_MD = [
   "",
 ].join("\n");
 
+function acceptsMarkdown(accept: string): boolean {
+  const qualities = new Map<string, number>();
+  // Роздільники всередині рядків у лапках є частиною значення параметра.
+  const ranges = accept.match(/(?:[^",]|"(?:[^"\\]|\\.)*")+/g) ?? [];
+  for (const range of ranges) {
+    const [type, ...params] =
+      range.match(/(?:[^";]|"(?:[^"\\]|\\.)*")+/g) ?? [];
+    if (!type) continue;
+    const mediaType = type.trim().toLowerCase();
+    const weight = params.find((param) => /^\s*q\s*=/i.test(param));
+    const quality =
+      weight === undefined
+        ? 1
+        : Number(
+            /^\s*q\s*=\s*(0(?:\.\d{0,3})?|1(?:\.0{0,3})?)\s*$/i.exec(
+              weight,
+            )?.[1] ?? 0,
+          );
+    qualities.set(mediaType, Math.max(qualities.get(mediaType) ?? 0, quality));
+  }
+
+  const markdown = qualities.get("text/markdown") ?? 0;
+  const html =
+    qualities.get("text/html") ??
+    qualities.get("text/*") ??
+    qualities.get("*/*") ??
+    0;
+  return markdown > 0 && markdown >= html;
+}
+
 export default function middleware(request: Request): Response {
   const accept = request.headers.get("accept") ?? "";
-  if (!accept.toLowerCase().includes("text/markdown")) return next();
+  if (!acceptsMarkdown(accept)) return next();
 
   const url = new URL(request.url);
   const route = url.pathname.replace(/\/$/, "") || "/";

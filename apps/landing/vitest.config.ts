@@ -15,7 +15,7 @@ export default defineConfig({
     include: ["src/**/*.test.ts"],
     coverage: {
       ...baseCoverageConfig,
-      include: ["src/**/*.{ts,tsx}"],
+      include: ["src/**/*.{ts,tsx}", "middleware.ts"],
       thresholds: { lines: thresholds.workspaces["apps/landing"] },
     },
   },
