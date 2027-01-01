@@ -311,6 +311,65 @@ describe("NowPile", () => {
 });
 
 describe("ChecklistNowRows", () => {
+  it.each([false, true])(
+    "після повернення фокус не губиться, виконано %s",
+    (done) => {
+      const renderSteps = (completed: boolean) =>
+        render(
+          <MemoryRouter
+            initialEntries={[{ pathname: "/", key: "from-checklist" }]}
+          >
+            <NowPile
+              now={{
+                items: [],
+                check: mocks.check,
+                checked: [],
+                uncheck: vi.fn(),
+                habitsClosed: false,
+              }}
+              onOpenTarget={vi.fn()}
+              checklist={
+                completed
+                  ? undefined
+                  : {
+                      moduleId: "finyk",
+                      steps: [
+                        {
+                          id: "view_analytics",
+                          label: "Переглянути аналітику",
+                          action: "view_analytics",
+                          done: false,
+                          provenByData: false,
+                        },
+                      ],
+                    }
+              }
+            />
+          </MemoryRouter>,
+        );
+      const home = renderSteps(false);
+      fireEvent.click(screen.getByText("Перші кроки у Фініку · 1"));
+      const row = screen.getByRole("button", { name: "Переглянути аналітику" });
+      expect(row).toHaveAttribute("type", "button");
+      expect(row.querySelector("svg")).toBeTruthy();
+      fireEvent.click(row);
+      expect(mocks.navigate).toHaveBeenCalledWith("/finyk/analytics");
+      home.unmount();
+      renderSteps(done);
+      if (done) {
+        expect(screen.getByRole("heading", { name: "Зараз" })).toHaveFocus();
+        expect(screen.queryByText("Перші кроки у Фініку · 1")).toBeNull();
+      } else {
+        expect(
+          screen.getByText("Перші кроки у Фініку · 1").closest("details"),
+        ).toHaveAttribute("open");
+        expect(
+          screen.getByRole("button", { name: "Переглянути аналітику" }),
+        ).toHaveFocus();
+      }
+    },
+  );
+
   it("рядок кроку без декоративного чекбокса (v3.2, позиція 16)", () => {
     render(
       <MemoryRouter>
@@ -330,13 +389,17 @@ describe("ChecklistNowRows", () => {
                 id: "view_analytics",
                 label: "Переглянути аналітику",
                 done: false,
-              } as never,
+                provenByData: false,
+              },
             ],
           }}
         />
       </MemoryRouter>,
     );
+    fireEvent.click(screen.getByText("Перші кроки у Фініку · 1"));
     const row = screen.getByTestId("checklist-now-row");
+    expect(within(row).queryByRole("button")).toBeNull();
+    expect(row.querySelector("svg")).toBeNull();
     expect(within(row).getByText("Переглянути аналітику")).toBeTruthy();
     expect(row.querySelector('[class*="border-2"]')).toBeNull();
     expect(within(row).queryByRole("checkbox")).toBeNull();

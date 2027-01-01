@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
+import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { HubHeroBlock } from "./HubHeroBlock";
 import { hasViewedFinykAnalytics } from "../onboarding/useChecklistSignals";
 
@@ -53,7 +54,17 @@ function renderHero(overrides: Partial<HubHeroProps> = {}) {
     inFirstWeek: false,
     ...overrides,
   };
-  return { ...render(<HubHeroBlock {...props} />), props };
+  return {
+    ...render(
+      <MemoryRouter>
+        <Routes>
+          <Route path="/" element={<HubHeroBlock {...props} />} />
+          <Route path="/finyk/analytics" element={<p>Analysis</p>} />
+        </Routes>
+      </MemoryRouter>,
+    ),
+    props,
+  };
 }
 
 describe("HubHeroBlock", () => {
@@ -148,7 +159,7 @@ describe("HubHeroBlock", () => {
         ],
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Відкрити: Крок" }));
+    fireEvent.click(screen.getByRole("button", { name: "Крок" }));
     expect(openActionMock).toHaveBeenCalledWith("routine", "log_meal");
     expect(hasViewedFinykAnalytics()).toBe(false);
   });
@@ -169,10 +180,8 @@ describe("HubHeroBlock", () => {
         ],
       },
     });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Відкрити: Аналітика" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Аналітика" }));
     expect(hasViewedFinykAnalytics()).toBe(false);
-    expect(openActionMock).toHaveBeenCalledWith("finyk", "view_analytics");
+    expect(screen.getByText("Analysis")).toBeInTheDocument();
   });
 });

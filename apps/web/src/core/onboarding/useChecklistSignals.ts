@@ -95,7 +95,7 @@ export function hasViewedFinykAnalytics(): boolean {
  * mount and a step completed in this same session would not tick.
  */
 export function useChecklistSignals(
-  moduleId: DashboardModuleId,
+  moduleId: DashboardModuleId | null,
 ): ChecklistSignals {
   const bump = useHubStorageBump();
   const sessionReady = useSessionReady();
@@ -127,6 +127,7 @@ export function useChecklistSignals(
     // rewrites its snapshot. Same idiom as the Hub's other storage
     // consumers (`useHubStorageBump`).
     void bump;
+    if (!moduleId) return {};
     const signals: Record<string, boolean | undefined> = {
       ...deriveChecklistSignals(webKVStore, moduleId, webRealEntryProbe),
     };

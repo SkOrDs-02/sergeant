@@ -2,7 +2,11 @@
 import { type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
-import { resetAllChecklists, type DashboardModuleId } from "@sergeant/shared";
+import {
+  getChecklistState,
+  resetAllChecklists,
+  type DashboardModuleId,
+} from "@sergeant/shared";
 import { webKVStore } from "@shared/lib/storage/storage";
 import { ToastProvider, useToast } from "@shared/hooks/useToast";
 
@@ -27,7 +31,7 @@ describe("useChecklistNow", () => {
   it("returns no steps and does not read signals for a closed checklist", () => {
     const { result } = renderHook(() => useChecklistNow(null), { wrapper });
     expect(result.current).toEqual({ open: [], done: [] });
-    expect(signalsMock).toHaveBeenCalledWith("finyk");
+    expect(signalsMock).toHaveBeenCalledWith(null);
   });
 
   it("latches steps as data proves them and moves them from open to done", async () => {
@@ -40,28 +44,41 @@ describe("useChecklistNow", () => {
         "add_expense",
       ),
     );
-    expect(result.current.open.map((step) => step.id)).not.toContain(
-      "add_expense",
-    );
+    expect(result.current.open).toEqual([]);
+    expect(getChecklistState(webKVStore, "finyk").firstSeenAt).toBeNull();
     // A later loss of the live signal cannot undo the achieved onboarding step.
     signalsMock.mockReturnValue({});
     rerender();
+    expect(result.current.open).toEqual([]);
     expect(result.current.done.map((step) => step.id)).toContain("add_expense");
   });
 
-  it("«Переглянути аналітику» зʼявляється лише після першої витрати", async () => {
-    const { result } = renderHook(() => useChecklistNow("finyk"), { wrapper });
-    expect(result.current.open.map((s) => s.id)).not.toContain(
-      "view_analytics",
-    );
-    signalsMock.mockReturnValue({ add_expense: true });
-    const second = renderHook(() => useChecklistNow("finyk"), { wrapper });
-    await waitFor(() =>
-      expect(second.result.current.open.map((s) => s.id)).toContain(
-        "view_analytics",
-      ),
-    );
-  });
+  it.each(["set_budget", "connect_bank"])(
+    "аналітика лише з витратою й налаштуванням %s",
+    async (setup) => {
+      signalsMock.mockReturnValue({ [setup]: true });
+      const { result } = renderHook(() => useChecklistNow("finyk"), {
+        wrapper,
+      });
+      expect(result.current.open).toEqual([]);
+      expect(getChecklistState(webKVStore, "finyk").firstSeenAt).toBeNull();
+      signalsMock.mockReturnValue({ add_expense: true, [setup]: true });
+      const second = renderHook(() => useChecklistNow("finyk"), { wrapper });
+      await waitFor(() =>
+        expect(second.result.current.open.map((s) => s.id)).toEqual([
+          "view_analytics",
+        ]),
+      );
+      expect(getChecklistState(webKVStore, "finyk").firstSeenAt).not.toBeNull();
+      signalsMock.mockReturnValue({
+        add_expense: true,
+        [setup]: true,
+        view_analytics: true,
+      });
+      second.rerender();
+      expect(second.result.current.open).toEqual([]);
+    },
+  );
 
   it("switches module state and shows one completion toast on the transition", async () => {
     signalsMock.mockReturnValue({});
@@ -88,8 +105,6 @@ describe("useChecklistNow", () => {
       ).toBe(true),
     );
     rerender({ moduleId: "routine" });
-    expect(
-      result.current[0].open.length + result.current[0].done.length,
-    ).toBeGreaterThan(0);
+    expect(result.current[0]).toEqual({ open: [], done: [] });
   });
 });

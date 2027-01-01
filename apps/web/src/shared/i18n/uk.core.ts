@@ -227,7 +227,12 @@ export const coreMessages = {
     // каталогу, бо `HubDashboard` — eager-поверхня.
     nowPile: {
       habitHistory: "Історія звичок",
-      moduleSettings: "Налаштування модуля",
+      firstSteps: {
+        finyk: "Перші кроки у Фініку",
+        fizruk: "Перші кроки у Фізруку",
+        nutrition: "Перші кроки в Їжі",
+        routine: "Перші кроки в Рутині",
+      },
       tips: "Варто знати",
       whatsNew: "Що нового",
       heading: "Зараз",
