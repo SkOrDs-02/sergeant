@@ -173,8 +173,9 @@ export function Programs({
 
         <div className="space-y-3">
           <p className="text-style-body text-text">{t.question}</p>
-          <div className="grid max-w-md grid-cols-3 gap-2">
+          <div className="flex max-w-md flex-wrap gap-2">
             <FilterSelect
+              className="basis-full"
               label={t.filterDays}
               value={filters.days}
               onChange={(value) => setFilter("days", value)}
@@ -196,7 +197,10 @@ export function Programs({
               label={t.filterLevel}
               value={filters.level}
               onChange={(value) => setFilter("level", value)}
-              options={LEVEL_OPTIONS.map((level) => [level, t[level]])}
+              options={LEVEL_OPTIONS.map((level) => [
+                level,
+                level === "intermediate" ? t.filterIntermediate : t[level],
+              ])}
             />
           </div>
         </div>
@@ -273,14 +277,16 @@ function FilterSelect({
   value,
   onChange,
   options,
+  className,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   options: ReadonlyArray<readonly [value: string, label: string]>;
+  className?: string;
 }) {
   return (
-    <div>
+    <div className={cn("max-w-full flex-auto", className)}>
       <Select
         size="sm"
         value={value}

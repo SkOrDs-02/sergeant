@@ -141,6 +141,7 @@ export const fizrukPagesMessages = {
     dayMany: "днів на тиждень",
     beginner: "для початку",
     intermediate: "середній рівень",
+    filterIntermediate: "середній",
     empty: "Під такі умови програми немає",
     reset: "Скинути фільтри",
   },
