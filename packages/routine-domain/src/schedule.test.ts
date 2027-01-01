@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { habitScheduledOnDate } from "./schedule.js";
+import { habitScheduledOnDate, startFromCreatedAt } from "./schedule.js";
 import type { Habit } from "./types.js";
 
 function habit(partial: Partial<Habit>): Habit {
@@ -16,6 +16,15 @@ function habit(partial: Partial<Habit>): Habit {
 }
 
 describe("routine-domain/schedule", () => {
+  it("зберігає календарний день зі старого запису без часу", () => {
+    expect(startFromCreatedAt(" 2026-01-02 ", "2026-01-05")).toBe("2026-01-02");
+  });
+
+  it("показує гнучку звичку, коли лічильник поточного тижня ще не готовий", () => {
+    const flexible = habit({ recurrence: "flexible" });
+    expect(habitScheduledOnDate(flexible, "2026-01-05")).toBe(true);
+  });
+
   it("respects archived flag", () => {
     const h = habit({ archived: true });
     expect(habitScheduledOnDate(h, "2026-01-05")).toBe(false);

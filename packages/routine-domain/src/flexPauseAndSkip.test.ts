@@ -177,6 +177,30 @@ describe("applySetHabitSkip / applyClearHabitSkip", () => {
 });
 
 describe("applyPauseHabitBetween / applyResumeHabitFrom", () => {
+  it("повторна дія після видалення звички зберігає стан", () => {
+    const state = stateWith();
+    expect(applyPauseHabitBetween(state, "removed", "2026-07-20", null)).toBe(
+      state,
+    );
+    expect(applyResumeHabitFrom(state, "removed", "2026-07-20")).toBe(state);
+    expect(applyCancelPlannedPause(state, "removed", "2026-07-20")).toBe(state);
+  });
+
+  it("знімає старий прапор паузи й зберігає майбутній інтервал", () => {
+    const upcoming = { from: "2026-07-25", to: "2026-07-28" };
+    const state = stateWith({ paused: true, pauseIntervals: [upcoming] });
+    const resumed = applyResumeHabitFrom(state, "h1", "2026-07-20");
+    expect(resumed.habits[0]).toMatchObject({
+      paused: false,
+      pauseIntervals: [upcoming],
+    });
+  });
+
+  it("відновлення активної звички без пауз зберігає той самий стан", () => {
+    const state = stateWith();
+    expect(applyResumeHabitFrom(state, "h1", "2026-07-20")).toBe(state);
+  });
+
   it("заявляє датовану паузу й ідемпотентна на повторі", () => {
     let s = stateWith();
     s = applyPauseHabitBetween(s, "h1", "2026-07-10", "2026-07-20");

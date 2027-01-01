@@ -35,6 +35,56 @@ function state(partial: Partial<RoutineState> = {}): RoutineState {
 }
 
 describe("routine-domain/storage", () => {
+  it("відновлює придатні записи зі змішаного бекапу", () => {
+    const restored = normalizeRoutineState({
+      tags: [null, "bad", { id: "keep", name: "Ранок" }],
+      categories: [7, { id: "cat", name: "Рух" }],
+      skips: {
+        h1: {
+          "2026-01-01": "bad",
+          "2026-01-02": { reason: "travel" },
+        },
+      },
+      habits: [
+        habit({
+          pauseIntervals: [
+            { from: "2026-02-10", to: "2026-02-03" },
+            { from: "2026-02-11", to: "bad" },
+            { from: "2026-02-12", to: null },
+          ],
+          countTarget: 2,
+          countUnit: "  ",
+        }),
+      ],
+    });
+
+    expect(restored.tags).toEqual([{ id: "keep", name: "Ранок" }]);
+    expect(restored.categories).toEqual([{ id: "cat", name: "Рух" }]);
+    expect(restored.skips).toEqual({
+      h1: {
+        "2026-01-02": { reason: "travel", at: "1970-01-01T00:00:00.000Z" },
+      },
+    });
+    expect(restored.habits[0]).toMatchObject({
+      pauseIntervals: [{ from: "2026-02-12", to: null }],
+      countTarget: 2,
+    });
+    expect(restored.habits[0]).not.toHaveProperty("countUnit");
+  });
+
+  it("відновлює початок звички з коректної дати перед пошкодженим часом", () => {
+    const restored = normalizeRoutineState({
+      habits: [
+        {
+          id: "legacy",
+          name: "Рух",
+          createdAt: "2026-07-18Tbroken",
+        },
+      ],
+    });
+    expect(restored.habits[0]?.startDate).toBe("2026-07-18");
+  });
+
   it("generates stable-shape ids with the requested prefix", () => {
     const first = routineUid("habit");
     const second = routineUid("habit");

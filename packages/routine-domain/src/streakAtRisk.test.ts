@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { dateKeyMinusDays } from "./dateKeys.js";
 import {
   STREAK_AT_RISK_MIN_DAYS,
+  isStreakAtRiskAlertActive,
   isStreakAtRiskAlertEnabled,
   selectStreaksAtRisk,
   type StreakAtRiskState,
@@ -10,6 +11,22 @@ import {
 import type { Habit, HabitSkip } from "./types.js";
 
 const TODAY = "2026-08-02";
+
+it("враховує головний дозвіл і окремий тумблер попереджень", () => {
+  expect(isStreakAtRiskAlertActive(undefined)).toBe(false);
+  expect(isStreakAtRiskAlertActive({ routineStreakAtRiskEnabled: true })).toBe(
+    false,
+  );
+  expect(isStreakAtRiskAlertActive({ routineRemindersEnabled: true })).toBe(
+    true,
+  );
+  expect(
+    isStreakAtRiskAlertActive({
+      routineRemindersEnabled: true,
+      routineStreakAtRiskEnabled: false,
+    }),
+  ).toBe(false);
+});
 
 function daily(overrides: Partial<Habit> = {}): Habit {
   return {

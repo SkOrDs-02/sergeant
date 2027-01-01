@@ -135,6 +135,17 @@ describe("buildCompletionEventId: дискримінатор", () => {
 });
 
 describe("foldCompletionEvents", () => {
+  it("згортає рівні моменти з різними часовими поясами однаково в обох порядках", () => {
+    const done = ev("h1", "2026-07-20", "done", "2026-07-20T12:00:00+03:00");
+    const undone = ev("h1", "2026-07-20", "undone", "2026-07-20T09:00:00Z");
+    expect(foldCompletionEvents([done, undone])).toEqual({
+      h1: ["2026-07-20"],
+    });
+    expect(foldCompletionEvents([undone, done])).toEqual({
+      h1: ["2026-07-20"],
+    });
+  });
+
   it("occurredAt порівнюється як час, а не як рядок (різні offset)", () => {
     // 10:00+03:00 = 07:00Z раніше за 08:00Z, хоч рядок "2026-07-20T10..." більший.
     const earlier = ev(
