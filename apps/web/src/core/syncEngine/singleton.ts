@@ -45,6 +45,7 @@ import { observeSyncSession } from "./syncSessionSignal";
 import { captureManualExpenseConflict } from "./finykManualExpenseConflict";
 import { settleSyncBootPending } from "./initialPullState";
 import { createFinykPrefsRebuilder } from "./finykPrefsRebuild";
+import { startSyncRuntime } from "./startSyncRuntime";
 
 type RuntimeFactory = () => Promise<SyncEngineWriterRuntime>;
 type ReaderRuntimeFactory = () => Promise<SyncEngineReaderRuntime>;
@@ -153,8 +154,7 @@ export function bootSyncEngineWriter(
       // Підготовка асинхронна. Поступка вже змінює результат claim,
       // поки OPFS закривається й публічний стан ще показує лідера.
       if (!created || (await claimDbOwnership()) === "follower") return null;
-      runtime = created;
-      runtime.start();
+      runtime = startSyncRuntime(created);
       // Лідерство можна віддати кнопкою «Працювати тут» уже після старту.
       // Тоді база закривається під рантаймом, тож його треба зупинити, а не
       // лишати тікати в порожнечу.
@@ -241,7 +241,8 @@ let readerPauseReady: Promise<void> = Promise.resolve();
 
 function pauseRuntime(runtime: SyncEngineReaderRuntime): void {
   const ready = runtime.pause().then((release) => {
-    if (readerPauses > 0) readerPauseRelease = release;
+    if (readerPauses > 0 && readerRuntime === runtime)
+      readerPauseRelease = release;
     else release();
   });
   readerPauseReady = ready.catch(() => undefined);
@@ -284,10 +285,9 @@ export function bootSyncEngineReader(
         settleSyncBootPending();
         return null;
       }
-      readerRuntime = created;
       // Пауза, взята, поки reader бутився, має діяти і на нього — до start().
       if (readerPauses > 0) pauseRuntime(created);
-      readerRuntime.start();
+      readerRuntime = startSyncRuntime(created);
       stopReaderWhenFollower(created);
       return readerRuntime;
     })

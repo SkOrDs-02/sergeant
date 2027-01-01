@@ -44,7 +44,9 @@ import {
   bootSyncEngineWriter,
   getSyncEngineReader,
   getSyncEngineWriter,
+  pauseSyncEngineReader,
 } from "./singleton";
+import { notifyOutboxEnqueued } from "./outboxNudge";
 
 function makeRuntime(): SyncEngineWriterRuntime {
   return {
@@ -112,6 +114,39 @@ describe("bootSyncEngineWriter", () => {
     expect(createRuntime).toHaveBeenCalledTimes(1);
     expect(runtime.start).toHaveBeenCalledTimes(1);
     expect(getSyncEngineWriter()).toBe(runtime);
+  });
+
+  it("зупиняє частково запущений writer і реєструє обробник черги після успішної спроби", async () => {
+    const startupError = new Error("online listener unavailable");
+    const failed = makeRuntime();
+    vi.mocked(failed.start).mockImplementationOnce(() => {
+      throw startupError;
+    });
+    const recovered = makeRuntime();
+    const createRuntime = vi
+      .fn()
+      .mockResolvedValueOnce(failed)
+      .mockResolvedValueOnce(recovered);
+    const captureException = vi.fn();
+
+    await expect(
+      bootSyncEngineWriter({ createRuntime, captureException }),
+    ).resolves.toBeNull();
+    expect(getSyncEngineWriter()).toBeNull();
+    expect(failed.stop).toHaveBeenCalledOnce();
+    expect(captureException).toHaveBeenCalledWith(startupError, {
+      scope: "sync-v2-writer-boot",
+    });
+    expect(ownership.listeners.size).toBe(0);
+    notifyOutboxEnqueued();
+    expect(failed.notifyEnqueued).not.toHaveBeenCalled();
+
+    await expect(bootSyncEngineWriter({ createRuntime })).resolves.toBe(
+      recovered,
+    );
+    notifyOutboxEnqueued();
+    expect(recovered.notifyEnqueued).toHaveBeenCalledOnce();
+    expect(ownership.listeners.size).toBe(1);
   });
 
   it("shares one in-flight boot across concurrent callers", async () => {
@@ -204,6 +239,58 @@ describe("bootSyncEngineWriter", () => {
 
     expect(reader.stop).toHaveBeenCalledTimes(1);
     expect(getSyncEngineReader()).toBeNull();
+  });
+
+  it("повторно запускає reader під час паузи та не підміняє її звільнення запізнілим результатом", async () => {
+    const resume = await pauseSyncEngineReader();
+    const releasedFailedReader = vi.fn();
+    const releasedActiveReader = vi.fn();
+    let resolveFailedPause!: (release: () => void) => void;
+    const delayedPause = new Promise<() => void>((resolve) => {
+      resolveFailedPause = resolve;
+    });
+    const startupError = new Error("visibility listener unavailable");
+    const failed = {
+      start: vi.fn(() => {
+        throw startupError;
+      }),
+      stop: vi.fn(),
+      pullOnce: vi.fn(),
+      pause: vi.fn(() => delayedPause),
+    };
+    const active = {
+      start: vi.fn(),
+      stop: vi.fn(),
+      pullOnce: vi.fn(),
+      pause: vi.fn().mockResolvedValue(releasedActiveReader),
+    };
+    const createRuntime = vi
+      .fn()
+      .mockResolvedValueOnce(failed)
+      .mockResolvedValueOnce(active);
+    const captureException = vi.fn();
+    try {
+      await expect(
+        bootSyncEngineReader({ createRuntime, captureException }),
+      ).resolves.toBeNull();
+      expect(getSyncEngineReader()).toBeNull();
+      expect(failed.stop).toHaveBeenCalledOnce();
+      expect(captureException).toHaveBeenCalledWith(startupError, {
+        scope: "sync-v2-reader-boot",
+      });
+
+      await expect(bootSyncEngineReader({ createRuntime })).resolves.toBe(
+        active,
+      );
+      expect(active.pause).toHaveBeenCalledOnce();
+      resolveFailedPause(releasedFailedReader);
+      await delayedPause;
+      expect(releasedFailedReader).toHaveBeenCalledOnce();
+      expect(releasedActiveReader).not.toHaveBeenCalled();
+    } finally {
+      resume();
+    }
+    expect(releasedActiveReader).toHaveBeenCalledOnce();
   });
 
   it.each(handoffPhases)(

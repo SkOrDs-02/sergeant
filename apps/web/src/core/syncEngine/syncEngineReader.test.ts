@@ -648,6 +648,35 @@ describe("createSyncEngineReaderRuntime", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(pull).toHaveBeenCalledTimes(2);
   });
+  it("не починає pull, якщо друга підписка завершується помилкою", () => {
+    const intervalHandle = Symbol("reader timer");
+    const resolveUserId = vi.fn().mockResolvedValue("u1");
+    const clearInterval = vi.fn();
+    const eventTarget = new EventTarget();
+    const subscribe = eventTarget.addEventListener.bind(eventTarget);
+    vi.spyOn(eventTarget, "addEventListener").mockImplementation(
+      (type, listener, options) => {
+        if (type === "online") throw new Error("online listener unavailable");
+        subscribe(type, listener, options);
+      },
+    );
+    const runtime = createSyncEngineReaderRuntime(
+      makeDeps({
+        resolveUserId,
+        eventTarget,
+        setInterval: () => intervalHandle,
+        clearInterval,
+      }),
+    );
+    try {
+      expect(() => runtime.start()).toThrow("online listener unavailable");
+      expect(resolveUserId).not.toHaveBeenCalled();
+    } finally {
+      runtime.stop();
+    }
+    expect(clearInterval).toHaveBeenCalledExactlyOnceWith(intervalHandle);
+  });
+
   it("start/stop wires interval, visibility listener, and is idempotent", async () => {
     const intervalHandle = { id: 1 };
     const setInterval = vi.fn(() => intervalHandle);
