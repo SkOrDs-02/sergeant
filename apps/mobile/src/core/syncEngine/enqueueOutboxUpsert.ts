@@ -71,13 +71,17 @@ export async function enqueueOutboxUpsert(
 
   const rowJson = JSON.stringify(row);
 
-  await client.run(
-    `INSERT OR IGNORE INTO sync_op_outbox
+  const [inserted] = await client.all<{ id: number }>(
+    `INSERT INTO sync_op_outbox
        (user_id, table_name, op, row, client_ts, idempotency_key)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(idempotency_key) DO NOTHING
+     RETURNING id`,
     [userId, table, op, rowJson, clientTs, idempotencyKey],
   );
+  if (inserted !== undefined) return { id: inserted.id, inserted: true };
 
+  // Інший виклик міг вставити цей ключ після попередньої перевірки.
   const after = await client.all<{ id: number }>(
     `SELECT id FROM sync_op_outbox WHERE idempotency_key = ?`,
     [idempotencyKey],
@@ -89,5 +93,5 @@ export async function enqueueOutboxUpsert(
         `idempotency_key=${JSON.stringify(idempotencyKey)}, got ${after.length}`,
     );
   }
-  return { id: afterRow.id, inserted: true };
+  return { id: afterRow.id, inserted: false };
 }

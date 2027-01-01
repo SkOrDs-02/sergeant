@@ -131,10 +131,59 @@ describe("enqueueOutboxUpsert helper (mobile)", () => {
     expect(listOutboxRows(client)).toHaveLength(1);
   });
 
-  it("throws when userId is empty", async () => {
+  it("підтверджує вставку лише одному з конкурентних викликів", async () => {
+    const results = await Promise.all([
+      enqueueOutboxUpsert(client, baseInput),
+      enqueueOutboxUpsert(makeSqliteClient(db), {
+        ...baseInput,
+        row: { ...baseInput.row, name: "Duplicate" },
+      }),
+    ]);
+
+    expect(results[0]?.id).toBe(results[1]?.id);
+    expect(results.filter((result) => result.inserted)).toHaveLength(1);
+    expect(listOutboxRows(client)).toEqual([
+      expect.objectContaining({
+        id: results[0]?.id,
+        row: JSON.stringify(baseInput.row),
+      }),
+    ]);
+  });
+
+  it("повертає помилку SQLite і дозволяє повторити запис із тим самим ключем", async () => {
+    db.exec(`
+      CREATE TRIGGER block_enqueue BEFORE INSERT ON sync_op_outbox
+      BEGIN SELECT RAISE(ABORT, 'outbox write failed'); END;
+    `);
+    await expect(enqueueOutboxUpsert(client, baseInput)).rejects.toThrow(
+      "outbox write failed",
+    );
+    expect(listOutboxRows(client)).toEqual([]);
+
+    db.exec("DROP TRIGGER block_enqueue");
+    await expect(enqueueOutboxUpsert(client, baseInput)).resolves.toEqual({
+      id: expect.any(Number),
+      inserted: true,
+    });
+    expect(listOutboxRows(client)).toHaveLength(1);
+  });
+
+  it("повідомляє про пропущений запис, коли в черзі немає його ключа", async () => {
+    db.exec(`
+      CREATE TRIGGER ignore_enqueue BEFORE INSERT ON sync_op_outbox
+      BEGIN SELECT RAISE(IGNORE); END;
+    `);
+    await expect(enqueueOutboxUpsert(client, baseInput)).rejects.toThrow(
+      'idempotency_key="test-key-001", got 0',
+    );
+    expect(listOutboxRows(client)).toEqual([]);
+  });
+
+  it.each(["", null])("відхиляє некоректний userId %p", async (userId) => {
     await expect(
-      enqueueOutboxUpsert(client, { ...baseInput, userId: "" }),
+      enqueueOutboxUpsert(client, { ...baseInput, userId: userId as string }),
     ).rejects.toThrow("userId is required");
+    expect(listOutboxRows(client)).toEqual([]);
   });
 
   it("serialises row as JSON string", async () => {
