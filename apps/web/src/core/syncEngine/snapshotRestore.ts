@@ -18,7 +18,8 @@
  *   - старт лише з порожньою чергою `pending`: знімок, знятий до доставки
  *     локальної правки, інакше перебив би її (`postponed`, наступний тік);
  *   - рядок із записом у `sync_op_outbox` БУДЬ-якого статусу при зведенні не
- *     видаляється: сервер його не має, а людина ще може відновити;
+ *     видаляється: сервер його не має, а людина ще може відновити. Черга
+ *     перевіряється повторно атомарно в DELETE, бо могла змінитися після відбору;
  *   - рядок з `updated_at` пізніше за старт відновлення теж: його записали
  *     й, можливо, вже спушили (черга порожня) поки качався знімок, а власні
  *     оп-и pull назад не повертає;
@@ -110,6 +111,28 @@ function rowKey(
     parts.push(String(value));
   }
   return JSON.stringify(parts);
+}
+
+/** Захищає запис, якщо після відбору зʼявилась жива операція в черзі. */
+function noLiveOutboxWrite(pk: readonly string[]): string {
+  // Локальні PK — текст або цілі числа. Інші типи й пошкоджений JSON
+  // захищають усю таблицю: за ними не можна надійно визначити рядок.
+  const unusableKey = pk
+    .map(
+      () => "COALESCE(json_type(queued.row, ?), '') NOT IN ('text', 'integer')",
+    )
+    .join(" OR ");
+  const matchingKey = pk
+    .map(() => "CAST(json_extract(queued.row, ?) AS TEXT) = ?")
+    .join(" AND ");
+  return `NOT EXISTS (
+    SELECT 1 FROM sync_op_outbox AS queued
+    WHERE queued.user_id = ? AND queued.table_name = ?
+      AND CASE WHEN json_valid(queued.row)
+        THEN (${unusableKey}) OR (${matchingKey})
+        ELSE 1
+      END
+  )`;
 }
 
 /**
@@ -223,6 +246,12 @@ export async function restoreFromSnapshot(
         params.push(startedAt);
       }
       const scope = conditions.join(" AND ");
+      const keys = info.pk.map((column) => ({ column, path: `$.${column}` }));
+      const deleteWhere = [
+        ...info.pk.map((column) => `${column} = ?`),
+        ...conditions,
+        noLiveOutboxWrite(info.pk),
+      ].join(" AND ");
       const rows = await client.all<Record<string, unknown>>(
         `SELECT ${cols} FROM ${table}${scope ? ` WHERE ${scope}` : ""}`,
         params,
@@ -232,11 +261,17 @@ export async function restoreFromSnapshot(
         if (key === null) continue;
         const id = `${table}\u0000${key}`;
         if (seen.has(id) || protectedKeys.has(id)) continue;
-        const where = info.pk.map((c) => `${c} = ?`).join(" AND ");
-        // Локальний запис може оновитися, поки воркер повертає результат SELECT.
+        // Воркер перевіряє і мітку рядка, і чергу в тому самому DELETE.
         const deleted = await client.all(
-          `DELETE FROM ${table} WHERE ${where}${scope ? ` AND ${scope}` : ""} RETURNING 1`,
-          [...info.pk.map((c) => row[c]), ...params],
+          `DELETE FROM ${table} WHERE ${deleteWhere} RETURNING 1`,
+          [
+            ...info.pk.map((c) => row[c]),
+            ...params,
+            userId,
+            table,
+            ...keys.map(({ path }) => path),
+            ...keys.flatMap(({ column, path }) => [path, String(row[column])]),
+          ],
         );
         if (deleted.length > 0) {
           removed += deleted.length;
