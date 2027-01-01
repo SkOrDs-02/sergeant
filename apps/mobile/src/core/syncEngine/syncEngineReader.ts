@@ -225,9 +225,9 @@ export function createSyncEngineReaderRuntime(
     start() {
       if (started) return;
       started = true;
-      scheduleTick();
       intervalHandle = deps.setInterval(scheduleTick, deps.intervalMs);
       deps.eventTarget.addEventListener("visibilitychange", onForeground);
+      scheduleTick();
     },
     stop() {
       if (!started) return;
