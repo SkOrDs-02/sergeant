@@ -6,6 +6,9 @@ module.exports = function (api) {
   api.cache.using(() => env);
 
   const isTest = env === "test";
+  const supportsStaticESM = api.caller(
+    (caller) => caller?.supportsStaticESM === true,
+  );
 
   return {
     presets: [
@@ -26,6 +29,12 @@ module.exports = function (api) {
     // Reanimated's Babel plugin rewrites worklet functions; the runtime
     // library isn't exercised under Jest so we skip the plugin there and
     // avoid the worklets-plugin dependency entirely.
-    plugins: isTest ? [] : ["react-native-reanimated/plugin"],
+    // The Jest runtime uses CommonJS, but its coverage collector can preserve
+    // ESM. Lower dynamic imports only alongside the Expo preset's CJS transform.
+    plugins: isTest
+      ? supportsStaticESM
+        ? []
+        : ["@babel/plugin-transform-dynamic-import"]
+      : ["react-native-reanimated/plugin"],
   };
 };
