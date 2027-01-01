@@ -323,9 +323,11 @@ async function createDefaultRuntime(): Promise<SyncEngineWriterRuntime> {
     originDeviceId,
     onTickComplete: (result) => {
       if (result.pushed > 0) {
-        void bootSyncEngineReader().then((reader) => {
-          void reader?.pullOnce();
-        });
+        void bootSyncEngineReader()
+          .then((reader) => reader?.pullOnce())
+          .catch(() => {
+            /* Читач уже повідомив про збій тіку. */
+          });
       }
     },
   });
