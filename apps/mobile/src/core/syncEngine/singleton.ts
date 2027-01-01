@@ -41,6 +41,25 @@ import {
 type RuntimeFactory = () => Promise<SyncEngineWriterRuntime>;
 type ReaderRuntimeFactory = () => Promise<SyncEngineReaderRuntime>;
 
+function startRuntime<T extends { start(): void; stop(): void }>(
+  created: T,
+): T {
+  try {
+    created.start();
+  } catch (startError) {
+    try {
+      created.stop();
+    } catch (stopError) {
+      throw new AggregateError(
+        [startError, stopError],
+        "Sync runtime failed to start and stop",
+      );
+    }
+    throw startError;
+  }
+  return created;
+}
+
 export interface BootSyncEngineWriterOptions {
   readonly createRuntime?: RuntimeFactory;
   readonly captureException?: (
@@ -67,8 +86,7 @@ export function bootSyncEngineWriter(
 
   inFlight = createRuntime()
     .then((created) => {
-      runtime = created;
-      runtime.start();
+      runtime = startRuntime(created);
       return runtime;
     })
     .catch((error: unknown) => {
@@ -108,8 +126,7 @@ export function bootSyncEngineReader(
 
   readerInFlight = createRuntime()
     .then((created) => {
-      readerRuntime = created;
-      readerRuntime.start();
+      readerRuntime = startRuntime(created);
       return readerRuntime;
     })
     .catch((error: unknown) => {
