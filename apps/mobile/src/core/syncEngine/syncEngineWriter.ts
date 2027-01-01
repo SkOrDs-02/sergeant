@@ -27,6 +27,8 @@ import type {
   SyncOpOutboxStatusCounts,
 } from "@sergeant/db-schema/sqlite";
 
+const CATCH_UP_DELAY_MS = 2_000;
+
 export interface SentryBreadcrumb {
   readonly category: string;
   readonly level: "debug" | "info" | "warning" | "error";
@@ -118,14 +120,14 @@ export function createSyncEngineWriterRuntime(
     if (scheduler) return scheduler;
     const createScheduler =
       deps.createScheduler ?? createSyncEnginePushScheduler;
-    const options: SyncEnginePushSchedulerOptions =
-      deps.originDeviceId === undefined
-        ? { intervalMs: deps.intervalMs, limit: deps.limit }
-        : {
-            intervalMs: deps.intervalMs,
-            limit: deps.limit,
-            originDeviceId: deps.originDeviceId,
-          };
+    const options: SyncEnginePushSchedulerOptions = {
+      intervalMs: deps.intervalMs,
+      limit: deps.limit,
+      catchUpDelayMs: CATCH_UP_DELAY_MS,
+      ...(deps.originDeviceId === undefined
+        ? {}
+        : { originDeviceId: deps.originDeviceId }),
+    };
     scheduler = createScheduler(
       {
         push: deps.pushDeps,

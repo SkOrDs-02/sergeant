@@ -65,7 +65,7 @@ describe("мобільний відправник з реальною SQLite", (
     });
   }
 
-  function makeWriter() {
+  function makeWriter(limit = 100) {
     return createSyncEngineWriterRuntime({
       pushDeps: {
         drain: (options) =>
@@ -78,8 +78,9 @@ describe("мобільний відправник з реальною SQLite", (
         now: () => new Date(nowMs),
         isOnline: () => online,
       },
-      setInterval: jest.fn(),
-      clearInterval: jest.fn(),
+      setInterval: (callback, delay) => setInterval(callback, delay),
+      clearInterval: (handle) =>
+        clearInterval(handle as ReturnType<typeof setInterval>),
       eventTarget: {
         addEventListener: jest.fn(),
         removeEventListener: jest.fn(),
@@ -88,10 +89,56 @@ describe("мобільний відправник з реальною SQLite", (
       recoverDeadLetter: () =>
         recoverDeadLetter(client, { all: true, userId: "mine" }),
       intervalMs: 30_000,
-      limit: 100,
+      limit,
       originDeviceId: "mobile-device",
     });
   }
+
+  it.each([
+    { stage: "успішна порція", batches: 2, remaining: 0 },
+    { stage: "зупинка", batches: 1, remaining: 1 },
+    { stage: "мережева помилка", batches: 1, remaining: 3 },
+  ])("продовження черги: $stage", async ({ stage, batches, remaining }) => {
+    await enqueue("prior-a");
+    await enqueue("prior-b");
+    await enqueue("prior-c");
+    push.mockImplementation(async (ops) => ({
+      accepted: ops.length,
+      last_op_id: 9,
+      results: ops.map(({ idempotency_key }) => ({
+        idempotency_key,
+        status: "applied" as const,
+      })),
+    }));
+    if (stage === "мережева помилка") {
+      push.mockRejectedValueOnce(new Error("connection interrupted"));
+    }
+
+    jest.useFakeTimers();
+    const writer = makeWriter(2);
+    try {
+      writer.start();
+      await jest.advanceTimersByTimeAsync(30_000);
+      expect(push).toHaveBeenCalledTimes(1);
+      await expect(writer.getStatus("mine")).resolves.toMatchObject({
+        pending: stage === "мережева помилка" ? 3 : 1,
+      });
+
+      if (stage === "зупинка") writer.stop();
+      nowMs += 1_999;
+      await jest.advanceTimersByTimeAsync(1_999);
+      expect(push).toHaveBeenCalledTimes(1);
+      nowMs += 1;
+      await jest.advanceTimersByTimeAsync(1);
+      expect(push).toHaveBeenCalledTimes(batches);
+      await expect(writer.getStatus("mine")).resolves.toMatchObject({
+        pending: remaining,
+      });
+    } finally {
+      writer.stop();
+      jest.useRealTimers();
+    }
+  });
 
   it("зберігає чергу офлайн, поважає затримку повтору та видаляє лише підтверджений рядок", async () => {
     await enqueue("pending-mine");
