@@ -78,6 +78,7 @@ export interface WorkoutSummaryViewProps {
   /** «Зберегти як шаблон» (`SaveWorkoutAsTemplate`) під «Повторити». */
   templateAction?: ReactNode;
   /** PR-Z1 — the only non-"start a new workout" way out of this screen. */
+  backToHistory?: boolean;
   onClose: () => void;
   /**
    * ux-11 — видалення завершеного тренування з клавіатури/миші (свайп в
@@ -156,6 +157,7 @@ export function WorkoutSummaryView({
   onRepeat,
   templateAction,
   onClose,
+  backToHistory,
   onDelete,
   onUpdateTimes,
   onUpdateItemSets,
@@ -191,11 +193,11 @@ export function WorkoutSummaryView({
           <button
             type="button"
             onClick={onClose}
-            aria-label={copy.backAria}
+            aria-label={backToHistory ? undefined : copy.backAria}
             className="focus-ring flex h-11 items-center gap-0.5 rounded-lg pl-1.5 pr-3 text-style-label font-semibold text-text hover:bg-panelHi"
           >
             <Icon name="chevron-left" size={18} aria-hidden />
-            {copy.backToWorkouts}
+            {backToHistory ? copy.backToHistory : copy.backToWorkouts}
           </button>
         </div>
       </div>

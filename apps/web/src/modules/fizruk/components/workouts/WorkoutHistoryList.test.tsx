@@ -36,12 +36,14 @@ const virtualListSpy = vi.fn();
 vi.mock("@shared/components/ui/VirtualList", () => ({
   VirtualList: (props: {
     items: unknown[];
+    scrollElement?: HTMLElement;
     height?: number;
     style?: { maxHeight?: number };
     estimateSize: number | ((index: number) => number);
     children: (item: unknown, index: number) => React.ReactNode;
   }) => {
     virtualListSpy({
+      scrollElement: props.scrollElement,
       height: props.height,
       maxHeight: props.style?.maxHeight,
       estimateSize: props.estimateSize,
@@ -521,7 +523,7 @@ describe("WorkoutHistoryList – swipe-to-delete", () => {
 });
 
 describe("WorkoutHistoryList – virtualized row height estimate", () => {
-  it("не резервує висоту за оцінкою: контейнер росте за вмістом до стелі", () => {
+  it("не резервує висоту за оцінкою і не створює вкладеної прокрутки", () => {
     const workouts = [
       makeWorkout({ id: "w1" }),
       makeWorkout({ id: "w2" }),
@@ -536,9 +538,9 @@ describe("WorkoutHistoryList – virtualized row height estimate", () => {
       estimateSize: (index: number) => number;
     };
     // Висота не задається сумою оцінок (порожній відступ під списком):
-    // контейнер росте за вмістом до стелі в 14 рядків.
+    // список прокручується разом зі сторінкою.
     expect(call.height).toBeUndefined();
-    expect(call.maxHeight).toBe(896);
+    expect(call.maxHeight).toBeUndefined();
     expect(call.estimateSize(0)).toBe(110);
     expect(call.estimateSize(1)).toBe(64);
     expect(call.estimateSize(2)).toBe(64);
@@ -558,13 +560,19 @@ describe("WorkoutHistoryList – virtualized row height estimate", () => {
     expect(call.estimateSize(1)).toBe(100);
   });
 
-  it("стеля контейнера лишається 14 пласких рядків, хоч би що казали нотатки", () => {
-    const workouts = Array.from({ length: 12 }, (_, i) =>
-      makeWorkout({ id: `w${i}`, note: "Нотатка" }),
+  it("віртуалізує довгий список у вікні сторінки", () => {
+    const scrollElement = document.createElement("div");
+    const workouts = Array.from({ length: 60 }, (_, i) =>
+      makeWorkout({ id: "w" + i }),
     );
-    renderWithToast(<WorkoutHistoryList {...baseProps({ workouts })} />);
-
-    const call = virtualListSpy.mock.calls[0]![0] as { maxHeight: number };
-    expect(call.maxHeight).toBe(896); // 64 * 14
+    renderWithToast(
+      <WorkoutHistoryList
+        {...baseProps({ workouts })}
+        scrollElement={scrollElement}
+      />,
+    );
+    expect(virtualListSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ scrollElement, maxHeight: undefined }),
+    );
   });
 });

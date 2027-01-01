@@ -134,7 +134,8 @@ interface WorkoutJournalSectionProps {
   onRepeatWorkout: (workout: Workout) => void;
   /** «Зберегти як шаблон» для завершеного тренування. */
   templateAction?: ReactNode;
-  /** Navigates back to `/fizruk/workouts` (used by every exit path here). */
+  onBackToHistory?: (() => void) | undefined;
+  /** Звичайний вихід до тренувань. */
   onClose: () => void;
 }
 
@@ -163,6 +164,7 @@ export function WorkoutJournalSection({
   onRepeatWorkout,
   templateAction,
   onClose,
+  onBackToHistory,
 }: WorkoutJournalSectionProps) {
   const toast = useToast();
   const copy = messages.fizruk.workoutSummary;
@@ -230,7 +232,8 @@ export function WorkoutJournalSection({
           onRepeatWorkout(activeWorkout);
         }}
         templateAction={templateAction}
-        onClose={onClose}
+        onClose={onBackToHistory ?? onClose}
+        backToHistory={!!onBackToHistory}
         onUpdateTimes={(patch) => updateWorkout(activeWorkout.id, patch)}
         // Фз-2 (б): правка підходів завершеного тренування — той самий
         // `updateItem`, що й у сесії (дзеркало типу виміру, dual-write);

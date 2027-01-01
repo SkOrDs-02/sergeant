@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { WorkoutReadError } from "../components/workouts/WorkoutReadError";
 import { formatShortDayKey } from "../lib/dateFmt";
 import { entriesForDay } from "../lib/evidenceDay";
@@ -30,6 +31,7 @@ export function WorkoutHistory({
   onNavigate,
   evidenceDate,
 }: WorkoutHistoryProps) {
+  const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const { workouts, readFailed, loaded, deleteWorkout, restoreWorkout } =
     useWorkouts();
   if (readFailed)
@@ -41,7 +43,7 @@ export function WorkoutHistory({
   const finishedCount = visible.filter((w) => w.endedAt).length;
 
   return (
-    <div className="flex-1 overflow-y-auto">
+    <div ref={setViewport} className="flex-1 overflow-y-auto">
       <div className="max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad">
         <h1 className="sr-only">{copy.title}</h1>
         {/* Назва й вихід живуть у шапці модуля; поруч із нею кількість. */}
@@ -74,14 +76,17 @@ export function WorkoutHistory({
             <Skeleton className="h-20 w-full" />
           </div>
         ) : (
-          <WorkoutHistoryList
-            singleDay={!!evidenceDate}
-            workouts={visible}
-            deleteWorkout={deleteWorkout}
-            restoreWorkout={restoreWorkout}
-            onOpenWorkout={(id) => onNavigate(buildFizrukPath("workout", id))}
-            onStartWorkout={() => onNavigate("workouts")}
-          />
+          viewport && (
+            <WorkoutHistoryList
+              scrollElement={viewport}
+              singleDay={!!evidenceDate}
+              workouts={visible}
+              deleteWorkout={deleteWorkout}
+              restoreWorkout={restoreWorkout}
+              onOpenWorkout={(id) => onNavigate(buildFizrukPath("workout", id))}
+              onStartWorkout={() => onNavigate("workouts")}
+            />
+          )
         )}
       </div>
     </div>
