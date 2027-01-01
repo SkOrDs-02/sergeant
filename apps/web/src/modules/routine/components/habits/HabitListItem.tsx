@@ -31,10 +31,14 @@ function dayKeyShort(key: string): string {
   return formatDateShort(date, { withYear }) || key;
 }
 
+export interface HabitListScore {
+  value: string;
+  period: string;
+}
+
 export interface HabitListItemProps {
   habit: Habit;
-  /** «27 із 30» за останні 30 днів; `null`, коли рахувати ще нічого. */
-  score: string | null;
+  score: HabitListScore | null;
   /** Режим «Змінити порядок»: стрілки замість переходу до картки звички. */
   reordering: boolean;
   dragging: boolean;
@@ -92,8 +96,13 @@ export const HabitListItem = memo(function HabitListItem({
       <li>
         <NavRow
           title={title}
-          caption={caption}
-          value={score}
+          caption={
+            <span className="text-style-label">
+              {score ? [caption, score.period].join(" · ") : caption}
+            </span>
+          }
+          value={score?.value}
+          stackValueWhenNarrow
           onClick={onOpen}
         />
       </li>

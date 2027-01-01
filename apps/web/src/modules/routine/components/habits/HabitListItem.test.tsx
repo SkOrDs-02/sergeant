@@ -22,7 +22,7 @@ function makeHabit(): Habit {
 function renderItem(over: Partial<HabitListItemProps> = {}) {
   const props: HabitListItemProps = {
     habit: makeHabit(),
-    score: "27 із 30",
+    score: { value: "27 із 30 днів", period: "за 30 днів" },
     reordering: false,
     dragging: false,
     onDragStart: vi.fn(),
@@ -56,8 +56,8 @@ describe("HabitListItem", () => {
   it("показує розклад, відмітки за 30 днів і відкриває картку звички", () => {
     const { onOpen } = renderItem();
     const row = screen.getByRole("button", { name: /Вода/ });
-    expect(row).toHaveTextContent("Щодня · 08:00");
-    expect(row).toHaveTextContent("27 із 30");
+    expect(row).toHaveTextContent("Щодня · 08:00 · за 30 днів");
+    expect(row).toHaveTextContent("27 із 30 днів");
     fireEvent.click(row);
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
@@ -69,6 +69,7 @@ describe("HabitListItem", () => {
 
   it("у режимі порядку дає стрілки замість переходу", () => {
     const { onMoveUp, onMoveDown, onOpen } = renderItem({ reordering: true });
+    expect(screen.queryByText(/за 30 днів/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Вище: Вода" }));
     fireEvent.click(screen.getByRole("button", { name: "Нижче: Вода" }));
     fireEvent.click(screen.getByText("Вода"));

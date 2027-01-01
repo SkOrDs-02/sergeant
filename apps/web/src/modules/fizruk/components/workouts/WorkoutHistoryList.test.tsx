@@ -322,7 +322,7 @@ describe("WorkoutHistoryList – рядок, за яким тренування 
     });
     renderWithToast(<WorkoutHistoryList {...baseProps({ workouts: [w] })} />);
     expect(screen.getByText("Жим лежачи та ще 2")).toBeTruthy();
-    const meta = screen.getByText(/^10 бер/).textContent;
+    const meta = screen.getByText(/^10 березня/).textContent;
     expect(meta).toContain("3 вправи");
     expect(meta).toContain("4 підходи");
     expect(screen.getByText("45 хв")).toBeTruthy();
@@ -439,6 +439,26 @@ describe("WorkoutHistoryList – рядок, за яким тренування 
 describe("WorkoutHistoryList – тижні (F3)", () => {
   afterEach(() => vi.useRealTimers());
 
+  it("показує рік минулого запису та тривалість поряд з довгою назвою", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 0, 2, 9));
+    const start = new Date(2025, 11, 30, 10);
+    const name = "Силові вправи для спини та плечей";
+    const session = makeWorkout({
+      startedAt: start.toISOString(),
+      endedAt: new Date(start.getTime() + 65 * 60_000).toISOString(),
+      items: [strengthItem("row", name, [{ weightKg: 40, reps: 8 }])],
+    });
+    renderWithToast(
+      <WorkoutHistoryList {...baseProps({ workouts: [session] })} singleDay />,
+    );
+    const row = screen.getByRole("button", { name: /Силові вправи/ });
+    expect(row.textContent).toContain(name);
+    expect(row.textContent).toContain("30 грудня 2025 р.");
+    expect(row.textContent).toContain("1 год 5 хв");
+    expect(screen.queryByRole("heading")).toBeNull();
+  });
+
   it("підзаголовок «Цей тиждень · N з 2» над першим рядком тижня; минулі тижні з датою понеділка", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     // Середа 2025-03-12 за пристроєм; тиждень починається 10 бер.
@@ -465,8 +485,12 @@ describe("WorkoutHistoryList – тижні (F3)", () => {
         })}
       />,
     );
-    expect(screen.getByText("Цей тиждень · занять 2 · ціль 2")).toBeTruthy();
-    expect(screen.getByText("Тиждень з 3 бер.")).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "Цей тиждень · 2 з 2 тренувань" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "Тиждень з 3 березня" }),
+    ).toBeTruthy();
     // Підзаголовок один на тиждень, а не на кожен рядок.
     expect(screen.getAllByText(/^Цей тиждень/)).toHaveLength(1);
   });

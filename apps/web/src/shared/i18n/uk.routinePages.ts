@@ -8,8 +8,8 @@ export const routinePagesMessages = {
   /** «Звички»: перелік з відмітками за 30 днів, решта дій у картці звички. */
   habits: {
     emptyHeading: "Активні звички",
-    caption:
-      "Відмітки за 30 днів. Натисни, щоб змінити або поставити на паузу.",
+    fromStart: "від початку",
+    scoreWindow: "за {days} днів",
     reorder: "Змінити порядок",
     reorderDone: "Готово",
     reorderHint: "Перетягни рядок або пересунь стрілками.",
