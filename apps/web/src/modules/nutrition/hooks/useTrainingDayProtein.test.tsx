@@ -58,6 +58,21 @@ describe("useTrainingDayProtein", () => {
     fizruk.monthlyPlan = null;
   });
 
+  it.each([
+    [7, 145],
+    [8, 145],
+    [11, 140],
+  ])(
+    "вага 74 кг у журналі о %i порівняно із заміром 80 кг о 8",
+    (hour, goal) => {
+      fizruk.workouts = [{ startedAt: todayAt(9), endedAt: todayAt(10) }];
+      fizruk.dailyLog = [{ at: todayAt(hour), weightKg: 74 }];
+      const { result } = renderHook(() =>
+        useTrainingDayProtein(prefs(true), 120),
+      );
+      expect(result.current.proteinGoalG).toBe(goal);
+    },
+  );
   it("є завершене тренування сьогодні: надбавка 25 г при 80 кг", () => {
     fizruk.workouts = [{ startedAt: todayAt(9), endedAt: todayAt(10) }];
     const { result } = renderHook(() =>
