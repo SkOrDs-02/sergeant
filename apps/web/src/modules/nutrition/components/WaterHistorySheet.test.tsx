@@ -66,6 +66,26 @@ describe("WaterHistorySheet", () => {
     expect(screen.getByText("Вчора")).toBeInTheDocument();
   });
 
+  it("лінія цілі й стовпчики рахують висоту від одного блока", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(FIXED_NOW);
+    render(
+      <WaterHistorySheet
+        open
+        onClose={() => {}}
+        log={{ "2025-06-18": 1500 }}
+        goalMl={2000}
+      />,
+    );
+    const line = document.querySelector<HTMLElement>(".border-dashed");
+    const chart = line?.parentElement;
+    expect(line?.style.bottom).toBe("100%");
+    const bars = Array.from(chart?.children ?? []).slice(1) as HTMLElement[];
+    expect(bars).toHaveLength(7);
+    expect(bars.at(-1)?.style.height).toBe("75%");
+    expect(chart?.textContent).toBe("");
+  });
+
   it("hides the streak stat when no goal is set", () => {
     vi.useFakeTimers();
     vi.setSystemTime(FIXED_NOW);

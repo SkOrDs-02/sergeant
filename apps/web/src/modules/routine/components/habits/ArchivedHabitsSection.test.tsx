@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { defaultRoutineState } from "@sergeant/routine-domain";
+import { ToastProvider } from "@shared/hooks/useToast";
 import type { Habit, RoutineState } from "../../lib/types";
 import { ArchivedHabitsSection } from "./ArchivedHabitsSection";
 
@@ -41,6 +42,7 @@ describe("ArchivedHabitsSection", () => {
         setRoutine={vi.fn()}
         onRequestDelete={vi.fn()}
       />,
+      { wrapper: ToastProvider },
     );
     expect(container).toBeEmptyDOMElement();
   });
@@ -60,10 +62,11 @@ describe("ArchivedHabitsSection", () => {
         setRoutine={vi.fn()}
         onRequestDelete={onRequestDelete}
       />,
+      { wrapper: ToastProvider },
     );
 
     expect(screen.getByText("Архів")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Видалити" }));
+    fireEvent.click(screen.getByRole("button", { name: "Видалити: Старе" }));
     expect(onRequestDelete).toHaveBeenCalledWith({
       id: "arch-1",
       name: "Старе",

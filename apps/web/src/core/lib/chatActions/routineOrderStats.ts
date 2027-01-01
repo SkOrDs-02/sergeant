@@ -72,7 +72,9 @@ export function reorderHabitsAction(
     ...before.filter((id) => !requested.includes(id)),
   ]);
   const after = next.habitOrder || [];
-  const moved = after.filter((id, i) => before[i] !== id).length;
+  const moved = after
+    .filter((id) => active.has(id))
+    .filter((id, i) => before[i] !== id).length;
   if (moved === 0) {
     return `Порядок уже такий, як просили, нічого не змінено.${unknownNote}`;
   }

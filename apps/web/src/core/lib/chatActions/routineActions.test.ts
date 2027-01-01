@@ -7,6 +7,7 @@ import {
 import {
   loadRoutineState,
   saveRoutineState,
+  setHabitArchived,
 } from "../../../modules/routine/lib/routineStorage";
 import {
   clearSqliteCompletionsCache,
@@ -689,6 +690,16 @@ describe("reorder_habits", () => {
     saveRoutineState({ ...loadRoutineState(), habitOrder: ["C", "B", "A"] });
     act(["B"]);
     expect(loadRoutineState().habitOrder).toEqual(["B", "C", "A"]);
+  });
+
+  it("архівна звичка тримає місце й не потрапляє в лічильник", () => {
+    seedHabit("h1", "A");
+    seedHabit("h2", "B");
+    seedHabit("h3", "C");
+    saveRoutineState(setHabitArchived(loadRoutineState(), "h1", true));
+    expect(act(["h2", "h3"])).toContain("нічого не змінено");
+    act(["h3", "h2"]);
+    expect(loadRoutineState().habitOrder).toEqual(["h1", "h3", "h2"]);
   });
 
   it("невідомі id ігноруються і згадуються у відповіді", () => {
