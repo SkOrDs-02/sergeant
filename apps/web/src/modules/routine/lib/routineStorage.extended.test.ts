@@ -419,14 +419,15 @@ describe("edge cases: archived habits isolation", () => {
     expect(s.completions[a!]).toContain("2024-06-15");
     expect(s.completions[b!] || []).not.toContain("2024-06-15");
   });
-  it("setHabitOrder відкидає архівовані id", () => {
+  it("setHabitOrder лишає архівовану звичку на її місці", () => {
     let s = fresh();
     s = createHabit(s, { name: "A" });
     s = createHabit(s, { name: "B" });
-    const [a, b] = s.habits.map((h) => h.id);
+    s = createHabit(s, { name: "C" });
+    const [a, b, c] = s.habits.map((h) => h.id);
     s = setHabitArchived(s, a!, true);
-    s = setHabitOrder(s, [a!, b!]);
-    expect(s.habitOrder).toEqual([b]);
+    s = setHabitOrder(s, [c!, b!]);
+    expect(s.habitOrder).toEqual([a, c, b]);
   });
 });
 
