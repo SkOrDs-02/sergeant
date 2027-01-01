@@ -10,6 +10,7 @@ import {
 import { seedFTUX } from "../utils/seedFTUX";
 
 test.use({
+  timezoneId: "UTC",
   serviceWorkers: "block",
   trace: "off",
   storageState: { cookies: [], origins: [] },
@@ -202,7 +203,10 @@ async function runProgram(
   // не випередив серверний годинник і не зупинив синхронізацію.
   const end = new Date();
   end.setUTCHours(12, 0, 0, 0);
-  end.setUTCDate(end.getUTCDate() - 1);
+  // Full Body тренує в Пн, Ср, Пт. Беремо останню минулу середу,
+  // щоб перший день завжди був понеділком навіть на межі року.
+  const daysSinceWednesday = (end.getUTCDay() + 4) % 7;
+  end.setUTCDate(end.getUTCDate() - (daysSinceWednesday || 7));
   const start = new Date(end);
   start.setUTCDate(start.getUTCDate() - 2);
   await page.clock.install({ time: start });
