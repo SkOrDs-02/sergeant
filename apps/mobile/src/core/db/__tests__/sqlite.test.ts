@@ -337,6 +337,82 @@ it("ділить raw-клієнт між міграторами одного SQL
 });
 
 describe("bootstrapMobileKvStore — імпорт MMKV", () => {
+  it.each([false, true])(
+    "зберігає зміну й видалення налаштувань після pull (відкат: %p)",
+    async (rollBack) => {
+      const dir = mkdtempSync(join(tmpdir(), "sergeant-kv-pull-"));
+      const path = join(dir, "settings.sqlite");
+      const primary = makeFakeExpoSqliteDb(new Database(path, { timeout: 0 }));
+      const transaction = makeFakeExpoSqliteDb(
+        new Database(path, { timeout: 0 }),
+      );
+      const failure = new Error("pull interrupted");
+
+      let pageWritten!: () => void;
+      const pageStarted = new Promise<void>((resolve) => {
+        pageWritten = resolve;
+      });
+      let finishPage!: () => void;
+      const pageCanFinish = new Promise<void>((resolve) => {
+        finishPage = resolve;
+      });
+      mockOpenDatabaseAsync.mockResolvedValue({
+        ...primary.fake,
+        withExclusiveTransactionAsync: async (
+          apply: (handle: typeof transaction.fake) => Promise<void>,
+        ) => {
+          transaction.db.exec("BEGIN");
+          try {
+            await apply(transaction.fake);
+            transaction.db.exec("COMMIT");
+          } catch (error) {
+            transaction.db.exec("ROLLBACK");
+            throw error;
+          }
+        },
+      });
+
+      try {
+        const { sqlite } = await bootstrapMobileKvStore({ mmkv: null });
+        if (!sqlite) throw new Error("SQLite KV store failed to load");
+        await sqlite.upsert({ key: "removed", value: "old", updatedAt: 100 });
+        primary.db.exec("CREATE TABLE incoming (value TEXT NOT NULL)");
+        const pull = withSqlitePullTransaction(async (tx) => {
+          await tx.run("INSERT INTO incoming VALUES (?)", ["remote"]);
+          pageWritten();
+          await pageCanFinish;
+          if (rollBack) throw failure;
+        }).then(
+          () => null,
+          (error: unknown) => error,
+        );
+
+        await pageStarted;
+        const writes = Promise.allSettled([
+          sqlite.upsert({ key: "kept", value: "new", updatedAt: 200 }),
+          sqlite.remove("removed"),
+        ]);
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        finishPage();
+        expect(await pull).toBe(rollBack ? failure : null);
+
+        expect(await writes).toEqual([
+          { status: "fulfilled", value: undefined },
+          { status: "fulfilled", value: undefined },
+        ]);
+        expect(
+          primary.db.prepare("SELECT key, value FROM kv_store").all(),
+        ).toEqual([{ key: "kept", value: "new" }]);
+      } finally {
+        finishPage();
+        primary.db.close();
+        transaction.db.close();
+        rmSync(path);
+        rmdirSync(dir);
+      }
+    },
+  );
+
   it.each([new Error("open failed"), "open failed"])(
     "повідомляє про відмову відкриття без переданого обробника (%s)",
     async (error) => {
