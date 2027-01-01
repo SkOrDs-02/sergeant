@@ -26,6 +26,9 @@ module.exports = function (api) {
     // Reanimated's Babel plugin rewrites worklet functions; the runtime
     // library isn't exercised under Jest so we skip the plugin there and
     // avoid the worklets-plugin dependency entirely.
-    plugins: isTest ? [] : ["react-native-reanimated/plugin"],
+    // Jest uses CommonJS, so lower the lazy module imports in tests as well.
+    plugins: isTest
+      ? ["@babel/plugin-transform-dynamic-import"]
+      : ["react-native-reanimated/plugin"],
   };
 };
