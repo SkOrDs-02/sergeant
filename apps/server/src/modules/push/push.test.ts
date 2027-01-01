@@ -473,9 +473,9 @@ describe("push handlers", () => {
   it("pushTest delegates to sendToUser and returns its summary", async () => {
     const mocks = await loadHandlerMocks();
     const summary = {
-      delivered: { ios: 1, android: 0, web: 1 },
+      delivered: { ios: 1, android: 0, web: 0 },
       cleaned: 0,
-      errors: [],
+      errors: [{ platform: "web", reason: "cleanup_failed" }],
     };
     mocks.sendToUser.mockResolvedValueOnce(summary);
     const { pushTest } = await import("./push.js");
