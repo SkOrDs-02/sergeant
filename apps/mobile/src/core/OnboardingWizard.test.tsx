@@ -1,5 +1,5 @@
-import { fireEvent, render } from "@testing-library/react-native";
-import { AccessibilityInfo } from "react-native";
+import { act, fireEvent, render } from "@testing-library/react-native";
+import { AccessibilityInfo, Modal } from "react-native";
 
 import {
   FIRST_ACTION_PENDING_KEY,
@@ -61,6 +61,31 @@ describe("OnboardingWizard", () => {
     fireEvent.press(screen.getByTestId("onboarding-next-modules"));
     return screen;
   }
+
+  it("keeps onboarding animation off after a newer reduced motion event", async () => {
+    let resolveInitial!: (enabled: boolean) => void;
+    jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        resolveInitial = resolve;
+      }),
+    );
+    const screen = render(<OnboardingWizard onDone={jest.fn()} />);
+    const subscriptions = jest.mocked(AccessibilityInfo.addEventListener).mock
+      .calls as unknown as Array<[string, (enabled: boolean) => void]>;
+    const listener = subscriptions.find(
+      ([event]) => event === "reduceMotionChanged",
+    )?.[1];
+    if (!listener) throw new Error("Expected reduced motion subscription");
+    const animationType = () =>
+      screen.UNSAFE_getByType(Modal).props.animationType;
+
+    expect(animationType()).toBe("slide");
+    act(() => listener(true));
+    expect(animationType()).toBe("none");
+
+    await act(async () => resolveInitial(false));
+    expect(animationType()).toBe("none");
+  });
 
   it("renders the outcome-variant hero copy and all four module cards", () => {
     const { getByText, queryByText, getByTestId } = render(

@@ -31,20 +31,22 @@ export function useReduceMotion(): boolean {
 
   useEffect(() => {
     let mounted = true;
-    // Get initial value. The `mounted` guard + `.catch` avoid a
-    // set-state-after-unmount warning and an unhandled rejection when the
-    // accessibility probe never settles under test (see the flaky-tests
-    // note in apps/mobile/AGENTS.md).
+    let receivedChange = false;
+    // Початковий запит може завершитися після нової події або після демонтажу.
     AccessibilityInfo.isReduceMotionEnabled()
       .then((enabled) => {
-        if (mounted) setReduceMotion(enabled);
+        if (mounted && !receivedChange) setReduceMotion(enabled);
       })
       .catch(() => {});
 
     // Listen for changes
     const subscription = AccessibilityInfo.addEventListener(
       "reduceMotionChanged",
-      (enabled) => setReduceMotion(enabled),
+      (enabled) => {
+        if (!mounted) return;
+        receivedChange = true;
+        setReduceMotion(enabled);
+      },
     );
 
     return () => {
