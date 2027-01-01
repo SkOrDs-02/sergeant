@@ -71,6 +71,88 @@ describe("isDeployedProduction — host-agnostic prod detection", () => {
   });
 });
 
+describe("assertStartupEnv — конфігурація інтеграцій", () => {
+  const baseline = {
+    ...PROD_BASELINE,
+    PUBLIC_API_BASE_URL: "https://api.example.com",
+    MONO_WEBHOOK_ENABLED: "false",
+    MONO_TOKEN_ENC_KEYS: "",
+    SILPO_ENABLED: "false",
+    SILPO_TOKEN_ENC_KEYS: "",
+    SILPO_OAUTH_CLIENT_ID: "test-silpo-client",
+  };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  describe.each([
+    {
+      integration: "Monobank",
+      flag: "MONO_WEBHOOK_ENABLED",
+      keyEnv: "MONO_TOKEN_ENC_KEY",
+      required: ["PUBLIC_API_BASE_URL"],
+    },
+    {
+      integration: "Сільпо",
+      flag: "SILPO_ENABLED",
+      keyEnv: "SILPO_TOKEN_ENC_KEY",
+      required: ["PUBLIC_API_BASE_URL", "SILPO_OAUTH_CLIENT_ID"],
+    },
+  ])("$integration", ({ flag, keyEnv, required }) => {
+    const enabled = { ...baseline, [flag]: "true", [keyEnv]: "f".repeat(64) };
+
+    it("запускається з валідною тестовою конфігурацією", async () => {
+      const assertStartupEnv = await loadAssertStartupEnv(enabled);
+      expect(assertStartupEnv).not.toThrow();
+    });
+
+    it("зупиняє запуск за відсутності ключа", async () => {
+      const assertStartupEnv = await loadAssertStartupEnv({
+        ...enabled,
+        [keyEnv]: "",
+      });
+      expect(assertStartupEnv).toThrow(`${keyEnv} (or ${keyEnv}S) is required`);
+    });
+
+    it("зупиняє запуск із некоректним форматом ключа", async () => {
+      const assertStartupEnv = await loadAssertStartupEnv({
+        ...enabled,
+        [keyEnv]: "invalid-test-value",
+      });
+      expect(assertStartupEnv).toThrow(`${keyEnv}[S] is invalid`);
+    });
+
+    it.each(required)("зупиняє запуск без %s", async (setting) => {
+      const assertStartupEnv = await loadAssertStartupEnv({
+        ...enabled,
+        [setting]: "",
+      });
+      expect(assertStartupEnv).toThrow(`${setting} is required`);
+    });
+  });
+
+  it("зупиняє production без налаштованого ключа OAuth-сховища", async () => {
+    const assertStartupEnv = await loadAssertStartupEnv({
+      ...baseline,
+      BETTER_AUTH_TOKEN_ENC_KEY: "",
+      BETTER_AUTH_TOKEN_ENC_KEYS: "",
+    });
+    expect(assertStartupEnv).toThrow(
+      "BETTER_AUTH_TOKEN_ENC_KEY (or _KEYS) is required in production",
+    );
+  });
+
+  it("зупиняє production з HTTP-адресою вебзастосунку", async () => {
+    const assertStartupEnv = await loadAssertStartupEnv({
+      ...baseline,
+      WEB_APP_URL: "http://app.example.com",
+    });
+    expect(assertStartupEnv).toThrow("WEB_APP_URL=http://app.example.com");
+  });
+});
+
 describe("assertStartupEnv — AI_QUOTA_DISABLED hard-block (H9)", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
