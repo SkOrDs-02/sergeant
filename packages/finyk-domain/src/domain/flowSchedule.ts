@@ -67,6 +67,14 @@ function kyivParts(ms: number): { year: number; month: number; day: number } {
   return { year: y ?? 1970, month: m ?? 1, day: d ?? 1 };
 }
 
+/** Якір для старої підписки без збереженого місяця. */
+function inferBillingMonth(billingDay: number, lastChargeSec: number): number {
+  const { year, month, day } = kyivParts(lastChargeSec * 1000);
+  const monthLength = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const daysUntilNextBill = monthLength - day + billingDay;
+  return billingDay >= 1 && daysUntilNextBill <= 2 ? (month % 12) + 1 : month;
+}
+
 /** Періодичність підписки для розрахунку дат (відсутнє = місячна). */
 export interface SubscriptionCadenceOptions {
   period?: SubscriptionPeriod | undefined;
@@ -127,8 +135,9 @@ export function getSubscriptionNextBillingDate(
  * циклу ні. `lastChargeSec` у секундах, як `Transaction.time`.
  *
  * `cadence` (необовʼязково) задає квартальну чи річну підписку. Без
- * `billingMonth` якірний місяць береться з місяця `lastChargeSec`; без обох
- * підписка рахується місячною.
+ * `billingMonth` місяць відліку визначається за останнім списанням. Ранню
+ * оплату за один чи два дні до дати в наступному місяці відносимо до
+ * цього місяця. Без обох підписка рахується місячною.
  */
 export function getSubscriptionDueDate(
   billingDay: number,
@@ -181,7 +190,7 @@ export function subscriptionCycle(
     const billingMonth =
       normalizeBillingMonth(cadence?.billingMonth) ??
       (lastChargeSec != null
-        ? kyivParts(lastChargeSec * 1000).month
+        ? inferBillingMonth(billingDay, lastChargeSec)
         : undefined);
     if (billingMonth !== undefined) resolved = { period, billingMonth };
   }
