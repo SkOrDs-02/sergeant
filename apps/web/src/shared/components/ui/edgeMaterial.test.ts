@@ -20,7 +20,8 @@
  *   filter на батьку               → 125 під зубцем, 225 під проміжком
  */
 import { describe, it, expect } from "vitest";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join, relative } from "node:path";
 
@@ -82,6 +83,22 @@ function walk(dir: string): string[] {
   return out;
 }
 
+async function readSources() {
+  const files = walk(SRC);
+  const sources: { rel: string; src: string }[] = [];
+  const batchSize = 64;
+  for (let start = 0; start < files.length; start += batchSize) {
+    const batch = await Promise.all(
+      files.slice(start, start + batchSize).map(async (file) => ({
+        rel: relative(SRC, file),
+        src: await readFile(file, "utf8"),
+      })),
+    );
+    sources.push(...batch);
+  }
+  return sources;
+}
+
 /**
  * Мова H (redesign v3): матеріал «край і зріз» живе лише в `Card`
  * `prominence="receipt"`, а той стоїть лише на чеку Фініка. Сирі `edge-*`
@@ -101,52 +118,49 @@ const RECEIPT_FILES = [
 ];
 
 describe("край і зріз — маска й підйом не живуть на одному вузлі", () => {
-  const files = walk(SRC);
+  let sources: ReturnType<typeof readSources> | undefined;
+  const scan = () => (sources ??= readSources());
 
-  it("жоден className не поєднує масковий край із підйомом", () => {
+  it("жоден className не поєднує масковий край із підйомом", async () => {
     const offenders: string[] = [];
-    for (const file of files) {
-      const src = readFileSync(file, "utf8");
+    for (const { rel, src } of await scan()) {
       if (!LIFT.some((c) => src.includes(c))) continue;
       for (const literal of classGroups(src)) {
         const tokens = literal.split(/\s+/);
         const hasMask = MASKED.some((c) => tokens.includes(c));
         const hasLift = LIFT.some((c) => tokens.includes(c));
         if (hasMask && hasLift) {
-          offenders.push(`${relative(SRC, file)}: "${literal}"`);
+          offenders.push(`${rel}: "${literal}"`);
         }
       }
     }
     expect(offenders).toEqual([]);
   });
 
-  it("кожен масковий край має підйом десь вище — або свідомо не має", () => {
+  it("кожен масковий край має підйом десь вище — або свідомо не має", async () => {
     // Не всі маски зобовʼязані підійматись: `edge-perf` у стосі документів
     // сидить на папері й тіні не потребує. Тест лише вимагає, щоб файл, який
     // ставить масковий край, або згадував `edge-lift`, або пояснював чому ні.
     const missing: string[] = [];
-    for (const file of files) {
-      const src = readFileSync(file, "utf8");
+    for (const { rel, src } of await scan()) {
       const usesMask = MASKED.some((c) =>
         classGroups(src).some((l) => l.split(/\s+/).includes(c)),
       );
       if (!usesMask) continue;
       const hasLift = LIFT.some((c) => src.includes(c));
       const hasWaiver = src.includes("edge-no-lift");
-      if (!hasLift && !hasWaiver) missing.push(relative(SRC, file));
+      if (!hasLift && !hasWaiver) missing.push(rel);
     }
     expect(missing).toEqual([]);
   });
 
-  it("сирі edge-* класи (повз проп Card) існують лише у explicit allowlist", () => {
+  it("сирі edge-* класи (повз проп Card) існують лише у explicit allowlist", async () => {
     // `Card.tsx` — канонічне джерело цих рядків (`edges` map); саме тому
     // виключений із перевірки, а не тому що йому дозволено «сире».
     const CARD_SOURCE = join("shared", "components", "ui", "Card.tsx");
     const offenders: string[] = [];
-    for (const file of files) {
-      const rel = relative(SRC, file);
+    for (const { rel, src } of await scan()) {
       if (rel === CARD_SOURCE) continue;
-      const src = readFileSync(file, "utf8");
       const usesRaw = RAW_EDGE_CLASSES.some((c) =>
         classGroups(src).some((l) => l.split(/\s+/).includes(c)),
       );
@@ -155,10 +169,10 @@ describe("край і зріз — маска й підйом не живуть 
     expect(offenders).toEqual([]);
   });
 
-  it('`prominence="receipt"` стоїть лише на чеку', () => {
-    const offenders = files
-      .filter((f) => readFileSync(f, "utf8").includes('prominence="receipt"'))
-      .map((f) => relative(SRC, f))
+  it('`prominence="receipt"` стоїть лише на чеку', async () => {
+    const offenders = (await scan())
+      .filter(({ src }) => src.includes('prominence="receipt"'))
+      .map(({ rel }) => rel)
       .filter(
         (rel) =>
           !RECEIPT_FILES.includes(rel) &&
