@@ -1,4 +1,5 @@
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
+import { invalidatePullSchema } from "./pullSchemaCache.js";
 
 /**
  * Схеми чотирьох модулів у SQLite-партиції, з якою працює читач синку.
@@ -46,7 +47,10 @@ export function ensureModuleSchemas(
 ): Promise<void> {
   const known = ready.get(client);
   if (known) return known;
-  const run = migrate(client);
+  const run = migrate(client).finally(() => {
+    // Навіть невдалий прогін міг застосувати частину міграцій.
+    invalidatePullSchema(client);
+  });
   ready.set(client, run);
   run.catch(() => {
     if (ready.get(client) === run) ready.delete(client);

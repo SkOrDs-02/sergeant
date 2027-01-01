@@ -4,6 +4,13 @@ import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 import { applyNutritionGoalPeriodsPull } from "./applyPullGoalPeriods.js";
 import { applyTxNotesPullDelete } from "./applyPullTxNotes.js";
 import { mergeNutritionPrefsJson } from "./nutritionPrefsMerge.js";
+import { getPrimaryKeyColumns, getTableColumns } from "./pullSchemaCache.js";
+
+export {
+  __resetApplyPullOpCachesForTests,
+  getPrimaryKeyColumns,
+  getTableColumns,
+} from "./pullSchemaCache.js";
 
 export type ApplyPullOutcome = "applied" | "skipped" | "rejected";
 
@@ -115,9 +122,6 @@ export const SAFE_TABLE_SQL: Readonly<Record<string, string>> = Object.freeze(
   ),
 );
 
-const columnCache = new Map<string, string[]>();
-const pkCache = new Map<string, string[]>();
-
 function clientTsMs(op: SyncV2PullOp): number {
   return new Date(op.client_ts).getTime();
 }
@@ -135,41 +139,6 @@ export class SyncTableNotReadyError extends Error {
     super(`sync table ${table} is not created in this SQLite partition yet`);
     this.name = "SyncTableNotReadyError";
   }
-}
-
-export async function getTableColumns(
-  client: SqliteMigrationClient,
-  table: string,
-): Promise<string[]> {
-  const cached = columnCache.get(table);
-  if (cached) return cached;
-  const info = await client.all<{ name: string }>(
-    `SELECT name FROM pragma_table_info(?)`,
-    [table],
-  );
-  const cols = info.map((row) => row.name);
-  // Порожньо = таблиці ще немає. Кешувати це не можна: мігратор модуля
-  // створить її пізніше, а кеш тримав би «немає» до кінця сесії.
-  if (cols.length > 0) columnCache.set(table, cols);
-  return cols;
-}
-
-export async function getPrimaryKeyColumns(
-  client: SqliteMigrationClient,
-  table: string,
-): Promise<string[]> {
-  const cached = pkCache.get(table);
-  if (cached) return cached;
-  const info = await client.all<{ name: string; pk: number }>(
-    `SELECT name, pk FROM pragma_table_info(?)`,
-    [table],
-  );
-  const pk = info
-    .filter((row) => row.pk > 0)
-    .sort((a, b) => a.pk - b.pk)
-    .map((row) => row.name);
-  if (pk.length > 0) pkCache.set(table, pk);
-  return pk;
 }
 
 function coerceSqliteValue(value: unknown): string | number | null {
@@ -643,10 +612,4 @@ export async function applyPullOp(
     return special(client, op, userId);
   }
   return applyGenericRegistryRow(client, op.table, op, userId, options);
-}
-
-/** Test-only: clear pragma caches between cases. */
-export function __resetApplyPullOpCachesForTests(): void {
-  columnCache.clear();
-  pkCache.clear();
 }
