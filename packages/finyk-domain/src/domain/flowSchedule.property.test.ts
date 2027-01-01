@@ -160,19 +160,49 @@ describe("getSubscriptionDueDate: оплачений цикл", () => {
     );
   });
 
-  // Сервіс знімає гроші «на день-два раніше» (шапка модуля), і цикл таке
-  // списання закриває. Але якір річної підписки без `billingMonth` береться з
-  // місяця списання: річна підписка на 1 січня, знята 30 грудня, отримує
-  // якір «грудень» і наступну дату 1 грудня, на місяць раніше реальної.
-  it.fails(
-    "річна без billingMonth, списана на два дні раніше: наступна дата не зсувається на місяць",
-    () => {
-      const now = new Date(Date.UTC(2026, 0, 5, 10));
-      const earlyCharge = Date.UTC(2025, 11, 30, 10) / 1000;
-      const due = getSubscriptionDueDate(1, now, earlyCharge, {
-        period: "yearly",
-      });
-      expect(keyOf(due)).toBe("2027-01-01");
+  it.each([
+    {
+      label: "річна підписка, оплачена за два дні до січневого списання",
+      billingDay: 1,
+      now: "2026-01-05T10:00:00Z",
+      charge: "2025-12-30T10:00:00Z",
+      cadence: { period: "yearly" },
+      expected: "2027-01-01",
+    },
+    {
+      label: "квартальна підписка і списання вже на наступну добу за Києвом",
+      billingDay: 2,
+      now: "2026-04-01T10:00:00Z",
+      charge: "2026-03-30T21:30:00Z",
+      cadence: { period: "quarterly" },
+      expected: "2026-07-02",
+    },
+    {
+      label: "списання за три дні до наступного місячного якоря",
+      billingDay: 2,
+      now: "2026-04-01T10:00:00Z",
+      charge: "2026-03-30T10:00:00Z",
+      cadence: { period: "quarterly" },
+      expected: "2026-06-02",
+    },
+    {
+      label: "явно заданий місяць списання",
+      billingDay: 1,
+      now: "2026-01-05T10:00:00Z",
+      charge: "2025-12-30T10:00:00Z",
+      cadence: { period: "yearly", billingMonth: 12 },
+      expected: "2026-12-01",
+    },
+  ] as const)(
+    "задає наступну дату: $label",
+    ({ billingDay, now, charge, cadence, expected }) => {
+      const due = getSubscriptionDueDate(
+        billingDay,
+        new Date(now),
+        Date.parse(charge) / 1000,
+        cadence,
+      );
+      expect(keyOf(due)).toBe(expected);
     },
   );
 });
