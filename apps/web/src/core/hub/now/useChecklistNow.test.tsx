@@ -79,6 +79,28 @@ describe("useChecklistNow", () => {
     },
   );
 
+  it("єдиний Фінік не показує Аналіз після видалення останньої витрати", async () => {
+    signalsMock.mockReturnValue({ add_expense: true });
+    const { result, rerender } = renderHook(
+      () => useChecklistNow("finyk", true),
+      { wrapper },
+    );
+    await waitFor(() =>
+      expect(getChecklistState(webKVStore, "finyk").completedSteps).toContain(
+        "add_expense",
+      ),
+    );
+    expect(result.current.open.map((step) => step.id)).toContain(
+      "view_analytics",
+    );
+    signalsMock.mockReturnValue({ add_expense: false });
+    rerender();
+    expect(result.current.open.map((step) => step.id)).toEqual([
+      "set_budget",
+      "connect_bank",
+    ]);
+  });
+
   it.each(["set_budget", "connect_bank"])(
     "аналітика лише з витратою й налаштуванням %s",
     async (setup) => {

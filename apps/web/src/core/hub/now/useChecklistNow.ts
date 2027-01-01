@@ -71,6 +71,8 @@ export function useChecklistNow(
     ? steps.filter(
         (step) =>
           !step.done &&
+          (step.action !== "view_analytics" ||
+            signals["add_expense"] === true) &&
           (step.after === undefined ||
             steps.some((prior) => prior.id === step.after && prior.done)),
       )

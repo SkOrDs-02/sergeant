@@ -2,9 +2,7 @@
  * Last validated: 2026-08-03
  * Status: Active
  */
-import { Suspense, useMemo, useState } from "react";
-import { readFinykStatsContext } from "@finyk/lib/lsStats";
-import { calcFinykSpendingTotal } from "@sergeant/finyk-domain/lib/spending";
+import { Suspense, useState } from "react";
 import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
 import {
   toKyivISODate,
@@ -118,36 +116,16 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
   // Один обраний модуль має власні кроки. Для кількох сам порядок нічого не доводить.
   const onlyModule =
     s.activeModules.length === 1 ? s.activeModules[0] : undefined;
-  const canContinueFinyk =
+  const candidate =
+    onlyModule ?? (s.activeModules.includes("finyk") ? "finyk" : null);
+  const checklistModule =
     !record &&
     s.showChecklist &&
-    hasFinykEntry &&
-    s.activeModules.includes("finyk");
-  const checklistModule = useMemo(() => {
-    if (onlyModule && onlyModule !== "finyk") {
-      return !record &&
-        s.showChecklist &&
-        hasEntry &&
-        moduleHasRealEntry(onlyModule)
-        ? onlyModule
-        : null;
-    }
-    if (!canContinueFinyk) return null;
-    // Загальний лічильник записів включає надходження й перекази.
-    // Для аналізу потрібна витрата за тими самими правилами, що на Огляді.
-    void s.storageBump;
-    const { txs, excludedTxIds, txSplits } = readFinykStatsContext();
-    return calcFinykSpendingTotal(txs, { excludedTxIds, txSplits }) > 0
-      ? ("finyk" as const)
+    hasEntry &&
+    candidate &&
+    (candidate === "finyk" ? hasFinykEntry : moduleHasRealEntry(candidate))
+      ? candidate
       : null;
-  }, [
-    onlyModule,
-    record,
-    s.showChecklist,
-    hasEntry,
-    canContinueFinyk,
-    s.storageBump,
-  ]);
   const checklistSteps = useChecklistNow(checklistModule, Boolean(onlyModule));
   const checklistOpen =
     checklistModule && checklistSteps.open.length > 0

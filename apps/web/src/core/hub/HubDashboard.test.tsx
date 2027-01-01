@@ -157,15 +157,16 @@ vi.mock("../onboarding/FirstActionSheet", () => ({
   ),
 }));
 
-// Кроки онбордингу тепер пункти «Зараз» (redesign v3). Хук сигналів ходить
-// у React Query, тож стабимо сам `useChecklistNow` і фіксуємо, для якого
-// модуля дашборд відкрив вікно онбордингу (`null` = вікно закрите).
-vi.mock("./now/useChecklistNow", () => ({
-  useChecklistNow: (moduleId: string | null) => {
-    mocks.checklistCalls.push(moduleId);
-    return { open: [], done: [] };
-  },
-}));
+// Спостерігаємо за вибором модуля, але перевіряємо справжні рядки й сигнали.
+vi.mock("./now/useChecklistNow", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./now/useChecklistNow")>();
+  return {
+    useChecklistNow: (...args: Parameters<typeof actual.useChecklistNow>) => {
+      mocks.checklistCalls.push(args[0]);
+      return actual.useChecklistNow(...args);
+    },
+  };
+});
 
 vi.mock("../onboarding/DailyNudge", () => ({
   DailyNudge: ({ onDismiss }: { onDismiss: () => void }) => (
@@ -311,16 +312,26 @@ describe("HubDashboard", () => {
     expect(mocks.checklistCalls.at(-1)).toBeNull();
   });
 
-  it("одне надходження не підказує аналіз витрат", () => {
-    localStorage.setItem(VIBE_PICKS_KEY, JSON.stringify(["finyk"]));
-    localStorage.setItem(
-      "finyk_tx_cache",
-      JSON.stringify({ transactions: [{ id: "i1", amount: 1200 }] }),
-    );
-    mocks.finykTxs = [{ id: "i1", amount: 1200, time: Date.now() }];
-    renderDashboard({ user: userAged(2) });
-    expect(mocks.checklistCalls.at(-1)).toBeNull();
-  });
+  it.each([
+    [["finyk"], ["add_expense", "set_budget", "connect_bank"]],
+    [["finyk", "nutrition"], []],
+  ])(
+    "лише надходження з модулями %j не відкриває Аналіз",
+    (modules, expected) => {
+      localStorage.setItem(VIBE_PICKS_KEY, JSON.stringify(modules));
+      localStorage.setItem(
+        "finyk_tx_cache",
+        JSON.stringify({ transactions: [{ id: "i1", amount: 1200 }] }),
+      );
+      mocks.finykTxs = [{ id: "i1", amount: 1200, time: Date.now() }];
+      renderDashboard({ user: userAged(2) });
+      expect(
+        screen
+          .queryAllByTestId("checklist-now-row")
+          .map((row) => row.dataset["stepId"]),
+      ).toEqual(expected);
+    },
+  );
 
   it("renders module checklist post-FTUX within first week (single-hero S3.5)", () => {
     // Past the FTUX gate (default beforeEach state): `hasRealEntry` true,

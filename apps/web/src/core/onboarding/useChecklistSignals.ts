@@ -20,6 +20,8 @@
  */
 
 import { useMemo } from "react";
+import { readFinykStatsContext } from "@finyk/lib/lsStats";
+import { calcFinykSpendingTotal } from "@sergeant/finyk-domain/lib/spending";
 import { useQuery } from "@tanstack/react-query";
 import {
   deriveChecklistSignals,
@@ -132,6 +134,11 @@ export function useChecklistSignals(
       ...deriveChecklistSignals(webKVStore, moduleId, webRealEntryProbe),
     };
     if (moduleId === "finyk") {
+      // Лічильник записів включає надходження й перекази. Витрату
+      // підтверджуємо за тими самими правилами, що на Огляді Фініка.
+      const { txs, excludedTxIds, txSplits } = readFinykStatsContext();
+      signals["add_expense"] =
+        calcFinykSpendingTotal(txs, { excludedTxIds, txSplits }) > 0;
       if (monoConnected) {
         signals["connect_bank"] = true;
       }
