@@ -137,7 +137,7 @@ export function WorkoutHistoryList({
       const frame = requestAnimationFrame(() => {
         if (!button.isConnected || restored.current === target) return;
         // Дозволяємо один перехід з видаленого рядка на сусіда.
-        // «Повернути» і подальші зміни списку не перехоплюють фокус.
+        // Фокус після явного «Повернути» обробляє deleteWorkoutWithUndo.
         if (
           restored.current &&
           (restored.current !== saved?.id ||
@@ -192,7 +192,7 @@ export function WorkoutHistoryList({
   }
 
   return (
-    <div>
+    <div data-workout-history="">
       {workoutList.length === 0 && singleDay && (
         <FirstCloudPullGate compact>
           <p className="py-4 text-style-body">
@@ -240,6 +240,7 @@ export function WorkoutHistoryList({
                   <div
                     className="bg-bg"
                     data-workout-row={index}
+                    data-history-workout-id={w.id}
                     ref={anchor?.id === w.id ? restore : undefined}
                   >
                     <WorkoutListRow

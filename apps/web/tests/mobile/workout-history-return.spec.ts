@@ -68,6 +68,7 @@ test("Назад повертає до відкритого тренування
   await expect(row).toHaveCount(0);
   await page.getByRole("button", { name: "Повернути", exact: true }).click();
   await expect(row).toBeVisible();
+  await expect(row).toBeFocused();
 
   // Після повернення користувач сам пересунув список і видалив рядок свайпом.
   await row.evaluate((el) => el.scrollIntoView({ block: "center" }));
@@ -120,6 +121,13 @@ test("Назад повертає до відкритого тренування
       async () =>
         Math.abs((await viewport.evaluate((el) => el.scrollTop)) - scrolled),
       { timeout: 2000 },
+    )
+    .toBeLessThan(3);
+  await page.getByRole("button", { name: "Повернути", exact: true }).click();
+  await expect(row).toBeFocused();
+  await expect
+    .poll(async () =>
+      Math.abs((await viewport.evaluate((el) => el.scrollTop)) - scrolled),
     )
     .toBeLessThan(3);
 });

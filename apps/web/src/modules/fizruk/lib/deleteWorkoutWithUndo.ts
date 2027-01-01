@@ -32,6 +32,43 @@ export function canDeleteWorkout(id: string, toast: ToastApi): boolean {
   return checkWorkoutClock(id, toast, "delete");
 }
 
+// Запис із деталей повертається через SQLite, іноді вже після закриття тоста.
+// Чекаємо лише на екрані Історії, з якого людина натиснула «Повернути».
+function focusAfterUndo(list: HTMLElement, id: string) {
+  // Поки тост зникає, кнопка «Повернути» ще кілька кадрів тримає фокус.
+  const undo = document.activeElement?.closest("[data-toast-id] button");
+  const viewport = list.closest(".overflow-y-auto");
+  const observer = new MutationObserver(tryFocus);
+  const frame = requestAnimationFrame(() => {
+    observer.observe(list, { childList: true, subtree: true });
+    tryFocus();
+  });
+  const timeout = window.setTimeout(stop, 1500);
+  function stop() {
+    cancelAnimationFrame(frame);
+    observer.disconnect();
+    window.clearTimeout(timeout);
+  }
+  function tryFocus() {
+    const focused = document.activeElement;
+    if (!list.isConnected || (focused !== document.body && focused !== undo)) {
+      stop();
+      return;
+    }
+    const row = Array.from(
+      list.querySelectorAll<HTMLElement>("[data-history-workout-id]"),
+    ).find((node) => node.dataset["historyWorkoutId"] === id);
+    const button = row?.querySelector("button");
+    if (!button) return;
+    stop();
+    const bounds = viewport?.getBoundingClientRect();
+    const rect = button.getBoundingClientRect();
+    if (bounds && (rect.bottom <= bounds.top || rect.top >= bounds.bottom))
+      return;
+    button.focus({ preventScroll: true });
+  }
+}
+
 export function deleteWorkoutWithUndo({
   toast,
   workout,
@@ -44,7 +81,12 @@ export function deleteWorkoutWithUndo({
   showUndoToast(toast, {
     msg: messages.fizruk.workoutHistory.deletedToast,
     onUndo: () => {
-      if (owner === getFizrukWriteOwner()) restoreWorkout(workout);
+      if (owner !== getFizrukWriteOwner()) return;
+      const list =
+        workout.endedAt &&
+        document.querySelector<HTMLElement>("[data-workout-history]");
+      restoreWorkout(workout);
+      if (list) focusAfterUndo(list, workout.id);
     },
   });
   return true;
