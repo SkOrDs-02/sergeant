@@ -95,12 +95,12 @@ export function MealRow({
         disabled={!onEdit}
         {...focusRowTargetProps}
         className={cn(
-          "flex flex-1 min-w-0 items-baseline gap-3 rounded-lg text-left focus-ring",
+          "flex flex-1 min-w-0 flex-wrap items-baseline justify-end gap-x-3 gap-y-1 rounded-lg text-left focus-ring",
           onEdit ? "cursor-pointer" : "cursor-default",
         )}
       >
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="text-style-body font-semibold text-text truncate">
+        <span className="flex min-w-[min(100%,112px)] flex-[1_1_min-content] flex-col">
+          <span className="text-style-body font-semibold text-text wrap-break-word">
             {meal.name}
           </span>
           <span className="flex flex-wrap gap-x-2 text-style-caption text-muted">
