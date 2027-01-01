@@ -24,8 +24,10 @@ import {
   SyncTableNotReadyError,
   __resetApplyPullOpCachesForTests,
   applyPullOp,
+  getPrimaryKeyColumns,
   getTableColumns,
 } from "./applyPullOp.js";
+import { ensureModuleSchemas } from "./moduleSchemas.js";
 
 /**
  * `FULL-20261125-DATA-1`: після виходу й повторного входу на тому ж пристрої
@@ -109,6 +111,104 @@ describe("applyPullOp — таблиця модуля ще не створена
       [USER],
     );
     expect(rows).toEqual([{ id: "mx_1" }]);
+  });
+
+  it("після переходу в нову партицію не використовує схему попередньої", async () => {
+    await runMigrations({
+      adapter: createSqliteAdapter(client),
+      files: FINYK_CLIENT_MIGRATIONS,
+      tableName: FINYK_MIGRATIONS_TABLE,
+    });
+    expect(await applyPullOp(client, expenseOp, USER, "device-a")).toBe(
+      "applied",
+    );
+
+    const secondDb = new Database(":memory:");
+    try {
+      const second = makeSqliteClient(secondDb);
+      await expect(
+        applyPullOp(second, expenseOp, USER, "device-a"),
+      ).rejects.toBeInstanceOf(SyncTableNotReadyError);
+      expect(await getPrimaryKeyColumns(second, expenseOp.table)).toEqual([]);
+
+      await runMigrations({
+        adapter: createSqliteAdapter(second),
+        files: FINYK_CLIENT_MIGRATIONS,
+        tableName: FINYK_MIGRATIONS_TABLE,
+      });
+      expect(await applyPullOp(second, expenseOp, USER, "device-a")).toBe(
+        "applied",
+      );
+    } finally {
+      secondDb.close();
+    }
+  });
+
+  it("розрізняє порядок колонок PK у двох SQLite-зʼєднаннях", async () => {
+    const table = "finyk_tx_categories";
+    await client.exec(
+      `CREATE TABLE ${table} (user_id TEXT, transaction_id TEXT, PRIMARY KEY (user_id, transaction_id))`,
+    );
+    expect(await getPrimaryKeyColumns(client, table)).toEqual([
+      "user_id",
+      "transaction_id",
+    ]);
+
+    const secondDb = new Database(":memory:");
+    try {
+      const second = makeSqliteClient(secondDb);
+      await second.exec(
+        `CREATE TABLE ${table} (user_id TEXT, transaction_id TEXT PRIMARY KEY)`,
+      );
+      expect(await getPrimaryKeyColumns(second, table)).toEqual([
+        "transaction_id",
+      ]);
+      expect(await getPrimaryKeyColumns(client, table)).toEqual([
+        "user_id",
+        "transaction_id",
+      ]);
+    } finally {
+      secondDb.close();
+    }
+  });
+
+  it("після міграції на тому самому зʼєднанні ставить tombstone замість фізичного видалення", async () => {
+    const adapter = createSqliteAdapter(client);
+    await runMigrations({
+      adapter,
+      files: FINYK_CLIENT_MIGRATIONS.slice(0, 4),
+      tableName: FINYK_MIGRATIONS_TABLE,
+    });
+    const table = "finyk_tx_categories";
+    const category = {
+      ...expenseOp,
+      table,
+      row: { user_id: USER, transaction_id: "tx-1", category_id: "food" },
+    };
+    expect(await applyPullOp(client, category, USER, "device-a")).toBe(
+      "applied",
+    );
+    expect(await getTableColumns(client, table)).not.toContain("deleted_at");
+    await ensureModuleSchemas(client, async () => {
+      await runMigrations({
+        adapter,
+        files: FINYK_CLIENT_MIGRATIONS,
+        tableName: FINYK_MIGRATIONS_TABLE,
+      });
+    });
+
+    const newer = "2026-11-25T11:00:00.000Z";
+    expect(
+      await applyPullOp(
+        client,
+        { ...category, id: 2, op: "delete", client_ts: newer },
+        USER,
+        "device-a",
+      ),
+    ).toBe("applied");
+    expect(
+      db.prepare(`SELECT transaction_id, deleted_at FROM ${table}`).all(),
+    ).toEqual([{ transaction_id: "tx-1", deleted_at: newer }]);
   });
 
   // Сторож суворого режиму: таблиця з реєстру, яку не створює жоден із

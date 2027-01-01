@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 
 import { ensureModuleSchemas } from "./moduleSchemas";
+import { getTableColumns } from "./pullSchemaCache";
 
 const makeClient = (): SqliteMigrationClient =>
   ({ exec: vi.fn(), run: vi.fn(), all: vi.fn() }) as never;
@@ -36,5 +37,48 @@ describe("ensureModuleSchemas", () => {
     );
     await expect(ensureModuleSchemas(client, migrate)).resolves.toBeUndefined();
     expect(migrate).toHaveBeenCalledTimes(2);
+  });
+
+  it("пізня відповідь PRAGMA не замінює актуальну схему після міграції", async () => {
+    let resolveOld!: (rows: { name: string }[]) => void;
+    const beforeMigration = new Promise<{ name: string }[]>((resolve) => {
+      resolveOld = resolve;
+    });
+    const client = makeClient();
+    vi.mocked(client.all)
+      .mockReturnValueOnce(beforeMigration)
+      .mockResolvedValue([{ name: "id" }, { name: "deleted_at" }]);
+    const oldRead = getTableColumns(client, "test_table");
+    await ensureModuleSchemas(client, async () => undefined);
+    expect(await getTableColumns(client, "test_table")).toEqual([
+      "id",
+      "deleted_at",
+    ]);
+
+    resolveOld([{ name: "id" }]);
+    expect(await oldRead).toEqual(["id"]);
+    expect(await getTableColumns(client, "test_table")).toEqual([
+      "id",
+      "deleted_at",
+    ]);
+    expect(client.all).toHaveBeenCalledTimes(2);
+  });
+
+  it("після часткового збою не повертає стару схему з кешу", async () => {
+    const client = makeClient();
+    vi.mocked(client.all)
+      .mockResolvedValueOnce([{ name: "id" }])
+      .mockResolvedValueOnce([{ name: "id" }, { name: "deleted_at" }]);
+    expect(await getTableColumns(client, "test_table")).toEqual(["id"]);
+    await expect(
+      ensureModuleSchemas(client, async () => {
+        throw new Error("SQLITE_BUSY");
+      }),
+    ).rejects.toThrow("SQLITE_BUSY");
+
+    expect(await getTableColumns(client, "test_table")).toEqual([
+      "id",
+      "deleted_at",
+    ]);
   });
 });
