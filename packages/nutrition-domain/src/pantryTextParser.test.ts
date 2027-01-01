@@ -251,6 +251,12 @@ describe("parseLoosePantryText", () => {
 });
 
 describe("canonicalFoodKey", () => {
+  it("зводить стару назву з одиницею й відмінкову форму до ключа продукту", () => {
+    expect(canonicalFoodKey("Баклажанами")).toBe("баклажан");
+    expect(canonicalFoodKey("Баклажан г")).toBe("баклажан");
+    expect(canonicalFoodKey("Гаями")).toBe("гаями");
+  });
+
   it("maps plural/genitive forms to canonical", () => {
     expect(canonicalFoodKey("огірки")).toBe("огірок");
     expect(canonicalFoodKey("огірків")).toBe("огірок");
@@ -371,6 +377,27 @@ describe("parseLoosePantryText: канонізація лише в позиці�
 
   it("свідомо: «2 200 мл» — це тисячі (2200), бо хвіст рівно 3 цифри й одиниця", () => {
     expect(p("сік 2 200 мл")).toEqual([row("сік", 2200, "мл")]);
+  });
+
+  it.each([
+    ["100 000 десятків яєць", row("яєць", 1_000_000, "шт")],
+    ["Яйця 100 000 десятків", row("Яйця", 1_000_000, "шт")],
+    ["100 001 десятків яєць", row("яєць", null, null)],
+    ["Яйця 100 001 десятків", row("Яйця", null, null)],
+    ["Яйця 0 десятків", row("Яйця", null, null)],
+  ])(
+    "перевіряє кількість після переведення десятків у штуки: «%s»",
+    (raw, expected) => {
+      expect(p(raw)).toEqual([expected]);
+    },
+  );
+
+  it.each([
+    ["Яблука 4–6 шт", row("Яблука", 4, "шт")],
+    ["Яблука 6–4 шт", row("Яблука 6–4 шт", null, null)],
+    ["1\u202f250г Рис", row("Рис", 1250, "г")],
+  ])("нормалізує лише коректно записані кількості: «%s»", (raw, expected) => {
+    expect(p(raw)).toEqual([expected]);
   });
 
   it("«12/24 кава» — не дріб (знаменник > 16)", () => {
