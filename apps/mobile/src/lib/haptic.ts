@@ -19,9 +19,12 @@
  */
 
 import * as Haptics from "expo-haptics";
+import { useCallback } from "react";
 import { AccessibilityInfo } from "react-native";
 
 import { setHapticAdapter, type HapticAdapter } from "@sergeant/shared";
+
+import { useReduceMotion } from "@/hooks/useReduceMotion";
 
 // Re-export utilities that are only defined in the centralized haptics module.
 export {
@@ -334,27 +337,12 @@ export function hapticToggle(enabled: boolean): void {
    REACT HOOK — useHaptic
    ═══════════════════════════════════════════════════════════════════════════ */
 
-import { useCallback, useEffect, useState } from "react";
-
 /**
  * React hook for haptic feedback with reduced motion awareness.
  * Returns memoized haptic trigger functions.
  */
 export function useHaptic() {
-  const [reduceMotion, setReduceMotion] = useState(false);
-
-  useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then(setReduceMotion)
-      .catch(() => {});
-
-    const sub = AccessibilityInfo.addEventListener(
-      "reduceMotionChanged",
-      setReduceMotion,
-    );
-
-    return () => sub.remove();
-  }, []);
+  const reduceMotion = useReduceMotion();
 
   const trigger = useCallback(
     (action: () => void) => {
