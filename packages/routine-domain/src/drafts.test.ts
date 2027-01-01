@@ -19,6 +19,26 @@ import type { Habit } from "./types.js";
 import { weeklyTargetForDate } from "./weeklyTarget.js";
 
 describe("routine-domain/drafts", () => {
+  it.each([0, 1.5])("відхиляє ціль лічильника %s", (countTarget) => {
+    const draft = { ...emptyHabitDraft(), name: "Вода", countTarget };
+    expect(validateHabitDraft(draft)).toHaveProperty("countTarget");
+    expect(isHabitDraftValid(draft)).toBe(false);
+  });
+
+  it("зберігає одиницю лічильника разом із додатною цілою ціллю", () => {
+    const draft = {
+      ...emptyHabitDraft(),
+      name: "Вода",
+      countTarget: 1,
+      countUnit: "  склянка  ",
+    };
+    expect(isHabitDraftValid(draft)).toBe(true);
+    expect(habitDraftToPatch(draft)).toMatchObject({
+      countTarget: 1,
+      countUnit: "склянка",
+    });
+  });
+
   it("normalizeReminderTimes uses reminderTimes if valid", () => {
     expect(normalizeReminderTimes({ reminderTimes: ["08:00", "xx"] })).toEqual([
       "08:00",
@@ -279,6 +299,54 @@ describe("habitDraftToPatch — історія тижневої цілі (R2)", 
 
   // Середа 2026-11-25; наступний понеділок 2026-11-30.
   const WED = new Date(2026, 10, 25, 10, 0, 0);
+
+  it.each([
+    {
+      label: "інший розклад",
+      patch: { recurrence: "daily" as const, weeklyTarget: 4 },
+    },
+    {
+      label: "порожня історія",
+      patch: { weeklyTargetHistory: [], weeklyTarget: 4 },
+    },
+    {
+      label: "майбутній початок",
+      patch: { startDate: "2026-12-02", weeklyTarget: 4 },
+    },
+    { label: "та сама ціль", patch: {} },
+  ])("не показує підпис про зміну з наступного тижня: $label", ({ patch }) => {
+    const draft = {
+      ...base,
+      weeklyTarget: 3,
+      weeklyTargetHistory: [{ from: "2026-01-05", target: 3 }],
+      ...patch,
+    };
+    expect(weeklyTargetChangeStart(draft, "2026-11-25")).toBeNull();
+  });
+
+  it("редагує майбутню ціль від дати початку й зберігає попередню історію", () => {
+    vi.useFakeTimers({ now: WED });
+    const history = [
+      { from: "2026-10-05", target: 2 },
+      { from: "2026-12-02", target: 3 },
+    ];
+    const draft = {
+      ...base,
+      startDate: "2026-12-02",
+      weeklyTarget: 3,
+      weeklyTargetHistory: history,
+    };
+    expect(
+      habitDraftToPatch(draft, { editing: true }).weeklyTargetHistory,
+    ).toBe(history);
+    expect(
+      habitDraftToPatch({ ...draft, weeklyTarget: 4 }, { editing: true })
+        .weeklyTargetHistory,
+    ).toEqual([
+      { from: "2026-10-05", target: 2 },
+      { from: "2026-12-02", target: 4 },
+    ]);
+  });
 
   it("редагування зі зміною цілі пише from = понеділок наступного тижня", () => {
     vi.useFakeTimers({ now: WED });
