@@ -12,19 +12,27 @@
  *   - Non-`online` event types are ignored without throwing.
  */
 import {
+  createSyncEngineFlushOnReconnect,
+  createSyncEnginePushScheduler,
+} from "@sergeant/api-client";
+
+import {
   createNetInfoEventTarget,
   type NetInfoLike,
 } from "./netInfoEventTarget";
 
+interface TestNetworkState {
+  readonly isConnected?: boolean | null;
+  readonly isInternetReachable?: boolean | null;
+}
+
 interface FakeNetInfo extends NetInfoLike {
-  fire(state: { readonly isConnected?: boolean | null }): void;
+  fire(state: TestNetworkState): void;
   readonly subscriberCount: number;
 }
 
 function makeFakeNetInfo(): FakeNetInfo {
-  const subscribers = new Set<
-    (state: { readonly isConnected?: boolean | null }) => void
-  >();
+  const subscribers = new Set<(state: TestNetworkState) => void>();
   return {
     addEventListener(listener) {
       subscribers.add(listener);
@@ -92,6 +100,81 @@ describe("createNetInfoEventTarget", () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
+  it("чекає на доступ до інтернету поверх уже під’єднаного Wi-Fi", () => {
+    const netInfo = makeFakeNetInfo();
+    const target = createNetInfoEventTarget(netInfo, { initialOnline: false });
+    const listener = jest.fn();
+    target.addEventListener("online", listener);
+
+    netInfo.fire({ isConnected: true, isInternetReachable: false });
+    expect(target.isOnline()).toBe(false);
+    expect(listener).not.toHaveBeenCalled();
+
+    netInfo.fire({ isConnected: true, isInternetReachable: true });
+    netInfo.fire({ isConnected: true, isInternetReachable: true });
+    expect(target.isOnline()).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("запускає відправлення на першому сигналі відновлення мережі", async () => {
+    const netInfo = makeFakeNetInfo();
+    const target = createNetInfoEventTarget(netInfo);
+    const drain = jest.fn().mockResolvedValue([
+      {
+        id: 1,
+        table: "routine_habits",
+        op: "insert",
+        row: { id: "habit-1", user_id: "u1" },
+        clientTs: "2026-07-10T08:00:00.000Z",
+        idempotencyKey: "queued",
+        attempts: 0,
+        nextRetryAt: null,
+        lastError: null,
+        createdAt: "2026-07-10T08:00:00.000Z",
+      },
+    ]);
+    const push = jest.fn().mockResolvedValue({
+      accepted: 1,
+      last_op_id: 1,
+      results: [{ idempotency_key: "queued", status: "applied" }],
+    });
+    const markSuccess = jest.fn();
+    const markRetry = jest.fn();
+    const scheduler = createSyncEnginePushScheduler(
+      {
+        push: {
+          drain,
+          push,
+          markSuccess,
+          markRetry,
+          markRejected: jest.fn(),
+          planRetry: jest.fn(),
+          now: () => new Date("2026-07-10T08:00:00.000Z"),
+          isOnline: () => target.isOnline(),
+        },
+        setInterval: jest.fn(),
+        clearInterval: jest.fn(),
+      },
+      { intervalMs: 30_000, limit: 100 },
+    );
+    const reconnect = createSyncEngineFlushOnReconnect({ target, scheduler });
+    try {
+      netInfo.fire({ isConnected: false });
+      await expect(scheduler.flushNow()).resolves.toMatchObject({ drained: 0 });
+      expect(drain).not.toHaveBeenCalled();
+
+      netInfo.fire({ isConnected: true, isInternetReachable: null });
+      expect(drain).toHaveBeenCalledTimes(1);
+      // Приєднуємося до тіку, який уже запустив сигнал повернення мережі.
+      await expect(scheduler.flushNow()).resolves.toMatchObject({ pushed: 1 });
+      expect(push).toHaveBeenCalledTimes(1);
+      expect(markSuccess).toHaveBeenCalledWith(1);
+      expect(markRetry).not.toHaveBeenCalled();
+    } finally {
+      reconnect.dispose();
+    }
+  });
+
   it("releases the NetInfo subscription once the last listener is removed", () => {
     const netInfo = makeFakeNetInfo();
     const target = createNetInfoEventTarget(netInfo);
@@ -154,5 +237,27 @@ describe("createNetInfoEventTarget", () => {
     expect(() => netInfo.fire({ isConnected: true })).not.toThrow();
     expect(bad).toHaveBeenCalledTimes(1);
     expect(good).toHaveBeenCalledTimes(1);
+  });
+
+  it("сповіщає про відновлення мережі без глобального конструктора Event", () => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Event");
+    Object.defineProperty(globalThis, "Event", {
+      configurable: true,
+      value: undefined,
+    });
+    const netInfo = makeFakeNetInfo();
+    const target = createNetInfoEventTarget(netInfo, { initialOnline: false });
+    const listener = jest.fn();
+    try {
+      target.addEventListener("online", listener);
+      netInfo.fire({ isConnected: true, isInternetReachable: true });
+      expect(listener).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "online" }),
+      );
+    } finally {
+      target.dispose();
+      if (descriptor) Object.defineProperty(globalThis, "Event", descriptor);
+      else Reflect.deleteProperty(globalThis, "Event");
+    }
   });
 });
