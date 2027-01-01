@@ -107,32 +107,25 @@ function ItemRow({ item, idx, editItemAt, busy }: ItemRowProps) {
           type="button"
           onClick={() => editItemAt(idx)}
           disabled={busy}
-          // `items-center` тримає текст по центру 44px-кнопки, а базову
-          // лінію між назвою і кількістю дає внутрішній `items-baseline`.
-          className="flex-1 min-w-0 flex items-center gap-3 text-left min-h-[44px] rounded-lg focus-ring"
+          className="@container flex-1 min-w-0 flex flex-wrap items-center gap-x-3 py-1.5 text-left min-h-[44px] rounded-lg focus-ring"
           aria-label={`Редагувати ${item?.name || "продукт"}`}
         >
-          {/*
-           * `title` тут не косметика: назви з чека довші за рядок майже
-           * завжди («Йогурт Галичина Карпатський чорниця» - 248 px при
-           * доступних 202), і без підказки повний текст видно лише в
-           * аркуші редагування (браузерний аудит 2026-09-01).
-           */}
-          <span className="min-w-0 flex-1 grid">
+          {/* За великого шрифту залишок переходить під довгу назву. */}
+          <span className="grid min-w-0 max-w-full flex-auto @min-[16rem]:basis-32">
             <span
-              className="text-style-body font-semibold text-text truncate"
+              className="text-style-body font-semibold text-text wrap-anywhere"
               title={item?.name || undefined}
             >
               {item?.name || "—"}
             </span>
             {isPantryItemLowStock(item) && (
-              <span className="text-style-caption text-muted truncate">
+              <span className="text-style-caption text-muted wrap-anywhere">
                 {messages.nutrition.pantryLowStock.badge}
               </span>
             )}
           </span>
           {qtyLabel && (
-            <span className="shrink-0 text-style-body text-muted tabular-nums">
+            <span className="ml-auto max-w-full text-right text-style-body text-muted tabular-nums wrap-anywhere">
               {qtyLabel}
             </span>
           )}
@@ -283,10 +276,6 @@ function InventoryList({
         </p>
       )}
 
-      {/* `grid-cols-[minmax(0,1fr)]`, а не дефолтний `auto`-трек: `auto`
-          росте до min-content найширшої дитини, а min-content рядка комори це
-          повний текст назви під `truncate` (`white-space: nowrap`). Довгі
-          назви з чека Сільпо через це розпирали список за межі екрана. */}
       <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-4">
         {groups.map((g) => (
           <section key={g.cat.id} aria-label={g.cat.label}>

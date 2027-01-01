@@ -277,6 +277,28 @@ describe("PantryCard inventory", () => {
     expect(screen.queryByRole("button", { name: /Прибрати/ })).toBeNull();
   });
 
+  it("довгі назви з різними закінченнями видно повністю в окремих рядках", () => {
+    const editItemAt = vi.fn();
+    const effectiveItems = ["900 г", "450 г"].map((pack) => ({
+      name: "Молоко Яготинське добірне пастеризоване " + pack,
+      qty: 1,
+      unit: "шт",
+    }));
+    render(
+      <Card
+        {...baseProps({ effectiveItems, pantryItemsLength: 2, editItemAt })}
+      />,
+    );
+    effectiveItems.forEach(({ name }, i) => {
+      const text = screen.getByText(name);
+      expect(text.closest(".truncate")).toBeNull();
+      const row = screen.getByRole("button", { name: "Редагувати " + name });
+      expect(row).toContainElement(text);
+      fireEvent.click(text);
+      expect(editItemAt).toHaveBeenLastCalledWith(i);
+    });
+  });
+
   it("довгий список видно одразу, пошук звужує його й адресує ту саму позицію", () => {
     const editItemAt = vi.fn();
     const effectiveItems = Array.from({ length: 13 }, (_, idx) => ({

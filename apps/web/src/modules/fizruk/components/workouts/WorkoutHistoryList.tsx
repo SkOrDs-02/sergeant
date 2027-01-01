@@ -128,9 +128,9 @@ export function WorkoutHistoryList({
           {(w) => (
             <>
               {weekHeaders.has(w.id) ? (
-                <div className="pb-1 pt-5 text-style-label text-muted">
+                <h2 className="pb-1 pt-5 text-style-body font-semibold text-text">
                   {weekHeaders.get(w.id)}
-                </div>
+                </h2>
               ) : null}
               <div className="border-b border-line">
                 <SwipeToAction
@@ -143,7 +143,7 @@ export function WorkoutHistoryList({
                   <div className="bg-bg">
                     <WorkoutListRow
                       workout={w}
-                      showKcal={false}
+                      history
                       onOpen={() => onOpenWorkout(w.id)}
                     />
                   </div>

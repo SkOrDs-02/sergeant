@@ -16,6 +16,7 @@ import { messages } from "@shared/i18n/uk";
 import { routinePagesMessages } from "@shared/i18n/uk.routinePages";
 import {
   buildHabitRangeRows,
+  dateKeyWithinHabitBounds,
   isFlexibleHabit,
   roundedCompletionCounts,
 } from "@sergeant/routine-domain";
@@ -29,7 +30,7 @@ import {
   setHabitOrder,
 } from "../../lib/routineStorage";
 import { HABITS_FOCUS_FALLBACK } from "./focusFallback";
-import { HabitListItem } from "./HabitListItem";
+import { HabitListItem, type HabitListScore } from "./HabitListItem";
 import type { RoutineState } from "../../lib/types";
 
 const COPY = routinePagesMessages.habits;
@@ -78,11 +79,8 @@ export function ActiveHabitsSection({
   // Той самий рядок, що й у «Статистиці» за 30 днів: одна арифметика на дві
   // вкладки, тож числа не розходяться.
   const scores = useMemo(() => {
-    void dayKey;
-    const map = new Map<string, string>();
-    const flexible = new Set(
-      routine.habits.filter((h) => isFlexibleHabit(h)).map((h) => h.id),
-    );
+    const map = new Map<string, HabitListScore>();
+    const byId = new Map(routine.habits.map((h) => [h.id, h]));
     for (const row of buildHabitRangeRows(
       routine.habits,
       routine.completions,
@@ -93,17 +91,37 @@ export function ActiveHabitsSection({
         ...(routine.skips ? { skips: routine.skips } : {}),
       },
     )) {
-      if (row.scheduled <= 0) continue;
-      const counts = roundedCompletionCounts(row.completed, row.scheduled);
-      map.set(
-        row.habitId,
-        flexible.has(row.habitId)
-          ? `${Math.round(row.rate * 100)}%`
-          : RATIO.replace("{done}", String(counts.completed)).replace(
-              "{total}",
-              String(counts.scheduled),
-            ),
+      const habit = byId.get(row.habitId);
+      if (!habit || row.scheduled <= 0) continue;
+      // Мала кількість планових днів може означати паузу або рідкий
+      // розклад. Перевіряємо саме межу життя звички на початку зрізу.
+      const period = dateKeyWithinHabitBounds(
+        habit,
+        row.cells[0]?.dateKey ?? dayKey,
+      )
+        ? COPY.scoreWindow.replace("{days}", String(SCORE_DAYS))
+        : COPY.fromStart;
+      if (isFlexibleHabit(habit)) {
+        map.set(row.habitId, {
+          period,
+          value: `${Math.round(row.rate * 100)}%`,
+        });
+        continue;
+      }
+      const { completed, scheduled } = roundedCompletionCounts(
+        row.completed,
+        row.scheduled,
       );
+      const ratio = RATIO.replace("{done}", String(completed)).replace(
+        "{total}",
+        String(scheduled),
+      );
+      const days = pluralUa(scheduled, {
+        one: "дня",
+        few: "днів",
+        many: "днів",
+      });
+      map.set(row.habitId, { period, value: `${ratio} ${days}` });
     }
     return map;
   }, [routine.habits, routine.completions, routine.skips, dayKey]);
@@ -138,10 +156,8 @@ export function ActiveHabitsSection({
             </Button>
           )}
         </div>
-        {hasActive && (
-          <p className="mt-2 text-style-label text-muted">
-            {reordering ? COPY.reorderHint : COPY.caption}
-          </p>
+        {reordering && (
+          <p className="mt-2 text-style-label text-muted">{COPY.reorderHint}</p>
         )}
       </div>
       {/* Пошук лише від 10 звичок (redesign v3.2, 12): на чотирьох рядках

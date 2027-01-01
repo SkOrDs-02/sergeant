@@ -49,7 +49,10 @@ export const fizrukHistoryMessages = {
     /** Обʼєм «кг×повт» лишається контекстом, не досягненням (канон §2). */
     volumeContext: "{value} кг×повт",
     /** Цей тиждень зі стріком (канон §7), минулі з датою понеділка. */
-    weekCurrent: "Цей тиждень · занять {n} · ціль {target}",
+    weekCurrent: "Цей тиждень · {n} з {target} тренувань",
+    weekAboveTarget: "Цей тиждень · {count}",
+    weekStreak: "Цей тиждень · для серії {n} з {target}",
+    weekStreakMet: "Цей тиждень · для серії зараховано {n}",
     weekFrom: "Тиждень з {date}",
   },
   /**

@@ -17,21 +17,44 @@
  * дефолт `DEFAULT_WEEKLY_STREAK_TARGET`, ратифікувати окремо. Для минулих
  * тижнів числа немає: там лише дата понеділка.
  */
-import { deviceDayKey, deviceMondayStart } from "@sergeant/shared";
+import { deviceDayKey, deviceMondayStart, pluralUa } from "@sergeant/shared";
 import {
   computeWeeklyStreakBreakdown,
   type Workout,
 } from "@sergeant/fizruk-domain";
 import { messages } from "@shared/i18n/uk";
-import { formatShortDayKey } from "./dateFmt";
+import { formatHistoryDate } from "./dateFmt";
 
 // Тиждень за ЗАВЕРШЕННЯМ, як у серії (`computeWeeklyStreakBreakdown` читає
 // `endedAt`): тренування нд 23:30 → пн 00:30 стоїть у понеділковому тижні, а не
 // під минулим. Незавершене (активне) ще не має `endedAt`, тож бере початок.
-function weekKeyOf(w: Pick<Workout, "startedAt" | "endedAt">): string | null {
-  const ms = Date.parse(w.endedAt ?? w.startedAt);
-  if (!Number.isFinite(ms)) return null;
-  return deviceDayKey(new Date(deviceMondayStart(ms)));
+function weekKeyOf(w: Pick<Workout, "startedAt" | "endedAt">): number | null {
+  const ms = deviceMondayStart(w.endedAt ?? w.startedAt);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function currentWeekLabel(
+  n: number,
+  target: number,
+  hasShortEntries: boolean,
+): string {
+  const copy = messages.fizruk.workoutHistoryRow;
+  if (hasShortEntries) {
+    return (n > target ? copy.weekStreakMet : copy.weekStreak)
+      .replace("{n}", String(n))
+      .replace("{target}", String(target));
+  }
+  if (n > target) {
+    const unit = pluralUa(n, {
+      one: "тренування",
+      few: "тренування",
+      many: "тренувань",
+    });
+    return copy.weekAboveTarget.replace("{count}", String(n) + " " + unit);
+  }
+  return copy.weekCurrent
+    .replace("{n}", String(n))
+    .replace("{target}", String(target));
 }
 
 /** `workoutId → підзаголовок` лише для першого рядка кожного тижня. */
@@ -41,10 +64,13 @@ export function workoutWeekHeaders(
 ): Map<string, string> {
   const out = new Map<string, string>();
   const copy = messages.fizruk.workoutHistoryRow;
-  const currentKey = deviceDayKey(new Date(deviceMondayStart(now.getTime())));
+  const currentKey = deviceMondayStart(now);
   const todayKey = deviceDayKey(now);
   const streak = computeWeeklyStreakBreakdown(workouts, { now });
-  let prev: string | null = null;
+  const completedThisWeek = workouts.filter(
+    (w) => w.endedAt && weekKeyOf(w) === currentKey,
+  ).length;
+  let prev: number | null = null;
   for (const w of workouts) {
     const key = weekKeyOf(w);
     if (key === null || key === prev) continue;
@@ -52,10 +78,15 @@ export function workoutWeekHeaders(
     out.set(
       w.id,
       key === currentKey
-        ? copy.weekCurrent
-            .replace("{n}", String(streak.currentWeekWorkouts))
-            .replace("{target}", String(streak.targetPerWeek))
-        : copy.weekFrom.replace("{date}", formatShortDayKey(key, todayKey)),
+        ? currentWeekLabel(
+            streak.currentWeekWorkouts,
+            streak.targetPerWeek,
+            completedThisWeek > streak.currentWeekWorkouts,
+          )
+        : copy.weekFrom.replace(
+            "{date}",
+            formatHistoryDate(new Date(key), todayKey),
+          ),
     );
   }
   return out;
