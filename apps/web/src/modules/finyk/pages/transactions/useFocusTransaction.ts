@@ -13,6 +13,7 @@
  * один раз, тож повторний рендер з тим самим параметром аркуш не
  * перевідкриває.
  */
+import { useToast } from "@shared/hooks/useToast";
 import { useEffect, useRef } from "react";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 import type { ManualExpense } from "@sergeant/finyk-domain/domain/personalization";
@@ -41,11 +42,16 @@ export function useFocusTransaction({
   openManualExpense,
   onConsumed,
 }: UseFocusTransactionParams): void {
+  const { info: onUnavailable } = useToast();
   const mirrorTx = useFinykMirrorTransactions();
   const handledRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!focusTxId || handledRef.current === focusTxId) return;
+    if (!focusTxId) {
+      handledRef.current = null;
+      return;
+    }
+    if (handledRef.current === focusTxId) return;
     if (focusTxId.startsWith(MANUAL_TX_KEY_PREFIX)) {
       const raw = rawManualId(focusTxId);
       if (!openManualExpense) return;
@@ -73,4 +79,29 @@ export function useFocusTransaction({
     openManualExpense,
     onConsumed,
   ]);
+
+  // Push can arrive before sync. Stop waiting when the user starts doing
+  // something else, so a late row cannot open on top of their work.
+  useEffect(() => {
+    if (!focusTxId || handledRef.current === focusTxId) return;
+    const stop = () => {
+      if (handledRef.current === focusTxId) return;
+      handledRef.current = focusTxId;
+      onConsumed?.();
+    };
+    const timeout = window.setTimeout(() => {
+      if (handledRef.current === focusTxId) return;
+      stop();
+      onUnavailable(
+        "Операція поки недоступна. Перевір список після синхронізації.",
+      );
+    }, 10000);
+    window.addEventListener("pointerdown", stop, true);
+    window.addEventListener("keydown", stop, true);
+    return () => {
+      window.clearTimeout(timeout);
+      window.removeEventListener("pointerdown", stop, true);
+      window.removeEventListener("keydown", stop, true);
+    };
+  }, [focusTxId, onConsumed, onUnavailable]);
 }

@@ -116,7 +116,10 @@ describe("useNutritionReminders — Kyiv-time bug fix", () => {
 
     expect(showNotificationMock).toHaveBeenCalledTimes(1);
     const [title, options] = showNotificationMock.mock.calls[0]!;
-    expect(options.data).toEqual({ module: "nutrition" });
+    expect(options.data).toEqual({
+      module: "nutrition",
+      url: "/nutrition/log?date=" + KYIV_NOON_DAY,
+    });
     expect(title).toBe("Їжа");
   });
 

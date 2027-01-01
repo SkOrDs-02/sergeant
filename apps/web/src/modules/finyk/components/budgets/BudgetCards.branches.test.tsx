@@ -44,6 +44,26 @@ afterEach(() => {
 });
 
 describe("LimitBudgetCard", () => {
+  it("залишає одну копійку і не округлює витрати до суми ліміту", () => {
+    const { container } = render(
+      <LimitBudgetCard
+        budget={{ ...baseLimitBudget, limit: 1000 }}
+        categoryLabel="Продукти"
+        spent={999.99}
+        pctRaw={99.999}
+        remaining={0.01}
+        isEditing={false}
+        showProactiveAdvice={false}
+        onBeginEdit={vi.fn()}
+        onSave={vi.fn()}
+        onCancel={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    expect(container.textContent).toContain("0,01\u202F₴");
+    expect(container.textContent).toContain("999,99");
+  });
+
   it("renders warning advice, toggles it, and dismisses it", () => {
     const onBeginEdit = vi.fn();
     const onDismissAdvice = vi.fn();

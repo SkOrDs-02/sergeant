@@ -13,6 +13,7 @@
  * як і в сусідньому `./due.ts`.
  */
 
+import { habitReminderPath, habitGroupTag } from "@sergeant/shared";
 import type { DueReminder } from "./due.js";
 import {
   hmToMinute as toMinutes,
@@ -151,18 +152,27 @@ export function collapseReminders(
       module: only.module,
     };
   }
+  const habitsOnly =
+    reasons.length > 1 && reasons.every((r) => r.module === "routine");
   const nudge = reasons.find((r) => r.module === "sergeant");
   const labels = [
     ...new Set(
       reasons.filter((r) => r.module !== "sergeant").map((r) => r.label),
     ),
   ];
-  const list = labels.length > 0 ? `Сьогодні: ${labels.join(", ")}.` : "";
+  const list =
+    habitsOnly && labels.length === 1 && labels[0] === "звичка"
+      ? "Переглянь звички на сьогодні."
+      : labels.length > 0
+        ? `Сьогодні: ${labels.join(", ")}.`
+        : "";
   return {
     title: nudge ? nudge.title : "Нагадування",
     body: nudge ? [nudge.body, list].filter(Boolean).join("\n") : list,
-    tag: `reminders-${dayKey}-${sendAt}`,
-    url: "/",
-    module: "reminders",
+    tag: habitsOnly
+      ? habitGroupTag(dayKey, sendAt)
+      : `reminders-${dayKey}-${sendAt}`,
+    url: habitsOnly ? habitReminderPath(dayKey) : "/",
+    module: habitsOnly ? "routine" : "reminders",
   };
 }

@@ -264,6 +264,11 @@ describe("redactSensitiveQueryParams", () => {
     ).toBe(`/oauth?ApiKey=${PII_REDACTED}&Access_Token=${PII_REDACTED}`);
   });
 
+  it("redacts bank IDs from notification URLs", () => {
+    expect(redactSensitiveQueryParams("/finyk/transactions?tx=bank-id")).toBe(
+      "/finyk/transactions?tx=" + PII_REDACTED,
+    );
+  });
   it("preserves a `#fragment` suffix", () => {
     expect(redactSensitiveQueryParams("/auth/cb?token=abc#section")).toBe(
       `/auth/cb?token=${PII_REDACTED}#section`,

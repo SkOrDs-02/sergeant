@@ -2,6 +2,7 @@ import {
   navigateAfterDialogBack,
   takeDismissedEntryForNavigation,
 } from "@shared/hooks/useHistoryDismiss";
+import { deviceDayKey } from "@sergeant/shared";
 import { evidenceDay } from "../lib/evidenceDay";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -62,6 +63,8 @@ export interface UseFizrukRouteResult {
    */
   segments: readonly string[];
   evidenceDate?: string | undefined;
+  reminderTemplateId?: string | null;
+  clearWorkoutReminder?: () => void;
   navigate: (
     next: FizrukPage | string,
     options?: FizrukNavigateOptions,
@@ -114,7 +117,16 @@ export function useFizrukRoute(
     return parseFizrukSegments(segs);
   }, [location.pathname, defaultPage]);
 
-  const page = parsed.page;
+  const shownDay = evidenceDay(location.search);
+  const reminder =
+    parsed.page === "dashboard" && shownDay && shownDay <= deviceDayKey();
+  // A plan from yesterday must not resolve to today's start button.
+  const outdated = reminder && shownDay !== deviceDayKey();
+  const page = outdated ? "history" : parsed.page;
+  useEffect(() => {
+    if (outdated)
+      void navigateRR("/fizruk/history?date=" + shownDay, { replace: true });
+  }, [outdated, shownDay, navigateRR]);
   const segments = useMemo<readonly string[]>(() => {
     if (!parsed.segment) return [];
     return parsed.subSegment
@@ -214,6 +226,24 @@ export function useFizrukRoute(
     page,
     segments,
     navigate,
-    evidenceDate: evidenceDay(location.search),
+    evidenceDate: shownDay,
+    clearWorkoutReminder: () => {
+      const params = new URLSearchParams(location.search);
+      if (!params.has("template")) return;
+      params.delete("template");
+      params.delete("date");
+      void navigateRR(
+        {
+          pathname: location.pathname,
+          search: params.toString(),
+          hash: routerLocation.hash,
+        },
+        { replace: true, state: routerLocation.state },
+      );
+    },
+    reminderTemplateId:
+      reminder && !outdated
+        ? new URLSearchParams(location.search).get("template")
+        : null,
   };
 }

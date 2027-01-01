@@ -276,11 +276,7 @@ export function Overview({
                     <BudgetAlertsList
                       budgetAlerts={d.budgetAlerts}
                       customCategories={d.customCategories}
-                      onOpenLimit={(categoryId) =>
-                        navigate(
-                          `/finyk/budgets?cat=${encodeURIComponent(categoryId)}`,
-                        )
-                      }
+                      onOpenLimit={(path) => void navigate(path)}
                     />
                   </>
                 )}

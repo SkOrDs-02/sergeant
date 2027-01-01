@@ -480,22 +480,22 @@ describe("BudgetsLimitsSection (branches)", () => {
   });
 
   it("два ліміти на одну категорію мають окремі цілі прокрутки", () => {
-    const month = makeLimit("b1", "food");
-    const week = makeLimit("b2", "food");
+    const month = { ...makeLimit("b1", "food"), period: "month" as const };
+    const week = { ...makeLimit("b2", "food"), period: "week" as const };
     const limitCardRefs = { current: new Map<string, HTMLDivElement | null>() };
     render(
       <BudgetsLimitsSection
         {...buildProps({
           limitBudgets: [month, week],
           budgets: [month, week] as unknown as Budget[],
-          highlightedLimitKey: "b2",
+          highlightedLimitKey: "limit:b2",
           limitCardRefs,
         })}
       />,
     );
-    const added = limitCardRefs.current.get("b2");
-    expect(added).not.toBe(limitCardRefs.current.get("b1"));
+    const added = limitCardRefs.current.get("limit:b2");
+    expect(added).not.toBe(limitCardRefs.current.get("limit:b1"));
     expect(added).toHaveClass("ring-2");
-    expect(limitCardRefs.current.get("b1")).not.toHaveClass("ring-2");
+    expect(limitCardRefs.current.get("limit:b1")).not.toHaveClass("ring-2");
   });
 });

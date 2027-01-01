@@ -55,7 +55,40 @@ describe("useRestDayOverdueInsight", () => {
     expect(result.current!.title).toContain("без тренування");
     expect(result.current!.action).toEqual({
       type: "navigate",
-      path: "/fizruk/workouts",
+      path: "/fizruk/workout/w1",
+    });
+  });
+
+  it("коли заняття вже триває, веде до нього без старту іншого", () => {
+    const { result } = renderHook(() =>
+      useRestDayOverdueInsight(
+        [completed("old", "2024-01-01T10:00:00Z"), completed("a/b", null)],
+        true,
+      ),
+    );
+    expect(result.current?.action).toEqual({
+      type: "navigate",
+      path: "/fizruk/workout/a%2Fb",
+    });
+    expect(result.current?.title).toBe("Тренування триває");
+  });
+
+  it("оновлює посилання, коли інша вкладка змінила активне тренування", () => {
+    const workouts = [
+      completed("old", "2024-01-01T10:00:00Z"),
+      completed("first", null),
+      completed("second", null),
+    ];
+    const { result, rerender } = renderHook(
+      (id: string) => useRestDayOverdueInsight(workouts, true, id),
+      { initialProps: "first" },
+    );
+    expect(result.current?.action).toMatchObject({
+      path: "/fizruk/workout/first",
+    });
+    rerender("second");
+    expect(result.current?.action).toMatchObject({
+      path: "/fizruk/workout/second",
     });
   });
 

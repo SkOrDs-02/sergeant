@@ -239,7 +239,10 @@ describe("useRoutineReminders — scheduler", () => {
 
     expect(showNotificationMock).toHaveBeenCalledTimes(1);
     const [title, options] = showNotificationMock.mock.calls[0]!;
-    expect(options.data).toEqual({ module: "routine" });
+    expect(options.data).toEqual({
+      module: "routine",
+      url: "/routine?routineDay=" + KYIV_TODAY + "&habit=h1",
+    });
     expect(title).toBe("Біг");
     expect(options.body).toBe("Час для звички");
 
@@ -247,6 +250,32 @@ describe("useRoutineReminders — scheduler", () => {
     expect(store.get(dedupKey)).toBe("1");
   });
 
+  it("дві приватні звички тієї самої хвилини мають один тег і день як на сервері", async () => {
+    installNotificationApi("granted");
+    const state = makeState(
+      [
+        makeHabit({ id: "h1", name: "Біг" }),
+        makeHabit({ id: "h2", name: "Кава" }),
+      ],
+      { routineReminderPrivacy: "minimal" },
+    );
+    renderHook(() => useRoutineReminders(state));
+    await flushMicrotasks();
+    expect(showNotificationMock).toHaveBeenCalledExactlyOnceWith(
+      "Нагадування",
+      expect.objectContaining({
+        tag: "habits-" + KYIV_TODAY + "-" + KYIV_HM,
+        body: "Переглянь звички на сьогодні.",
+        data: { module: "routine", url: "/routine?routineDay=" + KYIV_TODAY },
+      }),
+    );
+    for (const id of ["h1", "h2"])
+      expect(
+        store.get(
+          ROUTINE_NOTIFY_PREFIX + id + "_" + KYIV_HM + "_" + KYIV_TODAY,
+        ),
+      ).toBe("1");
+  });
   it("does not re-fire when the dedup key already exists", async () => {
     installNotificationApi("granted");
     const dedupKey = `${ROUTINE_NOTIFY_PREFIX}h1_${KYIV_HM}_${KYIV_TODAY}`;

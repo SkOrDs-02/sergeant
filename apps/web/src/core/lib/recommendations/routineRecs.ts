@@ -25,13 +25,12 @@ import {
 import { calcRoutinePeriodCompletion } from "@sergeant/routine-domain/period-completion";
 import { pluralDays, pluralHabits } from "@sergeant/shared";
 import { loadRoutineState } from "@routine/lib/routineStorage";
-import type { Recommendations } from "@sergeant/insights";
+import type { Rec } from "../recommendationEngine";
 
 /** Скільки днів назад шукаємо кінець серії. */
 const STREAK_LOOKBACK_DAYS = 365;
 const MILESTONE_STREAKS = [3, 7, 14, 30, 60, 100];
 
-type Rec = Recommendations.Rec;
 type RoutineSlice = ReturnType<typeof loadRoutineState>;
 
 /**
@@ -74,6 +73,10 @@ export function buildRoutineRecs(): Rec[] {
   if (habits.length === 0) return recs;
 
   const today = dateKeyFromDate(new Date());
+  const destination = {
+    path: `/routine?routineDay=${today}`,
+    label: "Переглянути день",
+  };
   // Той самий лічильник «N з M», що й кільце модуля: лише заплановані на
   // сьогодні (паузи, startDate, once, гнучкі) і «не зміг» виходить зі знаменника.
   const { completed: todayDone, scheduled: total } = calcRoutineDayProgress(
@@ -95,6 +98,7 @@ export function buildRoutineRecs(): Rec[] {
       title: `${streak} ${pluralDays(streak)} поспіль`,
       body: "Без жодного пропуску.",
       action: "routine",
+      destination: { path: "/routine/stats", label: "Переглянути статистику" },
     });
   }
 
@@ -110,6 +114,7 @@ export function buildRoutineRecs(): Rec[] {
       title: `Сьогодні ще не виконано: ${remaining} ${pluralHabits(remaining)}`,
       body: "Відмітити можна до кінця дня.",
       action: "routine",
+      destination,
     });
   }
 
@@ -123,6 +128,7 @@ export function buildRoutineRecs(): Rec[] {
       title: `Серія ${streak} ${pluralDays(streak)} може перерватись`,
       body: `Залишилось ${remaining} ${pluralHabits(remaining)} на сьогодні.`,
       action: "routine",
+      destination,
     });
   }
 

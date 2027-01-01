@@ -103,7 +103,7 @@ import {
   streakAtRiskNotificationContent,
   streakAtRiskNotifyKey,
   STREAK_AT_RISK_HM,
-  STREAK_AT_RISK_URL,
+  streakAtRiskPath,
   type RoutinePrefs,
   type StreakAtRisk,
 } from "@sergeant/routine-domain";
@@ -225,6 +225,7 @@ function toCandidate(
 }
 
 interface Pending {
+  url: string;
   userId: string;
   tag: string;
   title: string;
@@ -343,7 +344,7 @@ async function sendAll(
               title: p.title,
               body: p.body,
               tag: p.tag,
-              url: STREAK_AT_RISK_URL,
+              url: p.url,
               data: { module: "routine" },
             },
             { module: "routine" },
@@ -541,6 +542,7 @@ function buildPending(c: Candidate, items: readonly StreakAtRisk[]): Pending {
   return {
     userId: c.userId,
     tag: streakAtRiskNotifyKey(c.clock.dayKey),
+    url: streakAtRiskPath(c.clock.dayKey, items),
     title,
     body,
   };

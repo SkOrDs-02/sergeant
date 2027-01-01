@@ -304,6 +304,7 @@ export function scrubPIIString(value: string): string {
  * Maintaining the alias here keeps both grep-friendly.
  */
 export const SENSITIVE_QUERY_PARAM_NAMES: ReadonlySet<string> = new Set([
+  "tx", // opaque bank transaction ID in notification links
   "token",
   "api_key",
   "apikey",

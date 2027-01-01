@@ -71,8 +71,8 @@ export function useStreakRecordPendingInsight(
       // активних звичках разом), не конкретна звичка — те саме, що й title
       // вище, без назви. Founder-рішення 2026-08-30: без підстановки назви.
       askAiPrompt: `Моя серія зараз ${currentStreak} ${pluralDays(currentStreak)}, а особистий рекорд ${record}. Ще день, і я його повторю. Дай коротку мотивацію і підкажи, як не зірватись завтра.`,
-      action: { type: "navigate", path: "/routine/today" },
+      action: { type: "navigate", path: `/routine?routineDay=${todayKey}` },
       showOn: "both",
     };
-  }, [currentStreak, longestStreak]);
+  }, [currentStreak, longestStreak, todayKey]);
 }

@@ -44,6 +44,7 @@ function usage(
     id: string;
     categoryId: string;
     categoryIds?: string[];
+    period?: "month" | "week" | "one_time";
     label?: string;
     limit: number;
   },
@@ -111,7 +112,7 @@ describe("budgetLimitsRule", () => {
     expect(recs[0]?.severity).toBe("danger");
     // Перевитрата веде на картку ліміту, а не у форму нової витрати.
     expect(recs[0]?.pwaAction).toBeUndefined();
-    expect(recs[0]?.actionHash).toBe("budgets?cat=food");
+    expect(recs[0]?.actionHash).toBe("budgets?limit=b&period=2025-06");
   });
 
   it("warn-стадія НЕ тягне pwaAction (review-only)", () => {
@@ -221,12 +222,39 @@ describe("budgetLimitsRule", () => {
     expect(rec?.title).toContain("«Песики»");
   });
 
-  it("додає actionHash з категорією для глибокого лінка на Планування", () => {
+  it("додає ID і фінансовий період для переходу на Планування", () => {
     const ctx = baseCtx({
       limitUsage: [usage({ id: "b", categoryId: "smoking", limit: 100 }, 95)],
     });
     const rec = budgetLimitsRule.evaluate(ctx)[0];
-    expect(rec?.actionHash).toBe("budgets?cat=smoking");
+    expect(rec?.actionHash).toBe("budgets?limit=b&period=2025-06");
+  });
+
+  it("не називає 99,99% вичерпаним лімітом і розрізняє періоди", () => {
+    const limit = { categoryId: "food", limit: 100 };
+    const [week, once] = budgetLimitsRule.evaluate(
+      baseCtx({
+        limitUsage: [
+          usage({ ...limit, id: "b&1", period: "week" }, 99.99),
+          usage({ ...limit, id: "b2", period: "one_time" }, 99.99),
+        ],
+      }),
+    );
+    expect(week?.id).not.toBe(once?.id);
+    expect(week?.actionHash).toBe("budgets?limit=b%261&period=2025-W24");
+    expect(week?.body).toBe("99% використано цього тижня");
+    expect(once?.actionHash).toBe("budgets?limit=b2");
+    expect(once?.body).toContain("разового ліміту");
+  });
+
+  it("рівно 100% вичерпує ліміт, за відсутності ID веде у список", () => {
+    const rec = budgetLimitsRule.evaluate(
+      baseCtx({
+        limitUsage: [usage({ id: "", categoryId: "food", limit: 100 }, 100)],
+      }),
+    )[0];
+    expect(rec?.title).toBe("Ліміт «Продукти» вичерпано");
+    expect(rec?.actionHash).toBe("budgets");
   });
 
   it("нічого не повертає при 0 лімітах", () => {
@@ -247,6 +275,7 @@ describe("frequentNoBudgetRule", () => {
     expect(recs).toHaveLength(1);
     expect(recs[0]?.id).toBe("finyk_frequent_no_budget_food");
     expect(recs[0]?.limitCategoryId).toBe("food");
+    expect(recs[0]?.actionHash).toBe("budgets?newLimit=food");
     expect(recs[0]?.title).toContain("Продукти");
     expect(recs[0]?.body).toContain("1");
   });
@@ -354,7 +383,11 @@ describe("goalProgressRule", () => {
       ],
     });
     expect(goalProgressRule.evaluate(ctx)).toMatchObject([
-      { id: "goal_almost_Резерв", body: expect.stringContaining("(80%)") },
+      {
+        id: "goal_almost_Резерв",
+        body: "До цілі ще 0,20\u202F₴",
+        actionHash: "budgets",
+      },
     ]);
   });
 
@@ -379,6 +412,21 @@ describe("goalProgressRule", () => {
       ],
     });
     expect(goalProgressRule.evaluate(ctx)[0]?.id).toBe("goal_almost_unnamed");
+  });
+
+  it("показує точний залишок і пропускає ціль без відомого балансу банки", () => {
+    const goal = {
+      id: "g/1",
+      type: "goal",
+      targetAmount: 1000,
+      savedAmount: 999.99,
+    };
+    const recs = goalProgressRule.evaluate(
+      baseCtx({ budgets: [goal, { ...goal, id: "g2", linkedJarId: "jar" }] }),
+    );
+    expect(recs).toMatchObject([
+      { body: "До цілі ще 0,01\u202F₴", actionHash: "budgets?goal=g%2F1" },
+    ]);
   });
 
   it("тригериться при 80..99%", () => {
@@ -612,7 +660,8 @@ describe("dailyVsWeeklyPaceRule", () => {
     const recs = dailyVsWeeklyPaceRule.evaluate(ctx);
     expect(recs).toHaveLength(1);
     expect(recs[0]?.id).toBe("finyk_daily_vs_weekly_pace");
-    expect(recs[0]?.pwaAction).toBe("add_expense");
+    expect(recs[0]?.pwaAction).toBeUndefined();
+    expect(recs[0]?.actionHash).toBe("transactions?date=today");
     expect(recs[0]?.title).toMatch(/500.*₴/);
   });
 

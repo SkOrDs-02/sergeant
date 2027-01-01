@@ -61,6 +61,7 @@ export const frequentNoBudgetRule: Rule<FinanceContext> = {
         title: `«${label}» · без ліміту`,
         body: spendHint,
         action: "finyk",
+        actionHash: `budgets?newLimit=${encodeURIComponent(best.id)}`,
         limitCategoryId: best.id,
       },
     ];

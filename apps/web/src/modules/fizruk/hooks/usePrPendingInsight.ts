@@ -45,6 +45,8 @@ import {
 } from "@sergeant/fizruk-domain/domain";
 import type { Insight } from "@shared/lib/insights/types";
 import { fmtLoose } from "../lib/numberFmt";
+import { findActiveWorkout } from "../lib/findActiveWorkout";
+import { fizrukRoutePath } from "../lib/fizrukRouter";
 
 /** Within this factor of all-time best weight → fire the insight. */
 const PR_PROXIMITY_FACTOR = 0.95; // 5 % below
@@ -149,11 +151,8 @@ export function usePrPendingInsight({
 
     // Prefer the active workout; fall back to the most-recent completed.
     const candidateWorkout =
-      (activeWorkoutId
-        ? workouts.find((w) => w.id === activeWorkoutId && !w.endedAt)
-        : null) ??
-      workouts.find((w) => !!w.endedAt) ?? // sorted desc in useWorkouts
-      null;
+      findActiveWorkout(workouts, activeWorkoutId) ??
+      workouts.find((w) => !!w.endedAt); // sorted desc in useWorkouts
 
     if (!candidateWorkout) return null;
 
@@ -183,6 +182,20 @@ export function usePrPendingInsight({
       if (isExerciseInReturnMode(item, workouts, injuryMarks)) continue;
 
       const exerciseName = pr.nameUk ?? item.exerciseId;
+      if (candidateWorkout.endedAt) {
+        return {
+          id: "fizruk-pr-pending",
+          module: "fizruk",
+          title: "Останнє тренування",
+          subtitle: `${exerciseName} · ${fmtLoose(currentMax)} кг із рекордних ${fmtLoose(pr.maxWeightKg)} кг`,
+          askAiPrompt: `В останньому тренуванні «${exerciseName}» ${fmtLoose(currentMax)} кг. Як змінювались мої результати?`,
+          action: {
+            type: "navigate",
+            path: fizrukRoutePath("workout", candidateWorkout.id),
+          },
+          showOn: "both",
+        };
+      }
       // Suggest the next 2.5 kg increment above their current max as
       // the concrete PR target, capped at +5 kg to stay motivational.
       const targetKg = Math.round((pr.maxWeightKg + 2.5) * 10) / 10;
@@ -195,7 +208,10 @@ export function usePrPendingInsight({
         title: "Рекорд близько",
         subtitle: `Спробуй ${fmtLoose(targetKg)} кг: ${exerciseName}`,
         askAiPrompt: `У поточному тренуванні є шанс на PR у "${exerciseName}" (минулий макс ${pr.maxWeightKg} кг). Як підійти до підходу безпечно?`,
-        action: { type: "navigate", path: "/fizruk/workouts" },
+        action: {
+          type: "navigate",
+          path: fizrukRoutePath("workout", candidateWorkout.id, item.id),
+        },
         // Hub surface promoted post-Phase 5e: PR-close is motivational tickler,
         // works as a Hub re-engagement nudge even when user is in another module.
         showOn: "both",

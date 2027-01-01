@@ -101,6 +101,7 @@ function LimitBudgetCardComponent({
   // на межі перевищення нульове: «Перевищено на 0,00 ₴» читалось як помилка.
   // Сума показується лише коли вона більша за нуль (рахунок у копійках).
   const overAmountKopecks = Math.round((spent - budget.limit) * 100);
+  const showKopecks = overAmountKopecks % 100 !== 0;
   const exhaustedExactly = overLimit && overAmountKopecks <= 0;
   const [adviceOpen, setAdviceOpen] = useState(true);
   const periodSuffix =
@@ -122,7 +123,11 @@ function LimitBudgetCardComponent({
       <>••••{periodSuffix}</>
     ) : (
       <>
-        {formatNumberUk(Math.round(spent))} {messages.finykRedesign.spentOf}{" "}
+        {formatNumberUk(spent, {
+          minimumFractionDigits: Math.round(spent * 100) % 100 === 0 ? 0 : 2,
+          maximumFractionDigits: 2,
+        })}{" "}
+        {messages.finykRedesign.spentOf}{" "}
         <Money amount={budget.limit} tone="inherit" />
         {periodSuffix}
         {paceBreaksLimit && (
@@ -141,7 +146,7 @@ function LimitBudgetCardComponent({
     <>
       <Money
         amount={overLimit ? spent - budget.limit : remaining}
-        kopecks={overLimit && overAmountKopecks % 100 !== 0}
+        kopecks={showKopecks}
         tone="inherit"
       />{" "}
       {overLimit ? t.sheetOver : t.sheetLeft} {formatNumberUk(budget.limit)}
@@ -183,7 +188,7 @@ function LimitBudgetCardComponent({
             ) : (
               <Money
                 amount={overLimit ? budget.limit - spent : remaining}
-                kopecks={overLimit && overAmountKopecks % 100 !== 0}
+                kopecks={showKopecks}
                 tone="inherit"
               />
             )}

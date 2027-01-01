@@ -381,7 +381,24 @@ describe("generateRecommendations", () => {
       );
       expect(rows.map((r) => r.id)).toEqual([id]);
       if (id === "fizruk_upcoming") {
+        expect(rows[0]?.destination?.path).toBe(
+          activeProgramId
+            ? "/fizruk/programs"
+            : "/routine?routineDay=2026-05-02",
+        );
         expect(rows[0]?.body).toContain(activeProgramId ? "5×5" : "Ноги");
+        if (!activeProgramId) {
+          localStorage.setItem(
+            "hub_onboarding_vibes_v1",
+            JSON.stringify(["fizruk"]),
+          );
+          const fallback = generateRecommendations().find((r) => r.id === id);
+          expect(fallback?.destination).toEqual({
+            path: "/fizruk/templates",
+            label: "Переглянути шаблони",
+          });
+          expect(fallback?.body).toContain("Ноги");
+        }
         expect(rows[0]?.pwaAction).toBeUndefined();
         expect(rows[0]?.pauseSince).toBeUndefined();
       }
@@ -503,6 +520,7 @@ describe("generateRecommendations", () => {
     expect(fitnessRec!.priority).toBe(85);
     expect(fitnessRec!.title).toContain("Останнє тренування");
     expect(fitnessRec!.pauseSince).toBe(oldDate.getTime() + 3600000);
+    expect(fitnessRec?.destination?.path).toBe("/fizruk/workout/w1");
   });
 
   // Regression (browser QA 2026-08-23): «Що зараз важливо» показувало 15 днів
@@ -1217,7 +1235,7 @@ describe("generateRecommendations", () => {
       vi.setSystemTime(localClock(2026, 4, 27, 13));
       expect(reminder()).toMatchObject({
         module: "nutrition",
-        pwaAction: "add_meal",
+        destination: { path: "/nutrition/log?date=2026-04-27" },
       });
     });
 
@@ -1285,6 +1303,7 @@ describe("generateRecommendations", () => {
     expect(kcalLow).toBeDefined();
     expect(kcalLow!.title).toContain("400");
     expect(kcalLow!.title).toContain("2000");
+    expect(kcalLow?.destination?.path).toBe("/nutrition/log?date=2026-04-27");
   });
 
   it("НЕ генерує nutrition_kcal_low до 18:00", () => {
@@ -1320,7 +1339,10 @@ describe("generateRecommendations", () => {
     const recs = generateRecommendations();
     const proteinLow = recs.find((r) => r.id === "nutrition_protein_low");
     expect(proteinLow).toBeDefined();
-    expect(proteinLow!.title).toContain("40г білка");
+    expect(proteinLow!.title).toContain("40 з 120");
+    expect(proteinLow?.destination?.path).toBe(
+      "/nutrition/log?date=2026-04-27",
+    );
   });
 
   it("генерує nutrition_post_workout_protein після тренування з низьким білком", () => {
@@ -1354,6 +1376,9 @@ describe("generateRecommendations", () => {
     );
     expect(postWorkout).toBeDefined();
     expect(postWorkout!.priority).toBe(88);
+    expect(postWorkout?.destination?.path).toBe(
+      "/nutrition/log?date=2026-04-27",
+    );
     expect(postWorkout!.title).toMatch(/ще 100\s+г білка/);
     expect(postWorkout!.body).not.toMatch(/хвилин/);
     // Одна підказка про білок, не дві.

@@ -39,6 +39,24 @@ const base = {
 };
 
 describe("buildMonoPushPayload: валюта рахунку", () => {
+  it("передає лише ID конкретної операції, зокрема для прихованого валютного рахунку", () => {
+    const payload = buildMonoPushPayload(
+      {
+        ...base,
+        id: "bank/tx?x=1&extra=2",
+        amount: -1250,
+        operationAmount: -1250,
+        currencyCode: 840,
+      },
+      "private-account",
+      840,
+      true,
+    );
+    expect(payload.url).toBe(
+      "/finyk/transactions?tx=bank%2Ftx%3Fx%3D1%26extra%3D2",
+    );
+    expect(payload.title).toBe("Операція за карткою");
+  });
   it("валютна покупка гривневою карткою: символ ₴, операція в дужках", () => {
     const p = buildMonoPushPayload(
       {

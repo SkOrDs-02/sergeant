@@ -106,6 +106,7 @@ describe("useFizrukWorkoutReminder — Kyiv-time bug fix", () => {
     renderHook(() =>
       useFizrukWorkoutReminder({
         enabled: true,
+        templateId: "a&b",
         reminderHour: 22,
         reminderMinute: 30,
         reminderEnabled: true,
@@ -115,7 +116,10 @@ describe("useFizrukWorkoutReminder — Kyiv-time bug fix", () => {
 
     expect(showNotificationMock).toHaveBeenCalledTimes(1);
     const [title, options] = showNotificationMock.mock.calls[0]!;
-    expect(options.data).toEqual({ module: "fizruk" });
+    expect(options.data).toEqual({
+      module: "fizruk",
+      url: "/fizruk?date=" + KYIV_DAY + "&template=a%26b",
+    });
     expect(title).toBe("Фізрук");
   });
 

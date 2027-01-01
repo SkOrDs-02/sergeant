@@ -13,11 +13,16 @@
  */
 
 import { useMemo } from "react";
+import {
+  getLimitBudgets,
+  limitBudgetCategoryIds,
+} from "@sergeant/finyk-domain/domain/budget";
 import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundCredits";
 import { calcLimitCategorySpent } from "@sergeant/finyk-domain/lib/limitCategorySpend";
 import type { Insight } from "@shared/lib/insights/types";
 import { getKyivDateParts, getKyivDayKey } from "@shared/lib/time/kyivTime";
 import type {
+  Budget,
   Transaction,
   TxSplitsMap,
 } from "@sergeant/finyk-domain/domain/types";
@@ -77,6 +82,7 @@ function monthlyCategorySpend(
 }
 
 interface UseCoffeeLimitInsightArgs {
+  budgets: readonly Budget[];
   transactions: readonly Transaction[];
   txCategories: Record<string, string | undefined>;
   txSplits: TxSplitsMap;
@@ -86,16 +92,23 @@ interface UseCoffeeLimitInsightArgs {
 }
 
 export function useCoffeeLimitInsight({
+  budgets,
   transactions,
   txCategories,
   txSplits,
   customCategories = [],
   refundCredits,
 }: UseCoffeeLimitInsightArgs): Insight | null {
+  const month = currentMonth();
   return useMemo(() => {
     if (!transactions.length) return null;
+    if (
+      getLimitBudgets(budgets).some((budget) =>
+        limitBudgetCategoryIds(budget).includes(COFFEE_CATEGORY_SLUG),
+      )
+    )
+      return null;
 
-    const month = currentMonth();
     const prevMonth = previousMonth(month);
     if (!prevMonth) return null;
 
@@ -131,17 +144,25 @@ export function useCoffeeLimitInsight({
     return {
       id: `finyk-coffee-limit-${month}`,
       module: "finyk",
-      title: `Витрати на каву ↑ ${pct}%`,
+      title: `Витрати в категорії «Кафе та ресторани» зросли на ${pct}%`,
       subtitle: `Це ${formatNumberUk(amount)}\u202F₴. Встановити ліміт?`,
-      askAiPrompt: `Витрати на каву цього місяця ${formatNumberUk(amount)}\u202F₴, на ${pct}% більше за минулий. Варто ставити ліміт чи це норм?`,
+      askAiPrompt: `Цього місяця в категорії «Кафе та ресторани» витрачено ${formatNumberUk(amount)}\u202F₴, на ${pct}% більше за минулий. Чи варто встановити ліміт?`,
       action: {
         type: "navigate",
-        path: `/finyk/budgets?cat=${COFFEE_CATEGORY_SLUG}`,
+        path: `/finyk/budgets?newLimit=${COFFEE_CATEGORY_SLUG}`,
       },
       // Hub surface promoted post-Phase 5e: spending awareness is useful
       // cross-module — user may not be in Finyk when threshold matters, and
       // the "Встановити ліміт?" action navigates with full context.
       showOn: "both",
     };
-  }, [transactions, txCategories, txSplits, customCategories, refundCredits]);
+  }, [
+    month,
+    budgets,
+    transactions,
+    txCategories,
+    txSplits,
+    customCategories,
+    refundCredits,
+  ]);
 }

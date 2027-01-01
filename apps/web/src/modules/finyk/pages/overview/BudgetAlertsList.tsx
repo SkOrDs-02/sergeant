@@ -1,3 +1,8 @@
+import {
+  finykLimitPeriodKey,
+  finykLimitRoute,
+} from "@sergeant/finyk-domain/domain/limitPush";
+import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
 import { memo } from "react";
 import { cn } from "@shared/lib/ui/cn";
 
@@ -20,7 +25,7 @@ interface BudgetAlertsListProps {
    */
   budgetAlerts: readonly LimitUsageEntry[];
   customCategories?: readonly CustomCategoryInput[];
-  onOpenLimit: (categoryId: string) => void;
+  onOpenLimit: (path: string) => void;
 }
 
 /**
@@ -34,27 +39,41 @@ const BudgetAlertsListImpl = function BudgetAlertsList({
   customCategories,
   onOpenLimit,
 }: BudgetAlertsListProps) {
+  const nowMs = useKyivDayNow();
   if (budgetAlerts.length === 0) return null;
 
   return (
     <div className="space-y-1.5">
       {budgetAlerts.map((usage) => {
         const b = usage.budget;
-        const pct = Math.round(usage.pctRaw);
+        const pct = usage.pctRounded;
         const over = usage.overLimit;
         // Вбудовані підписи чисті від емодзі з 2026-08-21; зріз лишається
         // рівно для назви КАСТОМНОЇ категорії, яку набирає людина.
-        const catLabel =
+        const name =
           formatLimitBudgetLabel(b, (id) => {
             const meta = resolveExpenseCategoryMeta(id, customCategories);
             return meta?.label ? stripLeadingEmoji(meta.label) : null;
           }) || b.categoryId;
+        const sameCategory = budgetAlerts.some(
+          ({ budget: other }) =>
+            other.id !== b.id && other.categoryId === b.categoryId,
+        );
+        const period =
+          b.period === "week"
+            ? "тиждень"
+            : b.period === "one_time"
+              ? "разовий"
+              : "місяць";
+        const catLabel = sameCategory ? name + " · " + period : name;
+        const path =
+          "/finyk/" + finykLimitRoute(b.id, finykLimitPeriodKey(b, nowMs));
         return (
           <button
             type="button"
             key={b.id}
-            onClick={() => onOpenLimit(b.categoryId)}
-            aria-label={`${catLabel}: ${pct}%. Відкрити ліміт у плануванні`}
+            onClick={() => onOpenLimit(path)}
+            aria-label={`${catLabel}: ${formatLimitUsedLabel(usage.pctRaw)}. Відкрити ліміт у плануванні`}
             // Панель без рамки (redesign v3.2, позиція 06): небезпеку несе
             // лише текст праворуч, не червоний обвід картки.
             className="focus-ring w-full rounded-lg bg-panel px-4 py-3 flex items-center justify-between text-left motion-safe:transition-colors hover:bg-panelHi"

@@ -13,8 +13,17 @@ import {
 } from "./recommendations/routineRecs";
 import { Recommendations } from "@sergeant/insights";
 import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
-import { BUILTIN_PROGRAMS, resolveProgramWeek } from "@sergeant/fizruk-domain";
+import {
+  ACTIVE_WORKOUT_KEY,
+  BUILTIN_PROGRAMS,
+  resolveProgramWeek,
+} from "@sergeant/fizruk-domain";
 import { getCachedFizrukSqliteState } from "@fizruk/lib/sqliteReader";
+import { findActiveWorkout } from "@fizruk/lib/findActiveWorkout";
+import { fizrukRoutePath } from "@fizruk/lib/fizrukRouter";
+import { safeReadStringLS } from "@shared/lib/storage/storage";
+import { readActiveModules } from "@shared/lib/modules/moduleFacts";
+import { loadRoutineState } from "@routine/lib/routineStorage";
 import {
   loadNutritionGoalPeriods,
   loadNutritionLog,
@@ -41,6 +50,7 @@ import { MOBILITY_GROUP } from "@sergeant/fizruk-domain/constants";
 
 const { FINANCE_RULES, runRules } = Recommendations;
 export type Rec = Recommendations.Rec & {
+  destination?: { path: string; label: string };
   pauseSince?: number;
   muscleTargets?: { muscle: BodyAtlasMuscleId; label: string; days: number }[];
 };
@@ -54,6 +64,7 @@ interface Exercise {
 }
 
 interface Workout {
+  id: string;
   startedAt: string;
   endedAt?: string | undefined;
   items?: Exercise[];
@@ -115,6 +126,7 @@ function parseFizrukWorkouts(): Workout[] {
   const fizruk = getCachedFizrukSqliteState();
   const workouts = fizruk.refreshedAt === null ? [] : fizruk.workouts;
   return workouts.map((w) => ({
+    id: w.id,
     startedAt: w.startedAt,
     endedAt: w.endedAt ?? undefined,
     // Розтяжка не тренує мʼяз (рішення власника 2026-12-15).
@@ -203,7 +215,7 @@ const MUSCLE_GROUP_FORMS = {
 } as const;
 
 /** Не пропонувати вільний старт поверх запланованого заняття. */
-function workoutPlan(today: string, before?: string): string | null {
+function workoutPlan(today: string, before?: string) {
   const { programs, monthlyPlan, workoutTemplates, workouts } =
     getCachedFizrukSqliteState();
   const program = BUILTIN_PROGRAMS.find(
@@ -218,13 +230,38 @@ function workoutPlan(today: string, before?: string): string | null {
     if (program && day > today) break;
     const id = days[day]?.templateId;
     const template = workoutTemplates.find((t) => t.id === id);
-    if (template)
-      return `${template.name} · ${formatDayKeyUk(day, { todayKey: today })}`;
+    if (template) {
+      const calendar =
+        readActiveModules().includes("routine") &&
+        loadRoutineState().prefs.showFizrukInCalendar !== false;
+      return {
+        body: `${template.name} · ${formatDayKeyUk(day, { todayKey: today })}`,
+        destination: calendar
+          ? { path: `/routine?routineDay=${day}`, label: "Переглянути день" }
+          : day > today
+            ? {
+                path: fizrukRoutePath("templates"),
+                label: "Переглянути шаблони",
+              }
+            : { path: fizrukRoutePath("dashboard"), label: "Відкрити Фізрука" },
+      };
+    }
   }
-  return program?.name ?? null;
+  return program
+    ? {
+        body: program.name,
+        destination: {
+          path: fizrukRoutePath("programs"),
+          label: "Переглянути програму",
+        },
+      }
+    : null;
 }
 
-function plannedWorkoutRec(plan: string, priority: number): Rec {
+function plannedWorkoutRec(
+  plan: NonNullable<ReturnType<typeof workoutPlan>>,
+  priority: number,
+): Rec {
   return {
     id: "fizruk_upcoming",
     module: "fizruk",
@@ -232,7 +269,7 @@ function plannedWorkoutRec(plan: string, priority: number): Rec {
     icon: "dumbbell",
     action: "fizruk",
     title: "План тренувань",
-    body: plan,
+    ...plan,
   };
 }
 
@@ -241,6 +278,10 @@ function buildFizrukRecs(): Rec[] {
   const workouts = parseFizrukWorkouts();
   const completed = workouts.filter((w) => w.endedAt);
   if (!completed.length) return recs;
+  const active = findActiveWorkout(
+    getCachedFizrukSqliteState().workouts,
+    safeReadStringLS(ACTIVE_WORKOUT_KEY),
+  );
 
   const now = new Date();
   // AI-CONTEXT: одна пауза — одне число. Тут ділили ГОДИНИ на 24 і
@@ -249,9 +290,13 @@ function buildFizrukRecs(): Rec[] {
   // «Що зараз важливо» і «16 днів» в інсайтах (browser QA 2026-08-23).
   // Обидва тепер міряють `wholeDaysSince` від ОСТАННЬОГО завершення.
   let lastEndedMs = -Infinity;
+  let lastWorkoutId: string | undefined;
   for (const w of completed) {
     const ms = Date.parse(w.endedAt as string);
-    if (Number.isFinite(ms) && ms > lastEndedMs) lastEndedMs = ms;
+    if (Number.isFinite(ms) && ms > lastEndedMs) {
+      lastEndedMs = ms;
+      lastWorkoutId = w.id;
+    }
   }
   const daysSinceWorkout = wholeDaysSince(
     lastEndedMs === -Infinity ? null : lastEndedMs,
@@ -262,6 +307,7 @@ function buildFizrukRecs(): Rec[] {
   // гілки: «Infinity днів без тренування» — не повідомлення, а баг напоказ.
   if (!Number.isFinite(daysSinceWorkout)) return recs;
   if (daysSinceWorkout > LONG_BREAK_DAYS) {
+    if (active) return recs;
     const today = localDateKey(now);
     const plan = workoutPlan(today);
     if (plan) return [plannedWorkoutRec(plan, 85)];
@@ -277,7 +323,12 @@ function buildFizrukRecs(): Rec[] {
           todayKey: today,
         }),
         pauseSince: lastEndedMs,
-        pwaAction: "start_workout",
+        destination: {
+          path: lastWorkoutId
+            ? fizrukRoutePath("workout", lastWorkoutId)
+            : fizrukRoutePath("history"),
+          label: "Переглянути тренування",
+        },
       },
     ];
   }
@@ -335,7 +386,7 @@ function buildFizrukRecs(): Rec[] {
   monAgo.setDate(now.getDate() - ((now.getDay() + 6) % 7));
   monAgo.setHours(0, 0, 0, 0);
   const trained = completed.some((w) => new Date(w.startedAt) >= monAgo);
-  if (!trained && now.getDay() >= 3) {
+  if (!active && !trained && now.getDay() >= 3) {
     // План наступного тижня не замінює нагадування за цей тиждень.
     const nextMonday = new Date(monAgo);
     nextMonday.setDate(monAgo.getDate() + 7);
@@ -349,7 +400,10 @@ function buildFizrukRecs(): Rec[] {
       title: "Цього тижня ще немає тренувань",
       body: "Середина тижня. Заплануй хоча б одне тренування.",
       action: "fizruk",
-      pwaAction: "start_workout",
+      destination: {
+        path: fizrukRoutePath("programs"),
+        label: "Переглянути програми",
+      },
     });
   }
 
@@ -374,6 +428,10 @@ function buildNutritionRecs(): Rec[] {
   const today = localDateKey();
   const todayGoal = resolveEffectiveGoal(goalPeriods, today);
   const dayData = log[today];
+  const destination = {
+    path: `/nutrition/log?date=${today}`,
+    label: "Переглянути журнал",
+  };
   const meals = Array.isArray(dayData?.meals) ? dayData.meals : [];
 
   let kcal = 0;
@@ -420,11 +478,10 @@ function buildNutritionRecs(): Rec[] {
       module: "nutrition",
       priority: 75,
       icon: "leaf",
-      // Факт і дія (redesign v3.2, 16): дію «Додати прийом їжі» дає рядок.
       title: "Їжа: сьогодні 0 записів",
       body: "",
       action: "nutrition",
-      pwaAction: "add_meal",
+      destination,
     });
   } else if (meals.length > 0) {
     const pctKcal = targetKcal === null ? null : kcal / targetKcal;
@@ -440,9 +497,9 @@ function buildNutritionRecs(): Rec[] {
         priority: 70,
         icon: "zap",
         title: `Лише ${Math.round(kcal)} ккал з ${targetKcal} ккал цілі`,
-        body: "Додай прийом їжі, щоб добрати до цілі.",
+        body: "",
         action: "nutrition",
-        pwaAction: "add_meal",
+        destination,
       });
     }
 
@@ -452,7 +509,8 @@ function buildNutritionRecs(): Rec[] {
       ),
       0,
     );
-    const justTrained = Date.now() - lastEndedMs < POST_WORKOUT_WINDOW_MS;
+    const elapsed = Date.now() - lastEndedMs;
+    const justTrained = elapsed >= 0 && elapsed < POST_WORKOUT_WINDOW_MS;
     // Після тренування підказка та сама за змістом, тож стоїть одна з двох.
     if (
       targetProtein !== null &&
@@ -467,7 +525,7 @@ function buildNutritionRecs(): Rec[] {
         title: `Після тренування: до цілі ще ${Math.round(targetProtein - protein)}\u00a0г білка`,
         body: "Важить білок за весь день, поспішати не треба.",
         action: "nutrition",
-        pwaAction: "add_meal",
+        destination,
       });
     } else if (
       targetProtein !== null &&
@@ -479,10 +537,10 @@ function buildNutritionRecs(): Rec[] {
         module: "nutrition",
         priority: 68,
         icon: "utensils",
-        title: `Лише ${Math.round(protein)}г білка з ${targetProtein}г`,
-        body: "Додай прийом їжі з білком.",
+        title: `Білок · ${Math.round(protein)} з ${targetProtein}\u00a0г`,
+        body: "",
         action: "nutrition",
-        pwaAction: "add_meal",
+        destination,
       });
     }
   }

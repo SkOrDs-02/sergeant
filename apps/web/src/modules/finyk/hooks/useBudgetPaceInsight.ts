@@ -17,9 +17,11 @@
 import { useMemo } from "react";
 import {
   calcLimitUsages,
+  formatBudgetAmount,
   formatLimitBudgetLabel,
   type LimitUsageEntry,
 } from "@sergeant/finyk-domain/domain/budget";
+import { finykLimitRoute } from "@sergeant/finyk-domain/domain/limitPush";
 import { resolveExpenseCategoryMeta } from "@sergeant/finyk-domain/domain/categories";
 import type { Insight } from "@shared/lib/insights/types";
 import type {
@@ -89,11 +91,11 @@ export function useBudgetPaceInsight({
       id: `finyk-budget-pace-${budget.categoryId}`,
       module: "finyk",
       title: `${catLabel}: за темпом перевищиш ліміт через ${daysUntilOver} ${pluralDays(daysUntilOver)}`,
-      subtitle: `Витрачено ${fmt(spent)} з ${fmt(limit)}, до кінця місяця вийде ~${fmt(forecast ?? spent)}.`,
-      askAiPrompt: `У Фініку категорія "${catLabel}": витрачено ${fmt(spent)} із ліміту ${fmt(limit)}, за темпом до кінця місяця вийде ~${fmt(forecast ?? spent)}. Як втриматись у ліміті?`,
+      subtitle: `Витрачено ${formatBudgetAmount(spent)} з ${formatBudgetAmount(limit)}, до кінця місяця вийде ~${fmt(forecast ?? spent)}.`,
+      askAiPrompt: `За лімітом «${catLabel}» витрачено ${formatBudgetAmount(spent)} із ${formatBudgetAmount(limit)}, за темпом до кінця місяця вийде ~${fmt(forecast ?? spent)}. Як втриматись у ліміті?`,
       action: {
         type: "navigate",
-        path: `/finyk/budgets?cat=${budget.categoryId}`,
+        path: `/finyk/${finykLimitRoute(budget.id, dayKey.slice(0, 7))}`,
       },
       showOn: "hub",
     };

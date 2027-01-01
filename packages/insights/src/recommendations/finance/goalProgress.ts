@@ -3,8 +3,8 @@
 
 import type { Rec, Rule } from "../types.js";
 import type { FinanceContext } from "../financeContext.js";
-import { formatNumberUk } from "@sergeant/shared";
 import {
+  formatBudgetAmount,
   isGoalArchived,
   sumGoalContributions,
 } from "@sergeant/finyk-domain/domain/budget";
@@ -15,15 +15,12 @@ interface Goal {
   name?: string;
   type: string;
   targetAmount?: number;
+  linkedJarId?: string;
   /** Залишок у старих знімках до появи журналу поповнень. */
   savedAmount?: number;
   contributions?: readonly GoalContribution[];
 }
 
-// ponytail: FinanceContext не має балансу привʼязаної банки (goal-progress-
-// auto-sync), тож тут рахуємо лише ручну частину прогресу (contributions).
-// Ціль з привʼязаною банкою покаже трохи занижений прогрес у цій пораді,
-// доки jar-баланс не протягнуть у FinanceContext — апгрейд, коли знадобиться.
 export const goalProgressRule: Rule<FinanceContext> = {
   id: "finyk.goal_progress",
   module: "finyk",
@@ -34,6 +31,9 @@ export const goalProgressRule: Rule<FinanceContext> = {
     ) as Goal[];
     const recs: Rec[] = [];
     for (const g of goals) {
+      // Головна не має балансу банки. За самими ручними внесками не можна
+      // визначити ні залишок, ні те, чи ціль уже досягнута.
+      if (g.linkedJarId) continue;
       const target = Number(g.targetAmount);
       if (!Number.isFinite(target) || target <= 0) continue;
       const saved =
@@ -50,8 +50,11 @@ export const goalProgressRule: Rule<FinanceContext> = {
         priority: 65,
         icon: "target",
         title: `Ціль «${g.name ?? ""}» майже досягнута`,
-        body: `Залишилось ${formatNumberUk(Math.round(remaining))} ₴ (${Math.round(p * 100)}%)`,
+        body: `До цілі ще ${formatBudgetAmount(remaining)}`,
         action: "finyk",
+        actionHash: g.id
+          ? `budgets?goal=${encodeURIComponent(g.id)}`
+          : "budgets",
       });
     }
     return recs;

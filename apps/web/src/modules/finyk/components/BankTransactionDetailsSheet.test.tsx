@@ -109,6 +109,41 @@ function renderSheet(
 afterEach(cleanup);
 
 describe("BankTransactionDetailsSheet", () => {
+  it("без курсу показує валюту картки, не дає розділити центи як гривні", () => {
+    renderSheet({
+      transaction: {
+        ...TRANSACTION,
+        amount: -1250,
+        accountCurrencyCode: 840,
+        amountUah: null,
+        currencyCode: 978,
+        operationAmount: -1100,
+      },
+    });
+    const sheet = screen.getByRole("dialog");
+    expect(sheet).toHaveTextContent(/12,50\s*\$/);
+    expect(sheet).not.toHaveTextContent(/[₴€]/);
+    expect(screen.queryByRole("button", { name: /Розділити/ })).toBeNull();
+  });
+
+  it("під маскою не показує валютний підпис і курс НБУ", () => {
+    renderSheet({
+      hideAmount: true,
+      transaction: {
+        ...TRANSACTION,
+        amount: -415_000,
+        accountAmount: -10_000,
+        accountCurrencyCode: 840,
+        amountUah: -415_000,
+        fxRate: { uahPerUnit: 41.5, date: "2026-11-24" },
+      },
+    });
+    expect(screen.queryByTestId("finyk-tx-fx-rate")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: /Прихована сума/ }),
+    ).toBeInTheDocument();
+  });
+
   it("показує курс НБУ видимим текстом для перерахованої валютної операції", () => {
     renderSheet({
       transaction: {

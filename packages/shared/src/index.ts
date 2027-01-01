@@ -1,4 +1,5 @@
 // Zod schemas (HTTP request/response + domain)
+export * from "./lib/reminderPaths";
 export * from "./schemas";
 
 // Shared, DOM-free utilities (macros, date, pluralization, speech parsers)

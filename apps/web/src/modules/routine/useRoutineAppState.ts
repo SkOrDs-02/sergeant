@@ -40,13 +40,13 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { STORAGE_KEYS } from "@sergeant/shared";
 import { requestCloudPull } from "@shared/lib/modules/cloudPullRequest";
 import { usePullRefreshErrorToast } from "@shared/hooks/usePullRefreshErrorToast";
 import { hapticTap } from "@shared/lib/adapters/haptic";
 import { useLocalStorageState } from "@shared/hooks/useLocalStorageState";
-import { parseKyivDate } from "@shared/lib/time/kyivTime";
+import { useRoutineDayLink } from "./hooks/useRoutineDayLink";
 import { useRoutineRoute } from "./hooks/useRoutineRoute";
 import { ROUTINE_TAB_IDS } from "./components/RoutineBottomNav";
 import { useFinykHubPreview } from "../../core/hub/useFinykHubPreview";
@@ -209,9 +209,16 @@ export function useRoutineAppState({
     const pathTail = location.pathname.replace(/^\/routine\/?/, "");
     if (pathTail !== "") return;
     if (location.hash) return;
+    if (new URLSearchParams(location.search).has("routineDay")) return;
     if (persistedTab === "calendar") return;
     navigateMainTab(persistedTab);
-  }, [location.pathname, location.hash, persistedTab, navigateMainTab]);
+  }, [
+    location.pathname,
+    location.search,
+    location.hash,
+    persistedTab,
+    navigateMainTab,
+  ]);
   const setMainTab: Dispatch<SetStateAction<RoutineMainTab>> = useCallback(
     (next) => {
       const resolved =
@@ -225,10 +232,13 @@ export function useRoutineAppState({
   );
 
   const time = useRoutineTimeState();
-  const deepLinkDay = time.deepLinkDay;
-  const navigate = useNavigate();
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [listQuery, setListQuery] = useState<string>("");
+  const clearHabitFilters = useCallback(() => {
+    setTagFilter(null);
+    setListQuery("");
+  }, []);
+  useRoutineDayLink(time, routine, clearHabitFilters);
 
   // Quick-create dialog state. The `add_habit` PWA action opens a
   // bottom-sheet modal overlaid on whatever tab the user is already on
@@ -292,42 +302,6 @@ export function useRoutineAppState({
     firstRunSeenRef.current = true;
     void Promise.resolve().then(() => markRoutineFirstRunSeen());
   }, [isRoutineFirstRun, markRoutineFirstRunSeen, pwaAction]);
-  const deepLinkHandledRef = useRef(false);
-  useEffect(() => {
-    if (deepLinkHandledRef.current) return;
-    try {
-      const params = new URLSearchParams(location.search);
-      const q = params.get("routineDay");
-      if (!q || !parseKyivDate(q)) return;
-      deepLinkHandledRef.current = true;
-      deepLinkDay(q);
-      // Видаляємо параметр після застосування, щоб back-навігація чи
-      // рефреш не запускали стрибок у "day"-режим повторно. Йдемо
-      // через `navigate({ replace: true })`, а не `history.replaceState`
-      // — інакше дата-роутер `createBrowserRouter` не побачить зміну URL
-      // і `useLocation()` у решті дерева повертатиме застарілий search,
-      // через що `?routineDay=` міг би повторно застосовуватись на
-      // наступному рендері.
-      params.delete("routineDay");
-      const qs = params.toString();
-      navigate(
-        {
-          pathname: location.pathname,
-          search: qs ? `?${qs}` : "",
-          hash: location.hash,
-        },
-        { replace: true },
-      );
-    } catch {
-      /* noop */
-    }
-  }, [
-    location.pathname,
-    location.search,
-    location.hash,
-    navigate,
-    deepLinkDay,
-  ]);
 
   const timeState = useMemo(
     () => ({

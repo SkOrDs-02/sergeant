@@ -7,8 +7,9 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const proteinInsight = vi.hoisted(() => vi.fn());
 vi.mock("../hooks/useProteinLowInsight", () => ({
-  useProteinLowInsight: () => null,
+  useProteinLowInsight: proteinInsight,
 }));
 vi.mock("../hooks/useStreakSevenDaysInsight", () => ({
   useStreakSevenDaysInsight: () => null,
@@ -74,6 +75,7 @@ const GOAL_PREFS = {
 } as never;
 
 beforeEach(() => {
+  proteinInsight.mockReturnValue(null);
   localStorage.clear();
   toastSuccess.mockReset();
 });
@@ -203,6 +205,26 @@ describe("NutritionDashboard", () => {
     expect(cta).toBeInTheDocument();
     fireEvent.click(cta);
     expect(onGoToDailyPlan).toHaveBeenCalledTimes(1);
+  });
+
+  it("відкриває журнал за день підказки про білок", () => {
+    proteinInsight.mockReturnValue({
+      id: "nutrition-protein-low",
+      title: "Білок за сьогодні",
+      subtitle: "Переглянути журнал",
+      action: { type: "navigate", path: `/nutrition/log?date=${today}` },
+    });
+    const onGoToLog = vi.fn();
+    render(
+      <NutritionDashboard
+        onPickMeal={vi.fn()}
+        log={logWith(500)}
+        prefs={GOAL_PREFS}
+        onGoToLog={onGoToLog}
+      />,
+    );
+    fireEvent.click(screen.getByText("Білок за сьогодні"));
+    expect(onGoToLog).toHaveBeenCalledWith(today);
   });
 
   it("invokes the journal callback", () => {

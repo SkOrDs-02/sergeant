@@ -19,7 +19,10 @@ import {
   formatLimitUsedLabel,
 } from "@sergeant/finyk-domain/domain/budget";
 import type { FinykDueCharge } from "@sergeant/finyk-domain/domain/flowSchedule";
-import type { FinykLimitThreshold } from "@sergeant/finyk-domain/domain/limitPush";
+import {
+  finykLimitRoute,
+  type FinykLimitThreshold,
+} from "@sergeant/finyk-domain/domain/limitPush";
 import type { LimitBudget } from "@sergeant/finyk-domain/domain/types";
 import { resolveExpenseCategoryMeta } from "@sergeant/finyk-domain/lib/categories";
 
@@ -55,22 +58,30 @@ export function buildFinykLimitPush(
   input: FinykLimitPushInput,
   amountsHidden: boolean,
 ): PushPayload {
-  const title =
-    input.threshold === 100
-      ? `Ліміт «${input.label}» перевищено`
-      : `Ліміт «${input.label}» майже вичерпано`;
+  const difference = input.spentMinor - input.limitMinor;
+  const status =
+    difference > 0
+      ? "перевищено"
+      : difference === 0
+        ? "вичерпано"
+        : "майже вичерпано";
+  const title = `Ліміт «${input.label}» ${status}`;
   const used = formatLimitUsedLabel(input.pctRaw);
+  const money = (minor: number) =>
+    formatMoneyFromKopecks(minor, {
+      minFractionDigits: minor % 100 === 0 ? 0 : 2,
+    });
   const body = amountsHidden
     ? used
-    : `${formatMoneyFromKopecks(input.spentMinor)} з ${formatMoneyFromKopecks(
-        input.limitMinor,
-      )}, ${used}`;
+    : difference > 0
+      ? `Перевищення на ${money(difference)}, ${used}`
+      : `${money(input.spentMinor)} з ${money(input.limitMinor)}, ${used}`;
   return {
     title,
     body,
     // Тег на бюджет і період: 100 % замінює на екрані банер про 80 %.
     tag: `finyk-limit-${input.budgetId}-${input.periodKey}`,
-    url: FINYK_PLANNING_URL,
+    url: `/finyk/${finykLimitRoute(input.budgetId, input.periodKey)}`,
     data: { module: "finyk", kind: "finyk_limit", threshold: input.threshold },
   };
 }

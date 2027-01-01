@@ -17,6 +17,7 @@
 import { getCategory } from "../../../modules/finyk/utils";
 import { getCategorySpendList } from "@sergeant/finyk-domain/domain/categories";
 import { calcLimitUsages } from "@sergeant/finyk-domain/domain/budget";
+import { netOfRefund } from "@sergeant/finyk-domain/lib/refundNet";
 import type { TxSplitsLike } from "@sergeant/finyk-domain/lib/transactions";
 import { manualCategoryToCanonicalId } from "@sergeant/finyk-domain/domain/personalization";
 import { resolveManualExpenseKind } from "@sergeant/finyk-domain/domain/transactions";
@@ -144,6 +145,18 @@ export function buildFinanceContext(): FinanceContext {
     );
   }
 
+  // У підказці про категорію без ліміту повернення віднімається після
+  // обʼєднання банківських і ручних витрат, лише у вікні цього місяця.
+  for (const { categoryId, amountMinor, timeMs } of stats.refundCredits) {
+    if (timeMs < monthStartMs || timeMs >= monthEndMs) continue;
+    const spent = canonicalMonthSpend.get(categoryId);
+    if (spent === undefined) continue;
+    canonicalMonthSpend.set(
+      categoryId,
+      netOfRefund(spent * 100, amountMinor).spentMinor / 100,
+    );
+  }
+
   // canonicalTotalCount — лічильник транзакцій за ВСЕ завантажене (не лише
   // поточний місяць); використовується правилом `frequentNoBudget`.
   const canonicalTotalCount = new Map<string, number>();
@@ -187,6 +200,7 @@ export function buildFinanceContext(): FinanceContext {
     txCategories,
     txSplits,
     customCategories: stats.customCategories,
+    refundCredits: stats.refundCredits,
     now,
   });
 

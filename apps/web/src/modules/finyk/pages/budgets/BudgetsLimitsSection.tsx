@@ -142,7 +142,7 @@ export function BudgetsLimitsSection({
             : undefined;
         // Дві картки можуть ділити категорію (місяць і тиждень), тож щойно
         // доданий ліміт шукаємо за його власним id, а не за категорією.
-        const focusKeys = [...categoryIds, b.id];
+        const focusKeys = [...categoryIds, "limit:" + b.id];
         const isHighlighted =
           highlightedLimitKey != null &&
           focusKeys.includes(highlightedLimitKey);

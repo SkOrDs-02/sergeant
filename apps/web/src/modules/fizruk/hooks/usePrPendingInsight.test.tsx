@@ -78,8 +78,13 @@ describe("usePrPendingInsight", () => {
     );
     expect(result.current).not.toBeNull();
     expect(result.current!.id).toBe("fizruk-pr-pending");
-    expect(result.current!.title).toBe("Рекорд близько");
-    expect(result.current!.subtitle).toBe("Спробуй 102,5 кг: Жим лежачи");
+    expect(result.current!.title).toBe("Останнє тренування");
+    expect(result.current!.subtitle).toContain("96 кг");
+    expect(result.current!.askAiPrompt).not.toMatch(/поточному|Спробуй/);
+    expect(result.current!.action).toEqual({
+      type: "navigate",
+      path: "/fizruk/workout/w-recent",
+    });
   });
 
   it("stays silent after the very first workout: its own weight is not «close to» itself", () => {
@@ -128,6 +133,28 @@ describe("usePrPendingInsight", () => {
       }),
     );
     expect(result.current).not.toBeNull();
+    expect(result.current?.action).toEqual({
+      type: "navigate",
+      path: "/fizruk/workout/w-active/w-active-i1",
+    });
+    expect(result.current?.title).toBe("Рекорд близько");
+  });
+
+  it("не підставляє в активну сесію вправу з попереднього тренування", () => {
+    const workouts = [
+      strengthWorkout("w-active", null, "squat", 95),
+      strengthWorkout("w-recent", "2024-01-05T11:00:00Z", "bench", 96),
+      strengthWorkout("w-old", "2024-01-01T11:00:00Z", "bench", 100),
+    ];
+    const { result } = renderHook(() =>
+      usePrPendingInsight({
+        workouts,
+        loaded: true,
+        activeWorkoutId: null,
+        injuryMarks: [],
+      }),
+    );
+    expect(result.current).toBeNull();
   });
 
   it("returns null when current weight is well below PR", () => {

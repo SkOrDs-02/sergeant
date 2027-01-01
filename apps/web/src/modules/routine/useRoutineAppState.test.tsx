@@ -21,6 +21,7 @@ const routineAppMocks = vi.hoisted(() => ({
   goToToday: vi.fn(),
   applyTimeMode: vi.fn(),
   deepLinkDay: vi.fn(),
+  timeMode: "week",
   location: {
     pathname: "/routine",
     search: "",
@@ -126,7 +127,7 @@ vi.mock("./RoutineApp.helpers", () => ({
 }));
 vi.mock("./useRoutineTimeState", () => ({
   useRoutineTimeState: () => ({
-    timeMode: "week",
+    timeMode: routineAppMocks.timeMode,
     monthCursor: "2026-06",
     selectedDay: "2026-06-25",
     setTimeMode: routineAppMocks.setTimeMode,
@@ -147,6 +148,7 @@ describe("useRoutineAppState", () => {
     vi.clearAllMocks();
     routineAppMocks.location.pathname = "/routine";
     routineAppMocks.location.search = "";
+    routineAppMocks.timeMode = "week";
     routineAppMocks.location.hash = "";
     routineAppMocks.route.page = "calendar";
     routineAppMocks.route.navigate = routineAppMocks.routeNavigate;
@@ -242,6 +244,76 @@ describe("useRoutineAppState", () => {
       expect.objectContaining({ label: "Повторити" }),
     );
   });
+
+  it.each(["body", "menu", "field", "dialog", "other"] as const)(
+    "фокус на звичці після переходу, початковий стан %s",
+    (state) => {
+      const menu = document.createElement("button");
+      const field = document.createElement("input");
+      const dialog = document.createElement("div");
+      dialog.setAttribute("role", "dialog");
+      if (state === "dialog") dialog.append(menu);
+      else document.body.append(menu);
+      document.body.append(field, dialog);
+      if (state === "menu" || state === "other" || state === "dialog")
+        menu.focus();
+      if (state === "field") field.focus();
+      const row = document.createElement("button");
+      row.dataset["routineHabit"] = "h1";
+      row.dataset["routineDate"] = "2026-06-25";
+      document.body.append(row);
+      try {
+        const search = "?routineDay=2026-06-25&habit=h1";
+        routineAppMocks.location.search = search;
+        const { result, rerender } = renderHook(() => useRoutineAppState({}));
+        expect(routineAppMocks.reactNavigate).toHaveBeenCalledWith(
+          { pathname: "/routine", search: "", hash: "" },
+          { replace: true },
+        );
+        routineAppMocks.timeMode = "day";
+        routineAppMocks.location.search = "";
+        if (state === "other") field.focus();
+        rerender();
+        expect(document.activeElement).toBe(
+          state === "field" || state === "other"
+            ? field
+            : state === "dialog"
+              ? menu
+              : row,
+        );
+        expect(result.current.routine.completions).toEqual({});
+        expect(routineAppMocks.hapticTap).not.toHaveBeenCalled();
+        routineAppMocks.location.search = search;
+        rerender();
+        expect(routineAppMocks.deepLinkDay).toHaveBeenCalledTimes(2);
+      } finally {
+        row.remove();
+        menu.remove();
+        field.remove();
+        dialog.remove();
+      }
+    },
+  );
+
+  it.each([true, false])(
+    "фільтри у вже відкритому календарі, адресна звичка %s",
+    (specific) => {
+      const { result, rerender } = renderHook(() => useRoutineAppState({}));
+      act(() => {
+        result.current.calendarData.setListQuery("інша справа");
+        result.current.calendarData.setTagFilter("__finyk_sub");
+      });
+      routineAppMocks.location.search =
+        "?routineDay=2026-06-25" + (specific ? "&habit=h1" : "");
+      rerender();
+      expect(result.current.calendarData.listQuery).toBe(
+        specific ? "" : "інша справа",
+      );
+      expect(result.current.calendarData.tagFilter).toBe(
+        specific ? null : "__finyk_sub",
+      );
+    },
+  );
 
   it("does not auto-open first-run quick add and consumes valid routineDay deep links", async () => {
     routineAppMocks.firstRun.firstRun = true;

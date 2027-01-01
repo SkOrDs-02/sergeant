@@ -59,13 +59,13 @@ export function useProteinLowInsight(
     return {
       id: "nutrition-protein-low",
       module: "nutrition",
-      title: `Білку: ${consumed} з ${goal}\u00a0г`,
+      title: `Білок · ${consumed} з ${goal}\u00a0г`,
       subtitle: isMostlyEstimated
         ? messages.nutrition.proteinLowEstimated.subtitle
-        : `Додати джерело білка`,
+        : "Переглянути журнал",
       subtitleIsAction: !isMostlyEstimated,
       askAiPrompt: `Сьогодні білка ${consumed} г із цілі ${goal} г, уже вечір. Що реально додати з простого, щоб добрати хоча б до ${Math.round(goal * 0.8)} г?`,
-      action: { type: "navigate", path: "/nutrition/log" },
+      action: { type: "navigate", path: `/nutrition/log?date=${today}` },
       // Hub surface promoted post-Phase 5e: end-of-day protein gap is an
       // actionable nudge that doesn't require in-Nutrition context — single
       // "log a meal" navigation closes the loop.

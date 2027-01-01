@@ -38,6 +38,20 @@ import {
   formatLimitUsedLabel,
 } from "./budget";
 
+it("резервує 100% для вичерпаного ліміту й досягнутої цілі", () => {
+  expect(
+    calculateGoalProgress({ targetAmount: 1000, savedAmount: 999.99 }).pct,
+  ).toBe(99);
+  expect(
+    calculateGoalProgress({ targetAmount: 1000, savedAmount: 1000 }).pct,
+  ).toBe(100);
+  expect(calculateLimitUsage({ limit: 1000 }, 999.99).pctRounded).toBe(99);
+  expect(calculateLimitUsage({ limit: 1 }, 0.7 + 0.2 + 0.1).pctRaw).toBe(100);
+  expect(formatLimitUsedLabel(99.999)).toBe("99% використано");
+  expect(formatLimitUsedLabel(100)).toBe("100% використано");
+  expect(formatLimitUsedLabel(100.001)).toBe("понад 100% використано");
+});
+
 describe("budget: split helpers", () => {
   it("preserves legacy Shopping coverage and keeps new limits precise", () => {
     expect(limitBudgetCategoryIds({ categoryId: "shopping" })).toEqual([
