@@ -126,7 +126,7 @@ async function loadWebSubscriptions(userId: string): Promise<WebSubRow[]> {
 
 /**
  * Permanently remove a native device token. APNs 410/BadDeviceToken/
- * Unregistered and FCM UNREGISTERED/INVALID_ARGUMENT signal that the token
+ * Unregistered and FCM UNREGISTERED/SENDER_ID_MISMATCH signal that the token
  * is not valid any more (app uninstalled, token rotated, wrong env). Keeping
  * the row around would mean retry-storming the upstream на кожному пуші.
  */
@@ -135,17 +135,19 @@ async function deleteNativeDevice(
   platform: "ios" | "android",
   token: string,
   reason: string,
-): Promise<void> {
-  await pool.query(
+): Promise<number> {
+  const { rowCount } = await pool.query(
     `DELETE FROM push_devices WHERE platform = $1 AND token = $2`,
     [platform, token],
   );
+  if (!rowCount) return 0;
   logger.info({
     msg: "push_dead_token_cleanup",
     user_id: userId,
     platform,
     reason,
   });
+  return rowCount;
 }
 
 /**
@@ -155,19 +157,21 @@ async function deleteNativeDevice(
 async function softDeleteWebSubscription(
   userId: string,
   endpoint: string,
-): Promise<void> {
-  await pool.query(
+): Promise<number> {
+  const { rowCount } = await pool.query(
     `UPDATE push_subscriptions
         SET deleted_at = NOW()
       WHERE endpoint = $1 AND deleted_at IS NULL`,
     [endpoint],
   );
+  if (!rowCount) return 0;
   logger.info({
     msg: "push_dead_token_cleanup",
     user_id: userId,
     platform: "web",
     reason: "invalid_endpoint",
   });
+  return rowCount;
 }
 
 // ─────────────────────────── APNs send ─────────────────────────────
@@ -597,10 +601,14 @@ export async function sendToUser(
           return;
         }
         if (wr.outcome === "invalid_endpoint") {
-          result.cleaned++;
           try {
-            await softDeleteWebSubscription(userId, sub.endpoint);
+            const cleaned = await softDeleteWebSubscription(
+              userId,
+              sub.endpoint,
+            );
+            result.cleaned += cleaned;
           } catch (e) {
+            result.errors.push({ platform: "web", reason: "cleanup_failed" });
             logger.warn({
               msg: "web_push_cleanup_failed",
               user_id: userId,
@@ -637,11 +645,17 @@ async function applyNativeOutcome(
     return;
   }
   if (r.dead) {
-    result.cleaned++;
     recordDomainOutcome("invalid_endpoint");
     try {
-      await deleteNativeDevice(userId, platform, token, r.error ?? "unknown");
+      const cleaned = await deleteNativeDevice(
+        userId,
+        platform,
+        token,
+        r.error ?? "unknown",
+      );
+      result.cleaned += cleaned;
     } catch (e) {
+      result.errors.push({ platform, reason: "cleanup_failed" });
       logger.warn({
         msg: "native_token_cleanup_failed",
         user_id: userId,

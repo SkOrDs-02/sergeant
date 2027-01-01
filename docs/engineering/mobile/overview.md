@@ -176,8 +176,9 @@ payload трьома каналами:
 `sendToUser` повертає агрегований `{ delivered: { ios, android, web }, cleaned, errors[] }`:
 
 - `delivered` — скільки пристроїв на кожній платформі отримали 2xx.
-- `cleaned` — скільки мертвих токенів/підписок сервер видалив у цьому
-  виклику. APNs 410 / BadDeviceToken / Unregistered → `DELETE FROM push_devices`.
+- `cleaned` — кількість рядків, які сервер видалив або деактивував у БД
+  під час цього виклику. APNs 410 / BadDeviceToken / Unregistered →
+  `DELETE FROM push_devices`.
   FCM UNREGISTERED / SENDER_ID_MISMATCH / NOT_FOUND → `DELETE FROM push_devices`.
   FCM `INVALID_ARGUMENT` навмисно НЕ тригерить cleanup (однаковий payload
   на fan-out-і міг би знести всі Android-токени юзера разом — детальніше у
@@ -187,6 +188,7 @@ payload трьома каналами:
   з exponential-backoff-ом 200/1000/3000 мс для APNs 5xx/429 та FCM 5xx/429;
   4xx без dead-коду (401/403/400) ретраїти безсенсу — сервер зупиняється
   і реєструє error.
+  Збій запису в БД додає `cleanup_failed` для відповідної платформи.
 
 Якщо обов'язкові env-и відсутні — сенд-шлях цієї платформи стає no-op
 (warn-log на boot, `error: "apns_disabled"` / `"fcm_disabled"` per-call).
