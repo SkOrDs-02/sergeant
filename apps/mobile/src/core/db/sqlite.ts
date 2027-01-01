@@ -81,13 +81,14 @@ let dbInstance: SqliteDb | null = null;
  * shape used by the routine SPIKE library + the Stage 4 PR #024
  * dual-write adapter) without re-opening the file.
  *
- * Re-opening would force expo-sqlite to acquire a second handle on
- * the same DB, which deadlocks under WAL on iOS — see
- * `apps/mobile/src/core/db/expoSqliteAdapter.ts` for the wrapper
- * that turns this handle into the raw-SQL client.
+ * Звичайні SQL-запити використовують цей хендл. Окремий хендл для
+ * ізольованої транзакції pull відкриває і закриває expo-sqlite.
  */
 let nativeInstance: ExpoSQLite.SQLiteDatabase | null = null;
-let migrationClient: SqliteMigrationClient | null = null;
+let migrationConnection: {
+  client: SqliteMigrationClient;
+  raw: SqliteMigrationClient;
+} | null = null;
 
 /**
  * In-flight initialization promise. While `initSqlite()` is running,
@@ -144,19 +145,26 @@ export async function initSqlite(): Promise<SqliteDb> {
  */
 export async function getSqliteMigrationClient(): Promise<SqliteMigrationClient> {
   await initSqlite();
-  if (migrationClient) return migrationClient;
+  if (migrationConnection) return migrationConnection.client;
   if (!nativeInstance) {
     throw new Error(
       "[sqlite] getSqliteMigrationClient(): native handle missing after initSqlite()",
     );
   }
-  // expo-sqlite's `SQLiteDatabase` declares `runAsync` / `getAllAsync`
-  // as overload sets, which structurally do not unify with our minimal
-  // `ExpoSqliteAsyncHandle`. Cherry-pick the methods so the adapter
-  // sees the simple `(sql, params) => Promise<…>` shape it expects,
-  // without bypassing the type system.
-  migrationClient = adaptNativeHandle(nativeInstance);
-  return migrationClient;
+  const raw = adaptNativeHandle(nativeInstance);
+  // Окремий ключ від блокування міграцій: мігратор уже тримає lock
+  // для client, коли виконує exec/run/all.
+  const client: SqliteMigrationClient = {
+    exec: (sql) => withSqliteClientLock(raw, async () => raw.exec(sql)),
+    run: (sql, params) =>
+      withSqliteClientLock(raw, async () => raw.run(sql, params)),
+    all: <R extends Record<string, unknown>>(
+      sql: string,
+      params?: readonly unknown[],
+    ) => withSqliteClientLock(raw, async () => raw.all<R>(sql, params)),
+  };
+  migrationConnection = { client, raw };
+  return client;
 }
 
 function adaptNativeHandle(
@@ -171,16 +179,19 @@ function adaptNativeHandle(
   return createExpoSqliteRawClient(handle);
 }
 
-/** Запис однієї pull-сторінки у транзакції, ізольованій від інших запитів. */
+/** Записує pull-сторінку через виділений хендл, поки звичайні SQL-запити чекають. */
 export async function withSqlitePullTransaction(
   apply: (transaction: SqliteMigrationClient) => Promise<void>,
 ): Promise<void> {
   const client = await getSqliteMigrationClient();
   const native = nativeInstance;
-  if (!native) throw new Error("[sqlite] native handle missing");
+  const raw = migrationConnection?.raw;
+  if (!native || !raw) throw new Error("[sqlite] native handle missing");
   return withSqliteClientLock(client, () =>
-    native.withExclusiveTransactionAsync((transaction) =>
-      apply(adaptNativeHandle(transaction)),
+    withSqliteClientLock(raw, () =>
+      native.withExclusiveTransactionAsync((transaction) =>
+        apply(adaptNativeHandle(transaction)),
+      ),
     ),
   );
 }
@@ -244,6 +255,6 @@ export async function withTransaction<T>(
 export function _resetSqliteForTests(): void {
   dbInstance = null;
   nativeInstance = null;
-  migrationClient = null;
+  migrationConnection = null;
   initPromise = null;
 }
