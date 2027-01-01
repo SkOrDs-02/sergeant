@@ -380,3 +380,52 @@ it.each([false, true])(
     }
   },
 );
+
+it.each([false, true])(
+  "вибір вкладки після закриття форми не залишає запис діалогу (Back у процесі: %s)",
+  async (inFlight) => {
+    const initial = window.location.href;
+    const state = window.history.state;
+    window.history.replaceState({ idx: 0 }, "", "/fizruk/body");
+    const { result, rerender, unmount } = renderHook(
+      (open: boolean) => {
+        useHistoryDismiss(open, () => {});
+        return useFizrukRoute();
+      },
+      { wrapper: BrowserRouter, initialProps: true },
+    );
+    try {
+      const back = vi
+        .spyOn(window.history, "back")
+        .mockImplementation(() => {});
+      rerender(false);
+      if (inFlight) await waitFor(() => expect(back).toHaveBeenCalledOnce());
+      act(() => result.current.navigate("progress"));
+      back.mockRestore();
+      if (inFlight) {
+        const beforePop = window.location.pathname;
+        const popped = new Promise<void>((resolve) =>
+          window.addEventListener("popstate", () => resolve(), { once: true }),
+        );
+        window.history.back();
+        await act(async () => {
+          await popped;
+        });
+        expect(beforePop).toBe("/fizruk/body");
+      }
+      await waitFor(() =>
+        expect(window.location.pathname).toBe("/fizruk/progress"),
+      );
+      expect(window.history.state.usr.fizrukFrom).toBe("/fizruk/body");
+      window.history.back();
+      await waitFor(() =>
+        expect(window.location.pathname).toBe("/fizruk/body"),
+      );
+      expect(window.history.state.sergeantDialog).toBeUndefined();
+    } finally {
+      unmount();
+      vi.restoreAllMocks();
+      window.history.replaceState(state, "", initial);
+    }
+  },
+);

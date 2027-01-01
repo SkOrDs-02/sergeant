@@ -165,17 +165,20 @@ export function useFizrukRoute(
           // Уже запущений Back має завершитися перед переходом до списку.
           if (navigateAfterDialogBack(() => void navigateRR(-1))) return;
           void navigateRR(takeDismissedEntryForNavigation() ? -2 : -1);
-        } else if (options?.replace) {
-          void navigateRR(target, {
-            replace: true,
-            state: routerLocation.state,
-          });
-        } else {
-          void navigateRR(target, {
-            replace: options?.back ?? false,
-            state: { fizrukFrom: location.pathname },
-          });
+          return;
         }
+        // Після закриття форми перехід не має змагатися з її Back.
+        const enter = (replace: boolean) => {
+          void navigateRR(target, {
+            replace,
+            state: options?.replace
+              ? routerLocation.state
+              : { fizrukFrom: location.pathname },
+          });
+        };
+        const replace = Boolean(options?.replace || options?.back);
+        if (navigateAfterDialogBack(() => enter(replace))) return;
+        enter(takeDismissedEntryForNavigation() || replace);
       };
 
       // Defect #1: the header's back arrow on the exercise page asks for
