@@ -23,6 +23,7 @@ import { runMigrations } from "@sergeant/db-schema/migrate/runner";
 
 import { applyPullOp, CLIENT_PULL_SUPPORTED_TABLES } from "./applyPullOp";
 import { ensurePullSchemas } from "./ensurePullSchemas";
+import { refreshCachesAfterPull } from "./refreshCachesAfterPull";
 import {
   createSyncEngineReaderRuntime,
   type SyncEngineReaderDeps,
@@ -123,6 +124,7 @@ describe("syncOpCursor (mobile)", () => {
   function makeReader(
     pull: SyncEngineReaderDeps["pull"],
     resolveUserId: SyncEngineReaderDeps["resolveUserId"],
+    readSessionKey?: () => Promise<string | null>,
   ) {
     return createSyncEngineReaderRuntime({
       pull,
@@ -138,6 +140,7 @@ describe("syncOpCursor (mobile)", () => {
         }
       },
       resolveUserId,
+      ...(readSessionKey ? { readSessionKey } : {}),
       originDeviceId: "device-a",
       setInterval: jest.fn(),
       clearInterval: jest.fn(),
@@ -217,6 +220,106 @@ describe("syncOpCursor (mobile)", () => {
     expect(await reader.pullOnce()).toMatchObject({ applied: 1, lastOpId: 7 });
     expect(db.prepare("SELECT id, user_id FROM routine_habits").all()).toEqual([
       { id: "habit-7", user_id: "u1" },
+    ]);
+  });
+
+  it.each([null, "new-session"])(
+    "відкидає відповідь попередньої сесії (%p)",
+    async (nextKey) => {
+      let sessionKey: string | null = "old-session";
+      const pull = jest
+        .fn()
+        .mockImplementationOnce(async () => {
+          sessionKey = nextKey;
+          return { ops: [habitOp("u1", 5)], next_cursor: null };
+        })
+        .mockResolvedValueOnce({ ops: [habitOp("u2", 7)], next_cursor: null });
+      const reader = makeReader(
+        pull,
+        async () => (sessionKey === "old-session" ? "u1" : "u2"),
+        async () => sessionKey,
+      );
+      await writePullSinceCursor(client, "u1", 4);
+
+      await expect(reader.pullOnce()).resolves.toMatchObject({
+        applied: 0,
+        lastOpId: 4,
+      });
+      expect(await readPullSinceCursor(client, "u1")).toBe(4);
+      expect(db.prepare("SELECT id FROM routine_habits").all()).toEqual([]);
+
+      sessionKey = "new-session";
+      await expect(reader.pullOnce()).resolves.toMatchObject({
+        applied: 1,
+        lastOpId: 7,
+      });
+      expect(
+        db.prepare("SELECT id, user_id FROM routine_habits").all(),
+      ).toEqual([{ id: "habit-7", user_id: "u2" }]);
+    },
+  );
+
+  it("пропускає мережевий запит, коли локальна сесія вже закрита", async () => {
+    const pull = jest.fn();
+    const resolveUserId = jest.fn().mockResolvedValue("u1");
+    const reader = makeReader(pull, resolveUserId, async () => null);
+
+    await expect(reader.pullOnce()).resolves.toMatchObject({
+      pulled: 0,
+      lastOpId: 0,
+    });
+    expect(pull).not.toHaveBeenCalled();
+    expect(resolveUserId).not.toHaveBeenCalled();
+  });
+
+  it("не починає pull, якщо сесія змінилася під час читання власника", async () => {
+    let sessionKey = "initial";
+    const pull = jest.fn();
+    const reader = makeReader(
+      pull,
+      async () => {
+        sessionKey = "changed";
+        return "u1";
+      },
+      async () => sessionKey,
+    );
+
+    await expect(reader.pullOnce()).resolves.toMatchObject({ pulled: 0 });
+    expect(pull).not.toHaveBeenCalled();
+    expect(await readPullSinceCursor(client, "u1")).toBe(0);
+  });
+
+  it("відкладає оновлення кешу записаної сторінки до повернення її акаунта", async () => {
+    const refresh = jest.mocked(refreshCachesAfterPull);
+    refresh.mockClear();
+    let sessionKey = "first";
+    const pull = jest
+      .fn()
+      .mockResolvedValueOnce({ ops: [habitOp("u1", 5)], next_cursor: 5 })
+      .mockImplementationOnce(async () => {
+        sessionKey = "second";
+        return { ops: [], next_cursor: null };
+      })
+      .mockResolvedValueOnce({ ops: [], next_cursor: null });
+    const reader = makeReader(
+      pull,
+      async () => "u1",
+      async () => sessionKey,
+    );
+
+    await expect(reader.pullOnce()).resolves.toMatchObject({
+      applied: 1,
+      lastOpId: 5,
+    });
+    expect(await readPullSinceCursor(client, "u1")).toBe(5);
+    expect(refresh).not.toHaveBeenCalled();
+
+    await expect(reader.pullOnce()).resolves.toMatchObject({
+      applied: 0,
+      lastOpId: 5,
+    });
+    expect(refresh.mock.calls).toEqual([
+      [client, "u1", new Set(["routine_habits"])],
     ]);
   });
 
