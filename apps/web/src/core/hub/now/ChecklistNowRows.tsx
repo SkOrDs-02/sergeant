@@ -5,6 +5,7 @@
  * Status: Active
  */
 import type {
+  ChecklistAction,
   DashboardModuleId,
   ResolvedChecklistStep,
 } from "@sergeant/shared";
@@ -14,6 +15,25 @@ import {
 } from "@shared/lib/modules/hubNav";
 import { useNavigate } from "react-router-dom";
 import { NavRow } from "@shared/components/ui/NavRow";
+
+// Сторінку відкриваємо напряму, а форму — чинною швидкою дією модуля.
+// Повна таблиця не дає передати намір, якого не розуміє обробник PWA.
+const targets: Record<
+  ChecklistAction,
+  { path: string } | { command: HubModuleAction }
+> = {
+  add_expense: { command: "add_expense" },
+  set_budget: { path: "/finyk/budgets" },
+  connect_bank: { command: "connect_bank" },
+  view_analytics: { path: "/finyk/analytics" },
+  start_workout: { command: "start_workout" },
+  set_program: { path: "/fizruk/programs" },
+  check_progress: { path: "/fizruk/progress" },
+  create_habit: { command: "add_habit" },
+  log_meal: { command: "add_meal" },
+  photo_analysis: { command: "add_meal_photo" },
+  daily_plan: { path: "/nutrition/menu" },
+};
 
 export interface ChecklistNowProps {
   moduleId: DashboardModuleId;
@@ -42,12 +62,9 @@ export function ChecklistNowRows({
                 title={step.label}
                 onClick={() => {
                   onNavigate?.(step.id);
-                  if (moduleId === "finyk" && action === "view_analytics") {
-                    // Без проміжного Огляду в історії. Назад веде на Головну.
-                    void navigate("/finyk/analytics");
-                    return;
-                  }
-                  openHubModuleWithAction(moduleId, action as HubModuleAction);
+                  const target = targets[action];
+                  if ("path" in target) void navigate(target.path);
+                  else openHubModuleWithAction(moduleId, target.command);
                 }}
               />
             ) : (

@@ -143,24 +143,26 @@ describe("HubHeroBlock", () => {
     expect(screen.queryByTestId("newcomer-timeline")).not.toBeInTheDocument();
   });
 
-  it("forwards checklist actions", () => {
+  it("передає крок Рутини у форму створення звички", () => {
     renderHero({
       hasRealEntry: true,
       checklist: {
         moduleId: "routine",
         steps: [
           {
-            id: "s1",
-            label: "Крок",
+            id: "create_habit",
+            label: "Створити першу звичку",
             done: false,
             provenByData: false,
-            action: "log_meal",
+            action: "create_habit",
           },
         ],
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Крок" }));
-    expect(openActionMock).toHaveBeenCalledWith("routine", "log_meal");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Створити першу звичку" }),
+    );
+    expect(openActionMock).toHaveBeenCalledWith("routine", "add_habit");
     expect(hasViewedFinykAnalytics()).toBe(false);
   });
 

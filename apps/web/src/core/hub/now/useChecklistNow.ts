@@ -40,6 +40,7 @@ const NONE: ChecklistNow = { open: [], done: [] };
  */
 export function useChecklistNow(
   moduleId: DashboardModuleId | null,
+  singleModule = false,
 ): ChecklistNow {
   const toast = useToast();
   const signals = useChecklistSignals(moduleId);
@@ -66,15 +67,22 @@ export function useChecklistNow(
   // Бюджет і банк не є продовженнями доданої витрати.
   const hasSetup =
     signals["set_budget"] === true || signals["connect_bank"] === true;
-  const open = steps.filter(
-    (step) =>
-      moduleId === "finyk" &&
-      hasSetup &&
-      step.action === "view_analytics" &&
-      !step.done &&
-      step.after !== undefined &&
-      signals[step.after] === true,
-  );
+  const open = singleModule
+    ? steps.filter(
+        (step) =>
+          !step.done &&
+          (step.after === undefined ||
+            steps.some((prior) => prior.id === step.after && prior.done)),
+      )
+    : steps.filter(
+        (step) =>
+          moduleId === "finyk" &&
+          hasSetup &&
+          step.action === "view_analytics" &&
+          !step.done &&
+          step.after !== undefined &&
+          signals[step.after] === true,
+      );
   const visible = open.length > 0;
   useEffect(() => {
     if (!moduleId || !visible) return;

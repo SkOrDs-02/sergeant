@@ -382,17 +382,25 @@ export function NowPile({
   );
 
   const stepsRef = useRef<HTMLDetailsElement>(null);
+  const waitingForSteps = useRef<typeof checklistReturn>(undefined);
+  const hasChecklist = Boolean(checklist && checklist.steps.length > 0);
   useEffect(() => {
-    if (navigationType !== "POP" || checklistReturn?.key !== location.key)
-      return;
-    const { id } = checklistReturn;
+    if (navigationType !== "POP") return;
+    const pending = waitingForSteps.current;
+    const origin = pending ?? checklistReturn;
+    if (!origin || origin.key !== location.key) return;
     checklistReturn = undefined;
+    waitingForSteps.current = undefined;
+    // Дані можуть надійти після першого кадру. Не забираємо фокус,
+    // якщо людина за цей час уже перейшла до іншої дії.
+    if (pending && document.activeElement?.id !== "now-pile-heading") return;
     const details = stepsRef.current;
     if (!details) {
-      // Після успішного переходу крок уже виконаний і зникає зі списку.
+      waitingForSteps.current = origin;
       focusPileHeading();
       return;
     }
+    const { id } = origin;
     details.open = true;
     const target =
       details.querySelector<HTMLButtonElement>(
@@ -400,8 +408,7 @@ export function NowPile({
       ) ?? details.querySelector("summary");
     target?.focus({ preventScroll: true });
     target?.scrollIntoView?.({ block: "nearest" });
-  }, [location.key, navigationType]);
-  const hasChecklist = Boolean(checklist && checklist.steps.length > 0);
+  }, [location.key, navigationType, hasChecklist]);
 
   return (
     <div className="space-y-6">

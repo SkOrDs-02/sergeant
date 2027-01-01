@@ -64,3 +64,55 @@ test("крок до Аналізу з’являється після ліміт
   await expect(heading).toBeFocused();
   await expect(page.getByTestId("checklist-now-row")).toHaveCount(0);
 });
+
+test("лише Фізрук — вибір програми без проміжного Огляду", async ({ page }) => {
+  await page.evaluate(() =>
+    localStorage.setItem("hub_onboarding_vibes_v1", JSON.stringify(["fizruk"])),
+  );
+  await applyScenario(page, "fizruk-active-session", "/");
+  await page.getByText(/Перші кроки у Фізруку/).click();
+  const program = page.getByRole("button", {
+    name: "Обрати програму",
+    exact: true,
+  });
+  await program.click();
+  await expect(page).toHaveURL(/\/fizruk\/programs$/);
+  await expect(
+    page.getByText("Скільки днів на тиждень готовий тренуватись?"),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(program).toBeFocused();
+  await page
+    .getByRole("button", { name: "Переглянути прогрес", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/fizruk\/progress$/);
+});
+
+test("лише Їжа — власні кроки ведуть у Меню і до форми фото", async ({
+  page,
+}) => {
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "hub_onboarding_vibes_v1",
+      JSON.stringify(["nutrition"]),
+    ),
+  );
+  await page.reload();
+  await page.getByText(/Омлет/).first().click();
+  await page.getByRole("button", { name: "Записати їжу" }).click();
+  await expect(page.getByText("Їжу записано")).toBeVisible();
+  await page.reload();
+  await page.getByText(/Перші кроки в Їжі/).click();
+  const plan = page.getByRole("button", { name: "Переглянути денний план" });
+  await plan.click();
+  await expect(
+    page.getByText("Скласти на сьогодні", { exact: true }),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(plan).toBeFocused();
+  await page.getByRole("button", { name: /Спробувати фото/ }).click();
+  await expect(page.getByText("Фото страви", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Потрібен обліковий запис", { exact: true }),
+  ).toBeVisible();
+});

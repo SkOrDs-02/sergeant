@@ -115,14 +115,23 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
       !auth?.isLoading && hasEntry && (user !== null || s.sessionDays > 1),
     accountCreatedAt: user?.createdAt ?? null,
   });
-  // Порядок увімкнених модулів не свідчить про намір. Поки що лише
-  // Фінік має наступний крок із перевірним переходом і фактом перегляду.
+  // Один обраний модуль має власні кроки. Для кількох сам порядок нічого не доводить.
+  const onlyModule =
+    s.activeModules.length === 1 ? s.activeModules[0] : undefined;
   const canContinueFinyk =
     !record &&
     s.showChecklist &&
     hasFinykEntry &&
     s.activeModules.includes("finyk");
   const checklistModule = useMemo(() => {
+    if (onlyModule && onlyModule !== "finyk") {
+      return !record &&
+        s.showChecklist &&
+        hasEntry &&
+        moduleHasRealEntry(onlyModule)
+        ? onlyModule
+        : null;
+    }
     if (!canContinueFinyk) return null;
     // Загальний лічильник записів включає надходження й перекази.
     // Для аналізу потрібна витрата за тими самими правилами, що на Огляді.
@@ -131,8 +140,15 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
     return calcFinykSpendingTotal(txs, { excludedTxIds, txSplits }) > 0
       ? ("finyk" as const)
       : null;
-  }, [canContinueFinyk, s.storageBump]);
-  const checklistSteps = useChecklistNow(checklistModule);
+  }, [
+    onlyModule,
+    record,
+    s.showChecklist,
+    hasEntry,
+    canContinueFinyk,
+    s.storageBump,
+  ]);
+  const checklistSteps = useChecklistNow(checklistModule, Boolean(onlyModule));
   const checklistOpen =
     checklistModule && checklistSteps.open.length > 0
       ? { moduleId: checklistModule, steps: checklistSteps.open }

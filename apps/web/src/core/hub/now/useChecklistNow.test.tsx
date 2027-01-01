@@ -53,6 +53,32 @@ describe("useChecklistNow", () => {
     expect(result.current.done.map((step) => step.id)).toContain("add_expense");
   });
 
+  it.each([
+    [
+      "finyk",
+      { add_expense: true },
+      ["set_budget", "connect_bank", "view_analytics"],
+    ],
+    ["nutrition", { log_meal: true }, ["photo_analysis", "daily_plan"]],
+    [
+      "fizruk",
+      { start_workout: true },
+      ["complete_workout", "set_program", "check_progress"],
+    ],
+    ["routine", { create_habit: true }, ["complete_habit", "three_day_streak"]],
+  ] as const)(
+    "один модуль %s зберігає власні незавершені кроки",
+    async (moduleId, signals, expected) => {
+      signalsMock.mockReturnValue(signals);
+      const { result } = renderHook(() => useChecklistNow(moduleId, true), {
+        wrapper,
+      });
+      await waitFor(() =>
+        expect(result.current.open.map((s) => s.id)).toEqual(expected),
+      );
+    },
+  );
+
   it.each(["set_budget", "connect_bank"])(
     "аналітика лише з витратою й налаштуванням %s",
     async (setup) => {

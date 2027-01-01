@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { ChecklistNowRows } from "./ChecklistNowRows";
 import type { NowItem } from "./nowItems";
 import type { UseNowItemsResult } from "./useNowItems";
 
@@ -311,43 +312,42 @@ describe("NowPile", () => {
 });
 
 describe("ChecklistNowRows", () => {
-  it.each([false, true])(
-    "після повернення фокус не губиться, виконано %s",
-    (done) => {
-      const renderSteps = (completed: boolean) =>
-        render(
-          <MemoryRouter
-            initialEntries={[{ pathname: "/", key: "from-checklist" }]}
-          >
-            <NowPile
-              now={{
-                items: [],
-                check: mocks.check,
-                checked: [],
-                uncheck: vi.fn(),
-                habitsClosed: false,
-              }}
-              onOpenTarget={vi.fn()}
-              checklist={
-                completed
-                  ? undefined
-                  : {
-                      moduleId: "finyk",
-                      steps: [
-                        {
-                          id: "view_analytics",
-                          label: "Переглянути аналітику",
-                          action: "view_analytics",
-                          done: false,
-                          provenByData: false,
-                        },
-                      ],
-                    }
-              }
-            />
-          </MemoryRouter>,
-        );
-      const home = renderSteps(false);
+  it.each(["відразу", "виконано", "із затримкою", "фокус уже змінився"])(
+    "повернення до кроку — %s",
+    (state) => {
+      const tree = (completed: boolean) => (
+        <MemoryRouter
+          initialEntries={[{ pathname: "/", key: "from-checklist" }]}
+        >
+          <NowPile
+            now={{
+              items: [],
+              check: mocks.check,
+              checked: [],
+              uncheck: vi.fn(),
+              habitsClosed: false,
+            }}
+            onOpenTarget={vi.fn()}
+            checklist={
+              completed
+                ? undefined
+                : {
+                    moduleId: "finyk",
+                    steps: [
+                      {
+                        id: "view_analytics",
+                        label: "Переглянути аналітику",
+                        action: "view_analytics",
+                        done: false,
+                        provenByData: false,
+                      },
+                    ],
+                  }
+            }
+          />
+        </MemoryRouter>
+      );
+      const home = render(tree(false));
       fireEvent.click(screen.getByText("Перші кроки у Фініку · 1"));
       const row = screen.getByRole("button", { name: "Переглянути аналітику" });
       expect(row).toHaveAttribute("type", "button");
@@ -355,8 +355,24 @@ describe("ChecklistNowRows", () => {
       fireEvent.click(row);
       expect(mocks.navigate).toHaveBeenCalledWith("/finyk/analytics");
       home.unmount();
-      renderSteps(done);
-      if (done) {
+      const back = render(tree(state !== "відразу"));
+      if (state === "із затримкою" || state === "фокус уже змінився") {
+        expect(screen.getByRole("heading", { name: "Зараз" })).toHaveFocus();
+        if (state === "фокус уже змінився") {
+          const next = document.createElement("button");
+          document.body.append(next);
+          next.focus();
+          try {
+            back.rerender(tree(false));
+            expect(next).toHaveFocus();
+          } finally {
+            next.remove();
+          }
+          return;
+        }
+        back.rerender(tree(false));
+      }
+      if (state === "виконано") {
         expect(screen.getByRole("heading", { name: "Зараз" })).toHaveFocus();
         expect(screen.queryByText("Перші кроки у Фініку · 1")).toBeNull();
       } else {
@@ -367,6 +383,44 @@ describe("ChecklistNowRows", () => {
           screen.getByRole("button", { name: "Переглянути аналітику" }),
         ).toHaveFocus();
       }
+    },
+  );
+
+  it.each([
+    ["fizruk", "set_program", "/fizruk/programs"],
+    ["fizruk", "check_progress", "/fizruk/progress"],
+    ["nutrition", "daily_plan", "/nutrition/menu"],
+    ["nutrition", "photo_analysis", "add_meal_photo"],
+    ["finyk", "set_budget", "/finyk/budgets"],
+  ] as const)(
+    "перехід %s → %s має конкретну ціль",
+    (moduleId, action, target) => {
+      render(
+        <MemoryRouter>
+          <ul>
+            <ChecklistNowRows
+              moduleId={moduleId}
+              steps={[
+                {
+                  id: action,
+                  label: "Крок",
+                  action,
+                  done: false,
+                  provenByData: false,
+                },
+              ]}
+            />
+          </ul>
+        </MemoryRouter>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Крок" }));
+      if (target.startsWith("/"))
+        expect(mocks.navigate).toHaveBeenCalledWith(target);
+      else
+        expect(mocks.openHubModuleWithAction).toHaveBeenCalledWith(
+          moduleId,
+          target,
+        );
     },
   );
 

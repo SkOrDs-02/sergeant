@@ -278,6 +278,24 @@ describe("HubDashboard", () => {
     expect(screen.queryByTestId("weekly-digest-footer")).toBeNull();
   });
 
+  it.each([
+    ["nutrition", "nutrition"],
+    ["fizruk", null],
+  ] as const)(
+    "єдиний %s після запису їжі потребує власного запису",
+    (moduleId, expected) => {
+      localStorage.setItem(VIBE_PICKS_KEY, JSON.stringify([moduleId]));
+      localStorage.setItem(
+        "nutrition_log_v1",
+        JSON.stringify({
+          "2026-04-28": { meals: [{ id: "m1", name: "Омлет" }] },
+        }),
+      );
+      renderDashboard({ user: userAged(2) });
+      expect(mocks.checklistCalls.at(-1)).toBe(expected);
+    },
+  );
+
   it("після першого омлету немає пропозиції налаштувати Фінік", () => {
     localStorage.setItem(
       VIBE_PICKS_KEY,

@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  type DashboardModuleId,
   getActiveModules,
   getActiveNudge,
   getModulesWithFirstAction,
@@ -88,7 +89,7 @@ export interface HubDashboardState {
   dismissNudge: () => void;
 
   // Module rail / piles
-  activeModules: readonly string[];
+  activeModules: readonly DashboardModuleId[];
   /** Тік сховища — купа «Закрито» перераховується після запису в модулі. */
   storageBump: number;
 
