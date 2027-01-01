@@ -215,3 +215,109 @@ describe("daysLeft у поясі UTC+3 без переходу часу", () => 
     }
   });
 });
+
+describe("нагадування на київську дату", () => {
+  it("лишає невідомі суми наприкінці та використовує плановий день 1, коли дня немає", () => {
+    const due = selectFinykChargesDueOn({
+      subscriptions: [
+        { id: "unknown-no-day" },
+        { id: "unknown-usd", name: "Хмара", currency: "USD", billingDay: 1 },
+        { id: "known", name: "Звʼязок", billingDay: 1, expectedAmount: 19_990 },
+        { id: "tomorrow", billingDay: 2, expectedAmount: 29_990 },
+      ],
+      manualDebts: [],
+      transactions: [],
+      nowMs: Date.parse("2026-07-31T21:15:00Z"),
+      dueDayKey: nextDayKey("2026-07-31"),
+    });
+
+    expect(due).toEqual([
+      {
+        flowId: "sub-known",
+        kind: "subscription",
+        name: "Звʼязок",
+        amountMinor: 19_990,
+        currency: "₴",
+        dueDayKey: "2026-08-01",
+      },
+      {
+        flowId: "sub-unknown-no-day",
+        kind: "subscription",
+        name: null,
+        amountMinor: null,
+        currency: "₴",
+        dueDayKey: "2026-08-01",
+      },
+      {
+        flowId: "sub-unknown-usd",
+        kind: "subscription",
+        name: "Хмара",
+        amountMinor: null,
+        currency: "$",
+        dueDayKey: "2026-08-01",
+      },
+    ]);
+  });
+
+  it("нагадує про залишок боргу й пропускає погашені борги та очікувані надходження", () => {
+    const dueDayKey = "2026-07-30";
+    const input = {
+      subscriptions: [],
+      manualDebts: [
+        {
+          id: "partly-paid",
+          name: "Позика",
+          amount: 0,
+          totalAmount: 250.25,
+          linkedTxIds: ["part-payment"],
+          dueDate: dueDayKey,
+        },
+        {
+          id: "settled",
+          amount: 0,
+          totalAmount: 80,
+          linkedTxIds: ["last-payment"],
+          dueDate: dueDayKey,
+        },
+      ],
+      receivables: [
+        { id: "open", amount: 44, dueDate: dueDayKey },
+        {
+          id: "returned",
+          amount: 30,
+          linkedTxIds: ["received"],
+          dueDate: dueDayKey,
+        },
+      ],
+      transactions: [
+        { id: "part-payment", amount: -5_000 },
+        { id: "last-payment", amount: -8_000 },
+        { id: "received", amount: 3_000 },
+      ],
+      nowMs: NOW,
+    };
+
+    const schedule = buildFinykFlowSchedule(input);
+    expect(
+      schedule.debtInFlows.map(({ id, name, sign, amountUahMinor }) => ({
+        id,
+        name,
+        sign,
+        amountUahMinor,
+      })),
+    ).toEqual([
+      { id: "recv-open", name: null, sign: "+", amountUahMinor: 4_400 },
+    ]);
+
+    expect(selectFinykChargesDueOn({ ...input, dueDayKey })).toEqual([
+      {
+        flowId: "debt-partly-paid",
+        kind: "debt",
+        name: "Позика",
+        amountMinor: 20_025,
+        currency: "₴",
+        dueDayKey,
+      },
+    ]);
+  });
+});
