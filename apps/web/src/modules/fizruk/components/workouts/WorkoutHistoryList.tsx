@@ -144,15 +144,18 @@ export function WorkoutHistoryList({
             document.activeElement !== document.body)
         )
           return;
+        // Після повернення людина могла вже прокрутити список вручну.
+        if (!restored.current) {
+          const top = Math.min(
+            anchor.top,
+            scrollElement.clientHeight - button.offsetHeight,
+          );
+          scrollElement.scrollTop +=
+            button.getBoundingClientRect().top -
+            scrollElement.getBoundingClientRect().top -
+            Math.max(0, top);
+        }
         restored.current = target;
-        const top = Math.min(
-          anchor.top,
-          scrollElement.clientHeight - button.offsetHeight,
-        );
-        scrollElement.scrollTop +=
-          button.getBoundingClientRect().top -
-          scrollElement.getBoundingClientRect().top -
-          Math.max(0, top);
         button.focus({ preventScroll: true });
       });
       return () => cancelAnimationFrame(frame);

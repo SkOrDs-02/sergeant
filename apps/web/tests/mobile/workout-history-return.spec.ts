@@ -68,4 +68,58 @@ test("Назад повертає до відкритого тренування
   await expect(row).toHaveCount(0);
   await page.getByRole("button", { name: "Повернути", exact: true }).click();
   await expect(row).toBeVisible();
+
+  // Після повернення користувач сам пересунув список і видалив рядок свайпом.
+  await row.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await row.click();
+  await page.getByRole("button", { name: "До історії" }).click();
+  await expect(row).toBeFocused();
+  const viewport = page
+    .locator(".overflow-y-auto")
+    .filter({
+      has: page.getByRole("heading", { name: "Історія" }),
+    })
+    .last();
+  const saved = await top();
+  await viewport.evaluate((el) => {
+    el.scrollTop += 250;
+  });
+  await expect
+    .poll(async () => Math.abs((await top()) - saved + 250))
+    .toBeLessThan(3);
+  const scrolled = await viewport.evaluate((el) => el.scrollTop);
+  const { x, y } = await row.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return { x: box.left + box.width * 0.8, y: box.top + box.height / 2 };
+  });
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x, y }],
+    });
+    for (const delta of [30, 70, 110, 150]) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: x - delta, y }],
+      });
+    }
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+  } finally {
+    await cdp.detach();
+  }
+  await expect(row).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /Присідання 36\b/ }),
+  ).toBeFocused();
+  await expect
+    .poll(
+      async () =>
+        Math.abs((await viewport.evaluate((el) => el.scrollTop)) - scrolled),
+      { timeout: 2000 },
+    )
+    .toBeLessThan(3);
 });
