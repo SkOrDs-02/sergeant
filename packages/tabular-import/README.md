@@ -33,3 +33,8 @@ pnpm --filter @sergeant/tabular-import test           # Vitest
 pnpm --filter @sergeant/tabular-import test:watch     # Vitest у watch-режимі
 pnpm --filter @sergeant/tabular-import test:coverage  # Vitest з покриттям
 ```
+
+Звіт `coverage/coverage-summary.json` входить у спільний артефакт CI.
+Поріг покриття рядків (98%) береться з
+[`coverage-thresholds.json`](../../coverage-thresholds.json). Вимірювання охоплює
+вихідні файли під `src/`, за винятком тестів і тестових фікстур.

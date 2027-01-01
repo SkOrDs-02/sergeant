@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { makeXlsx, makeZip } from "./__fixtures__/makeXlsx.js";
 import {
   decodeTabularText,
@@ -37,6 +37,26 @@ describe("decodeTabularText", () => {
     const cp1251 = Buffer.from([0xc4, 0xe0, 0xf2, 0xe0]);
     expect(decodeTabularText(cp1251)).toBe("Дата");
   });
+
+  it("зберігає байти через Latin-1, якщо декодер Windows-1251 недоступний", () => {
+    const NativeDecoder = TextDecoder;
+    class DecoderWithoutWindows1251 extends NativeDecoder {
+      constructor(
+        ...[label, options]: ConstructorParameters<typeof TextDecoder>
+      ) {
+        if (label === "windows-1251") throw new RangeError(label);
+        super(label, options);
+      }
+    }
+    vi.stubGlobal("TextDecoder", DecoderWithoutWindows1251);
+    try {
+      expect(decodeTabularText(Buffer.from([0x43, 0x61, 0x66, 0xe9]))).toBe(
+        "Café",
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe("detectDelimiterByStructure", () => {
@@ -57,6 +77,10 @@ describe("detectDelimiterByStructure", () => {
 });
 
 describe("locateHeaderRow", () => {
+  it("повертає нульовий індекс для сітки без заповнених рядків", () => {
+    expect(locateHeaderRow([[], [" ", ""]], HEADER_HINTS)).toBe(0);
+  });
+
   it("знаходить заголовок під преамбулою", () => {
     const rows = [
       ["Export", "", ""],
@@ -242,6 +266,38 @@ describe("gridFromCsvText", () => {
 });
 
 describe("gridFromTabularFile — стеля рядків", () => {
+  it.each(["html", "xlsx"] as const)(
+    "зупиняє завеликий імпорт %s і приймає файл на межі",
+    (format) => {
+      const file = (dataRows: number) => {
+        const amounts = Array.from({ length: dataRows }, (_, i) => i + 1);
+        if (format === "html") {
+          const header = "<tr><th>Amount</th></tr>";
+          const body = amounts.map((amount) => `<tr><td>${amount}</td></tr>`);
+          return Buffer.from(`<table>${header}${body.join("")}</table>`);
+        }
+        return makeXlsx({
+          sharedStrings: ["Amount"],
+          rows: [
+            [{ kind: "shared", index: 0 }],
+            ...amounts.map((value) => [{ kind: "number" as const, value }]),
+          ],
+        });
+      };
+
+      expect(gridFromTabularFile(file(3), HEADER_HINTS, 3).rows).toEqual([
+        ["Amount"],
+        ["1"],
+        ["2"],
+        ["3"],
+      ]);
+      expectTabularCode(
+        () => gridFromTabularFile(file(40), HEADER_HINTS, 3),
+        "too_many_rows",
+      );
+    },
+  );
+
   it("кидає too_many_rows, щойно рядків більше за maxDataRows", () => {
     const csv = Buffer.from(`date,amount\n${"1,2\n".repeat(200)}`, "utf8");
     expectTabularCode(
