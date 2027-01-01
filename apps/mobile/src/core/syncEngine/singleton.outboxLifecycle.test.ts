@@ -220,3 +220,47 @@ it("відправляє чергу, коли SQLite відхиляє очище
     db.prepare("SELECT idempotency_key, status FROM sync_op_outbox").all(),
   ).toEqual([{ idempotency_key: "stale", status: "rejected" }]);
 });
+
+it("повторює операцію з тим самим ключем, якщо записати підтвердження в SQLite не вдалося", async () => {
+  await queue("awaiting-ack");
+  db.exec(`
+    CREATE TRIGGER block_ack BEFORE DELETE ON sync_op_outbox
+    WHEN OLD.idempotency_key = 'awaiting-ack'
+    BEGIN
+      SELECT RAISE(ABORT, 'ack write blocked');
+    END;
+  `);
+  mockPush
+    .mockResolvedValueOnce({
+      accepted: 1,
+      last_op_id: 57,
+      results: [{ idempotency_key: "awaiting-ack", status: "applied" }],
+    })
+    .mockResolvedValueOnce({
+      accepted: 1,
+      last_op_id: 57,
+      results: [{ idempotency_key: "awaiting-ack", status: "duplicate" }],
+    });
+
+  const writer = await bootSyncEngineWriter();
+  if (!writer) throw new Error("writer failed to start");
+
+  // Перший періодичний push спрацьовує в межах 24–36 секунд.
+  await jest.advanceTimersByTimeAsync(36_000);
+  expect(mockPush).toHaveBeenCalledTimes(1);
+  expect(mockCaptureError.mock.calls).toEqual([
+    [
+      expect.objectContaining({ code: "SQLITE_CONSTRAINT_TRIGGER" }),
+      { scope: "sync-v2-push-tick" },
+    ],
+  ]);
+  expect(
+    db.prepare("SELECT idempotency_key, status FROM sync_op_outbox").all(),
+  ).toEqual([{ idempotency_key: "awaiting-ack", status: "pending" }]);
+
+  db.exec("DROP TRIGGER block_ack");
+  await expect(writer.flushNow()).resolves.toMatchObject({ pushed: 1 });
+  expect(mockPush).toHaveBeenCalledTimes(2);
+  expect(mockPush.mock.calls[1]?.[0]).toEqual(mockPush.mock.calls[0]?.[0]);
+  expect(db.prepare("SELECT id FROM sync_op_outbox").all()).toEqual([]);
+});
