@@ -37,11 +37,16 @@ function renderCard(
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   __resetBalanceFirstPaintMirrorForTests();
 });
 
 describe("GoalBudgetCard: зняття, історія, архів", () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    // Підпис дати без року лише для поточного року: фіксуємо «сьогодні».
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 1, 12) });
+  });
 
   it("кнопка «Зняти з цілі» зʼявляється лише коли є що зняти", () => {
     const { unmount } = renderCard({ onWithdraw: vi.fn(), maxWithdraw: 0 });
