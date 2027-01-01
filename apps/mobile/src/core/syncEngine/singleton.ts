@@ -300,7 +300,7 @@ async function createDefaultRuntime(): Promise<SyncEngineWriterRuntime> {
     clearInterval: (handle) =>
       (globalThis.clearInterval as (h: unknown) => void)(handle),
     eventTarget,
-    getStatus: () => dbSchema.countOutboxByStatus(client),
+    getStatus: (userId) => dbSchema.countOutboxByStatus(client, { userId }),
     // Скоуп власника домішуємо тут — це єдиний шар, що знає сесію. Без
     // нього `{ all: true }` оживляв dead-letter-рядки всіх локальних
     // акаунтів; немає користувача — немає чого оживляти (той самий

@@ -22,6 +22,13 @@ jest.mock("@react-native-community/netinfo", () => ({
   addEventListener: jest.fn(),
 }));
 
+let mockUserId: string | null = "account-a";
+jest.mock("@sergeant/api-client/react", () => ({
+  useUser: () => ({
+    data: mockUserId ? { user: { id: mockUserId } } : undefined,
+  }),
+}));
+
 type Counts = Awaited<ReturnType<SyncEngineWriterRuntime["getStatus"]>>;
 
 const emptyCounts = {
@@ -30,7 +37,7 @@ const emptyCounts = {
   dead_letter: 0,
   quarantined: 0,
 } satisfies Counts;
-const readStatus = jest.fn<Promise<Counts>, []>();
+const readStatus = jest.fn<Promise<Counts>, [string]>();
 const unsubscribe = jest.fn();
 const subscribe = jest.mocked(NetInfo.addEventListener);
 
@@ -74,6 +81,7 @@ async function tick() {
 }
 
 beforeEach(() => {
+  mockUserId = "account-a";
   jest.useFakeTimers({
     doNotFake: ["nextTick", "setImmediate", "clearImmediate"],
   });
@@ -111,11 +119,56 @@ it("picks up counts on the first poll after the writer boots", async () => {
   await tick();
 
   expect(readStatus).toHaveBeenCalledTimes(1);
+  expect(readStatus).toHaveBeenCalledWith("account-a");
   expect(result.current).toEqual({
     dirtyCount: 7,
     queuedCount: 2,
     isOnline: true,
   });
+});
+
+it("скидає лічильник при зміні акаунта й ігнорує попереднє читання", async () => {
+  const oldRead = deferredStatus();
+  readStatus
+    .mockResolvedValueOnce({ ...emptyCounts, pending: 7 })
+    .mockReturnValueOnce(oldRead.result)
+    .mockResolvedValueOnce({ ...emptyCounts, pending: 2 });
+  await bootWriter();
+  const { result, rerender } = renderHook(() => useSyncStatus());
+  await act(() => Promise.resolve());
+  expect(result.current.queuedCount).toBe(7);
+  await tick();
+
+  emitNetwork(false, false);
+  mockUserId = "account-b";
+  rerender(undefined);
+  expect(result.current).toEqual({
+    queuedCount: 0,
+    dirtyCount: 0,
+    isOnline: false,
+  });
+  await act(async () => {
+    oldRead.resolve({ ...emptyCounts, pending: 9 });
+  });
+  expect(result.current).toEqual({
+    queuedCount: 2,
+    dirtyCount: 0,
+    isOnline: false,
+  });
+
+  mockUserId = null;
+  rerender(undefined);
+  expect(result.current).toEqual({
+    queuedCount: 0,
+    dirtyCount: 0,
+    isOnline: false,
+  });
+  await tick();
+  expect(readStatus.mock.calls).toEqual([
+    ["account-a"],
+    ["account-a"],
+    ["account-b"],
+  ]);
 });
 
 it("keeps the last counts on read failure and shows offline independently", async () => {

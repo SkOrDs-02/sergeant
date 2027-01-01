@@ -21,6 +21,7 @@
  */
 import { useEffect, useState } from "react";
 import NetInfo, { type NetInfoState } from "@react-native-community/netinfo";
+import { useUser } from "@sergeant/api-client/react";
 
 import { getSyncEngineWriter } from "@/core/syncEngine/singleton";
 
@@ -30,18 +31,20 @@ export interface SyncStatusState {
   isOnline: boolean;
 }
 
-const idleSnapshot: SyncStatusState = {
-  dirtyCount: 0,
-  queuedCount: 0,
-  isOnline: true,
-};
-
 const POLL_INTERVAL_MS = 5_000;
 
 export function useSyncStatus(): SyncStatusState {
-  const [state, setState] = useState<SyncStatusState>(idleSnapshot);
+  const { data } = useUser();
+  const userId = data?.user?.id ?? null;
+  const [isOnline, setIsOnline] = useState(true);
+  const [counts, setCounts] = useState<{
+    userId: string;
+    queuedCount: number;
+    dirtyCount: number;
+  } | null>(null);
 
   useEffect(() => {
+    if (!userId) return;
     let cancelled = false;
     let readSequence = 0;
     let latestSuccessfulRead = 0;
@@ -55,14 +58,14 @@ export function useSyncStatus(): SyncStatusState {
       }
       const sequence = ++readSequence;
       try {
-        const counts = await runtime.getStatus();
+        const counts = await runtime.getStatus(userId);
         if (cancelled || sequence < latestSuccessfulRead) return;
         latestSuccessfulRead = sequence;
-        setState((prev) => ({
-          ...prev,
+        setCounts({
+          userId,
           queuedCount: counts.pending,
           dirtyCount: counts.rejected + counts.dead_letter,
-        }));
+        });
       } catch {
         // `getStatus()` failure must never break the indicator —
         // the writer-runtime already routes its own errors through
@@ -75,24 +78,34 @@ export function useSyncStatus(): SyncStatusState {
       void readStatus();
     }, POLL_INTERVAL_MS);
 
+    return () => {
+      cancelled = true;
+      clearInterval(handle);
+    };
+  }, [userId]);
+
+  useEffect(() => {
+    let cancelled = false;
     const unsubscribeNetInfo = NetInfo.addEventListener(
       (netState: NetInfoState) => {
         if (cancelled) return;
-        const online =
+        setIsOnline(
           netState.isConnected !== false &&
-          netState.isInternetReachable !== false;
-        setState((prev) =>
-          prev.isOnline === online ? prev : { ...prev, isOnline: online },
+            netState.isInternetReachable !== false,
         );
       },
     );
 
     return () => {
       cancelled = true;
-      clearInterval(handle);
       unsubscribeNetInfo();
     };
   }, []);
 
-  return state;
+  const activeCounts = counts?.userId === userId ? counts : null;
+  return {
+    dirtyCount: activeCounts?.dirtyCount ?? 0,
+    queuedCount: activeCounts?.queuedCount ?? 0,
+    isOnline,
+  };
 }
