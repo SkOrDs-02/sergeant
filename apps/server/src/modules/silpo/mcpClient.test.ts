@@ -182,6 +182,45 @@ describe("callMcpTool", () => {
     );
   });
 
+  it.each([
+    { payload: false, shape: ["<boolean>"] },
+    {
+      payload: { content: [{ type: "text", text: "не JSON" }] },
+      shape: ["content", "content:text"],
+    },
+  ])(
+    "повідомляє про нерозбірний результат за формою $shape",
+    async ({ payload, shape }) => {
+      const mock = fetchMock();
+      mock
+        .mockResolvedValueOnce(jsonResponse(INIT_RESULT))
+        .mockResolvedValueOnce(new Response(null, { status: 202 }))
+        .mockResolvedValueOnce(
+          jsonResponse({ jsonrpc: "2.0", id: 2, result: payload }),
+        );
+
+      await expect(
+        callMcpTool({
+          accessToken: "token-abc",
+          toolName: "silpo_get_my_offline_orders",
+          schema,
+        }),
+      ).resolves.toEqual({
+        ok: false,
+        error: {
+          kind: "schema_drift",
+          message:
+            'Silpo MCP tool "silpo_get_my_offline_orders" returned no parseable payload',
+        },
+      });
+      expect(mocks.loggerWarn).toHaveBeenCalledWith({
+        msg: "silpo_mcp_payload_unextractable",
+        tool: "silpo_get_my_offline_orders",
+        resultKeys: shape,
+      });
+    },
+  );
+
   it("JSON-RPC помилка тули: protocol_error з назвою тули й кодом, причина в лозі", async () => {
     const mock = fetchMock();
     mock
@@ -674,32 +713,74 @@ describe("дедлайн викликача (AbortSignal) — rel-22", () => {
 });
 
 describe("5xx → upstream_unavailable + breaker", () => {
-  it("opens the breaker after repeated 5xx failures across calls", async () => {
+  it("блокує виклики після повторних 5xx і відновлює їх на межі 30 с", async () => {
     const mock = fetchMock();
     mock.mockImplementation(async () => new Response("boom", { status: 500 }));
+    const start = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(start);
+    try {
+      for (let i = 0; i < 5; i++) {
+        await mcpInitialize("token-abc");
+      }
 
-    // Each mcpInitialize() burns through all 3 retries as one "failure" for
-    // the breaker (onBreakerFailure is called once per exhausted call).
-    for (let i = 0; i < 5; i++) {
-      await mcpInitialize("token-abc");
+      mock.mockClear();
+      clock.mockReturnValue(start + 29_999);
+      await expect(mcpInitialize("token-abc")).resolves.toEqual({
+        ok: false,
+        error: {
+          kind: "upstream_unavailable",
+          message: "Silpo MCP тимчасово недоступний (circuit open)",
+        },
+      });
+      expect(mock).not.toHaveBeenCalled();
+
+      clock.mockReturnValue(start + 30_000);
+      mock
+        .mockResolvedValueOnce(
+          jsonResponse(INIT_RESULT, { sessionId: "recovered" }),
+        )
+        .mockResolvedValueOnce(new Response(null, { status: 202 }));
+      await expect(mcpInitialize("token-abc")).resolves.toEqual({
+        ok: true,
+        data: { sessionId: "recovered" },
+      });
+      expect(mock).toHaveBeenCalledTimes(2);
+    } finally {
+      clock.mockRestore();
     }
-
-    mock.mockClear();
-    const tripped = await mcpInitialize("token-abc");
-
-    expect(tripped).toEqual({
-      ok: false,
-      error: {
-        kind: "upstream_unavailable",
-        message: "Silpo MCP тимчасово недоступний (circuit open)",
-      },
-    });
-    // Breaker short-circuits before any fetch call.
-    expect(mock).not.toHaveBeenCalled();
   });
 });
 
 describe("listMcpTools", () => {
+  it.each([
+    { error: new Error("connection reset"), outcome: "error" },
+    { error: new DOMException("deadline", "AbortError"), outcome: "timeout" },
+  ])(
+    "припиняє tools/list після вичерпання спроб initialize ($outcome)",
+    async ({ error, outcome }) => {
+      const mock = fetchMock().mockRejectedValue(error);
+
+      await expect(listMcpTools("token-abc")).resolves.toEqual({
+        ok: false,
+        error: {
+          kind: "upstream_unavailable",
+          message: "Не вдалося зʼєднатися з Silpo MCP",
+        },
+      });
+      expect(mock).toHaveBeenCalledTimes(3);
+      for (const [, init] of mock.mock.calls as [string, RequestInit][]) {
+        expect(JSON.parse(init.body as string)).toMatchObject({
+          method: "initialize",
+        });
+      }
+      expect(mocks.recordExternalHttp).toHaveBeenCalledWith(
+        "silpo",
+        outcome,
+        expect.any(Number),
+      );
+    },
+  );
+
   it("parses the permissive tools/list envelope", async () => {
     const mock = fetchMock();
     mock
@@ -728,6 +809,78 @@ describe("listMcpTools", () => {
       ]);
     }
   });
+
+  it("читає список інструментів із SSE після службової події", async () => {
+    const tools = [{ name: "silpo_get_my_online_orders" }];
+    const body = [
+      ": heartbeat",
+      "",
+      'data: {"jsonrpc":"2.0","method":"notifications/progress"}',
+      "",
+      `data: ${JSON.stringify({ jsonrpc: "2.0", id: 2, result: { tools } })}`,
+      "",
+      "data:",
+      "",
+    ].join("\r\n");
+    const mock = fetchMock();
+    mock
+      .mockResolvedValueOnce(jsonResponse(INIT_RESULT))
+      .mockResolvedValueOnce(new Response(null, { status: 202 }))
+      .mockResolvedValueOnce(
+        new Response(body, {
+          headers: { "content-type": "text/event-stream" },
+        }),
+      );
+
+    await expect(listMcpTools("token-abc")).resolves.toEqual({
+      ok: true,
+      data: { tools },
+    });
+    expect(mock).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    {
+      body: ": heartbeat\r\n\r\ndata:\r\n\r\n",
+      kind: "protocol_error",
+      message: "Silpo MCP response had no parseable JSON-RPC body",
+    },
+    {
+      body: "data: {\n\n",
+      kind: "protocol_error",
+      message: "Silpo MCP response body was not valid JSON",
+    },
+    {
+      body: 'data: {"tools":[]}\n\n',
+      kind: "protocol_error",
+      message: "Silpo MCP response did not match the JSON-RPC envelope",
+    },
+    {
+      body: 'data: {"jsonrpc":"2.0","id":2,"result":{"tools":[{}]}}\n\n',
+      kind: "schema_drift",
+      message:
+        "Silpo MCP tools/list response did not match the expected envelope",
+    },
+  ])(
+    "класифікує SSE-відповідь як $message",
+    async ({ body, kind, message }) => {
+      const mock = fetchMock();
+      mock
+        .mockResolvedValueOnce(jsonResponse(INIT_RESULT))
+        .mockResolvedValueOnce(new Response(null, { status: 202 }))
+        .mockResolvedValueOnce(
+          new Response(body, {
+            headers: { "content-type": "text/event-stream" },
+          }),
+        );
+
+      await expect(listMcpTools("token-abc")).resolves.toEqual({
+        ok: false,
+        error: { kind, message },
+      });
+      expect(mock).toHaveBeenCalledTimes(3);
+    },
+  );
 });
 
 describe("probeMcpTool", () => {
