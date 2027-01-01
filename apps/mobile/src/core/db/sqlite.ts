@@ -31,7 +31,10 @@
 import { drizzle, type ExpoSQLiteDatabase } from "drizzle-orm/expo-sqlite";
 import * as ExpoSQLite from "expo-sqlite";
 import * as schema from "@sergeant/db-schema/sqlite";
-import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
+import {
+  withSqliteClientLock,
+  type SqliteMigrationClient,
+} from "@sergeant/db-schema/migrate/sqlite";
 
 import {
   createExpoSqliteRawClient,
@@ -152,16 +155,34 @@ export async function getSqliteMigrationClient(): Promise<SqliteMigrationClient>
   // `ExpoSqliteAsyncHandle`. Cherry-pick the methods so the adapter
   // sees the simple `(sql, params) => Promise<…>` shape it expects,
   // without bypassing the type system.
-  const native = nativeInstance;
+  migrationClient = adaptNativeHandle(nativeInstance);
+  return migrationClient;
+}
+
+function adaptNativeHandle(
+  native: ExpoSQLite.SQLiteDatabase,
+): SqliteMigrationClient {
   const handle: ExpoSqliteAsyncHandle = {
     execAsync: (sql) => native.execAsync(sql),
     runAsync: (sql, params) => native.runAsync(sql, params as never[]),
     getAllAsync: <R>(sql: string, params: readonly unknown[]) =>
       native.getAllAsync<R>(sql, params as never[]),
   };
-  // Усі мігратори цього хендла мають ділити один SQLite client lock.
-  migrationClient = createExpoSqliteRawClient(handle);
-  return migrationClient;
+  return createExpoSqliteRawClient(handle);
+}
+
+/** Запис однієї pull-сторінки у транзакції, ізольованій від інших запитів. */
+export async function withSqlitePullTransaction(
+  apply: (transaction: SqliteMigrationClient) => Promise<void>,
+): Promise<void> {
+  const client = await getSqliteMigrationClient();
+  const native = nativeInstance;
+  if (!native) throw new Error("[sqlite] native handle missing");
+  return withSqliteClientLock(client, () =>
+    native.withExclusiveTransactionAsync((transaction) =>
+      apply(adaptNativeHandle(transaction)),
+    ),
+  );
 }
 
 /**
