@@ -6,7 +6,12 @@ export const nowPileEn: MessageGroupShape<
   (typeof ukMessages)["hub"]["nowPile"]
 > = {
   habitHistory: "Habit history",
-  moduleSettings: "Module settings",
+  firstSteps: {
+    finyk: "First steps in Finyk",
+    fizruk: "First steps in Fizruk",
+    nutrition: "First steps in Nutrition",
+    routine: "First steps in Routine",
+  },
   tips: "Worth knowing",
   whatsNew: "What's new",
   heading: "Now",

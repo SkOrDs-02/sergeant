@@ -5,8 +5,7 @@
  * Логіка перенесена з колишнього `ModuleChecklist`: крок зроблений рівно тоді,
  * коли це доводять дані (`useChecklistSignals`), і досягнення латчиться в
  * сховище назавжди (F3, 2026-09-11). Тап по рядку лише навігація. Дії
- * «сховати» більше немає: вісь одна на все, тож незроблені кроки стоять у
- * «Зараз», а зроблені переходять у «Закрито», поки триває вікно онбордингу.
+ * «сховати» немає. Видимий лише наступний крок із живою передумовою.
  *
  * Last validated: 2026-10-09
  * Status: Active
@@ -41,11 +40,10 @@ const NONE: ChecklistNow = { open: [], done: [] };
  */
 export function useChecklistNow(
   moduleId: DashboardModuleId | null,
+  singleModule = false,
 ): ChecklistNow {
   const toast = useToast();
-  // Сигнали рахуються завжди (правило хуків); без модуля - для finyk, але
-  // результат нижче відкидається.
-  const signals = useChecklistSignals(moduleId ?? "finyk");
+  const signals = useChecklistSignals(moduleId);
   const [state, setState] = useState(() =>
     moduleId ? getChecklistState(webKVStore, moduleId) : null,
   );
@@ -64,11 +62,35 @@ export function useChecklistNow(
   const completed = steps.filter((s) => s.done).length;
   const total = steps.length;
 
+  // Раніше виконаний крок лишається в історії, але поточний запис
+  // міг зникнути. Після видалення останньої витрати аналізувати нічого.
+  // Бюджет і банк не є продовженнями доданої витрати.
+  const hasSetup =
+    signals["set_budget"] === true || signals["connect_bank"] === true;
+  const open = singleModule
+    ? steps.filter(
+        (step) =>
+          !step.done &&
+          (step.action !== "view_analytics" ||
+            signals["add_expense"] === true) &&
+          (step.after === undefined ||
+            steps.some((prior) => prior.id === step.after && prior.done)),
+      )
+    : steps.filter(
+        (step) =>
+          moduleId === "finyk" &&
+          hasSetup &&
+          step.action === "view_analytics" &&
+          !step.done &&
+          step.after !== undefined &&
+          signals[step.after] === true,
+      );
+  const visible = open.length > 0;
   useEffect(() => {
-    if (!moduleId) return;
+    if (!moduleId || !visible) return;
     markChecklistSeen(webKVStore, moduleId);
     trackEvent(ANALYTICS_EVENTS.MODULE_CHECKLIST_SHOWN, { module: moduleId });
-  }, [moduleId]);
+  }, [moduleId, visible]);
 
   // Auto-latch (єдиний писач завершення): щойно живий сигнал доводить крок,
   // він записується назавжди. Обгортка в `Promise` - та сама ідіома, що була
@@ -109,11 +131,8 @@ export function useChecklistNow(
   }, [completed, total, def, toast]);
 
   if (!moduleId) return NONE;
-  const doneIds = new Set(steps.filter((s) => s.done).map((s) => s.id));
   return {
-    open: steps.filter(
-      (s) => !s.done && (s.after === undefined || doneIds.has(s.after)),
-    ),
+    open,
     done: steps.filter((s) => s.done),
   };
 }

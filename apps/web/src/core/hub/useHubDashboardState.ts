@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  type DashboardModuleId,
   getActiveModules,
   getActiveNudge,
   getModulesWithFirstAction,
@@ -88,7 +89,7 @@ export interface HubDashboardState {
   dismissNudge: () => void;
 
   // Module rail / piles
-  activeModules: readonly string[];
+  activeModules: readonly DashboardModuleId[];
   /** Тік сховища — купа «Закрито» перераховується після запису в модулі. */
   storageBump: number;
 
@@ -116,7 +117,6 @@ export interface HubDashboardState {
   insightsDefaultOpen: boolean;
 
   // Module checklist
-  primaryModule: "finyk" | "fizruk" | "routine" | "nutrition" | undefined;
   showChecklist: boolean;
   /**
    * Перший тиждень акаунта (або пристрою до входу) — те саме вікно, що в
@@ -248,13 +248,8 @@ export function useHubDashboardState(props: {
   // у звіт. На сам digest-індикатор `fresh` досі впливає `digestFresh`.
   const showDigestFooter = true;
 
-  const primaryModule = activeModules[0] as
-    "finyk" | "fizruk" | "routine" | "nutrition" | undefined;
   const showChecklist =
-    primaryModule &&
-    hasRealEntry &&
-    !onboardingState.showFirstAction &&
-    inFirstWeek;
+    hasRealEntry && !onboardingState.showFirstAction && inFirstWeek;
 
   // Smart-expand: open insights on first render when the user has at least
   // one actionable rec, is past FTUX, and is on a viewport wide enough to
@@ -293,7 +288,6 @@ export function useHubDashboardState(props: {
     digestFresh,
     showDigestFooter,
     insightsDefaultOpen,
-    primaryModule,
     showChecklist: Boolean(showChecklist),
     inFirstWeek,
   };

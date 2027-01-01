@@ -196,9 +196,11 @@ function TaskRow({
   );
 }
 
-/** Рядок поради: весь рядок веде до дії, хрестик ховає до завтра. */
+// Повертаємо фокус лише для того самого запису Головної в історії.
+let checklistReturn: { key: string; id: string } | undefined;
 let tipReturn: { key: string; id: string; expanded: boolean } | undefined;
 
+/** Рядок поради: весь рядок веде до дії, хрестик ховає до завтра. */
 function TipRow({
   item,
   onRun,
@@ -379,7 +381,34 @@ export function NowPile({
     [check, announce, copy],
   );
 
+  const stepsRef = useRef<HTMLDetailsElement>(null);
+  const waitingForSteps = useRef<typeof checklistReturn>(undefined);
   const hasChecklist = Boolean(checklist && checklist.steps.length > 0);
+  useEffect(() => {
+    if (navigationType !== "POP") return;
+    const pending = waitingForSteps.current;
+    const origin = pending ?? checklistReturn;
+    if (!origin || origin.key !== location.key) return;
+    checklistReturn = undefined;
+    waitingForSteps.current = undefined;
+    // Дані можуть надійти після першого кадру. Не забираємо фокус,
+    // якщо людина за цей час уже перейшла до іншої дії.
+    if (pending && document.activeElement?.id !== "now-pile-heading") return;
+    const details = stepsRef.current;
+    if (!details) {
+      waitingForSteps.current = origin;
+      focusPileHeading();
+      return;
+    }
+    const { id } = origin;
+    details.open = true;
+    const target =
+      details.querySelector<HTMLButtonElement>(
+        `[data-step-id="${id}"] button`,
+      ) ?? details.querySelector("summary");
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: "nearest" });
+  }, [location.key, navigationType, hasChecklist]);
 
   return (
     <div className="space-y-6">
@@ -474,18 +503,26 @@ export function NowPile({
       )}
 
       {hasChecklist && checklist && (
-        <details className="group border-t border-line">
-          <summary className="focus-ring flex min-h-11 cursor-pointer list-none items-center justify-between py-3 text-style-label text-muted [&::-webkit-details-marker]:hidden">
-            {copy.moduleSettings} · {checklist.steps.length}
+        <details ref={stepsRef} className="group border-t border-line">
+          <summary className="focus-ring flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 py-3 text-style-label text-text [&::-webkit-details-marker]:hidden">
+            <span className="min-w-0 text-balance wrap-break-word">
+              {copy.firstSteps[checklist.moduleId]}&nbsp;·&nbsp;
+              {checklist.steps.length}
+            </span>
             <Icon
               name="chevron-right"
               size="sm"
-              className="group-open:rotate-90"
+              className="shrink-0 group-open:rotate-90"
               aria-hidden
             />
           </summary>
           <ul className="divide-y divide-line">
-            <ChecklistNowRows {...checklist} />
+            <ChecklistNowRows
+              {...checklist}
+              onNavigate={(id) => {
+                checklistReturn = { key: location.key, id };
+              }}
+            />
           </ul>
         </details>
       )}

@@ -16,6 +16,9 @@
  *   - `withTransaction` rolls back when the inner work throws and
  *     re-raises the original error.
  */
+import { mkdtempSync, rmSync, rmdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import Database from "better-sqlite3";
 import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
 import { eq } from "drizzle-orm";
@@ -39,6 +42,7 @@ jest.mock("expo-sqlite", () => {
 import {
   _resetSqliteForTests,
   DATABASE_NAME,
+  getSqliteDb,
   getSqliteMigrationClient,
   initSqlite,
   withSqlitePullTransaction,
@@ -68,11 +72,10 @@ const smokeNotes = sqliteTable("__smoke_notes", {
  * else throws so test failures point at the missing shim instead of
  * silently passing through to better-sqlite3.
  */
-function makeFakeExpoSqliteDb(): {
+function makeFakeExpoSqliteDb(db = new Database(":memory:")): {
   db: Database.Database;
   fake: Record<string, unknown>;
 } {
-  const db = new Database(":memory:");
   // The driver issues `begin` / `commit` / `rollback` (and savepoint
   // variants for nested transactions) as raw SQL through `runSync`.
   // better-sqlite3's `prepare(...).run()` is the equivalent.
@@ -184,6 +187,19 @@ beforeEach(() => {
   __resetKvStoreBootForTests();
 });
 
+it("синхронний доступ до SQLite дозволений після завершення ініціалізації", async () => {
+  const { db, fake } = makeFakeExpoSqliteDb();
+  mockOpenDatabaseAsync.mockResolvedValue(fake);
+  try {
+    expect(() => getSqliteDb()).toThrow("called before initSqlite()");
+    const opened = await initSqlite();
+    expect(getSqliteDb()).toBe(opened);
+    expect(mockOpenDatabaseAsync).toHaveBeenCalledTimes(1);
+  } finally {
+    db.close();
+  }
+});
+
 it("надсилає SQL pull-сторінки через хендл транзакції Expo", async () => {
   const primary = makeFakeExpoSqliteDb();
   const transaction = makeFakeExpoSqliteDb();
@@ -215,6 +231,87 @@ it("надсилає SQL pull-сторінки через хендл транз�
   }
 });
 
+it.each([false, true])(
+  "локальні записи чекають завершення pull (відкат: %p)",
+  async (rollBack) => {
+    const dir = mkdtempSync(join(tmpdir(), "sergeant-sqlite-pull-"));
+    const path = join(dir, "pull.sqlite");
+    const primary = makeFakeExpoSqliteDb(new Database(path, { timeout: 0 }));
+    const transaction = makeFakeExpoSqliteDb(
+      new Database(path, { timeout: 0 }),
+    );
+    const failure = new Error("pull interrupted");
+    let pageWritten!: () => void;
+    const pageStarted = new Promise<void>((resolve) => {
+      pageWritten = resolve;
+    });
+    let finishPage!: () => void;
+    const pageCanFinish = new Promise<void>((resolve) => {
+      finishPage = resolve;
+    });
+
+    mockOpenDatabaseAsync.mockResolvedValue({
+      ...primary.fake,
+      withExclusiveTransactionAsync: async (
+        apply: (handle: typeof transaction.fake) => Promise<void>,
+      ) => {
+        transaction.db.exec("BEGIN");
+        try {
+          await apply(transaction.fake);
+          transaction.db.exec("COMMIT");
+        } catch (error) {
+          transaction.db.exec("ROLLBACK");
+          throw error;
+        }
+      },
+    });
+
+    try {
+      const client = await getSqliteMigrationClient();
+      await client.exec("CREATE TABLE notes (value TEXT NOT NULL)");
+      const remote = withSqlitePullTransaction(async (tx) => {
+        await tx.run("INSERT INTO notes VALUES (?)", ["remote"]);
+        pageWritten();
+        await pageCanFinish;
+        if (rollBack) throw failure;
+      }).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      await pageStarted;
+
+      const local = Promise.allSettled([
+        client.run("INSERT INTO notes VALUES (?)", ["local"]),
+        client.all("INSERT INTO notes VALUES (?) RETURNING value", ["outbox"]),
+      ]);
+      const early = jest.fn();
+      void local.then(early);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      const completedDuringPull = early.mock.calls.length;
+      finishPage();
+
+      expect(await remote).toBe(rollBack ? failure : null);
+      expect(await local).toEqual([
+        { status: "fulfilled", value: undefined },
+        { status: "fulfilled", value: [{ value: "outbox" }] },
+      ]);
+      expect(completedDuringPull).toBe(0);
+      expect(
+        primary.db
+          .prepare("SELECT value FROM notes ORDER BY rowid")
+          .pluck()
+          .all(),
+      ).toEqual(rollBack ? ["local", "outbox"] : ["remote", "local", "outbox"]);
+    } finally {
+      finishPage();
+      primary.db.close();
+      transaction.db.close();
+      rmSync(path);
+      rmdirSync(dir);
+    }
+  },
+);
+
 it("ділить raw-клієнт між міграторами одного SQLite-хендла", async () => {
   const first = makeFakeExpoSqliteDb();
   const second = makeFakeExpoSqliteDb();
@@ -240,6 +337,82 @@ it("ділить raw-клієнт між міграторами одного SQL
 });
 
 describe("bootstrapMobileKvStore — імпорт MMKV", () => {
+  it.each([false, true])(
+    "зберігає зміну й видалення налаштувань після pull (відкат: %p)",
+    async (rollBack) => {
+      const dir = mkdtempSync(join(tmpdir(), "sergeant-kv-pull-"));
+      const path = join(dir, "settings.sqlite");
+      const primary = makeFakeExpoSqliteDb(new Database(path, { timeout: 0 }));
+      const transaction = makeFakeExpoSqliteDb(
+        new Database(path, { timeout: 0 }),
+      );
+      const failure = new Error("pull interrupted");
+
+      let pageWritten!: () => void;
+      const pageStarted = new Promise<void>((resolve) => {
+        pageWritten = resolve;
+      });
+      let finishPage!: () => void;
+      const pageCanFinish = new Promise<void>((resolve) => {
+        finishPage = resolve;
+      });
+      mockOpenDatabaseAsync.mockResolvedValue({
+        ...primary.fake,
+        withExclusiveTransactionAsync: async (
+          apply: (handle: typeof transaction.fake) => Promise<void>,
+        ) => {
+          transaction.db.exec("BEGIN");
+          try {
+            await apply(transaction.fake);
+            transaction.db.exec("COMMIT");
+          } catch (error) {
+            transaction.db.exec("ROLLBACK");
+            throw error;
+          }
+        },
+      });
+
+      try {
+        const { sqlite } = await bootstrapMobileKvStore({ mmkv: null });
+        if (!sqlite) throw new Error("SQLite KV store failed to load");
+        await sqlite.upsert({ key: "removed", value: "old", updatedAt: 100 });
+        primary.db.exec("CREATE TABLE incoming (value TEXT NOT NULL)");
+        const pull = withSqlitePullTransaction(async (tx) => {
+          await tx.run("INSERT INTO incoming VALUES (?)", ["remote"]);
+          pageWritten();
+          await pageCanFinish;
+          if (rollBack) throw failure;
+        }).then(
+          () => null,
+          (error: unknown) => error,
+        );
+
+        await pageStarted;
+        const writes = Promise.allSettled([
+          sqlite.upsert({ key: "kept", value: "new", updatedAt: 200 }),
+          sqlite.remove("removed"),
+        ]);
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        finishPage();
+        expect(await pull).toBe(rollBack ? failure : null);
+
+        expect(await writes).toEqual([
+          { status: "fulfilled", value: undefined },
+          { status: "fulfilled", value: undefined },
+        ]);
+        expect(
+          primary.db.prepare("SELECT key, value FROM kv_store").all(),
+        ).toEqual([{ key: "kept", value: "new" }]);
+      } finally {
+        finishPage();
+        primary.db.close();
+        transaction.db.close();
+        rmSync(path);
+        rmdirSync(dir);
+      }
+    },
+  );
+
   it.each([new Error("open failed"), "open failed"])(
     "повідомляє про відмову відкриття без переданого обробника (%s)",
     async (error) => {

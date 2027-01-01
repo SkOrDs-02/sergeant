@@ -157,15 +157,16 @@ vi.mock("../onboarding/FirstActionSheet", () => ({
   ),
 }));
 
-// Кроки онбордингу тепер пункти «Зараз» (redesign v3). Хук сигналів ходить
-// у React Query, тож стабимо сам `useChecklistNow` і фіксуємо, для якого
-// модуля дашборд відкрив вікно онбордингу (`null` = вікно закрите).
-vi.mock("./now/useChecklistNow", () => ({
-  useChecklistNow: (moduleId: string | null) => {
-    mocks.checklistCalls.push(moduleId);
-    return { open: [], done: [] };
-  },
-}));
+// Спостерігаємо за вибором модуля, але перевіряємо справжні рядки й сигнали.
+vi.mock("./now/useChecklistNow", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./now/useChecklistNow")>();
+  return {
+    useChecklistNow: (...args: Parameters<typeof actual.useChecklistNow>) => {
+      mocks.checklistCalls.push(args[0]);
+      return actual.useChecklistNow(...args);
+    },
+  };
+});
 
 vi.mock("../onboarding/DailyNudge", () => ({
   DailyNudge: ({ onDismiss }: { onDismiss: () => void }) => (
@@ -233,6 +234,7 @@ describe("HubDashboard", () => {
     mocks.openHubSettingsSection.mockClear();
     mocks.coachInsightCalls.length = 0;
     mocks.checklistCalls.length = 0;
+    mocks.finykTxs = [];
   });
 
   afterEach(() => {
@@ -277,11 +279,70 @@ describe("HubDashboard", () => {
     expect(screen.queryByTestId("weekly-digest-footer")).toBeNull();
   });
 
+  it.each([
+    ["nutrition", "nutrition"],
+    ["fizruk", null],
+  ] as const)(
+    "єдиний %s після запису їжі потребує власного запису",
+    (moduleId, expected) => {
+      localStorage.setItem(VIBE_PICKS_KEY, JSON.stringify([moduleId]));
+      localStorage.setItem(
+        "nutrition_log_v1",
+        JSON.stringify({
+          "2026-04-28": { meals: [{ id: "m1", name: "Омлет" }] },
+        }),
+      );
+      renderDashboard({ user: userAged(2) });
+      expect(mocks.checklistCalls.at(-1)).toBe(expected);
+    },
+  );
+
+  it("після першого омлету немає пропозиції налаштувати Фінік", () => {
+    localStorage.setItem(
+      VIBE_PICKS_KEY,
+      JSON.stringify(["finyk", "nutrition"]),
+    );
+    localStorage.setItem(
+      "nutrition_log_v1",
+      JSON.stringify({
+        "2026-04-28": { meals: [{ id: "m1", name: "Омлет" }] },
+      }),
+    );
+    renderDashboard({ user: userAged(2) });
+    expect(mocks.checklistCalls.at(-1)).toBeNull();
+  });
+
+  it.each([
+    [["finyk"], ["add_expense", "set_budget", "connect_bank"]],
+    [["finyk", "nutrition"], []],
+  ])(
+    "лише надходження з модулями %j не відкриває Аналіз",
+    (modules, expected) => {
+      localStorage.setItem(VIBE_PICKS_KEY, JSON.stringify(modules));
+      localStorage.setItem(
+        "finyk_tx_cache",
+        JSON.stringify({ transactions: [{ id: "i1", amount: 1200 }] }),
+      );
+      mocks.finykTxs = [{ id: "i1", amount: 1200, time: Date.now() }];
+      renderDashboard({ user: userAged(2) });
+      expect(
+        screen
+          .queryAllByTestId("checklist-now-row")
+          .map((row) => row.dataset["stepId"]),
+      ).toEqual(expected);
+    },
+  );
+
   it("renders module checklist post-FTUX within first week (single-hero S3.5)", () => {
     // Past the FTUX gate (default beforeEach state): `hasRealEntry` true,
     // `firstActionVisible` false, `sessionDays <= 7`. The checklist now
     // takes over as the post-celebration guide toward 2nd/3rd entry.
     localStorage.setItem(VIBE_PICKS_KEY, JSON.stringify(["finyk"]));
+    localStorage.setItem(
+      "finyk_manual_expenses_v1",
+      JSON.stringify([{ id: "e1", amount: 12 }]),
+    );
+    mocks.finykTxs = [{ id: "e1", amount: -1200, time: Date.now() }];
 
     renderDashboard();
 
@@ -294,6 +355,11 @@ describe("HubDashboard", () => {
     // users who had been running Фінік for months. The FTUX window is now
     // anchored to the server-stamped account age instead.
     localStorage.setItem(VIBE_PICKS_KEY, JSON.stringify(["finyk"]));
+    localStorage.setItem(
+      "finyk_manual_expenses_v1",
+      JSON.stringify([{ id: "e1", amount: 12 }]),
+    );
+    mocks.finykTxs = [{ id: "e1", amount: -1200, time: Date.now() }];
 
     renderDashboard({ user: userAged(200) });
 
@@ -302,6 +368,11 @@ describe("HubDashboard", () => {
 
   it("still shows the checklist for a genuinely new account", () => {
     localStorage.setItem(VIBE_PICKS_KEY, JSON.stringify(["finyk"]));
+    localStorage.setItem(
+      "finyk_manual_expenses_v1",
+      JSON.stringify([{ id: "e1", amount: 12 }]),
+    );
+    mocks.finykTxs = [{ id: "e1", amount: -1200, time: Date.now() }];
 
     renderDashboard({ user: userAged(2) });
 

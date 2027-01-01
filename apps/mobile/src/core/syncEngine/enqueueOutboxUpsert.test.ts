@@ -6,8 +6,8 @@
  *  1. Unit — enqueueOutboxUpsert helper: inserts, idempotency, userId guard.
  *  2. Integration — adapter-level: calling applyRoutineDualWriteOps /
  *     applyFinykDualWriteOps writes both to the module table and appends
- *     a row to sync_op_outbox (fire-and-forget enqueue is confirmed by
- *     asserting the row count after await).
+ *     a row to sync_op_outbox (fire-and-forget enqueue is checked after
+ *     the in-memory SQLite promises have settled).
  *
  * Uses better-sqlite3 for an in-memory DB so tests are fast and hermetic.
  */
@@ -33,6 +33,7 @@ import {
 
 // Routine adapter
 import { applyRoutineDualWriteOps } from "../../modules/routine/lib/sqliteWriter/adapter";
+import { migrateRoutine } from "../../modules/routine/lib/clientMigrate";
 // Finyk adapter
 import { applyFinykDualWriteOps } from "../../modules/finyk/lib/sqliteWriter/adapter";
 
@@ -76,6 +77,10 @@ function listOutboxRows(client: SqliteMigrationClient): OutboxRow[] {
       ORDER BY id ASC`,
     [],
   ) as unknown as OutboxRow[];
+}
+
+function settleOutboxWrites(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
 }
 
 // ---------------------------------------------------------------------------
@@ -196,6 +201,74 @@ describe("enqueueOutboxUpsert helper (mobile)", () => {
     const parsed: unknown = JSON.parse(rows[0]?.row as string);
     expect(parsed).toEqual({ id: "x", nested: { a: 1 } });
   });
+
+  it.each([
+    { version: "порожня база", migrations: [] },
+    {
+      version: "стара черга без user_id",
+      migrations: ROUTINE_CLIENT_MIGRATIONS.filter(
+        ({ name }) => name < "006_sync_op_outbox_user_id.sql",
+      ),
+    },
+  ])(
+    "записує першу операцію без відкриття Рутини ($version)",
+    async ({ migrations }) => {
+      const coldDb = new Database(":memory:");
+      const coldClient = makeSqliteClient(coldDb);
+      try {
+        if (migrations.length > 0) {
+          await runMigrations({
+            adapter: createSqliteAdapter(coldClient),
+            files: migrations,
+            tableName: ROUTINE_MIGRATIONS_TABLE,
+          });
+        }
+        await expect(
+          enqueueOutboxUpsert(coldClient, baseInput),
+        ).resolves.toEqual({
+          id: expect.any(Number),
+          inserted: true,
+        });
+        expect(listOutboxRows(coldClient)).toEqual([
+          expect.objectContaining({
+            user_id: "user-1",
+            idempotency_key: "test-key-001",
+          }),
+        ]);
+      } finally {
+        coldDb.close();
+      }
+    },
+  );
+
+  it("розблоковує запис після одноразового збою спільної міграції", async () => {
+    const coldDb = new Database(":memory:");
+    const coldClient = makeSqliteClient(coldDb);
+    const error = new Error("SQLite temporarily unavailable");
+    const exec = jest.spyOn(coldClient, "exec").mockImplementationOnce(() => {
+      throw error;
+    });
+    try {
+      const results = await Promise.allSettled([
+        enqueueOutboxUpsert(coldClient, baseInput),
+        migrateRoutine(coldClient),
+      ]);
+      expect(results).toEqual([
+        { status: "rejected", reason: error },
+        { status: "rejected", reason: error },
+      ]);
+      expect(exec).toHaveBeenCalledTimes(1);
+
+      const [first] = await Promise.all([
+        enqueueOutboxUpsert(coldClient, baseInput),
+        migrateRoutine(coldClient),
+      ]);
+      expect(first.inserted).toBe(true);
+      expect(listOutboxRows(coldClient)).toHaveLength(1);
+    } finally {
+      coldDb.close();
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -212,11 +285,7 @@ describe("routine adapter enqueue integration (mobile)", () => {
   beforeEach(async () => {
     db = new Database(":memory:");
     client = makeSqliteClient(db);
-    await runMigrations({
-      adapter: createSqliteAdapter(client),
-      files: ROUTINE_CLIENT_MIGRATIONS,
-      tableName: ROUTINE_MIGRATIONS_TABLE,
-    });
+    await migrateRoutine(client);
   });
 
   afterEach(() => {
@@ -245,7 +314,7 @@ describe("routine adapter enqueue integration (mobile)", () => {
     expect(entries).toHaveLength(1);
     expect(entries[0]?.id).toBe("habit-1:2026-07-10");
 
-    // Outbox — must have at least one routine_entries row (plus possible streaks increment)
+    await settleOutboxWrites();
     const outbox = listOutboxRows(client);
     const entriesOutbox = outbox.filter(
       (r) => r.table_name === "routine_entries",
@@ -285,6 +354,7 @@ describe("routine adapter enqueue integration (mobile)", () => {
       { userId: USER_ID, clientTs: tsLater },
     );
 
+    await settleOutboxWrites();
     const outbox = listOutboxRows(client);
     const deleteOps = outbox.filter(
       (r) => r.table_name === "routine_entries" && r.op === "delete",
@@ -308,13 +378,7 @@ describe("finyk adapter enqueue integration (mobile)", () => {
   beforeEach(async () => {
     db = new Database(":memory:");
     client = makeSqliteClient(db);
-    // Run routine migrations first (contains sync_op_outbox + sync_op_cursor)
-    await runMigrations({
-      adapter: createSqliteAdapter(client),
-      files: ROUTINE_CLIENT_MIGRATIONS,
-      tableName: ROUTINE_MIGRATIONS_TABLE,
-    });
-    // Then finyk table migrations
+    // Фінік може відкритися першим, коли спільна черга ще не створена.
     await runMigrations({
       adapter: createSqliteAdapter(client),
       files: FINYK_CLIENT_MIGRATIONS,
@@ -347,7 +411,7 @@ describe("finyk adapter enqueue integration (mobile)", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.user_id).toBe(USER_ID);
 
-    // Outbox
+    await settleOutboxWrites();
     const outbox = listOutboxRows(client);
     const idOutbox = outbox.filter(
       (r) => r.table_name === "finyk_hidden_accounts",
@@ -368,6 +432,7 @@ describe("finyk adapter enqueue integration (mobile)", () => {
       { userId: USER_ID, clientTs: CLIENT_TS },
     );
 
+    await settleOutboxWrites();
     const outbox = listOutboxRows(client);
     const nwOutbox = outbox.filter(
       (r) => r.table_name === "finyk_networth_history",
@@ -394,10 +459,10 @@ describe("finyk adapter enqueue integration (mobile)", () => {
       { userId: USER_ID, clientTs: CLIENT_TS },
     );
 
-    const outbox = listOutboxRows(client);
-    const monoOutbox = outbox.filter(
-      (r) => r.table_name === "finyk_mono_debt_links",
+    await settleOutboxWrites();
+    const outboxTable = db.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sync_op_outbox'",
     );
-    expect(monoOutbox).toHaveLength(0);
+    expect(outboxTable.get()).toBeUndefined();
   });
 });
