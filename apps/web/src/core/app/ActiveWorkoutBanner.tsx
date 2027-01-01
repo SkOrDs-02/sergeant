@@ -99,13 +99,13 @@ function ActiveWorkoutBannerTimer({ activeId }: { activeId: string }) {
   return (
     <div
       ref={bannerRef}
-      className="shrink-0 bg-bg px-4 py-2"
+      className="mx-auto w-full max-w-lg shrink-0 bg-bg px-4 py-2"
       aria-live="polite"
     >
       <button
         type="button"
         onClick={() => openHubModule("fizruk", `#workout/${activeId}`)}
-        className="mx-auto flex w-full max-w-lg min-h-12 items-center rounded-lg border border-control bg-panel px-4 py-1.5 text-start text-text hover:bg-panelHi transition-colors focus-ring"
+        className="flex w-full min-h-12 items-center rounded-lg border border-control bg-panel px-4 py-1.5 text-start text-text hover:bg-panelHi transition-colors focus-ring"
         aria-label={messages.fizruk.returnToActiveWorkout}
       >
         <span className="min-w-0 text-style-label">{label}</span>

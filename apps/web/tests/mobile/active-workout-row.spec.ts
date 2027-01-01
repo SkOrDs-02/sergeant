@@ -64,6 +64,22 @@ test("активне тренування займає власний рядок
   });
   expect(gap).toBeGreaterThanOrEqual(-1);
   expect(gap).toBeLessThanOrEqual(18);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect
+    .poll(() =>
+      receipt.evaluate((button) => {
+        const row = document
+          .querySelector("nav.bottom-nav-shell")
+          ?.previousElementSibling?.querySelector("button");
+        if (!row) return Infinity;
+        return Math.abs(
+          row.getBoundingClientRect().right -
+            button.getBoundingClientRect().right,
+        );
+      }),
+    )
+    .toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 320, height: 700 });
   await resume.click();
   await expect(page).toHaveURL(/\/fizruk\//);
   await expect(resume).toHaveCount(0);
