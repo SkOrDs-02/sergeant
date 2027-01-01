@@ -2,7 +2,13 @@
  * Last validated: 2026-05-14
  * Status: Active
  */
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { useVisualKeyboardInset } from "@sergeant/shared";
 import { cn } from "@shared/lib/ui/cn";
 import { Icon } from "@shared/components/ui/Icon";
@@ -37,7 +43,7 @@ import { messages } from "@shared/i18n/uk";
  *
  * Layout contract:
  * - Rendered at the bottom of the hub `<div h-dvh flex-col>` shell, so
- *   `ActiveWorkoutBanner` and other floating chrome must offset
+ *   floating elements must offset
  *   their `bottom:` by the nav's real height to sit above it: at least
  *   60 px + safe-area-inset-bottom, more when the text is scaled — read the
  *   measured `--sgt-bottom-nav-inset` instead of hardcoding the 60 px.
@@ -207,6 +213,7 @@ function HubBottomNavTab({
 }
 
 export interface HubBottomNavProps {
+  aboveNav?: ReactNode;
   hubView: HubView;
   onChange: (view: HubView) => void;
   /**
@@ -231,6 +238,7 @@ export interface HubBottomNavProps {
 }
 
 export function HubBottomNav({
+  aboveNav,
   hubView,
   onChange,
   showReports = true,
@@ -415,7 +423,7 @@ export function HubBottomNav({
   // табі сидить у своїй унікальній точці замість центру колонки.
   const columnCount = tabs.length + (authAction ? 1 : 0);
 
-  return (
+  const nav = (
     <nav
       ref={navRef}
       aria-label={messages.nav.hubSections}
@@ -484,5 +492,11 @@ export function HubBottomNav({
         )}
       </div>
     </nav>
+  );
+  return (
+    <>
+      {!kbHidden && aboveNav}
+      {nav}
+    </>
   );
 }

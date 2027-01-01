@@ -270,7 +270,7 @@ export function WorkoutJournalSection({
             return;
           dismissFinishUndo(activeWorkout.id);
           setRestTimer?.(null);
-          onClose();
+          (onBackToHistory ?? onClose)();
         }}
       />
     );

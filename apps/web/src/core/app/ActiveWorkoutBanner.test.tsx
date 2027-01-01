@@ -77,6 +77,34 @@ describe("ActiveWorkoutBanner", () => {
     expect(container.firstChild).toBeNull();
   });
 
+  it("після пізньої появи показує сфокусовану дію без переходу на плашку", () => {
+    const view = (
+      <>
+        <button type="button">Прогрес</button>
+        <ActiveWorkoutBanner />
+      </>
+    );
+    const { rerender } = render(view);
+    const action = screen.getByText("Прогрес");
+    action.focus();
+    const scroll = vi.fn();
+    action.scrollIntoView = scroll;
+    vi.spyOn(action, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 20, 200, 60),
+    );
+    mockUseActive.mockReturnValue("w-1");
+    rerender(
+      <>
+        <button type="button">Прогрес</button>
+        <ActiveWorkoutBanner />
+      </>,
+    );
+    expect(scroll).toHaveBeenCalledWith(
+      expect.objectContaining({ block: "nearest" }),
+    );
+    expect(action).toHaveFocus();
+  });
+
   it("renders the resume CTA when a workout is active", () => {
     mockUseActive.mockReturnValue("w-1");
     render(<ActiveWorkoutBanner />);
@@ -99,7 +127,7 @@ describe("ActiveWorkoutBanner", () => {
     act(() => {
       vi.advanceTimersByTime(60_000);
     });
-    expect(screen.getByText("1 хв · Тренування триває")).toBeInTheDocument();
+    expect(screen.getByText("Тренування · 1 хв")).toBeInTheDocument();
   });
 
   // PR-Z2 (аудит 2026-09-13, хвиля 6): регресія — `useState(() => Date.now())`
@@ -121,7 +149,7 @@ describe("ActiveWorkoutBanner", () => {
     render(<ActiveWorkoutBanner />);
 
     // 50 хв уже минуло — жодного `advanceTimersByTime` не знадобилось.
-    expect(screen.getByText("50 хв · Тренування триває")).toBeInTheDocument();
+    expect(screen.getByText("Тренування · 50 хв")).toBeInTheDocument();
   });
 
   it("keeps the real elapsed time across a remount — returning to the hub must not reset the counter to 0", () => {
@@ -136,7 +164,7 @@ describe("ActiveWorkoutBanner", () => {
     });
 
     const { unmount } = render(<ActiveWorkoutBanner />);
-    expect(screen.getByText("50 хв · Тренування триває")).toBeInTheDocument();
+    expect(screen.getByText("Тренування · 50 хв")).toBeInTheDocument();
 
     // Simulates leaving the module (this instance is `ModuleShell`'s) and
     // arriving on the hub, where `HubHomeView` mounts a brand-new
@@ -145,7 +173,7 @@ describe("ActiveWorkoutBanner", () => {
     vi.setSystemTime(new Date("2026-09-13T13:00:00.000Z"));
     render(<ActiveWorkoutBanner />);
 
-    expect(screen.getByText("60 хв · Тренування триває")).toBeInTheDocument();
+    expect(screen.getByText("Тренування · 60 хв")).toBeInTheDocument();
   });
 
   // Хвиля 6 (ревізія 2026-11-17): після перезапуску PWA на хабі банер
@@ -176,6 +204,6 @@ describe("ActiveWorkoutBanner", () => {
       readTick.notify();
     });
 
-    expect(screen.getByText("50 хв · Тренування триває")).toBeInTheDocument();
+    expect(screen.getByText("Тренування · 50 хв")).toBeInTheDocument();
   });
 });

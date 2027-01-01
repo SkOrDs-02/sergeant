@@ -55,4 +55,17 @@ test("Назад повертає до відкритого тренування
       .poll(async () => Math.abs((await top()) - before))
       .toBeLessThan(3);
   }
+
+  await row.click();
+  await page.getByText("Інші дії", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "Видалити тренування", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/fizruk\/history$/);
+  await expect(
+    page.getByRole("button", { name: /Присідання 36\b/ }),
+  ).toBeFocused();
+  await expect(row).toHaveCount(0);
+  await page.getByRole("button", { name: "Повернути", exact: true }).click();
+  await expect(row).toBeVisible();
 });

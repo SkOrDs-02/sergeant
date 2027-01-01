@@ -33,7 +33,10 @@ import type { SyncEngineEventTarget } from "@sergeant/api-client";
 
 export interface NetInfoLike {
   addEventListener(
-    listener: (state: { readonly isConnected?: boolean | null }) => void,
+    listener: (state: {
+      readonly isConnected?: boolean | null;
+      readonly isInternetReachable?: boolean | null;
+    }) => void,
   ): () => void;
 }
 
@@ -81,11 +84,17 @@ export function createNetInfoEventTarget(
   const ensureSubscription = (): void => {
     if (unsubscribe !== null) return;
     unsubscribe = netInfo.addEventListener((state) => {
-      const nextOnline = state.isConnected === true;
+      // false означає, що лінк є, але інтернет недоступний.
+      // null означає, що перевірка ще триває: тоді довіряємо лінку.
+      const nextOnline =
+        state.isConnected === true && state.isInternetReachable !== false;
+      const reconnected = nextOnline && !lastOnline;
+      // Слухач може негайно запустити push, який читає isOnline().
+      lastOnline = nextOnline;
       // Only fan out on the offline → online edge to mirror the
       // browser `window.online` semantics consumed by the
       // `flushOnReconnect` adapter.
-      if (nextOnline && !lastOnline && onlineListeners.size > 0) {
+      if (reconnected && onlineListeners.size > 0) {
         const event = makeSyntheticEvent("online");
         for (const listener of [...onlineListeners]) {
           try {
@@ -98,7 +107,6 @@ export function createNetInfoEventTarget(
           }
         }
       }
-      lastOnline = nextOnline;
     });
   };
 

@@ -161,6 +161,7 @@ export function HubHomeView(props: HubHomeViewProps) {
       />
 
       <HubBottomNav
+        aboveNav={<ActiveWorkoutBanner hidden={inFtuxSession} />}
         hubView={ui.hubView}
         onChange={ui.setHubView}
         // UX-feedback 2026-05-08: «Звіти» була прихована до першого
@@ -172,12 +173,6 @@ export function HubHomeView(props: HubHomeViewProps) {
         showProfile={!!user}
         onShowAuth={!user ? onOpenAuth : undefined}
       />
-
-      {/* Persistent shortcut back to an in-progress Fizruk workout.
-          Hidden during FTUX so the splash stays single-CTA; otherwise
-          visible whenever `fizruk_active_workout_id_v1` is set, so the
-          user never loses the thread after jumping to another tab. */}
-      <ActiveWorkoutBanner hidden={inFtuxSession} />
 
       <HubModals
         searchOpen={ui.searchOpen}

@@ -96,15 +96,24 @@ export function WorkoutHistoryList({
   // Новий вхід в Історію отримує власний запис, без цього маркера.
   const [anchor] = useState(() => {
     const saved = window.history.state?.fizrukHistoryRow as
-      { id: string; top: number } | undefined;
+      { id: string; top: number; next?: string; previous?: string } | undefined;
     if (!saved || !Number.isFinite(saved.top)) return;
-    const index = workoutList.findIndex((w) => w.id === saved.id);
+    // Після видалення повертаємось до сусіда, навіть якщо порядок змінився.
+    let index = workoutList.findIndex((w) => w.id === saved.id);
+    if (index < 0 && saved.next)
+      index = workoutList.findIndex((w) => w.id === saved.next);
+    if (index < 0 && saved.previous)
+      index = workoutList.findIndex((w) => w.id === saved.previous);
     if (index < 0) return;
     // Рядка може ще не бути в DOM. Спершу наближаємо вікно до нього.
     let offset = 0;
     for (let i = 0; i < index; i++)
       offset += estimateJournalRowHeight(workoutList[i], weekHeaders);
-    return { ...saved, offset: Math.max(0, offset - saved.top) };
+    return {
+      id: workoutList[index]?.id,
+      top: saved.top,
+      offset: Math.max(0, offset - saved.top),
+    };
   });
   const restored = useRef(false);
   const restore = useCallback(
@@ -140,7 +149,15 @@ export function WorkoutHistoryList({
         scrollElement.getBoundingClientRect().top;
       try {
         window.history.replaceState(
-          { ...window.history.state, fizrukHistoryRow: { id, top } },
+          {
+            ...window.history.state,
+            fizrukHistoryRow: {
+              id,
+              top,
+              next: workoutList[index + 1]?.id,
+              previous: workoutList[index - 1]?.id,
+            },
+          },
           "",
         );
       } catch {
