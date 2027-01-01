@@ -196,10 +196,11 @@ export function useChatSend({
 
   const [input, setInput] = useState(initialChatInput);
   useChatInputDraft(input);
-  // Непорожній композер — незбережений ввід: тихий idle-reload сервіс-воркера
-  // його не знищує (data-45, `core/app/autoUpdate.ts`).
-  useRegisterDirtyState(input.trim() !== "");
   const [loading, setLoading] = useState(false);
+  // Незбережений ввід: набраний текст або хід у польоті (надісланий файл уже
+  // знято з композера, а картки ще немає). Тихий idle-reload воркера (data-45,
+  // `core/app/autoUpdate.ts`) і перехід зі сповіщення його не знищують.
+  useRegisterDirtyState(loading || input.trim() !== "");
   const [step, setStep] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
   const [paywallOpen, setPaywallOpen] = useState(false);

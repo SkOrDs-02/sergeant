@@ -4,6 +4,7 @@
  * Вибрані, але ще не надіслані файли композера чату.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRegisterDirtyState } from "@shared/hooks/useRegisterDirtyState";
 import { addAttachmentFiles } from "./attachmentFiles";
 
 export interface ChatAttachmentsState {
@@ -28,6 +29,8 @@ export type SendableAttachments = Pick<
 export function useChatAttachments(): ChatAttachmentsState {
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // Файл без тексту теж незбережений ввід: сторінка його не відновить.
+  useRegisterDirtyState(files.length > 0);
 
   const previews = useMemo(
     () =>
