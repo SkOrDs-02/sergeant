@@ -352,6 +352,22 @@ describe("xlsxToGrid — типи клітинок", () => {
 });
 
 describe("xlsxToGrid — датові стилі", () => {
+  it.each(["[Red]0.00", "0.00\\d"])(
+    "залишає число за недатовим форматом %s",
+    (formatCode) => {
+      const xlsx = xlsxWithSheet(
+        '<row><c r="A1" s="0"><v>46250</v></c></row>',
+        {
+          styles: `<styleSheet>
+          <numFmts><numFmt numFmtId="164" formatCode="${formatCode}"/></numFmts>
+          <cellXfs><xf numFmtId="164"/></cellXfs>
+        </styleSheet>`,
+        },
+      );
+      expect(xlsxToGrid(xlsx)).toEqual([["46250"]]);
+    },
+  );
+
   it("не застосовує невикористаний формат дати, коли у стилях немає cellXfs", () => {
     const grid = xlsxToGrid(
       xlsxWithSheet(`<row><c><v>46250</v></c></row>`, {

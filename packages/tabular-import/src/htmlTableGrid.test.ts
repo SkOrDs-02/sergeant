@@ -6,6 +6,17 @@ import {
 } from "./htmlTableGrid.js";
 
 describe("htmlTableToGrid", () => {
+  it("зберігає місце об’єднаних колонок і знак порівняння в тексті", () => {
+    const html = `<TABLE>
+      <TR><TH COLSPAN='2'>Група</TH><TH>Сума</TH></TR>
+      <TR><TD>A < B</TD><TD>Перша<br>частина</TD><TD>42</TD></TR>
+    </TABLE>`;
+    expect(htmlTableToGrid(html)).toEqual([
+      ["Група", "", "Сума"],
+      ["A < B", "Перша частина", "42"],
+    ]);
+  });
+
   it("читає звичайну HTML-таблицю", () => {
     const html = `<table>
       <tr><th>Дата</th><th>Опис</th><th>Сума</th></tr>
