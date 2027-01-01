@@ -34,6 +34,7 @@ import {
 import { kvStore } from "@sergeant/db-schema/sqlite";
 import {
   createSqliteAdapter,
+  withSqliteClientLock,
   type SqliteMigrationClient,
 } from "@sergeant/db-schema/migrate/sqlite";
 // Mirror of the web fix: import the runner from the dedicated
@@ -131,14 +132,21 @@ function upsertKvStoreRow(
 }
 
 /** Адаптер асинхронного збереження для SQLite-кешу після запуску. */
-function makeSqliteKvStoreClient(db: SqliteDb): SqliteKVStoreClient {
+function makeSqliteKvStoreClient(
+  db: SqliteDb,
+  migrationClient: SqliteMigrationClient,
+): SqliteKVStoreClient {
+  // Drizzle працює через основний хендл. Чекаємо, якщо виділений
+  // хендл pull ще тримає транзакцію запису.
   return {
-    async upsert(row) {
-      await upsertKvStoreRow(db, row);
-    },
-    async remove(key) {
-      await db.delete(kvStore).where(eq(kvStore.key, key));
-    },
+    upsert: (row) =>
+      withSqliteClientLock(migrationClient, async () => {
+        await upsertKvStoreRow(db, row);
+      }),
+    remove: (key) =>
+      withSqliteClientLock(migrationClient, async () => {
+        await db.delete(kvStore).where(eq(kvStore.key, key));
+      }),
   };
 }
 
@@ -261,7 +269,7 @@ async function loadMobileKvStore(
     return { boot: kvStoreBoot, sqlite: null, loaded: false };
   }
 
-  const sqliteClient = makeSqliteKvStoreClient(db);
+  const sqliteClient = makeSqliteKvStoreClient(db, migrationClient);
 
   // 4. One-time MMKV→kv_store import. Skipped if the marker is already
   // in the warm cache (or the caller passed mmkv: null).
