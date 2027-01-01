@@ -1,6 +1,12 @@
-// Status: Active. Один синтетичний акаунт, два сеанси Chromium. Лише на одноразовій локальній БД.
+// Status: Active. Один синтетичний акаунт, два сеанси на сценарій. Лише на одноразовій локальній БД.
 import { randomUUID } from "node:crypto";
-import { test, expect, type Page, type BrowserContext } from "@playwright/test";
+import {
+  test,
+  expect,
+  type Page,
+  type BrowserContext,
+  type Browser,
+} from "@playwright/test";
 import { seedFTUX } from "../utils/seedFTUX";
 
 test.use({
@@ -26,6 +32,23 @@ test("Фізрук · офлайн-нотатка переживає збій в
   browserName,
 }) => {
   test.skip(browserName !== "chromium", "Page.crash потребує CDP");
+  await recoverNote(page, browser, baseURL, "crash");
+});
+
+test("Фізрук · закрити вкладку офлайн й відкрити після повернення мережі", async ({
+  page,
+  baseURL,
+  browser,
+}) => {
+  await recoverNote(page, browser, baseURL, "close");
+});
+
+async function recoverNote(
+  page: Page,
+  browser: Browser,
+  baseURL: string | undefined,
+  mode: "crash" | "close",
+) {
   test.setTimeout(210000);
   const origin = new URL(baseURL!).origin;
   expect(origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
@@ -84,23 +107,28 @@ test("Фізрук · офлайн-нотатка переживає збій в
     { timeout: 45000 },
   );
   await page.context().setOffline(true);
+  expect(await page.evaluate(() => navigator.onLine)).toBe(false);
   const note = "Кут " + randomUUID().slice(0, 8);
   await add(page).click();
   await field(page).fill(note);
   await button(page, "Зберегти").click();
   await expect(edit(page, note)).toBeVisible();
-  const session = await page.context().newCDPSession(page);
-  const crashed = page.waitForEvent("crash", { timeout: 10000 });
-  void session.send("Page.crash").catch(() => {});
-  await crashed;
+  if (mode === "crash") {
+    const session = await page.context().newCDPSession(page);
+    const crashed = page.waitForEvent("crash", { timeout: 10000 });
+    void session.send("Page.crash").catch(() => {});
+    await crashed;
+  }
   // Інакше setOffline звернеться й до аварійної вкладки.
   await page.close();
 
+  if (mode === "close") await page.context().setOffline(false);
   const restored = await page.context().newPage();
-  await restored.goto(path);
-  expect(await restored.evaluate(() => navigator.onLine)).toBe(false);
-  await expect(edit(restored, note)).toBeVisible({ timeout: 20000 });
-
+  if (mode === "crash") {
+    await restored.goto(path, { waitUntil: "domcontentloaded" });
+    expect(await restored.evaluate(() => navigator.onLine)).toBe(false);
+    await expect(edit(restored, note)).toBeVisible({ timeout: 20000 });
+  }
   const ack = restored.waitForResponse(
     async (r) => {
       if (!r.ok() || new URL(r.url()).pathname !== "/api/v2/sync/push")
@@ -116,8 +144,13 @@ test("Фізрук · офлайн-нотатка переживає збій в
     },
     { timeout: 45000 },
   );
-  await restored.context().setOffline(false);
-  await ack;
+  await Promise.all([
+    ack,
+    mode === "crash"
+      ? restored.context().setOffline(false)
+      : restored.goto(path, { waitUntil: "domcontentloaded" }),
+  ]);
+  await expect(edit(restored, note)).toBeVisible({ timeout: 30000 });
 
   const second = await browser.newContext({
     baseURL: origin,
@@ -134,4 +167,4 @@ test("Фізрук · офлайн-нотатка переживає збій в
   } finally {
     await second.close();
   }
-});
+}
