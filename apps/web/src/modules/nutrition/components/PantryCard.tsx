@@ -33,6 +33,7 @@ import { usePantryCategoryRefine } from "../hooks/usePantryCategoryRefine";
 import type { PantryItem } from "../lib/pantryTextParser";
 import type { PantryItemSource } from "@sergeant/nutrition-domain";
 import { isPantryItemLowStock } from "../lib/pantryLowStock";
+import { pantryRowKey } from "../lib/pantryRowFocus";
 import type { AmbiguousPantryUnit } from "../lib/pantryAmbiguousUnitMemory";
 
 const t = nutritionPagesMessages.pantry;
@@ -101,7 +102,7 @@ function ItemRow({ item, idx, editItemAt, busy }: ItemRowProps) {
   const expandable = sources.length >= 2;
   const [open, setOpen] = useState(false);
   return (
-    <div>
+    <div data-pantry-row={pantryRowKey(item)}>
       <div className="flex items-center gap-2 min-h-[44px]">
         <button
           type="button"
@@ -231,6 +232,7 @@ function InventoryList({
           onClick={onAdd}
           disabled={busy}
           aria-label="Додати продукти"
+          data-pantry-add=""
         >
           <Icon name="plus" size="sm" aria-hidden />
           Продукт
@@ -259,6 +261,7 @@ function InventoryList({
       {searchOpen && (
         <Input
           ref={focusOnMount}
+          data-pantry-search=""
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}

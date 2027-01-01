@@ -24,9 +24,8 @@
  * «Скан» рендериться лише коли передано `onScanBarcode` (той самий гейт,
  * що був у старій кнопці); «З чека» — лише коли Сільпо звʼязано
  * (`useSilpoSyncState`, той самий гейт, що був у `SilpoPantryReplenishEntry`,
- * яку цей компонент замінює й забирає з дерева). Тому колонок у сітці або
- * дві, або три, або чотири — Tailwind-класи нижче перелічені явно
- * (`grid-cols-2/3/4`), бо динамічний рядок класу JIT не підхопить.
+ * яку цей компонент замінює й забирає з дерева). Тому сегментів два, три
+ * або чотири.
  *
  * **Тап при відкритій клавіатурі (фідбек власника 2026-11-19).** Усі
  * сегменти натискаються без зняття фокуса з поля (`keepFieldFocusProps`):
@@ -80,15 +79,16 @@ function SegmentButton({ seg }: { seg: Segment }) {
       disabled={seg.disabled}
       aria-label={seg.ariaLabel}
       aria-pressed={seg.active}
+      data-pantry-add={seg.active ? "" : undefined}
       className={cn(
-        "min-h-[44px] rounded-lg border border-border-strong px-1.5 py-2 flex items-center justify-center",
-        "text-style-label font-semibold text-text truncate transition-colors",
+        "min-h-[44px] w-full rounded-lg border border-border-strong px-1.5 py-2 flex items-center justify-center whitespace-nowrap",
+        "text-style-label font-semibold text-text transition-colors",
         "hover:bg-line/40 disabled:opacity-50 focus-ring",
         // Обраний режим позначено заливкою-нейтраллю, не hue модуля.
         seg.active && "bg-line/60",
       )}
     >
-      <span className="truncate max-w-full">{seg.label}</span>
+      {seg.label}
     </button>
   );
 }
@@ -157,22 +157,20 @@ export function PantrySourceTabs({
     });
   }
 
-  const columnsClass =
-    segments.length === 4
-      ? "grid-cols-4"
-      : segments.length === 3
-        ? "grid-cols-3"
-        : "grid-cols-2";
-
   return (
     <>
       <div
         role="group"
         aria-label={messages.nutrition.pantryCard.sourceStripLabel}
-        className={cn("grid gap-1.5 mb-3", columnsClass)}
+        className="mb-3 flex flex-wrap gap-1.5"
       >
+        {/* Рівні частки, доки підписи вміщаються; за великого шрифту сегмент
+            переходить на новий рядок цілим. Обгортка, бо `mobile.css` задає
+            кнопкам власний min-width на дотикових екранах. */}
         {segments.map((seg) => (
-          <SegmentButton key={seg.key} seg={seg} />
+          <div key={seg.key} className="min-w-max flex-[1_1_0]">
+            <SegmentButton seg={seg} />
+          </div>
         ))}
       </div>
       {silpoConnected && (

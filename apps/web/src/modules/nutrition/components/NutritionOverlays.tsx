@@ -2,7 +2,13 @@
  * Last validated: 2026-06-15
  * Status: Active
  */
-import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import {
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import {
   todayISODate,
   type Meal,
@@ -25,6 +31,13 @@ import type { useToast } from "@shared/hooks/useToast";
 import { mealsByTypeForDay } from "../lib/nutritionStats";
 import { PantryManagerSheet } from "./PantryManagerSheet";
 import { ItemEditSheet } from "./ItemEditSheet";
+import {
+  focusRestoredPantryRow,
+  neighborPantryRowKey,
+  pantryListFallback,
+  pantryRowButton,
+  pantryRowKey,
+} from "../lib/pantryRowFocus";
 import { PantryRecipesSheet } from "./PantryRecipesSheet";
 import { PantryVariantChoiceSheet } from "./PantryVariantChoiceSheet";
 import { BarcodeScanner } from "./BarcodeScanner";
@@ -140,6 +153,14 @@ export function NutritionOverlays({
     surface: addMealInitialStep ?? "source",
   });
 
+  // Куди повернути фокус з аркуша, коли рядок, що його відкрив, зник.
+  const returnRow = useRef<string | null>(null);
+  const focusAfterItemSheet = () => {
+    const key = returnRow.current ?? pantry.itemEdit.itemId ?? null;
+    returnRow.current = null;
+    return pantryRowButton(key) ?? pantryListFallback();
+  };
+
   const takeEditedItem = () => {
     const { itemId, idx } = pantry.itemEdit;
     // Pull міг зсунути позиції, поки аркуш відкритий: адреса це id.
@@ -148,10 +169,16 @@ export function NutritionOverlays({
       : idx;
     const removed = pantry.pantryItems[at];
     if (!removed) return null;
+    const key = pantryRowKey(removed);
+    returnRow.current = neighborPantryRowKey(key);
     pantry.removeItemAt(at);
     return {
+      key,
       name: removed.name,
-      undo: () => pantry.restoreRow(removed, { revive: true }),
+      undo: () => {
+        returnRow.current = key;
+        pantry.restoreRow(removed, { revive: true });
+      },
     };
   };
 
@@ -161,7 +188,12 @@ export function NutritionOverlays({
     if (!taken) return;
     showUndoToast(toast, {
       msg: t.removed.replace("{name}", taken.name),
-      onUndo: taken.undo,
+      onUndo: () => {
+        taken.undo();
+        returnRow.current = null;
+        // Після рендера: рядок щойно повернувся.
+        setTimeout(() => focusRestoredPantryRow(taken.key));
+      },
     });
   };
 
@@ -275,6 +307,7 @@ export function NutritionOverlays({
         }
         onSave={pantry.onSaveItemEdit}
         onRemove={removeEditedItem}
+        returnFocusFallback={focusAfterItemSheet}
         onFinish={() => takeEditedItem()?.undo ?? null}
         onHalved={showHalved}
         onFindRecipe={hasRecipe ? () => setFindFor(editedName) : undefined}
