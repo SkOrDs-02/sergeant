@@ -20,7 +20,7 @@ export async function rebuildFinykPrefsAfterQueueEvent(
   client: SqliteMigrationClient,
   userId: string,
   options: { onlyIfOdd: boolean },
-): Promise<void> {
+): Promise<boolean> {
   try {
     if (options.onlyIfOdd) {
       const odd = await client.all<{ x: number }>(
@@ -29,7 +29,7 @@ export async function rebuildFinykPrefsAfterQueueEvent(
             AND status != 'pending' LIMIT 1`,
         [userId],
       );
-      if (odd.length === 0) return;
+      if (odd.length === 0) return true;
     }
     const { rebuildFinykPrefsView } = await import("./applyPullFinykPrefs.js");
     if (await rebuildFinykPrefsView(client, userId)) {
@@ -37,15 +37,16 @@ export async function rebuildFinykPrefsAfterQueueEvent(
         await import("./refreshCachesAfterPull.js");
       await refreshCachesAfterPull(client, userId, new Set(["finyk_prefs"]));
     }
+    return true;
   } catch {
-    /* перерахунок наздожене наступна подія черги */
+    return false;
   }
 }
 
 /**
  * Зв'язка для `singleton.ts`: власник - активна партиція, не сесія (перерахунок
- * локальний і має працювати офлайн). `onTick` перераховує на першому тіку після
- * старту і далі лише коли тік мав retry/reject. Оживлений dead-letter знову
+ * локальний і має працювати офлайн). `onTick` перевіряє чергу до першого
+ * успіху для поточної партиції, а далі після retry/reject. Оживлений dead-letter знову
  * pending: його ефект повернеться з власним рядком знімка після push.
  */
 export function createFinykPrefsRebuilder(deps: {
@@ -55,22 +56,40 @@ export function createFinykPrefsRebuilder(deps: {
   /** Повертає `unsettled` без змін (зручно вбудовувати в існуючий вираз). */
   onTick: (unsettled: boolean) => boolean;
 } {
-  let booted = false;
-  const run = (onlyIfOdd: boolean): void => {
-    const userId = deps.readPartitionUserId();
-    if (!userId) return;
-    void deps
-      .resolveClient()
-      .then((client) =>
-        rebuildFinykPrefsAfterQueueEvent(client, userId, { onlyIfOdd }),
-      )
-      .catch(() => undefined);
+  let checkedUserId: string | null = null;
+  let runningUserId: string | null = null;
+  let anotherPass = false;
+
+  const run = async (userId: string): Promise<void> => {
+    runningUserId = userId;
+    try {
+      const client = await deps.resolveClient();
+      if (deps.readPartitionUserId() !== userId) return;
+      const checked = await rebuildFinykPrefsAfterQueueEvent(client, userId, {
+        onlyIfOdd: true,
+      });
+      checkedUserId = checked ? userId : null;
+    } catch {
+      checkedUserId = null;
+    } finally {
+      runningUserId = null;
+      if (anotherPass) {
+        anotherPass = false;
+        const currentUserId = deps.readPartitionUserId();
+        if (currentUserId) void run(currentUserId);
+      }
+    }
   };
+
   return {
     onTick: (unsettled) => {
-      if (unsettled || !booted) {
-        booted = true;
-        run(true);
+      const userId = deps.readPartitionUserId();
+      if (!userId) {
+        checkedUserId = null;
+      } else if (runningUserId !== null) {
+        if (unsettled || userId !== runningUserId) anotherPass = true;
+      } else if (unsettled || checkedUserId !== userId) {
+        void run(userId);
       }
       return unsettled;
     },
