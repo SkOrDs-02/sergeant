@@ -12,6 +12,7 @@
  * errors so a sync-enqueue failure never breaks the local write.
  */
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
+import { migrateRoutine } from "@/modules/routine/lib/clientMigrate";
 
 export type OutboxUpsertOpKind = "insert" | "update" | "delete";
 
@@ -58,6 +59,9 @@ export async function enqueueOutboxUpsert(
       "enqueueOutboxUpsert: userId is required (NOT NULL column).",
     );
   }
+
+  // Черга спільна для модулів, навіть якщо Routine ще не запускався.
+  await migrateRoutine(client);
 
   // Pre-check idempotency — mirrors enqueueOutboxIncrement semantics.
   const existing = await client.all<{ id: number }>(
