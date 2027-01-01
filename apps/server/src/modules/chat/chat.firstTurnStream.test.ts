@@ -28,7 +28,10 @@ import {
   anthropicMessagesStream as _anthropicMessagesStream,
 } from "../../lib/anthropic.js";
 import handler from "./chat.js";
-import { streamFirstTurnToSse } from "./chatFirstTurnStream.js";
+import {
+  streamFirstTurnToSse,
+  type FirstTurnStreamParams,
+} from "./chatFirstTurnStream.js";
 import { __resetChatResponseCache } from "./chatResponseCache.js";
 import { ChatStreamFrameSchema } from "@sergeant/shared";
 import { ExternalServiceError } from "../../obs/errors.js";
@@ -43,12 +46,19 @@ function sseBody(events: Ev[]): string {
   return events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("");
 }
 
-function upstream(events: Ev[], status = 200): { response: Response } & Ev {
+function upstream(
+  events: Ev[],
+  status = 200,
+  cancel?: () => void,
+): { response: Response } & Ev {
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(encoder.encode(sseBody(events)));
-      controller.close();
+      if (!cancel) controller.close();
+    },
+    cancel() {
+      cancel?.();
     },
   });
   return {
@@ -68,10 +78,13 @@ function upstreamThenError(events: Ev[]): Ev {
   ]);
 }
 
-/** Тіло, яке мовчить, доки сигнал спроби не скасує його (зависання). */
-function hangingUpstream(signal: AbortSignal): Ev {
+/** Потік з необовʼязковим префіксом, що чекає на скасування. */
+function hangingUpstream(signal: AbortSignal, events: Ev[] = []): Ev {
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
+      if (events.length > 0) {
+        controller.enqueue(new TextEncoder().encode(sseBody(events)));
+      }
       signal.addEventListener("abort", () =>
         controller.error(new DOMException("aborted", "AbortError")),
       );
@@ -515,5 +528,219 @@ describe("streamFirstTurnToSse: тихий повтор при зависанн�
       { t: "Цього тижня – " },
       { t: "960 грн." },
     ]);
+  });
+});
+
+function start(
+  req: Request,
+  res: Response,
+  signal = new AbortController().signal,
+  options: Pick<FirstTurnStreamParams, "escalateOn" | "hideOnly"> = {},
+) {
+  return streamFirstTurnToSse({
+    req,
+    res,
+    apiKey: "test-key",
+    payload: { model: "model", messages: [] },
+    signal,
+    traceId: "trace",
+    userId: undefined,
+    promptVersion: "v",
+    attemptTimeoutMs: 5_000,
+    totalTimeoutMs: 10_000,
+    handlerStartedAt: Date.now(),
+    ...options,
+  });
+}
+
+describe("streamFirstTurnToSse: клієнт скасовує відповідь", () => {
+  it("скасовує запит до відкриття потоку й повертає квоту", async () => {
+    const client = new AbortController();
+    let providerSignal: AbortSignal | undefined;
+    anthropicMessagesStream.mockImplementationOnce(
+      async (
+        _key: string,
+        _payload: unknown,
+        opts: { signal: AbortSignal },
+      ) => {
+        providerSignal = opts.signal;
+        client.abort();
+        throw new DOMException("aborted", "AbortError");
+      },
+    );
+    const req = makeReq({});
+    const res = makeRes();
+
+    await expect(start(req, res, client.signal)).resolves.toEqual({
+      outcome: "closed",
+    });
+
+    expect(providerSignal?.aborted).toBe(true);
+    expect(anthropicMessagesStream).toHaveBeenCalledTimes(1);
+    expect(req.aiQuotaRefund).toHaveBeenCalledOnce();
+    expect(res.headers["Content-Type"]).toBeUndefined();
+    expect(frames(res.writes)).toEqual([]);
+  });
+
+  it.each([
+    { stage: "після заголовків", events: [], visible: [], refunds: 1 },
+    {
+      stage: "після першого видимого тексту",
+      events: TEXT_EVENTS.slice(0, 3),
+      visible: [{ t: "Цього тижня – " }],
+      refunds: 0,
+    },
+  ])(
+    "закриває потік без повтору ($stage)",
+    async ({ events, visible, refunds }) => {
+      const client = new AbortController();
+      anthropicMessagesStream.mockImplementationOnce(
+        async (
+          _key: string,
+          _payload: unknown,
+          opts: { signal: AbortSignal },
+        ) => hangingUpstream(opts.signal, events),
+      );
+      const req = makeReq({});
+      const res = makeRes();
+      const running = start(req, res, client.signal);
+
+      try {
+        await vi.waitFor(() => {
+          expect(res.headers["Content-Type"]).toContain("text/event-stream");
+          expect(frames(res.writes)).toEqual(visible);
+        });
+      } finally {
+        client.abort();
+        await running;
+      }
+
+      await expect(running).resolves.toEqual({ outcome: "closed" });
+      expect(anthropicMessagesStream).toHaveBeenCalledTimes(1);
+      expect(req.aiQuotaRefund).toHaveBeenCalledTimes(refunds);
+      expect(frames(res.writes)).toEqual([...visible, "[DONE]"]);
+      expect(res.ended).toBe(true);
+    },
+  );
+});
+
+describe("streamFirstTurnToSse: службові блоки", () => {
+  const escalation: Ev[] = [
+    {
+      type: "content_block_start",
+      index: 2,
+      content_block: { type: "tool_use", id: "meta-1", name: "more_tools" },
+    },
+    { type: "content_block_stop", index: 2 },
+  ];
+
+  it("до першого видимого кадру передає відкритий канал ескалації", async () => {
+    const cancel = vi.fn();
+    anthropicMessagesStream.mockResolvedValueOnce(
+      upstream(escalation, 200, cancel),
+    );
+    const req = makeReq({});
+    const res = makeRes();
+
+    await expect(
+      start(req, res, undefined, { escalateOn: "more_tools" }),
+    ).resolves.toEqual({ outcome: "escalate" });
+
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(frames(res.writes)).toEqual([]);
+    expect(res.ended).toBe(false);
+    expect(req.aiQuotaRefund).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { mode: "після видимого тексту", hideOnly: false, textFirst: true },
+    { mode: "у режимі hideOnly", hideOnly: true, textFirst: false },
+  ])(
+    "прибирає службову ескалацію з відповіді ($mode)",
+    async ({ hideOnly, textFirst }) => {
+      anthropicMessagesStream.mockResolvedValueOnce(
+        upstream(
+          textFirst
+            ? [...TEXT_EVENTS.slice(0, -1), ...escalation, TEXT_EVENTS.at(-1)!]
+            : [...escalation, ...TEXT_EVENTS],
+        ),
+      );
+      const res = makeRes();
+      const result = await start(makeReq({}), res, undefined, {
+        escalateOn: "more_tools",
+        hideOnly,
+      });
+
+      try {
+        expect(result).toMatchObject({
+          outcome: "ok",
+          content: [{ type: "text", text: "Цього тижня – 960 грн." }],
+          droppedEscalation: true,
+        });
+        expect(frames(res.writes)).toEqual([
+          { t: "Цього тижня – " },
+          { t: "960 грн." },
+        ]);
+      } finally {
+        if (result.outcome === "ok") result.sse.close();
+      }
+    },
+  );
+
+  it("стрімить лише видимі абзаци зі збереженням розділювача", async () => {
+    const visibleBlocks = ["Перший абзац.", "Другий абзац."].flatMap(
+      (text, index) => [
+        {
+          type: "content_block_start",
+          index: index + 1,
+          content_block: { type: "text", text },
+        },
+        { type: "content_block_stop", index: index + 1 },
+      ],
+    );
+    anthropicMessagesStream.mockResolvedValueOnce(
+      upstream([
+        {
+          type: "content_block_start",
+          index: 0,
+          content_block: { type: "thinking", thinking: "" },
+        },
+        {
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "thinking_delta", thinking: "fixture-fragment" },
+        },
+        {
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "signature_delta", signature: "fixture-signature" },
+        },
+        { type: "content_block_stop", index: 0 },
+        ...visibleBlocks,
+        { type: "message_delta", delta: { stop_reason: "end_turn" } },
+      ]),
+    );
+    const res = makeRes();
+    const result = await start(makeReq({}), res);
+
+    try {
+      expect(result).toMatchObject({
+        outcome: "ok",
+        content: [
+          { type: "text", text: "Перший абзац.\nДругий абзац." },
+          {
+            type: "thinking",
+            thinking: "fixture-fragment",
+            signature: "fixture-signature",
+          },
+        ],
+      });
+      expect(frames(res.writes)).toEqual([
+        { t: "Перший абзац." },
+        { t: "\nДругий абзац." },
+      ]);
+    } finally {
+      if (result.outcome === "ok") result.sse.close();
+    }
   });
 });
