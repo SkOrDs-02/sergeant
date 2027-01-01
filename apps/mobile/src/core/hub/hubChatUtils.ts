@@ -12,7 +12,12 @@
  * adapter wrappers from the web file are unnecessary here.
  */
 
-import { safeReadLS, safeRemoveLS, safeWriteLS } from "@/lib/storage";
+import {
+  safeReadLS,
+  safeReadStringLS,
+  safeRemoveLS,
+  safeWriteLS,
+} from "@/lib/storage";
 
 export const CHAT_HISTORY_WRITE_DEBOUNCE_MS = 600;
 
@@ -93,8 +98,7 @@ export function lsRead<T>(key: string): T | null {
 }
 
 export function lsReadString(key: string): string | null {
-  const v = safeReadLS<unknown>(key);
-  return typeof v === "string" ? v : null;
+  return safeReadStringLS(key);
 }
 
 export function lsWrite(key: string, value: unknown): void {
