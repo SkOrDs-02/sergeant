@@ -13,8 +13,8 @@
  *    TODO(mobile-hub-context): 2027-03-31 — Phase 8 react-native-migration.md.
  *  - Tool-call executor на mobile не запускається (handler-и читають
  *    web-only localStorage shape-и). Натомість картки будуються через
- *    `buildActionCard` і вертаються до сервера як заглушка
- *    «not supported on mobile», щоб follow-up stream завершився.
+ *    `buildActionCard` зі станом невиконаної дії. Сервер отримує цей
+ *    результат і квиток першого запиту для продовження того самого ходу.
  *  - TTS: web тримає `maybeSpeak` всередині хука і полить
  *    `window.speechSynthesis`. На mobile рушій озвучення (`expo-speech`)
  *    живе в окремому `useTextToSpeech`-хуку, що інстансується у
@@ -42,7 +42,7 @@ import {
   VOICE_KEYWORDS,
   type ChatMessage,
 } from "./hubChatUtils";
-import { buildActionCard, type ChatActionCard } from "./hubChatActionCards";
+import { buildActionCard } from "./hubChatActionCards";
 
 const REQUEST_TIMEOUT_MS = 90_000;
 
@@ -243,30 +243,25 @@ export function useChatSend({
             return [{ id, name, input }];
           });
 
-          // Mobile не виконує tool-handler-и локально — підставляємо
-          // заглушку «not yet supported» так, щоб сервер міг завершити
-          // турн. Користувач все одно побачить картку для кожного
-          // tool-call-у.
-          const stubResultText =
-            "(tool execution не підтримана на мобільному клієнті, дія виконається у web)";
+          const unavailableResult =
+            "Дію не виконано в мобільному застосунку. Відкрий чат у вебверсії.";
           const toolResults = toolCalls.map((tc) => ({
             tool_use_id: tc.id,
-            content: stubResultText,
+            content: unavailableResult,
           }));
 
-          const cards: ChatActionCard[] = toolCalls
-            .map((tc) =>
-              buildActionCard({
-                name: tc.name,
-                input: tc.input,
-                result: stubResultText,
-              }),
-            )
-            .filter((c): c is ChatActionCard => c !== null);
+          const cards = toolCalls.flatMap((tc) => {
+            const card = buildActionCard({
+              name: tc.name,
+              input: tc.input,
+              result: unavailableResult,
+              failed: true,
+            });
+            return card ? [{ ...card, title: "Дію не виконано" }] : [];
+          });
 
           const assistantId = newMsgId();
-          const prefix =
-            toolCalls.map((tc) => `✓ ${tc.name}`).join("\n") + "\n\n";
+          const prefix = toolCalls.length > 0 ? `${unavailableResult}\n\n` : "";
           setMessages((m) => [
             ...m,
             {
@@ -285,6 +280,7 @@ export function useChatSend({
                 messages: history,
                 tool_results: toolResults,
                 tool_calls_raw: data.tool_calls_raw,
+                round_trip_ticket: data.round_trip_ticket,
                 stream: true,
               },
               { signal },

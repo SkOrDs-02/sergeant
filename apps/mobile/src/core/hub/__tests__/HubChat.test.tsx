@@ -184,4 +184,58 @@ describe("HubChat (mobile)", () => {
     const { findByText } = renderHubChat({ text: "noop" });
     expect(await findByText(/Офлайн ·/)).toBeTruthy();
   });
+
+  describe("дії, недоступні в мобільному HubChat", () => {
+    async function requestTransaction() {
+      const call = {
+        id: "tool-1",
+        name: "create_transaction",
+        input: { type: "expense", amount: 120 },
+      };
+      const payload = {
+        tool_calls: [call],
+        tool_calls_raw: [{ ...call, type: "tool_use" }],
+        round_trip_ticket: "ticket-fixture",
+      };
+      const ui = renderHubChat(payload);
+      ui.fetchImpl.mockImplementationOnce(makeFetchImpl(payload));
+      ui.fetchImpl.mockImplementationOnce(
+        makeFetchImpl({ text: "Відкрий вебверсію." }),
+      );
+      fireEvent.changeText(
+        ui.getByTestId("hub-chat-input"),
+        "Запиши витрату 120 грн",
+      );
+      await act(async () => fireEvent.press(ui.getByTestId("hub-chat-send")));
+      expect(ui.fetchImpl).toHaveBeenCalledTimes(2);
+      return ui;
+    }
+
+    it("не підтверджує витрату, коли мобільний застосунок її не записав", async () => {
+      const { getByText, queryByText } = await requestTransaction();
+      expect(queryByText("Операцію записано")).toBeNull();
+      expect(getByText("Дію не виконано")).toBeOnTheScreen();
+      expect(
+        getByText(/Дію не виконано в мобільному застосунку/),
+      ).toBeOnTheScreen();
+    });
+
+    it("повертає квиток першого запиту під час продовження тієї самої відповіді", async () => {
+      const { fetchImpl } = await requestTransaction();
+      const [, init] = fetchImpl.mock.calls[1] as unknown as [
+        string,
+        RequestInit,
+      ];
+      expect(JSON.parse(init.body as string)).toMatchObject({
+        round_trip_ticket: "ticket-fixture",
+        tool_results: [
+          {
+            tool_use_id: "tool-1",
+            content: expect.stringContaining("Дію не виконано"),
+          },
+        ],
+        stream: true,
+      });
+    });
+  });
 });
