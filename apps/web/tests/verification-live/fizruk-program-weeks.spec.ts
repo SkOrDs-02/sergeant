@@ -28,6 +28,14 @@ test("Фізрук · шість тижнів Full Body", async ({ page, baseURL
   await runProgram(page, baseURL, browser, "full");
 });
 
+test("Фізрук · останні два тижні Full Body після 503", async ({
+  page,
+  baseURL,
+  browser,
+}) => {
+  await runProgram(page, baseURL, browser, "recover");
+});
+
 test("Фізрук · відновлення журналу й вхід з іншого пристрою", async ({
   page,
   baseURL,
@@ -37,16 +45,19 @@ test("Фізрук · відновлення журналу й вхід з ін�
 });
 
 for (const mode of ["remove", "insert"] as const) {
-  test(
-    "Фізрук · повернення підходу після " +
-      (mode === "remove" ? "зміни ваги" : "додавання нового"),
-    async ({ page, baseURL, browser }) => {
-      await runProgram(page, baseURL, browser, mode);
-    },
-  );
+  for (const offline of [false, true]) {
+    test(
+      "Фізрук · повернення підходу після " +
+        (mode === "remove" ? "зміни ваги" : "додавання нового") +
+        (offline ? " офлайн" : ""),
+      async ({ page, baseURL, browser }) => {
+        await runProgram(page, baseURL, browser, mode, offline);
+      },
+    );
+  }
 }
 
-type Mode = "full" | "reload" | "remove" | "insert";
+type Mode = "full" | "recover" | "reload" | "remove" | "insert";
 
 async function exerciseUndo(page: Page, mode: "remove" | "insert") {
   const weight = page.getByRole("textbox", { name: "Вага в кілограмах" });
@@ -80,13 +91,83 @@ async function exerciseUndo(page: Page, mode: "remove" | "insert") {
     await expect(reps.nth(3)).toHaveValue("7");
   }
 }
+type ProgramRow = {
+  id: string;
+  ended_at?: string | null;
+  sort_order?: number;
+  workout_item_id?: string;
+  weight_kg?: number;
+  reps?: number;
+};
+
+async function expectSyncedProgram(
+  page: Page,
+  origin: string,
+  expected: [number, number, number, number, number],
+) {
+  return expect
+    .poll(
+      async () => {
+        const workouts = new Map<string, ProgramRow>();
+        const items = new Map<string, ProgramRow>();
+        const sets = new Map<string, ProgramRow>();
+        const tables = new Map([
+          ["fizruk_workouts", workouts],
+          ["fizruk_workout_items", items],
+          ["fizruk_workout_sets", sets],
+        ]);
+        let since = 0;
+        for (;;) {
+          const response = await page.request.get(
+            `${origin}/api/v2/sync/pull?since=${since}&limit=500`,
+          );
+          expect(response.ok()).toBeTruthy();
+          const { ops, next_cursor: next } = (await response.json()) as {
+            ops: { table: string; op: string; row: ProgramRow }[];
+            next_cursor: number | null;
+          };
+          for (const { table, op, row } of ops) {
+            const ids = tables.get(table);
+            if (op === "delete") ids?.delete(row.id);
+            else ids?.set(row.id, row);
+          }
+          if (next === null) break;
+          expect(next).toBeGreaterThan(since);
+          since = next;
+        }
+        // Лічильники збігаються вже після створення останнього тренування.
+        // Дочекаймося також його завершення та всіх змін першої вправи.
+        const finished = [...workouts.values()].filter((row) => row.ended_at);
+        const edited = [...sets.values()].filter(
+          (row) =>
+            row.workout_item_id &&
+            items.get(row.workout_item_id)?.sort_order === 0 &&
+            row.weight_kg === 50 &&
+            row.reps === 8,
+        );
+        return [
+          workouts.size,
+          items.size,
+          sets.size,
+          finished.length,
+          edited.length,
+        ];
+      },
+      { timeout: 30000, intervals: [1000, 2000, 4000] },
+    )
+    .toEqual(expected);
+}
+
 async function runProgram(
   page: Page,
   baseURL: string | undefined,
   browser: Browser,
   mode: Mode,
+  offline = false,
 ) {
-  const reload = mode !== "full";
+  const reload = mode !== "full" && mode !== "recover";
+  const pushPattern = "**/api/v2/sync/push*";
+  let failedPushes = 0;
   const origin = new URL(baseURL!).origin;
   expect(origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
   const credentials = {
@@ -117,7 +198,14 @@ async function runProgram(
   }
   await prepare(page.context(), origin);
   await auth(page, true);
-  await page.clock.install({ time: new Date("2026-12-30T12:00:00Z") });
+  // Обидва дні в минулому, щоб перехід на легший тиждень
+  // не випередив серверний годинник і не зупинив синхронізацію.
+  const end = new Date();
+  end.setUTCHours(12, 0, 0, 0);
+  end.setUTCDate(end.getUTCDate() - 1);
+  const start = new Date(end);
+  start.setUTCDate(start.getUTCDate() - 2);
+  await page.clock.install({ time: start });
   await seedFTUX(page, "post-ftux");
 
   const b = (name: string | RegExp) =>
@@ -139,8 +227,15 @@ async function runProgram(
       page.getByText(new RegExp("Тиждень " + wk + " з 6")),
     ).toBeVisible({ timeout: 20000 });
     if (n === 12) {
+      if (mode === "recover") {
+        await expectSyncedProgram(page, origin, [12, 60, 180, 12, 36]);
+        await page.route(pushPattern, (route) => {
+          failedPushes++;
+          return route.fulfill({ status: 503, json: { error: "temporary" } });
+        });
+      }
       // Після зміни дня імітуємо повернення у вкладку.
-      await page.clock.setSystemTime(new Date("2027-01-01T12:00:00Z"));
+      await page.clock.setSystemTime(end);
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
       await b("Назад: Огляд").click();
       await b("Огляд").click();
@@ -165,6 +260,12 @@ async function runProgram(
       await weight.nth(i).fill("50");
       await reps.nth(i).fill("8");
     }
+    if (n === 0 && offline) {
+      await page.context().setOffline(true);
+      await expect
+        .poll(() => page.evaluate(() => navigator.onLine))
+        .toBe(false);
+    }
     if (n === 0 && (mode === "remove" || mode === "insert"))
       await exerciseUndo(page, mode);
     await b("Завершити").click();
@@ -177,6 +278,27 @@ async function runProgram(
       { timeout: 15000 },
     );
     await page.keyboard.press("Escape");
+    if (n === 0 && offline) {
+      const response = page.waitForResponse(
+        (r) => {
+          if (new URL(r.url()).pathname !== "/api/v2/sync/push" || !r.ok())
+            return false;
+          const { ops } = r.request().postDataJSON() as {
+            ops: { table: string }[];
+          };
+          return ops.some((op) => op.table === "fizruk_workout_sets");
+        },
+        { timeout: 60000 },
+      );
+      await page.context().setOffline(false);
+      const { results } = (await (await response).json()) as {
+        results: { status: string }[];
+      };
+      expect(results.length).toBeGreaterThan(0);
+      expect(results.map((row) => row.status)).toEqual(
+        Array(results.length).fill("applied"),
+      );
+    }
     await page.waitForTimeout(4000);
     if (reload) {
       if (n === 0)
@@ -303,6 +425,22 @@ async function runProgram(
     /6 тижнів\s*·\s*18 тренувань/,
     { timeout: 15000 },
   );
+  if (mode === "recover") {
+    expect(failedPushes).toBeGreaterThan(0);
+    await expectSyncedProgram(page, origin, [12, 60, 180, 12, 36]);
+    await page.context().setOffline(true);
+    await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+    await page.unroute(pushPattern);
+    // Періодичне відправлення має інтервал 24–36 с. Перший пакет
+    // уміщує 200 операцій, тому його успіх ще не гарантує повноти.
+    const firstPush = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === "/api/v2/sync/push" && r.ok(),
+      { timeout: 45000 },
+    );
+    await page.context().setOffline(false);
+    await firstPush;
+  }
+  await expectSyncedProgram(page, origin, [18, 90, 255, 18, 51]);
   await b("Пройти ще раз").click();
   await b("Тренування").click();
   await b(/^Програми(?: Активна:|$)/).click();
