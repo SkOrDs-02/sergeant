@@ -96,6 +96,8 @@ export function ReportBarChart({
             <Pressable
               key={dk}
               accessibilityRole="button"
+              accessibilityLabel={formatTooltip(dk, v, unit)}
+              accessibilityState={{ selected: isSelected }}
               onPress={() => setSelected(isSelected ? null : i)}
               className="h-full flex-1 items-center justify-end"
             >
