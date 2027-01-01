@@ -20,6 +20,8 @@
  */
 
 import { useMemo } from "react";
+import { readFinykStatsContext } from "@finyk/lib/lsStats";
+import { calcFinykSpendingTotal } from "@sergeant/finyk-domain/lib/spending";
 import { useQuery } from "@tanstack/react-query";
 import {
   deriveChecklistSignals,
@@ -95,7 +97,7 @@ export function hasViewedFinykAnalytics(): boolean {
  * mount and a step completed in this same session would not tick.
  */
 export function useChecklistSignals(
-  moduleId: DashboardModuleId,
+  moduleId: DashboardModuleId | null,
 ): ChecklistSignals {
   const bump = useHubStorageBump();
   const sessionReady = useSessionReady();
@@ -127,10 +129,16 @@ export function useChecklistSignals(
     // rewrites its snapshot. Same idiom as the Hub's other storage
     // consumers (`useHubStorageBump`).
     void bump;
+    if (!moduleId) return {};
     const signals: Record<string, boolean | undefined> = {
       ...deriveChecklistSignals(webKVStore, moduleId, webRealEntryProbe),
     };
     if (moduleId === "finyk") {
+      // Лічильник записів включає надходження й перекази. Витрату
+      // підтверджуємо за тими самими правилами, що на Огляді Фініка.
+      const { txs, excludedTxIds, txSplits } = readFinykStatsContext();
+      signals["add_expense"] =
+        calcFinykSpendingTotal(txs, { excludedTxIds, txSplits }) > 0;
       if (monoConnected) {
         signals["connect_bank"] = true;
       }

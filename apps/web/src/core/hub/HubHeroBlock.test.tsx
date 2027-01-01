@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
+import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { HubHeroBlock } from "./HubHeroBlock";
 import { hasViewedFinykAnalytics } from "../onboarding/useChecklistSignals";
 
@@ -53,7 +54,17 @@ function renderHero(overrides: Partial<HubHeroProps> = {}) {
     inFirstWeek: false,
     ...overrides,
   };
-  return { ...render(<HubHeroBlock {...props} />), props };
+  return {
+    ...render(
+      <MemoryRouter>
+        <Routes>
+          <Route path="/" element={<HubHeroBlock {...props} />} />
+          <Route path="/finyk/analytics" element={<p>Analysis</p>} />
+        </Routes>
+      </MemoryRouter>,
+    ),
+    props,
+  };
 }
 
 describe("HubHeroBlock", () => {
@@ -132,24 +143,26 @@ describe("HubHeroBlock", () => {
     expect(screen.queryByTestId("newcomer-timeline")).not.toBeInTheDocument();
   });
 
-  it("forwards checklist actions", () => {
+  it("передає крок Рутини у форму створення звички", () => {
     renderHero({
       hasRealEntry: true,
       checklist: {
         moduleId: "routine",
         steps: [
           {
-            id: "s1",
-            label: "Крок",
+            id: "create_habit",
+            label: "Створити першу звичку",
             done: false,
             provenByData: false,
-            action: "log_meal",
+            action: "create_habit",
           },
         ],
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Відкрити: Крок" }));
-    expect(openActionMock).toHaveBeenCalledWith("routine", "log_meal");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Створити першу звичку" }),
+    );
+    expect(openActionMock).toHaveBeenCalledWith("routine", "add_habit");
     expect(hasViewedFinykAnalytics()).toBe(false);
   });
 
@@ -169,10 +182,8 @@ describe("HubHeroBlock", () => {
         ],
       },
     });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Відкрити: Аналітика" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Аналітика" }));
     expect(hasViewedFinykAnalytics()).toBe(false);
-    expect(openActionMock).toHaveBeenCalledWith("finyk", "view_analytics");
+    expect(screen.getByText("Analysis")).toBeInTheDocument();
   });
 });

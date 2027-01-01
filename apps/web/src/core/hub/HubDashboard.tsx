@@ -96,10 +96,11 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
       : null;
   const toast = useToast();
   const auth = useAuthOptional();
+  const hasFinykEntry = hasEntry && moduleHasRealEntry("finyk");
   const canAskConsent =
     hasEntry &&
     auth &&
-    (moduleHasRealEntry("finyk") ||
+    (hasFinykEntry ||
       moduleHasRealEntry("nutrition") ||
       moduleHasRealEntry("routine") ||
       getCachedFizrukSqliteState().workouts.some((workout) => workout.endedAt));
@@ -112,9 +113,20 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
       !auth?.isLoading && hasEntry && (user !== null || s.sessionDays > 1),
     accountCreatedAt: user?.createdAt ?? null,
   });
+  // Один обраний модуль має власні кроки. Для кількох сам порядок нічого не доводить.
+  const onlyModule =
+    s.activeModules.length === 1 ? s.activeModules[0] : undefined;
+  const candidate =
+    onlyModule ?? (s.activeModules.includes("finyk") ? "finyk" : null);
   const checklistModule =
-    !record && s.showChecklist && s.primaryModule ? s.primaryModule : null;
-  const checklistSteps = useChecklistNow(checklistModule);
+    !record &&
+    s.showChecklist &&
+    hasEntry &&
+    candidate &&
+    (candidate === "finyk" ? hasFinykEntry : moduleHasRealEntry(candidate))
+      ? candidate
+      : null;
+  const checklistSteps = useChecklistNow(checklistModule, Boolean(onlyModule));
   const checklistOpen =
     checklistModule && checklistSteps.open.length > 0
       ? { moduleId: checklistModule, steps: checklistSteps.open }

@@ -96,7 +96,7 @@ export function HubHeroBlock({
       {checklist && !nowPile && (
         <section aria-labelledby="checklist-now-heading" className="space-y-2">
           <SectionHeading as="h2" size="lg" id="checklist-now-heading">
-            {coreMessages.hub.nowPile.heading}
+            {coreMessages.hub.nowPile.firstSteps[checklist.moduleId]}
           </SectionHeading>
           <ul
             data-testid="checklist-now"
