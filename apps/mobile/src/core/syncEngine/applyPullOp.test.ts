@@ -127,6 +127,16 @@ describe("syncOpCursor (mobile)", () => {
     return createSyncEngineReaderRuntime({
       pull,
       resolveClient: async () => client,
+      withPullTransaction: async (apply) => {
+        db.exec("BEGIN");
+        try {
+          await apply(client);
+          db.exec("COMMIT");
+        } catch (error) {
+          db.exec("ROLLBACK");
+          throw error;
+        }
+      },
       resolveUserId,
       originDeviceId: "device-a",
       setInterval: jest.fn(),
@@ -208,6 +218,45 @@ describe("syncOpCursor (mobile)", () => {
     expect(db.prepare("SELECT id, user_id FROM routine_habits").all()).toEqual([
       { id: "habit-7", user_id: "u1" },
     ]);
+  });
+
+  it.each([
+    ["routine_habits", "пізніша операція"],
+    ["sync_op_cursor", "запис курсора"],
+  ])("після збою %s (%s) повторює приріст рівно один раз", async (table) => {
+    const habit = habitOp("u1", 2);
+    const increment: SyncV2PullOp = {
+      ...habit,
+      id: 1,
+      table: "routine_streaks",
+      op: "increment",
+      row: { user_id: "u1", delta: 3 },
+    };
+    db.exec(`
+      CREATE TRIGGER fail_pull_write BEFORE INSERT ON ${table}
+      BEGIN SELECT RAISE(ABORT, 'pull write failed'); END;
+    `);
+    const reader = makeReader(
+      async (since) => ({
+        ops: [increment, habit].filter((op) => op.id > since),
+        next_cursor: null,
+      }),
+      async () => "u1",
+    );
+    const readStreak = db.prepare(
+      "SELECT current_streak FROM routine_streaks WHERE user_id = 'u1'",
+    );
+
+    await expect(reader.pullOnce()).rejects.toThrow("pull write failed");
+    expect(await readPullSinceCursor(client, "u1")).toBe(0);
+    expect(readStreak.get()).toBeUndefined();
+    db.exec("DROP TRIGGER fail_pull_write");
+
+    await expect(reader.pullOnce()).resolves.toMatchObject({
+      applied: 2,
+      lastOpId: 2,
+    });
+    expect(readStreak.get()).toEqual({ current_streak: 3 });
   });
 
   it("повторює операцію після створення відсутньої локальної таблиці", async () => {

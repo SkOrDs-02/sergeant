@@ -151,7 +151,7 @@ export function __resetSyncEngineWriterForTests(): void {
 
 async function createDefaultReaderRuntime(): Promise<SyncEngineReaderRuntime> {
   const [
-    { getSqliteMigrationClient },
+    { getSqliteMigrationClient, withSqlitePullTransaction },
     { apiClient },
     observability,
     { authClient },
@@ -192,6 +192,7 @@ async function createDefaultReaderRuntime(): Promise<SyncEngineReaderRuntime> {
       await ensurePullSchemas(client);
       return client;
     },
+    withPullTransaction: withSqlitePullTransaction,
     resolveUserId,
     originDeviceId,
     setInterval: (handler, ms) =>

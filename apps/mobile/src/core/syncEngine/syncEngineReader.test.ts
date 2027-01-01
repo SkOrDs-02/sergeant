@@ -21,8 +21,20 @@ jest.mock("./refreshCachesAfterPull", () => ({
 
 import type { SyncV2PullOp } from "@sergeant/api-client";
 
-import { createSyncEngineReaderRuntime } from "./syncEngineReader";
+import {
+  createSyncEngineReaderRuntime as createRuntime,
+  type SyncEngineReaderDeps,
+} from "./syncEngineReader";
 import { refreshCachesAfterPull } from "./refreshCachesAfterPull";
+
+function createSyncEngineReaderRuntime(
+  deps: Omit<SyncEngineReaderDeps, "withPullTransaction">,
+) {
+  return createRuntime({
+    ...deps,
+    withPullTransaction: async (apply) => apply(await deps.resolveClient()),
+  });
+}
 
 describe("createSyncEngineReaderRuntime (mobile)", () => {
   beforeEach(() => {

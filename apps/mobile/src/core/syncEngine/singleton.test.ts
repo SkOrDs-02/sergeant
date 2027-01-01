@@ -233,6 +233,7 @@ describe("bootSyncEngineReader (mobile)", () => {
       createSyncEngineReaderRuntime({
         pull: jest.fn(),
         resolveClient: jest.fn(),
+        withPullTransaction: jest.fn(),
         resolveUserId,
         originDeviceId: "test-device",
         setInterval: () => 23,

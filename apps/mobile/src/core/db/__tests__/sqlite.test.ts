@@ -41,6 +41,7 @@ import {
   DATABASE_NAME,
   getSqliteMigrationClient,
   initSqlite,
+  withSqlitePullTransaction,
   withTransaction,
 } from "../sqlite";
 import {
@@ -181,6 +182,37 @@ beforeEach(() => {
   _resetSqliteForTests();
   mockOpenDatabaseAsync.mockReset();
   __resetKvStoreBootForTests();
+});
+
+it("надсилає SQL pull-сторінки через хендл транзакції Expo", async () => {
+  const primary = makeFakeExpoSqliteDb();
+  const transaction = makeFakeExpoSqliteDb();
+  const withExclusiveTransactionAsync = jest.fn(
+    async (apply: (handle: typeof transaction.fake) => Promise<void>) =>
+      apply(transaction.fake),
+  );
+  mockOpenDatabaseAsync.mockResolvedValue({
+    ...primary.fake,
+    withExclusiveTransactionAsync,
+  });
+  try {
+    await withSqlitePullTransaction(async (client) => {
+      await client.exec("CREATE TABLE test_pull (value TEXT)");
+      await client.run("INSERT INTO test_pull VALUES (?)", ["written"]);
+    });
+    expect(withExclusiveTransactionAsync).toHaveBeenCalledTimes(1);
+    expect(transaction.db.prepare("SELECT value FROM test_pull").all()).toEqual(
+      [{ value: "written" }],
+    );
+    expect(
+      primary.db
+        .prepare("SELECT name FROM sqlite_master WHERE name = ?")
+        .get("test_pull"),
+    ).toBeUndefined();
+  } finally {
+    primary.db.close();
+    transaction.db.close();
+  }
 });
 
 it("ділить raw-клієнт між міграторами одного SQLite-хендла", async () => {

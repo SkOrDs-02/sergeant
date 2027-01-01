@@ -37,6 +37,9 @@ export interface SyncEngineReaderDeps {
     options: { limit: number; originDeviceId: string },
   ) => Promise<SyncV2PullResponse>;
   readonly resolveClient: () => Promise<SqliteMigrationClient>;
+  readonly withPullTransaction: (
+    apply: (transaction: SqliteMigrationClient) => Promise<void>,
+  ) => Promise<void>;
   readonly resolveUserId: () => Promise<string | null>;
   readonly originDeviceId: string;
   readonly setInterval: (handler: () => void, ms: number) => unknown;
@@ -151,33 +154,41 @@ export function createSyncEngineReaderRuntime(
           break;
         }
 
-        for (const op of page.ops) {
-          pulled += 1;
-          maxOpId = Math.max(maxOpId, op.id);
-          const outcome = await applyPullOp(
-            client,
-            op,
-            userId,
-            deps.originDeviceId,
-          );
-          if (outcome === "applied") {
-            applied += 1;
-            if (!affectedTables) {
-              affectedTables = new Set();
-              pendingRefresh.set(userId, affectedTables);
-            }
-            affectedTables.add(op.table);
-          } else if (outcome === "skipped") {
-            skipped += 1;
-          } else {
-            rejected += 1;
-            reportPullRejection(deps, op);
-          }
-        }
-
         if (page.ops.length > 0) {
+          const pageTables = new Set<string>();
+          const pageRejections: SyncV2PullOp[] = [];
+          // Курсор і дані фіксуються разом. Інакше повтор сторінки
+          // після збою вдруге застосує операції increment.
+          await deps.withPullTransaction(async (transaction) => {
+            for (const op of page.ops) {
+              pulled += 1;
+              maxOpId = Math.max(maxOpId, op.id);
+              const outcome = await applyPullOp(
+                transaction,
+                op,
+                userId,
+                deps.originDeviceId,
+              );
+              if (outcome === "applied") {
+                applied += 1;
+                pageTables.add(op.table);
+              } else if (outcome === "skipped") {
+                skipped += 1;
+              } else {
+                rejected += 1;
+                pageRejections.push(op);
+              }
+            }
+            await writePullSinceCursor(transaction, userId, maxOpId);
+          });
+
+          if (pageTables.size > 0) {
+            affectedTables ??= new Set();
+            for (const table of pageTables) affectedTables.add(table);
+            pendingRefresh.set(userId, affectedTables);
+          }
+          for (const op of pageRejections) reportPullRejection(deps, op);
           since = maxOpId;
-          await writePullSinceCursor(client, userId, maxOpId);
         }
 
         if (page.next_cursor === null) break;
