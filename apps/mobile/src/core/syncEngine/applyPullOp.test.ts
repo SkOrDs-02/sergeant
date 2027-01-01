@@ -452,6 +452,52 @@ describe("applyPullOp (mobile)", () => {
     expect(outcome).toBe("skipped");
   });
 
+  it("застосовує подію скасування відмітки без необов'язкових полів", async () => {
+    const timestamp = "2026-07-10T08:00:00.000Z";
+    const undo: SyncV2PullOp = {
+      id: 1,
+      table: "routine_completion_events",
+      op: "insert",
+      row: {
+        id: "undo-event-1",
+        user_id: "u1",
+        habit_id: "habit-1",
+        date_key: "2026-07-10",
+        state: "undone",
+        tz_offset_min: 2.5,
+      },
+      client_ts: timestamp,
+      server_ts: timestamp,
+      origin_device_id: null,
+    };
+    expect(
+      await applyPullOp(
+        client,
+        { ...undo, row: { ...undo.row, date_key: null } },
+        "u1",
+        "device-a",
+      ),
+    ).toBe("rejected");
+    expect(await applyPullOp(client, undo, "u1", "device-a")).toBe("applied");
+    expect(
+      db
+        .prepare(
+          "SELECT state, occurred_at, tz_offset_min, day_anchor, source, device_id, created_at FROM routine_completion_events",
+        )
+        .all(),
+    ).toEqual([
+      {
+        state: "undone",
+        occurred_at: timestamp,
+        tz_offset_min: null,
+        day_anchor: "unknown",
+        source: "ui",
+        device_id: null,
+        created_at: timestamp,
+      },
+    ]);
+  });
+
   it("rejects ops for unsupported tables", async () => {
     const outcome = await applyPullOp(
       client,
@@ -495,35 +541,242 @@ describe("applyPullOp (mobile)", () => {
     expect(outcome).toBe("rejected");
   });
 
-  it("applies routine_streaks increment and clamps negative", async () => {
+  describe("лічильник серії Routine", () => {
     const userId = "u1";
+    const timestamp = "2026-07-10T08:00:00.000Z";
+    const snapshot: SyncV2PullOp = {
+      id: 2,
+      table: "routine_streaks",
+      op: "insert",
+      row: {
+        user_id: userId,
+        current_streak: 5,
+        longest_streak: 10,
+        last_completed_at: timestamp,
+      },
+      client_ts: timestamp,
+      server_ts: timestamp,
+      origin_device_id: "device-b",
+    };
 
-    // First, apply a full streak upsert to create the row.
-    await applyPullOp(
-      client,
-      {
-        id: 2,
-        table: "routine_streaks",
-        op: "insert",
-        row: {
+    function readStreaks() {
+      return db
+        .prepare(
+          "SELECT user_id, current_streak, longest_streak, last_completed_at FROM routine_streaks ORDER BY user_id",
+        )
+        .all();
+    }
+
+    function increment(id: number, delta: unknown) {
+      return applyPullOp(
+        client,
+        { ...snapshot, id, op: "increment", row: { user_id: userId, delta } },
+        userId,
+        "device-a",
+      );
+    }
+
+    it("піднімає рекорд і зберігає його, коли серія падає до нуля", async () => {
+      expect(await applyPullOp(client, snapshot, userId, "device-a")).toBe(
+        "applied",
+      );
+      expect(await increment(3, 7)).toBe("applied");
+      expect(readStreaks()).toEqual([
+        {
           user_id: userId,
-          current_streak: 5,
-          longest_streak: 10,
+          current_streak: 12,
+          longest_streak: 12,
+          last_completed_at: timestamp,
+        },
+      ]);
+
+      expect(await increment(4, -20)).toBe("applied");
+      expect(readStreaks()).toEqual([
+        {
+          user_id: userId,
+          current_streak: 0,
+          longest_streak: 12,
+          last_completed_at: timestamp,
+        },
+      ]);
+    });
+
+    it.each([
+      { delta: 3, expected: 3 },
+      { delta: -3, expected: 0 },
+    ])(
+      "створює нову серію для зміни $delta зі значенням $expected",
+      async ({ delta, expected }) => {
+        expect(await increment(1, delta)).toBe("applied");
+        expect(readStreaks()).toEqual([
+          {
+            user_id: userId,
+            current_streak: expected,
+            longest_streak: expected,
+            last_completed_at: null,
+          },
+        ]);
+      },
+    );
+
+    it.each(["2", 1.5, null, undefined])(
+      "відхиляє нецілочисельну зміну %s без запису в SQLite",
+      async (delta) => {
+        expect(await increment(1, delta)).toBe("rejected");
+        expect(readStreaks()).toEqual([]);
+      },
+    );
+
+    it("видаляє серію лише для акаунта з операції", async () => {
+      await applyPullOp(client, snapshot, userId, "device-a");
+      const other = { ...snapshot, row: { user_id: "u2" } };
+      await applyPullOp(client, other, "u2", "device-a");
+      const deletion: SyncV2PullOp = {
+        ...snapshot,
+        id: 3,
+        op: "delete",
+        row: { user_id: userId },
+      };
+      expect(await applyPullOp(client, deletion, "u2", "device-a")).toBe(
+        "rejected",
+      );
+      expect(readStreaks()).toHaveLength(2);
+
+      expect(await applyPullOp(client, deletion, userId, "device-a")).toBe(
+        "applied",
+      );
+      expect(readStreaks()).toEqual([
+        {
+          user_id: "u2",
+          current_streak: 0,
+          longest_streak: 0,
           last_completed_at: null,
         },
-        client_ts: "2026-07-10T08:00:00.000Z",
-        server_ts: "2026-07-10T08:00:00.000Z",
-        origin_device_id: "device-b",
-      },
-      userId,
-      "device-a",
-    );
+      ]);
+    });
+  });
 
-    const rows = await client.all<{ current_streak: number }>(
-      `SELECT current_streak FROM routine_streaks WHERE user_id = ?`,
-      [userId],
+  it("пропускає видалення відсутньої відмітки та відхиляє операцію без ключа", async () => {
+    const timestamp = "2026-07-10T08:00:00.000Z";
+    const deletion: SyncV2PullOp = {
+      id: 1,
+      table: "routine_entries",
+      op: "delete",
+      row: { id: "missing:2026-07-10", user_id: "u1" },
+      client_ts: timestamp,
+      server_ts: timestamp,
+      origin_device_id: null,
+    };
+    expect(await applyPullOp(client, deletion, "u1", "device-a")).toBe(
+      "skipped",
     );
-    expect(rows[0]?.current_streak).toBe(5);
+    expect(
+      await applyPullOp(
+        client,
+        { ...deletion, row: { user_id: "u1" } },
+        "u1",
+        "device-a",
+      ),
+    ).toBe("rejected");
+    expect(db.prepare("SELECT id FROM routine_entries").all()).toEqual([]);
+  });
+
+  it("зберігає порядок звичок і відхиляє видалення в таблиці без позначки видалення", async () => {
+    const timestamp = "2026-07-10T08:00:00.000Z";
+    const order: SyncV2PullOp = {
+      id: 1,
+      table: "routine_habit_order",
+      op: "update",
+      row: { user_id: "u1", order_json: ["habit-2", "habit-1"] },
+      client_ts: timestamp,
+      server_ts: timestamp,
+      origin_device_id: null,
+    };
+    expect(await applyPullOp(client, order, "u2", "device-a")).toBe("rejected");
+    expect(await applyPullOp(client, order, "u1", "device-a")).toBe("applied");
+    expect(
+      await applyPullOp(
+        client,
+        {
+          ...order,
+          id: 2,
+          op: "delete",
+          row: { user_id: "u1" },
+          client_ts: "2026-07-10T09:00:00.000Z",
+        },
+        "u1",
+        "device-a",
+      ),
+    ).toBe("rejected");
+    expect(
+      db
+        .prepare(
+          "SELECT user_id, order_json, updated_at FROM routine_habit_order",
+        )
+        .all(),
+    ).toEqual([
+      {
+        user_id: "u1",
+        order_json: '["habit-2","habit-1"]',
+        updated_at: timestamp,
+      },
+    ]);
+  });
+
+  it("оновлює нотатку з повним складеним ключем і зберігає рядок іншого акаунта", async () => {
+    const timestamp = "2026-07-10T08:00:00.000Z";
+    const note: SyncV2PullOp = {
+      id: 1,
+      table: "routine_completion_notes",
+      op: "insert",
+      row: { user_id: "u1", note_key: "habit-1:2026-07-10", note: "mine" },
+      client_ts: timestamp,
+      server_ts: timestamp,
+      origin_device_id: null,
+    };
+    const neighbor = {
+      ...note,
+      row: { ...note.row, user_id: "u2", note: "other" },
+    };
+    await applyPullOp(client, note, "u1", "device-a");
+    await applyPullOp(client, neighbor, "u2", "device-a");
+    const updatedAt = "2026-07-10T09:00:00.000Z";
+    const update: SyncV2PullOp = {
+      ...note,
+      id: 2,
+      op: "update",
+      row: { ...note.row, note: "updated" },
+      client_ts: updatedAt,
+    };
+    expect(
+      await applyPullOp(
+        client,
+        { ...update, row: { ...update.row, note_key: null } },
+        "u1",
+        "device-a",
+      ),
+    ).toBe("rejected");
+    expect(await applyPullOp(client, update, "u1", "device-a")).toBe("applied");
+    expect(
+      db
+        .prepare(
+          "SELECT user_id, note_key, note, updated_at FROM routine_completion_notes ORDER BY user_id",
+        )
+        .all(),
+    ).toEqual([
+      {
+        user_id: "u1",
+        note_key: note.row.note_key,
+        note: "updated",
+        updated_at: updatedAt,
+      },
+      {
+        user_id: "u2",
+        note_key: note.row.note_key,
+        note: "other",
+        updated_at: timestamp,
+      },
+    ]);
   });
 
   it("applies a routine_entries delete as a soft-delete", async () => {
