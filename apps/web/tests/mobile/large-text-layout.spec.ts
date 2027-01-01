@@ -109,10 +109,21 @@ for (const width of [320, 360]) {
     const [days, place, level] = filters as [Locator, Locator, Locator];
     await expect(days).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
-    const boxes = () => Promise.all(filters.map((f) => f.boundingBox()));
+    // Відносно першого поля: сторінка ще може рухатись через анімацію входу.
+    const boxes = () =>
+      days.evaluate((first) => {
+        const origin = first.getBoundingClientRect();
+        return [...document.querySelectorAll("main select")].map((el) => {
+          const r = el.getBoundingClientRect();
+          return [r.x - origin.x, r.y - origin.y, r.width, r.height].map(
+            Math.round,
+          );
+        });
+      });
     const before = await boxes();
+    expect(before).toHaveLength(3);
     // На дотикових екранах текст полів 16px: місце й рівень поруч від 360 px.
-    if (width === 360) expect(before[1]?.y).toBe(before[2]?.y);
+    if (width === 360) expect(before[1]?.[1]).toBe(before[2]?.[1]);
 
     const check = async () => {
       expect(await boxes()).toEqual(before);
