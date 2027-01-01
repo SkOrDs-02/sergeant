@@ -96,7 +96,7 @@ export function ModuleHeader({
                     hapticTap();
                     setSwitcherOpen(true);
                   }}
-                  className="-ml-1 flex min-h-[44px] max-w-full items-center gap-1 rounded-lg px-1 text-left text-style-headline text-text focus-ring"
+                  className="flex min-h-[44px] max-w-full items-center gap-1 rounded-lg pr-1 text-left text-style-headline text-text focus-ring"
                 >
                   <span className="min-w-0 [overflow-wrap:break-word]">
                     {title}
