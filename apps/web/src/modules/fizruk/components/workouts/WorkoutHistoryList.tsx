@@ -14,7 +14,7 @@
  * local selection. The empty state may route to the canonical Workouts
  * home; it does not start a session in place.
  */
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { VirtualList } from "@shared/components/ui/VirtualList";
 import {
   FirstCloudPullGate,
@@ -29,6 +29,7 @@ import { WorkoutListRow } from "./WorkoutListRow";
 import { workoutWeekHeaders } from "../../lib/workoutWeekHeaders";
 
 export interface WorkoutHistoryListProps {
+  scrollElement?: HTMLElement;
   singleDay?: boolean;
   workouts: readonly Workout[];
   deleteWorkout: (id: string) => void;
@@ -46,11 +47,6 @@ export interface WorkoutHistoryListProps {
 const JOURNAL_ITEM_HEIGHT = 64;
 const JOURNAL_ITEM_NOTE_EXTRA = 36;
 const JOURNAL_WEEK_HEADER_EXTRA = 46;
-// Висоту контейнера НЕ задаємо сумою оцінок: оцінка може бути більша за фактичний
-// рядок на 360px, і під списком лишався порожній відступ у висоту рядка.
-// Контейнер росте за виміряним вмістом і впирається в цю стелю (14 рядків).
-const MAX_JOURNAL_HEIGHT = JOURNAL_ITEM_HEIGHT * 14;
-
 function estimateJournalRowHeight(
   w: Workout | undefined,
   weekHeaders?: ReadonlyMap<string, string>,
@@ -64,6 +60,7 @@ function estimateJournalRowHeight(
 }
 
 export function WorkoutHistoryList({
+  scrollElement,
   singleDay,
   workouts,
   deleteWorkout,
@@ -95,6 +92,105 @@ export function WorkoutHistoryList({
     [workoutList, singleDay],
   );
 
+  // У попередньому записі браузера зберігаємо тренування і його місце на екрані.
+  // Новий вхід в Історію отримує власний запис, без цього маркера.
+  const [saved] = useState(
+    () =>
+      window.history.state?.fizrukHistoryRow as
+        | { id: string; top: number; next?: string; previous?: string }
+        | undefined,
+  );
+  // Перший знімок після «Назад» інколи ще містить видалене тренування.
+  // Визначаємо ціль знову, коли надходить оновлений список.
+  const anchor = useMemo(() => {
+    if (!saved || !Number.isFinite(saved.top)) return;
+    // Після видалення повертаємось до сусіда, навіть якщо порядок змінився.
+    let index = workoutList.findIndex((w) => w.id === saved.id);
+    if (index < 0 && saved.next)
+      index = workoutList.findIndex((w) => w.id === saved.next);
+    if (index < 0 && saved.previous)
+      index = workoutList.findIndex((w) => w.id === saved.previous);
+    if (index < 0) return;
+    // Рядка може ще не бути в DOM. Спершу наближаємо вікно до нього.
+    let offset = 0;
+    for (let i = 0; i < index; i++)
+      offset += estimateJournalRowHeight(workoutList[i], weekHeaders);
+    return {
+      id: workoutList[index]?.id,
+      top: saved.top,
+      offset: Math.max(0, offset - saved.top),
+    };
+  }, [saved, workoutList, weekHeaders]);
+  const restored = useRef<string | null>(null);
+  const restore = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (
+        !node ||
+        !anchor?.id ||
+        !scrollElement ||
+        restored.current === anchor.id
+      )
+        return;
+      const target = anchor.id;
+      const button = node.querySelector("button");
+      if (!button) return;
+      const frame = requestAnimationFrame(() => {
+        if (!button.isConnected || restored.current === target) return;
+        // Дозволяємо один перехід з видаленого рядка на сусіда.
+        // «Повернути» і подальші зміни списку не перехоплюють фокус.
+        if (
+          restored.current &&
+          (restored.current !== saved?.id ||
+            document.activeElement !== document.body)
+        )
+          return;
+        // Після повернення людина могла вже прокрутити список вручну.
+        if (!restored.current) {
+          const top = Math.min(
+            anchor.top,
+            scrollElement.clientHeight - button.offsetHeight,
+          );
+          scrollElement.scrollTop +=
+            button.getBoundingClientRect().top -
+            scrollElement.getBoundingClientRect().top -
+            Math.max(0, top);
+        }
+        restored.current = target;
+        button.focus({ preventScroll: true });
+      });
+      return () => cancelAnimationFrame(frame);
+    },
+    [anchor, scrollElement, saved],
+  );
+
+  function openWorkout(id: string, index: number) {
+    const row = scrollElement?.querySelector<HTMLElement>(
+      `[data-workout-row="${index}"]`,
+    );
+    if (scrollElement && row) {
+      const top =
+        row.getBoundingClientRect().top -
+        scrollElement.getBoundingClientRect().top;
+      try {
+        window.history.replaceState(
+          {
+            ...window.history.state,
+            fizrukHistoryRow: {
+              id,
+              top,
+              next: workoutList[index + 1]?.id,
+              previous: workoutList[index - 1]?.id,
+            },
+          },
+          "",
+        );
+      } catch {
+        // Обмеження History API не має блокувати відкриття запису.
+      }
+    }
+    onOpenWorkout(id);
+  }
+
   return (
     <div>
       {workoutList.length === 0 && singleDay && (
@@ -119,13 +215,14 @@ export function WorkoutHistoryList({
       {workoutList.length > 0 && (
         <VirtualList
           items={workoutList}
-          style={{ maxHeight: MAX_JOURNAL_HEIGHT }}
+          scrollElement={scrollElement ?? null}
+          initialOffset={anchor?.offset ?? 0}
           estimateSize={(index) =>
             estimateJournalRowHeight(workoutList[index], weekHeaders)
           }
           getItemKey={(_, w) => w.id}
         >
-          {(w) => (
+          {(w, index) => (
             <>
               {weekHeaders.has(w.id) ? (
                 <h2 className="pb-1 pt-5 text-style-body font-semibold text-text">
@@ -140,11 +237,15 @@ export function WorkoutHistoryList({
                   rightLabel={messages.actions.delete}
                   rightColor="bg-danger-strong"
                 >
-                  <div className="bg-bg">
+                  <div
+                    className="bg-bg"
+                    data-workout-row={index}
+                    ref={anchor?.id === w.id ? restore : undefined}
+                  >
                     <WorkoutListRow
                       workout={w}
                       history
-                      onOpen={() => onOpenWorkout(w.id)}
+                      onOpen={() => openWorkout(w.id, index)}
                     />
                   </div>
                 </SwipeToAction>

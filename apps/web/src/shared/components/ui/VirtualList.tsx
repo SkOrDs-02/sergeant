@@ -50,6 +50,7 @@ export interface VirtualListProps<T> {
   maxHeight?: number;
   /** External scroll element (e.g. PullToRefresh scroll parent). */
   scrollElement?: HTMLElement | null;
+  initialOffset?: number;
   overscan?: number;
   className?: string;
   style?: CSSProperties;
@@ -64,6 +65,7 @@ export function VirtualList<T>({
   height,
   maxHeight,
   scrollElement,
+  initialOffset = 0,
   overscan = 8,
   className,
   style,
@@ -116,6 +118,7 @@ export function VirtualList<T>({
         ? estimateSize(index)
         : estimateSize;
     },
+    initialOffset,
     overscan,
     scrollMargin,
     ...(sizeKind
