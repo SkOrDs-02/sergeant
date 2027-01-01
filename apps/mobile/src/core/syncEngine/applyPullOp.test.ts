@@ -14,12 +14,15 @@ import {
   type SqliteMigrationClient,
 } from "@sergeant/db-schema/migrate/sqlite";
 import {
+  FINYK_CLIENT_MIGRATIONS,
+  FINYK_MIGRATIONS_TABLE,
   ROUTINE_CLIENT_MIGRATIONS,
   ROUTINE_MIGRATIONS_TABLE,
 } from "@sergeant/db-schema/sqlite";
 import { runMigrations } from "@sergeant/db-schema/migrate/runner";
 
-import { applyPullOp, __resetApplyPullOpCachesForTests } from "./applyPullOp";
+import { applyPullOp, CLIENT_PULL_SUPPORTED_TABLES } from "./applyPullOp";
+import { ensurePullSchemas } from "./ensurePullSchemas";
 import {
   createSyncEngineReaderRuntime,
   type SyncEngineReaderDeps,
@@ -49,6 +52,43 @@ function makeSqliteClient(db: BetterSqliteDatabase): SqliteMigrationClient {
     },
   };
 }
+
+describe("ensurePullSchemas (mobile)", () => {
+  it("після часткової відмови готує всі таблиці pull однією спільною спробою", async () => {
+    const db = new Database(":memory:");
+    const client = makeSqliteClient(db);
+    const exec = client.exec;
+    jest.spyOn(client, "exec").mockImplementation((sql) => {
+      if (sql.includes(`"${FINYK_MIGRATIONS_TABLE}"`)) {
+        throw new Error("SQLite unavailable");
+      }
+      return exec(sql);
+    });
+
+    try {
+      await expect(ensurePullSchemas(client)).rejects.toThrow(
+        "SQLite unavailable",
+      );
+      expect(await readPullSinceCursor(client, "u1")).toBe(0);
+      jest.mocked(client.exec).mockRestore();
+
+      const ready = ensurePullSchemas(client);
+      expect(ensurePullSchemas(client)).toBe(ready);
+      await ready;
+      expect(ensurePullSchemas(client)).toBe(ready);
+
+      const tables = db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .pluck()
+        .all();
+      expect(tables).toEqual(
+        expect.arrayContaining([...CLIENT_PULL_SUPPORTED_TABLES]),
+      );
+    } finally {
+      db.close();
+    }
+  });
+});
 
 describe("syncOpCursor (mobile)", () => {
   let db: BetterSqliteDatabase;
@@ -169,6 +209,43 @@ describe("syncOpCursor (mobile)", () => {
       { id: "habit-7", user_id: "u1" },
     ]);
   });
+
+  it("повторює операцію після створення відсутньої локальної таблиці", async () => {
+    const op: SyncV2PullOp = {
+      ...habitOp("u1", 5),
+      table: "finyk_manual_expenses",
+      row: { id: "expense-5", user_id: "u1", data_json: { amount: 1500 } },
+    };
+    const pull = jest.fn(async (since: number) => ({
+      ops: since < op.id ? [op] : [],
+      next_cursor: null,
+    }));
+    const reader = makeReader(pull, async () => "u1");
+    await writePullSinceCursor(client, "u1", 4);
+
+    await expect(reader.pullOnce()).rejects.toThrow("finyk_manual_expenses");
+    expect(await readPullSinceCursor(client, "u1")).toBe(4);
+
+    await runMigrations({
+      adapter: createSqliteAdapter(client),
+      files: FINYK_CLIENT_MIGRATIONS,
+      tableName: FINYK_MIGRATIONS_TABLE,
+    });
+
+    await expect(reader.pullOnce()).resolves.toMatchObject({
+      applied: 1,
+      lastOpId: 5,
+      rejected: 0,
+    });
+    expect(await readPullSinceCursor(client, "u1")).toBe(5);
+    expect(pull.mock.calls).toEqual([
+      [4, expect.anything()],
+      [4, expect.anything()],
+    ]);
+    expect(
+      db.prepare("SELECT id, data_json FROM finyk_manual_expenses").all(),
+    ).toEqual([{ id: "expense-5", data_json: '{"amount":1500}' }]);
+  });
 });
 
 describe("applyPullOp (mobile)", () => {
@@ -176,7 +253,6 @@ describe("applyPullOp (mobile)", () => {
   let client: SqliteMigrationClient;
 
   beforeEach(async () => {
-    __resetApplyPullOpCachesForTests();
     db = new Database(":memory:");
     client = makeSqliteClient(db);
     await runMigrations({
@@ -188,6 +264,54 @@ describe("applyPullOp (mobile)", () => {
 
   afterEach(() => {
     db.close();
+  });
+
+  it("бере метадані таблиці з поточної бази SQLite", async () => {
+    const otherDb = new Database(":memory:");
+    const otherClient = makeSqliteClient(otherDb);
+    const initialOp: SyncV2PullOp = {
+      id: 1,
+      table: "finyk_tx_categories",
+      op: "insert",
+      row: { user_id: "u1", transaction_id: "tx-1", category_id: "cat-1" },
+      client_ts: "2026-07-10T08:00:00.000Z",
+      server_ts: "2026-07-10T08:00:00.000Z",
+      origin_device_id: "device-b",
+    };
+
+    try {
+      await runMigrations({
+        adapter: createSqliteAdapter(client),
+        files: FINYK_CLIENT_MIGRATIONS.slice(0, 4),
+        tableName: FINYK_MIGRATIONS_TABLE,
+      });
+      await runMigrations({
+        adapter: createSqliteAdapter(otherClient),
+        files: FINYK_CLIENT_MIGRATIONS,
+        tableName: FINYK_MIGRATIONS_TABLE,
+      });
+      await expect(
+        applyPullOp(client, initialOp, "u1", "device-a"),
+      ).resolves.toBe("applied");
+      await expect(
+        applyPullOp(otherClient, initialOp, "u1", "device-a"),
+      ).resolves.toBe("applied");
+
+      const deletedAt = "2026-07-10T09:00:00.000Z";
+      await expect(
+        applyPullOp(
+          otherClient,
+          { ...initialOp, id: 2, op: "delete", client_ts: deletedAt },
+          "u1",
+          "device-a",
+        ),
+      ).resolves.toBe("applied");
+      expect(
+        otherDb.prepare("SELECT deleted_at FROM finyk_tx_categories").all(),
+      ).toEqual([{ deleted_at: deletedAt }]);
+    } finally {
+      otherDb.close();
+    }
   });
 
   it("applies a newer routine_entries upsert and skips a stale replay", async () => {

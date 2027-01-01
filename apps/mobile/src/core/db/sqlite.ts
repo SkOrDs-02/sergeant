@@ -84,6 +84,7 @@ let dbInstance: SqliteDb | null = null;
  * that turns this handle into the raw-SQL client.
  */
 let nativeInstance: ExpoSQLite.SQLiteDatabase | null = null;
+let migrationClient: SqliteMigrationClient | null = null;
 
 /**
  * In-flight initialization promise. While `initSqlite()` is running,
@@ -140,6 +141,7 @@ export async function initSqlite(): Promise<SqliteDb> {
  */
 export async function getSqliteMigrationClient(): Promise<SqliteMigrationClient> {
   await initSqlite();
+  if (migrationClient) return migrationClient;
   if (!nativeInstance) {
     throw new Error(
       "[sqlite] getSqliteMigrationClient(): native handle missing after initSqlite()",
@@ -157,7 +159,9 @@ export async function getSqliteMigrationClient(): Promise<SqliteMigrationClient>
     getAllAsync: <R>(sql: string, params: readonly unknown[]) =>
       native.getAllAsync<R>(sql, params as never[]),
   };
-  return createExpoSqliteRawClient(handle);
+  // Усі мігратори цього хендла мають ділити один SQLite client lock.
+  migrationClient = createExpoSqliteRawClient(handle);
+  return migrationClient;
 }
 
 /**
@@ -219,5 +223,6 @@ export async function withTransaction<T>(
 export function _resetSqliteForTests(): void {
   dbInstance = null;
   nativeInstance = null;
+  migrationClient = null;
   initPromise = null;
 }
