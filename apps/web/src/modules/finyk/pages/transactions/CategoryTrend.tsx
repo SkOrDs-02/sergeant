@@ -10,7 +10,10 @@ import {
   type MonthlyTrendStorage,
 } from "../../hooks/useMonthlyTrend";
 
+import type { TxAdvancedFilters } from "./transactionAdvancedFilters";
+
 interface CategoryTrendProps {
+  filters?: Pick<TxAdvancedFilters, "accountKey" | "tagKey">;
   categoryId: string;
   label: string;
   storage: MonthlyTrendStorage;
@@ -25,12 +28,13 @@ interface CategoryTrendProps {
  */
 export function CategoryTrend({
   categoryId,
+  filters,
   label,
   storage,
   fetchRange,
   showBalance = true,
 }: CategoryTrendProps) {
-  const trend = useMonthlyTrend(storage, categoryId, fetchRange);
+  const trend = useMonthlyTrend(storage, categoryId, fetchRange, filters);
   if (trend.points.length === 0) return null;
   return (
     <div className="rounded-panel border border-line bg-panel px-3 py-3 space-y-2">

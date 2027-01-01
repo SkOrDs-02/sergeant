@@ -4,9 +4,10 @@ import { act, renderHook } from "@testing-library/react";
 import { bumpMonoHistoryEpoch } from "../lib/monoHistoryEpoch";
 
 vi.mock("./useFinykStatTransactions", () => ({
-  useFinykMirrorTransactions: () => [],
+  useFinykMirrorTransactions: vi.fn(() => []),
 }));
 
+import { useFinykMirrorTransactions } from "./useFinykStatTransactions";
 import { useMonthlyTrend } from "./useMonthlyTrend";
 
 const storage = { excludedTxIds: new Set<string>(), txSplits: {} };
@@ -17,7 +18,54 @@ describe("useMonthlyTrend", () => {
     // 25 вересня 2026, 10:00 за Києвом.
     vi.setSystemTime(new Date("2026-09-25T07:00:00Z"));
   });
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.mocked(useFinykMirrorTransactions).mockReset();
+  });
+
+  it("звужує тренд рахунком і тегом, у тому числі для категорії", () => {
+    const bank = [
+      ["uklon", "white", -21900],
+      ["bolt", "white", -32000],
+      ["wog", "black", -110000],
+    ] as const;
+    vi.mocked(useFinykMirrorTransactions).mockReturnValue(
+      bank.map(([id, accountId, amount]) => ({
+        id,
+        accountId,
+        amount,
+        date: "2026-09-25",
+        time: Date.now() / 1000,
+        description: id,
+        mcc: 4121,
+        categoryId: "transport",
+        source: "mono",
+        type: "expense",
+        manual: false,
+        _source: "mono",
+        _manual: false,
+        _accountId: accountId,
+      })),
+    );
+    const data = { ...storage, txTags: { uklon: ["Робота"], wog: ["робота"] } };
+    const initialProps: {
+      accountKey: string | null;
+      tagKey: string | null;
+      cat: string | null;
+    } = { accountKey: "white", tagKey: null, cat: null };
+    const { result, rerender } = renderHook(
+      ({ accountKey, tagKey, cat }) =>
+        useMonthlyTrend(data, cat, undefined, { accountKey, tagKey }),
+      { initialProps },
+    );
+    expect(result.current.perDayMinor).toBe(53900);
+    rerender({ accountKey: "white", tagKey: "робота", cat: "transport" });
+    expect(result.current.points.at(-1)?.spentMinor).toBe(21900);
+    rerender({ accountKey: null, tagKey: "робота", cat: null });
+    expect(result.current.points.at(-1)?.spentMinor).toBe(131900);
+    rerender({ accountKey: null, tagKey: null, cat: null });
+    expect(result.current.perDayMinor).toBe(163900);
+  });
 
   // Дзеркало наповнюється помісячно, тож тренд сам дотягує завершені
   // місяці вікна: жовтень 2025 - серпень 2026, одним діапазоном.

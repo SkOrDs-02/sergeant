@@ -527,15 +527,9 @@ export function Transactions({
             {filters.activeCategoryLabel && (
               <CategoryTrend
                 categoryId={filters.filter}
+                filters={filters.advancedFilters}
                 label={filters.activeCategoryLabel}
-                storage={{
-                  excludedTxIds,
-                  txSplits,
-                  manualExpenses,
-                  txCategories,
-                  merchantRules: merchantRuleIndex,
-                  customCategories,
-                }}
+                storage={{ ...storage, merchantRules: merchantRuleIndex }}
                 fetchRange={mono.fetchRange}
                 showBalance={showBalance}
               />

@@ -45,6 +45,7 @@ import { FinykLoginScreen } from "./components/FinykLoginScreen";
 import { FinykQuickActions } from "./components/FinykQuickActions";
 import { FinykScanEntryPoints } from "./components/FinykScanEntryPoints";
 import { NAV_ICONS, NAV_IDS, NAV_ITEMS } from "./components/finykNav";
+import { useCategoryDrilldown } from "./hooks/useCategoryDrilldown";
 import { useFinykRoute, useFinykQueryParam } from "./hooks/useFinykRoute";
 import { useFinykShortcutAction } from "./hooks/useFinykShortcutAction";
 import { useFinykUrlHygiene } from "./useFinykUrlHygiene";
@@ -144,18 +145,7 @@ export default function App({
   }
   const firstRunFinykActive = firstRunFinykSurface && page === "budgets";
 
-  // State
-  const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
-  // Місяць дрил-дауну з Аналітики (month 1-based); одноразовий, як і категорія.
-  const [categoryMonth, setCategoryMonth] = useState<{
-    year: number;
-    month: number;
-  } | null>(null);
-  // Тиждень, рік чи діапазон Аналітики поверх місяця (Р5.6 спеки v3).
-  const [categoryRange, setCategoryRange] = useState<{
-    fromKey: string;
-    toKey: string;
-  } | null>(null);
+  const drilldown = useCategoryDrilldown(navigate);
   const showBalance = storage.showBalance;
   // Недописана витрата переживає замок застосунку (sec-13): чернетку лишила
   // `useManualExpenseLockDraft`, аркуш відкривається з нею й відновлює поля.
@@ -300,14 +290,7 @@ export default function App({
             showBalance={showBalance}
             receiptLinks={receiptLinks}
             receiptBank={receiptBank}
-            categoryFilter={categoryFilter}
-            categoryMonth={categoryMonth}
-            categoryRange={categoryRange}
-            onClearCategoryFilter={() => {
-              setCategoryFilter(null);
-              setCategoryMonth(null);
-              setCategoryRange(null);
-            }}
+            {...drilldown.transactions}
             dayFilter={focusTransactionDate}
             onClearDayFilter={() => navigate("transactions")}
             onConnectBank={() => setShowLoginOverlay(true)}
@@ -372,24 +355,7 @@ export default function App({
               setEditingManualExpenseId(null);
               setShowExpenseSheet(true);
             }}
-            onSelectCategory={(categoryId, period) => {
-              // Порядок важливий: спершу кладемо категорію, тоді
-              // переходимо. `Transactions` монтується вже з нею й одразу
-              // показує звужений список — інакше був би кадр із повним.
-              setCategoryFilter(categoryId);
-              // Місяць списку = місяць останнього дня періоду; тиждень,
-              // рік і діапазон звужують його до своїх днів.
-              setCategoryMonth({
-                year: Number(period.toKey.slice(0, 4)),
-                month: Number(period.toKey.slice(5, 7)),
-              });
-              setCategoryRange(
-                period.kind === "month"
-                  ? null
-                  : { fromKey: period.fromKey, toKey: period.toKey },
-              );
-              navigate("transactions");
-            }}
+            {...drilldown.analytics}
           />
         </SectionErrorBoundary>
       );

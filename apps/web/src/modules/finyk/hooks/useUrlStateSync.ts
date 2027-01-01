@@ -32,6 +32,7 @@ import {
 import { useInRouterContext, useLocation, useNavigate } from "react-router-dom";
 
 interface LocationLike {
+  key?: string;
   pathname: string;
   search: string;
   hash: string;

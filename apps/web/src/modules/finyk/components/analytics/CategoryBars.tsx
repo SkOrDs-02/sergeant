@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@shared/lib/ui/cn";
 import { Money } from "@shared/components/ui/Money";
 import { Button } from "@shared/components/ui/Button";
@@ -27,7 +27,10 @@ interface CategoryBarsProps {
   previous?: readonly { categoryId: string; prevMinor: number }[] | undefined;
   className?: string;
   /** Дрил-даун у список операцій, звужений категорією. */
-  onSelectCategory?: (categoryId: string) => void;
+  onSelectCategory?: (categoryId: string, expanded?: boolean) => void;
+  /** Повернення з операцій у той самий зріз Аналізу. */
+  restoreCategoryId?: string | undefined;
+  restoreExpanded?: boolean | undefined;
   /** «Приховати суми» (PR-F3): суми маскуються, смуги лишаються. */
   showBalance?: boolean;
   /** Підпис кнопки повного списку: «Усі 8 категорій». */
@@ -51,28 +54,74 @@ function CategoryBarsComponent({
   previous,
   className,
   onSelectCategory,
+  restoreCategoryId,
+  restoreExpanded,
   showBalance = true,
   allLabel,
 }: CategoryBarsProps) {
   const [showAll, setShowAll] = useState(false);
-  // `spent` у гривнях, `prevMinor` у копійках.
+  const list = useRef<HTMLUListElement>(null);
+  const restored = useRef<string | undefined>(undefined);
+  const focusNew = useRef(false);
+  // `spent` у гривнях, `prevMinor` у копійках. Під маскою не показуємо
+  // й не використовуємо для масштабу приховане порівняння.
   const prevBy = new Map(
-    previous?.map((r) => [r.categoryId, r.prevMinor / 100]) ?? [],
+    showBalance
+      ? previous?.map((r) => [r.categoryId, r.prevMinor / 100])
+      : undefined,
   );
   const compared = prevBy.size > 0;
   const sorted = [...data].sort((a, b) => b.spent - a.spent);
-  if (sorted.length === 0) return null;
+  const restoreIndex = restoreCategoryId
+    ? sorted.findIndex((row) => row.categoryId === restoreCategoryId)
+    : -1;
 
   const hasOverflow = sorted.length > TOP_N;
   const rows = showAll ? sorted : sorted.slice(0, TOP_N);
-  const max = Math.max(
-    ...rows.map((r) => Math.max(r.spent, prevBy.get(r.categoryId) ?? 0)),
+  // Повна шкала до і після «Усі категорії», навіть якщо найбільше
+  // минулого періоду витратили в категорії нижче першої шістки.
+  const max = sorted.reduce(
+    (largest, r) => Math.max(largest, r.spent, prevBy.get(r.categoryId) ?? 0),
+    0,
   );
+
+  useLayoutEffect(() => {
+    const ul = list.current;
+    if (!ul || !onSelectCategory) return;
+    const returning =
+      restoreIndex >= 0 && restored.current !== restoreCategoryId;
+    if (!returning && !focusNew.current) return;
+    if (
+      returning &&
+      hasOverflow &&
+      !showAll &&
+      (restoreExpanded || restoreIndex >= TOP_N)
+    ) {
+      setShowAll(true);
+      return;
+    }
+    const target =
+      ul.children[returning ? restoreIndex : TOP_N]?.querySelector("button");
+    focusNew.current = false;
+    if (!target) return;
+    restored.current = restoreCategoryId;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView?.({ block: "center" });
+  }, [
+    hasOverflow,
+    max,
+    onSelectCategory,
+    restoreCategoryId,
+    restoreExpanded,
+    restoreIndex,
+    showAll,
+  ]);
+
   if (max <= 0) return null;
 
   return (
     <div className={cn("w-full", className)}>
-      <ul className="divide-y divide-line">
+      <ul ref={list} className="divide-y divide-line">
         {rows.map((row) => {
           const prev = prevBy.get(row.categoryId) ?? 0;
           const Root = onSelectCategory ? "button" : "div";
@@ -82,7 +131,10 @@ function CategoryBarsComponent({
                 {...(onSelectCategory
                   ? {
                       type: "button" as const,
-                      onClick: () => onSelectCategory(row.categoryId),
+                      onClick: () =>
+                        showAll && hasOverflow
+                          ? onSelectCategory(row.categoryId, true)
+                          : onSelectCategory(row.categoryId),
                     }
                   : {})}
                 className={cn(
@@ -90,26 +142,32 @@ function CategoryBarsComponent({
                   onSelectCategory && "focus-ring",
                 )}
               >
-                <span className="flex flex-wrap items-baseline justify-end gap-x-2.5">
-                  <span className="min-w-0 flex-1 truncate text-style-body font-semibold text-text">
+                <span className="flex flex-wrap items-baseline justify-between gap-x-2.5">
+                  <span className="max-w-full flex-auto text-style-body font-semibold text-text [overflow-wrap:anywhere]">
                     {stripLeadingEmoji(row.label)}
                   </span>
-                  {compared && showBalance && (
-                    <span className="shrink-0 text-style-caption text-muted tabular-nums">
-                      {changeLabel(row.spent, prev)}
-                    </span>
-                  )}
-                  <span className="shrink-0 text-style-body font-semibold tabular-nums text-text">
-                    {showBalance ? (
-                      <Money amount={row.spent} tone="inherit" />
-                    ) : (
-                      "••••"
+                  <span className="ml-auto flex max-w-full flex-wrap items-baseline justify-end gap-x-2.5">
+                    {compared && (
+                      <span className="max-w-full text-style-caption text-muted tabular-nums [overflow-wrap:anywhere]">
+                        {changeLabel(row.spent, prev)}
+                      </span>
                     )}
+                    <span className="max-w-full text-style-body font-semibold tabular-nums text-text [overflow-wrap:anywhere]">
+                      {showBalance ? (
+                        <Money
+                          amount={row.spent}
+                          tone="inherit"
+                          className="whitespace-normal"
+                        />
+                      ) : (
+                        "••••"
+                      )}
+                    </span>
                   </span>
                 </span>
                 {/* Риска нижче aria-hidden: для скрінрідера минулий період
                     названо словами. */}
-                {prev > 0 && showBalance && (
+                {prev > 0 && (
                   <span className="sr-only">
                     {messages.finyk.analyticsPage.previousPeriodSr}{" "}
                     <Money amount={prev} />
@@ -139,7 +197,12 @@ function CategoryBarsComponent({
       {hasOverflow && (
         <Button
           variant="text"
-          onClick={() => setShowAll((v) => !v)}
+          onClick={(event) => {
+            restored.current = restoreCategoryId;
+            focusNew.current =
+              !showAll && event.detail === 0 && Boolean(onSelectCategory);
+            setShowAll(!showAll);
+          }}
           aria-expanded={showAll}
           data-testid="finyk-analytics-bars-toggle"
           className="mt-1 -ml-2"
