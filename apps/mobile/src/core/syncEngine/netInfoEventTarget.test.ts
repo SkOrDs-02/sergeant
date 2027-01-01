@@ -56,6 +56,7 @@ describe("createNetInfoEventTarget", () => {
 
     expect(netInfo.subscriberCount).toBe(0);
 
+    expect(target.isOnline()).toBe(true);
     target.addEventListener("online", () => {});
     expect(netInfo.subscriberCount).toBe(1);
   });
