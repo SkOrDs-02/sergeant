@@ -91,78 +91,43 @@ export function Measurements() {
     () => selectBodyWeightSamples(dailyLogEntries, entries),
     [dailyLogEntries, entries],
   );
-  const latestWeight = weightSamples[0] ?? null;
-  const record = entries[0] || null;
-  const latest = useMemo(
-    () =>
-      record && latestWeight
-        ? { ...record, weightKg: latestWeight.weightKg }
-        : record,
-    [record, latestWeight],
-  );
-  // Без жодного заміру, але з вагою з «Тіла» картка зведення все одно
-  // показує вагу; форма першого заміру при цьому лишається.
-  const summary = useMemo(
-    () =>
-      latest ??
-      (latestWeight
-        ? ({ at: latestWeight.at, weightKg: latestWeight.weightKg } as const)
-        : null),
-    [latest, latestWeight],
-  );
-  // Сірим у формі: останнє значення кожного поля, навіть якщо в останньому
-  // записі його не міряли. Вага з того самого зведення, що й «Зараз».
-  const previous = useMemo(() => {
-    const out: PreviousMeasurements = {};
-    for (const f of MEASURE_FIELDS) {
-      const entry = entries.find((e) => e[f.id] != null);
-      const value = Number(entry?.[f.id]);
-      if (entry && Number.isFinite(value)) out[f.id] = { value, at: entry.at };
-    }
-    if (latestWeight)
-      out.weightKg = { value: latestWeight.weightKg, at: latestWeight.at };
-    return out;
-  }, [entries, latestWeight]);
-  const deltas = useMemo<Record<string, number>>(() => {
-    const prev = entries[1] || null;
-    const out: Record<string, number> = {};
-    if (latest && prev) {
-      for (const f of MEASURE_FIELDS) {
-        if (f.id === "weightKg") continue;
-        const a = Number(latest[f.id]);
-        const b = Number(prev[f.id]);
-        if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
-        const d = a - b;
-        if (d === 0) continue;
-        out[f.id] = d;
+  const latest = entries[0];
+  // Поля заповнюють незалежно. Для кожного шукаємо останні два
+  // значення, пропускаючи записи, у яких цей показник не вимірювали.
+  const { previous, deltas, notes } = useMemo(() => {
+    const previous: PreviousMeasurements = {};
+    const deltas: Record<string, number> = {};
+    const notes: Record<string, string> = {};
+    for (const { id } of MEASURE_FIELDS) {
+      let prior: { value: number; at: string } | undefined;
+      if (id === "weightKg") {
+        const [current, older] = weightSamples;
+        if (current) previous[id] = { value: current.weightKg, at: current.at };
+        if (older) prior = { value: older.weightKg, at: older.at };
+      } else {
+        for (const entry of entries) {
+          const value = entry[id];
+          if (value == null || !Number.isFinite(value)) continue;
+          if (previous[id]) {
+            prior = { value, at: entry.at };
+            break;
+          }
+          previous[id] = { value, at: entry.at };
+        }
       }
+      const current = previous[id];
+      if (!current) continue;
+      const dates: string[] = [];
+      if (current.at !== latest?.at)
+        dates.push(formatDayMonth(new Date(current.at)));
+      if (prior && current.value !== prior.value) {
+        deltas[id] = current.value - prior.value;
+        dates.push(`${t.since} ${formatDayMonth(new Date(prior.at))}`);
+      }
+      if (dates.length) notes[id] = dates.join(", ");
     }
-    const prevWeight = weightSamples[1];
-    if (latestWeight && prevWeight) {
-      const d = latestWeight.weightKg - prevWeight.weightKg;
-      if (d !== 0) out["weightKg"] = d;
-    }
-    return out;
-  }, [entries, latest, latestWeight, weightSamples]);
-
-  // Вага має свої дати, коли зважування новіше за останній замір або різниця
-  // рахується не від дати, яку вже показує заголовок «Зараз».
-  const girthSince =
-    entries[1] && Object.keys(deltas).some((id) => id !== "weightKg")
-      ? entries[1].at
-      : undefined;
-  const prevWeightAt = deltas["weightKg"] ? weightSamples[1]?.at : undefined;
-  const weightNote =
-    [
-      latestWeight &&
-        latestWeight.at !== record?.at &&
-        formatDayMonth(new Date(latestWeight.at)),
-      prevWeightAt &&
-        prevWeightAt !== girthSince &&
-        `${t.since} ${formatDayMonth(new Date(prevWeightAt))}`,
-    ]
-      .filter(Boolean)
-      .join(", ") || undefined;
+    return { previous, deltas, notes };
+  }, [entries, latest, weightSamples]);
 
   const guideButton = (
     <div ref={guideTriggerRef} className="border-y border-line">
@@ -312,13 +277,8 @@ export function Measurements() {
           />
         )}
 
-        {summary && (
-          <MeasurementsNow
-            values={summary}
-            deltas={deltas}
-            since={girthSince}
-            weightNote={weightNote}
-          />
+        {Object.keys(previous).length > 0 && (
+          <MeasurementsNow values={previous} deltas={deltas} notes={notes} />
         )}
 
         {entries.length > 0 ? (

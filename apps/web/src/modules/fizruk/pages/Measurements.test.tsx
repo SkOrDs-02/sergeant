@@ -242,6 +242,36 @@ describe("Measurements page", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Введи число");
   });
 
+  it("залишає останній обхват і його дату після вимірювання іншого поля", () => {
+    mockEntries = [
+      { id: "b", at: "2026-05-14T08:00:00Z", waistCm: 88 },
+      { id: "a", at: "2026-05-07T08:00:00Z", neckCm: 38.5 },
+    ];
+    render(<Measurements />);
+    const now = within(screen.getByRole("region", { name: "Зараз" }));
+    expect(now.getByText("38,5 см")).toBeInTheDocument();
+    expect(now.getByText("7 травня")).toBeInTheDocument();
+    expect(now.queryByText(/різниця від/)).toBeNull();
+  });
+
+  it("рахує зміни шиї й талії від різних попередніх замірів", () => {
+    mockEntries = [
+      { id: "c", at: "2026-05-14T08:00:00Z", waistCm: 88, neckCm: 39.5 },
+      { id: "b", at: "2026-05-10T08:00:00Z", waistCm: 90 },
+      { id: "a", at: "2026-05-07T08:00:00Z", neckCm: 38.5 },
+    ];
+    render(<Measurements />);
+    const now = within(screen.getByRole("region", { name: "Зараз" }));
+    expect(now.getByText("Шия").parentElement).toHaveTextContent(
+      "різниця від 7 травня",
+    );
+    expect(now.getByText("Шия").parentElement).toHaveTextContent("+1,0");
+    expect(now.getByText("Талія").parentElement).toHaveTextContent(
+      "різниця від 10 травня",
+    );
+    expect(now.getByText("Талія").parentElement).toHaveTextContent("−2,0");
+  });
+
   it("renders a delta between the two latest entries", () => {
     mockEntries = [
       { id: "b", at: "2026-05-14T08:00:00Z", weightKg: 83 },
