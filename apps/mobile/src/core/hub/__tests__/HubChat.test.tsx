@@ -10,11 +10,16 @@
  *  3. Render AI response — текст з `data.text` рендериться як
  *     assistant-bubble (`text-fg`).
  *
- * Tool-call execution, streaming follow-up і session persistence
- * перевіряються окремо (Phase 2 follow-up, поза цим файлом). Тут — happy-path
- * smoke, щоб майбутні regressions у render/wire-up ловилися ранньо.
+ * Також перевіряємо, як запізнілі відповіді зберігаються після перемикання
+ * або видалення бесіди, і як відновлюється остання відкрита бесіда.
  */
-import { fireEvent, render, waitFor, act } from "@testing-library/react-native";
+import {
+  fireEvent,
+  render,
+  renderHook,
+  waitFor,
+  act,
+} from "@testing-library/react-native";
 import NetInfo, {
   type NetInfoState,
   type NetInfoStateType,
@@ -24,8 +29,17 @@ import { createApiClient } from "@sergeant/api-client";
 
 import { HubChat } from "../HubChat";
 import { ToastProvider } from "@/components/ui/Toast";
-import { ACTIVE_SESSION_KEY, SESSIONS_STORAGE_KEY } from "../hubChatSessions";
-import { lsRemove } from "../hubChatUtils";
+import {
+  ACTIVE_SESSION_KEY,
+  createSession,
+  loadActiveSessionId,
+  loadSessions,
+  saveActiveSessionId,
+  saveSessions,
+  SESSIONS_STORAGE_KEY,
+} from "../hubChatSessions";
+import { lsRemove, lsWrite, makeUserMsg } from "../hubChatUtils";
+import { useChatSessions } from "../useChatSessions";
 
 function emitNetwork(isConnected: boolean, isInternetReachable: boolean) {
   const netInfo = NetInfo as typeof NetInfo & {
@@ -136,6 +150,97 @@ describe("HubChat (mobile)", () => {
       fireEvent.press(getByTestId("hub-chat-send"));
     });
     expect(await findByText("Ось твій звіт за тиждень.")).toBeTruthy();
+  });
+
+  it("повертає запізнілу відповідь до першої бесіди після створення нової", async () => {
+    const { getByTestId, queryByText, fetchImpl, unmount } = renderHubChat({});
+    const firstId = loadActiveSessionId();
+    let finishReply!: (response: Response) => void;
+    fetchImpl.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          finishReply = resolve;
+        }),
+    );
+
+    fireEvent.changeText(
+      getByTestId("hub-chat-input"),
+      "Питання першої бесіди",
+    );
+    await act(async () => fireEvent.press(getByTestId("hub-chat-send")));
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    fireEvent.press(getByTestId("hub-chat-new-session"));
+    const secondId = loadActiveSessionId();
+    await act(async () => {
+      finishReply(
+        new Response(JSON.stringify({ text: "Відповідь першої бесіди" }), {
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    });
+
+    expect(queryByText("Відповідь першої бесіди")).toBeNull();
+    expect(firstId).toBeTruthy();
+    expect(secondId).toBeTruthy();
+    expect(secondId).not.toBe(firstId);
+    unmount();
+    const sessions = loadSessions();
+    expect(sessions.find(({ id }) => id === firstId)?.messages).toEqual([
+      expect.objectContaining({ role: "user", text: "Питання першої бесіди" }),
+      expect.objectContaining({
+        role: "assistant",
+        text: "Відповідь першої бесіди",
+      }),
+    ]);
+    expect(sessions.find(({ id }) => id === secondId)?.messages).toEqual([]);
+  });
+
+  it.each(["raw", "json"] as const)(
+    "відновлює вибрану бесіду після повторного відкриття (%s)",
+    (format) => {
+      const selected = {
+        ...createSession([makeUserMsg("Вибрана бесіда")]),
+        updatedAt: 10,
+      };
+      const newer = {
+        ...createSession([makeUserMsg("Новіша бесіда")]),
+        updatedAt: 20,
+      };
+      saveSessions([selected, newer]);
+      if (format === "raw") saveActiveSessionId(selected.id);
+      else lsWrite(ACTIVE_SESSION_KEY, JSON.stringify(selected.id));
+
+      const { getByText, queryByText } = renderHubChat({});
+      expect(getByText("Вибрана бесіда")).toBeTruthy();
+      expect(queryByText("Новіша бесіда")).toBeNull();
+      expect(loadSessions().map(({ id }) => id)).toEqual([
+        newer.id,
+        selected.id,
+      ]);
+    },
+  );
+
+  it("не відновлює видалену бесіду після запізнілого оновлення", () => {
+    const { result, unmount } = renderHook(useChatSessions, {
+      wrapper: ToastProvider,
+    });
+    const removedId = result.current.activeId;
+    const updateRemoved = result.current.setMessages;
+
+    act(() => result.current.handleDeleteSession(removedId));
+    act(() =>
+      updateRemoved([
+        { id: "late", role: "assistant", text: "Запізніла відповідь" },
+      ]),
+    );
+
+    const replacementId = result.current.activeId;
+    expect(replacementId).not.toBe(removedId);
+    expect(result.current.messages).toEqual([]);
+    unmount();
+    expect(loadSessions()).toEqual([
+      expect.objectContaining({ id: replacementId, messages: [] }),
+    ]);
   });
 
   it("пізня початкова перевірка не скасовує втрату зв’язку", async () => {

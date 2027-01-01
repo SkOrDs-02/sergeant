@@ -124,7 +124,8 @@ export function saveSessions(sessions: HubChatSession[]): void {
 }
 
 export function loadActiveSessionId(): string | null {
-  return lsReadString(ACTIVE_SESSION_KEY);
+  const legacy = lsRead<unknown>(ACTIVE_SESSION_KEY);
+  return typeof legacy === "string" ? legacy : lsReadString(ACTIVE_SESSION_KEY);
 }
 
 export function saveActiveSessionId(id: string | null): void {
