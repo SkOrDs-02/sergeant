@@ -387,6 +387,18 @@ describe("generateRecommendations", () => {
             : "/routine?routineDay=2026-05-02",
         );
         expect(rows[0]?.body).toContain(activeProgramId ? "5×5" : "Ноги");
+        if (!activeProgramId) {
+          localStorage.setItem(
+            "hub_onboarding_vibes_v1",
+            JSON.stringify(["fizruk"]),
+          );
+          const fallback = generateRecommendations().find((r) => r.id === id);
+          expect(fallback?.destination).toEqual({
+            path: "/fizruk/templates",
+            label: "Переглянути шаблони",
+          });
+          expect(fallback?.body).toContain("Ноги");
+        }
         expect(rows[0]?.pwaAction).toBeUndefined();
         expect(rows[0]?.pauseSince).toBeUndefined();
       }

@@ -238,7 +238,12 @@ function workoutPlan(today: string, before?: string) {
         body: `${template.name} · ${formatDayKeyUk(day, { todayKey: today })}`,
         destination: calendar
           ? { path: `/routine?routineDay=${day}`, label: "Переглянути день" }
-          : { path: fizrukRoutePath("dashboard"), label: "Відкрити Фізрука" },
+          : day > today
+            ? {
+                path: fizrukRoutePath("templates"),
+                label: "Переглянути шаблони",
+              }
+            : { path: fizrukRoutePath("dashboard"), label: "Відкрити Фізрука" },
       };
     }
   }

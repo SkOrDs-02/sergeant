@@ -12,8 +12,6 @@ import { useDeviceDayKey } from "@shared/hooks/useDeviceDayKey";
  */
 
 import { useMemo } from "react";
-import { ACTIVE_WORKOUT_KEY } from "@sergeant/fizruk-domain";
-import { safeReadStringLS } from "@shared/lib/storage/storage";
 import { findActiveWorkout } from "../lib/findActiveWorkout";
 import { fizrukRoutePath } from "../lib/fizrukRouter";
 import { pluralDays } from "@sergeant/shared";
@@ -52,6 +50,7 @@ function lastWorkout(workouts: readonly Workout[]) {
 export function useRestDayOverdueInsight(
   workouts: readonly Workout[],
   loaded: boolean,
+  activeWorkoutId: string | null = null,
 ): Insight | null {
   const dayKey = useDeviceDayKey();
   return useMemo(() => {
@@ -68,10 +67,7 @@ export function useRestDayOverdueInsight(
     if (!Number.isFinite(days)) return null;
 
     if (days < REST_DAY_THRESHOLD) return null;
-    const active = findActiveWorkout(
-      workouts,
-      safeReadStringLS(ACTIVE_WORKOUT_KEY),
-    );
+    const active = findActiveWorkout(workouts, activeWorkoutId);
     if (active)
       return {
         id: "fizruk-rest-day-overdue",
@@ -107,5 +103,5 @@ export function useRestDayOverdueInsight(
       // На Огляді Фізрука те саме каже рядок «Останнє тренування».
       showOn: "hub",
     };
-  }, [workouts, loaded, dayKey]);
+  }, [workouts, loaded, dayKey, activeWorkoutId]);
 }

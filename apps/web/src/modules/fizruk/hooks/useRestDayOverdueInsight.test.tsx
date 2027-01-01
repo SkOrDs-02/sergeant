@@ -73,6 +73,25 @@ describe("useRestDayOverdueInsight", () => {
     expect(result.current?.title).toBe("Тренування триває");
   });
 
+  it("оновлює посилання, коли інша вкладка змінила активне тренування", () => {
+    const workouts = [
+      completed("old", "2024-01-01T10:00:00Z"),
+      completed("first", null),
+      completed("second", null),
+    ];
+    const { result, rerender } = renderHook(
+      (id: string) => useRestDayOverdueInsight(workouts, true, id),
+      { initialProps: "first" },
+    );
+    expect(result.current?.action).toMatchObject({
+      path: "/fizruk/workout/first",
+    });
+    rerender("second");
+    expect(result.current?.action).toMatchObject({
+      path: "/fizruk/workout/second",
+    });
+  });
+
   it("питання до AI каже те саме, що й заголовок", () => {
     // Регресія, яку власник побачив на екрані 2026-09-02: заголовок казав
     // «23 дні БЕЗ ТРЕНУВАННЯ», а префіл чату — «23 дні поспіль БЕЗ ДНЯ

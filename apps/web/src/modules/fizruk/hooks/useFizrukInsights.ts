@@ -38,7 +38,11 @@ export function useFizrukInsights(): Insight[] {
     injuryMarks,
   });
 
-  const restDayInsight = useRestDayOverdueInsight(workouts, loaded);
+  const restDayInsight = useRestDayOverdueInsight(
+    workouts,
+    loaded,
+    activeWorkoutId,
+  );
 
   return useMemo((): Insight[] => {
     const candidates: Array<Insight | null> = [

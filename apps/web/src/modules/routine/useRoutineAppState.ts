@@ -232,9 +232,13 @@ export function useRoutineAppState({
   );
 
   const time = useRoutineTimeState();
-  useRoutineDayLink(time, routine);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [listQuery, setListQuery] = useState<string>("");
+  const clearHabitFilters = useCallback(() => {
+    setTagFilter(null);
+    setListQuery("");
+  }, []);
+  useRoutineDayLink(time, routine, clearHabitFilters);
 
   // Quick-create dialog state. The `add_habit` PWA action opens a
   // bottom-sheet modal overlaid on whatever tab the user is already on

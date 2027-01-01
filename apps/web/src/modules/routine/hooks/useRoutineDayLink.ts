@@ -13,6 +13,7 @@ export function useRoutineDayLink(
     selectedDay,
   }: ReturnType<typeof useRoutineTimeState>,
   routine: RoutineState,
+  clearHabitFilters: () => void,
 ) {
   const { pathname, search, hash } = useLocation();
   const navigate = useNavigate();
@@ -36,6 +37,7 @@ export function useRoutineDayLink(
     pending.current = habit
       ? { day, habit, previousFocus: document.activeElement }
       : null;
+    if (habit) clearHabitFilters();
     deepLinkDay(day);
     params.delete("routineDay");
     params.delete("habit");
@@ -44,7 +46,7 @@ export function useRoutineDayLink(
       { pathname, search: qs ? `?${qs}` : "", hash },
       { replace: true },
     );
-  }, [pathname, search, hash, navigate, deepLinkDay]);
+  }, [pathname, search, hash, navigate, deepLinkDay, clearHabitFilters]);
 
   useEffect(() => {
     const target = pending.current;

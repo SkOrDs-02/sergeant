@@ -295,6 +295,26 @@ describe("useRoutineAppState", () => {
     },
   );
 
+  it.each([true, false])(
+    "фільтри у вже відкритому календарі, адресна звичка %s",
+    (specific) => {
+      const { result, rerender } = renderHook(() => useRoutineAppState({}));
+      act(() => {
+        result.current.calendarData.setListQuery("інша справа");
+        result.current.calendarData.setTagFilter("__finyk_sub");
+      });
+      routineAppMocks.location.search =
+        "?routineDay=2026-06-25" + (specific ? "&habit=h1" : "");
+      rerender();
+      expect(result.current.calendarData.listQuery).toBe(
+        specific ? "" : "інша справа",
+      );
+      expect(result.current.calendarData.tagFilter).toBe(
+        specific ? null : "__finyk_sub",
+      );
+    },
+  );
+
   it("does not auto-open first-run quick add and consumes valid routineDay deep links", async () => {
     routineAppMocks.firstRun.firstRun = true;
     routineAppMocks.location.search = "?routineDay=2026-06-20&keep=1";
