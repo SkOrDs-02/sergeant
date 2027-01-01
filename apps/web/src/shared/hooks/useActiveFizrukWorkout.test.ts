@@ -5,9 +5,14 @@ import { useActiveFizrukWorkout } from "./useActiveFizrukWorkout";
 
 const ACTIVE_KEY = "fizruk_active_workout_id_v1";
 const sqliteState = vi.hoisted(() => ({
+  memory: false,
   tick: 0,
   refreshedAt: null as string | null,
   workouts: [] as Array<{ id: string; endedAt: string | null }>,
+}));
+
+vi.mock("../../core/db/storageBackendState", () => ({
+  readActiveSqliteVfs: () => (sqliteState.memory ? "memory" : null),
 }));
 
 vi.mock("@fizruk/lib/sqliteReadGate", () => ({
@@ -31,9 +36,46 @@ function warmCache(
 describe("useActiveFizrukWorkout", () => {
   beforeEach(() => {
     localStorage.clear();
+    sqliteState.memory = false;
     sqliteState.tick = 0;
     sqliteState.refreshedAt = null;
     sqliteState.workouts = [];
+  });
+
+  it("recovers a sole unfinished workout after memory SQLite restarts", () => {
+    sqliteState.memory = true;
+    const { result, rerender } = renderHook(() => useActiveFizrukWorkout());
+    expect(result.current).toBeNull();
+    warmCache([
+      { id: "done", endedAt: "2026-08-01T12:30:00.000Z" },
+      { id: "live", endedAt: null },
+    ]);
+    sqliteState.tick++;
+    rerender();
+    expect(result.current).toBe("live");
+    expect(localStorage.getItem(ACTIVE_KEY)).toBeNull();
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: null }));
+    });
+    expect(result.current).toBeNull();
+  });
+
+  it("does not infer a workout from a persistent cache without a pointer", () => {
+    warmCache([{ id: "live", endedAt: null }]);
+    expect(
+      renderHook(() => useActiveFizrukWorkout()).result.current,
+    ).toBeNull();
+  });
+
+  it("does not guess between unfinished workouts in memory", () => {
+    sqliteState.memory = true;
+    warmCache([
+      { id: "first", endedAt: null },
+      { id: "second", endedAt: null },
+    ]);
+    expect(
+      renderHook(() => useActiveFizrukWorkout()).result.current,
+    ).toBeNull();
   });
 
   it("returns null when no active id is persisted", () => {
