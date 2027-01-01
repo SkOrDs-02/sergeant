@@ -290,12 +290,12 @@ function buildFizrukRecs(): Rec[] {
   // «Що зараз важливо» і «16 днів» в інсайтах (browser QA 2026-08-23).
   // Обидва тепер міряють `wholeDaysSince` від ОСТАННЬОГО завершення.
   let lastEndedMs = -Infinity;
-  let lastWorkoutId: string | undefined;
+  let lastWorkout: Workout | undefined;
   for (const w of completed) {
     const ms = Date.parse(w.endedAt as string);
     if (Number.isFinite(ms) && ms > lastEndedMs) {
       lastEndedMs = ms;
-      lastWorkoutId = w.id;
+      lastWorkout = w;
     }
   }
   const daysSinceWorkout = wholeDaysSince(
@@ -311,6 +311,10 @@ function buildFizrukRecs(): Rec[] {
     const today = localDateKey(now);
     const plan = workoutPlan(today);
     if (plan) return [plannedWorkoutRec(plan, 85)];
+    // Журнал показує день початку, навіть якщо тренування закінчилось після півночі.
+    // Вибір останньої сесії й тривалість паузи лишаються за часом завершення.
+    const start = Date.parse(lastWorkout?.startedAt ?? "");
+    const journalDate = new Date(Number.isFinite(start) ? start : lastEndedMs);
     return [
       {
         module: "fizruk",
@@ -319,13 +323,13 @@ function buildFizrukRecs(): Rec[] {
         action: "fizruk",
         id: "fizruk_long_break",
         title: "Останнє тренування в журналі",
-        body: formatDayKeyUk(localDateKey(new Date(lastEndedMs)), {
+        body: formatDayKeyUk(localDateKey(journalDate), {
           todayKey: today,
         }),
         pauseSince: lastEndedMs,
         destination: {
-          path: lastWorkoutId
-            ? fizrukRoutePath("workout", lastWorkoutId)
+          path: lastWorkout?.id
+            ? fizrukRoutePath("workout", lastWorkout.id)
             : fizrukRoutePath("history"),
           label: "Переглянути тренування",
         },
