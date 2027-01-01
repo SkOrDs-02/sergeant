@@ -17,6 +17,7 @@ import {
   MEASURE_FIELDS,
   type MeasurementEntry,
 } from "../../hooks/useMeasurements";
+import type { PreviousMeasurements } from "./AddMeasurementForm";
 import { fmt } from "../../lib/numberFmt";
 
 const t = fizrukPagesMessages.measurements;
@@ -32,29 +33,19 @@ const withUnit = (value: unknown, field: MeasureField) =>
 export function MeasurementsNow({
   values,
   deltas,
-  since,
-  weightNote,
+  notes,
 }: {
-  values: Partial<Record<string, unknown>>;
+  values: PreviousMeasurements;
   deltas: Readonly<Record<string, number>>;
-  /** Дата попереднього заміру, коли є різниця хоч одного обхвату. */
-  since?: string | undefined;
-  /** Вага буває з «Моє тіло», тоді в неї свої дати. */
-  weightNote?: string | undefined;
+  notes: Readonly<Record<string, string>>;
 }) {
-  const fields = MEASURE_FIELDS.filter((f) => values[f.id] != null);
   return (
     <section aria-label={t.now}>
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-style-title text-text">{t.now}</h2>
-        {since && (
-          <span className="text-style-caption text-muted">
-            {t.since} {dayMonth(since)}
-          </span>
-        )}
-      </div>
+      <h2 className="text-style-title text-text">{t.now}</h2>
       <dl className="divide-y divide-line">
-        {fields.map((f) => {
+        {MEASURE_FIELDS.map((f) => {
+          const current = values[f.id];
+          if (!current) return null;
           const delta = deltas[f.id];
           return (
             <div
@@ -63,14 +54,14 @@ export function MeasurementsNow({
             >
               <dt className="text-style-body text-text">
                 {f.label}
-                {f.id === "weightKg" && weightNote && (
+                {notes[f.id] && (
                   <span className="block text-style-caption text-muted">
-                    {weightNote}
+                    {notes[f.id]}
                   </span>
                 )}
               </dt>
               <dd className="text-right text-style-body font-bold tabular-nums text-text">
-                {withUnit(values[f.id], f)}
+                {withUnit(current.value, f)}
               </dd>
               <dd className="text-right text-style-label tabular-nums text-muted">
                 {delta ? `${delta > 0 ? "+" : ""}${fmt(delta, 1)}` : null}
