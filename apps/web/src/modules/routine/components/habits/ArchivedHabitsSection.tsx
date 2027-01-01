@@ -5,7 +5,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import { messages } from "@shared/i18n/uk";
 import { useToast } from "@shared/hooks/useToast";
-import { showUndoToast } from "@shared/lib/ui/undoToast";
 import {
   focusFallbackTarget,
   focusNeighborRow,
@@ -16,7 +15,7 @@ import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
 import { loadRoutineState, setHabitArchived } from "../../lib/routineStorage";
-import { fillName } from "../../lib/fillName";
+import { showHabitArchiveToast } from "../../lib/habitArchiveToast";
 import { habitActionWarning } from "../../lib/habitActionWarning";
 import type {
   Habit,
@@ -56,11 +55,7 @@ export function ArchivedHabitsSection({
         preventScroll: true,
       });
     setRoutine(setHabitArchived(base, habit.id, false));
-    showUndoToast(toast, {
-      msg: fillName(COPY.restored, habit.name),
-      onUndo: () =>
-        setRoutine(setHabitArchived(loadRoutineState(), habit.id, true)),
-    });
+    showHabitArchiveToast(toast, habit, false, setRoutine);
   };
 
   return (

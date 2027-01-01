@@ -31,7 +31,7 @@ import { HabitStatsSection } from "./HabitStatsSection";
 import { HabitMarksLegend } from "./HabitMarksLegend";
 import type { Habit, RoutineState } from "../lib/types";
 import { habitActionWarning } from "../lib/habitActionWarning";
-import { fillName } from "../lib/fillName";
+import { showHabitArchiveToast } from "../lib/habitArchiveToast";
 
 function todayKey(): string {
   // Делегат на `lib/dayAnchor` — анкер доби routine і його мітка
@@ -188,18 +188,7 @@ export function HabitDetailSheet({
     }
     const nextArchived = !habit.archived;
     setRoutine(setHabitArchived(base, habitId, nextArchived));
-    showUndoToast(toast, {
-      msg: fillName(
-        nextArchived
-          ? messages.routine.habitsTab.archived
-          : messages.routine.habitsTab.restored,
-        habitName,
-      ),
-      onUndo: () =>
-        setRoutine(
-          setHabitArchived(loadRoutineState(), habitId, !nextArchived),
-        ),
-    });
+    showHabitArchiveToast(toast, habit, nextArchived, setRoutine);
     if (nextArchived) onClose();
   };
 
