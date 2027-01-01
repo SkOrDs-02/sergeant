@@ -14,7 +14,7 @@
  * точку вікна, бо `collectWeights` наповнює `Map` у порядку кешу fizruk
  * (newest-first).
  */
-import { render, renderHook } from "@testing-library/react";
+import { act, render, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const biometricsMock = vi.hoisted(() => ({
@@ -89,6 +89,8 @@ vi.mock("./useNutritionPrefsHydration", () => ({
   useNutritionPrefsHydrated: () => hydration.value,
 }));
 
+import { notifyFizrukSqliteCacheRefresh } from "../../fizruk/lib/sqliteReadGate";
+import { useTrainingDayProtein } from "./useTrainingDayProtein";
 import type { NutritionLog, NutritionPrefs } from "@sergeant/nutrition-domain";
 import {
   __setNutritionSqliteCacheForTests,
@@ -591,7 +593,7 @@ describe("useAdaptiveNutritionGoal · data-04: холодний старт", () 
 // повноту дня міряє лічильник прийомів, і це мусить бути лічильник ТИПІВ.
 // Одне фото «суп + хліб + салат» пише три рядки однієї вечері; рахуй хук
 // рядки, такий день пройшов би як повний («3 прийоми»).
-describe("useAdaptiveNutritionGoal · повнота дня без цілі", () => {
+describe("useAdaptiveNutritionGoal · повнота дня та оновлення цілей", () => {
   const savedBiometrics = biometricsMock.value;
 
   beforeEach(() => {
@@ -622,6 +624,47 @@ describe("useAdaptiveNutritionGoal · повнота дня без цілі", ()
     vi.clearAllMocks();
   });
 
+  it.each(["timer", "focus"])(
+    "зсуває вікно після опівночі без записів (%s)",
+    (event) => {
+      vi.setSystemTime(new Date(2026, 11, 31, 23, 59, 59));
+      fizrukMock.measurements = [
+        { at: new Date(2026, 11, 31, 8).toISOString(), weightKg: 80 },
+      ];
+      const prefs = { ...basePrefs(), dailyTargetKcal: 2000 };
+      const { result } = renderHook(() =>
+        useAdaptiveNutritionGoal(EMPTY_LOG, prefs),
+      );
+      expect(result.current.weightPoints).toBe(0);
+      act(() => {
+        if (event === "timer") vi.advanceTimersByTime(3000);
+        else {
+          vi.setSystemTime(new Date(2027, 0, 1, 8));
+          window.dispatchEvent(new Event("focus"));
+        }
+      });
+      expect(result.current.weightPoints).toBe(1);
+    },
+  );
+
+  it("оновлює ціль білка після зміни й видалення заміру без перезавантаження", () => {
+    const at = new Date().toISOString();
+    fizrukMock.workouts = [{ startedAt: at, endedAt: at }];
+    fizrukMock.measurements = [{ at, weightKg: 80 }];
+    const prefs = { ...basePrefs(), trainingDayProteinEnabled: true };
+    const { result } = renderHook(() => useTrainingDayProtein(prefs, 120));
+    expect(result.current.proteinGoalG).toBe(145);
+    act(() => {
+      fizrukMock.measurements = [{ at, weightKg: 74 }];
+      notifyFizrukSqliteCacheRefresh();
+    });
+    expect(result.current.proteinGoalG).toBe(140);
+    act(() => {
+      fizrukMock.measurements = [];
+      notifyFizrukSqliteCacheRefresh();
+    });
+    expect(result.current.proteinGoalG).toBe(145);
+  });
   function dayOfRows(mealTypes: string[]) {
     return {
       meals: mealTypes.map((mealType, i) => ({
