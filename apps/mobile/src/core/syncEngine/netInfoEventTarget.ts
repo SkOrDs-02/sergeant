@@ -11,8 +11,8 @@
  * This adapter:
  *   - subscribes to NetInfo lazily on the first `addEventListener('online', …)`
  *   - tracks the last known connected state so we only fan out
- *     `online` events on the offline → online edge (matches the
- *     `window.online` semantics)
+ *     `online` events when NetInfo first reports connectivity or
+ *     when connectivity is restored
  *   - dispatches a synthetic `Event` shape compatible with
  *     `flushOnReconnect`'s `(event: Event) => void` listener type
  *   - tears down the NetInfo subscription when the last listener
@@ -42,11 +42,8 @@ export interface NetInfoLike {
 
 export interface NetInfoEventTargetOptions {
   /**
-   * Optional override for the initial connectivity assumption.
-   * Defaults to `true` so the very first NetInfo callback only
-   * fires `online` if the device starts offline and recovers.
-   *
-   * Tests pass `false` to verify the offline → online edge.
+   * Initial observed state override. By default, connectivity is
+   * unknown until NetInfo sends its first snapshot.
    */
   readonly initialOnline?: boolean;
 }
@@ -64,9 +61,8 @@ interface NetInfoBackedEventTarget extends SyncEngineEventTarget {
    * `navigator.onLine`).
    *
    * AI-DANGER: значення оновлюється лише поки живий NetInfo-підписник, а
-   * його вмикає перший `addEventListener("online")`. Без підписників
-   * повертається `initialOnline` (дефолт `true`) — тобто гард стає
-   * no-op-ом і поведінка збігається з тією, що була до нього. Це
+   * його вмикає перший `addEventListener("online")`. До першого знімка
+   * повертається `initialOnline` або `true`. Це
    * навмисний fail-open: помилково вважати себе офлайн означало б
    * тихо зупинити синхронізацію, що гірше за зайву спробу.
    */
@@ -78,7 +74,7 @@ export function createNetInfoEventTarget(
   options: NetInfoEventTargetOptions = {},
 ): NetInfoBackedEventTarget {
   const onlineListeners = new Set<(event: Event) => void>();
-  let lastOnline: boolean = options.initialOnline ?? true;
+  let lastOnline = options.initialOnline;
   let unsubscribe: (() => void) | null = null;
 
   const ensureSubscription = (): void => {
@@ -88,13 +84,10 @@ export function createNetInfoEventTarget(
       // null означає, що перевірка ще триває: тоді довіряємо лінку.
       const nextOnline =
         state.isConnected === true && state.isInternetReachable !== false;
-      const reconnected = nextOnline && !lastOnline;
+      const becameOnline = nextOnline && lastOnline !== true;
       // Слухач може негайно запустити push, який читає isOnline().
       lastOnline = nextOnline;
-      // Only fan out on the offline → online edge to mirror the
-      // browser `window.online` semantics consumed by the
-      // `flushOnReconnect` adapter.
-      if (reconnected && onlineListeners.size > 0) {
+      if (becameOnline && onlineListeners.size > 0) {
         const event = makeSyntheticEvent("online");
         for (const listener of [...onlineListeners]) {
           try {
@@ -144,7 +137,7 @@ export function createNetInfoEventTarget(
       }
     },
     isOnline(): boolean {
-      return lastOnline;
+      return lastOnline ?? true;
     },
   };
 }
