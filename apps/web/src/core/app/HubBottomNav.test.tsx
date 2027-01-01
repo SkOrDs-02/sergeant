@@ -40,6 +40,22 @@ function renderNav(props: {
 }
 
 describe("HubBottomNav", () => {
+  it("прибирає рядок разом з меню під час введення", () => {
+    setVisualKeyboardInsetAdapter(() => 320);
+    try {
+      render(
+        <HubBottomNav
+          hubView="dashboard"
+          onChange={vi.fn()}
+          aboveNav={<button>Тренування</button>}
+        />,
+      );
+      expect(screen.queryByText("Тренування")).not.toBeInTheDocument();
+    } finally {
+      resetVisualKeyboardInsetAdapter();
+    }
+  });
+
   beforeEach(() => {
     localStorage.clear();
   });

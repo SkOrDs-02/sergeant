@@ -1,11 +1,13 @@
 import {
   memo,
+  useContext,
   useEffect,
   useRef,
   useState,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { BottomNavRow } from "../layout/bottomNavRow";
 import { useVisualKeyboardInset } from "@sergeant/shared";
 import { cn } from "../../lib/ui/cn";
 import {
@@ -113,6 +115,7 @@ export const ModuleBottomNav = memo(function ModuleBottomNav({
 }: ModuleBottomNavProps) {
   const badgeClass = BADGE[module];
   const isTablist = role === "tablist";
+  const aboveNav = useContext(BottomNavRow);
   const kbInsetPx = useVisualKeyboardInset(true);
   const hidden = kbInsetPx > 0;
   const tablistRef = useRef<HTMLDivElement>(null);
@@ -194,7 +197,7 @@ export const ModuleBottomNav = memo(function ModuleBottomNav({
     handleSelect(item.id);
   };
 
-  return (
+  const nav = (
     <nav
       ref={navRef}
       aria-label={ariaLabel}
@@ -315,5 +318,11 @@ export const ModuleBottomNav = memo(function ModuleBottomNav({
         </div>
       </div>
     </nav>
+  );
+  return (
+    <>
+      {!hidden && aboveNav}
+      {nav}
+    </>
   );
 });

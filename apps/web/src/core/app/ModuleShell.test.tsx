@@ -58,6 +58,11 @@ vi.mock("../lib/lazyImport", () => ({
 }));
 
 import { ModuleShell } from "./ModuleShell";
+import { BottomNavRow } from "@shared/components/layout/bottomNavRow";
+
+function NavSlot() {
+  return <BottomNavRow.Consumer>{(row) => row}</BottomNavRow.Consumer>;
+}
 
 describe("ModuleShell — shell smoke", () => {
   afterEach(() => {
@@ -72,6 +77,7 @@ describe("ModuleShell — shell smoke", () => {
     render(
       <ModuleShell moduleId="finyk">
         <div data-testid="child">finyk-body</div>
+        <NavSlot />
       </ModuleShell>,
     );
 
@@ -90,6 +96,7 @@ describe("ModuleShell — shell smoke", () => {
     );
 
     expect(screen.queryByRole("main")).toBeNull();
+    expect(screen.queryByTestId("workout-banner")).toBeNull();
     expect(document.getElementById("main")).toHaveAttribute("id", "main");
     expect(screen.getByTestId("routine-child")).toBeInTheDocument();
   });
@@ -122,6 +129,7 @@ describe("ModuleShell — shell smoke", () => {
     render(
       <ModuleShell moduleId="fizruk">
         <div>fizruk-body</div>
+        <NavSlot />
       </ModuleShell>,
     );
 

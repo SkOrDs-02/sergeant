@@ -66,6 +66,9 @@ export function useBottomInsetVar(
         Math.round(window.innerHeight - rect.top),
       );
       root.style.setProperty(varName, `${occupied}px`);
+      // Рядок тренування рухає «Запис» і «Чек» без зміни їхньої висоти.
+      if (varName === WORKOUT_BANNER_INSET_VAR)
+        owners.get(QUICK_ACTIONS_INSET_VAR)?.at(-1)?.();
     };
 
     stack.push(publish);
@@ -105,6 +108,10 @@ export function useBottomInsetVar(
       const previous = stack[stack.length - 1];
       if (previous) previous();
       else root.style.removeProperty(varName);
+      if (varName === WORKOUT_BANNER_INSET_VAR && !previous) {
+        // Після демонтування React вилучить рядок із розкладки.
+        queueMicrotask(() => owners.get(QUICK_ACTIONS_INSET_VAR)?.at(-1)?.());
+      }
     };
   }, [ref, varName, active]);
 }
@@ -112,7 +119,7 @@ export function useBottomInsetVar(
 /** Нижня навігація (hub або модульна) — рівно одна на екрані одночасно. */
 export const BOTTOM_NAV_INSET_VAR = "--sgt-bottom-nav-inset";
 
-/** Плаваюча плашка «Тренування триває». */
+/** Рядок активного тренування разом із меню під ним. */
 export const WORKOUT_BANNER_INSET_VAR = "--sgt-workout-banner-inset";
 
 /**
