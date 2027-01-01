@@ -76,9 +76,11 @@ export function ModuleHeader({
         module ? { viewTransitionName: `sgt-module-${module}` } : undefined
       }
     >
-      <div className="flex min-h-[68px] items-center px-[12px] py-2 sm:px-[16px] gap-[8px]">
+      <div className="flex min-h-[68px] flex-wrap items-center px-[12px] py-2 sm:px-[16px] gap-[8px]">
         {left}
-        <div className="min-w-0 flex-1">
+        {/* Враховуємо найдовше слово під час переносу. Якщо воно довше
+            за екран, дозволяємо йому звузитися до ширини цілого рядка. */}
+        <div className="min-w-0 flex-[1_1_min-content]">
           {titleSlot ?? (
             <>
               {/* AI-CONTEXT: назва навмисно `<p>` / `<button>`, не заголовок -
@@ -96,7 +98,7 @@ export function ModuleHeader({
                   }}
                   className="-ml-1 flex min-h-[44px] max-w-full items-center gap-1 rounded-lg px-1 text-left text-style-headline text-text focus-ring"
                 >
-                  <span className="min-w-0 hyphens-auto [overflow-wrap:anywhere]">
+                  <span className="min-w-0 [overflow-wrap:break-word]">
                     {title}
                   </span>
                   <svg
@@ -117,22 +119,24 @@ export function ModuleHeader({
               ) : title ? (
                 <p
                   data-testid="module-header-title"
-                  className="text-style-headline text-text hyphens-auto [overflow-wrap:anywhere]"
+                  className="text-style-headline text-text [overflow-wrap:break-word]"
                 >
                   {title}
                 </p>
               ) : null}
               {subtitle ? (
                 // `block` обовʼязковий: `truncate` на інлайн-боксі не діє.
-                <span className="block text-style-label text-muted truncate">
+                <span className="block w-0 min-w-full text-style-label text-muted truncate">
                   {subtitle}
                 </span>
               ) : null}
             </>
           )}
         </div>
-        <span data-sync-status-slot className="contents" />
-        {right}
+        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-[8px] has-[[data-sync-status-slot]:only-child:empty]:hidden">
+          <span data-sync-status-slot className="contents" />
+          {right}
+        </div>
       </div>
       {/* Банери оболонки (`ModuleShell`) портуються сюди, під рядок шапки
           і її `safe-area-pt`, а не над нею під статус-бар (moduleNoticeSlot). */}

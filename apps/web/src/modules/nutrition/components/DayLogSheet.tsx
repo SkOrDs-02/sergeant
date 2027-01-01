@@ -60,7 +60,9 @@ function DayTotals({ meals }: { meals: Meal[] }) {
           {macros.map((key, i) => (
             <span key={key}>
               {i > 0 && " · "}
-              {t[key]} {formatNumberUk(Math.round(day[key]))} {t.grams}
+              {t[key]} {formatNumberUk(Math.round(day[key]))}
+              {"\u00a0"}
+              {t.grams}
             </span>
           ))}
         </p>
@@ -115,7 +117,7 @@ export function DayLogSheet({
                     size="sm"
                     onClick={() => onAddMeal(type)}
                     aria-label={`${t.add}: ${label}`}
-                    className="-mr-3 shrink-0"
+                    className="-mr-2 shrink-0"
                   >
                     <Icon name="plus" size="sm" aria-hidden />
                     {t.add}
@@ -157,28 +159,29 @@ export function DayLogSheet({
               </h2>
               <div className="divide-y divide-line">
                 {list.map((meal) => (
-                  <SwipeToAction
-                    key={meal.id}
-                    onSwipeLeft={() => onRemoveMeal?.(selectedDate, meal)}
-                    rightLabel={
-                      <span className="inline-flex items-center gap-1.5">
-                        <Icon name="trash" size={18} aria-hidden />
-                        {messages.nutrition.mealList.remove}
-                      </span>
-                    }
-                    rightActionLabel={messages.nutrition.mealList.remove}
-                    rightColor="bg-danger-strong"
-                  >
-                    <MealRow
-                      meal={meal}
-                      showTime={!time}
-                      onEdit={
-                        onEditMeal
-                          ? () => onEditMeal(selectedDate, meal)
-                          : undefined
+                  <div key={meal.id}>
+                    <SwipeToAction
+                      onSwipeLeft={() => onRemoveMeal?.(selectedDate, meal)}
+                      rightLabel={
+                        <span className="inline-flex items-center gap-1.5">
+                          <Icon name="trash" size={18} aria-hidden />
+                          {messages.nutrition.mealList.remove}
+                        </span>
                       }
-                    />
-                  </SwipeToAction>
+                      rightActionLabel={messages.nutrition.mealList.remove}
+                      rightColor="bg-danger-strong"
+                    >
+                      <MealRow
+                        meal={meal}
+                        showTime={!time}
+                        onEdit={
+                          onEditMeal
+                            ? () => onEditMeal(selectedDate, meal)
+                            : undefined
+                        }
+                      />
+                    </SwipeToAction>
+                  </div>
                 ))}
               </div>
             </div>
