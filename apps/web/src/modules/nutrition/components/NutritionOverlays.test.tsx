@@ -34,12 +34,14 @@ vi.mock("./ItemEditSheet", () => ({
     itemEdit: { open, name },
     onClose,
     onRemove,
+    onSave,
     onHalved,
     onAddToShopping,
   }: {
     itemEdit: { open: boolean; name?: string };
     onClose: () => void;
     onRemove: () => void;
+    onSave: (...args: unknown[]) => void;
     onHalved: (left: string) => void;
     onAddToShopping?: (name: string) => boolean | void;
   }) =>
@@ -47,6 +49,9 @@ vi.mock("./ItemEditSheet", () => ({
       <div data-testid="item-edit-sheet">
         <button onClick={onClose}>close-item-edit</button>
         <button onClick={onRemove}>remove-item</button>
+        <button onClick={() => onSave(0, "Молоко", 1, "л", null)}>
+          save-item
+        </button>
         <button onClick={() => onHalved("500 г")}>halve-item</button>
         {onAddToShopping && name && (
           <button
@@ -306,6 +311,28 @@ describe("NutritionOverlays", () => {
     const undo = show.mock.calls[0]![3] as { onClick: () => void };
     undo.onClick();
     expect(restoreRow).toHaveBeenCalledWith(milk, { revive: true });
+  });
+
+  it("збереження продукту, якого вже немає, пояснює це", () => {
+    const warning = vi.fn();
+    const props = (pantryItems: { id: string; name: string }[]) =>
+      baseProps({
+        toast: { warning, show: vi.fn(), dismiss: vi.fn() } as never,
+        pantry: makePantry({
+          itemEdit: { open: true, idx: 0, itemId: "i-milk", name: "Молоко" },
+          pantryItems,
+        }),
+      });
+    const { rerender } = render(
+      <NutritionOverlays {...props([{ id: "i-milk", name: "Молоко" }])} />,
+    );
+    fireEvent.click(screen.getByText("save-item"));
+    expect(warning).not.toHaveBeenCalled();
+    rerender(<NutritionOverlays {...props([])} />);
+    fireEvent.click(screen.getByText("save-item"));
+    expect(warning).toHaveBeenCalledWith(
+      "Зміни не збережено: «Молоко» уже немає в коморі.",
+    );
   });
 
   it("скасування половини повертає рядок цілком, не через аркуш правки", () => {

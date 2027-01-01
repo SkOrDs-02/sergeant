@@ -256,6 +256,7 @@ const mockToast = {
   success: vi.fn(),
   error: vi.fn(),
   info: vi.fn(),
+  warning: vi.fn(),
   show: vi.fn(),
 };
 vi.mock("@shared/hooks/useToast", () => ({
@@ -723,12 +724,40 @@ describe("NutritionApp — wrappedSaveMeal (edit path)", () => {
       setEditingMeal: vi.fn(),
     } as ReturnType<typeof useNutritionUiState>);
 
+    vi.mocked(useNutritionLog).mockReturnValueOnce({
+      ...mockLog,
+      nutritionLog: { "2026-01-01": { meals: [{ id: "m1" } as Meal] } },
+    } as unknown as ReturnType<typeof useNutritionLog>);
     render(<NutritionApp />, { wrapper: QueryWrapper });
     await act(async () => {
       fireEvent.click(screen.getByTestId("save-meal-edit"));
     });
     expect(vi.mocked(useNutritionLog)().handleEditMeal).toHaveBeenCalled();
     expect(mockToast.success).toHaveBeenCalledWith("Страву оновлено.");
+  });
+
+  it("страву вже прибрав інший пристрій: без «оновлено», з поясненням", async () => {
+    mockLog.handleEditMeal.mockClear();
+    mockToast.success.mockClear();
+    vi.mocked(useNutritionUiState).mockReturnValueOnce({
+      ...(vi.mocked(useNutritionUiState)() as ReturnType<
+        typeof useNutritionUiState
+      >),
+      editingMeal: {
+        id: "m1",
+        name: "Старий запис",
+        date: "2026-01-01",
+      } as import("./hooks/useNutritionUiState").EditingMealState,
+    } as ReturnType<typeof useNutritionUiState>);
+    render(<NutritionApp />, { wrapper: QueryWrapper });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("save-meal-edit"));
+    });
+    expect(mockLog.handleEditMeal).not.toHaveBeenCalled();
+    expect(mockToast.success).not.toHaveBeenCalled();
+    expect(mockToast.warning).toHaveBeenCalledWith(
+      expect.stringContaining("Зміни не збережено"),
+    );
   });
 });
 

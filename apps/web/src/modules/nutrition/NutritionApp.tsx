@@ -70,6 +70,7 @@ import { usePantryAddedToast } from "./hooks/usePantryAddedToast";
 import { useNutritionFirstRun } from "./hooks/useNutritionFirstRun";
 import { useShoppingToPantry } from "./hooks/useShoppingToPantry";
 import { pantryShortfallMessage } from "./lib/pantryShortfall";
+import { nutritionPagesMessages } from "@shared/i18n/uk.nutritionPages";
 
 interface NutritionAppProps {
   onGoToHub?: () => void;
@@ -408,7 +409,14 @@ export default function NutritionApp({
       const isEdit = !!editingMeal?.id;
       if (isEdit && editingMeal && editingMeal.date) {
         const fromDate = editingMeal.date;
-        if (newDate && newDate !== fromDate) {
+        // Pull міг прибрати запис, поки аркуш відкритий.
+        const exists = log.nutritionLog[fromDate]?.meals?.some(
+          (m) => m.id === meal.id,
+        );
+        if (!exists) {
+          log.setAddMealSheetOpen(false);
+          toast.warning(nutritionPagesMessages.mealGone);
+        } else if (newDate && newDate !== fromDate) {
           // Спершу правки в самому записі, потім переїзд на інший день.
           log.handleEditMeal(fromDate, meal);
           const undo = log.handleMoveMeal(fromDate, newDate, meal);

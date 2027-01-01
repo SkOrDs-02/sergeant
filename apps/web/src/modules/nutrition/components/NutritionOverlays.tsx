@@ -197,6 +197,13 @@ export function NutritionOverlays({
     });
   };
 
+  const saveEditedItem: typeof pantry.onSaveItemEdit = (...args) => {
+    const { itemId, name } = pantry.itemEdit;
+    if (itemId && !pantry.pantryItems.some((item) => item.id === itemId))
+      toast.warning(t.notSaved.replace("{name}", name));
+    pantry.onSaveItemEdit(...args);
+  };
+
   const showHalved = (left: string) => {
     // Позиція до збереження: відкат повертає її цілком.
     const { itemId, idx } = pantry.itemEdit;
@@ -305,7 +312,7 @@ export function NutritionOverlays({
             open: false,
           }))
         }
-        onSave={pantry.onSaveItemEdit}
+        onSave={saveEditedItem}
         onRemove={removeEditedItem}
         returnFocusFallback={focusAfterItemSheet}
         onFinish={() => takeEditedItem()?.undo ?? null}
