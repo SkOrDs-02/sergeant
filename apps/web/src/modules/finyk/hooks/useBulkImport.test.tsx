@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -564,5 +564,147 @@ describe("useImportScreenshotAnalyze / useImportStatementPreview / useImportBatc
     });
 
     expect(storage.removeManualExpense).not.toHaveBeenCalled();
+  });
+});
+
+describe("useBulkImport — відновлення локального журналу після серверного запису", () => {
+  it("залишає commit успішним після збою першого локального запису й синхронізує цей рядок", async () => {
+    const response = commitResponse({
+      rows: [
+        { id: "imp1:aaa", status: "created" },
+        { id: "imp1:bbb", status: "created" },
+      ],
+    });
+    commitImportMock.mockResolvedValueOnce(response);
+    const storage = makeStorage();
+    storage.addManualExpense.mockImplementationOnce(() => {
+      throw new Error("Локальний запис недоступний");
+    });
+    const { result } = renderHook(() => useImportCommit({ storage }), {
+      wrapper: makeWrapper(),
+    });
+
+    await act(async () => {
+      await expect(
+        result.current.mutateAsync({ source: "bank_statement", rows }),
+      ).resolves.toEqual({ ...response, locallyWrittenIds: ["imp1:bbb"] });
+    });
+
+    expect(commitImportMock).toHaveBeenCalledTimes(1);
+    expect(storage.addManualExpense).toHaveBeenCalledTimes(2);
+    expect(storage.addManualExpense).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: "imp1:bbb", description: "Зарплата" }),
+      undefined,
+      { source: "import" },
+    );
+    await waitFor(() => expect(pullOnceMock).toHaveBeenCalledTimes(1));
+  });
+
+  it("приймає стару відповідь без per-row поля й підставляє опис для порожнього рядка", async () => {
+    const response = {
+      batchId: 7,
+      created: 1,
+      linked: 0,
+      skipped: { monoMatched: 0, duplicate: 0 },
+    };
+    commitImportMock.mockResolvedValueOnce(response);
+    getImportBatchMock.mockResolvedValueOnce({
+      batch: { createdRowIds: ["imp1:unnamed"] },
+    });
+    const storage = makeStorage();
+    const { result } = renderHook(() => useImportCommit({ storage }), {
+      wrapper: makeWrapper(),
+    });
+
+    await act(async () => {
+      await expect(
+        result.current.mutateAsync({
+          source: "bank_statement",
+          rows: [
+            {
+              date: "2026-08-01",
+              amountKopiykas: 100,
+              direction: "expense",
+              category: "other",
+              description: " ",
+            },
+          ],
+        }),
+      ).resolves.toEqual({ ...response, locallyWrittenIds: ["imp1:unnamed"] });
+    });
+    expect(storage.addManualExpense).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: "imp1:unnamed", description: "Без опису" }),
+      undefined,
+      { source: "import" },
+    );
+  });
+
+  it("завантажує серверні рядки, коли старий API повернув неповний список ID", async () => {
+    const response = commitResponse();
+    commitImportMock.mockResolvedValueOnce(response);
+    getImportBatchMock.mockResolvedValueOnce({
+      batch: { createdRowIds: ["imp1:bbb"] },
+    });
+    const storage = makeStorage();
+    const { result } = renderHook(() => useImportCommit({ storage }), {
+      wrapper: makeWrapper(),
+    });
+
+    await act(async () => {
+      await expect(
+        result.current.mutateAsync({ source: "bank_statement", rows }),
+      ).resolves.toEqual({ ...response, locallyWrittenIds: [] });
+    });
+
+    expect(getImportBatchMock).toHaveBeenCalledWith(7);
+    expect(storage.addManualExpense).not.toHaveBeenCalled();
+    await waitFor(() => expect(pullOnceMock).toHaveBeenCalledTimes(1));
+  });
+
+  it("завершує undo на сервері, обходить збій одного локального видалення і запускає pull", async () => {
+    const response = {
+      batch: { createdRowIds: ["imp1:aaa", "imp1:bbb"] },
+      tombstoned: 2,
+    };
+    deleteImportBatchMock.mockResolvedValueOnce(response);
+    const storage = makeStorage();
+    storage.removeManualExpense.mockImplementationOnce(() => {
+      throw new Error("Локальне видалення недоступне");
+    });
+    const { result } = renderHook(() => useImportBatchUndo({ storage }), {
+      wrapper: makeWrapper(),
+    });
+
+    await act(async () => {
+      await expect(
+        result.current.mutateAsync({
+          batchId: 7,
+          localIds: ["imp1:aaa", "imp1:bbb"],
+        }),
+      ).resolves.toEqual(response);
+    });
+
+    expect(deleteImportBatchMock).toHaveBeenCalledTimes(1);
+    expect(storage.removeManualExpense).toHaveBeenCalledTimes(2);
+    expect(storage.removeManualExpense).toHaveBeenLastCalledWith("imp1:bbb");
+    await waitFor(() => expect(pullOnceMock).toHaveBeenCalledTimes(1));
+  });
+
+  it("просить видалення через sync для рядка, який не був записаний локально за commit", async () => {
+    deleteImportBatchMock.mockResolvedValueOnce({
+      batch: { createdRowIds: ["imp1:aaa", "imp1:bbb"] },
+      tombstoned: 0,
+    });
+    const storage = makeStorage([{ id: "imp1:bbb" }]);
+    const { result } = renderHook(() => useImportBatchUndo({ storage }), {
+      wrapper: makeWrapper(),
+    });
+    await act(async () => {
+      await result.current.mutateAsync({ batchId: 7, localIds: ["imp1:aaa"] });
+    });
+    expect(storage.removeManualExpense).toHaveBeenCalledExactlyOnceWith(
+      "imp1:aaa",
+    );
+    await waitFor(() => expect(pullOnceMock).toHaveBeenCalledTimes(1));
   });
 });
