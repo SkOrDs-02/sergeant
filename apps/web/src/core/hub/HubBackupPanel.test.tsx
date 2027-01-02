@@ -623,7 +623,9 @@ describe("HubBackupPanel", () => {
 
   it("reload чекає чекпоінт outbox: доки рядок не ліг, сторінка не перезавантажується", async () => {
     const reloadMock = vi.fn();
-    vi.stubGlobal("location", { reload: reloadMock });
+    const replace = vi.fn();
+    const href = "https://example.org/?tab=settings&group=advanced";
+    vi.stubGlobal("location", { reload: reloadMock, replace, href });
     // Імітуємо хвіст fire-and-forget черги адаптера, поставлений під час apply.
     let releaseOutbox!: () => void;
     applyPayloadMock.mockImplementationOnce(async () => {
@@ -645,10 +647,16 @@ describe("HubBackupPanel", () => {
     });
     expect(reloadMock).not.toHaveBeenCalled();
 
+    const leave = () =>
+      window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    const allowedDuringWrite = leave();
     await act(async () => {
       releaseOutbox();
     });
-    await waitFor(() => expect(reloadMock).toHaveBeenCalledTimes(1));
+    expect(allowedDuringWrite).toBe(false);
+    expect(leave()).toBe(true);
+    expect(reloadMock).not.toHaveBeenCalled();
+    expect(replace).toHaveBeenCalledWith(href);
   });
 
   it("збій запису в outbox: без reload, людина бачить помилку", async () => {
@@ -669,6 +677,9 @@ describe("HubBackupPanel", () => {
         expect.anything(),
       ),
     );
+    expect(
+      window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    ).toBe(true);
     expect(reloadMock).not.toHaveBeenCalled();
   });
 

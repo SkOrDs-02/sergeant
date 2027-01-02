@@ -14,12 +14,13 @@ import type { RestTimerState } from "./useFizrukRestSound";
 
 /**
  * Persist `activeWorkoutId` into local storage so a refresh keeps the
- * user inside the same session. Set-to-`null` removes the key.
+ * user inside the same session. `null` clears the key, `undefined` preserves it.
  */
 export function useActiveWorkoutIdPersistence(
-  activeWorkoutId: string | null,
+  activeWorkoutId: string | null | undefined,
 ): void {
   useEffect(() => {
+    if (activeWorkoutId === undefined) return;
     if (!activeWorkoutId) safeRemoveLS(ACTIVE_WORKOUT_KEY);
     else safeWriteLS(ACTIVE_WORKOUT_KEY, activeWorkoutId);
   }, [activeWorkoutId]);

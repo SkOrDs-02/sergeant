@@ -9,6 +9,12 @@ import { defineConfig, devices } from "@playwright/test";
  * Status: Scaffolded — діагностичний інструмент масового прогону, не гейт.
  * Гейти лишаються `playwright.config.ts` (a11y) і `playwright.mobile.config.ts`.
  */
+const extraSpecs: string[] = [];
+if (process.env["QA_CHAT_ENGINES"] === "1")
+  extraSpecs.push("**/chat-action.spec.ts");
+if (process.env["QA_FIZRUK_ENGINES"] === "1")
+  extraSpecs.push("**/fizruk-dialogs.spec.ts");
+
 export default defineConfig({
   testDir: "./tests/sweep",
   fullyParallel: false,
@@ -31,17 +37,17 @@ export default defineConfig({
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["Pixel 5"] } },
-    ...(process.env["QA_CHAT_ENGINES"] === "1"
+    ...(extraSpecs.length > 0
       ? [
           {
             name: "webkit",
-            testMatch: "**/chat-action.spec.ts",
+            testMatch: extraSpecs,
             expect: { timeout: 25_000 },
             use: { ...devices["iPhone 13"] },
           },
           {
             name: "firefox",
-            testMatch: "**/chat-action.spec.ts",
+            testMatch: extraSpecs,
             use: {
               browserName: "firefox" as const,
               viewport: { width: 393, height: 852 },
