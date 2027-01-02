@@ -5,6 +5,7 @@
  * --streamProbe для 2–50 користувачів вмикає SSE лише на стенді (ADR-0065).
  * Для порівняння з одним процесом додати --replicas 2 --poolSize 5.
  * --streamLog з --streamProbe читає спільний журнал PostgreSQL (ADR-0108).
+ * В обох режимах --streamProbe пауза 3 с до прогріву й 150 мс перед кожним піком.
  * --openStreams тримає по два потоки на акаунт упродовж усіх піків.
  * Код 1 після очищення, якщо за 3 с інший потік не отримав усі події.
  * --cookies передає всі непорожні cookie другого входу. Потрібен локальний Docker.
@@ -404,6 +405,9 @@ async function run() {
   if (openStreams) {
     stage = "openStreams";
     peakConnections = await openPeakStreams(origins, users);
+  }
+  // Обидва режими SSE мають однакові паузи перед вимірюваннями.
+  if (streamProbe) {
     await pool.query("SELECT pg_stat_statements_reset()");
     await delay(3000);
     streams.idle3s = (
@@ -419,7 +423,7 @@ async function run() {
     ).rows[0];
     console.log(
       "active streams",
-      peakConnections.count(),
+      peakConnections?.count() ?? 0,
       JSON.stringify(streams.idle3s),
     );
   }
@@ -440,7 +444,7 @@ async function run() {
         });
     }
     // Зсуваємо початок піків відносно секундного опитування журналу.
-    if (openStreams && connected) await delay(150);
+    if (streamProbe && connected) await delay(150);
     const retry = [];
     await pool.query("SELECT pg_stat_statements_reset()");
     const evalStart = redis
