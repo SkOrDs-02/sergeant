@@ -243,6 +243,52 @@ describe("депозит за ставкою", () => {
   });
 });
 
+it("без дати відкриття депозиту нараховує відсотки з першого внеску", () => {
+  const deposit = asset({
+    kind: "deposit",
+    deposit: {
+      startDate: "",
+      ratePct: 36.5,
+      taxPct: 0,
+      capitalization: "end",
+    },
+    events: [ev("contribution", "2026-01-01", 100_000)],
+  });
+  expect(depositValueMinor(deposit, "2025-12-31")).toBe(0);
+  expect(depositValueMinor(deposit, "2026-01-11")).toBe(101_000);
+  expect(isAssetMatured(deposit, "2026-01-11")).toBe(false);
+});
+
+it("розрізняє відсутній журнал, вкладені кошти й нульову базу дохідності", () => {
+  const cash = asset({ amount: 150 });
+  const contribution = ev("contribution", "2026-01-01", 12_000);
+  expect(valueAsset(cash, "2026-02-01")).toEqual({
+    kind: "other",
+    valueMinor: 15_000,
+    investedMinor: null,
+    resultMinor: null,
+    resultPct: null,
+    uahMinor: 15_000,
+  });
+  expect(
+    valueAsset({ ...cash, events: [contribution] }, "2026-02-01"),
+  ).toMatchObject({
+    investedMinor: 12_000,
+    resultMinor: 3_000,
+    resultPct: 25,
+  });
+  expect(
+    valueAsset(
+      {
+        ...cash,
+        events: [contribution, ev("withdrawal", "2026-02-01", 12_000)],
+      },
+      "2026-02-01",
+    ),
+  ).toMatchObject({ investedMinor: 0, resultMinor: null, resultPct: null });
+  expect(isAssetMatured(cash, "2026-02-01")).toBe(false);
+});
+
 describe("ОВДП за амортизованою вартістю", () => {
   const ovdp = asset({
     kind: "ovdp",
@@ -321,6 +367,37 @@ describe("ОВДП за амортизованою вартістю", () => {
       "2026-07-01",
       "2027-01-01",
     ]);
+  });
+
+  it("для старого запису з нульовою частотою використовує дві виплати на рік", () => {
+    const bond = {
+      ...ovdp,
+      ovdp: { ...ovdp.ovdp!, couponsPerYear: 0 },
+      events: [ev("contribution", "2026-07-01", 100_000, { count: 1 })],
+    };
+    expect(ovdpUpcomingCoupons(bond.ovdp, "2026-06-01")).toEqual([
+      "2026-07-01",
+      "2027-01-01",
+    ]);
+    expect(ovdpValueMinor(bond, "2026-10-01")).toBe(104_000);
+    const payout = ev("withdrawal", "2027-01-01", 108_000);
+    expect(isOvdpWithdrawalCountAmbiguous(bond, payout)).toBe(false);
+    expect(
+      ovdpLots({ ...bond, events: [...bond.events, payout] }, payout.date),
+    ).toEqual([]);
+  });
+
+  it("визначає завершення строку ОВДП за датою, незалежно від руху коштів", () => {
+    expect(isAssetMatured(ovdp, "2026-12-31")).toBe(false);
+    expect(isAssetMatured(ovdp, "2027-01-01")).toBe(true);
+    expect(isAssetMatured({ kind: "ovdp" }, "2027-01-01")).toBe(false);
+    expect(ovdpLots({ ovdp: ovdp.ovdp }, "2027-01-01")).toEqual([]);
+    expect(valueAsset({ ...ovdp, events: [] }, "2027-01-01")).toMatchObject({
+      valueMinor: 0,
+      investedMinor: 0,
+      resultMinor: null,
+      resultPct: null,
+    });
   });
 
   it("2026-07-02: 9 849,59 амортизації + 4,35 купона = 9 853,94 грн", () => {
