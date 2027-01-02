@@ -21,6 +21,9 @@ export default defineConfig({
       thresholds: {
         lines:
           thresholds.workspaces["packages/design-tokens"] ?? thresholds.default,
+        branches: 100,
+        functions: 100,
+        statements: 100,
       },
     },
   },
