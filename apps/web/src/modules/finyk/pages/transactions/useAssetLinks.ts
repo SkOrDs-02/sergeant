@@ -51,10 +51,13 @@ export interface AssetLinkSuggestion {
   assets: ManualAsset[];
   /** Тип активу за сигналом операції: для «Створити актив». */
   kind: InvestmentKind | null;
+  /** Чи можна створити вклад у валюті списання. */
+  canCreateDeposit?: boolean;
+  explicitOpening?: boolean;
 }
 
 export interface AssetLinkApi {
-  assets: ManualAsset[];
+  assets: readonly ManualAsset[];
   current: { assetId: string; type: AssetEventType } | undefined;
   onLink: (
     assetId: string,
@@ -265,7 +268,7 @@ export function useAssetLinks({
       return undefined;
     }
     return {
-      assets: activeAssets,
+      assets: current ? assets : activeAssets,
       current,
       onLink: (assetId, type, amountMinor, count) =>
         link(tx, assetId, type, amountMinor, count),
@@ -291,7 +294,13 @@ export function useAssetLinks({
       const known = assetId
         ? activeAssets.find((a) => a.id === assetId)
         : undefined;
-      if (known && txAmountInAsset(tx, known)) {
+      const signal = investmentSignalOf(tx);
+      // Збіг отримувача не визначає договір, навіть у тому самому банку.
+      const depositMove =
+        amount < 0 &&
+        (signal?.kind === "deposit" ||
+          (!signal && known && toDomainAsset(known).kind === "deposit"));
+      if (!depositMove && known && txAmountInAsset(tx, known)) {
         out.push({
           tx,
           type: amount < 0 ? "contribution" : "withdrawal",
@@ -300,9 +309,13 @@ export function useAssetLinks({
         });
         continue;
       }
-      const signal = investmentSignalOf(tx);
-      if (!signal) continue;
-      const candidates = ofKind(signal.kind).filter(
+      const detected =
+        signal ??
+        (depositMove
+          ? ({ kind: "deposit", direction: "contribution" } as const)
+          : null);
+      if (!detected) continue;
+      const candidates = ofKind(detected.kind).filter(
         (a) => txAmountInAsset(tx, a) !== null,
       );
       const canCreate =
@@ -310,14 +323,20 @@ export function useAssetLinks({
         txAccountCurrency(tx) !== null;
       if (
         candidates.length === 0 &&
-        (signal.direction === "income" || !canCreate)
+        (detected.direction === "income" || !canCreate)
       )
         continue;
       out.push({
         tx,
-        type: signal.direction,
+        type: detected.direction,
         assets: candidates,
-        kind: signal.kind,
+        kind: detected.kind,
+        ...(depositMove
+          ? {
+              canCreateDeposit: canCreate,
+              explicitOpening: signal?.kind === "deposit",
+            }
+          : {}),
       });
     }
     return out;
@@ -336,7 +355,12 @@ export function useAssetLinks({
   ]);
 
   const accept = (s: AssetLinkSuggestion, assetId?: string) => {
-    const asset = s.assets.find((a) => a.id === assetId) ?? s.assets[0];
+    const asset =
+      assetId === undefined
+        ? s.assets.length === 1
+          ? s.assets[0]
+          : undefined
+        : s.assets.find((a) => a.id === assetId);
     if (!asset) return;
     const amountMinor = txAmountInAsset(s.tx, asset);
     if (amountMinor) link(s.tx, asset.id, s.type, amountMinor);
@@ -376,7 +400,9 @@ export function useAssetLinks({
       withCachedAmount({ ...d, events }, localTodayKey()),
       asset,
     );
-    setManualAssets((list) => [...list, linked]);
+    setManualAssets((list) =>
+      assetLinkByTxId(list).has(s.tx.id) ? list : [...list, linked],
+    );
   };
 
   return { linkFor, suggestions, accept, reject, createFrom };

@@ -39,6 +39,13 @@ describe("AssetLinkSection", () => {
         api={{ assets, current: undefined, onLink, onUnlink: vi.fn() }}
       />,
     );
+    const toggle = screen.getByRole("button", { name: "Повʼязати з активом" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("button", { name: "Це внесок у…" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(
       screen.queryByRole("button", { name: "Дохід з…" }),
     ).not.toBeInTheDocument();
@@ -60,6 +67,9 @@ describe("AssetLinkSection", () => {
         api={{ assets, current: undefined, onLink, onUnlink: vi.fn() }}
       />,
     );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Повʼязати з активом" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Це внесок у…" }));
     fireEvent.click(screen.getByText("ОВДП $ · USD"));
     fireEvent.click(screen.getByRole("button", { name: "Привʼязати" }));
@@ -79,6 +89,9 @@ describe("AssetLinkSection", () => {
         transaction={debit}
         api={{ assets, current: undefined, onLink, onUnlink: vi.fn() }}
       />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Повʼязати з активом" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Це внесок у…" }));
     const amount = screen.getByRole("textbox", { name: "Сума в UAH" });
@@ -119,6 +132,9 @@ describe("AssetLinkSection", () => {
         }}
       />,
     );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Повʼязати з активом" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Це внесок у…" }));
     fireEvent.click(screen.getByRole("radio", { name: "ОВДП $ · USD" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Сума в USD" }), {
@@ -148,6 +164,9 @@ describe("AssetLinkSection", () => {
         api={{ assets, current: undefined, onLink, onUnlink: vi.fn() }}
       />,
     );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Повʼязати з активом" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Повернення з…" }));
     fireEvent.click(screen.getByRole("radio", { name: "ОВДП $ · USD" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Сума в USD" }), {
@@ -170,6 +189,9 @@ describe("AssetLinkSection", () => {
         transaction={debit}
         api={{ assets, current: undefined, onLink, onUnlink: vi.fn() }}
       />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Повʼязати з активом" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Це внесок у…" }));
     fireEvent.click(screen.getByRole("radio", { name: "ОВДП $ · USD" }));
@@ -211,6 +233,9 @@ describe("AssetLinkSection", () => {
         transaction={debit}
         api={{ assets, current: undefined, onLink, onUnlink }}
       />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Повʼязати з активом" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Це внесок у…" }));
     const legacy = { id: "legacy", name: "Старий актив", amount: 0 };

@@ -9,6 +9,9 @@
  * Рядок з описом, сумою й датою операції — кнопка: відкриває саму операцію
  * (`onOpenTransaction`), щоб перевірити, чи це вона, до «Так» або «Ні».
  */
+import { IconButton } from "@shared/components/ui/IconButton";
+import { Icon } from "@shared/components/ui/Icon";
+import { toDomainAsset } from "../../lib/manualAssetAdapter";
 import { useState } from "react";
 import { messages } from "@shared/i18n";
 import { Button } from "@shared/components/ui/Button";
@@ -40,6 +43,7 @@ const t = messages.finyk.assetSuggestion;
 
 function titleOf(s: AssetLinkSuggestion): string {
   const name = s.assets[0]?.name ?? "";
+  if (s.kind === "deposit" && s.assets.length > 0) return t.depositTitle;
   if (s.assets.length === 0 && s.kind) return t.titleNew[s.kind];
   if (s.type === "withdrawal") return t.titleWithdrawal.replace("{name}", name);
   if (s.type === "income") return t.titleIncome.replace("{name}", name);
@@ -88,6 +92,73 @@ function draftFromTx(s: AssetLinkSuggestion): Partial<SavingsAssetDraft> {
   };
 }
 
+function DepositChoice({
+  s,
+  create,
+  accept,
+}: {
+  s: AssetLinkSuggestion;
+  create: () => void;
+  accept: (s: AssetLinkSuggestion, id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const topUp = (
+    <Button
+      variant="outline"
+      size="sm"
+      aria-expanded={open}
+      onClick={() => setOpen(!open)}
+      className="h-auto min-h-11 whitespace-normal py-2"
+    >
+      {t.topUp}
+      <Icon name={open ? "chevron-up" : "chevron-down"} size="sm" />
+    </Button>
+  );
+  const add = s.canCreateDeposit !== false && (
+    <Button
+      variant="outline"
+      size="sm"
+      className="h-auto min-h-11 whitespace-normal py-2"
+      onClick={create}
+    >
+      {t.newDeposit}
+    </Button>
+  );
+  const opening = s.explicitOpening;
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        {opening ? add : topUp}
+        {opening ? topUp : add}
+      </div>
+      {open && (
+        <div className="grid gap-2">
+          {s.assets.map((a) => {
+            const end = toDomainAsset(a).deposit?.endDate;
+            return (
+              <Button
+                key={a.id}
+                variant="outline"
+                size="sm"
+                className="h-auto min-h-11 whitespace-normal py-2 [overflow-wrap:anywhere]"
+                onClick={() => accept(s, a.id)}
+              >
+                {a.name} · {a.currency ?? "UAH"}
+                {end &&
+                  " · " +
+                    t.until.replace(
+                      "{date}",
+                      end.split("-").reverse().join("."),
+                    )}
+              </Button>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+
 export function AssetLinkSuggestions({
   suggestions,
   accept,
@@ -111,9 +182,24 @@ export function AssetLinkSuggestions({
         const desc = String(s.tx.description ?? "");
         const name = s.assets[0]?.name ?? "";
         const isNew = s.assets.length === 0;
+        const depositChoice =
+          s.kind === "deposit" && !isNew && s.type === "contribution";
         return (
           <Card key={s.tx.id} className="space-y-2">
-            <p className="text-style-label text-text">{titleOf(s)}</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-style-label text-text [overflow-wrap:anywhere]">
+                {titleOf(s)}
+              </p>
+              {depositChoice && (
+                <IconButton
+                  variant="ghost"
+                  aria-label={t.rejectDeposit.replace("{tx}", desc)}
+                  onClick={() => reject(s)}
+                >
+                  <Icon name="close" size="md" aria-hidden />
+                </IconButton>
+              )}
+            </div>
             {(() => {
               const { minor, currencyCode } = accountAmountOf(s.tx);
               const symbol =
@@ -131,9 +217,10 @@ export function AssetLinkSuggestions({
                     .join(" ");
               const when = txWhen(s);
               const body = (
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 flex-[1_1_10rem]">
                   <span className="block text-style-caption text-muted">
-                    {desc} · {amount}
+                    {desc} ·{" "}
+                    <span className="inline-block max-w-full">{amount}</span>
                   </span>
                   {when && (
                     <span className="block text-style-caption text-subtle">
@@ -153,60 +240,73 @@ export function AssetLinkSuggestions({
                     .replace("{tx}", desc)
                     .replace("{when}", when)}
                   className={cn(
-                    "-mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 py-1 text-left",
+                    "flex w-full flex-wrap items-center gap-2 rounded-lg py-1 text-left [overflow-wrap:anywhere]",
                     "focus-ring pointer-coarse:min-h-[44px] hover:bg-panel",
                   )}
                 >
                   {body}
                   <span
                     aria-hidden
-                    className="shrink-0 text-style-caption text-muted"
+                    className="ml-auto shrink-0 text-style-caption text-muted"
                   >
                     {t.openTx} ›
                   </span>
                 </button>
               );
             })()}
-            {s.assets.length > 1 && (
-              <div className="flex flex-wrap gap-2">
-                {s.assets.map((a) => (
+            {depositChoice ? (
+              <DepositChoice
+                s={s}
+                accept={accept}
+
+                create={() => setCreating(s)}
+              />
+            ) : (
+              <>
+                {s.assets.length > 1 && (
+                  <div className="flex flex-wrap gap-2">
+                    {s.assets.map((a) => (
+                      <Button
+                        key={a.id}
+                        size="sm"
+                        variant="outline"
+                        onClick={() => accept(s, a.id)}
+                      >
+                        {t.acceptInto.replace("{name}", a.name ?? "")}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+                <div className="flex gap-2">
+                  {s.assets.length <= 1 && (
+                    <Button
+                      className="flex-1"
+                      size="sm"
+                      tone="ink"
+                      variant="solid"
+                      onClick={() => (isNew ? setCreating(s) : accept(s))}
+                    >
+                      {isNew ? t.create : acceptLabel(s)}
+                    </Button>
+                  )}
                   <Button
-                    key={a.id}
+                    className="flex-1"
                     size="sm"
                     variant="outline"
-                    onClick={() => accept(s, a.id)}
+                    aria-label={
+                      s.assets.length === 1
+                        ? t.rejectAria
+                            .replace("{tx}", desc)
+                            .replace("{name}", name)
+                        : t.rejectNewAria.replace("{tx}", desc)
+                    }
+                    onClick={() => reject(s)}
                   >
-                    {t.acceptInto.replace("{name}", a.name ?? "")}
+                    {t.reject}
                   </Button>
-                ))}
-              </div>
+                </div>
+              </>
             )}
-            <div className="flex gap-2">
-              {s.assets.length <= 1 && (
-                <Button
-                  className="flex-1"
-                  size="sm"
-                  tone="ink"
-                  variant="solid"
-                  onClick={() => (isNew ? setCreating(s) : accept(s))}
-                >
-                  {isNew ? t.create : acceptLabel(s)}
-                </Button>
-              )}
-              <Button
-                className="flex-1"
-                size="sm"
-                variant="outline"
-                aria-label={
-                  s.assets.length === 1
-                    ? t.rejectAria.replace("{tx}", desc).replace("{name}", name)
-                    : t.rejectNewAria.replace("{tx}", desc)
-                }
-                onClick={() => reject(s)}
-              >
-                {t.reject}
-              </Button>
-            </div>
           </Card>
         );
       })}

@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { buildFinykExcludedTxIds } from "@sergeant/finyk-domain";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 import type { MerchantRule } from "@sergeant/finyk-domain/lib/merchantRules";
 
@@ -661,7 +662,7 @@ describe("Внутрішній переказ у деталях", () => {
       ]);
     }
   });
-  it("не підбирає навмання, не перезаписує правок та скасувань", () => {
+  it("не пропонує прихованих операцій, не перезаписує правок та скасувань", () => {
     const d = details();
     for (const override of [
       { amount: 24999 },
@@ -679,7 +680,10 @@ describe("Внутрішній переказ у деталях", () => {
     }
     for (const id of [bank.id, peer.id]) {
       expect(
-        availablePairs(bank.id, { ...d, excluded: new Set([id]) }),
+        availablePairs(bank.id, {
+          ...d,
+          excluded: buildFinykExcludedTxIds({ hiddenTxIds: [id] }),
+        }),
       ).toEqual([]);
       expect(
         availablePairs(bank.id, { ...d, categories: { [id]: "food" } }),
