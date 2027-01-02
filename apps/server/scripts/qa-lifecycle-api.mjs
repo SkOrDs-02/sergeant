@@ -155,7 +155,14 @@ process.on("message", async (command) => {
       statuses: {},
       times: [],
       waits: [],
-      ...(tracing ? { poolTraces: [], started: 0, ticks: [] } : {}),
+      ...(tracing
+        ? {
+            poolTraces: [],
+            started: 0,
+            ticks: [],
+            timerStart: performance.now(),
+          }
+        : {}),
       maxWaiting: 0,
       start: performance.eventLoopUtilization(),
     };
@@ -166,7 +173,14 @@ process.on("message", async (command) => {
     process.send("ok");
   } else if (command === "end") {
     clearInterval(timer);
-    const { times, waits, start, ticks: _ticks, ...stats } = sample;
+    const { times, waits, start, ticks, timerStart, ...stats } = sample;
+    if (tracing) {
+      const end = performance.now();
+      stats.timerWindow = {
+        durationMs: end - timerStart,
+        maxTimerOverrunMs: maxTimerOverrun(timerStart, end, ticks, intervalMs),
+      };
+    }
     sample = undefined;
     const elu = performance.eventLoopUtilization(start).utilization;
     if (profiler)

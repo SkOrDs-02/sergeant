@@ -110,6 +110,7 @@ const users = Array.from({ length: count }, (_, i) => ({
 let stage;
 let redisContainer;
 const servers = [];
+let timerControl;
 // Для p95 об’єднуємо вихідні виміри, а не перцентилі різних процесів.
 function aggregate(reports) {
   const replicas = reports.map(
@@ -430,6 +431,10 @@ async function run() {
       JSON.stringify(streams.idle3s),
     );
   }
+  if (tracePool) {
+    timerControl = fork(new URL("./qa-timer-control.mjs", import.meta.url));
+    assert.equal(await responseFromApi(timerControl), "ready");
+  }
   const widths = [50, 200]
     .filter((n) => n < peak)
     .concat(Array(Number(repeat)).fill(peak));
@@ -453,6 +458,8 @@ async function run() {
     const evalStart = redis
       ? await responseFromApi(servers[0], "evalCount")
       : 0;
+    // Контрольне вікно охоплює обидва процеси API разом із керівними IPC.
+    if (timerControl) await responseFromApi(timerControl, "begin");
     await Promise.all(
       servers.map((server) => responseFromApi(server, "begin")),
     );
@@ -479,6 +486,8 @@ async function run() {
       servers.map((server) => responseFromApi(server, "end")),
     );
     const stats = aggregate(reports);
+    if (timerControl)
+      stats.timerControl = await responseFromApi(timerControl, "end");
     if (peakConnections) stats.openStreams = peakConnections.count();
     if (redis) {
       stats.redisEvalCalls =
@@ -671,6 +680,7 @@ try {
 } finally {
   await peakConnections?.close();
   for (const u of users) u.agent?.destroy();
+  if (timerControl?.connected) timerControl.disconnect();
   for (const server of servers) if (server.connected) server.disconnect();
   try {
     await redisContainer?.stop();
