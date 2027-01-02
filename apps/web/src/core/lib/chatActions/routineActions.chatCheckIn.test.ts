@@ -5,6 +5,7 @@ import {
   saveRoutineState,
 } from "../../../modules/routine/lib/routineStorage";
 import {
+  __setRoutineSqliteStateCacheForTests,
   clearSqliteCompletionsCache,
   clearSqliteRoutineStateCache,
 } from "../../../modules/routine/lib/sqliteReader";
@@ -134,6 +135,77 @@ describe("чат: зняття відмітки і undo", () => {
     ).toEqual(["done"]);
   });
 
+  it("скасування чат-відмітки не ставить її знову після пізнішого зняття", () => {
+    const date = "2026-04-22";
+    const checked = handleRoutineAction({
+      name: "mark_habit_done",
+      input: { habit_id: "h1", date },
+    });
+    if (typeof checked !== "object" || !checked?.undo)
+      throw new Error("no undo");
+    handleRoutineAction({
+      name: "complete_habit_for_date",
+      input: { habit_id: "h1", date, completed: false },
+    });
+    trackEvent.mockClear();
+
+    checked.undo();
+
+    expect(loadRoutineState().completions["h1"]).not.toContain(date);
+    expect(checkedCalls()).toHaveLength(0);
+  });
+
+  it("скасування чат-зняття зберігає вже повторно поставлену відмітку", () => {
+    const date = "2026-04-22";
+    handleRoutineAction({
+      name: "mark_habit_done",
+      input: { habit_id: "h1", date },
+    });
+    const unchecked = handleRoutineAction({
+      name: "complete_habit_for_date",
+      input: { habit_id: "h1", date, completed: false },
+    });
+    if (typeof unchecked !== "object" || !unchecked?.undo)
+      throw new Error("no undo");
+    handleRoutineAction({
+      name: "mark_habit_done",
+      input: { habit_id: "h1", date },
+    });
+    trackEvent.mockClear();
+
+    unchecked.undo();
+
+    expect(loadRoutineState().completions["h1"]).toContain(date);
+    expect(checkedCalls()).toHaveLength(0);
+  });
+
+  it("скасування чат-зняття не перезаписує пізніший пропуск із причиною", () => {
+    const date = "2026-04-22";
+    handleRoutineAction({
+      name: "mark_habit_done",
+      input: { habit_id: "h1", date },
+    });
+    const unchecked = handleRoutineAction({
+      name: "complete_habit_for_date",
+      input: { habit_id: "h1", date, completed: false },
+    });
+    if (typeof unchecked !== "object" || !unchecked?.undo)
+      throw new Error("no undo");
+    handleRoutineAction({
+      name: "skip_habit",
+      input: { habit_id: "h1", date, reason: "sick" },
+    });
+    const skip = loadRoutineState().skips?.["h1"]?.[date];
+    expect(skip).toMatchObject({ reason: "sick" });
+    trackEvent.mockClear();
+
+    unchecked.undo();
+
+    expect(loadRoutineState().skips?.["h1"]?.[date]).toEqual(skip);
+    expect(loadRoutineState().completions["h1"]).not.toContain(date);
+    expect(checkedCalls()).toHaveLength(0);
+  });
+
   it("undo повертає «не зміг» гнучкої звички з добраною ціллю", () => {
     // 2026-04-20 — понеділок; ціль 2, відмітки пн+вт, skip на ср (04-22).
     const st = loadRoutineState();
@@ -165,5 +237,50 @@ describe("чат: зняття відмітки і undo", () => {
       "sick",
     );
     expect(loadRoutineState().completions["h1"]).not.toContain("2026-04-22");
+  });
+
+  it("скасування зняття відмітки не відновлює видалену звичку", () => {
+    const date = "2026-04-22";
+    handleRoutineAction({
+      name: "mark_habit_done",
+      input: { habit_id: "h1", date },
+    });
+    const unchecked = handleRoutineAction({
+      name: "complete_habit_for_date",
+      input: { habit_id: "h1", date, completed: false },
+    });
+    if (typeof unchecked !== "object" || !unchecked?.undo)
+      throw new Error("no undo");
+    handleRoutineAction({ name: "delete_habit", input: { habit_id: "h1" } });
+    const removed = loadRoutineState();
+    expect(removed.habits).toEqual([]);
+    trackEvent.mockClear();
+
+    unchecked.undo();
+
+    expect(loadRoutineState()).toEqual(removed);
+    expect(checkedCalls()).toHaveLength(0);
+  });
+
+  it("не змінює застарілу відмітку, якщо кеш списку вже прибрав звичку", () => {
+    const date = "2026-04-22";
+    const checked = handleRoutineAction({
+      name: "mark_habit_done",
+      input: { habit_id: "h1", date },
+    });
+    if (typeof checked !== "object" || !checked?.undo)
+      throw new Error("no undo");
+
+    // Список звичок і відмітки читаються з окремих SQLite-кешів.
+    __setRoutineSqliteStateCacheForTests({ habits: [], habitOrder: [] });
+    const stale = loadRoutineState();
+    expect(stale.habits).toEqual([]);
+    expect(stale.completions["h1"]).toContain(date);
+    trackEvent.mockClear();
+
+    checked.undo();
+
+    expect(loadRoutineState()).toEqual(stale);
+    expect(checkedCalls()).toHaveLength(0);
   });
 });
