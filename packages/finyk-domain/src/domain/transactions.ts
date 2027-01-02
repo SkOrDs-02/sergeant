@@ -62,6 +62,7 @@ type RawTxInput = {
 } & Record<string, unknown>;
 
 const UAH_CODE = CURRENCY.UAH as number;
+const MAX_DATE_MS = 8.64e15;
 
 // Внутрішні category ids, які трактуються як переказ між власними рахунками.
 const TRANSFER_CATEGORY_IDS = new Set([INTERNAL_TRANSFER_ID, "transfer"]);
@@ -85,7 +86,8 @@ const SOURCE_ALIASES: Record<string, TransactionSource> = {
  */
 function parseTimestampSeconds(input: unknown): number | null {
   if (typeof input === "number") {
-    return Number.isFinite(input) ? Math.floor(txTimeMs(input) / 1000) : null;
+    const ms = txTimeMs(input);
+    return Math.abs(ms) <= MAX_DATE_MS ? Math.floor(ms / 1000) : null;
   }
   if (input instanceof Date) {
     const ms = input.getTime();
@@ -96,7 +98,7 @@ function parseTimestampSeconds(input: unknown): number | null {
   if (str === "") return null;
   // Числовий рядок часу: секунди чи мілісекунди (9+ цифр, щоб не плутати з роком).
   if (/^\d{9,}$/.test(str)) {
-    return Math.floor(txTimeMs(Number(str)) / 1000);
+    return parseTimestampSeconds(Number(str));
   }
   const dmy = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(str);
   if (dmy) {
@@ -449,7 +451,6 @@ export function manualExpenseToTransaction(
   entry: ManualExpenseEntry | null | undefined,
 ): Transaction {
   const e: ManualExpenseEntry = entry || { id: "" };
-  const time = e.date ? (parseTimestampSeconds(e.date) ?? 0) : 0;
   const isIncome = resolveManualExpenseKind(e) === "income";
   const amountMinor = Math.abs(Math.round(Number(e.amount || 0) * 100));
   const sign = isIncome ? 1 : -1;
@@ -459,7 +460,7 @@ export function manualExpenseToTransaction(
       id: `manual_${e.id}`,
       manual: true,
       manualId: e.id,
-      time,
+      date: e.date || 0,
       // UI зберігає amount як додатнє число у гривнях → конвертуємо у
       // копійки зі знаком за kind (expense мінус, income плюс).
       amount: sign * amountMinor,
