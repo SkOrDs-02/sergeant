@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { readActiveSqliteVfs } from "../../core/db/storageBackendState";
 import { ACTIVE_WORKOUT_KEY } from "@sergeant/fizruk-domain";
 import { safeReadStringLS, safeRemoveLS } from "@shared/lib/storage/storage";
 import { useFizrukSqliteReadTick } from "@fizruk/lib/sqliteReadGate";
@@ -12,7 +13,7 @@ import { getCachedFizrukSqliteState } from "@fizruk/lib/sqliteReader";
  * CTAs) need to see that signal so they can offer a "Повернутися до
  * тренування" shortcut without pulling in the whole `useWorkouts` API.
  *
- * The active-id key is the single source of truth for "is there a session
+ * The active-id key is the primary signal for "is there a session
  * to resume?", but it can end up stale in several real-world paths:
  *   - cloud-sync pulls in the completed session from another device but
  *     this device's active-id key was never cleared,
@@ -42,9 +43,21 @@ interface ActiveIdReading {
 }
 
 /** Pure: reads external stores, never writes. Safe to call during render. */
-function readActiveId(): ActiveIdReading {
+function readActiveId(allowRecovery: boolean): ActiveIdReading {
   const id = safeReadStringLS(ACTIVE_WORKOUT_KEY);
-  if (!id) return { id: null, stale: false };
+  if (!id) {
+    // Після рестарту тимчасової SQLite журнал відновлює тренування,
+    // але не KV-вказівник. Після явного очищення сховища не відновлюємо.
+    if (allowRecovery && readActiveSqliteVfs() === "memory") {
+      const cache = getCachedFizrukSqliteState();
+      if (cache.refreshedAt !== null) {
+        const open = cache.workouts.filter((workout) => !workout.endedAt);
+        if (open.length === 1 && open[0])
+          return { id: open[0].id, stale: false };
+      }
+    }
+    return { id: null, stale: false };
+  }
 
   const cache = getCachedFizrukSqliteState();
   if (cache.refreshedAt === null) return { id, stale: false };
@@ -79,13 +92,10 @@ export function useActiveFizrukWorkout(): string | null {
   }, []);
 
   const { id, stale } = useMemo(() => {
-    // Both entries are version tokens for the external stores the read
-    // touches — the SQLite warm cache and the localStorage pointer. The read
-    // takes no arguments, so they are marked as used explicitly: they are the
-    // whole point of re-running it.
+    // A cache refresh can restore the workout without changing the KV pointer.
     void sqliteTick;
-    void storageEpoch;
-    return readActiveId();
+
+    return readActiveId(storageEpoch === 0);
   }, [sqliteTick, storageEpoch]);
 
   // Dropping the dead pointer is a write, so it stays out of render.
