@@ -204,6 +204,7 @@ describe("mapDescription — ключові слова мерчанта", () => 
     expect(mapDescription("Повернення за квиток", "income")).toBe("refund");
     expect(mapDescription("Кешбек monobank", "income")).toBe("cashback");
     expect(mapDescription("Пенсія", "income")).toBe("pension");
+    expect(mapDescription("Повернення товару", "income")).toBe("refund");
   });
 });
 
@@ -289,5 +290,32 @@ describe("зняття готівки → внутрішній переказ", 
 
   it("не перехоплює звичайну витрату зі словом «готівка» у назві мерчанта", () => {
     expect(mapDescription("Сільпо", "expense")).toBe("food");
+  });
+});
+
+describe("resolveCategoryHint: точні фрази надходжень", () => {
+  // `null` тут означав би дефолт клієнта, тобто «Зарплату».
+  it.each([
+    ["Повернення боргу", "other-income"],
+    ["Повернення депозиту", "other-income"],
+    ["Виплата відсотків", "other-income"],
+    ["Соціальна виплата", "pension"],
+    ["Виплата кешбеку", "cashback"],
+    ["Подарунок", "gift"],
+    ["Невідомий платник", null],
+  ])("«%s» → %s", (description, expected) => {
+    expect(resolveCategoryHint({ direction: "income", description })).toBe(
+      expected,
+    );
+  });
+
+  it("категорія самого банку сильніша за фразу", () => {
+    expect(
+      resolveCategoryHint({
+        direction: "income",
+        bankCategory: "Зарплата",
+        description: "Повернення боргу",
+      }),
+    ).toBe("salary");
   });
 });

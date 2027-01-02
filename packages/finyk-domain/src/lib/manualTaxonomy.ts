@@ -229,6 +229,19 @@ export const MANUAL_EXPENSE_TAXONOMY: readonly ManualCategoryDef[] = [
     canonicalId: "delivery",
   },
   {
+    // 2027-01-02 (рішення власника): оренда й податки окремо від «Іншого».
+    id: "rent",
+    label: "Оренда житла",
+    iconName: "home",
+    canonicalId: "rent",
+  },
+  {
+    id: "taxes",
+    label: "Податки та збори",
+    iconName: "briefcase",
+    canonicalId: "taxes",
+  },
+  {
     id: "p2p_transfer",
     label: "Перекази людям",
     iconName: "hand-coins",

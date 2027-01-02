@@ -2,6 +2,7 @@ import { categorizeMcc } from "../../mono/mccCategories.js";
 import {
   getCategory,
   getIncomeCategory,
+  incomeCategoryByPhrase,
 } from "@sergeant/finyk-domain/lib/categories";
 import { MANUAL_INCOME_TAXONOMY } from "@sergeant/finyk-domain/lib/manualTaxonomy";
 import {
@@ -89,6 +90,9 @@ const MCC_CATEGORY_TO_PICKER_SLUG: Readonly<Record<string, string>> = {
   ai: "ai",
   // 2026-12-16: пошта й доставка, той самий id у ручному пікері.
   delivery: "delivery",
+  // 2027-01-02: оренда житла й податки, ті самі id у ручному пікері.
+  rent: "rent",
+  taxes: "taxes",
   p2p_transfer: "p2p_transfer",
 };
 
@@ -145,6 +149,8 @@ const BANK_CATEGORY_RULES: readonly BankCategoryRule[] = [
   // живі дані покажуть інше, міняти тут ОДИН рядок.
   { fragments: ["цифров", "підписк", "стрімінг"], slug: "subscriptions" },
   { fragments: ["звʼязок", "звязок", "мобільн", "інтернет"], slug: "telecom" },
+  { fragments: ["оренда житла", "оренда квартир"], slug: "rent" },
+  { fragments: ["податк", "податок"], slug: "taxes" },
   { fragments: ["комуналь", "комунальн"], slug: "utilities" },
   { fragments: ["техн", "електрон", "гаджет"], slug: "tech" },
   { fragments: ["розваг", "кіно", "театр", "ігри"], slug: "entertainment" },
@@ -243,6 +249,9 @@ export function mapDescription(
   const desc = description.trim();
   if (!desc) return null;
   if (direction === "income") {
+    // «Повернення боргу» не повернення покупки: точна фраза йде першою.
+    const byPhrase = incomeCategoryByPhrase(desc);
+    if (byPhrase) return byPhrase.id;
     const normalized = normalize(desc);
     if (["повернення", "відшкодув"].some((word) => normalized.includes(word)))
       return "refund";

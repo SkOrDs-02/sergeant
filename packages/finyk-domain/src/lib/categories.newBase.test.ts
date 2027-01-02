@@ -30,6 +30,7 @@ import {
 
 // `ai` додано 2026-12-14 (рішення власника): ШІ-сервіси окремо від підписок.
 // `delivery` додано 2026-12-16 (рішення власника): пошта й курʼєри.
+// `rent` і `taxes` додано 2027-01-02 (рішення власника).
 const NEW_IDS = [
   "telecom",
   "home",
@@ -37,6 +38,8 @@ const NEW_IDS = [
   "gifts",
   "ai",
   "delivery",
+  "rent",
+  "taxes",
   "p2p_transfer",
 ] as const;
 
@@ -72,6 +75,8 @@ describe("нові категорії — цілісність каталогу"
       gifts: "Подарунки",
       ai: "ШІ",
       delivery: "Пошта й доставка",
+      rent: "Оренда житла",
+      taxes: "Податки та збори",
       p2p_transfer: "Перекази людям",
     });
   });
@@ -342,5 +347,32 @@ describe("серверний штамп і канонічний categoryId оп�
   it("серверний слаг нової категорії має пріоритет над евристикою", () => {
     const tx = { description: "щось", mcc: 5411, categoryId: "telecom" };
     expect(getExpenseCategoryForTransaction(tx).id).toBe("telecom");
+  });
+});
+
+describe("Оренда житла (rent) і Податки та збори (taxes)", () => {
+  it.each([
+    ["Оренда квартири", 0, "rent"],
+    ["Оплата за оренду житла", 0, "rent"],
+    ["Агенція нерухомості", 6513, "other"],
+    ["Військовий збір", 0, "taxes"],
+    ["Судовий збір", 0, "taxes"],
+    ["Єдиний податок ФОП", 0, "taxes"],
+    ["ЄСВ за грудень", 0, "taxes"],
+    ["Казначейство", 9311, "taxes"],
+    // Сусіди не зачеплені.
+    ["Оренда авто", 7512, "transport"],
+    ["Оренда офісу", 6513, "other"],
+    ["Квартплата", 0, "utilities"],
+    ["Збір на дрони", 0, "charity"],
+    ["Поповнення «Військовий збір»", 4829, "p2p_transfer"],
+    ["Додаткова послуга", 0, "other"],
+  ])("«%s» MCC %i → %s", (desc, mcc, expected) => {
+    expect(getCategory(desc, mcc).id).toBe(expected);
+  });
+
+  it("вибір людини сильніший за нові слова", () => {
+    const tx = { id: "t", description: "Військовий збір", amount: -100 };
+    expect(getExpenseCategoryForTransaction(tx, "charity").id).toBe("charity");
   });
 });

@@ -53,9 +53,11 @@
 | subscriptions | `#e7ecff`     | `#465292`        | `#6d7dda`        | `#21263e` | `#becbfe` |
 | p2p_transfer  | `#ebecf5`     | `#55566a`        | `#82839f`        | `#26272e` | `#cbccdf` |
 | shopping      | `#eceaff`     | `#594c8e`        | `#8874d3`        | `#28233c` | `#cdc5fe` |
+| taxes         | `#efeafb`     | `#5d5174`        | `#8d7cae`        | `#292532` | `#d2c8e9` |
 | beauty        | `#f3e7ff`     | `#684685`        | `#9e6cc6`        | `#2e2139` | `#ddbff9` |
 | gifts         | `#f4e8f9`     | `#674c72`        | `#9c75ab`        | `#2d2331` | `#ddc3e6` |
 | health        | `#fce4fd`     | `#754178`        | `#b066b4`        | `#332034` | `#ebbbed` |
+| rent          | `#f6e8f3`     | `#6a4d64`        | `#a07798`        | `#2f242c` | `#e0c4da` |
 | debt          | `#ffe4f4`     | `#7e3e68`        | `#be619e`        | `#371e2e` | `#f5b8dd` |
 | alcohol       | `#fbe6ef`     | `#73495d`        | `#ad718d`        | `#322229` | `#e9c1d2` |
 | other         | `#efece9`     | `#5c5750`        | `#8c857b`        | `#292725` | `#d2cdc7` |

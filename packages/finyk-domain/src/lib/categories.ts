@@ -2,6 +2,7 @@ import {
   BRAND_FIRST_KEYWORDS,
   CATEGORY_RESOLUTION_ORDER,
   INCOME_CATEGORIES,
+  INCOME_FIRST_KEYWORDS,
   LEFT_BOUNDARY_KEYWORDS,
   MCC_CATEGORIES,
   P2P_TRANSFER_ID,
@@ -129,6 +130,18 @@ export function resolveExpenseCategoryMeta(
   return resolveExpenseOverride(id, customCategories);
 }
 
+/**
+ * Категорія за точною фразою надходження або `null`. `other-income` тут це
+ * свідоме «Інше», а не брак доказів: імпорт не має ставити свій дефолт.
+ */
+export function incomeCategoryByPhrase(desc: string): CategoryLike | null {
+  const d = desc.toLowerCase();
+  const rule = INCOME_FIRST_KEYWORDS.find((r) =>
+    r.keywords.some((k) => keywordMatches(d, k)),
+  );
+  return rule ? getIncomeCategory("", rule.id) : null;
+}
+
 export function getIncomeCategory(
   desc = "",
   overrideId: string | null = null,
@@ -160,6 +173,8 @@ export function getIncomeCategory(
       return { id: custom.id, label: custom.label ?? "", keywords: [] };
   }
   const d = desc.toLowerCase();
+  const byPhrase = incomeCategoryByPhrase(desc);
+  if (byPhrase) return byPhrase;
   for (const cat of INCOME_CATEGORIES as readonly CategoryLike[]) {
     if ((cat.keywords ?? []).some((k: string) => keywordMatches(d, k)))
       return getIncomeCategory("", cat.id, customCategories);
