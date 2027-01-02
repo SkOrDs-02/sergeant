@@ -46,19 +46,19 @@ function toPayload(err: unknown): SqliteWorkerErrorPayload {
 }
 
 /** Набір відомих команд — для перевірки форми вхідного повідомлення. */
-const KNOWN_KINDS: ReadonlySet<string> = new Set([
-  "open",
-  "openMemory",
-  "exec",
-  "run",
-  "all",
-  "batch",
-  "diagnostics",
-  "close",
-  "wipe",
-  "prune",
-]);
-
+const KNOWN_KINDS: Record<SqliteWorkerRequest["kind"], true> = {
+  open: true,
+  openMemory: true,
+  exec: true,
+  run: true,
+  all: true,
+  batch: true,
+  migrate: true,
+  diagnostics: true,
+  close: true,
+  wipe: true,
+  prune: true,
+};
 /** Форма запиту: числовий `id` і рядковий `kind` (відомий чи ні). */
 function isRequestShaped(
   value: unknown,
@@ -95,7 +95,7 @@ self.onmessage = (event: MessageEvent<unknown>) => {
   // Невідомий `kind` (клієнт новіший за воркер) — відповідь помилкою, а не
   // мовчання: виклик без таймауту інакше висів би вічно разом із чергою
   // записів модуля.
-  if (!KNOWN_KINDS.has(request.kind)) {
+  if (!Object.hasOwn(KNOWN_KINDS, request.kind)) {
     self.postMessage({
       id: request.id,
       ok: false,

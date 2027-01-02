@@ -23,6 +23,7 @@
  * не годинник.
  */
 import workerUrl from "./sqliteWorker?worker&url";
+import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 import type {
   KvvfsSnapshot,
   SqliteWorkerBind,
@@ -64,6 +65,7 @@ export interface SqliteWorkerConnection {
    * `false` до кінця життя зʼєднання, якщо воркер відповів «невідомий kind».
    */
   readonly supportsBatch?: boolean;
+  migrateAtomically?: SqliteMigrationClient["migrateAtomically"];
   /**
    * Пакет записів однією транзакцією у воркері (див. `sqliteProtocol.ts`).
    * Воркер без `batch` отримує ті самі стейтменти по одному `run`, тобто
@@ -343,6 +345,12 @@ async function connect(
     dbName,
     grewBy,
     imported,
+    migrateAtomically:
+      opened.ok && opened.kind === "open" && opened.result.migrate === true
+        ? async (checkSql, sql, insertSql, name) => {
+            await call({ kind: "migrate", checkSql, sql, insertSql, name });
+          }
+        : undefined,
     async exec(sql) {
       await call({ kind: "exec", sql });
     },

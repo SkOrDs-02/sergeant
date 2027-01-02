@@ -21,6 +21,7 @@
  */
 
 /** Як повертати рядки: масивами значень чи обʼєктами по іменах колонок. */
+import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 export type SqliteRowMode = "array" | "object";
 
 /** Стейтмент пакета {@link SqliteConnection.batch}. */
@@ -30,6 +31,7 @@ export interface SqliteBatchStatement {
 }
 
 export interface SqliteConnection {
+  migrateAtomically?: SqliteMigrationClient["migrateAtomically"];
   /** SQL без параметрів і без результату (DDL, скрипти міграцій). */
   exec(sql: string): Promise<void>;
   /** SQL із параметрами, без результату. */

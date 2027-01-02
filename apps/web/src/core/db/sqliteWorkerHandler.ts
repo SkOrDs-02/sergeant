@@ -131,6 +131,7 @@ export function createSqliteWorkerHandler(): SqliteWorkerHandler {
             diagnostics: diagnostics(),
             imported,
             batch: true,
+            migrate: true,
           },
         };
       }
@@ -148,6 +149,7 @@ export function createSqliteWorkerHandler(): SqliteWorkerHandler {
             diagnostics: null,
             imported: false,
             batch: true,
+            migrate: true,
           },
         };
       }
@@ -175,18 +177,35 @@ export function createSqliteWorkerHandler(): SqliteWorkerHandler {
           rows: Array.isArray(rows) ? rows : [],
         };
       }
+      case "migrate":
       case "batch": {
         const target = requireDb();
         // `BEGIN` поза `try`: якщо транзакцію вже відкрив інший писар
         // (міграції, перенос анонімних даних), пакет падає цілим, а
         // `ROLLBACK` у `catch` відкотив би ЧУЖУ транзакцію.
-        target.exec("BEGIN IMMEDIATE");
+        target.exec(request.kind === "migrate" ? "BEGIN" : "BEGIN IMMEDIATE");
         try {
-          for (const statement of request.statements) {
-            target.exec({
-              sql: statement.sql,
-              bind: statement.bind as BindArg,
+          if (request.kind === "migrate") {
+            const bind = [request.name];
+            const rows = target.exec({
+              sql: request.checkSql,
+              bind,
+              rowMode: "array",
+              returnValue: "resultRows",
             });
+            if (!Array.isArray(rows))
+              throw new Error("Missing SQLite migration ledger result");
+            if (rows.length === 0) {
+              if (request.sql.trim()) target.exec({ sql: request.sql });
+              target.exec({ sql: request.insertSql, bind });
+            }
+          } else {
+            for (const statement of request.statements) {
+              target.exec({
+                sql: statement.sql,
+                bind: statement.bind as BindArg,
+              });
+            }
           }
           target.exec("COMMIT");
         } catch (err) {
@@ -198,7 +217,7 @@ export function createSqliteWorkerHandler(): SqliteWorkerHandler {
           }
           throw err;
         }
-        return { id, ok: true, kind: "batch" };
+        return { id, ok: true, kind: request.kind };
       }
       case "diagnostics":
         return { id, ok: true, kind: "diagnostics", result: diagnostics() };

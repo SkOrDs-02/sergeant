@@ -104,7 +104,46 @@ describe("sqlite worker: batch", () => {
     expect(res).toMatchObject({
       ok: true,
       kind: "open",
-      result: { batch: true },
+      result: { batch: true, migrate: true },
     });
+  });
+});
+
+describe("sqlite worker: migrate", () => {
+  const migration = {
+    kind: "migrate" as const,
+    checkSql: "SELECT id FROM t WHERE id = ? LIMIT 1",
+    insertSql: "INSERT INTO t (id) VALUES (?)",
+    name: "001",
+    sql: "CREATE TABLE sample (v TEXT); ALTER TABLE sample ADD COLUMN n INTEGER;",
+  };
+
+  it("повтор із застарілим знімком журналу не запускає DDL удруге", async () => {
+    const { call, ids } = await openHandler();
+    expect((await call(migration)).ok).toBe(true);
+    expect((await call(migration)).ok).toBe(true);
+    expect((await call({ ...migration, name: "002", sql: "" })).ok).toBe(true);
+    expect(await ids()).toEqual(["001", "002"]);
+    expect((await call({ kind: "exec", sql: "SELECT n FROM sample" })).ok).toBe(
+      true,
+    );
+  });
+  it("відкочує і часткове DDL, і збій запису журналу", async () => {
+    const { call, ids } = await openHandler();
+    expect(
+      (
+        await call({
+          ...migration,
+          sql: migration.sql + " SELECT * FROM absent;",
+        })
+      ).ok,
+    ).toBe(false);
+    expect(
+      (await call({ ...migration, insertSql: "INSERT INTO absent VALUES (?)" }))
+        .ok,
+    ).toBe(false);
+    expect(await ids()).toEqual([]);
+    expect((await call(migration)).ok).toBe(true);
+    expect(await ids()).toEqual(["001"]);
   });
 });
