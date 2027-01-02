@@ -105,7 +105,10 @@ export function recentRecords(
     }) => {
       if (cache.refreshedAt === null || hidden.has(tx.id)) return false;
       if (!tx.id || tx.time <= last || !Number.isFinite(tx.time)) return false;
-      const day = toKyivISODate(new Date(tx.time * 1000));
+      const instant = new Date(tx.time * 1000);
+      // Не даємо нечитаній даті стати 01.01.1970 і витіснити справжній запис.
+      if (Number.isNaN(instant.getTime())) return false;
+      const day = toKyivISODate(instant);
       if (day === kyiv) return true;
       if (day < kyiv) {
         last = tx.time;
