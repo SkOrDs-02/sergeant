@@ -2727,7 +2727,7 @@
       "canonical_owner": "docs/start/agents/agent-workflows.md"
     },
     {
-      "old_path": null,
+      "old_path": "docs/start/agents/cloud-sessions.md",
       "new_path": "docs/start/agents/cloud-sessions.md",
       "action": "keep",
       "genre": "reference",

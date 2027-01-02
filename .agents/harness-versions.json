@@ -1199,7 +1199,7 @@
     "8.36.1": {
       "releasedAt": "2027-01-02",
       "changes": [
-        "bump from 8.36.0 -> 8.36.1: typo / link / freshness-only change"
+        "cloud-sessions.md: відповідники для хмарних сесій; pre-push виконує block-push-to-merged-pr без хуків харнеса"
       ],
       "agentsTestedWith": [],
       "passRateBaseline": null
