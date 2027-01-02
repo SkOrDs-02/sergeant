@@ -2,8 +2,12 @@
  * Status: Active. Ізольований цикл користувача, без зовнішніх ключів і URL.
  * З apps/server: node --import tsx scripts/qa-lifecycle.mjs 1000
  * Другий аргумент задає ширину піку. --cold відкриває нові TCP-з'єднання.
+ * --streamProbe для двох користувачів вмикає SSE лише на стенді (ADR-0065).
+ * Для порівняння з одним процесом додати --replicas 2 --poolSize 5.
+ * Код 1 після очищення, якщо за 3 с інший потік не отримав усі події.
  * --cookies передає всі непорожні cookie другого входу. Потрібен локальний Docker.
  */
+import { probeStreams } from "./qa-stream-probe.mjs";
 import { randomBytes, randomUUID } from "node:crypto";
 import { Agent, get } from "node:http";
 import { fork } from "node:child_process";
@@ -14,6 +18,7 @@ import { setTimeout as delay } from "node:timers/promises";
 const {
   positionals,
   values: {
+    streamProbe,
     cold,
     cookies,
     poolSize,
@@ -26,6 +31,7 @@ const {
 } = parseArgs({
   allowPositionals: true,
   options: {
+    streamProbe: { type: "boolean", default: false },
     cold: { type: "boolean", default: false },
     cookies: { type: "boolean", default: false },
     poolSize: { type: "string" },
@@ -38,7 +44,7 @@ const {
 });
 assert(
   positionals.length <= 2,
-  "Expected [count] [peak] [--cold] [--cookies] [--poolSize N] [--replicas N] [--repeat N] [--profile] [--redis] [--holdBack]",
+  "Expected [count] [peak] [--cold] [--cookies] [--poolSize N] [--replicas N] [--repeat N] [--profile] [--redis] [--holdBack] [--streamProbe]",
 );
 if (poolSize !== undefined)
   assert(/^(?:[1-9]|[1-5][0-9]|60)$/.test(poolSize), "poolSize must be 1..60");
@@ -55,6 +61,8 @@ if (replicas !== "1")
   );
 const peak = Number(positionals[1] ?? count);
 const peaks = [];
+let streams;
+if (streamProbe) assert(count === 2, "streamProbe needs 2 users");
 const deferred = { users: 0, retries: 0 };
 for (const n of [count, peak])
   assert(Number.isInteger(n) && n > 0 && n <= count && count <= 1000);
@@ -68,6 +76,7 @@ for (const key of Object.keys(process.env)) {
 }
 Object.assign(process.env, {
   NODE_ENV: "test",
+  ...(streamProbe ? { SYNC_V2_STREAM_ENABLED: "true" } : {}),
   LOG_LEVEL: "fatal",
   ...(poolSize === undefined ? {} : { PG_POOL_SIZE: poolSize }),
   BETTER_AUTH_SECRET: randomBytes(40).toString("hex"),
@@ -347,26 +356,32 @@ async function run() {
     assert(me.user?.id === u.id, "identity");
   });
   assert(new Set(users.map((u) => u.id)).size === count, "unique ids");
-  await phase("write", 8, async (u) => {
-    u.ops = makeOps(u);
-    for (const name of ["push", "retry"]) {
-      const data = await call(
-        u,
-        name,
-        "/api/v2/sync/push",
-        { ops: u.ops },
-        u.a,
-      );
-      assert(
-        data.accepted === 4,
-        name +
-          " " +
-          JSON.stringify(
-            data.results?.map((r) => [r.status, r.reason, r.code]),
-          ),
-      );
-    }
-  });
+  const write = () =>
+    phase("write", 8, async (u) => {
+      u.ops = makeOps(u);
+      for (const name of ["push", "retry"]) {
+        const data = await call(
+          u,
+          name,
+          "/api/v2/sync/push",
+          { ops: u.ops },
+          u.a,
+        );
+        assert(
+          data.accepted === 4,
+          name +
+            " " +
+            JSON.stringify(
+              data.results?.map((r) => [r.status, r.reason, r.code]),
+            ),
+        );
+      }
+    });
+  if (streamProbe) {
+    stage = "streamProbe";
+    streams = await probeStreams(origins, users[0], write);
+    console.log("SSE", JSON.stringify(streams));
+  } else await write();
   await phase("secondDevice", 4, async (u) => {
     u.b = await call(u, "login", "/api/auth/sign-in/email", {
       email: u.email,
@@ -624,7 +639,8 @@ try {
       maxMs: Math.round(values.at(-1)),
     };
   }
-  if (Object.keys(burstFailures).length) code = 1;
+  if (Object.keys(burstFailures).length || (streamProbe && !streams?.liveOK))
+    code = 1;
   process.stdout.write(
     JSON.stringify({
       count,
@@ -633,6 +649,7 @@ try {
       redis,
       holdBack,
       deferred,
+      streams,
       peaks,
       completed,
       metrics,
