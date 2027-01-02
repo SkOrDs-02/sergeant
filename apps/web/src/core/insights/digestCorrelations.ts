@@ -252,7 +252,7 @@ export function splitMetric(a: DailyMetric, b: DailyMetric): DailyMetric {
 
 /**
  * Обидві фрази кожної курованої пари. Тримає приклад звʼязку на екрані
- * вітання (`coreMessages.hub.welcomeLinkExample`) на справжній парі:
+ * вітання (`messages.hub.welcomeLinkExample`) на справжній парі:
  * сам екран цього модуля не імпортує, щоб не тягнути ряди метрик.
  */
 export const CURATED_PAIR_PHRASES: readonly string[] = PAIRS.flatMap((p) => [

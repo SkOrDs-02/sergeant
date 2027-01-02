@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { NavigateFunction } from "react-router-dom";
 import { useToast } from "@shared/hooks/useToast";
-import { messages } from "@shared/i18n/uk";
+import { coreMessages } from "@shared/i18n/uk.core";
 import { hasDirtyState } from "@shared/lib/ui/dirtyState";
 import { parseOpenPathMessage } from "../../sw/openPath";
 import type { HubNavigation } from "../hooks/useHubNavigation";
@@ -52,7 +52,7 @@ export function useNotificationOpen(
         open(path);
         return;
       }
-      const t = messages.notificationOpen;
+      const t = coreMessages.notificationOpen;
       askId = latest.current.toast.info(t.unsaved, ASK_DURATION_MS, {
         label: t.open,
         dismissLabel: t.stay,
