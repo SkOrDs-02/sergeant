@@ -1,5 +1,12 @@
 import { messages } from "@shared/i18n";
-import { useCallback, useState, useMemo, type ReactNode } from "react";
+import {
+  useCallback,
+  useState,
+  useMemo,
+  useRef,
+  type ReactNode,
+  type MouseEvent,
+} from "react";
 import { VirtualList } from "@shared/components/ui/VirtualList";
 import { TxListItem } from "../../components/TxListItem";
 import type { TxRowTx } from "../../components/TxRow";
@@ -241,6 +248,30 @@ export function TransactionList({
 }: TransactionListProps) {
   const [scrollParent, setScrollParent] = useState<HTMLDivElement | null>(null);
   const cloudPullPending = useCloudPullPending();
+  // Після вибору договору картка одразу зникає. Другий дотик може
+  // потрапити в заголовок дня або іншу операцію, що опинилась під пальцем.
+  const lastChoice = useRef<{ x: number; y: number; at: number } | null>(null);
+  function guardDepositTap(event: MouseEvent<HTMLDivElement>) {
+    const previous = lastChoice.current;
+    lastChoice.current = null;
+    if (event.detail === 0) return;
+    const { clientX: x, clientY: y, timeStamp: at } = event;
+    if (
+      previous &&
+      at - previous.at < 300 &&
+      Math.hypot(x - previous.x, y - previous.y) <= 16
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    if (
+      event.target instanceof Element &&
+      event.target.closest("[data-deposit-choice]")
+    ) {
+      lastChoice.current = { x, y, at };
+    }
+  }
   // Колбеки рядка стабільні між рендерами: `TxListItem` — `memo`, а
   // інлайн-замикання `() => f(t)` робили кожен рядок «новим» на кожен рендер.
   // Рядок сам передає свою операцію (`tx`) у колбек.
@@ -403,7 +434,10 @@ export function TransactionList({
     );
 
   const content = (
-    <div className="relative max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad">
+    <div
+      onClickCapture={guardDepositTap}
+      className="relative max-w-4xl mx-auto px-5 pt-4 page-tabbar-pad"
+    >
       {/* Назву екрана вже каже нижнє меню; заголовок лишається для читачів. */}
       <h1 className="sr-only">{messages.finykRedesign.transactionsTitle}</h1>
       {header}
