@@ -2,6 +2,7 @@ import {
   BRAND_FIRST_KEYWORDS,
   CATEGORY_RESOLUTION_ORDER,
   INCOME_CATEGORIES,
+  INCOME_FIRST_KEYWORDS,
   LEFT_BOUNDARY_KEYWORDS,
   MCC_CATEGORIES,
   P2P_TRANSFER_ID,
@@ -160,6 +161,10 @@ export function getIncomeCategory(
       return { id: custom.id, label: custom.label ?? "", keywords: [] };
   }
   const d = desc.toLowerCase();
+  for (const rule of INCOME_FIRST_KEYWORDS) {
+    if (rule.keywords.some((k) => keywordMatches(d, k)))
+      return getIncomeCategory("", rule.id, customCategories);
+  }
   for (const cat of INCOME_CATEGORIES as readonly CategoryLike[]) {
     if ((cat.keywords ?? []).some((k: string) => keywordMatches(d, k)))
       return getIncomeCategory("", cat.id, customCategories);

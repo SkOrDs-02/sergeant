@@ -185,7 +185,7 @@ export const chartPaletteList = Object.values(chartPalette);
  * середину наявного проміжку з приглушеною хромою (C×0.3–0.65) — мотивація
  * й заміри відстаней у `categoryColors.gen.js`. Так само 2026-12-14 сіла
  * `ai` (ШІ-сервіси, рішення власника), а 2026-12-16 `delivery` (пошта й
- * курʼєри).
+ * курʼєри). 2027-01-02 так сіли `rent` і `taxes` (оренда житла, податки).
  */
 export const categoryColors = {
   restaurant: {
@@ -332,6 +332,14 @@ export const categoryColors = {
     tintDark: "#28233c",
     inkDark: "#cdc5fe",
   }, // H 291
+  taxes: {
+    tint: "#efeafb",
+    border: "#dcd5eb",
+    ink: "#5d5174",
+    solid: "#8d7cae",
+    tintDark: "#292532",
+    inkDark: "#d2c8e9",
+  }, // H 299.5, C×0.55: податки між shopping і beauty
   beauty: {
     tint: "#f3e7ff",
     border: "#e3d0f6",
@@ -356,6 +364,14 @@ export const categoryColors = {
     tintDark: "#332034",
     inkDark: "#ebbbed",
   }, // H 325
+  rent: {
+    tint: "#f6e8f3",
+    border: "#e5d3e1",
+    ink: "#6a4d64",
+    solid: "#a07798",
+    tintDark: "#2f242c",
+    inkDark: "#e0c4da",
+  }, // H 333.5, C×0.5: оренда між health і debt
   debt: {
     tint: "#ffe4f4",
     border: "#f4cbe3",

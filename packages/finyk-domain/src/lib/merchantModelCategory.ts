@@ -44,8 +44,9 @@ import {
  * число, і старі рішення кешу (сервер) та стору (клієнт) перестають діяти.
  * 2: додано категорію `ai` (2026-12-14).
  * 3: додано категорію `delivery` (2026-12-16).
+ * 4: додано категорії `rent` і `taxes` (2027-01-02).
  */
-export const MERCHANT_MODEL_CATALOG_VERSION = 3;
+export const MERCHANT_MODEL_CATALOG_VERSION = 4;
 
 /** Від цієї впевненості модель ставить категорію сама (варіант А). */
 export const MERCHANT_MODEL_AUTO_CONFIDENCE = 0.8;

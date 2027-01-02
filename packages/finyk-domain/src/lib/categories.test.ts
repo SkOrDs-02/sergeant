@@ -211,6 +211,24 @@ describe("getIncomeCategory — соціальні виплати та хибн�
   });
 });
 
+describe("getIncomeCategory: точна фраза сильніша за «виплата» й «повернення»", () => {
+  it.each([
+    ["Соціальна виплата", "pension"],
+    ["Соц. виплата", "pension"],
+    ["Виплата пенсії", "pension"],
+    ["Заробітна плата", "salary"],
+    ["Виплата за листопад", "salary"],
+    ["Повернення боргу", "other-income"],
+    ["Повернення депозиту", "other-income"],
+    ["Виплата відсотків", "other-income"],
+    ["Повернення коштів", "cashback"],
+    ["Подарунок від мами", "gift"],
+    ["Подарункова картка", "other-income"],
+  ])("«%s» → %s", (desc, expected) => {
+    expect(getIncomeCategory(desc).id).toBe(expected);
+  });
+});
+
 describe("getIncomeCategoryForTransaction — маркер повернення", () => {
   const tx = { id: "r1", amount: 40_000, description: "Повернення коштів" };
 
