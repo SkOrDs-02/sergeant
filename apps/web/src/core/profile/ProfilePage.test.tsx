@@ -126,6 +126,13 @@ function Probe() {
   );
 }
 
+/** Розгортає картку ідентичності: фото, імʼя й email живуть усередині. */
+function openIdentity() {
+  fireEvent.click(
+    document.querySelector("[aria-controls='profile-identity-fields']")!,
+  );
+}
+
 function renderPage(initialEntry = "/", scrollContainer?: HTMLElement) {
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>
@@ -221,18 +228,19 @@ describe("ProfilePage", () => {
 
     it("статус пошти текстом: підтверджено", () => {
       renderPage();
-      expect(screen.getByText("· підтверджено")).toBeInTheDocument();
+      expect(screen.getByText("Пошту підтверджено")).toBeInTheDocument();
     });
 
     it("статус пошти текстом: не підтверджено", () => {
       mockUser.emailVerified = false;
       renderPage();
-      expect(screen.getByText("· не підтверджено")).toBeInTheDocument();
-      expect(screen.queryByText("· підтверджено")).not.toBeInTheDocument();
+      expect(screen.getByText(/Email не підтверджено/)).toBeInTheDocument();
+      expect(screen.queryByText("Пошту підтверджено")).not.toBeInTheDocument();
     });
 
     it("shows initial letter when no avatar image", () => {
       renderPage();
+      openIdentity();
       expect(screen.getByText("Т")).toBeInTheDocument();
       expect(
         screen.getByRole("button", { name: "Додати фото" }),
@@ -250,12 +258,14 @@ describe("ProfilePage", () => {
     it("shows remove photo link when avatar is set", () => {
       mockUser.image = "data:image/webp;base64,abc";
       renderPage();
+      openIdentity();
       const links = screen.getAllByText("Видалити фото");
       expect(links.length).toBeGreaterThanOrEqual(1);
     });
 
     it("hides remove photo link when no avatar", () => {
       renderPage();
+      openIdentity();
       expect(screen.queryByText("Видалити фото")).not.toBeInTheDocument();
     });
 
@@ -281,6 +291,7 @@ describe("ProfilePage", () => {
     it("shows avatar removal confirm when clicking remove photo", () => {
       mockUser.image = "data:image/webp;base64,abc";
       renderPage();
+      openIdentity();
       const links = screen.getAllByText("Видалити фото");
       fireEvent.click(links[0]!);
       // Confirm prompt copy changed in #1067 from "Видалити?" to
@@ -290,6 +301,7 @@ describe("ProfilePage", () => {
 
     it("shows change email button", () => {
       renderPage();
+      openIdentity();
       expect(
         screen.getByRole("button", { name: "Змінити" }),
       ).toBeInTheDocument();
@@ -317,11 +329,11 @@ describe("ProfilePage", () => {
       ).not.toBeInTheDocument();
     });
 
-    it("disables save name button when offline", () => {
+    it("disables the name field when offline", () => {
       useOnlineStatusMock.mockReturnValue(false);
       renderPage();
-      const saveBtns = screen.getAllByRole("button", { name: "Зберегти" });
-      expect(saveBtns[0]).toBeDisabled();
+      openIdentity();
+      expect(screen.getByLabelText("Імʼя")).toBeDisabled();
     });
 
     it("disables change password button when offline", () => {
@@ -351,6 +363,7 @@ describe("ProfilePage", () => {
     it("disables avatar upload button when offline", () => {
       useOnlineStatusMock.mockReturnValue(false);
       renderPage();
+      openIdentity();
       expect(
         screen.getByRole("button", { name: "Додати фото" }),
       ).toBeDisabled();
@@ -367,6 +380,7 @@ describe("ProfilePage", () => {
     it("disables change email button when offline", () => {
       useOnlineStatusMock.mockReturnValue(false);
       renderPage();
+      openIdentity();
       const btn = screen.getByRole("button", { name: "Змінити" });
       expect(btn).toBeDisabled();
     });
@@ -399,6 +413,7 @@ describe("ProfilePage", () => {
     it("resets name save loading and shows error when updateUser throws", async () => {
       updateUserMock.mockRejectedValueOnce(new Error("network"));
       renderPage();
+      openIdentity();
       const nameInput = screen.getByLabelText("Імʼя");
       fireEvent.change(nameInput, { target: { value: "Нове імʼя" } });
 
@@ -451,10 +466,17 @@ describe("ProfilePage", () => {
   }
 
   describe("logout", () => {
-    it("renders Вийти button at bottom of profile", () => {
+    it("«Вийти» стоїть у групі «Акаунт», над видаленням", () => {
       renderPage();
-      const logoutBtn = screen.getByRole("button", { name: "Вийти" });
-      expect(logoutBtn).toBeInTheDocument();
+      const group = screen
+        .getByRole("heading", { name: "Акаунт" })
+        .closest("section")!;
+      const logoutBtn = within(group).getByRole("button", { name: "Вийти" });
+      expect(
+        logoutBtn.compareDocumentPosition(
+          within(group).getByText("Видалення акаунта"),
+        ) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
     });
 
     // Звіт власника 2026-09-13: один тап стирав локальну БД, SW-кеші й

@@ -75,6 +75,8 @@ function renderSection(overrides: Partial<ProfileUser> = {}, online = true) {
   render(
     <PersonalInfoSection user={user} online={online} onRefresh={onRefresh} />,
   );
+  // Поля живуть у згорнутій картці.
+  fireEvent.click(screen.getByRole("button", { expanded: false }));
   return { onRefresh };
 }
 
@@ -94,15 +96,20 @@ afterEach(() => {
 });
 
 describe("PersonalInfoSection — name save", () => {
-  it("Зберегти is disabled until the name changes", () => {
+  it("картка згорнута, «Зберегти» зʼявляється зі зміною, чернетка переживає згортання", () => {
     renderSection();
-    const save = screen.getByRole("button", { name: "Зберегти" });
-    expect((save as HTMLButtonElement).disabled).toBe(true);
+    const card = screen.getByRole("button", { expanded: true });
+    expect(screen.queryByRole("button", { name: "Зберегти" })).toBeNull();
 
     fireEvent.change(screen.getByLabelText("Імʼя"), {
       target: { value: "Олександр" },
     });
-    expect((save as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole("button", { name: "Зберегти" })).toBeEnabled();
+
+    fireEvent.click(card);
+    expect(screen.queryByLabelText("Імʼя")).toBeNull();
+    fireEvent.click(card);
+    expect(screen.getByLabelText("Імʼя")).toHaveValue("Олександр");
   });
 
   it("happy path: updateUser({name}) + success toast + onRefresh", async () => {
@@ -399,10 +406,13 @@ describe("PersonalInfoSection — avatar", () => {
   it("фото без шарів зверху, зміна окремою кнопкою під ним", () => {
     renderSection({ image: "/api/avatar/u1?v=1" });
     const img = document.querySelector("img")!;
-    expect(img.closest("button")).toBeNull();
     expect(img.parentElement!.children).toHaveLength(1);
 
+    // Фото в шапці згортає картку, вибір файлу лише з кнопки.
     const pick = vi.spyOn(avatarInput(), "click");
+    fireEvent.click(img);
+    fireEvent.click(img);
+    expect(pick).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Змінити фото" }));
     expect(pick).toHaveBeenCalledTimes(1);
   });

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
 import { Input } from "@shared/components/ui/Input";
+import { MorphChevron } from "@shared/components/ui/MorphChevron";
 import { useToast } from "@shared/hooks/useToast";
 import { useResetPinchZoomAfterCameraCapture } from "@shared/hooks/useResetPinchZoomOnResume";
 import { useApiForm } from "@shared/forms";
@@ -73,6 +74,7 @@ export function PersonalInfoSection({
   const [confirmRemoveAvatar, setConfirmRemoveAvatar] = useState(false);
   const [sendingVerification, setSendingVerification] = useState(false);
   const [editingEmail, setEditingEmail] = useState(false);
+  const [open, setOpen] = useState(false);
 
   // ── Name form ─────────────────────────────────────────────────────────────
   const nameForm = useApiForm<NameValues>({
@@ -258,10 +260,14 @@ export function PersonalInfoSection({
 
   return (
     <Card padding="none" className="overflow-hidden">
-      {/* ── Hero ──────────────────────────────────────────────────────── */}
-      <div className="px-6 pt-6 pb-5 flex flex-col items-center gap-3 border-b border-line/60">
-        {/* Фото без жодних шарів зверху: дії з ним живуть кнопками нижче. */}
-        <div className="w-28 h-28 rounded-lg overflow-hidden">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="profile-identity-fields"
+        onClick={() => setOpen(!open)}
+        className="flex w-full min-h-11 items-center gap-3 p-4 text-left focus-ring"
+      >
+        <span className="h-14 w-14 shrink-0 overflow-hidden rounded-lg">
           {user.image ? (
             <img
               src={resolveAvatarSrc(user.image)}
@@ -269,37 +275,65 @@ export function PersonalInfoSection({
               className="w-full h-full object-cover"
             />
           ) : (
-            <div className="text-style-headline w-full h-full flex items-center justify-center bg-panelHi text-text">
+            <span className="text-style-title w-full h-full flex items-center justify-center bg-panelHi text-text">
               {initial}
-            </div>
-          )}
-        </div>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          // Другий вхід у нативну камеру в застосунку — той самий
-          // застряглий pinch-zoom на iOS, що й у фото страви.
-          onClick={armPinchZoomReset}
-          onChange={handleAvatarChange}
-        />
-
-        {/* Name + email + badges */}
-        <div className="text-center min-w-0 w-full">
-          <p className="text-style-title text-text truncate">
-            {user.name || "Без імені"}
-          </p>
-          <div className="flex items-center justify-center gap-1.5 mt-0.5 flex-wrap">
-            <p className="text-style-label text-muted truncate">{user.email}</p>
-            {/* Мова H: статус пошти текстом, без чипа й іконки. */}
-            <span className="shrink-0 text-style-label text-muted">
-              · {user.emailVerified ? "підтверджено" : "не підтверджено"}
             </span>
-          </div>
+          )}
+        </span>
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          <span className="block text-style-body font-semibold text-text">
+            {user.name || "Без імені"}
+          </span>
+          <span className="block text-style-label text-muted">
+            {user.email}
+          </span>
+          {/* Статус текстом, без чипа (мова H). Про непідтверджену пошту каже
+              рядок нижче, разом із дією. */}
+          {user.emailVerified && (
+            <span className="block text-style-label text-muted">
+              Пошту підтверджено
+            </span>
+          )}
+        </span>
+        <MorphChevron open={open} className="text-muted" />
+      </button>
+      {/* Поза розгорнутою частиною: «Обрати інший» у тості відкриває той самий
+          вибір файлу, навіть коли картку вже згорнули. */}
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        // Другий вхід у нативну камеру в застосунку: той самий застряглий
+        // pinch-zoom на iOS, що й у фото страви.
+        onClick={armPinchZoomReset}
+        onChange={handleAvatarChange}
+      />
 
-          {/* Avatar actions */}
-          <div className="mt-2 flex items-center justify-center gap-2 flex-wrap">
+      {/* Непідтверджену пошту видно й у згорнутій картці. */}
+      {!user.emailVerified && user.email && (
+        <div className="px-4 py-3 flex items-center gap-3 border-t border-line/60">
+          <p className="text-style-label font-semibold text-text flex-1">
+            Email не підтверджено. Перевір пошту
+          </p>
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={!online || sendingVerification}
+            loading={sendingVerification}
+            onClick={handleSendVerification}
+          >
+            Надіслати
+          </Button>
+        </div>
+      )}
+
+      {open && (
+        <div
+          id="profile-identity-fields"
+          className="divide-y divide-line/60 border-t border-line/60"
+        >
+          <div className="px-4 py-2 flex items-center gap-2 flex-wrap">
             {confirmRemoveAvatar ? (
               <>
                 <span className="text-style-label text-text">
@@ -344,182 +378,164 @@ export function PersonalInfoSection({
               </>
             )}
           </div>
-        </div>
-      </div>
 
-      {/* ── Fields ────────────────────────────────────────────────────── */}
-      <div className="divide-y divide-line/60">
-        {/* Unverified email banner */}
-        {!user.emailVerified && user.email && (
-          <div className="px-4 py-3 flex items-center gap-3">
-            <p className="text-style-label font-semibold text-text flex-1">
-              Email не підтверджено. Перевір пошту
-            </p>
-            <Button
-              variant="ghost"
-              size="xs"
-              disabled={!online || sendingVerification}
-              loading={sendingVerification}
-              onClick={handleSendVerification}
-            >
-              Надіслати
-            </Button>
-          </div>
-        )}
-
-        {/* Name row */}
-        <div className="px-4 py-4 space-y-2">
-          <label
-            htmlFor="profile-name"
-            className="text-style-caption block text-muted"
-          >
-            Імʼя
-          </label>
-          <div className="flex gap-2">
-            <Input
-              id="profile-name"
-              type="text"
-              placeholder="Твоє імʼя"
-              autoComplete="name"
-              className="flex-1"
-              disabled={nameForm.isSubmitting || !online}
-              aria-invalid={!!nameForm.formState.errors.name}
-              {...nameForm.register("name")}
-            />
-            <Button
-              variant="solid"
-              size="sm"
-              type="button"
-              disabled={
-                !nameForm.formState.isDirty || nameForm.isSubmitting || !online
-              }
-              loading={nameForm.isSubmitting}
-              onClick={nameForm.submit}
-            >
-              Зберегти
-            </Button>
-          </div>
-          {nameForm.formState.errors.name && (
-            <p className="text-style-caption text-danger-strong" role="alert">
-              {nameForm.formState.errors.name.message}
-            </p>
-          )}
-          {nameForm.serverError && (
-            <p className="text-style-caption text-danger-strong" role="alert">
-              {nameForm.serverError}
-            </p>
-          )}
-        </div>
-
-        {/* Email row */}
-        <div className="px-4 py-4 space-y-2">
-          {editingEmail ? (
+          {/* Name row */}
+          <div className="px-4 py-4 space-y-2">
             <label
-              htmlFor="profile-email"
+              htmlFor="profile-name"
               className="text-style-caption block text-muted"
             >
-              Email
+              Імʼя
             </label>
-          ) : (
-            <p
-              id="profile-email-caption"
-              className="text-style-caption block text-muted"
-            >
-              Email
-            </p>
-          )}
-          {!editingEmail ? (
-            <div className="flex items-center gap-2">
-              <p className="text-style-body text-text flex-1 truncate">
-                {user.email}
-              </p>
-              <Button
-                variant="ghost"
-                size="xs"
-                aria-describedby="profile-email-caption"
-                disabled={!online}
-                onClick={() => {
-                  emailForm.reset({ email: user.email ?? "", password: "" });
-                  setEditingEmail(true);
-                }}
-              >
-                Змінити
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <div className="flex gap-2">
-                <Input
-                  id="profile-email"
-                  type="email"
-                  placeholder="Новий email"
-                  autoComplete="email"
-                  className="flex-1"
-                  disabled={emailForm.isSubmitting || !online}
-                  aria-invalid={!!emailForm.formState.errors.email}
-                  {...emailForm.register("email")}
-                />
+            <div className="flex gap-2">
+              <Input
+                id="profile-name"
+                type="text"
+                placeholder="Твоє імʼя"
+                autoComplete="name"
+                className="flex-1"
+                disabled={nameForm.isSubmitting || !online}
+                aria-invalid={!!nameForm.formState.errors.name}
+                {...nameForm.register("name")}
+              />
+              {nameForm.formState.isDirty && (
                 <Button
                   variant="solid"
                   size="sm"
                   type="button"
-                  disabled={
-                    emailForm.watch("email")?.trim() === user.email ||
-                    emailForm.isSubmitting ||
-                    !online
-                  }
-                  loading={emailForm.isSubmitting}
-                  onClick={emailForm.submit}
+                  disabled={nameForm.isSubmitting || !online}
+                  loading={nameForm.isSubmitting}
+                  onClick={nameForm.submit}
                 >
                   Зберегти
                 </Button>
+              )}
+            </div>
+            {nameForm.formState.errors.name && (
+              <p className="text-style-caption text-danger-strong" role="alert">
+                {nameForm.formState.errors.name.message}
+              </p>
+            )}
+            {nameForm.serverError && (
+              <p className="text-style-caption text-danger-strong" role="alert">
+                {nameForm.serverError}
+              </p>
+            )}
+          </div>
+
+          {/* Email row */}
+          <div className="px-4 py-4 space-y-2">
+            {editingEmail ? (
+              <label
+                htmlFor="profile-email"
+                className="text-style-caption block text-muted"
+              >
+                Email
+              </label>
+            ) : (
+              <p
+                id="profile-email-caption"
+                className="text-style-caption block text-muted"
+              >
+                Email
+              </p>
+            )}
+            {!editingEmail ? (
+              <div className="flex items-center gap-2">
+                <p className="text-style-body text-text flex-1 truncate">
+                  {user.email}
+                </p>
                 <Button
                   variant="ghost"
-                  size="sm"
-                  type="button"
+                  size="xs"
+                  aria-describedby="profile-email-caption"
+                  disabled={!online}
                   onClick={() => {
-                    setEditingEmail(false);
                     emailForm.reset({ email: user.email ?? "", password: "" });
+                    setEditingEmail(true);
                   }}
                 >
-                  Скасувати
+                  Змінити
                 </Button>
               </div>
-              <Input
-                id="profile-email-password"
-                type="password"
-                placeholder="Поточний пароль"
-                aria-label="Поточний пароль"
-                autoComplete="current-password"
-                disabled={emailForm.isSubmitting || !online}
-                {...emailForm.register("password")}
-              />
-              {emailForm.formState.errors.email && (
-                <p
-                  className="text-style-caption text-danger-strong"
-                  role="alert"
-                >
-                  {emailForm.formState.errors.email.message}
+            ) : (
+              <div className="space-y-2">
+                <div className="flex gap-2">
+                  <Input
+                    id="profile-email"
+                    type="email"
+                    placeholder="Новий email"
+                    autoComplete="email"
+                    className="flex-1"
+                    disabled={emailForm.isSubmitting || !online}
+                    aria-invalid={!!emailForm.formState.errors.email}
+                    {...emailForm.register("email")}
+                  />
+                  <Button
+                    variant="solid"
+                    size="sm"
+                    type="button"
+                    disabled={
+                      emailForm.watch("email")?.trim() === user.email ||
+                      emailForm.isSubmitting ||
+                      !online
+                    }
+                    loading={emailForm.isSubmitting}
+                    onClick={emailForm.submit}
+                  >
+                    Зберегти
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    type="button"
+                    onClick={() => {
+                      setEditingEmail(false);
+                      emailForm.reset({
+                        email: user.email ?? "",
+                        password: "",
+                      });
+                    }}
+                  >
+                    Скасувати
+                  </Button>
+                </div>
+                <Input
+                  id="profile-email-password"
+                  type="password"
+                  placeholder="Поточний пароль"
+                  aria-label="Поточний пароль"
+                  autoComplete="current-password"
+                  disabled={emailForm.isSubmitting || !online}
+                  {...emailForm.register("password")}
+                />
+                {emailForm.formState.errors.email && (
+                  <p
+                    className="text-style-caption text-danger-strong"
+                    role="alert"
+                  >
+                    {emailForm.formState.errors.email.message}
+                  </p>
+                )}
+                {emailForm.serverError && (
+                  <p
+                    className="text-style-caption text-danger-strong"
+                    role="alert"
+                  >
+                    {emailForm.serverError}
+                  </p>
+                )}
+                {/* AI-NOTE: підказка під полями форми email (sec-06), тож caption-кегль свідомий. */}
+                <p className="text-style-caption text-muted">
+                  Входиш лише через Google? Тоді пароль не потрібен, якщо вхід
+                  був за останні 10 хвилин. Адреса зміниться після підтвердження
+                  з листа.
                 </p>
-              )}
-              {emailForm.serverError && (
-                <p
-                  className="text-style-caption text-danger-strong"
-                  role="alert"
-                >
-                  {emailForm.serverError}
-                </p>
-              )}
-              {/* AI-NOTE: підказка під полями форми email (sec-06), тож caption-кегль свідомий. */}
-              <p className="text-style-caption text-muted">
-                Входиш лише через Google? Тоді пароль не потрібен, якщо вхід був
-                за останні 10 хвилин. Адреса зміниться після підтвердження з
-                листа.
-              </p>
-            </div>
-          )}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </Card>
   );
 }
