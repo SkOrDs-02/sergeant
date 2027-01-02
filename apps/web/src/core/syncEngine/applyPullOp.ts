@@ -506,17 +506,13 @@ async function applyRoutineCompletionEvents(
   const createdAt =
     typeof row["created_at"] === "string" ? row["created_at"] : op.client_ts;
 
-  const existing = await client.all<{ id: string }>(
-    `SELECT id FROM routine_completion_events WHERE id = ? AND user_id = ?`,
-    [id, userId],
-  );
-  if (existing.length > 0) return "skipped";
-
-  await client.run(
-    `INSERT OR IGNORE INTO routine_completion_events
+  const inserted = await client.all(
+    `INSERT INTO routine_completion_events
        (id, user_id, habit_id, date_key, state, occurred_at,
         tz_offset_min, day_anchor, source, device_id, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO NOTHING
+     RETURNING 1 AS applied`,
     [
       id,
       userId,
@@ -531,7 +527,7 @@ async function applyRoutineCompletionEvents(
       createdAt,
     ],
   );
-  return "applied";
+  return inserted.length > 0 ? "applied" : "skipped";
 }
 
 const SPECIAL_HANDLERS: Record<
