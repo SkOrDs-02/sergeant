@@ -95,6 +95,54 @@ describe("цикл підписки, закритий раннім списан�
   });
 });
 
+describe("очікувана сума в день списання", () => {
+  const sub = {
+    id: "s",
+    name: "Stream",
+    billingDay: 29,
+    currency: "UAH",
+    expectedAmount: 34_950,
+  };
+  const charge = (description: string) => ({
+    id: "tx",
+    description,
+    amount: -34_950,
+    currencyCode: 980,
+    time: Math.floor(NOW / 1000),
+  });
+  // Збіг суми й дати не доказ: інша покупка не закриває платіж.
+  it.each([
+    ["операції немає", sub, [], "2026-07-29"],
+    ["без привʼязки й слова", sub, [charge("STREAM")], "2026-07-29"],
+    [
+      "привʼязана операція",
+      { ...sub, linkedTxId: "tx" },
+      [charge("STREAM")],
+      "2026-08-29",
+    ],
+    [
+      "збіг за словом",
+      { ...sub, keyword: "stream" },
+      [charge("STREAM")],
+      "2026-08-29",
+    ],
+    [
+      "інша покупка на ту саму суму",
+      { ...sub, keyword: "stream" },
+      [charge("SHOP")],
+      "2026-07-29",
+    ],
+  ])("%s", (_name, subscription, transactions, dueDayKey) => {
+    const s = buildFinykFlowSchedule({
+      subscriptions: [subscription],
+      manualDebts: [],
+      transactions,
+      nowMs: NOW,
+    });
+    expect(s.subscriptionFlows[0]).toMatchObject({ dueDayKey, amount: 349.5 });
+  });
+});
+
 describe("selectPlannedOutflows (П-4 (Б))", () => {
   it("підписки й погашення боргів без протермінованих і без «мені винні»", () => {
     const s = buildFinykFlowSchedule({

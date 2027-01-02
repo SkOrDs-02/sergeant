@@ -12,7 +12,7 @@ import { messages } from "@shared/i18n";
 import { NAME_MAX_LEN } from "@shared/lib/text/limits";
 import { searchFieldProps } from "@shared/lib/ui/searchFieldProps";
 import { formatNumberUk } from "@sergeant/shared";
-import { getLastTxForSubscription } from "@sergeant/finyk-domain/domain/subscriptionUtils";
+import { getSubscriptionAmountMeta } from "@sergeant/finyk-domain/domain/subscriptionUtils";
 import { MaxAmountMoneyInput } from "../components/MaxAmountHint";
 import { SubscriptionPeriodFields } from "../components/SubscriptionPeriodFields";
 import type { TxRowTx } from "../components/TxRow";
@@ -38,6 +38,7 @@ export function SubscriptionForm({
   setSubscriptions,
   setShowSubForm,
   transactions = [],
+  showBalance = true,
   onAdded,
 }: {
   newSub: NewSubscriptionFields;
@@ -45,6 +46,7 @@ export function SubscriptionForm({
   setSubscriptions: React.Dispatch<React.SetStateAction<Subscription[]>>;
   setShowSubForm: (v: boolean) => void;
   transactions?: readonly TxRowTx[];
+  showBalance?: boolean;
   onAdded?: (() => void) | undefined;
 }) {
   const period = newSub.period ?? "monthly";
@@ -52,9 +54,20 @@ export function SubscriptionForm({
     period !== "monthly" && newSub.billingMonth === undefined;
   const baseValid =
     newSub.name.trim() !== "" && isValidBillingDay(newSub.billingDay);
-  const keywordMatch = newSub.keyword.trim()
-    ? getLastTxForSubscription({ keyword: newSub.keyword }, [...transactions])
-    : null;
+  const keyword = newSub.keyword.trim();
+  const match = getSubscriptionAmountMeta({ keyword }, [...transactions]);
+  // Валюта рахунку; невідома лишається без символу. Приховані суми не
+  // потрапляють навіть у DOM.
+  const matchText = match.lastTx
+    ? [
+        `${t.keywordFound} ${match.lastTx.description || t.operation}`,
+        showBalance &&
+          match.amount !== null &&
+          `${formatNumberUk(match.amount)} ${match.currency}`.trim(),
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : t.keywordNone;
   return (
     <Sheet
       open
@@ -166,12 +179,12 @@ export function SubscriptionForm({
             setNewSub((a) => ({ ...a, keyword: e.target.value }))
           }
         />
-        <p className="text-style-caption text-subtle">{t.keywordHint}</p>
-        {newSub.keyword.trim() && (
+        <p className="text-style-caption text-subtle">
+          {!keyword && newSub.expected ? t.keywordMissing : t.keywordHint}
+        </p>
+        {keyword && (
           <p className="text-style-caption text-subtle" role="status">
-            {keywordMatch
-              ? `${t.keywordFound} ${keywordMatch.description || t.operation} · ${formatNumberUk(Math.abs(keywordMatch.amount / 100))} ₴`
-              : t.keywordNone}
+            {matchText}
           </p>
         )}
       </div>

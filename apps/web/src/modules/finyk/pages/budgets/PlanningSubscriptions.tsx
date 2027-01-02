@@ -375,6 +375,7 @@ export function PlanningSubscriptions({
           setSubscriptions={state.setSubscriptions}
           setShowSubForm={state.setShowSubForm}
           transactions={transactions}
+          showBalance={showBalance}
           onAdded={() => setOpen((v) => ({ ...v, subscriptions: true }))}
         />
       )}

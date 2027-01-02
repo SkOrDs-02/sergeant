@@ -168,6 +168,8 @@ export const finykPageMessages = {
     currencyLabel: "Валюта",
     keywordLabel: "Пошук операції за описом",
     keywordPlaceholder: "Слово з опису",
+    keywordMissing:
+      "Без слова прогноз може рахувати цей платіж і після списання.",
     keywordFound: "Знайдено:",
     keywordNone: "Збігів не знайдено",
     operation: "Операція",

@@ -185,6 +185,57 @@ describe("SubscriptionForm", () => {
     expect(without).not.toHaveProperty("expectedAmount");
   });
 
+  it("знайдена операція: валюта рахунку, а з прихованими сумами лише назва", () => {
+    const usd = {
+      id: "t1",
+      amount: -1099,
+      time: 1_780_000_000,
+      description: "STREAM",
+      currencyCode: 840,
+    };
+    const view = (showBalance: boolean) => (
+      <SubscriptionForm
+        newSub={{
+          name: "Stream",
+          emoji: "x",
+          keyword: "stream",
+          billingDay: 5,
+          currency: "USD",
+        }}
+        setNewSub={vi.fn()}
+        setSubscriptions={vi.fn()}
+        setShowSubForm={vi.fn()}
+        transactions={[usd]}
+        showBalance={showBalance}
+      />
+    );
+    const { rerender } = render(view(true));
+    expect(screen.getByText("Знайдено: STREAM · 10,99 $")).toBeInTheDocument();
+    rerender(view(false));
+    expect(screen.getByText("Знайдено: STREAM")).toBeInTheDocument();
+    expect(document.body.innerHTML).not.toContain("10,99");
+  });
+
+  it("сума без слова для пошуку попереджає про прогноз і не блокує", () => {
+    render(
+      <SubscriptionForm
+        newSub={{
+          name: "Stream",
+          emoji: "x",
+          keyword: "",
+          billingDay: 5,
+          currency: "UAH",
+          expected: "349",
+        }}
+        setNewSub={vi.fn()}
+        setSubscriptions={vi.fn()}
+        setShowSubForm={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/Без слова прогноз/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Додати" })).toBeEnabled();
+  });
+
   it("місячна підписка не пише period у запис", () => {
     const setSubscriptions = vi.fn();
     render(
