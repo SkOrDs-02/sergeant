@@ -211,7 +211,9 @@ export function HubBackupPanel({ lastLabel, children }: HubBackupPanelProps) {
     const importMode = mode;
     // Діалог закривається раніше за запис. Захист живе до завершення
     // імпорту, навіть якщо за цей час розмонтували панель налаштувань.
+    let leaveAttempted = false;
     const warnOnLeave = (event: BeforeUnloadEvent) => {
+      leaveAttempted = true;
       event.preventDefault();
       event.returnValue = true;
     };
@@ -248,7 +250,16 @@ export function HubBackupPanel({ lastLabel, children }: HubBackupPanelProps) {
       window.removeEventListener("beforeunload", warnOnLeave);
       setBusy(false);
     }
-    if (readActiveSqliteVfs() !== "memory") window.location.reload();
+    if (readActiveSqliteVfs() === "memory") return;
+    // Після скасованого виходу Firefox може проігнорувати повторний reload.
+    // Перехід без фрагмента завантажує документ, зберігаючи вкладку й групу.
+    if (leaveAttempted) {
+      const target = new URL(window.location.href);
+      target.hash = "";
+      window.location.replace(target.href);
+    } else {
+      window.location.reload();
+    }
   };
 
   const cancelImport = () => {
