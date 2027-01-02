@@ -1,4 +1,6 @@
 // Status: Active. Дочірній процес ізольованого стенда qa-lifecycle.mjs.
+import { AsyncLocalStorage } from "node:async_hooks";
+import { createServer } from "node:http";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { Session } from "node:inspector/promises";
@@ -22,21 +24,68 @@ if (process.env.REDIS_URL) {
     await once(client, "ready", { signal: AbortSignal.timeout(15000) });
   assert.equal(await client.ping(), "PONG");
 }
-const server = createApp().listen(0, "127.0.0.1");
+const tracing = process.argv.includes("--tracePool");
+const context = new AsyncLocalStorage();
+const app = createApp();
+let sample, timer;
+function traceRequest(req, res) {
+  const current = sample;
+  if (!current) return app(req, res);
+  const start = performance.now();
+  const state = { spans: [], finished: false };
+  res.once("finish", () => {
+    const end = performance.now();
+    state.finished = true;
+    // Враховуємо лише завершені до відповіді очікування. Інтервали в порядку початку.
+    let cursor = start;
+    let wait = 0;
+    let pending = 0;
+    for (const span of state.spans) {
+      if (span.end === null) {
+        pending++;
+        continue;
+      }
+      if (span.end > cursor) {
+        wait += span.end - Math.max(cursor, span.start);
+        cursor = span.end;
+      }
+    }
+    current.poolTraces.push({
+      calls: state.spans.length,
+      pending,
+      totalMs: end - start,
+      waitingMs: wait,
+      otherMs: end - start - wait,
+    });
+  });
+  return context.run(state, () => app(req, res));
+}
+const server = createServer(tracing ? traceRequest : app).listen(
+  0,
+  "127.0.0.1",
+);
 server.keepAliveTimeout = 90000;
 await once(server, "listening");
-let sample, timer;
 // pool.query отримує з'єднання через callback, явний connect — також через Promise.
 const connect = pool.connect.bind(pool);
 pool.connect = (callback) => {
   const s = sample;
   if (!s) return callback ? connect(callback) : connect();
   const start = performance.now();
-  const record = () => s.waits.push(performance.now() - start);
+  const state = context.getStore();
+  const span = state && !state.finished ? { start, end: null } : null;
+  if (span) state.spans.push(span);
+  if (tracing) s.started++;
+  const record = () => {
+    const end = performance.now();
+    s.waits.push(end - start);
+    if (span) span.end = end;
+  };
   if (callback)
     return connect((...args) => {
       record();
-      callback(...args);
+      if (tracing) context.run(state, callback, ...args);
+      else callback(...args);
     });
   return connect().finally(record);
 };
@@ -97,6 +146,7 @@ process.on("message", async (command) => {
       statuses: {},
       times: [],
       waits: [],
+      ...(tracing ? { poolTraces: [], started: 0 } : {}),
       maxWaiting: 0,
       start: performance.eventLoopUtilization(),
     };

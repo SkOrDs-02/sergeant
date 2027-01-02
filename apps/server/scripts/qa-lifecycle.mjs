@@ -8,6 +8,7 @@
  * В обох режимах --streamProbe пауза 3 с до прогріву й 150 мс перед кожним піком.
  * --openStreams тримає по два потоки на акаунт упродовж усіх піків.
  * Код 1 після очищення, якщо за 3 с інший потік не отримав усі події.
+ * --tracePool додає до кожної репліки тривалості очікувань за запитами без ідентифікаторів.
  * --cookies передає всі непорожні cookie другого входу. Потрібен локальний Docker.
  */
 import { openPeakStreams, probeStreams } from "./qa-stream-probe.mjs";
@@ -28,6 +29,7 @@ const {
     cookies,
     poolSize,
     profile,
+    tracePool,
     replicas,
     repeat,
     redis,
@@ -42,6 +44,7 @@ const {
     cold: { type: "boolean", default: false },
     cookies: { type: "boolean", default: false },
     poolSize: { type: "string" },
+    tracePool: { type: "boolean", default: false },
     profile: { type: "boolean", default: false },
     replicas: { type: "string", default: "1" },
     repeat: { type: "string", default: "1" },
@@ -51,7 +54,7 @@ const {
 });
 assert(
   positionals.length <= 2,
-  "Expected [count] [peak] [--cold] [--cookies] [--poolSize N] [--replicas N] [--repeat N] [--profile] [--redis] [--holdBack] [--streamProbe] [--streamLog] [--openStreams]",
+  "Expected [count] [peak] [--cold] [--cookies] [--poolSize N] [--replicas N] [--repeat N] [--profile] [--tracePool] [--redis] [--holdBack] [--streamProbe] [--streamLog] [--openStreams]",
 );
 if (poolSize !== undefined)
   assert(/^(?:[1-9]|[1-5][0-9]|60)$/.test(poolSize), "poolSize must be 1..60");
@@ -347,10 +350,10 @@ async function run() {
   }
   const origins = [];
   for (let i = 0; i < Number(replicas); i++) {
-    const server = fork(
-      new URL("./qa-lifecycle-api.mjs", import.meta.url),
-      profile ? ["--profile"] : [],
-    );
+    const server = fork(new URL("./qa-lifecycle-api.mjs", import.meta.url), [
+      ...(profile ? ["--profile"] : []),
+      ...(tracePool ? ["--tracePool"] : []),
+    ]);
     servers.push(server);
     const port = await responseFromApi(server);
     assert(Number.isInteger(port) && port > 0 && port <= 65535);
