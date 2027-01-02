@@ -496,6 +496,90 @@ describe("snapshot (ADR-0105 §3.3)", () => {
     expect(row).not.toHaveProperty("prefs_key_ts_at");
   });
 
+  it("відмежовує сторінку за точним байтовим бюджетом і продовжує з наступної таблиці", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const u = await newUser();
+    await testPool!.query(
+      `INSERT INTO finyk_prefs (user_id, prefs_json)
+       VALUES ($1, '{"label":"Готівка","_sync":{"floor":12}}')`,
+      [u],
+    );
+    await testPool!.query(
+      "INSERT INTO finyk_budgets (id, user_id) VALUES ('after-budget', $1)",
+      [u],
+    );
+    const {
+      rows: [size],
+    } = await testPool!.query<{ bytes: number }>(
+      `SELECT octet_length(to_jsonb(t)::text) AS bytes
+         FROM finyk_prefs t WHERE user_id = $1`,
+      [u],
+    );
+    if (!size) throw new Error("Snapshot seed row was not persisted");
+
+    const tables = ["finyk_prefs", "finyk_budgets"];
+    const first = await snapshotPage(u, { tables, budget: size.bytes });
+    expect(first.ops.map((op) => op.table)).toEqual(["finyk_prefs"]);
+    expect(first.ops[0]?.row["prefs_json"]).toEqual({ label: "Готівка" });
+    if (!first.next_cursor) throw new Error("Expected a continuation cursor");
+    expect(snapshotMod.decodeSnapshotCursor(first.next_cursor, tables)).toEqual(
+      {
+        t: "finyk_budgets",
+        k: null,
+      },
+    );
+
+    const next = await snapshotPage(u, {
+      tables,
+      cursor: first.next_cursor,
+      asOfOpId: first.as_of_op_id,
+    });
+    expect(next.ops.map((op) => op.row["id"])).toEqual(["after-budget"]);
+    expect(next.next_cursor).toBeNull();
+
+    const withOneByteLeft = await snapshotPage(u, {
+      tables,
+      budget: size.bytes + 1,
+    });
+    expect(withOneByteLeft.ops.map((op) => op.table)).toEqual(tables);
+    expect(withOneByteLeft.next_cursor).toBeNull();
+  });
+
+  it("сторінкує денний і тижневий плани з однаковим днем за ключем kind", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const u = await newUser();
+    await testPool!.query(
+      `INSERT INTO nutrition_plans (user_id, kind, plan_key, data)
+       VALUES ($1, 'week', '2026-12-28', '{"meals":["week"]}'),
+              ($1, 'day', '2026-12-28', '{"meals":["day"]}')`,
+      [u],
+    );
+    const tables = ["nutrition_plans"];
+    const first = await snapshotPage(u, { tables, limit: 1 });
+    expect(first.ops.map((op) => op.row["kind"])).toEqual(["day"]);
+    if (!first.next_cursor) throw new Error("Expected a continuation cursor");
+    expect(snapshotMod.decodeSnapshotCursor(first.next_cursor, tables)).toEqual(
+      {
+        t: "nutrition_plans",
+        k: { kind: "day" },
+      },
+    );
+
+    const next = await snapshotPage(u, {
+      tables,
+      cursor: first.next_cursor,
+      asOfOpId: first.as_of_op_id,
+    });
+    expect(next.ops.map((op) => op.row)).toEqual([
+      expect.objectContaining({
+        kind: "week",
+        plan_key: "2026-12-28",
+        data_json: '{"meals":["week"]}',
+      }),
+    ]);
+    expect(next.next_cursor).toBeNull();
+  });
+
   it("обходить УСІ таблиці реєстру sync (PK з каталогу) без помилок", async (ctx) => {
     if (!ready) return ctx.skip();
     const { SYNC_V2_SUPPORTED_TABLES } = await import("./syncV2.js");
