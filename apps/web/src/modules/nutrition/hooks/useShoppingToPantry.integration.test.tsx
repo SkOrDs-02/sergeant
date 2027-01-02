@@ -213,6 +213,68 @@ describe("покласти в комору і повернути (справжн
     ).toBe(0);
   });
 
+  it.each(["без змін", "поповнена", "замінена"] as const)(
+    "повертає покупку без кількості, якщо позиція комори %s",
+    (change) => {
+      const { result, toast } = setup(
+        [],
+        [
+          {
+            name: "Інше",
+            items: [
+              {
+                id: "salt",
+                name: "Сіль",
+                quantity: "",
+                note: "",
+                checked: false,
+              },
+            ],
+          },
+        ],
+      );
+      act(() => result.current.shopping.toggle("Інше", "salt"));
+      act(() => result.current.toPantry.addCheckedToPantry());
+      expect(listNames(result)).toEqual([]);
+      expect(result.current.pantry.pantryItems).toMatchObject([
+        { name: "Сіль", qty: null },
+      ]);
+      expect(appendMock).not.toHaveBeenCalled();
+
+      const originalId = result.current.pantry.pantryItems[0]?.id;
+      expect(originalId).toBeTruthy();
+      if (change === "поповнена") {
+        act(() => {
+          result.current.pantry.upsertItem("сіль 300 г");
+        });
+      }
+      if (change === "замінена") {
+        act(() => result.current.pantry.removeItemAt(0));
+        act(() => {
+          result.current.pantry.upsertItem("Сіль");
+        });
+        expect(result.current.pantry.pantryItems[0]?.id).not.toBe(originalId);
+      }
+      const beforeUndo = result.current.pantry.pantryItems;
+      const action = (
+        toast.show.mock.calls[0] as unknown as [
+          string,
+          string,
+          number,
+          { onClick: () => void },
+        ]
+      )[3];
+      appendMock.mockClear();
+      act(() => action.onClick());
+
+      expect(listNames(result)).toEqual(["Сіль"]);
+      expect(result.current.pantry.pantryItems).toEqual(
+        change === "без змін" ? [] : beforeUndo,
+      );
+      expect(appendMock).not.toHaveBeenCalled();
+    },
+  );
+
   it("кава 200 г поверх «кава 2 уп» лягає окремо і «Повернути» прибирає саме цей рядок", () => {
     const { result, toast } = setup();
     act(() => result.current.shopping.toggle("Інше", "kava"));

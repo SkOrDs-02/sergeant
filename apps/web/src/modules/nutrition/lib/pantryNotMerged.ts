@@ -11,7 +11,7 @@ export interface NotMergedRow {
   unit?: string | null;
   /** Для ліній відкату (`PantryReplenishLine`). */
   itemName?: string;
-  addedQty?: number;
+  addedQty?: number | null;
 }
 
 export function pantryNotMergedMessage(items: readonly NotMergedRow[]): string {

@@ -58,7 +58,8 @@ import type { PantryItemsAddedEntry } from "./useNutritionPantries";
 export interface PantryReplenishLine {
   pantryId: string;
   itemName: string;
-  addedQty: number;
+  /** null — створено рядок без відомої кількості. */
+  addedQty: number | null;
   unit: string | null;
   isNewPosition: boolean;
   /** Варіант покупки, який приніс цей запис; «Повернути» прибирає саме його. */
@@ -247,31 +248,36 @@ export function usePantryReplenishWrite({
     items.forEach((item, i) => {
       const r = resultOf(i);
       if (!r || r.outcome === "noop") return;
-      if (r.addedInRowUnit == null || !Number.isFinite(r.addedInRowUnit))
-        return;
+      const addedQty = r.addedInRowUnit;
+      if (addedQty === null && (r.outcome !== "created" || !r.rowId)) return;
+      if (addedQty !== null && !Number.isFinite(addedQty)) return;
       const pantryId =
         r.pantryId ?? placements[i]?.pantryId ?? placeOf(item.name);
-      appendNutritionPantryEvent({
-        id: null,
-        pantryId,
-        itemId: r.rowId,
-        itemKey: canonicalFoodKey(item.name),
-        kind: "replenish",
-        deltaQty: r.addedInRowUnit,
-        absQty: null,
-        unit: r.rowUnit,
-        source: "manual",
-        mealId: null,
-      });
+      if (addedQty !== null)
+        appendNutritionPantryEvent({
+          id: null,
+          pantryId,
+          itemId: r.rowId,
+          itemKey: canonicalFoodKey(item.name),
+          kind: "replenish",
+          deltaQty: addedQty,
+          absQty: null,
+          unit: r.rowUnit,
+          source: "manual",
+          mealId: null,
+        });
       lines.push({
         pantryId,
         itemName: item.name,
-        addedQty: r.addedInRowUnit,
+        addedQty,
         unit: r.rowUnit,
         isNewPosition:
           r.outcome !== "merged" ||
           (r.rowId != null && createdHere.has(r.rowId)),
-        source: item.sources?.[0] ?? r.addedSource ?? null,
+        source:
+          addedQty === null
+            ? null
+            : (item.sources?.[0] ?? r.addedSource ?? null),
         rowId: r.rowId,
         separate: r.outcome === "separate" || r.outcome === "dropped",
       });
@@ -393,6 +399,7 @@ export function usePantryReplenishWrite({
       const rowUnit = row.unit ? normalizeUnit(row.unit) : null;
       let sub = 0;
       for (const line of gl) {
+        if (line.addedQty === null) continue;
         const lineUnit = line.unit ? normalizeUnit(line.unit) : null;
         if (!rowUnit || !lineUnit) {
           if (!rowUnit && !lineUnit) sub += line.addedQty;
@@ -436,11 +443,20 @@ export function usePantryReplenishWrite({
         const nextQty = nextSources
           ? sourcesTotal(nextSources)
           : Math.max(0, roundBase((item.qty ?? 0) - sub));
+        const removeUnquantified =
+          item.qty == null &&
+          gl.some(
+            (l) =>
+              l.addedQty === null &&
+              l.pantryId === row.pantryId &&
+              l.unit === (item.unit ?? null) &&
+              matchFoodName(l.itemName) === matchFoodName(item.name),
+          );
         return {
-          changed: sub !== 0 || removedSource,
+          changed: sub !== 0 || removedSource || removeUnquantified,
           nextSources,
           nextQty,
-          removed: isNew && nextQty === 0,
+          removed: removeUnquantified || (isNew && nextQty === 0),
         };
       };
       // Чиста функція над списком комор: застосовує відкат до АКТУАЛЬНОГО
