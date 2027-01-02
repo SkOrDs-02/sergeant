@@ -58,7 +58,7 @@ export function isMoneyMetric(metric: DailyMetric): boolean {
   return metricModule(metric) === "finyk";
 }
 
-function formatPoleValue(mean: number, metric: DailyMetric): string {
+export function formatPoleValue(mean: number, metric: DailyMetric): string {
   if (!Number.isFinite(mean)) return "—";
   if (isMoneyMetric(metric)) return maskAmount(formatPlain(mean, metric));
   return formatPlain(mean, metric);

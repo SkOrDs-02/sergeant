@@ -95,3 +95,10 @@ export function isSparse(values: readonly number[]): boolean {
   for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
   return values.length - Math.max(0, ...counts.values()) < MIN_GROUP_DAYS;
 }
+
+export function median(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const hi = sorted[mid] ?? 0;
+  return sorted.length % 2 ? hi : ((sorted[mid - 1] ?? 0) + hi) / 2;
+}

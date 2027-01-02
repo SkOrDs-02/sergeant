@@ -1,5 +1,7 @@
 /** @status Active */
 
+import { linkLabMessages } from "./uk.linkLab";
+
 /**
  * Копія `CrossModuleLinkCard` (P2 анти-слоп плану, `docs/design/design/
  * anti-slop-strategy.md` §5) — форма крос-модульного звʼязку.
@@ -15,6 +17,7 @@
  * вибачається за нього.
  */
 export const crossModuleLinkMessages = {
+  lab: linkLabMessages,
   date: "Дата",
   showMore: "Показати ще ({count})",
   missingDay:
@@ -77,6 +80,26 @@ export const crossModuleLinkMessages = {
     eating_out_spending: "на доставку й заклади витрачено більше",
     last_meal_eve: "остання їжа напередодні була пізніше",
     alcohol_eve: "напередодні на алкоголь витрачено більше",
+  },
+  /** Те саме навпаки: для зворотного збігу у власному порівнянні. */
+  metricLower: {
+    spending: "витрачено менше",
+    income: "дохід був меншим",
+    kcal: "калорій записано менше",
+    protein: "білка записано менше",
+    water: "води записано менше",
+    workout_volume: "обсяг тренувань був меншим",
+    workouts: "тренувань було менше",
+    weight: "вага була нижчою",
+    wellbeing: "самопочуття було гіршим",
+    habit_rate: "звичок виконано менше",
+    alcohol_spending: "на алкоголь витрачено менше",
+    smoking_spending: "на тютюн витрачено менше",
+    sleep: "сну було менше",
+    energy: "енергії було менше",
+    eating_out_spending: "на доставку й заклади витрачено менше",
+    last_meal_eve: "остання їжа напередодні була раніше",
+    alcohol_eve: "напередодні на алкоголь витрачено менше",
   },
   /** Число з одиницею всередині речення `comparison`. */
   metricAverage: {
@@ -218,6 +241,8 @@ export const crossModuleLinkMessages = {
     "Звʼязок «{phrase}» не оновлюється: у модулі {module} немає записів з {date}.",
   quietWindow:
     "Звʼязок «{phrase}» не оновлюється: у модулі {module} немає записів за {days} днів.",
+  faded:
+    "Збіг «{phrase}» послабшав: за останні {days} днів він уже непомітний.",
   // Збіг показувався раніше, але не тримається без днів, де записано мало
   // калорій (рішення власника 2026-12-26). Хто раніше його не бачив, рядка
   // не бачить: пояснювати нічого.

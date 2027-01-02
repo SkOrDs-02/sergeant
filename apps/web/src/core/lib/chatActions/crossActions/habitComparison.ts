@@ -47,7 +47,7 @@ export function compareHabitDays(
     skips: Record<string, Record<string, HabitSkip>>;
   },
   metric: DailyMetric,
-  range: { from: string; to: string },
+  range: { from: string; to: string; today?: string },
 ): HabitComparison {
   const { completions, skips } = routine;
   const series = buildDailySeries([metric], range);

@@ -4,7 +4,7 @@ import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
 import { clampDays, normalizeText, round } from "./queryArgs";
 import type { ChatAction, ChatActionResult } from "./types";
 import { MIN_N } from "./crossActions/dailySeries";
-import { MIN_GROUP_DAYS } from "./crossActions/dailySeriesStats";
+import { median, MIN_GROUP_DAYS } from "./crossActions/dailySeriesStats";
 import { compareHabitDays } from "./crossActions/habitComparison";
 import {
   deviceDayKey,
@@ -259,13 +259,6 @@ export function queryHabits(action: QueryHabitsAction): ChatActionResult {
     lines.push(`Дні без жодного виконання: ${labels.join(", ")}`);
   }
   return lines.join("\n");
-}
-
-function median(values: readonly number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  const hi = sorted[mid] ?? 0;
-  return sorted.length % 2 ? hi : ((sorted[mid - 1] ?? 0) + hi) / 2;
 }
 
 const mean = (values: readonly number[]): number =>
