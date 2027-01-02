@@ -330,6 +330,113 @@ describe("BulkImportSheet — screenshot path", () => {
     expect(categoryPicker).not.toHaveValue("custom-hobby");
   });
 
+  it("не надсилає скрін після закриття аркуша під час читання", async () => {
+    const readAsDataURL = FileReader.prototype.readAsDataURL;
+    let finishReading = async () => {};
+    const read = vi
+      .spyOn(FileReader.prototype, "readAsDataURL")
+      .mockImplementationOnce(function (this: FileReader, blob: Blob) {
+        finishReading = () =>
+          new Promise<void>((resolve) => {
+            this.addEventListener("loadend", () => resolve(), { once: true });
+            readAsDataURL.call(this, blob);
+          });
+      });
+    try {
+      const { setOpen } = renderSheet();
+      fireEvent.change(fileInputFor(/скрін банкінгу/i), {
+        target: {
+          files: [new File(["png"], "old.png", { type: "image/png" })],
+        },
+      });
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+      setOpen(false);
+      await act(async () => Promise.resolve());
+      setOpen(true);
+      await act(finishReading);
+
+      expect(analyzeImportScreenshotMock).not.toHaveBeenCalled();
+      expect(
+        screen.getByRole("button", { name: /Виписка файлом/i }),
+      ).toBeInTheDocument();
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it.each(["успіх", "помилка"])(
+    "зберігає нову виписку, коли старий скрін завершується зі статусом «%s»",
+    async (outcome) => {
+      let resolveAnalyze: (value: unknown) => void = () => {};
+      let rejectAnalyze: (reason: Error) => void = () => {};
+      analyzeImportScreenshotMock.mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) => {
+            resolveAnalyze = resolve;
+            rejectAnalyze = reject;
+          }),
+      );
+      const transaction = {
+        date: "2026-08-01",
+        amountKopiykas: 25000,
+        direction: "expense",
+      };
+      previewImportStatementMock.mockResolvedValueOnce({
+        profile: "privat24",
+        needsMapping: false,
+        rows: [{ ...transaction, description: "Нова виписка" }],
+        skipped: [],
+      });
+      const { setOpen } = renderSheet();
+      fireEvent.change(fileInputFor(/скрін банкінгу/i), {
+        target: {
+          files: [new File(["png"], "old.png", { type: "image/png" })],
+        },
+      });
+      await waitFor(() =>
+        expect(analyzeImportScreenshotMock).toHaveBeenCalledTimes(1),
+      );
+      setOpen(false);
+      await act(async () => Promise.resolve());
+      setOpen(true);
+
+      fireEvent.change(fileInputFor(/виписку файлом/i), {
+        target: { files: [new File(["a,b"], "new.csv")] },
+      });
+      expect(
+        await screen.findByDisplayValue("Нова виписка"),
+      ).toBeInTheDocument();
+
+      await act(async () => {
+        if (outcome === "успіх") {
+          resolveAnalyze({
+            draft: {
+              docType: "bank_screenshot",
+              bank: "mono",
+              rows: [
+                {
+                  ...transaction,
+                  description: "Старий скрін",
+                  confidence: 0.9,
+                },
+              ],
+            },
+          });
+        } else {
+          rejectAnalyze(new Error("Збій попереднього скріну"));
+        }
+      });
+
+      expect(screen.getByDisplayValue("Нова виписка")).toBeInTheDocument();
+      expect(
+        screen.queryByDisplayValue("Старий скрін"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText("Збій попереднього скріну"),
+      ).not.toBeInTheDocument();
+    },
+  );
+
   it("показує живий статус розпізнавання, поки vision у польоті", async () => {
     // Бета-фідбек №5 (2026-08-18): до цього аркуш усі 5–20 секунд стояв
     // на кнопках вибору файлу, і пауза читалась як завислий екран.
