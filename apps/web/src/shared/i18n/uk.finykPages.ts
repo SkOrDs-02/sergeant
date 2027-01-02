@@ -34,7 +34,7 @@ export const finykPagesMessages = {
     exhausted: "вичерпано",
     weekly: "щотижня",
     oneTime: "одноразово",
-    totalSubs: "усього",
+    allSubs: "Усі підписки · {n}",
     subOne: "підписка",
     subFew: "підписки",
     subMany: "підписок",

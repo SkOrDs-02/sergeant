@@ -189,6 +189,48 @@ describe("SubCard", () => {
     });
   });
 
+  it("очікувану суму видно в редагуванні, лише поки немає списання", () => {
+    const onEdit = vi.fn();
+    const sub = { ...baseSub, expectedAmount: 29900 };
+    const open = (ui: React.ReactElement) => {
+      const view = render(ui);
+      fireEvent.click(screen.getByRole("button", { name: /Редагувати/ }));
+      return view;
+    };
+    const { unmount } = open(
+      <SubCard
+        sub={sub}
+        transactions={[]}
+        onDelete={vi.fn()}
+        onEdit={onEdit}
+      />,
+    );
+    const amount = screen.getByLabelText("Очікувана сума");
+    expect(amount).toHaveValue("299");
+    fireEvent.change(amount, { target: { value: "349,50" } });
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    expect(onEdit).toHaveBeenLastCalledWith(
+      expect.objectContaining({ expectedAmount: 34950 }),
+    );
+    unmount();
+
+    // Суми приховано: поля немає, а збережена сума не губиться.
+    open(
+      <SubCard
+        sub={sub}
+        transactions={[]}
+        onDelete={vi.fn()}
+        onEdit={onEdit}
+        showBalance={false}
+      />,
+    );
+    expect(screen.queryByLabelText("Очікувана сума")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    expect(onEdit).toHaveBeenLastCalledWith(
+      expect.objectContaining({ expectedAmount: 29900 }),
+    );
+  });
+
   it("does not save when the billing day is out of range", () => {
     const onEdit = vi.fn();
     render(

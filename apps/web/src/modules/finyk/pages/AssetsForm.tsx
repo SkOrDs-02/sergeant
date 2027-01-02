@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Card } from "@shared/components/ui/Card";
 import { Input } from "@shared/components/ui/Input";
 import { MaxAmountMoneyInput } from "../components/MaxAmountHint";
 import { Money } from "@shared/components/ui/Money";
@@ -7,11 +6,7 @@ import { DateField } from "@shared/components/ui/DateField";
 import { Label } from "@shared/components/ui/FormField";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { VoiceMicButton } from "@shared/components/ui/VoiceMicButton";
-import {
-  formatNumberUk,
-  parseExpenseSpeech as parseExpenseVoice,
-} from "@sergeant/shared";
-import { notifyFinykRoutineCalendarSync } from "../hubRoutineSync";
+import { parseExpenseSpeech as parseExpenseVoice } from "@sergeant/shared";
 import {
   getDebtOriginated,
   getDebtPaid,
@@ -20,158 +15,24 @@ import {
   type Receivable,
 } from "@sergeant/finyk-domain/domain/debtEngine";
 import { localTodayKey } from "@sergeant/finyk-domain/domain/assets";
-import type { ManualAsset, Subscription } from "../hooks/useStorage";
+import type { ManualAsset } from "../hooks/useStorage";
 
 import { DebtAutoLinkField } from "./DebtAutoLinkField";
 import { AssetKindChoice, type AssetKind } from "./AssetKindChoice";
 import { SavingsKindPicker, type SavingsKindChoice } from "./SavingsKindPicker";
 import { SavingsAssetForm } from "./SavingsAssetForm";
 import { FormActions } from "./FormActions";
-import {
-  getLastTxForSubscription,
-  type SubscriptionPeriod,
-} from "@sergeant/finyk-domain/domain/subscriptionUtils";
-import { SubscriptionPeriodFields } from "../components/SubscriptionPeriodFields";
-import { messages } from "@shared/i18n";
-import {
-  EMPTY_NEW_SUBSCRIPTION,
-  buildSubscriptionFromForm,
-} from "../lib/subscriptionFormSave";
 import type { TxRowTx } from "../components/TxRow";
 import { parseAmountToMinor } from "@shared/lib/format/amount";
 import { amountStringToHryvnia } from "@shared/lib/format/amountSchema";
 import { NAME_MAX_LEN } from "@shared/lib/text/limits";
 import { classifyDateBound } from "@shared/lib/time/dateBounds";
-import { searchFieldProps } from "@shared/lib/ui/searchFieldProps";
 
 // Спільні межі сум (спека beta-input-boundaries): додає верхню стелю й
 // відсікання «1e9» до наявної вимоги «строго додатне».
-const isValidBillingDay = (value: string | number) => {
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 31;
-};
-
 const isPositiveFinite = (value: string) => parseAmountToMinor(value).ok;
 const isOptionalDueDateValid = (value: string) =>
   value === "" || classifyDateBound(value) !== "invalid";
-
-// ---------------------------------------------------------------------------
-// Subscription form
-// ---------------------------------------------------------------------------
-export function SubscriptionForm({
-  newSub,
-  setNewSub,
-  setSubscriptions,
-  setShowSubForm,
-  transactions = [],
-}: {
-  newSub: {
-    name: string;
-    emoji: string;
-    keyword: string;
-    billingDay: string | number;
-    currency: string;
-    period?: SubscriptionPeriod | undefined;
-    billingMonth?: number | undefined;
-  };
-  setNewSub: React.Dispatch<React.SetStateAction<typeof newSub>>;
-  setSubscriptions: React.Dispatch<React.SetStateAction<Subscription[]>>;
-  setShowSubForm: (v: boolean) => void;
-  transactions?: readonly TxRowTx[];
-}) {
-  const period = newSub.period ?? "monthly";
-  const monthMissing =
-    period !== "monthly" && newSub.billingMonth === undefined;
-  const baseValid =
-    newSub.name.trim() !== "" && isValidBillingDay(newSub.billingDay);
-  const keywordMatch = newSub.keyword.trim()
-    ? getLastTxForSubscription({ keyword: newSub.keyword }, [...transactions])
-    : null;
-  return (
-    <Card className="space-y-3 mt-2">
-      <Input
-        id="finyk-subscription-name"
-        aria-label="Назва підписки"
-        placeholder="Назва"
-        maxLength={NAME_MAX_LEN}
-        showCharCount={false}
-        value={newSub.name}
-        onChange={(e) => setNewSub((a) => ({ ...a, name: e.target.value }))}
-      />
-      <div className="space-y-1.5">
-        <Label htmlFor="subscription-transaction-keyword" optional>
-          Пошук операції за описом
-        </Label>
-        <Input
-          id="subscription-transaction-keyword"
-          aria-label="Пошук операції за описом"
-          // Поле стоїть посеред форми з іншими текстовими інпутами, тож без
-          // явних `name`/`autocomplete` менеджер паролів має всі підстави
-          // прийняти його за логін (див. `searchFieldProps.ts`). Побічно
-          // знімає й автокапіталізацію — «netflix» не має ставати «Netflix».
-          {...searchFieldProps("subscription-keyword-search")}
-          placeholder="Слово з опису"
-          maxLength={NAME_MAX_LEN}
-          showCharCount={false}
-          value={newSub.keyword}
-          onChange={(e) =>
-            setNewSub((a) => ({ ...a, keyword: e.target.value }))
-          }
-        />
-      </div>
-      <p className="text-style-body text-subtle">
-        Якщо не вибрати операцію вручну, знайду найновішу витрату, опис якої
-        містить цей текст. Пошук не залежить від регістру.
-      </p>
-      {newSub.keyword.trim() && (
-        <p className="text-style-caption text-subtle" role="status">
-          {keywordMatch
-            ? `Знайдено: ${keywordMatch.description || "Операція"} · ${formatNumberUk(Math.abs(keywordMatch.amount / 100))} ₴`
-            : "Збігів не знайдено"}
-        </p>
-      )}
-      <Input
-        aria-label="День списання (1-31)"
-        placeholder="День списання (1-31)"
-        type="number"
-        min="1"
-        max="31"
-        value={newSub.billingDay}
-        onChange={(e) =>
-          setNewSub((a) => ({ ...a, billingDay: Number(e.target.value) }))
-        }
-      />
-      <SubscriptionPeriodFields
-        period={period}
-        billingMonth={newSub.billingMonth}
-        onChange={(next) => setNewSub((a) => ({ ...a, ...next }))}
-      />
-      {(!baseValid || monthMissing) && (
-        <p className="text-style-caption text-subtle" role="status">
-          {baseValid
-            ? messages.finyk.subscriptionPlan.monthRequired
-            : "Заповни назву та вкажи день списання від 1 до 31."}
-        </p>
-      )}
-      <FormActions
-        label="Додати"
-        disabled={!baseValid || monthMissing}
-        onSubmit={() => {
-          const created = buildSubscriptionFromForm(
-            newSub,
-            crypto.randomUUID(),
-          );
-          if (!created) return;
-          setSubscriptions((ss) => [...ss, created as Subscription]);
-          notifyFinykRoutineCalendarSync();
-          setNewSub(EMPTY_NEW_SUBSCRIPTION);
-          setShowSubForm(false);
-        }}
-        onCancel={() => setShowSubForm(false)}
-      />
-    </Card>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Receivable form ("Мені винні")

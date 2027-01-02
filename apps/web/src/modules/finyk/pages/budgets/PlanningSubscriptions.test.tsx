@@ -37,15 +37,8 @@ vi.mock("../AssetsSubscriptionsSection", () => ({
   AssetsSubscriptionsSection: ({
     state,
   }: {
-    state: { subscriptions: unknown[]; showSubForm: boolean };
-  }) => (
-    <div data-testid="subs-section">
-      {state.showSubForm && (
-        <input id="finyk-subscription-name" aria-label="Назва підписки" />
-      )}
-      subs:{state.subscriptions.length} form:{String(state.showSubForm)}
-    </div>
-  ),
+    state: { subscriptions: unknown[] };
+  }) => <div data-testid="subs-section">subs:{state.subscriptions.length}</div>,
 }));
 vi.mock("../AssetsTxPickerView", () => ({
   AssetsTxPickerView: () => <div data-testid="tx-picker" />,
@@ -126,7 +119,7 @@ describe("PlanningSubscriptions", () => {
       ),
     );
     const row = screen.getByRole("button", { expanded: false });
-    expect(row).toHaveTextContent(/Підписки.*Netflix.*усього 1 підписка/);
+    expect(row).toHaveTextContent(/Усі підписки · 1.*Найближчий: Netflix/);
     expect(screen.queryByTestId("subs-section")).toBeNull();
     fireEvent.click(row);
     expect(screen.getByTestId("subs-section")).toBeInTheDocument();
@@ -190,46 +183,64 @@ describe("PlanningSubscriptions", () => {
     );
   });
 
-  it("opens the section and its form when openSubscriptionSignal changes", () => {
+  it("сигнал відкриває форму без списку, чернетка переживає «Скасувати»", () => {
+    const view = (signal: number) =>
+      wrap(
+        <PlanningSubscriptions
+          mono={mono}
+          storage={makeStorage()}
+          openSubscriptionSignal={signal}
+        />,
+      );
+    const { rerender } = render(view(0));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    rerender(view(1));
+    expect(
+      screen.getByRole("dialog", { name: "Нова підписка" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("subs-section")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Назва підписки"), {
+      target: { value: "Тест підписки" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Скасувати" }));
+    expect(screen.queryByLabelText("Назва підписки")).toBeNull();
+
+    rerender(view(2));
+    expect(screen.getByLabelText("Назва підписки")).toHaveValue(
+      "Тест підписки",
+    );
+  });
+
+  it("після додавання показує список", () => {
+    const storage = makeStorage();
     const { rerender } = render(
       wrap(
         <PlanningSubscriptions
           mono={mono}
-          storage={makeStorage()}
+          storage={storage}
           openSubscriptionSignal={0}
         />,
       ),
     );
-    expect(screen.queryByTestId("subs-section")).toBeNull();
-
     rerender(
       wrap(
         <PlanningSubscriptions
           mono={mono}
-          storage={makeStorage()}
+          storage={storage}
           openSubscriptionSignal={1}
         />,
       ),
     );
-    expect(screen.getByTestId("subs-section")).toHaveTextContent("form:true");
-    const input = screen.getByLabelText("Назва підписки");
-    expect(input).toHaveFocus();
-    fireEvent.change(input, { target: { value: "Тест підписки" } });
-    input.blur();
-    const scroll = vi.fn();
-    input.scrollIntoView = scroll;
-    rerender(
-      wrap(
-        <PlanningSubscriptions
-          mono={mono}
-          storage={makeStorage()}
-          openSubscriptionSignal={2}
-        />,
-      ),
-    );
-    expect(input).toHaveFocus();
-    expect(scroll).toHaveBeenCalledTimes(1);
-    expect(input).toHaveValue("Тест підписки");
+    fireEvent.change(screen.getByLabelText("Назва підписки"), {
+      target: { value: "Netflix" },
+    });
+    fireEvent.change(screen.getByLabelText("День списання (1-31)"), {
+      target: { value: "8" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Додати" }));
+    expect(storage.setSubscriptions).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("subs-section")).toBeInTheDocument();
   });
 
   it("does not reopen the form on mount just because a signal prop is present", () => {
@@ -266,7 +277,7 @@ describe("PlanningSubscriptions", () => {
       ),
     );
     expect(screen.getByTestId("subs-section")).toHaveTextContent("subs:1");
-    expect(screen.getByText(/усього 1 підписка/)).toBeInTheDocument();
+    expect(screen.getByText("Усі підписки · 1")).toBeInTheDocument();
   });
 
   it("refreshes upcoming payments at Kyiv midnight without remounting", async () => {
