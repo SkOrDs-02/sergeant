@@ -52,6 +52,11 @@ export const crossModuleLinkMessages = {
     habit_rate: "звички",
     alcohol_spending: "витрати на алкоголь",
     smoking_spending: "витрати на цигарки",
+    sleep: "сон",
+    energy: "енергія",
+    eating_out_spending: "доставка й заклади",
+    last_meal_eve: "остання їжа напередодні",
+    alcohol_eve: "витрати на алкоголь напередодні",
   },
   /** Умова групи днів у `comparison`: метрика вища за медіану. */
   metricHigher: {
@@ -67,6 +72,11 @@ export const crossModuleLinkMessages = {
     habit_rate: "звичок виконано більше",
     alcohol_spending: "на алкоголь витрачено більше",
     smoking_spending: "на тютюн витрачено більше",
+    sleep: "сну було більше",
+    energy: "енергії було більше",
+    eating_out_spending: "на доставку й заклади витрачено більше",
+    last_meal_eve: "остання їжа напередодні була пізніше",
+    alcohol_eve: "напередодні на алкоголь витрачено більше",
   },
   /** Число з одиницею всередині речення `comparison`. */
   metricAverage: {
@@ -82,6 +92,11 @@ export const crossModuleLinkMessages = {
     habit_rate: "{v}% звичок",
     alcohol_spending: "{v} ₴ на алкоголь",
     smoking_spending: "{v} ₴ на цигарки",
+    sleep: "{v} год сну",
+    energy: "енергія {v} з 5",
+    eating_out_spending: "{v} ₴ на доставку й заклади",
+    last_meal_eve: "остання їжа о {v}",
+    alcohol_eve: "{v} ₴ на алкоголь напередодні",
   },
   /** Назви модулів на полюсах картки. */
   moduleLabel: {
@@ -117,6 +132,11 @@ export const crossModuleLinkMessages = {
     habit_rate: "% звичок за день",
     alcohol_spending: "₴ на алкоголь за день",
     smoking_spending: "₴ на цигарки за день",
+    sleep: "годин сну",
+    energy: "енергія, 1–5",
+    eating_out_spending: "₴ на доставку й заклади за день",
+    last_meal_eve: "остання їжа напередодні",
+    alcohol_eve: "₴ на алкоголь напередодні",
   },
   /** Під графіком, коли хоч одна точка несе число днів (`LinkScatter`). */
   sameValues:

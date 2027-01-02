@@ -221,6 +221,9 @@ const HEALTH_DAILY_METRICS = new Set([
   "workouts",
   "weight",
   "wellbeing",
+  "sleep",
+  "energy",
+  "last_meal_eve",
 ]);
 
 // Рядки `morning_briefing` / `weekly_summary`

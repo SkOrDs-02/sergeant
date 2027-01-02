@@ -8,12 +8,11 @@ import {
 import {
   buildDailySeries,
   computePairwiseCorrelations,
-  formatDailySeries,
-  getDailySeries,
   isNotable,
   MIN_N,
   type DailySeries,
 } from "./dailySeries";
+import { formatDailySeries, getDailySeries } from "./dailySeriesTool";
 
 function series(
   metrics: DailySeries["metrics"],

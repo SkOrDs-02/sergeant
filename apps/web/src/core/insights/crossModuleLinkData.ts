@@ -42,6 +42,7 @@ import type {
   CrossModuleLinkPole,
 } from "./CrossModuleLinkCard";
 import { formatNumberUk } from "@sergeant/shared";
+import { formatClock } from "@shared/lib/time/formatClock";
 import { maskAmount } from "@finyk/lib/balanceVisibility";
 
 /**
@@ -64,6 +65,7 @@ function formatPoleValue(mean: number, metric: DailyMetric): string {
 }
 
 function formatPlain(mean: number, metric: DailyMetric): string {
+  if (metric === "last_meal_eve") return formatClock(mean);
   if (metric === "weight") {
     return formatNumberUk(mean, {
       minimumFractionDigits: 1,

@@ -192,7 +192,8 @@ describe("buildCrossModuleSeries — вимкнені модулі", () => {
     expect(buildCrossModuleSeries().metrics).toContain("water");
     saveVibePicks(webKVStore, ["finyk", "routine"]);
     expect([...buildCrossModuleSeries().metrics].sort()).toEqual([
-      "alcohol_spending",
+      "alcohol_eve",
+      "eating_out_spending",
       "habit_rate",
       "smoking_spending",
       "spending",

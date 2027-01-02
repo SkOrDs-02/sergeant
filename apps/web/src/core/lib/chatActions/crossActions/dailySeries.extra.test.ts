@@ -8,12 +8,8 @@
  * paths with real localStorage reads.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import {
-  buildDailySeries,
-  computePairwiseCorrelations,
-  formatDailySeries,
-  getDailySeries,
-} from "./dailySeries";
+import { buildDailySeries, computePairwiseCorrelations } from "./dailySeries";
+import { formatDailySeries, getDailySeries } from "./dailySeriesTool";
 
 // ─── Hoisted mock factories ────────────────────────────────────────────────────
 
