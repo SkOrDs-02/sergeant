@@ -63,7 +63,7 @@ export function TransactionsHeader({
   const [picking, setPicking] = useState(false);
   if (selectMode) {
     return (
-      <div className="-ml-3 flex min-h-11 items-center gap-1">
+      <div className="-ml-3 flex min-h-11 flex-wrap items-center gap-1">
         <IconButton
           variant="ghost"
           aria-label={listCopy.exitSelect}
@@ -72,7 +72,7 @@ export function TransactionsHeader({
           <Icon name="close" size="md" />
         </IconButton>
         <h2
-          className="min-w-0 flex-1 text-style-title text-text"
+          className="min-w-0 flex-auto text-style-title text-text [overflow-wrap:anywhere]"
           aria-live="polite"
         >
           {selectedCount > 0
@@ -80,7 +80,11 @@ export function TransactionsHeader({
             : listCopy.selectPrompt}
         </h2>
         {onSelectAll && (
-          <Button variant="text" className="-mr-2" onClick={onSelectAll}>
+          <Button
+            variant="text"
+            className="ml-auto -mr-2"
+            onClick={onSelectAll}
+          >
             {listCopy.selectAll}
           </Button>
         )}

@@ -4,7 +4,7 @@ import { applyScenario } from "../utils/scenario";
 
 // Вузьке вікно з мишею й ручна витрата з дією «Повторити».
 test.use({ hasTouch: false, isMobile: false });
-test("категорія витрати не перекриває суму при збільшенні шрифту", async ({
+test("категорія й заголовок вибору не перекривають сусідні дії та суму при 200%", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 768, height: 900 });
@@ -41,6 +41,25 @@ test("категорія витрати не перекриває суму пр�
         return Math.ceil(
           text.getBoundingClientRect().right -
             parent.getBoundingClientRect().right,
+        );
+      }),
+    )
+    .toBeLessThanOrEqual(1);
+  await page
+    .getByRole("button", { name: "Вибрати кілька", exact: true })
+    .click();
+  const prompt = page.getByRole("heading", { name: "Обери операції" });
+  await expect(prompt).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Обрати всі", exact: true }),
+  ).toBeVisible();
+  await expect
+    .poll(() =>
+      prompt.evaluate((el) => {
+        const text = document.createRange();
+        text.selectNodeContents(el);
+        return Math.ceil(
+          text.getBoundingClientRect().right - el.getBoundingClientRect().right,
         );
       }),
     )
