@@ -42,3 +42,22 @@ export function summarizePoolTrace(
     outsidePoolMs: end - start - covered,
   };
 }
+
+// Найдовший відрізок запиту без спрацювання таймера понад його період.
+// Міряє запізнення таймера, зокрема через планувальник ОС, а не час CPU.
+export function maxTimerOverrun(
+  start: number,
+  end: number,
+  ticks: readonly number[],
+  period: number,
+) {
+  let last = start;
+  let max = 0;
+  for (const tick of ticks) {
+    if (tick <= start) continue;
+    if (tick >= end) break;
+    max = Math.max(max, tick - last - period);
+    last = tick;
+  }
+  return Math.max(max, end - last - period);
+}

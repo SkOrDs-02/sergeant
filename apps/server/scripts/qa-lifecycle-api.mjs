@@ -1,7 +1,7 @@
 // Status: Active. Дочірній процес ізольованого стенда qa-lifecycle.mjs.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createServer } from "node:http";
-import { summarizePoolTrace } from "./qa-pool-trace.ts";
+import { maxTimerOverrun, summarizePoolTrace } from "./qa-pool-trace.ts";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { Session } from "node:inspector/promises";
@@ -37,6 +37,7 @@ if (tracing) {
     leases.delete(client);
   });
 }
+const intervalMs = 10;
 let sample, timer;
 function traceRequest(req, res) {
   const current = sample;
@@ -46,7 +47,10 @@ function traceRequest(req, res) {
   res.once("finish", () => {
     const end = performance.now();
     state.finished = true;
-    current.poolTraces.push(summarizePoolTrace(start, end, state.spans));
+    current.poolTraces.push({
+      ...summarizePoolTrace(start, end, state.spans),
+      maxTimerOverrunMs: maxTimerOverrun(start, end, current.ticks, intervalMs),
+    });
   });
   return context.run(state, () => app(req, res));
 }
@@ -151,17 +155,18 @@ process.on("message", async (command) => {
       statuses: {},
       times: [],
       waits: [],
-      ...(tracing ? { poolTraces: [], started: 0 } : {}),
+      ...(tracing ? { poolTraces: [], started: 0, ticks: [] } : {}),
       maxWaiting: 0,
       start: performance.eventLoopUtilization(),
     };
     timer = setInterval(() => {
+      if (tracing) sample.ticks.push(performance.now());
       sample.maxWaiting = Math.max(sample.maxWaiting, pool.waitingCount);
-    }, 10);
+    }, intervalMs);
     process.send("ok");
   } else if (command === "end") {
     clearInterval(timer);
-    const { times, waits, start, ...stats } = sample;
+    const { times, waits, start, ticks: _ticks, ...stats } = sample;
     sample = undefined;
     const elu = performance.eventLoopUtilization(start).utilization;
     if (profiler)

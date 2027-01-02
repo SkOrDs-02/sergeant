@@ -1,6 +1,6 @@
 // Status: Active. Ручні приклади для вимірювання черги й утримання з’єднань.
 import { expect, it } from "vitest";
-import { summarizePoolTrace } from "./qa-pool-trace.js";
+import { maxTimerOverrun, summarizePoolTrace } from "./qa-pool-trace.js";
 
 it("counts overlapping waits once and excludes them from held time", () => {
   // Очікування [1,6] і [8,9], робота з клієнтом [6,8] і [9,11].
@@ -47,4 +47,11 @@ it("leaves the full interval outside the pool without acquisitions", () => {
     heldWithoutWaitMs: 0,
     outsidePoolMs: 7,
   });
+});
+
+it("clips timer gaps to request boundaries, including the unfinished last interval", () => {
+  expect(maxTimerOverrun(50, 80, [1, 2, 55, 65, 100], 10)).toBe(5);
+  expect(maxTimerOverrun(50, 80, [], 10)).toBe(20);
+  expect(maxTimerOverrun(50, 80, [50, 60, 70, 80], 10)).toBe(0);
+  expect(maxTimerOverrun(0, 40, [2, 27, 35], 10)).toBe(15);
 });
