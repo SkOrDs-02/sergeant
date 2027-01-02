@@ -576,6 +576,7 @@ export default function NutritionApp({
                     prefs={prefs}
                     setActivePageAndHash={setActivePageAndHash}
                     onPickMeal={handlePickMealSegment}
+                    hasPantryStock={pantry.effectiveItems.some(item => item.qty == null || item.qty > 0)}
                     // Нові чеки Сільпо пишуть у ТУ САМУ інстанцію `pantry`,
                     // що й вкладка «Комора» (спека silpo-pantry-confirm.md).
                     pantry={{

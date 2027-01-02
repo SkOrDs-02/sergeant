@@ -230,6 +230,7 @@ function HubChat({
 
       <DestructiveConfirmModal
         items={confirmDestructive.pending?.items ?? null}
+        weeklyLimit={confirmDestructive.pending?.weeklyLimit ?? false}
         onConfirm={confirmDestructive.accept}
         onCancel={confirmDestructive.reject}
       />

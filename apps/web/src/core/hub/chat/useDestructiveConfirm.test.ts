@@ -13,6 +13,17 @@ import { act, renderHook } from "@testing-library/react";
 import { useDestructiveConfirm } from "./useDestructiveConfirm";
 
 describe("useDestructiveConfirm", () => {
+  it("не переносить ознаку ліміту на наступне підтвердження", () => {
+    const { result } = renderHook(() => useDestructiveConfirm());
+    const items = [{ name: "create_transaction" }];
+    act(() => { void result.current.request(items, true); });
+    expect(result.current.pending?.weeklyLimit).toBe(true);
+    act(() => result.current.reject());
+    act(() => { void result.current.request(items); });
+    expect(result.current.pending?.weeklyLimit).toBe(false);
+    act(() => result.current.reject());
+  });
+
   it("до запиту діалог закритий", () => {
     const { result } = renderHook(() => useDestructiveConfirm());
     expect(result.current.pending).toBeNull();

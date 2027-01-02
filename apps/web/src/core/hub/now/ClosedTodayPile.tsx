@@ -60,7 +60,7 @@ function RowBody({ name, fact }: { name: string; fact?: ReactNode }) {
   return (
     <>
       <CheckOn />
-      <span className="min-w-0 flex-1 truncate text-style-body">
+      <span className="min-w-0 flex-1 truncate text-style-body xl:whitespace-normal xl:break-words">
         <span className="font-semibold text-text">{name}</span>
         {fact ? <span className="ml-2 text-muted">{fact}</span> : null}
       </span>

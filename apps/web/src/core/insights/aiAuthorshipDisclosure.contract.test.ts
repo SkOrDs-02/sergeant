@@ -55,6 +55,10 @@ describe("розкриття авторства AI", () => {
     expect(source).toContain(needle);
   });
 
+  it("називає джерело й період поради", () => {
+    expect(sergeantMessages.adviceAiSignature).toMatch(/підсумк.*цього тижня/);
+  });
+
   it("самі рядки розкриття називають AI, а не лише ступінь впевненості", () => {
     const disclosures = [
       sergeantMessages.adviceAiSignature,

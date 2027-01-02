@@ -282,6 +282,40 @@ describe("statementPreviewHandler — невідомий формат", () => {
     expect(body.skipped).toEqual([]);
   });
 
+  it("переносить тиждень із CSV іншого трекера після вибору колонок", async () => {
+    const csv = [
+      "Day;Delta;Note",
+      "2026-12-14;-20,06;Кава",
+      "2026-12-14;-20,06;Кава",
+      "2026-12-15;-123,45;Обід",
+      "2026-12-16;200,00;Повернення",
+      "2026-12-17;-42,50;Проїзд",
+      "2026-12-18;-9,99;Вода",
+      "2026-12-19;-65,04;Книга",
+      "2026-12-20;-118,20;Фрукти",
+    ].join("\n");
+    const file = { file_base64: Buffer.from(csv).toString("base64"), file_name: "week.csv" };
+    const first = makeRes();
+    await statementPreviewHandler(makeReq(file), first);
+    expect(first.body).toMatchObject({ needsMapping: true, headers: ["Day", "Delta", "Note"] });
+    const mapped = makeRes();
+    await statementPreviewHandler(makeReq({
+      ...file,
+      mapping: { dateCol: "Day", amountCol: "Delta", descriptionCol: "Note" },
+    }), mapped);
+
+    expect(mapped.body).toMatchObject({ profile: "custom", skipped: [] });
+    const { rows } = mapped.body as { rows: Array<{
+      date: string; direction: string; amountKopiykas: number; occurrenceIndex: number;
+    }> };
+    expect(rows).toHaveLength(8);
+    expect(new Set(rows.map(row => row.date)).size).toBe(7);
+    expect(rows.slice(0, 2).map(row => row.occurrenceIndex)).toEqual([0, 1]);
+    expect(rows.filter(row => row.direction === "expense")
+      .reduce((sum, row) => sum + row.amountKopiykas, 0)).toBe(39930);
+    expect(rows[3]).toMatchObject({ direction: "income", amountKopiykas: 20000 });
+  });
+
   it("з mapping → profile:'custom', парсить по заданих колонках", async () => {
     const csv = [
       "Custom Date,Custom Amount,Custom Note",

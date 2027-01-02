@@ -334,7 +334,7 @@ export function MealStrip({
               // порожній трек; ціль, якщо вже відома, лишається знаменником.
               return (
                 <li key={m.label} className="flex flex-col gap-1">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-1 text-style-caption text-text tabular-nums">
+                  <div className="flex flex-col items-start sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between gap-x-1 text-style-caption text-text tabular-nums">
                     <span>{m.label}</span>
                     <span className="whitespace-nowrap">
                       —{m.goal > 0 ? ` / ${m.goal} ${unit}` : ""}
@@ -355,7 +355,7 @@ export function MealStrip({
             const over = macroOverage(m.consumed, m.goal);
             return (
               <li key={m.label} className="flex flex-col gap-1">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-1 text-style-caption text-text tabular-nums">
+                <div className="flex flex-col items-start sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between gap-x-1 text-style-caption text-text tabular-nums">
                   <span>{m.label}</span>
                   {/* Перевищення — окремим nowrap-шматком: у колонці третини
                     картки на 360px або зі збільшеним шрифтом «350 / 200 г

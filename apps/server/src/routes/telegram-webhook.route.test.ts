@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import express from "express";
+import { formatLandingStartPayload } from "@sergeant/shared";
 import request from "supertest";
 
 import { START_REPLY_NEW } from "../modules/telegram/betaTexts.js";
@@ -245,6 +246,21 @@ describe("POST /api/telegram/webhook — гейт /stats", () => {
 });
 
 describe("POST /api/telegram/webhook — довідкові команди", () => {
+  it("зберігає джерело переходу з лендінгу й видає адресу бети на /app", async () => {
+    const payload = formatLandingStartPayload("hero", "abcdefghijklmnop");
+    const query = vi.fn()
+      .mockResolvedValueOnce({ rows: [{ created: true, id: "1" }] })
+      .mockResolvedValueOnce({ rows: [{ position: "1" }] });
+    const chatId = 777023;
+    await post(query, textUpdate(chatId, `/start ${payload}`));
+    expect(query.mock.calls[0]?.[1]).toContain(payload);
+    expect(sendMessageMock.mock.calls[0]?.[0]?.text).toBe(START_REPLY_NEW);
+
+    await post(query, textUpdate(chatId, "/app"));
+    expect(sendMessageMock.mock.calls[1]?.[0]?.text).toContain(envStub.TELEGRAM_BETA_APP_URL);
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
   it("/app і /install відповідають без жодного походу в базу", async () => {
     const query = vi.fn();
 

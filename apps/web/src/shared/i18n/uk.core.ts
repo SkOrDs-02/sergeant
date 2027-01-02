@@ -213,6 +213,7 @@ export const coreMessages = {
     destructiveConfirm: {
       title: "Підтверди дію",
       body: "Сержант хоче виконати:",
+      weeklyLimit: "Я вже обробив запит, тому він зарахований до тижневого ліміту. Скасувати можна саму дію.",
       confirm: "Виконати",
       cancel: "Скасувати",
     },
@@ -263,7 +264,6 @@ export const coreMessages = {
       plan: "план",
       left: "ще",
       over: "понад",
-      noPlan: "план місяця не задано",
       // Тиха дія поруч із числом дня: форма витрати одразу, минаючи аркуш джерел.
       addExpense: "Витрата",
       addExpenseAria: "Додати витрату",

@@ -322,8 +322,9 @@ export const messagesEn: Partial<{
 
   hub: {
     destructiveConfirm: {
-      title: "Confirm an irreversible action",
-      body: "The assistant wants to do something that cannot be undone:",
+      title: "Confirm action",
+      body: "Sergeant is ready to perform the following action:",
+      weeklyLimit: "I’ve processed your request, so it counts towards your weekly limit. You can still cancel the action.",
       confirm: "Yes, do it",
       cancel: "Cancel",
     },
@@ -339,7 +340,6 @@ export const messagesEn: Partial<{
       plan: "plan",
       left: "left",
       over: "over",
-      noPlan: "no monthly plan",
       addExpense: "Expense",
       addExpenseAria: "Add expense",
     },

@@ -343,6 +343,8 @@ export function useChatSend({
       // 429 `AI_QUOTA_PRESET` з тексту сервера.
       const turnPreset = presetTurnsRef.current > 0 ? preset : undefined;
       if (turnPreset) presetTurnsRef.current -= 1;
+      const confirmTurn: typeof requestDestructiveConfirm = (items) =>
+        requestDestructiveConfirm(items, !isPro && !turnPreset && usageData?.limit != null);
 
       // Пачка без тексту не робить ходу чату й `week:ai` не списує, тож
       // пейвол чату на ній не спрацьовує; квоту вкладень гейтить сервер.
@@ -521,7 +523,7 @@ export function useChatSend({
           });
           if (
             confirmItems.length > 0 &&
-            !(await requestDestructiveConfirm(confirmItems))
+            !(await confirmTurn(confirmItems))
           ) {
             // Скасування — весь батч, а не лише деструктивна його
             // частина. Часткове виконання лишило б стан, якого
@@ -618,7 +620,7 @@ export function useChatSend({
             // них уже не повертає інструментів (`chatSecondRound.ts`).
             if (outcome.kind === "tools") {
               const second = await runSecondToolRound(outcome.data, {
-                confirm: requestDestructiveConfirm,
+                confirm: confirmTurn,
                 onExecuting: (names) => setStep(describeToolStep(names)),
                 fileTurn,
               });

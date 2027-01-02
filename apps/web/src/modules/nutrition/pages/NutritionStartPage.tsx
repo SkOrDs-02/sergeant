@@ -32,6 +32,7 @@ interface NutritionStartPageProps {
   /** Тап по сегменту hero — аркуш прийому з уже обраним типом. */
   onPickMeal: (type: MealTypeId) => void;
   /** Комора для картки нових чеків Сільпо в огляді. */
+  hasPantryStock?: boolean;
   pantry?: SilpoPantryOffersCardProps | undefined;
 }
 
@@ -40,6 +41,7 @@ export function NutritionStartPage({
   prefs,
   setActivePageAndHash,
   onPickMeal,
+  hasPantryStock = false,
   pantry,
 }: NutritionStartPageProps) {
   const { messages } = useLocale();
@@ -66,6 +68,7 @@ export function NutritionStartPage({
             prefs={prefs}
             onPickMeal={onPickMeal}
             pantry={pantry}
+            hasPantryStock={hasPantryStock}
             onGoToLog={(dateIso) => {
               // Порядок важливий: спершу день, потім навігація. Журнал
               // читає `log.selectedDate` на рендері, тож зворотний порядок

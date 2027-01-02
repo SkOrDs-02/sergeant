@@ -35,7 +35,7 @@ import {
   getMacrosForDateRange,
 } from "../lib/nutritionStorage";
 import { mealsByTypeForDay, mealTypeKcalForDay } from "../lib/nutritionStats";
-import { nextMealLabel } from "../lib/nextMealLabel";
+import { nextMealLabel, firstUnrecordedMealType } from "../lib/nextMealLabel";
 import { quickMealType } from "../lib/quickMealType";
 import { WaterTrackerCard } from "./WaterTrackerCard";
 import { WeekKcalCard } from "./WeekKcalCard";
@@ -68,6 +68,7 @@ interface NutritionDashboardProps {
    * Комора з `NutritionApp` для картки нових чеків Сільпо: та сама
    * інстанція, що й у вкладці «Комора», не другий `useNutritionPantries`.
    */
+  hasPantryStock?: boolean;
   pantry?: SilpoPantryOffersCardProps | undefined;
 }
 
@@ -76,6 +77,7 @@ export function NutritionDashboard({
   prefs,
   onGoToLog,
   onGoToDailyPlan,
+  hasPantryStock = false,
   onPickMeal,
   pantry,
 }: NutritionDashboardProps) {
@@ -367,6 +369,13 @@ export function NutritionDashboard({
                 : undefined
             }
           />
+          {!firstPullLoading && hasPantryStock && prefs.recipePantryMode !== "ignore" &&
+            kcalGoal > kcalConsumed && firstUnrecordedMealType(kcalByType) === "dinner" &&
+            mealsByType.dinner.length === 0 && onGoToDailyPlan && (
+              <Button type="button" variant="text" className="self-start" onClick={onGoToDailyPlan}>
+                Спланувати вечерю з комори
+              </Button>
+            )}
           <TrainingDayProteinNote bonusG={trainingProtein.bonusG} />
           {/* Перший вхід лишається на «Огляді» (рішення власника 2026-11-29):
               другий явний крок поряд із «Задати ціль» у hero. */}

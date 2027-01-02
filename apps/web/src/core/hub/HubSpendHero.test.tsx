@@ -58,6 +58,20 @@ describe("HubSpendHero quick expense action", () => {
     );
   });
 
+  it("не дублює першу дію нульовим підсумком до першого запису", () => {
+    vi.mocked(safeReadStringLS).mockReturnValue(
+      snap({ todaySpent: 0, dayPlan: null, todayPoints: [] }),
+    );
+    const { rerender } = render(<HubSpendHero beforeFirstEntry />);
+    expect(screen.queryByTestId("hub-spend-hero")).toBeNull();
+    vi.mocked(safeReadStringLS).mockReturnValue(
+      snap({ todaySpent: 25, dayPlan: null, todayPoints: [[600, 25]] }),
+    );
+    rerender(<HubSpendHero beforeFirstEntry storageBump={1} />);
+    expect(screen.getByTestId("hub-spend-hero")).toHaveTextContent("25");
+    expect(screen.getByTestId("hub-spend-hero")).not.toHaveTextContent("план місяця не задано");
+  });
+
   it("порожній день (0 ₴) лишає кнопку: число показано нулем", () => {
     vi.mocked(safeReadStringLS).mockReturnValue(
       snap({ todaySpent: 0, dayPlan: null, todayPoints: [] }),

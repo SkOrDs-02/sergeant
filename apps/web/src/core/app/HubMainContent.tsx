@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { cn } from "@shared/lib/ui/cn";
 import { useLocation } from "react-router-dom";
 import { readProfileSectionHash } from "../profile/profileSectionNavigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -219,7 +220,7 @@ export const HubMainContent = memo(function HubMainContent({
         as="main"
         id="main"
         tabIndex={-1}
-        className="max-w-lg md:max-w-2xl lg:max-w-3xl mx-auto w-full rounded-panel focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-inset"
+        className={cn("max-w-lg md:max-w-2xl lg:max-w-3xl mx-auto w-full rounded-panel focus-visible:ring-2 focus-visible:ring-focus/45 focus-visible:ring-inset",hubView === "dashboard" && "xl:max-w-4xl")}
         contentClassName="px-5 pb-28"
         onRefresh={handleRefresh}
         onError={handleRefreshError}

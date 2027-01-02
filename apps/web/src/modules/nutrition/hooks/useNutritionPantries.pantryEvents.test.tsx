@@ -43,6 +43,8 @@ vi.mock("../lib/nutritionStorage", async () => {
   };
 });
 
+import { applyReceiptToPantry, buildReceiptPantryRows } from "../lib/receiptPantry";
+import { pantryPayload } from "../lib/remoteActionsHelpers";
 import { useNutritionPantries } from "./useNutritionPantries";
 import {
   appendNutritionPantryEvent,
@@ -145,6 +147,24 @@ describe("useNutritionPantries — ledger-подія на кожен з пʼят
     expect(ev.kind).toBe("adjust");
     expect(ev.absQty).toBe(0);
     expect(ev.itemKey).toBe("гречка");
+  });
+
+  it("чек → виправлення запасу → план → списання порції без зміни чека", () => {
+    seedPantries([]);
+    const items = [{ id: 1, name: "Рис", qty: 0.8, priceKopiykas: 6400 }];
+    const rows = buildReceiptPantryRows({items, pantries: []}).filter(row => row.checked);
+    const receipt = { receiptId: 901, purchasedAt: "2026-12-14T10:00:00Z", rows, source: "manual" as const };
+    expect(applyReceiptToPantry(receipt).ok).toBe(true);
+    expect(applyReceiptToPantry(receipt).ok).toBe(false);
+    const result = renderHarness();
+    const stock = result.current.effectiveItems[0];
+    expect(stock).toMatchObject({ qty: 0.8, unit: "кг" });
+    act(() => result.current.onSaveItemEdit(0, "Рис", 750, "г"));
+    expect(pantryPayload(result.current.effectiveItems, "prefer", 50)).toMatchObject([{qty: 750, unit: "г"}]);
+    act(() => { result.current.consumePantryItem("Рис", 120); });
+    expect(result.current.effectiveItems[0]?.qty).toBe(630);
+    expect(items[0]?.qty).toBe(0.8);
+    expect(appendMock.mock.calls.map(([event]) => event.kind)).toEqual(["replenish", "adjust", "consume"]);
   });
 
   it("onSaveItemEdit → чекпойнт 'adjust' на введену кількість", () => {

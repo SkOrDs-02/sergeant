@@ -51,11 +51,12 @@ function readSnapshot(nowMs: number): SpendSnapshot | null {
 const pad = (n: number) => String(n).padStart(2, "0");
 
 export interface HubSpendHeroProps {
+  beforeFirstEntry?: boolean;
   /** Тік сховища з батька: перечитати знімок після запису у Фініку. */
   storageBump?: number | undefined;
 }
 
-export function HubSpendHero({ storageBump }: HubSpendHeroProps) {
+export function HubSpendHero({ storageBump, beforeFirstEntry }: HubSpendHeroProps) {
   const t = coreMessages.hub.spendHero;
   const balanceHidden = isFinykBalanceHidden();
   const formatAmount = (amount: number) =>
@@ -106,6 +107,7 @@ export function HubSpendHero({ storageBump }: HubSpendHeroProps) {
   const single =
     view.todayPoints.length === 1 ? view.todayPoints[0] : undefined;
   const hasPoints = view.todayPoints.length > 0 || view.todaySpent > 0;
+  if (beforeFirstEntry && !hasPoints && view.dayPlan === null) return null;
   const left = view.dayPlan === null ? null : view.dayPlan - view.todaySpent;
 
   return (
@@ -120,11 +122,9 @@ export function HubSpendHero({ storageBump }: HubSpendHeroProps) {
     >
       <div className="flex items-baseline justify-between text-style-overline text-finyk-tint-label">
         <span>{t.label}</span>
-        <span className="tnum">
-          {view.dayPlan === null
-            ? t.noPlan
-            : `${t.plan} ${formatAmount(view.dayPlan)}`}
-        </span>
+        {view.dayPlan !== null && (
+          <span className="tnum">{t.plan} {formatAmount(view.dayPlan)}</span>
+        )}
       </div>
       <div className="mt-1.5 flex items-center justify-between gap-2">
         <p className="min-w-0 text-style-display tnum text-text">

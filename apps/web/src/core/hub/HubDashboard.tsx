@@ -74,7 +74,7 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
   return (
     <div className="space-y-7">
       {s.activeModules.includes("finyk") && (
-        <HubSpendHero storageBump={s.storageBump} />
+        <HubSpendHero storageBump={s.storageBump} beforeFirstEntry={!s.hasRealEntry} />
       )}
 
       <HubHeroBlock
@@ -108,6 +108,7 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
         }
       />
 
+      <div className="grid grid-cols-1 gap-7 xl:grid-cols-2 [&>:only-child]:col-span-full">
       <ModulePanel
         activeModules={s.activeModules}
         storageBump={s.storageBump}
@@ -125,6 +126,8 @@ export function HubDashboard({ onOpenModule, user }: HubDashboardProps) {
           onUncheck={now.uncheck}
         />
       )}
+
+      </div>
 
       {/* «Порада й тиждень» (post-first-entry), згорнутий за замовчуванням. */}
       {s.hasRealEntry && showInsights && (

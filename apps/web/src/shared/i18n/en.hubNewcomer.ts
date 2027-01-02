@@ -49,7 +49,7 @@ export const hubNewcomerEn: Pick<
     routine: "Create a habit and check it off in the calendar.",
     nutrition: "Log a meal with calories to see your daily total.",
   },
-  welcomeLinkExamplePhrase: "on workout days you spend less",
+  welcomeLinkExamplePhrase: "higher training volume coincides with lower spending",
   welcomeLinkExample: "For example, Sergeant will check whether {phrase}.",
   newcomerTimeline: newcomerTimelineEn,
   bankFacts: bankFactsEn,

@@ -45,6 +45,7 @@ export interface DestructiveConfirmItem {
 
 /** Опис одного очікуваного підтвердження. */
 export interface PendingDestructiveConfirm {
+  weeklyLimit: boolean;
   /** Інструменти (+ короткий опис аргументів), які потребують згоди. */
   items: readonly DestructiveConfirmItem[];
 }
@@ -56,7 +57,7 @@ export interface UseDestructiveConfirmResult {
    * Просить згоди на перелічені інструменти. Резолвиться `true` (виконуємо)
    * або `false` (скасовано).
    */
-  request: (items: readonly DestructiveConfirmItem[]) => Promise<boolean>;
+  request: (items: readonly DestructiveConfirmItem[], weeklyLimit?: boolean) => Promise<boolean>;
   /** Користувач підтвердив. */
   accept: () => void;
   /** Користувач відмовився — або закрив діалог, або натиснув Esc. */
@@ -83,7 +84,7 @@ export function useDestructiveConfirm(): UseDestructiveConfirmResult {
   }, []);
 
   const request = useCallback(
-    (items: readonly DestructiveConfirmItem[]) =>
+    (items: readonly DestructiveConfirmItem[], weeklyLimit = false) =>
       new Promise<boolean>((resolve) => {
         // Захист від накладання: якщо попередній діалог якимось чином
         // лишився невирішеним, закриваємо його ВІДМОВОЮ. Мовчазне
@@ -93,7 +94,7 @@ export function useDestructiveConfirm(): UseDestructiveConfirmResult {
         const stale = resolveRef.current;
         if (stale) stale(false);
         resolveRef.current = resolve;
-        setPending({ items });
+        setPending({ items, weeklyLimit });
       }),
     [],
   );

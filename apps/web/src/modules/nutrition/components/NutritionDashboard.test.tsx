@@ -105,6 +105,24 @@ afterEach(() => {
 });
 
 describe("NutritionDashboard", () => {
+  it("відкриває план перед вечерею, коли є продукти й залишок калорій", () => {
+    const open = vi.fn();
+    const props = { onPickMeal: vi.fn(), onGoToDailyPlan: open, prefs: GOAL_PREFS,
+      log: logWithMealTypes(["breakfast", "lunch"]), hasPantryStock: true };
+    const { rerender } = render(<NutritionDashboard {...props} />);
+    const name = "Спланувати вечерю з комори";
+    fireEvent.click(screen.getByRole("button", { name }));
+    expect(open).toHaveBeenCalledOnce();
+    rerender(<NutritionDashboard {...props} hasPantryStock={false} />);
+    expect(screen.queryByRole("button", { name })).toBeNull();
+    rerender(<NutritionDashboard {...props} prefs={{dailyTargetKcal: 2000, recipePantryMode: "ignore"} as never} />);
+    expect(screen.queryByRole("button", { name })).toBeNull();
+    rerender(<NutritionDashboard {...props} prefs={{dailyTargetKcal: 600} as never} />);
+    expect(screen.queryByRole("button", { name })).toBeNull();
+    rerender(<NutritionDashboard {...props} log={logWithMealTypes(["breakfast", "lunch", "dinner"])} />);
+    expect(screen.queryByRole("button", { name })).toBeNull();
+  });
+
   it("moves the weekly chart to the new week without changing the log", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-10-18T12:00:00Z"));

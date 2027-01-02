@@ -9,6 +9,7 @@
  * Last validated: 2026-11-19
  * Status: Active
  */
+import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { useMemo } from "react";
 import { cn } from "@shared/lib/ui/cn";
 import { hapticTap } from "@shared/lib/adapters/haptic";
@@ -49,6 +50,9 @@ export function ModulePanel({ activeModules, storageBump }: ModulePanelProps) {
 
   return (
     <nav aria-label={coreMessages.hub.moduleRail} data-testid="module-panel">
+      <div className="mb-1 hidden xl:block">
+        <SectionHeading as="h2" size="lg" variant="muted">{coreMessages.hub.moduleRail}</SectionHeading>
+      </div>
       <ul className="rounded-panel bg-panel px-4">
         {rows.map(({ id, preview }, i) => {
           const label = MODULE_LABELS[id];

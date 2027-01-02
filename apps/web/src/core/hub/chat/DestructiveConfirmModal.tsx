@@ -37,12 +37,14 @@ const LABEL_BY_ID = new Map(
 export interface DestructiveConfirmModalProps {
   /** `null` — діалог закритий. */
   items: readonly DestructiveConfirmItem[] | null;
+  weeklyLimit?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
 export function DestructiveConfirmModal({
   items,
+  weeklyLimit,
   onConfirm,
   onCancel,
 }: DestructiveConfirmModalProps) {
@@ -75,6 +77,9 @@ export function DestructiveConfirmModal({
                 </li>
               ))}
             </ul>
+            {weeklyLimit && (
+              <p className="mt-2 text-style-caption text-muted">{m.weeklyLimit}</p>
+            )}
           </>
         )
       }
