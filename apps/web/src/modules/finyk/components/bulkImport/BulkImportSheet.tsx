@@ -202,6 +202,7 @@ export function BulkImportSheet({
 
   const screenshotInputRef = useRef<HTMLInputElement>(null);
   const csvInputRef = useRef<HTMLInputElement>(null);
+  const statementAttempt = useRef(0);
   const armPinchZoomReset = useResetPinchZoomAfterCameraCapture();
 
   const screenshotAnalyze = useImportScreenshotAnalyze();
@@ -212,7 +213,11 @@ export function BulkImportSheet({
   const resetCommit = commit.reset;
 
   useEffect(() => {
-    if (open) return;
+    if (open) {
+      return () => {
+        statementAttempt.current += 1;
+      };
+    }
     // Deferred to a microtask — see `ReceiptScanSheet.tsx`'s identical
     // comment: a synchronous `setState` directly in the effect body trips
     // `react-hooks/set-state-in-effect`.
@@ -230,6 +235,7 @@ export function BulkImportSheet({
       setProcessing(null);
       setPendingScreenshot(null);
     });
+    return undefined;
   }, [open, resetCommit]);
 
   /** Повертає з `processing` на вибір файлу з поясненням, що пішло не так.
@@ -319,18 +325,22 @@ export function BulkImportSheet({
   };
 
   const handleStatementSelected = async (file: File) => {
+    const attempt = ++statementAttempt.current;
     setFlowError(null);
     setProcessing({ label: "Читаю виписку…", hint: CSV_SLOW_HINT });
     setStage("processing");
     const fileResult = await readStatementFile(file);
+    if (attempt !== statementAttempt.current) return;
     if (!fileResult.ok) {
       failBackToChoose(fileResult.error);
       return;
     }
     try {
       const response = await statementPreview.mutateAsync(fileResult.payload);
+      if (attempt !== statementAttempt.current) return;
       applyStatementPreview(response, fileResult.payload);
     } catch (err) {
+      if (attempt !== statementAttempt.current) return;
       failBackToChoose(
         formatReceiptError(err, "Не вдалось прочитати виписку."),
       );
@@ -341,6 +351,7 @@ export function BulkImportSheet({
     mapping: Parameters<typeof statementPreview.mutateAsync>[0]["mapping"],
   ) => {
     if (!pendingStatementFile) return;
+    const attempt = ++statementAttempt.current;
     setFlowError(null);
     // Тут стадію НЕ міняємо: мапер лишається змонтованим навмисно (його
     // власні колонки живуть у `useState`, і підміна на спінер губила б
@@ -351,8 +362,10 @@ export function BulkImportSheet({
         ...pendingStatementFile,
         mapping,
       });
+      if (attempt !== statementAttempt.current) return;
       applyStatementPreview(response, pendingStatementFile);
     } catch (err) {
+      if (attempt !== statementAttempt.current) return;
       setFlowError(formatReceiptError(err, "Не вдалось прочитати виписку."));
     }
   };
