@@ -109,6 +109,22 @@ describe("DayLogSheet", () => {
     );
   });
 
+  it("без обробника видалення не пропонує цю дію", () => {
+    const lunch = [meal({})];
+    render(
+      <DayLogSheet
+        meals={lunch}
+        groups={{ lunch }}
+        selectedDate={DATE}
+        onAddMeal={vi.fn()}
+        onOpenMealType={vi.fn()}
+        onEditMeal={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Борщ")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Видалити/ })).toBeNull();
+  });
+
   it("рядок веде в редагування, хрестика в рядку немає", () => {
     const m = meal({});
     const p = setup([m]);

@@ -59,11 +59,14 @@ vi.mock("../legal/LegalLinks", () => ({
 }));
 
 // Обидва вказівники на Профіль (Памʼять і Небезпечна зона) стоять під
-// `{shell ? … : null}`, тож без шелла вони не рендеряться взагалі — і доти
+// `{shell?.user ? … : null}`, тож без шелла вони не рендеряться взагалі — і доти
 // жоден тест їх не бачив. Мок дає рівно те, що вони з нього беруть.
 const { mockSetHubView } = vi.hoisted(() => ({ mockSetHubView: vi.fn() }));
 vi.mock("../app/HubShellContext", () => ({
-  useOptionalHubShell: () => ({ ui: { setHubView: mockSetHubView } }),
+  useOptionalHubShell: () => ({
+    user: { id: "test-user" },
+    ui: { setHubView: mockSetHubView },
+  }),
 }));
 
 // AiMemoryList ганяє власний React Query трафік (`/api/ai-memory/list`).

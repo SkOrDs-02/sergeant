@@ -10,6 +10,7 @@
  * там бачить рівно його. Ширше вікно обіцяло б пари, яких екран не покаже.
  */
 import { useMemo } from "react";
+import { findCancelledTxIds } from "@sergeant/finyk-domain/domain/refundMatching";
 import {
   filterTransferSuggestions,
   findInternalTransferSuggestions,
@@ -33,9 +34,13 @@ export function readWeekTransferHint(weekKey: string): number {
     readFinykStatsContext();
   const { startMs, endMs } = weekWindowByMondayKey(weekKey);
   const hidden = new Set(hiddenTxIds);
+  // Покупка може бути в попередньому тижні, а скасування вже в цьому.
+  const cancelled = findCancelledTxIds(txs);
   const weekTxs = (txs as Transaction[]).filter((tx) => {
     const ms = Number(tx.time) * 1000;
-    return ms >= startMs && ms < endMs && !hidden.has(tx.id);
+    return (
+      ms >= startMs && ms < endMs && !hidden.has(tx.id) && !cancelled.has(tx.id)
+    );
   });
   const decisions = readTransferDecisions();
   return filterTransferSuggestions(

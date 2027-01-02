@@ -40,6 +40,7 @@ import { privacyMessages } from "./uk.privacy";
 import { crossModuleLinkMessages } from "./uk.crossModuleLink";
 import { sergeantMessages } from "./uk.sergeant";
 import { coreMessages } from "./uk.core";
+import { hubMessages } from "./uk.hub";
 
 export const messages = {
   collection: {
@@ -75,6 +76,7 @@ export const messages = {
   // тож будь-який eager-модуль, що імпортує `messages`, тягне всі. Потрібен
   // рядок у eager-поверхні — бери його з `./uk.core`, а не звідси.
   ...coreMessages,
+  hub: { ...coreMessages.hub, ...hubMessages },
   validation: {
     // Unified zod-error catalog. Канонічні рядки, які раніше повторювалися
     // inline у різних формах (`AuthPage.tsx`, `ResetPasswordPage.tsx`,
@@ -226,13 +228,6 @@ export const messages = {
     copied: "Скопійовано",
     updated: "Оновлено",
     failed: "Не вдалося виконати",
-  },
-
-  // Клік по сповіщенню, коли відкрита форма з введеним.
-  notificationOpen: {
-    unsaved: "Тут може бути незбережене. Перейти за сповіщенням?",
-    open: "Перейти",
-    stay: "Залишитись",
   },
 
   // Канон finyk §6.2 — durability. Попередження для незалогіненого

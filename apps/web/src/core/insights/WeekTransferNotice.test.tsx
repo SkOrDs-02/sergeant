@@ -67,6 +67,35 @@ afterEach(() => {
 });
 
 describe("непозначені перекази у звіті тижня", () => {
+  it("не пропонує скасування як переказ, навіть якщо покупка була до початку тижня", () => {
+    const previous = {
+      ...tx("buy", -10000, "2026-05-03T10:00:00Z", "card-a"),
+      description: "Маркет",
+    };
+    const reversal = {
+      ...tx("cancel", 10000, "2026-05-06T10:02:30Z", "card-a"),
+      description: "Скасування. Маркет",
+    };
+    const outgoing = tx("out", -10000, "2026-05-06T10:00:00Z", "card-b");
+    const setHistory = (realCredit: boolean) =>
+      __setFinykMonoMirrorCacheForTests({
+        transactions: [
+          previous,
+          outgoing,
+          reversal,
+          ...(realCredit
+            ? [tx("actual", 10000, "2026-05-06T10:08:00Z", "card-c")]
+            : []),
+        ] as never[],
+        accounts: [],
+        refreshedAt: "2026-05-11T00:00:00.000Z",
+      });
+    setHistory(false);
+    expect(readWeekTransferHint(WEEK_KEY)).toBe(0);
+    setHistory(true);
+    expect(readWeekTransferHint(WEEK_KEY)).toBe(100);
+  });
+
   it("рахує лише пари цього тижня, переказ людині не чіпає", () => {
     expect(readWeekTransferHint(WEEK_KEY)).toBe(120_000);
     expect(readWeekTransferHint("2026-04-27")).toBe(7_000);
