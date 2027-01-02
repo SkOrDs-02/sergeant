@@ -44,6 +44,25 @@ export const CROSS_MODULE_CASES: ToolCase[] = [
     accept: ["get_daily_series"],
   },
   {
+    name: "сон і калорії",
+    user: "Чи більше я їм у дні, коли погано спав?",
+    accept: ["get_daily_series"],
+    // Порядок метрик довільний: `String(масив)` порівнюється з варіантами.
+    expectArgs: {
+      get_daily_series: { metrics: ["sleep,kcal", "kcal,sleep"] },
+    },
+  },
+  {
+    name: "пізня вечеря і сон",
+    user: "Чи гірше я сплю, коли пізно вечеряю?",
+    accept: ["get_daily_series"],
+    expectArgs: {
+      get_daily_series: {
+        metrics: ["last_meal_eve,sleep", "sleep,last_meal_eve"],
+      },
+    },
+  },
+  {
     name: "прогрес звички",
     user: "Як у мене справи з читанням за останній місяць, дисципліна росте?",
     accept: ["habit_trend"],
