@@ -234,9 +234,28 @@ describe("openSqliteInWorker", () => {
     expect((failure as SqliteWorkerError).resultCode).toBe(10);
   });
 
+  it("міграція у сумісному воркері потребує одного повідомлення", async () => {
+    installWorker((request) => {
+      const reply = happyResponder()(request);
+      return reply?.ok && reply.kind === "open"
+        ? { ...reply, result: { ...reply.result, migrate: true } }
+        : reply;
+    });
+    const conn = await openSqliteInWorker("db", OPEN_OPTS);
+    await conn.migrateAtomically?.("check", "body", "insert", "001");
+    expect(live?.seen.map((r) => r.kind)).toEqual(["open", "migrate"]);
+    expect(live?.seen[1]).toMatchObject({
+      checkSql: "check",
+      sql: "body",
+      insertSql: "insert",
+      name: "001",
+    });
+  });
+
   it("воркер без позначки batch: пакет іде стейтментами по одному", async () => {
     installWorker(happyResponder());
     const conn = await openSqliteInWorker("db", OPEN_OPTS);
+    expect(conn.migrateAtomically).toBeUndefined();
     expect(conn.supportsBatch).toBe(false);
 
     await conn.batch([

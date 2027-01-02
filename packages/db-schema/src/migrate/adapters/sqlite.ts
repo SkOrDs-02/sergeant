@@ -27,6 +27,15 @@ import { DEFAULT_MIGRATIONS_TABLE, type MigrationAdapter } from "../types.js";
  * adapter shims for new SQLite drivers are short to write.
  */
 export interface SqliteMigrationClient {
+  /** Під замком клієнта. Перевірка, тіло й запис у журнал однією транзакцією. */
+  migrateAtomically?:
+    | ((
+        checkSql: string,
+        sql: string,
+        insertSql: string,
+        name: string,
+      ) => Promise<void>)
+    | undefined;
   /**
    * Execute one or more raw SQL statements (no parameter binding).
    * Used for DDL, transaction control, and the migration body itself.
@@ -126,6 +135,11 @@ export function createSqliteAdapter(
       const ident = quoteIdentifier(tableName);
       // Серіалізовано по клієнту — див. `withSqliteClientLock` вище.
       return withSqliteClientLock(client, async () => {
+        const checkSql = `SELECT name FROM ${ident} WHERE name = ? LIMIT 1`;
+        const insertSql = `INSERT INTO ${ident} (name) VALUES (?)`;
+        if (client.migrateAtomically) {
+          return client.migrateAtomically(checkSql, sql, insertSql, name);
+        }
         await client.exec("BEGIN");
         try {
           // AI-DANGER: перевірка лежить УСЕРЕДИНІ транзакції, а не
@@ -146,10 +160,7 @@ export function createSqliteAdapter(
           // Повторна перевірка робить операцію no-op, коли гонку виграв
           // хтось інший: наслідок для схеми той самий (міграція застосована),
           // тому це не приховування помилки, а розпізнавання benign-гонки.
-          const already = await client.all<{ name: string }>(
-            `SELECT name FROM ${ident} WHERE name = ? LIMIT 1`,
-            [name],
-          );
+          const already = await client.all<{ name: string }>(checkSql, [name]);
           if (already.length > 0) {
             await client.exec("COMMIT");
             return;
@@ -157,7 +168,7 @@ export function createSqliteAdapter(
           if (sql.trim().length > 0) {
             await client.exec(sql);
           }
-          await client.run(`INSERT INTO ${ident} (name) VALUES (?)`, [name]);
+          await client.run(insertSql, [name]);
           await client.exec("COMMIT");
         } catch (err) {
           try {

@@ -771,7 +771,15 @@ function warnIfNotCrossOriginIsolated(): boolean {
  * DIRTY, а не рядок без DIRTY.
  */
 function markAnonDirtyBeforeWrites(conn: SqliteConnection): SqliteConnection {
+  const migrate = conn.migrateAtomically;
   return {
+    migrateAtomically: migrate
+      ? (checkSql, sql, insertSql, name) => {
+          if (sqlMayWriteAnonData(sql) || sqlMayWriteAnonData(insertSql))
+            markAnonPartitionDirty();
+          return migrate(checkSql, sql, insertSql, name);
+        }
+      : undefined,
     exec(sql) {
       if (sqlMayWriteAnonData(sql)) markAnonPartitionDirty();
       return conn.exec(sql);
@@ -815,6 +823,7 @@ function makeMigrationClient(conn: SqliteConnection): SqliteMigrationClient & {
   const client: SqliteMigrationClient & {
     readonly batch: SqliteAtomicBatch["batch"] | undefined;
   } = {
+    migrateAtomically: conn.migrateAtomically,
     exec(sql) {
       return conn.exec(sql);
     },

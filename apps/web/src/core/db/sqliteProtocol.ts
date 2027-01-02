@@ -106,6 +106,14 @@ export type SqliteWorkerRequest =
       readonly kind: "batch";
       readonly statements: readonly SqliteWorkerStatement[];
     }
+  | {
+      readonly id: number;
+      readonly kind: "migrate";
+      readonly checkSql: string;
+      readonly sql: string;
+      readonly insertSql: string;
+      readonly name: string;
+    }
   | { readonly id: number; readonly kind: "diagnostics" }
   | { readonly id: number; readonly kind: "close" }
   | { readonly id: number; readonly kind: "wipe" }
@@ -153,6 +161,7 @@ export interface SqliteWorkerOpenResult {
    * ігнорував, а виклик без таймауту висів би вічно.
    */
   readonly batch?: true;
+  readonly migrate?: true;
 }
 
 /**
@@ -195,7 +204,7 @@ export type SqliteWorkerResponse =
   | {
       readonly id: number;
       readonly ok: true;
-      readonly kind: "exec" | "run" | "batch" | "close" | "wipe";
+      readonly kind: "exec" | "run" | "migrate" | "batch" | "close" | "wipe";
     }
   | {
       readonly id: number;
