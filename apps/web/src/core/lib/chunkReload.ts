@@ -95,31 +95,32 @@ const CHUNK_ERROR_PATTERNS: ReadonlyArray<RegExp> = [
 ];
 
 function getMessage(value: unknown): string {
-  if (!value) return "";
   if (typeof value === "string") return value;
-  if (typeof value === "object") {
-    const maybeError = value as { message?: unknown; toString?: () => string };
-    if (typeof maybeError.message === "string") return maybeError.message;
-    if (typeof maybeError.toString === "function") {
-      try {
-        return maybeError.toString();
-      } catch {
-        return "";
-      }
-    }
-  }
-  return "";
+  if (typeof value !== "object" || value === null) return "";
+  const payload = value as { message?: unknown; toString?: () => unknown };
+  const { message } = payload;
+  if (typeof message === "string") return message;
+  const stringify = payload.toString;
+  if (typeof stringify !== "function") return "";
+  const text = stringify.call(payload);
+  return typeof text === "string" ? text : "";
 }
 
 export function isChunkLoadError(err: unknown): boolean {
-  if (!err) return false;
-  const name =
-    typeof err === "object" && err !== null
-      ? ((err as { name?: unknown }).name ?? "")
-      : "";
-  if (name === "ChunkLoadError") return true;
-  const message = getMessage(err);
-  return CHUNK_ERROR_PATTERNS.some((re) => re.test(message));
+  try {
+    if (
+      typeof err === "object" &&
+      err !== null &&
+      (err as { name?: unknown }).name === "ChunkLoadError"
+    ) {
+      return true;
+    }
+    const message = getMessage(err);
+    return CHUNK_ERROR_PATTERNS.some((re) => re.test(message));
+  } catch {
+    // Error events can carry arbitrary values, including throwing getters.
+    return false;
+  }
 }
 
 /**
@@ -172,8 +173,8 @@ export interface ReloadOnceOptions {
 
 /**
  * Reload page once. Returns `true` якщо релоад виконано, `false` якщо
- * cooldown ще не минув, counter перевалив `MAX_RELOADS`, або у вкладці є
- * незбережений ввід (`isForcedReloadBlocked`).
+ * cooldown ще не минув, лічильник досяг `MAX_RELOADS`, бюджет не можна
+ * зберегти або у вкладці є незбережений ввід (`isForcedReloadBlocked`).
  *
  * Параметр `now` — лише для тестів; `options.guardUnsavedInput` описано в
  * {@link ReloadOnceOptions}.
@@ -219,54 +220,48 @@ export function reloadOnceForChunkError(
     return false;
   }
 
-  let storage: Storage | null = null;
   try {
-    storage = window.sessionStorage;
-  } catch {
-    storage = null;
-  }
+    const storage = window.sessionStorage;
+    // Layer 1: time cooldown.
+    const last = Number(storage.getItem(KEY) ?? 0);
+    if (last && now - last < COOLDOWN_MS) return false;
 
-  if (storage) {
-    try {
-      // Layer 1: time cooldown.
-      const last = Number(storage.getItem(KEY) ?? 0);
-      if (last && now - last < COOLDOWN_MS) return false;
-
-      // Layer 2: counter window. Reset if first-event > RESET_AFTER_MS ago.
-      let count = Number(storage.getItem(KEY_COUNT) ?? 0);
-      const firstAt = Number(storage.getItem(KEY_FIRST_AT) ?? 0);
-      if (!firstAt || now - firstAt > RESET_AFTER_MS) {
-        count = 0;
-        storage.setItem(KEY_FIRST_AT, String(now));
-      }
-
-      if (count >= MAX_RELOADS) {
-        const error = new ChunkPersistentError(
-          `Chunk persistently unavailable after ${count} reload(s) within ${RESET_AFTER_MS / 60_000}min — refusing to reload further. Likely persistent CDN issue or rolled-forward broken deploy.`,
-          count,
-        );
-        // Logged + thrown into the global error channel so Sentry / our
-        // ErrorBoundary can show a real fallback UI instead of yet another
-        // blank-screen reload-flicker.
-        logger.error("[chunkReload] " + error.message, error);
-        try {
-          window.dispatchEvent(
-            new CustomEvent("sergeant:chunk-persistent-error", {
-              detail: { reloadCount: count, error },
-            }),
-          );
-        } catch {
-          // jsdom CustomEvent isn't always full-feature; best-effort.
-        }
-        return false;
-      }
-
-      storage.setItem(KEY, String(now));
-      storage.setItem(KEY_COUNT, String(count + 1));
-    } catch {
-      // sessionStorage заблоковано (privacy mode тощо) — продовжуємо
-      // без guard, бо альтернатива гірша (порожній екран).
+    // Layer 2: counter window. Reset if first-event > RESET_AFTER_MS ago.
+    let count = Number(storage.getItem(KEY_COUNT) ?? 0);
+    if (!Number.isSafeInteger(count) || count < 0) count = 0;
+    const firstAt = Number(storage.getItem(KEY_FIRST_AT) ?? 0);
+    if (!firstAt || now - firstAt > RESET_AFTER_MS) {
+      count = 0;
+      storage.setItem(KEY_FIRST_AT, String(now));
     }
+
+    if (count >= MAX_RELOADS) {
+      const error = new ChunkPersistentError(
+        `Chunk persistently unavailable after ${count} reload(s) within ${RESET_AFTER_MS / 60_000}min — refusing to reload further. Likely persistent CDN issue or rolled-forward broken deploy.`,
+        count,
+      );
+      // Logged + thrown into the global error channel so Sentry / our
+      // ErrorBoundary can show a real fallback UI instead of yet another
+      // blank-screen reload-flicker.
+      logger.error("[chunkReload] " + error.message, error);
+      try {
+        window.dispatchEvent(
+          new CustomEvent("sergeant:chunk-persistent-error", {
+            detail: { reloadCount: count, error },
+          }),
+        );
+      } catch {
+        // jsdom CustomEvent isn't always full-feature; best-effort.
+      }
+      return false;
+    }
+
+    storage.setItem(KEY, String(now));
+    storage.setItem(KEY_COUNT, String(count + 1));
+  } catch {
+    // Без збереженого бюджету наступний документ почав би відновлення
+    // з нуля. Передаємо помилку звичайному обробнику замість циклу reload.
+    return false;
   }
   window.location.reload();
   return true;
