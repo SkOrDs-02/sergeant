@@ -14,7 +14,7 @@ import {
   markStorageBooting,
   markStorageReady,
 } from "../../../../core/db/storageReady";
-import { useAssetLinks } from "./useAssetLinks";
+import { txAmountInAsset, useAssetLinks } from "./useAssetLinks";
 
 function tx(id: string, amount: number, description: string): Transaction {
   return {
@@ -336,6 +336,7 @@ describe("useAssetLinks: курс події з привʼязаної опер�
     ...tx(id, amount, "Interactive Brokers"),
     accountCurrencyCode: 840,
     accountAmount: -100_000,
+    amountUah: uahPerUnit ? amount : null,
     fxRate: uahPerUnit ? { uahPerUnit, date: "2026-03-05" } : null,
   });
   const rateOf = (assets: ManualAsset[], id: string) =>
@@ -392,6 +393,56 @@ describe("useAssetLinks: курс події з привʼязаної опер�
       ...MARCH,
     });
     expect([saved.totalMinor, saved.noRateEventCount]).toEqual([0, 1]);
+  });
+
+  it("без гривневого еквівалента пропонує лише актив у валюті рахунку", () => {
+    const debit = {
+      ...usdCard("pending-fx", null, -100_000),
+      description: "Відкриття депозиту",
+    };
+    const usdDeposit = { ...deposit, id: "usd-deposit", currency: "USD" };
+    const eurDeposit = {
+      ...deposit,
+      id: "eur-deposit",
+      currency: "EUR",
+      fxRate: { uahPerUnit: 45, asOf: "2026-03-05" },
+    };
+    const { hook } = setup([debit], [deposit, eurDeposit, usdDeposit]);
+    expect(txAmountInAsset(debit, deposit)).toBeNull();
+    expect(txAmountInAsset(debit, eurDeposit)).toBeNull();
+    const [suggestion] = hook.result.current.links.suggestions;
+    expect(suggestion?.assets.map((asset) => asset.id)).toEqual([
+      "usd-deposit",
+    ]);
+    act(() => hook.result.current.links.accept(suggestion!, usdDeposit.id));
+    expect(eventsOf(hook.result.current.assets, usdDeposit.id)).toEqual([
+      expect.objectContaining({ amountMinor: 100_000 }),
+    ]);
+  });
+
+  it("точна гривнева сума зі statement лишається доступною без окремого курсу", () => {
+    const debit = {
+      ...usdCard("exact-uah", null, -4_120_000),
+      amountUah: -4_120_000,
+    };
+    expect(txAmountInAsset(debit, deposit)).toBe(4_120_000);
+    const { hook } = setup([debit], [usdFund]);
+    act(() =>
+      hook.result.current.links
+        .linkFor(debit)!
+        .onLink("usd", "contribution", 100_000),
+    );
+    expect(rateOf(hook.result.current.assets, "usd")?.uahPerUnit).toBe(41.2);
+  });
+
+  it("не пропонує створити гривневий актив з валютної операції з невідомим кодом", () => {
+    const debit = {
+      ...tx("pending-code", -100_000, "Відкриття депозиту"),
+      accountCurrencyCode: 0,
+      accountAmount: -100_000,
+    };
+    const { hook } = setup([debit], []);
+    expect(hook.result.current.links.suggestions).toEqual([]);
   });
 
   it("повернення несе курс, дохід і гривневий актив ні", () => {

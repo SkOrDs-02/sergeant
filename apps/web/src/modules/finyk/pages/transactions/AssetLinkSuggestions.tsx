@@ -15,6 +15,8 @@ import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
 import { Sheet } from "@shared/components/ui/Sheet";
 import { formatNumberUk } from "@sergeant/shared";
+import { CURRENCY_SYMBOL } from "@sergeant/finyk-domain/constants";
+import { accountAmountOf } from "@sergeant/finyk-domain/lib/foreignAccountTx";
 import {
   formatDateTimeShort,
   KYIV_TIME_ZONE,
@@ -113,12 +115,20 @@ export function AssetLinkSuggestions({
           <Card key={s.tx.id} className="space-y-2">
             <p className="text-style-label text-text">{titleOf(s)}</p>
             {(() => {
+              const { minor, currencyCode } = accountAmountOf(s.tx);
+              const symbol =
+                currencyCode === null ? "" : CURRENCY_SYMBOL[currencyCode];
               const amount = hidden
                 ? HIDDEN_AMOUNT_MASK
-                : `${formatNumberUk(Math.abs(Number(s.tx.amount)) / 100, {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })} ₴`;
+                : [
+                    formatNumberUk(Math.abs(minor) / 100, {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    }),
+                    symbol,
+                  ]
+                    .filter(Boolean)
+                    .join(" ");
               const when = txWhen(s);
               const body = (
                 <span className="min-w-0 flex-1">
