@@ -487,7 +487,9 @@ async function run() {
         WHEN query ILIKE 'DELETE FROM rate_limit_buckets%' THEN 'rate-cleanup'
         WHEN query ILIKE '%rate_limit_buckets%' THEN 'rate'
         WHEN query ILIKE '%sync_audit_log%' THEN 'audit'
-        WHEN query ILIKE '%deletion_requested_at%' THEN 'deletion'
+        WHEN query ILIKE 'SELECT deletion_requested_at FROM %' THEN 'guard'
+        WHEN query ILIKE '%deletion_requested_at%' AND query ILIKE '%session%' THEN 'session-user'
+        WHEN query ILIKE '%deletion_requested_at%' THEN 'user-projection'
         ELSE 'other' END AS category,
         sum(calls)::int AS calls,
         round(sum(total_exec_time)::numeric,2)::float8 AS "totalMs",
