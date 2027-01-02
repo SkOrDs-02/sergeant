@@ -638,7 +638,9 @@ describe("Внутрішній переказ у деталях", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /На картку/ }));
     expect(document.body.textContent).toContain("249,50");
-    expect(screen.getByText(/Комісія банку/).textContent).toContain("0,50");
+    expect(
+      screen.getByText(/Комісія банку також не ввійде у витрати/).textContent,
+    ).toContain("0,50");
   });
   it("працює в обох напрямках на межі місяців та усуває дубль виписки", () => {
     const data = details();

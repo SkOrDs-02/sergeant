@@ -286,7 +286,7 @@ export const finykPageMessages = {
     transferClose: "Закрити вибір",
     transferCredit: "Вибери зарахування на інший рахунок.",
     transferDebit: "Вибери списання з іншого рахунку.",
-    transferFee: "Комісія банку у списанні",
+    transferFee: "Комісія банку також не ввійде у витрати",
     transferBoth:
       "Обидві операції отримають категорію «Внутрішній переказ» і не ввійдуть у доходи та витрати.",
     transferBack: "Назад",
