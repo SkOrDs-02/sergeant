@@ -98,6 +98,72 @@ describe("appendWorkoutLines", () => {
     const activeLine = lines.find((l) => l.startsWith("[Фізрук активне"));
     expect(activeLine).toContain("поточній сесії");
   });
+
+  it("вибирає останнє датоване тренування, коли перед ним у кеші є пошкоджена дата", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    __setFizrukSqliteCacheForTests({
+      workouts: [
+        {
+          id: "invalid",
+          startedAt: "невідома дата",
+          endedAt: null,
+          items: [{ nameUk: "Старий запис" }],
+        },
+        {
+          id: "dated",
+          startedAt: "2026-06-14T12:00:00Z",
+          endedAt: "2026-06-14T13:00:00Z",
+          items: [{ nameUk: "Присід" }],
+        },
+      ] as never,
+    });
+    const lines: string[] = [];
+    appendWorkoutLines(lines);
+    expect(lines).toContain("[Останнє тренування вправи] Присід");
+    expect(lines[0]).toContain("за останні 7 днів сесій: 1");
+  });
+
+  it("позначає відсутню дату та зберігає відомий підсумок завершених сесій", () => {
+    __setFizrukSqliteCacheForTests({
+      workouts: [
+        {
+          id: "invalid",
+          startedAt: "невідома дата",
+          endedAt: null,
+          items: [{ nameUk: "Недатований запис" }],
+        },
+        {
+          id: "completed",
+          endedAt: "2026-06-14T13:00:00Z",
+          items: [],
+        },
+      ] as never,
+    });
+    const lines: string[] = [];
+    appendWorkoutLines(lines);
+    expect(lines[0]).toContain("завершених всього: 1");
+    expect(lines[0]).toMatch(/остання дата: —$/);
+    expect(lines.join("\n")).not.toContain("Недатований запис");
+  });
+
+  it("не видає завершене тренування за активне після відновлення кешу", () => {
+    __setFizrukSqliteCacheForTests({
+      workouts: [
+        {
+          id: "closed",
+          startedAt: "2026-06-14T12:00:00Z",
+          endedAt: "2026-06-14T13:00:00Z",
+          items: [{ name: "Жим" }, { exercise: "Тяга" }, {}],
+        },
+      ] as never,
+    });
+    localStorage.setItem("fizruk_active_workout_id_v1", "closed");
+    const lines: string[] = [];
+    appendWorkoutLines(lines);
+    expect(lines).toContain("[Фізрук активне тренування] немає");
+    expect(lines).toContain("[Останнє тренування вправи] Жим, Тяга, —");
+  });
 });
 
 describe("appendRoutineLines", () => {
