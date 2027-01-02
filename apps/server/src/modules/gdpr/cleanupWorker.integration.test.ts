@@ -138,6 +138,42 @@ describe("GDPR cleanup — real claim, retry and redaction SQL", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
+  it("retains the redacted identifier until 30 days after completion, not creation", async () => {
+    const recent = await enqueue("stripe");
+    const expired = await enqueue("stripe");
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async () => new Response(null, { status: 204 }));
+    expect(await processBatch(pool, { fetchImpl })).toMatchObject({
+      completed: 2,
+      purged: 0,
+    });
+    // Обидва завдання створені давно. Відрізняється лише час підтвердження.
+    await pool.query(
+      `UPDATE gdpr_cleanup_queue
+          SET created_at = NOW() - INTERVAL '40 days',
+              completed_at = NOW() - CASE WHEN id = $1 THEN INTERVAL '29 days' ELSE INTERVAL '31 days' END
+        WHERE id IN ($1, $2)`,
+      [recent, expired],
+    );
+    expect(await processBatch(pool, { fetchImpl })).toMatchObject({
+      processed: 0,
+      purged: 1,
+    });
+    const { rows } = await pool.query(
+      "SELECT id::text, user_id, email, stripe_customer_id FROM gdpr_cleanup_queue WHERE id IN ($1, $2)",
+      [recent, expired],
+    );
+    expect(rows).toEqual([
+      {
+        id: String(recent),
+        user_id: "deleted-test-user",
+        email: null,
+        stripe_customer_id: null,
+      },
+    ]);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
   it("completes an already-missing contact and redacts its snapshot", async () => {
     const id = await enqueue("resend");
     const fetchImpl = vi
