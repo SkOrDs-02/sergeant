@@ -41,6 +41,8 @@ export interface SwipeToActionProps {
   rightActionLabel?: string | undefined;
   /** Вимкни дубль, якщо рядок уже має власну кнопку дії. */
   showDesktopActions?: boolean | undefined;
+  /** У вузькому рядку з сумою віддати всю ширину вмісту, дії показати під ним. */
+  wrapDesktopActions?: boolean | undefined;
   leftActionLabel?: string | undefined;
 }
 
@@ -75,6 +77,7 @@ function SwipeToActionImpl({
   showHint = false,
   hintText,
   showDesktopActions = true,
+  wrapDesktopActions = false,
   rightActionLabel,
   leftActionLabel,
 }: SwipeToActionProps) {
@@ -244,6 +247,7 @@ function SwipeToActionImpl({
       <div
         className={cn(
           "group/swipe relative flex overflow-hidden rounded-panel",
+          wrapDesktopActions && "flex-wrap",
           // Рамка фокуса малюється назовні рядка, у спокої її не зрізаємо.
           offset === 0 && "has-[:focus-visible]:overflow-visible",
         )}
@@ -293,7 +297,10 @@ function SwipeToActionImpl({
         )}
         <div
           data-no-swipe
-          className="min-w-0 flex-1"
+          className={cn(
+            "min-w-0 flex-1",
+            wrapDesktopActions && "basis-[12rem]",
+          )}
           style={{
             transform: `translateX(${committed ? (offset < 0 ? -MAX_SWIPE * 2 : MAX_SWIPE * 2) : offset}px)`,
             transition:
@@ -320,6 +327,7 @@ function SwipeToActionImpl({
             className={cn(
               // Кнопкам своє місце. Навіть прозорий шар поверх числа ловив клік.
               "flex shrink-0 items-center gap-1 px-2 pointer-coarse:hidden",
+              wrapDesktopActions && "ml-auto",
               "pointer-events-none opacity-0 transition-opacity",
               "group-hover/swipe:pointer-events-auto group-focus-within/swipe:pointer-events-auto",
               "group-hover/swipe:opacity-100 group-focus-within/swipe:opacity-100",

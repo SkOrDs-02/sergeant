@@ -126,6 +126,7 @@ function TxListItemImpl({
       )}
       <div ref={rowInertRef} className={cn(selectMode && "pl-8", "relative")}>
         <SwipeToAction
+          wrapDesktopActions
           disabled={selectMode}
           onSwipeLeft={
             canSwipeLeft
@@ -152,7 +153,7 @@ function TxListItemImpl({
           }
         >
           <div className="flex flex-wrap items-center">
-            <div className="min-w-0 grow basis-[min-content]">
+            <div className="min-w-0 flex-[1_1_12rem]">
               <TxRow
                 tx={tx}
                 onClick={

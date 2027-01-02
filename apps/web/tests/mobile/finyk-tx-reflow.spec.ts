@@ -40,9 +40,11 @@ test("категорія й заголовок вибору не перекри�
     await expect
       .poll(() =>
         amount.evaluate((el) => {
-          const box = el.getBoundingClientRect();
+          const text = document.createRange();
+          text.selectNodeContents(el);
+          const box = text.getBoundingClientRect();
           return (
-            el.getClientRects().length === 1 &&
+            box.height <= parseFloat(getComputedStyle(el).lineHeight) + 1 &&
             box.left >= 0 &&
             box.right <= window.innerWidth
           );
@@ -98,4 +100,49 @@ test("категорія й заголовок вибору не перекри�
       }),
     )
     .toBeLessThanOrEqual(1);
+});
+
+test.describe("На телефоні", () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test("довга назва не виштовхує Повторити з рядка", async ({ page }) => {
+    await page.setViewportSize({ width: 393, height: 850 });
+    await applyScenario(page, "finyk-month", "/finyk/transactions");
+    await expect(
+      page.getByText("Сільпо", { exact: true }).first(),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Запис", exact: true }).click();
+    const dialog = page.getByRole("dialog").last();
+    const label = "Продукти на тиждень у Сільпо біля дому";
+    await dialog.getByPlaceholder("0", { exact: true }).fill("1250");
+    await dialog.getByPlaceholder("Назва", { exact: true }).fill(label);
+    await dialog.getByRole("button", { name: "Додати витрату" }).click();
+    await expect(dialog).toBeHidden();
+    const row = page
+      .getByText(label, { exact: true })
+      .first()
+      .locator("xpath=ancestor::button[1]");
+    const repeat = page
+      .getByRole("button", { name: /Повторити.*Продукти на тиждень/ })
+      .first();
+    await expect(repeat).toBeVisible();
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+    for (const width of [393, 360]) {
+      await page.setViewportSize({ width, height: 850 });
+      await expect
+        .poll(async () => {
+          const a = await row.boundingBox(),
+            b = await repeat.boundingBox();
+          return (
+            !!a &&
+            !!b &&
+            b.y + b.height / 2 >= a.y &&
+            b.y + b.height / 2 <= a.y + a.height &&
+            b.x >= a.x + a.width - 1
+          );
+        })
+        .toBe(true);
+    }
+  });
 });
