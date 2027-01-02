@@ -89,6 +89,11 @@ describe("duplicateDeleteAnswers", () => {
     ).toBe(0);
   });
 
+  it("стороннє питання в попередній репліці вибору не дозволяє", () => {
+    const previous = [sergeant({ text: "Записав. Додати ще щось?" })];
+    expect(duplicateDeleteAnswers([del("uuid-a")], previous).size).toBe(1);
+  });
+
   it("щойно записану витрату видаляє, а зі списку двох питає", () => {
     const calls = [del("uuid-a")];
     const ask = (toolRefs: string) =>

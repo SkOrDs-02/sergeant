@@ -31,6 +31,13 @@ import type { ToolCallEnvelope } from "./toolCallSchema";
 /** Початок відповіді; за ним наступний хід бачить, що людину вже спитали. */
 const ASK_PREFIX = "Спершу питання до людини";
 
+/**
+ * Питання саме про однакові записи, яке модель поставила сама, без виклику.
+ * Будь-яке «?» не годиться: «Додати ще щось?» дозволу обирати не дає. Не
+ * впізнали питання: людина побачить одне повторне, а не зайве видалення.
+ */
+const DUPLICATE_QUESTION_RE = /однаков|дубл|обид/i;
+
 /** Репліка історії в тому обсязі, який читає запобіжник. */
 export interface ChatReply {
   role: string;
@@ -65,7 +72,8 @@ function alreadySettled(
   twins: readonly string[],
   previous: ChatReply | undefined,
 ): boolean {
-  if (previous?.text?.includes("?")) return true;
+  const text = previous?.text ?? "";
+  if (text.includes("?") && DUPLICATE_QUESTION_RE.test(text)) return true;
   const refs = typeof previous?.toolRefs === "string" ? previous.toolRefs : "";
   if (refs.includes(ASK_PREFIX)) return true;
   return refs.includes(id) && !twins.some((t) => refs.includes(t));
