@@ -242,7 +242,11 @@ function SwipeToActionImpl({
     <>
       {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- слухач лише перехоплює Delete від сфокусованих нащадків; сам контейнер не інтерактивний */}
       <div
-        className="group/swipe relative flex overflow-hidden rounded-panel"
+        className={cn(
+          "group/swipe relative flex overflow-hidden rounded-panel",
+          // Рамка фокуса малюється назовні рядка, у спокої її не зрізаємо.
+          offset === 0 && "has-[:focus-visible]:overflow-visible",
+        )}
         onKeyDown={onKeyDown}
       >
         {showLeft && (

@@ -39,7 +39,7 @@ export function HabitCounterControl({
     "focus-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-style-label-lg font-semibold disabled:cursor-not-allowed disabled:opacity-50";
   return (
     <div
-      className="flex items-center"
+      className="flex min-w-0 items-center"
       data-habit-state={done ? "done" : futureDay ? "future" : "open"}
     >
       <button
@@ -56,7 +56,7 @@ export function HabitCounterControl({
           `text-muted` (зйомка 2026-11-18): блідий лічильник читався як
           вимкнений. Виконаний день додає лише вагу. */}
       <span
-        className="flex min-w-[3.5rem] max-w-[5.5rem] flex-col items-center"
+        className="flex min-w-14 max-w-[5.5rem] flex-col items-center text-center [overflow-wrap:anywhere]"
         aria-live="polite"
       >
         <span className="sr-only">{name}: </span>

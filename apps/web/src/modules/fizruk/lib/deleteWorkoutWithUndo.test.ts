@@ -47,6 +47,49 @@ describe("deleteWorkoutWithUndo", () => {
     navigator.vibrate = vi.fn();
   });
 
+  it.each([false, true])(
+    "після Повернути чекає рядок, не перебирає фокус іншої дії (%s)",
+    async (moveFocus) => {
+      const { api, captured } = makeToast();
+      const list = document.createElement("div");
+      list.dataset["workoutHistory"] = "";
+      const other = document.createElement("button");
+      const toast = document.createElement("div");
+      toast.dataset["toastId"] = "1";
+      const undo = document.createElement("button");
+      toast.append(undo);
+      document.body.append(list, other, toast);
+      undo.focus();
+      try {
+        deleteWorkoutWithUndo({
+          toast: api,
+          workout,
+          deleteWorkout: vi.fn(),
+          restoreWorkout: vi.fn(),
+        });
+        captured.action!.onClick();
+        // Запис з окремого екрана повертається після наступного кадру.
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => resolve()),
+        );
+        if (moveFocus) other.focus();
+        const row = document.createElement("div");
+        row.dataset["historyWorkoutId"] = workout.id;
+        const button = document.createElement("button");
+        row.append(button);
+        list.append(row);
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => resolve()),
+        );
+        expect(document.activeElement).toBe(moveFocus ? other : button);
+      } finally {
+        list.remove();
+        other.remove();
+        toast.remove();
+      }
+    },
+  );
+
   it("не повертає тренування іншому власнику", () => {
     const owner = vi.spyOn(writer, "getFizrukWriteOwner").mockReturnValue("A");
     try {

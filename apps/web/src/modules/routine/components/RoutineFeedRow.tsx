@@ -73,7 +73,7 @@ export function RoutineFeedRow({
     ? messages.routine.dayFeed.skipped
     : singleDayDetail(e.subtitle);
   return (
-    <div>
+    <div className="border-b border-line">
       <SwipeToAction
         onSwipeRight={
           habitId && !e.completed && !skipped && e.date <= todayKey
@@ -93,11 +93,17 @@ export function RoutineFeedRow({
         rightLabel={M.undo}
         rightColor="bg-brand-strong"
       >
-        <div className="border-b border-line py-1.5 flex flex-col gap-2">
-          <div className="flex items-start justify-between gap-3 sm:gap-2">
+        <div className="py-1.5 flex flex-col gap-2">
+          <div
+            className={cn(
+              "flex items-start justify-between gap-x-3 sm:gap-x-2",
+              counterTarget !== null && "flex-wrap",
+            )}
+          >
             <div
               className={cn(
-                "min-w-0 flex-1 flex flex-col justify-center",
+                "min-w-0 flex flex-col justify-center",
+                counterTarget !== null ? "flex-[1_1_7rem]" : "flex-1",
                 (e.habitId || e.fizruk) &&
                   "cursor-pointer min-h-[44px] rounded-lg focus-ring",
               )}
@@ -155,7 +161,7 @@ export function RoutineFeedRow({
                 </p>
               )}
             </div>
-            <div className="flex items-start gap-2 shrink-0">
+            <div className="ml-auto flex max-w-full shrink-0 items-start gap-2">
               {e.fizruk && (
                 <Button
                   tone="neutral"

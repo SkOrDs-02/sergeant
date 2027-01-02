@@ -1,3 +1,4 @@
+/** Status: Active. */
 import { emptyPrefsColumns } from "@sergeant/finyk-domain/domain/prefsDelta";
 import { describe, expect, it } from "vitest";
 
@@ -15,6 +16,52 @@ import {
 } from "./prefsMerge.js";
 
 const T = (hhmm: string): number => Date.parse(`2026-11-29T${hhmm}:00.000Z`);
+
+describe("службові мітки налаштувань", () => {
+  it("зберігає придатні мітки навіть у частково пошкодженому записі", () => {
+    expect(
+      readMeta({
+        _sync: {
+          floor: Infinity,
+          scalarFloor: -1,
+          ts: { "e:ok": 42, "e:bad": NaN, "d:bad": "25" },
+          dv: { "e:ok": "device-a", "d:bad": 17 },
+        },
+      }),
+    ).toEqual({ floor: 0, ts: { "e:ok": 42 }, dv: { "e:ok": "device-a" } });
+  });
+
+  it("прибирає службові мітки з об'єкта, зберігаючи решту полів рядка", () => {
+    const prefs = { customOption: "saved", _sync: { floor: 10 } };
+    expect(stripPrefsRowMeta({ prefs_json: prefs, id: "prefs" })).toEqual({
+      prefs_json: { customOption: "saved" },
+      id: "prefs",
+    });
+    expect(prefs._sync).toEqual({ floor: 10 });
+  });
+
+  it.each(["[", "[]", null])(
+    "залишає легасі-поле без об'єкта налаштувань як є (%j)",
+    (prefs_json) => {
+      expect(stripPrefsRowMeta({ prefs_json })).toEqual({ prefs_json });
+    },
+  );
+
+  it("приймає правку з тим самим часом, якщо у старої мітки немає пристрою", () => {
+    const state: FinykPrefsState = {
+      ...blank(),
+      prefs: { _sync: { ts: { "s:bal": 100 }, dv: {} } },
+    };
+    const result = mergeFinykPrefsDelta(
+      state,
+      { v: 2, scalars: { showBalance: false } },
+      100,
+      "device-a",
+    );
+    expect(result.state.showBalance).toBe(false);
+    expect(result.effective.scalars).toEqual({ showBalance: false });
+  });
+});
 
 it("старий знімок враховує новіші правки полів і відсікає давніші", () => {
   const income: FinykPrefsDelta = {
@@ -607,6 +654,24 @@ describe("legacy-знімок старого клієнта над рядком 
     ...over,
   });
 
+  it("старий знімок не повертає зняте виключення, а явна дельта може", () => {
+    const withExcluded = apply(blank(), exclude("tx-old"), T("10:00"));
+    const removed = apply(
+      withExcluded,
+      { v: 2, excluded: { add: [], remove: ["tx-old"] } },
+      T("10:01"),
+    );
+    const fromSnapshot = leg(
+      removed,
+      cols({}, { excluded: ["tx-old", "tx-new"] }),
+      T("10:02"),
+    );
+    expect(fromSnapshot.excluded).toEqual(["tx-new"]);
+
+    const readded = apply(fromSnapshot, exclude("tx-old"), T("10:03"));
+    expect(readded.excluded).toEqual(["tx-new", "tx-old"]);
+  });
+
   it("не воскрешає видалений рахунок готівки й видалене правило", () => {
     let s = apply(
       blank(),
@@ -698,6 +763,30 @@ function cashOf2(s: FinykPrefsState) {
 }
 
 describe("невідомі й нові поля готівки та prefs_json", () => {
+  it("пізня дельта відсікає лише застарілий прапорець готівки", () => {
+    const recent = apply(
+      baseState(),
+      { v: 2, cash: { flowOptions: { countDeposits: true } } },
+      T("10:02"),
+    );
+    const result = mergeFinykPrefsDelta(
+      recent,
+      {
+        v: 2,
+        cash: {
+          flowOptions: { countDeposits: false, countPartialReversals: true },
+        },
+      },
+      T("10:01"),
+    );
+    expect(result.state.prefs["cashOnHand"]).toMatchObject({
+      flowOptions: { countDeposits: true, countPartialReversals: true },
+    });
+    expect(result.effective.cash?.flowOptions).toEqual({
+      countPartialReversals: true,
+    });
+  });
+
   it("ignoredDepositTxIds зливається як множина add/remove", () => {
     let s = baseState();
     s = apply(
