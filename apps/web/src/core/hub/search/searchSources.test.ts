@@ -253,6 +253,84 @@ describe("searchSources.performSearch (audit 03 F22 — scoring)", () => {
     expect(meal!.title).toBe("Овочевий салат");
   });
 
+  it("оновлює назву прийому їжі після редагування запису з тим самим ID", () => {
+    const mealId = "search-edited-meal";
+    seedNutrition({
+      "2026-11-20": {
+        meals: [{ id: mealId, name: "Салат із редискою" }],
+      },
+    });
+    expect(performSearch("редискою")).toContainEqual(
+      expect.objectContaining({ id: `nutrition_m_${mealId}` }),
+    );
+
+    seedNutrition({
+      "2026-11-20": {
+        meals: [{ id: mealId, name: "Салат із грушею" }],
+      },
+    });
+    expect(
+      performSearch("редискою").some((hit) => hit.module === "nutrition"),
+    ).toBe(false);
+    expect(performSearch("грушею")).toContainEqual(
+      expect.objectContaining({
+        id: `nutrition_m_${mealId}`,
+        title: "Салат із грушею",
+      }),
+    );
+  });
+
+  it("показує актуальну калорійність при повторному запиті", () => {
+    const meal = { id: "search-edited-kcal", name: "Булгур з овочами" };
+    const logWithCalories = (kcal: number) => ({
+      "2026-11-21": { meals: [{ ...meal, macros: { kcal } }] },
+    });
+    const findMeal = () =>
+      performSearch("булгур").find(
+        (hit) => hit.id === `nutrition_m_${meal.id}`,
+      );
+    seedNutrition(logWithCalories(230));
+    expect(findMeal()?.subtitle).toBe("2026-11-21 · 230 ккал");
+
+    seedNutrition(logWithCalories(320));
+    expect(findMeal()?.subtitle).toBe("2026-11-21 · 320 ккал");
+
+    clearNutritionSqliteCache();
+    expect(findMeal()).toBeUndefined();
+  });
+
+  it("залишає найсвіжіший однойменний прийом їжі й обмежує видачу десятьма збігами", () => {
+    seedNutrition({
+      "2026-11-22": {
+        meals: [
+          { id: "old-omelette", name: "Омлет із сиром" },
+          { id: "older-omelette", name: "Омлет із зеленню" },
+        ],
+      },
+      "2026-11-23": {
+        meals: [
+          { id: "new-omelette", name: "Омлет із сиром" },
+          { id: "new-omelette-repeat", name: "Омлет із сиром" },
+          ...Array.from({ length: 10 }, (_, index) => ({
+            id: `omelette-${index}`,
+            name: `Омлет, порція ${index + 1}`,
+          })),
+        ],
+      },
+    });
+
+    const hits = performSearch("омлет").filter(
+      (hit) => hit.module === "nutrition",
+    );
+    expect(hits.map((hit) => hit.id)).toEqual([
+      "nutrition_m_new-omelette",
+      ...Array.from(
+        { length: 9 },
+        (_, index) => `nutrition_m_omelette-${index}`,
+      ),
+    ]);
+  });
+
   it("matches a Fizruk workout by exercise name (canonical SQLite cache)", () => {
     seedFizruk({
       workouts: [
