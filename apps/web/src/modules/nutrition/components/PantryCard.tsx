@@ -568,7 +568,8 @@ export function PantryCard({
 
   if (syncing) {
     return (
-      <Card className="p-4">
+      // Фокус сюди, якщо останній продукт прибрали ще до першого pull.
+      <Card className="p-4" tabIndex={-1} data-pantry-add="">
         <EmptyState
           compact
           title={messages.nutrition.pantrySyncing.title}

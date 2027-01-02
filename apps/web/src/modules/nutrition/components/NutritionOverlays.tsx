@@ -161,6 +161,17 @@ export function NutritionOverlays({
     return pantryRowButton(key) ?? pantryListFallback();
   };
 
+  // Pull міг прибрати чи перенести страву, поки її правка відкрита.
+  const canSaveEditedMeal = () => {
+    if (!editingMeal?.id || !editingMeal.date) return true;
+    const { id, date } = editingMeal;
+    if (log.nutritionLog[date]?.meals?.some((m) => m.id === id)) return true;
+    log.setAddMealSheetOpen(false);
+    setEditingMeal(null);
+    toast.warning(nutritionPagesMessages.mealGone);
+    return false;
+  };
+
   const takeEditedItem = () => {
     const { itemId, idx } = pantry.itemEdit;
     // Pull міг зсунути позиції, поки аркуш відкритий: адреса це id.
@@ -195,6 +206,13 @@ export function NutritionOverlays({
         setTimeout(() => focusRestoredPantryRow(taken.key));
       },
     });
+  };
+
+  const saveEditedItem: typeof pantry.onSaveItemEdit = (...args) => {
+    const { itemId, name } = pantry.itemEdit;
+    if (itemId && !pantry.pantryItems.some((item) => item.id === itemId))
+      toast.warning(t.notSaved.replace("{name}", name));
+    pantry.onSaveItemEdit(...args);
   };
 
   const showHalved = (left: string) => {
@@ -305,7 +323,7 @@ export function NutritionOverlays({
             open: false,
           }))
         }
-        onSave={pantry.onSaveItemEdit}
+        onSave={saveEditedItem}
         onRemove={removeEditedItem}
         returnFocusFallback={focusAfterItemSheet}
         onFinish={() => takeEditedItem()?.undo ?? null}
@@ -359,6 +377,7 @@ export function NutritionOverlays({
           markComposeSaved(NUTRITION_MEAL_COMPOSE_KEY);
           return wrappedSaveMeal(meal, photoFile, newDate, extras);
         }}
+        canSaveEdit={canSaveEditedMeal}
         initialStep={addMealInitialStep}
         initialSourceTab={addMealInitialSourceTab}
         initialMealType={addMealInitialMealType}
