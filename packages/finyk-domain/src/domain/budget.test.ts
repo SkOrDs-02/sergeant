@@ -933,3 +933,73 @@ describe("budget: limit percent wording", () => {
     expect(formatLimitUsedLabel(u.pctRaw)).toBe("222% використано");
   });
 });
+
+describe("budget: finite form amounts", () => {
+  it.each(["Infinity", "1e309"])(
+    "rejects a non-finite limit and goal target: %s",
+    (amount) => {
+      expect
+        .soft(
+          validateLimitBudgetForm({ categoryId: "food", limit: amount })
+            .normalized,
+        )
+        .toBeNull();
+      expect(
+        validateGoalBudgetForm({ name: "Резерв", targetAmount: amount })
+          .normalized,
+      ).toBeNull();
+    },
+  );
+
+  it.each(["Infinity", "not-a-number"])(
+    "rejects a non-finite saved amount: %s",
+    (savedAmount) => {
+      const result = validateGoalBudgetForm({
+        name: "Резерв",
+        targetAmount: 100,
+        savedAmount,
+      });
+      expect(result.normalized).toBeNull();
+      expect(result.error).toBeTruthy();
+    },
+  );
+
+  it("keeps a blank saved amount at zero", () => {
+    expect(
+      validateGoalBudgetForm({
+        name: "Резерв",
+        targetAmount: "100.50",
+        savedAmount: "",
+      }).normalized,
+    ).toMatchObject({ targetAmount: 100.5, savedAmount: 0 });
+  });
+});
+
+describe("budget: forecast boundaries", () => {
+  const now = new Date("2026-06-10T12:00:00Z");
+
+  it("ignores undated and future records when setting the forecast window", () => {
+    expect(getRecordedDays([{}, { date: "2026-06-12" }], now)).toBe(10);
+  });
+
+  it("uses the first recorded Kyiv day even when the UTC date differs", () => {
+    expect(
+      getRecordedDays(
+        [
+          { date: "2026-06-10T08:00:00Z" },
+          { date: "2026-06-08T22:15:00Z" },
+          {},
+        ],
+        now,
+      ),
+    ).toBe(2);
+  });
+
+  it("does not alert ahead of time once the limit is already exhausted", () => {
+    expect(calcLimitPace({ limit: 100 }, 100, now)).toEqual({
+      forecast: 300,
+      forecastOverLimit: false,
+      daysUntilOver: null,
+    });
+  });
+});
