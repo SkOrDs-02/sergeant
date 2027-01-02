@@ -167,10 +167,17 @@ export async function importFizrukResidualFromMmkv(
 
   if (ops.length > 0) {
     try {
-      await applyFizrukDualWriteOps(client, ops, {
+      const result = await applyFizrukDualWriteOps(client, ops, {
         userId,
         clientTs: STALE_TIMESTAMP,
       });
+      if (result.errored > 0) {
+        console.warn(
+          "[fizruk.residualImport] some ops failed; MMKV keys retained",
+          result.errored,
+        );
+        return { imported: false, cleaned: false };
+      }
     } catch (err) {
       console.warn(
         "[fizruk.residualImport] apply failed; MMKV keys retained",
