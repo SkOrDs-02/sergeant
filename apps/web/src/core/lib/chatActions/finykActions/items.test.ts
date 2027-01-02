@@ -252,3 +252,64 @@ describe("editAsset", () => {
     expect(write).not.toHaveBeenCalled();
   });
 });
+
+describe("списки змішаних даних Finyk", () => {
+  it.each([
+    {
+      label: "прихована",
+      state: { hiddenTransactions: ["manual_expense"] },
+      heading: "Приховані",
+      absent: "Не враховуються в статистиці",
+    },
+    {
+      label: "виключена зі статистики",
+      state: { excludedStatTxIds: ["manual_expense"] },
+      heading: "Не враховуються в статистиці",
+      absent: "Приховані",
+    },
+  ])(
+    "знаходить підпис ручного запису через збережений ключ, коли операція $label",
+    ({ state, heading, absent }) => {
+      seed({
+        ...state,
+        manualExpenses: [
+          { id: "expense", amount: 80.5, description: "Книгарня" },
+        ],
+      });
+
+      const result = list("hidden");
+      expect(result).toContain(
+        `${heading}: manual_expense «Книгарня» на 80,5 грн`,
+      );
+      expect(result).not.toContain(absent);
+    },
+  );
+
+  it("повертає запасні назву та валюту ручного активу, зберігаючи точну суму", () => {
+    seed({ manualAssets: [{ id: "legacy-asset", amount: 123.45 }] });
+    expect(list("assets")).toBe(
+      "Активи: без назви (id:legacy-asset) · 123,45 UAH",
+    );
+  });
+
+  it("використовує канонічну суму й день, якщо старий рядок містить обидва формати", () => {
+    seed({
+      subscriptions: [
+        {
+          id: "mixed",
+          name: "Хмара",
+          amount: 17,
+          expectedAmount: 1250,
+          dayOfMonth: 2,
+          billingDay: 7,
+        },
+        { id: "unknown", billingDay: 35 },
+      ],
+    });
+    const out = list("subscriptions");
+    expect(out).toContain("Хмара (id:mixed) · 12,5 грн · 7-го числа");
+    expect(out).toContain("без назви (id:unknown) · наступне списання");
+    expect(out).not.toContain("17 грн");
+    expect(out).not.toContain("35-го числа");
+  });
+});
