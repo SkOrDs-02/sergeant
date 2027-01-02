@@ -5,8 +5,10 @@
  * --streamProbe для 2–50 користувачів вмикає SSE лише на стенді (ADR-0065).
  * Для порівняння з одним процесом додати --replicas 2 --poolSize 5.
  * --streamLog з --streamProbe читає спільний журнал PostgreSQL (ADR-0108).
+ * В обох режимах --streamProbe пауза 3 с до прогріву й 150 мс перед кожним піком.
  * --openStreams тримає по два потоки на акаунт упродовж усіх піків.
  * Код 1 після очищення, якщо за 3 с інший потік не отримав усі події.
+ * --tracePool додає до кожної репліки тривалості очікувань за запитами без ідентифікаторів.
  * --cookies передає всі непорожні cookie другого входу. Потрібен локальний Docker.
  */
 import { openPeakStreams, probeStreams } from "./qa-stream-probe.mjs";
@@ -27,6 +29,7 @@ const {
     cookies,
     poolSize,
     profile,
+    tracePool,
     replicas,
     repeat,
     redis,
@@ -41,6 +44,7 @@ const {
     cold: { type: "boolean", default: false },
     cookies: { type: "boolean", default: false },
     poolSize: { type: "string" },
+    tracePool: { type: "boolean", default: false },
     profile: { type: "boolean", default: false },
     replicas: { type: "string", default: "1" },
     repeat: { type: "string", default: "1" },
@@ -50,7 +54,7 @@ const {
 });
 assert(
   positionals.length <= 2,
-  "Expected [count] [peak] [--cold] [--cookies] [--poolSize N] [--replicas N] [--repeat N] [--profile] [--redis] [--holdBack] [--streamProbe] [--streamLog] [--openStreams]",
+  "Expected [count] [peak] [--cold] [--cookies] [--poolSize N] [--replicas N] [--repeat N] [--profile] [--tracePool] [--redis] [--holdBack] [--streamProbe] [--streamLog] [--openStreams]",
 );
 if (poolSize !== undefined)
   assert(/^(?:[1-9]|[1-5][0-9]|60)$/.test(poolSize), "poolSize must be 1..60");
@@ -106,6 +110,7 @@ const users = Array.from({ length: count }, (_, i) => ({
 let stage;
 let redisContainer;
 const servers = [];
+let timerControl;
 // Для p95 об’єднуємо вихідні виміри, а не перцентилі різних процесів.
 function aggregate(reports) {
   const replicas = reports.map(
@@ -346,10 +351,10 @@ async function run() {
   }
   const origins = [];
   for (let i = 0; i < Number(replicas); i++) {
-    const server = fork(
-      new URL("./qa-lifecycle-api.mjs", import.meta.url),
-      profile ? ["--profile"] : [],
-    );
+    const server = fork(new URL("./qa-lifecycle-api.mjs", import.meta.url), [
+      ...(profile ? ["--profile"] : []),
+      ...(tracePool ? ["--tracePool"] : []),
+    ]);
     servers.push(server);
     const port = await responseFromApi(server);
     assert(Number.isInteger(port) && port > 0 && port <= 65535);
@@ -404,6 +409,9 @@ async function run() {
   if (openStreams) {
     stage = "openStreams";
     peakConnections = await openPeakStreams(origins, users);
+  }
+  // Обидва режими SSE мають однакові паузи перед вимірюваннями.
+  if (streamProbe) {
     await pool.query("SELECT pg_stat_statements_reset()");
     await delay(3000);
     streams.idle3s = (
@@ -419,9 +427,13 @@ async function run() {
     ).rows[0];
     console.log(
       "active streams",
-      peakConnections.count(),
+      peakConnections?.count() ?? 0,
       JSON.stringify(streams.idle3s),
     );
+  }
+  if (tracePool) {
+    timerControl = fork(new URL("./qa-timer-control.mjs", import.meta.url));
+    assert.equal(await responseFromApi(timerControl), "ready");
   }
   const widths = [50, 200]
     .filter((n) => n < peak)
@@ -440,12 +452,14 @@ async function run() {
         });
     }
     // Зсуваємо початок піків відносно секундного опитування журналу.
-    if (openStreams && connected) await delay(150);
+    if (streamProbe && connected) await delay(150);
     const retry = [];
     await pool.query("SELECT pg_stat_statements_reset()");
     const evalStart = redis
       ? await responseFromApi(servers[0], "evalCount")
       : 0;
+    // Контрольне вікно охоплює обидва процеси API разом із керівними IPC.
+    if (timerControl) await responseFromApi(timerControl, "begin");
     await Promise.all(
       servers.map((server) => responseFromApi(server, "begin")),
     );
@@ -472,6 +486,8 @@ async function run() {
       servers.map((server) => responseFromApi(server, "end")),
     );
     const stats = aggregate(reports);
+    if (timerControl)
+      stats.timerControl = await responseFromApi(timerControl, "end");
     if (peakConnections) stats.openStreams = peakConnections.count();
     if (redis) {
       stats.redisEvalCalls =
@@ -664,6 +680,7 @@ try {
 } finally {
   await peakConnections?.close();
   for (const u of users) u.agent?.destroy();
+  if (timerControl?.connected) timerControl.disconnect();
   for (const server of servers) if (server.connected) server.disconnect();
   try {
     await redisContainer?.stop();
