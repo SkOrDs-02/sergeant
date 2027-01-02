@@ -22,6 +22,7 @@ import { trackEvent } from "../../observability/analytics";
 import { keepReplayableToolBlocks } from "./replayableToolBlocks";
 import { parseToolCalls } from "./toolCallSchema";
 import type { UseDestructiveConfirmResult } from "./useDestructiveConfirm";
+import { duplicateDeleteAnswers, type ChatReply } from "./duplicateDeleteGuard";
 import { destructiveConfirmItems } from "./destructiveConfirmItems";
 import {
   executeTurn,
@@ -98,6 +99,8 @@ export async function runSecondToolRound(
      * вміст цих карток-чернеток не записується зовсім (`pendingActions.ts`).
      */
     fileCards?: readonly AttachmentCardState[] | null;
+    /** Історія ДО цього повідомлення (`duplicateDeleteGuard.ts`). */
+    messages: readonly ChatReply[];
   },
 ): Promise<SecondRoundOutcome> {
   const parsed = parseToolCalls(data.tool_calls);
@@ -110,14 +113,17 @@ export async function runSecondToolRound(
   }
   const toolCalls = parsed.value;
   const fileCards = deps.fileCards ?? null;
-  const confirmItems = fileCards ? [] : destructiveConfirmItems(toolCalls);
+  const ask = duplicateDeleteAnswers(toolCalls, deps.messages);
+  const confirmItems = fileCards
+    ? []
+    : destructiveConfirmItems(toolCalls, { ask });
   if (confirmItems.length > 0 && !(await deps.confirm(confirmItems))) {
     return { kind: "cancelled" };
   }
   if (!fileCards) deps.onExecuting(toolCalls.map((tc) => tc.name));
   return {
     kind: "executed",
-    ...(await executeTurn(toolCalls, fileCards)),
+    ...(await executeTurn(toolCalls, fileCards, ask)),
     replay: keepReplayableToolBlocks(data.tool_calls_raw) ?? [],
     ...(data.round_trip_ticket ? { ticket: data.round_trip_ticket } : {}),
   };

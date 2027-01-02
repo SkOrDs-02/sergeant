@@ -45,6 +45,7 @@ import {
 import { firstTurnEcho } from "./replayableToolBlocks";
 import { requestSynthesis } from "./synthesisRequest";
 import { destructiveConfirmItems } from "./destructiveConfirmItems";
+import { duplicateDeleteAnswers } from "./duplicateDeleteGuard";
 import { reportExecutedTools, runSecondToolRound } from "./secondToolRound";
 import { executeTurn, mergePending } from "./pendingActions";
 import { buildTurnCards, withFailedSynthesis } from "./turnCards";
@@ -519,9 +520,10 @@ export function useChatSend({
           // хендлери — чисті функції над сховищем, у них немає UI, і
           // підтвердження в кожному з них розповзлось би шістьма копіями.
           // На ході з файлом діалогу немає: він перекривав аркуш перевірки.
+          const ask = duplicateDeleteAnswers(toolCalls, messages);
           const confirmItems = fileCards
             ? []
-            : destructiveConfirmItems(toolCalls, { userMessage: msg });
+            : destructiveConfirmItems(toolCalls, { userMessage: msg, ask });
           if (
             confirmItems.length > 0 &&
             !(await requestDestructiveConfirm(confirmItems))
@@ -545,22 +547,17 @@ export function useChatSend({
           // На ході з файлом запис лише чекатиме згоди, тож «Записую» зарано.
           if (!fileCards)
             setStep(describeToolStep(toolCalls.map((tc) => tc.name)));
-          const {
-            calls: executed,
-            results: handlerResults,
-            toolResults,
-            pending,
-          } = await executeTurn(toolCalls, fileCards);
+          const turn = await executeTurn(toolCalls, fileCards, ask);
           // Друга фаза: інструменти відпрацювали, далі модель пише відповідь.
           setStep(SYNTHESIS_STEP_LABEL);
 
           // `hubchat_tool_invoked` і undo-тости мутаторів — одна точка для
           // обох раундів (`secondToolRound.ts`).
-          reportExecutedTools(handlerResults, toast);
+          reportExecutedTools(turn.results, toast);
           // Картки для відомих tool-ів + текстовий фолбек для решти.
           let { cards, uncardedText } = buildTurnCards(
-            executed,
-            handlerResults,
+            turn.calls,
+            turn.results,
           );
           // Вступ моделі перед інструментом (стрім або `text` старого
           // сервера) стоїть над картками в тій самій бульбашці.
@@ -574,14 +571,14 @@ export function useChatSend({
             text: prefix,
             ...sources,
             ...(cards.length > 0 ? { cards } : {}),
-            ...turnRefsField(executed, handlerResults),
+            ...turnRefsField(turn.refs.calls, turn.refs.results),
           });
           const patchTurn = (patch: Partial<ChatMessage>): void =>
             setTurnMessages((m) =>
               m.map((x) => (x.id === assistantId ? { ...x, ...patch } : x)),
             );
 
-          let waiting = pending;
+          let waiting = turn.pending;
           let followUpText = "";
           // Синтез (другий тур) міг упасти — тоді в бульбашці лежить текст
           // помилки, а не відповідь, і озвучувати його не треба.
@@ -613,7 +610,7 @@ export function useChatSend({
             let outcome = await requestSynthesis(
               {
                 ...synthesisBase,
-                tool_results: toolResults,
+                tool_results: turn.toolResults,
                 ...firstEcho,
                 second_tool_round: true,
               },
@@ -628,6 +625,7 @@ export function useChatSend({
                 confirm: requestDestructiveConfirm,
                 onExecuting: (names) => setStep(describeToolStep(names)),
                 fileCards,
+                messages,
               });
               if (second.kind === "cancelled") {
                 // Перший раунд лише шукав, тож справді нічого не змінено.
@@ -649,15 +647,15 @@ export function useChatSend({
                   text: prefix,
                   ...(cards.length > 0 ? { cards } : {}),
                   ...turnRefsField(
-                    [...executed, ...second.calls],
-                    [...handlerResults, ...second.results],
+                    [...turn.refs.calls, ...second.refs.calls],
+                    [...turn.refs.results, ...second.refs.results],
                   ),
                 });
                 // Квиток другого раунду: хід коштує одну одиницю (AI-5).
                 outcome = await requestSynthesis(
                   {
                     ...synthesisBase,
-                    tool_results: [...toolResults, ...second.toolResults],
+                    tool_results: [...turn.toolResults, ...second.toolResults],
                     tool_calls_raw: [
                       ...(firstEcho.tool_calls_raw ?? []),
                       ...second.replay,

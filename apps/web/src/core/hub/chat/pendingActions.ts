@@ -206,22 +206,34 @@ export interface TurnExecution {
   results: ExecutedActionResult[];
   /** Відповідь моделі на КОЖЕН виклик: без пари `tool_use` синтез не приймуть. */
   toolResults: Array<{ tool_use_id: string; content: string }>;
+  /**
+   * Що запамʼятати для наступного ходу (`turnRefs.ts`): виконане плюс
+   * виклики, замість яких людину спершу питають.
+   */
+  refs: {
+    calls: ToolCallEnvelope[];
+    results: Array<{ result: string; ok: boolean }>;
+  };
   pending: PendingActions | null;
 }
 
 /**
  * Виконує виклики раунду. `fileCards` не `null`, коли модель бачить вміст
  * файлу: тоді читання виконується, а запис чекає на картці. Без файлу
- * виконується все, згоду на незворотне діалог уже взяв.
+ * виконується все, згоду на незворотне діалог уже взяв. `ask` це виклики, які
+ * не виконуються, бо людину треба спершу спитати (`duplicateDeleteGuard.ts`).
  */
 export async function executeTurn(
   toolCalls: readonly ToolCallEnvelope[],
   fileCards: readonly AttachmentCardState[] | null,
+  ask: ReadonlyMap<string, string> = new Map(),
 ): Promise<TurnExecution> {
-  const answers = new Map<string, string>();
+  const answers = new Map<string, string>(ask);
+  const askedCalls = toolCalls.filter((tc) => ask.has(tc.id));
   const waiting: ToolCallEnvelope[] = [];
   const calls: ToolCallEnvelope[] = [];
   for (const call of toolCalls) {
+    if (ask.has(call.id)) continue;
     const onCard = fileCards && draftCardAnswer(call, fileCards);
     if (onCard) answers.set(call.id, onCard);
     else if (fileCards && requiresConfirmationOnFileTurn(call.name))
@@ -244,6 +256,13 @@ export async function executeTurn(
       tool_use_id: tc.id,
       content: answers.get(tc.id) ?? "",
     })),
+    refs: {
+      calls: [...calls, ...askedCalls],
+      results: [
+        ...results,
+        ...askedCalls.map((tc) => ({ result: ask.get(tc.id) ?? "", ok: true })),
+      ],
+    },
     pending:
       waiting.length > 0
         ? {
