@@ -68,11 +68,16 @@ export function SessionDock({
       style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       data-testid={resting ? "rest-timer" : "session-dock"}
     >
-      <div className="mx-auto flex h-[72px] max-w-xl items-center gap-2 px-3">
+      <div
+        className={cn(
+          "mx-auto flex max-w-xl items-center gap-2 px-3",
+          resting ? "min-h-[72px] flex-wrap py-2" : "h-[72px]",
+        )}
+      >
         {resting ? (
           <>
             <div
-              className="flex min-w-0 flex-1 items-center gap-3"
+              className="flex min-w-0 grow basis-[9rem] items-center gap-3"
               role="timer"
               aria-label={rt.ariaLabel}
             >
@@ -120,25 +125,27 @@ export function SessionDock({
                 </div>
               )}
             </div>
-            {[-15, 15].map((seconds) => (
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+              {[-15, 15].map((seconds) => (
+                <button
+                  key={seconds}
+                  type="button"
+                  className="focus-ring h-[44px] w-[44px] shrink-0 rounded-lg border border-control text-style-label font-semibold tabular-nums text-text hover:bg-panelHi"
+                  onClick={() => onAdjustRest(seconds)}
+                  aria-label={`${seconds > 0 ? rt.add : rt.subtract} ${Math.abs(seconds)} ${rt.secondsSuffix}`}
+                >
+                  {seconds > 0 ? "+" : "−"}
+                  {Math.abs(seconds)}
+                </button>
+              ))}
               <button
-                key={seconds}
                 type="button"
-                className="focus-ring h-[44px] w-[44px] shrink-0 rounded-lg border border-control text-style-label font-semibold tabular-nums text-text hover:bg-panelHi"
-                onClick={() => onAdjustRest(seconds)}
-                aria-label={`${seconds > 0 ? rt.add : rt.subtract} ${Math.abs(seconds)} ${rt.secondsSuffix}`}
+                className="focus-ring h-11 shrink-0 rounded-lg px-3 text-style-label font-semibold text-danger-strong dark:text-danger hover:bg-danger/10"
+                onClick={onSkipRest}
               >
-                {seconds > 0 ? "+" : "−"}
-                {Math.abs(seconds)}
+                {rt.skip}
               </button>
-            ))}
-            <button
-              type="button"
-              className="focus-ring h-11 shrink-0 rounded-lg px-3 text-style-label font-semibold text-danger-strong dark:text-danger hover:bg-danger/10"
-              onClick={onSkipRest}
-            >
-              {rt.skip}
-            </button>
+            </div>
           </>
         ) : (
           children
