@@ -29,12 +29,12 @@ import { SessionsSection } from "./SessionsSection";
 // hub with the `profile` tab pre-activated (`/?tab=profile`).
 //
 // Огляд 2026-09-04 — правило «Профіль про людину, Налаштування про
-// застосунок». Сторінка більше не стос із шести рівних пілюль: хіро
-// ідентичності завжди відкрите, під ним одразу «Вийти» (доти вихід лежав
-// ПІСЛЯ «Видалення акаунта»), далі три названі групи — «Безпека» (пароль,
+// застосунок». Картка ідентичності згорнута (2027-01-02, рішення власника,
+// варіант А), щоб «Безпека» була на першому екрані. Далі три названі групи:
+// «Безпека» (пароль,
 // сесії, PIN-блокування, яке переїхало з Налаштувань → Конфіденційність),
 // «Про тебе» (банк фактів РАЗОМ із серверною памʼяттю Сержанта, які доти
-// були двома входами в одне, і біометрія) та «Акаунт» (видалення).
+// були двома входами в одне, і біометрія) та «Акаунт» (вихід, видалення).
 
 /**
  * Група секцій Профілю з кікером. `<h2>` тримає дерево заголовків
@@ -157,26 +157,12 @@ export function ProfilePage({ scrollContainer }: ProfilePageProps = {}) {
         offlineIdentity={offlineIdentity}
       />
 
-      <div className="flex justify-end">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={loggingOut}
-          loading={loggingOut}
-          onClick={() => setConfirmingLogout(true)}
-        >
-          {loggingOut ? messages.loadingActions.exiting : "Вийти"}
-        </Button>
-      </div>
-
       <ProfileGroup title="Безпека">
         <CollapsibleSection
           storageKey="sergeant.profile.password.open"
           title="Пароль"
           defaultOpen={false}
           headingSize="md"
-          collapsedSubtitle="Зміна пароля"
         >
           <ChangePasswordSection online={online} />
         </CollapsibleSection>
@@ -236,6 +222,18 @@ export function ProfilePage({ scrollContainer }: ProfilePageProps = {}) {
       </ProfileGroup>
 
       <ProfileGroup title="Акаунт">
+        {/* Над видаленням: рідкісна, але зворотна дія не має лежати під
+            незворотною. */}
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          disabled={loggingOut}
+          loading={loggingOut}
+          onClick={() => setConfirmingLogout(true)}
+        >
+          {loggingOut ? messages.loadingActions.exiting : "Вийти"}
+        </Button>
         {/* DangerZoneSection малює власну шапку «Небезпечна зона» — це не
             дублікат зовнішнього заголовка, а застереження про розділ. */}
         <CollapsibleSection
