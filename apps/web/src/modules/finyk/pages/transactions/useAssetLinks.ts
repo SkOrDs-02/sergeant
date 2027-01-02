@@ -33,7 +33,11 @@ import {
   type AssetFxRate,
 } from "@sergeant/finyk-domain/domain/assets";
 import { normalizeMerchantKey } from "@sergeant/finyk-domain/lib/recurringDetect";
-import { ASSET_INCOME_CATEGORY_ID } from "@sergeant/finyk-domain/constants";
+import {
+  ASSET_INCOME_CATEGORY_ID,
+  CURRENCY,
+} from "@sergeant/finyk-domain/constants";
+import { accountAmountOf } from "@sergeant/finyk-domain/lib/foreignAccountTx";
 import { FINYK_ASSET_LINK_SUGGESTION_REJECTED_TX_KEY } from "@sergeant/finyk-domain/storage-keys";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 import type { ManualAsset } from "../../hooks/useStorage";
@@ -89,13 +93,17 @@ export function txAccountCurrency(
   const code = tx["accountCurrencyCode"];
   const amount = tx["accountAmount"];
   const currency = typeof code === "number" ? CURRENCY_BY_CODE[code] : null;
-  if (!currency || typeof amount !== "number") return null;
+  if (!currency || typeof amount !== "number" || !Number.isFinite(amount))
+    return null;
   const rate = (tx["fxRate"] as { uahPerUnit?: unknown } | null | undefined)
     ?.uahPerUnit;
   return {
     currency,
     amountMinor: Math.abs(Math.round(amount)),
-    uahPerUnit: typeof rate === "number" && rate > 0 ? rate : null,
+    uahPerUnit:
+      typeof rate === "number" && Number.isFinite(rate) && rate > 0
+        ? rate
+        : null,
   };
 }
 
@@ -103,14 +111,23 @@ export function txAmountInAsset(
   tx: Transaction,
   asset: ManualAsset,
 ): number | null {
-  const uah = Math.abs(Math.round(Number(tx.amount) || 0));
-  if ((asset.currency ?? "UAH") === "UAH") return uah;
-  // Операція з картки у валюті активу: сума рахунку точна, курс не потрібен.
+  const currency = asset.currency ?? "UAH";
   const account = txAccountCurrency(tx);
-  if (account && account.currency === asset.currency)
-    return account.amountMinor;
+  if (account?.currency === currency) return account.amountMinor;
+
+  const amount = accountAmountOf(tx);
+  const minor = Math.abs(Math.round(amount.minor));
+  if (amount.currencyCode !== CURRENCY.UAH) {
+    const source =
+      amount.currencyCode === null
+        ? undefined
+        : CURRENCY_BY_CODE[amount.currencyCode];
+    return source === currency ? minor : null;
+  }
+  if (currency === "UAH") return minor;
+
   const rate = Number(toDomainAsset(asset).fxRate?.uahPerUnit);
-  return Number.isFinite(rate) && rate > 0 ? Math.round(uah / rate) : null;
+  return Number.isFinite(rate) && rate > 0 ? Math.round(minor / rate) : null;
 }
 
 /**
@@ -126,9 +143,9 @@ export function txEventFxRate(
   asOf: string,
 ): AssetFxRate | null {
   if ((assetCurrency ?? "UAH") === "UAH") return null;
-  const account = txAccountCurrency(tx);
-  if (account && account.uahPerUnit === null) return null;
-  const uahMinor = Math.abs(Math.round(Number(tx.amount) || 0));
+  const amount = accountAmountOf(tx);
+  if (amount.currencyCode !== CURRENCY.UAH) return null;
+  const uahMinor = Math.abs(Math.round(amount.minor));
   return fxRateFromAmounts(uahMinor, amountMinor, asOf);
 }
 
@@ -288,8 +305,14 @@ export function useAssetLinks({
       const candidates = ofKind(signal.kind).filter(
         (a) => txAmountInAsset(tx, a) !== null,
       );
-      // Дохід без активу лишається доходом: привʼязати його нема куди.
-      if (signal.direction === "income" && candidates.length === 0) continue;
+      const canCreate =
+        accountAmountOf(tx).currencyCode === CURRENCY.UAH ||
+        txAccountCurrency(tx) !== null;
+      if (
+        candidates.length === 0 &&
+        (signal.direction === "income" || !canCreate)
+      )
+        continue;
       out.push({
         tx,
         type: signal.direction,
