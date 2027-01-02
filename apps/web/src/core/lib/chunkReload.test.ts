@@ -85,6 +85,23 @@ describe("isChunkLoadError", () => {
     ).toBe(false);
   });
 
+  it.each(["name", "message", "toString"])(
+    "ignores an error payload whose %s getter throws",
+    (property) => {
+      const reason = Object.defineProperty({}, property, {
+        get() {
+          throw new Error("unreadable property");
+        },
+      });
+      expect(isChunkLoadError(reason)).toBe(false);
+    },
+  );
+
+  it("ignores primitive rejections and non-string results from toString", () => {
+    expect(isChunkLoadError(42)).toBe(false);
+    expect(isChunkLoadError({ toString: () => Symbol("chunk") })).toBe(false);
+  });
+
   // Аудит телеметрії 2026-08-16: 18 користувачів на SERGEANT-API-M /
   // SERGEANT-WEB-R. `sqlite3.wasm` тягне власний `fetch()` у emscripten-glue,
   // тому старі патерни (усі про JS-модулі) цей стейл-асет не бачили.
@@ -105,6 +122,17 @@ describe("isChunkLoadError", () => {
       ),
     ).toBe(true);
   });
+});
+
+it("does not install recovery or reload when there is no browser window", () => {
+  __resetChunkReloadInstalledForTests();
+  vi.stubGlobal("window", undefined);
+  try {
+    expect(() => installChunkLoadRecover()).not.toThrow();
+    expect(reloadOnceForChunkError(1_000)).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 describe("reloadOnceForChunkError", () => {

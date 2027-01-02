@@ -95,31 +95,32 @@ const CHUNK_ERROR_PATTERNS: ReadonlyArray<RegExp> = [
 ];
 
 function getMessage(value: unknown): string {
-  if (!value) return "";
   if (typeof value === "string") return value;
-  if (typeof value === "object") {
-    const maybeError = value as { message?: unknown; toString?: () => string };
-    if (typeof maybeError.message === "string") return maybeError.message;
-    if (typeof maybeError.toString === "function") {
-      try {
-        return maybeError.toString();
-      } catch {
-        return "";
-      }
-    }
-  }
-  return "";
+  if (typeof value !== "object" || value === null) return "";
+  const payload = value as { message?: unknown; toString?: () => unknown };
+  const { message } = payload;
+  if (typeof message === "string") return message;
+  const stringify = payload.toString;
+  if (typeof stringify !== "function") return "";
+  const text = stringify.call(payload);
+  return typeof text === "string" ? text : "";
 }
 
 export function isChunkLoadError(err: unknown): boolean {
-  if (!err) return false;
-  const name =
-    typeof err === "object" && err !== null
-      ? ((err as { name?: unknown }).name ?? "")
-      : "";
-  if (name === "ChunkLoadError") return true;
-  const message = getMessage(err);
-  return CHUNK_ERROR_PATTERNS.some((re) => re.test(message));
+  try {
+    if (
+      typeof err === "object" &&
+      err !== null &&
+      (err as { name?: unknown }).name === "ChunkLoadError"
+    ) {
+      return true;
+    }
+    const message = getMessage(err);
+    return CHUNK_ERROR_PATTERNS.some((re) => re.test(message));
+  } catch {
+    // Error events can carry arbitrary values, including throwing getters.
+    return false;
+  }
 }
 
 /**
