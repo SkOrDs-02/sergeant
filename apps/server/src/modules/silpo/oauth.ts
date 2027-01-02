@@ -6,6 +6,7 @@ import { query as defaultQuery } from "../../db.js";
 import { logger } from "../../obs/logger.js";
 import { recordExternalHttp } from "../../lib/externalHttp.js";
 import { elapsedMs } from "../../lib/timing.js";
+import { silpoFetch } from "./mcpTransport.js";
 import { SilpoOAuthHttpError } from "./oauthErrors.js";
 
 /**
@@ -73,7 +74,7 @@ export async function discoverOAuthMetadata(
   const controller = new AbortController();
   const t = setTimeout(() => controller.abort(), OAUTH_HTTP_TIMEOUT_MS);
   try {
-    const res = await fetch(url, { signal: controller.signal });
+    const res = await silpoFetch(url, { signal: controller.signal });
     const ms = elapsedMs(start);
     if (!res.ok) {
       recordExternalHttp("silpo", "error", ms);
@@ -298,7 +299,7 @@ async function postTokenRequest(
   const controller = new AbortController();
   const t = setTimeout(() => controller.abort(), OAUTH_HTTP_TIMEOUT_MS);
   try {
-    const res = await fetch(metadata.token_endpoint, {
+    const res = await silpoFetch(metadata.token_endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams(params).toString(),
@@ -391,7 +392,7 @@ export async function registerDynamicClient(opts: {
       "Silpo OAuth metadata has no registration_endpoint — Dynamic Client Registration is not supported by this authorization server",
     );
   }
-  const res = await fetch(metadata.registration_endpoint, {
+  const res = await silpoFetch(metadata.registration_endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({

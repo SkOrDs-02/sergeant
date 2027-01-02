@@ -79,6 +79,73 @@ describe("importFizrukResidualFromMmkv — Stage 12 keys", () => {
     );
   });
 
+  it("keeps old keys after a partial SQLite failure and safely retries", async () => {
+    const dailyLog = [
+      { id: "retry-log", at: "2026-05-09T08:00:00.000Z", note: "legacy log" },
+    ];
+    const wellbeing = [
+      {
+        date: "2026-05-09",
+        mood: 4,
+        notes: "legacy mood",
+        updatedAt: "2026-05-09T08:00:00.000Z",
+      },
+    ];
+    safeWriteLS(STORAGE_KEYS.FIZRUK_DAILY_LOG, dailyLog);
+    safeWriteLS(STORAGE_KEYS.FIZRUK_WELLBEING, wellbeing);
+    db.exec(`
+      CREATE TRIGGER reject_legacy_wellbeing
+      BEFORE INSERT ON fizruk_wellbeing
+      BEGIN
+        SELECT RAISE(ABORT, 'temporary wellbeing write failure');
+      END
+    `);
+
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const first = await importFizrukResidualFromMmkv(client, USER_ID);
+      expect(first.cleaned).toBe(false);
+      expect(_getMMKVInstance().getString(STORAGE_KEYS.FIZRUK_DAILY_LOG)).toBe(
+        JSON.stringify(dailyLog),
+      );
+      expect(_getMMKVInstance().getString(STORAGE_KEYS.FIZRUK_WELLBEING)).toBe(
+        JSON.stringify(wellbeing),
+      );
+      const readLog = () =>
+        client.all<{ id: string; note: string }>(
+          "SELECT id, note FROM fizruk_daily_log WHERE user_id = ?",
+          [USER_ID],
+        );
+      expect(await readLog()).toEqual([
+        { id: "retry-log", note: "legacy log" },
+      ]);
+
+      db.exec("DROP TRIGGER reject_legacy_wellbeing");
+      expect(await importFizrukResidualFromMmkv(client, USER_ID)).toEqual({
+        imported: true,
+        cleaned: true,
+      });
+
+      expect(await readLog()).toEqual([
+        { id: "retry-log", note: "legacy log" },
+      ]);
+      expect(
+        await client.all<{ notes: string }>(
+          "SELECT notes FROM fizruk_wellbeing WHERE user_id = ?",
+          [USER_ID],
+        ),
+      ).toEqual([{ notes: "legacy mood" }]);
+      expect(_getMMKVInstance().contains(STORAGE_KEYS.FIZRUK_DAILY_LOG)).toBe(
+        false,
+      );
+      expect(_getMMKVInstance().contains(STORAGE_KEYS.FIZRUK_WELLBEING)).toBe(
+        false,
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("imports a daily-log MMKV blob into SQLite and deletes the MMKV key", async () => {
     safeWriteLS(STORAGE_KEYS.FIZRUK_DAILY_LOG, [
       {
