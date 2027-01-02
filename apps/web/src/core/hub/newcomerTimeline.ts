@@ -5,9 +5,16 @@
  * Рядки картки «Що зʼявиться і коли» на порожньому хабі (С-4 (а), П-20 (А),
  * спека `docs/work/specs/hub-newcomer-card-and-insights.md`). Чиста функція:
  * кожен рядок має лише ту умову, за якої він правдивий для цієї людини, і
- * жодного нового порогу — число звʼязків це `CORRELATION_MIN_N`.
+ * обіцянка про звʼязки не сильніша за моделювання (ADR-0097).
  */
-import { CORRELATION_MIN_N } from "@sergeant/shared";
+
+/**
+ * Скільки спільних днів обіцяє рядок звʼязків. Навмисно більше за
+ * `CORRELATION_MIN_N` (10): рахувати код починає з десяти, але на десяти днях
+ * поріг проходить лише дуже сильний збіг, і новачок здебільшого нічого не
+ * бачив (рішення власника 2027-01-02).
+ */
+export const NEWCOMER_LINK_DAYS = 14;
 
 export type NewcomerTimelineRowId = "bankFacts" | "weekReport" | "links";
 
@@ -57,7 +64,7 @@ export function isNewcomerTimelineVisible({
   return inFirstWeek && linkFound === false;
 }
 
-/** Порядок: від найближчого до найдальшого (одразу → кінець тижня → 10 днів). */
+/** Порядок: від найближчого до найдальшого (одразу → кінець тижня → два тижні). */
 export function buildNewcomerTimeline({
   activeModules,
   signedIn,
@@ -77,8 +84,8 @@ export function buildNewcomerTimeline({
     rows.push({
       id: "links",
       progress: {
-        value: Math.min(Math.max(0, sharedDays), CORRELATION_MIN_N),
-        max: CORRELATION_MIN_N,
+        value: Math.min(Math.max(0, sharedDays), NEWCOMER_LINK_DAYS),
+        max: NEWCOMER_LINK_DAYS,
       },
     });
   }

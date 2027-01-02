@@ -42,7 +42,7 @@ function rowText(
               days: sharedDays,
               unit: pluralDays(sharedDays),
             })
-          : fill(copy.linksWhen, { days, unit: pluralDays(days) }),
+          : copy.linksWhen,
       };
     }
   }

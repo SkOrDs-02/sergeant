@@ -12,7 +12,8 @@ const newcomerTimelineEn: MessageGroupShape<
   weekReportWhat: "Weekly report",
   weekReportWhen: "When the week ends and you first open the home screen",
   linksWhat: "Links between areas",
-  linksWhen: "After {days} {unit} with entries in two areas",
+  linksWhen:
+    "First comparisons after two weeks of entries in two areas, most often after a month",
   linksProgress: "{value} of {max} {unit}",
   linksReached: "{days} {unit} recorded, no notable link yet",
 };
