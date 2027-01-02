@@ -137,4 +137,44 @@ describe("refreshCachesAfterPull", () => {
     expect(refresh.routine).toHaveBeenCalledOnce();
     expect(notify.routine).toHaveBeenCalledOnce();
   });
+
+  it("дочікується повільного кешу Фініка, коли інший модуль уже повернув помилку", async () => {
+    const failure = new Error("SQLITE_BUSY: routine cache");
+    let completeFinyk = () => {};
+    refresh.finyk.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        completeFinyk = resolve;
+      }),
+    );
+    refreshCompletions.mockRejectedValueOnce(failure);
+
+    let settled = false;
+    const failedRefresh = refreshCachesAfterPull(
+      client,
+      userId,
+      new Set(["routine_entries", "finyk_manual_expenses"]),
+    ).then(
+      () => {
+        settled = true;
+      },
+      (error: unknown) => {
+        settled = true;
+        return error;
+      },
+    );
+
+    await vi.waitFor(() => {
+      expect(refreshCompletions).toHaveBeenCalledOnce();
+      expect(refresh.finyk).toHaveBeenCalledOnce();
+    });
+    const settledWhileFinykWasBusy = settled;
+    const notifiedWhileFinykWasBusy = notify.finyk.mock.calls.length;
+    completeFinyk();
+
+    await expect(failedRefresh).resolves.toBe(failure);
+    expect(settledWhileFinykWasBusy).toBe(false);
+    expect(notifiedWhileFinykWasBusy).toBe(0);
+    expect(notify.finyk).toHaveBeenCalledOnce();
+    expect(notify.routine).not.toHaveBeenCalled();
+  });
 });

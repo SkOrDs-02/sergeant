@@ -161,5 +161,11 @@ export async function refreshCachesAfterPull(
     );
   }
 
-  await Promise.all(tasks);
+  try {
+    await Promise.all(tasks);
+  } catch (error) {
+    // Поки хоча б один кеш перечитується, наступний pull не має починатися.
+    await Promise.allSettled(tasks);
+    throw error;
+  }
 }
