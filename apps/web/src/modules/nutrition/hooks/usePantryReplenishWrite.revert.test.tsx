@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Хвости відкату поповнення комори («Повернути»): рядок, створений у тому ж
+ * Поповнення комори й відкат («Повернути»): невизначена одиниця, рядок у тому ж
  * пакеті; ідемпотентність; змінений вимір; гонка з іншою зміною в тому ж тіку.
  */
 import { act, renderHook } from "@testing-library/react";
@@ -43,6 +43,7 @@ import {
   clearNutritionSqliteCache,
 } from "../lib/sqliteReader";
 import { notifyNutritionSqliteCacheRefresh } from "../lib/sqliteReadGate";
+import { __resetAmbiguousUnitMemoryForTests } from "../lib/pantryAmbiguousUnitMemory";
 
 const appendMock = vi.mocked(appendNutritionPantryEvent);
 
@@ -79,10 +80,11 @@ function render() {
   ).result;
 }
 
-describe("відкат поповнення - хвости", () => {
+describe("поповнення комори й відкат", () => {
   beforeEach(() => {
     localStorage.clear();
     clearNutritionSqliteCache();
+    __resetAmbiguousUnitMemoryForTests();
     appendMock.mockClear();
   });
 
@@ -218,5 +220,118 @@ describe("відкат поповнення - хвости", () => {
       absQty: null,
       unit: "г",
     });
+  });
+
+  it("просить уточнити одиницю структурованого вводу і запам’ятовує вибір", () => {
+    seed([]);
+    const result = render();
+    const item = {
+      name: "Нутелла",
+      qty: 350,
+      unit: "шт",
+      notes: null,
+      ambiguousQty: true,
+    };
+
+    act(() => {
+      result.current.upsertItem(item);
+    });
+
+    expect(result.current.pantryItems).toHaveLength(0);
+    expect(appendMock).not.toHaveBeenCalled();
+    expect(result.current.ambiguousPantryItems).toEqual([
+      expect.objectContaining({
+        name: "Нутелла",
+        qty: 350,
+        ambiguousQty: true,
+      }),
+    ]);
+
+    act(() => {
+      result.current.resolveAmbiguousPantryItem(0, "г");
+    });
+    expect(result.current.ambiguousPantryItems).toHaveLength(0);
+    expect(result.current.pantryItems).toEqual([
+      expect.objectContaining({ name: "Нутелла", qty: 350, unit: "г" }),
+    ]);
+    expect(appendMock).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ kind: "replenish", deltaQty: 350, unit: "г" }),
+    );
+
+    act(() => {
+      result.current.upsertItemForAutoImport([{ ...item, qty: 150 }]);
+    });
+
+    expect(result.current.ambiguousPantryItems).toHaveLength(0);
+    expect(result.current.pantryItems).toEqual([
+      expect.objectContaining({ name: "Нутелла", qty: 500, unit: "г" }),
+    ]);
+    expect(appendMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: "replenish", deltaQty: 150, unit: "г" }),
+    );
+  });
+
+  it("пропускає невизначену одиницю автоімпорту й зберігає решту пакета", () => {
+    seed([]);
+    const result = render();
+    let lines: ReturnType<typeof result.current.upsertItemForAutoImport> = [];
+
+    act(() => {
+      lines = result.current.upsertItemForAutoImport([
+        {
+          name: "Нутелла",
+          qty: 350,
+          unit: "шт",
+          notes: null,
+          ambiguousQty: true,
+        },
+        { name: "рис", qty: 500, unit: "г", notes: null },
+      ]);
+    });
+
+    expect(result.current.ambiguousPantryItems).toHaveLength(0);
+    expect(result.current.pantryItems).toEqual([
+      expect.objectContaining({ name: "рис", qty: 500, unit: "г" }),
+    ]);
+    expect(lines).toEqual([
+      expect.objectContaining({ itemName: "рис", addedQty: 500, unit: "г" }),
+    ]);
+    expect(appendMock).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ kind: "replenish", deltaQty: 500, unit: "г" }),
+    );
+  });
+
+  it("віднімає імпортовану кількість в актуальній сумісній одиниці", () => {
+    seed([{ id: "r1", name: "рис", qty: 1000, unit: "г", notes: null }]);
+    const result = render();
+    let lines: ReturnType<typeof result.current.upsertItemForAutoImport> = [];
+
+    act(() => {
+      lines = result.current.upsertItemForAutoImport([
+        { name: "рис", qty: 500, unit: "г", notes: null },
+      ]);
+    });
+    act(() => {
+      result.current.onSaveItemEdit(0, "рис", 1.5, "кг");
+    });
+    appendMock.mockClear();
+
+    act(() => {
+      expect(result.current.revertReplenish(lines)).toEqual({ unreverted: 0 });
+    });
+
+    expect(result.current.pantryItems[0]).toMatchObject({
+      id: "r1",
+      qty: 1,
+      unit: "кг",
+    });
+    expect(appendMock).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        itemId: "r1",
+        kind: "replenish",
+        deltaQty: -0.5,
+        unit: "кг",
+      }),
+    );
   });
 });

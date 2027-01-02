@@ -112,6 +112,7 @@ export function normalizeIncomingItems(
       unit: item?.unit != null ? normalizeUnit(item.unit) : null,
       notes: item?.notes ?? null,
       sources: Array.isArray(item?.sources) ? item.sources : null,
+      ...(item?.ambiguousQty === true ? { ambiguousQty: true } : {}),
     }))
     .filter((item) => item.name);
 }
