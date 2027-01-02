@@ -7,12 +7,14 @@ import { elapsedMs, isAbortError, sleep } from "../../lib/timing.js";
 import {
   BodyTooLargeError,
   SILPO_MCP_MAX_BODY_BYTES,
+  httpRefusal,
   parseRetryAfter,
   readBodyCapped,
   sessionCache,
   sessionCacheGet,
   sessionCacheSet,
   sessionKey,
+  silpoFetch,
 } from "./mcpTransport.js";
 
 export { SILPO_MCP_MAX_BODY_BYTES };
@@ -257,7 +259,7 @@ async function postJsonRpc(opts: {
     };
     if (opts.sessionId) headers["Mcp-Session-Id"] = opts.sessionId;
 
-    const response = await fetch(env.SILPO_MCP_URL, {
+    const response = await silpoFetch(env.SILPO_MCP_URL, {
       method: "POST",
       headers,
       body: JSON.stringify(opts.body),
@@ -424,11 +426,7 @@ async function mcpRpcCall(opts: {
       // 4xx other than 401/429 — not a breaker-worthy availability issue
       // (bad request shape, forbidden tool, etc.), but not retryable either.
       recordExternalHttp("silpo", "error", ms);
-      return rpcErr({
-        kind: "protocol_error",
-        message: `Silpo MCP HTTP ${raw.status}`,
-        status: raw.status,
-      });
+      return rpcErr(httpRefusal(raw.status, raw.contentType));
     }
 
     // 2xx — parse the JSON-RPC envelope. Body may be plain JSON or SSE.
