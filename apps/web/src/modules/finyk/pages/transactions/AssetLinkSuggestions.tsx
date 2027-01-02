@@ -141,6 +141,7 @@ function DepositChoice({
                 variant="outline"
                 size="sm"
                 className="h-auto min-h-11 whitespace-normal py-2 [overflow-wrap:anywhere]"
+                data-deposit-choice=""
                 onClick={() => accept(s, a.id)}
               >
                 {a.name} · {a.currency ?? "UAH"}

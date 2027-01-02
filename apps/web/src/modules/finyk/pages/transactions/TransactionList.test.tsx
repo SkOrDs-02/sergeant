@@ -68,6 +68,50 @@ describe("TransactionList — DataState routing", () => {
   // explicit cleanup test N leaks DOM into test N+1 and the assertions
   // matching by text/testid see duplicates from the previous case.
   afterEach(() => cleanup());
+  it.each([
+    [1, 105, 0],
+    [1, 160, 1],
+    [0, 100, 1],
+  ])(
+    "після вибору депозиту обробляє натискання detail=%i x=%i рівно %i разів",
+    (detail, clientX, expected) => {
+      const open = vi.fn();
+      const list = (header: React.ReactNode) => (
+        <TransactionList
+          {...baseProps}
+          loading={false}
+          activeTx={[]}
+          filtered={[]}
+          header={header}
+        />
+      );
+      const { rerender } = render(
+        list(
+          <button data-deposit-choice="">
+            <span>deposit</span>
+          </button>,
+        ),
+      );
+      fireEvent.click(screen.getByText("deposit"), {
+        detail: 1,
+        clientX: 100,
+        clientY: 120,
+      });
+      rerender(list(<button onClick={open}>row</button>));
+      fireEvent.click(screen.getByText("row"), {
+        detail,
+        clientX,
+        clientY: 120,
+      });
+      expect(open).toHaveBeenCalledTimes(expected);
+      fireEvent.click(screen.getByText("row"), {
+        detail: 1,
+        clientX: 100,
+        clientY: 120,
+      });
+      expect(open).toHaveBeenCalledTimes(expected + 1);
+    },
+  );
 
   it("renders the skeleton slot when first-paint loading and activeTx is empty", () => {
     render(
