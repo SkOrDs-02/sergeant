@@ -26,7 +26,7 @@ vi.mock("@shared/api", () => ({
 }));
 vi.mock("../legal/LegalLinks", () => ({ LegalLinks: () => null }));
 vi.mock("../app/HubShellContext", () => ({
-  useOptionalHubShell: () => null,
+  useOptionalHubShell: () => ({ user: null, ui: { setHubView: vi.fn() } }),
 }));
 
 import { meApi } from "@shared/api";
@@ -80,6 +80,18 @@ afterEach(() => {
 });
 
 describe("PrivacySection — гість (priv-18)", () => {
+  it("не веде гостя з Опцій до недоступного Профілю", async () => {
+    renderSection();
+    await openSection();
+    await screen.findByRole("switch", { name: /Аналітика продукту/i });
+    expect(
+      screen.queryByRole("button", { name: /^Памʼять Сержанта/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Видалити акаунт" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("показує локальний тумблер аналітики замість «Увійди» і «Спробувати ще»", async () => {
     renderSection();
     await openSection();

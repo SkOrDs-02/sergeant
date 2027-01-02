@@ -360,7 +360,7 @@ export function PrivacySection() {
         </SettingsDisclosure>
         {/* Що саме Сержант памʼятає і як це стерти: у Профілі, поруч із
           фактами, які людина розповіла сама (один вхід замість двох). */}
-        {shell ? (
+        {shell?.user ? (
           <NavRow
             title={copy.memoryTitle}
             caption={copy.memoryCaption}
@@ -419,7 +419,7 @@ export function PrivacySection() {
         {/* Рішення founder-а 2026-09-14: видалення акаунта живе в Профілі
             (`profile/DangerZoneSection` із підтвердженням), а шукають його
             тут. Тому це вказівник: незворотна дія лишається в одному місці. */}
-        {shell ? (
+        {shell?.user ? (
           <Button
             type="button"
             variant="text"
