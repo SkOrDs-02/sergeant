@@ -271,7 +271,7 @@ export function usePantryReplenishWrite({
         isNewPosition:
           r.outcome !== "merged" ||
           (r.rowId != null && createdHere.has(r.rowId)),
-        source: item.sources?.[0] ?? null,
+        source: item.sources?.[0] ?? r.addedSource ?? null,
         rowId: r.rowId,
         separate: r.outcome === "separate" || r.outcome === "dropped",
       });
