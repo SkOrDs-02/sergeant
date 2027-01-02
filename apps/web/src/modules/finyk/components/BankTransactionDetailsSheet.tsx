@@ -7,6 +7,11 @@
  * in one place instead of being spread across row-level icon actions.
  */
 import { useMemo, useState } from "react";
+import { TransferPartner } from "../pages/transactions/TransferPartner";
+import {
+  markedTransfer,
+  type TransferDetails,
+} from "../pages/transactions/manualTransferPairs";
 import { AssetLinkSection } from "./AssetLinkSection";
 import type { AssetLinkApi } from "../pages/transactions/useAssetLinks";
 import type {
@@ -74,6 +79,7 @@ export interface BankTransactionDetailsSheetProps {
   accounts?: readonly BankTransactionAccount[] | undefined;
   hidden: boolean;
   excludedFromStats: boolean;
+  transferDetails?: TransferDetails | undefined;
   overrideCatId?: string | null | undefined;
   note?: string | undefined;
   txSplits: TxSplitsMap;
@@ -170,6 +176,7 @@ export function BankTransactionDetailsSheet({
   accounts = [],
   hidden,
   excludedFromStats,
+  transferDetails,
   overrideCatId,
   note,
   txSplits,
@@ -579,17 +586,41 @@ export function BankTransactionDetailsSheet({
         )}
 
         <section className="space-y-2 rounded-panel border border-line bg-panel p-3">
-          <Switch
-            checked={excludedFromStats}
-            onChange={(next) => {
-              if (next !== excludedFromStats) {
-                onToggleExcludedFromStats(transaction.id);
-              }
-            }}
-            label={copy.excludeLabel}
-            description={copy.excludeDescription}
-            className="w-full"
-          />
+          {markedTransfer(transaction, overrideCatId) ? (
+            <div className="space-y-1 text-style-label">
+              <p>{copy.transferAuto}</p>
+              <p className="text-muted">
+                {copy.transferBalance}
+                {excludedFromStats && " " + copy.transferManual}
+              </p>
+            </div>
+          ) : (
+            <>
+              {transferDetails &&
+                !hidden &&
+                !excludedFromStats &&
+                !overrideCatId &&
+                !existingSplits.length && (
+                  <TransferPartner
+                    key={transaction.id}
+                    transaction={transaction}
+                    data={transferDetails}
+                    hideAmount={!!hideAmount}
+                  />
+                )}
+              <Switch
+                checked={excludedFromStats}
+                onChange={(next) => {
+                  if (next !== excludedFromStats) {
+                    onToggleExcludedFromStats(transaction.id);
+                  }
+                }}
+                label={copy.excludeLabel}
+                description={copy.excludeDescription}
+                className="w-full"
+              />
+            </>
+          )}
           <Switch
             checked={hidden}
             onChange={(next) => {

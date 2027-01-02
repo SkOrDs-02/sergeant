@@ -46,6 +46,7 @@ import { useTransactionsFilterActions } from "./useTransactionsFilterActions";
 import { useRefundSuggestions } from "../../hooks/useRefundSuggestions";
 import { finykOpsMessages } from "@shared/i18n/uk.finykOps";
 
+import { transferDetails } from "./manualTransferPairs";
 import { useTransferSuggestions } from "./useTransferSuggestions";
 import { TransactionsSuggestionStack } from "./TransactionsSuggestionStack";
 import { useAssetLinks } from "./useAssetLinks";
@@ -601,6 +602,7 @@ export function Transactions({
       {editingBankTransaction && (
         <BankTransactionDetailsSheet
           transaction={editingBankTransaction}
+          transferDetails={transferDetails(mono, storage, transfers.confirm)}
           accounts={accounts}
           hidden={hiddenTxIds.includes(editingBankTransaction.id)}
           excludedFromStats={(excludedStatTxIds ?? []).includes(
