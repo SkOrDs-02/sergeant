@@ -39,7 +39,11 @@ import {
   pairwiseMeans,
   pairwiseDays,
 } from "./crossModuleLinkData";
-import { gradeCrossModuleLink, STABLE_N } from "./crossModuleLinkTiers";
+import {
+  gradeCrossModuleLink,
+  STABLE_N,
+  STRONG_R,
+} from "./crossModuleLinkTiers";
 import { REQUIRED_CONSECUTIVE_CHECKS } from "./crossModuleLinkHistory";
 
 // Ці два кейси міряють драбину СИЛИ на однаковому `n`, тож серія перевірок
@@ -375,10 +379,10 @@ describe("крос-модульні звʼязки — синтетичний к
 
   it("закладені сильні звʼязки доходять до третього ступеня", () => {
     const series = buildCrossModuleSeries();
-    // Усі три закладені залежності мають |r| ≥ 0.8 і 59 спільних днів, тож
+    // Усі три закладені залежності мають |r| вище 0.7 і 59 спільних днів, тож
     // проходять обидві умови — це та рідкість, заради якої слово лишили.
     for (const p of notablePairsFromSeries(series)) {
-      expect(Math.abs(p.r)).toBeGreaterThanOrEqual(0.8);
+      expect(Math.abs(p.r)).toBeGreaterThanOrEqual(STRONG_R);
       expect(gradeCrossModuleLink(p.n, p.r, REPEATED)).toBe(3);
     }
   });

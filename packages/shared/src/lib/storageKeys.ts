@@ -116,9 +116,15 @@ export const STORAGE_KEYS = {
    * phrase, seenOn } }`. Потрібні F-5 (спека `reward-loop-and-reminders.md`):
    * коли модуль замовк, звʼязок має сказати це прямо, а не тихо зникнути,
    * а без памʼяті про нього зниклий звʼязок не відрізнити від ніколи не
-   * баченого.
+   * баченого. v2 (2027-01-02): пари v1 помітило старе правило, і «послабшав»
+   * про них означало б зміну методики, а не записів.
    */
-  LINKS_REMEMBERED: "insights_links_remembered_v1",
+  LINKS_REMEMBERED: "insights_links_remembered_v2",
+  /**
+   * Двотижнева перевірка звички: `{ habitId, habitName, metric, startedOn }`.
+   * Лише старт; підсумок щоразу рахується із записів. Без синку.
+   */
+  HABIT_TRIAL: "insights_habit_trial_v1",
   NUTRITION_QUICK_STATS: "nutrition_quick_stats",
 
   // PWA / install prompts

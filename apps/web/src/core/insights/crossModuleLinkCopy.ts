@@ -12,7 +12,10 @@ export function linkTitle(
   const copy = messages.crossModuleLink;
   const name = (p: CrossModuleLinkPole) =>
     p.metric ? copy.metricName[p.metric] : p.label;
+  // «Сон і витрати», але «витрати й сон».
+  const and = /[аеєиіїоуюя]$/.test(name(poleA)) ? "й" : "і";
   const title = copy.pairTitle
+    .replace("{and}", and)
     .replace("{a}", name(poleA))
     .replace("{b}", name(poleB));
   return title.slice(0, 1).toUpperCase() + title.slice(1);

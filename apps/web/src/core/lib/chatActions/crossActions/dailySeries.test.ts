@@ -12,6 +12,7 @@ import {
   MIN_N,
   type DailySeries,
 } from "./dailySeries";
+import { spearman } from "./dailySeriesStats";
 import { formatDailySeries, getDailySeries } from "./dailySeriesTool";
 
 function series(
@@ -89,10 +90,36 @@ describe("computePairwiseCorrelations", () => {
     expect(pair(a, b)!.n).toBe(11);
   });
 
+  it("спільний ритм вихідних не є звʼязком", () => {
+    // Дні 2026-01-03 і далі: субота й неділя вищі в обох величинах.
+    const wave = [3, 1, 4, 2, 5];
+    const other = [2, 5, 1, 3, 4, 1, 3];
+    const isWeekend = (i: number) => [2, 3].includes(i % 7);
+    const s = series(
+      ["spending", "sleep"],
+      {
+        spending: Array.from(
+          { length: 28 },
+          (_, i) => (wave[i % 5] ?? 0) + (isWeekend(i) ? 20 : 0),
+        ),
+        sleep: Array.from(
+          { length: 28 },
+          (_, i) => (other[(i * 3) % 7] ?? 0) + (isWeekend(i) ? 20 : 0),
+        ),
+      },
+      28,
+    );
+    const [c] = computePairwiseCorrelations(s);
+    expect(
+      spearman(s.raw["spending"] as number[], s.raw["sleep"] as number[]),
+    ).toBeGreaterThan(0.5);
+    expect(Math.abs(c!.r)).toBeLessThan(0.4);
+  });
+
   it("що менше днів, то сильнішим має бути збіг", () => {
     expect(isNotable({ n: 9, r: 1 })).toBe(false);
-    expect(isNotable({ n: 10, r: 0.7 })).toBe(false);
-    expect(isNotable({ n: 10, r: -0.8 })).toBe(true);
+    expect(isNotable({ n: 10, r: 0.84 })).toBe(false);
+    expect(isNotable({ n: 10, r: -0.87 })).toBe(true);
     expect(isNotable({ n: 30, r: 0.5 })).toBe(false);
     expect(isNotable({ n: 60, r: 0.41 })).toBe(true);
     expect(isNotable({ n: 60, r: 0.39 })).toBe(false);

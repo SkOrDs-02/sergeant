@@ -74,6 +74,11 @@ function quietLinkText(q: QuietLink): string {
     const { poleA, poleB } = silentPoles(q.a, q.b);
     return T.unsteady.replace("{title}", linkTitle(poleA, poleB));
   }
+  if (q.reason === "faded") {
+    return T.faded
+      .replace("{phrase}", q.phrase)
+      .replace("{days}", String(WINDOW_DAYS));
+  }
   const base = q.since
     ? T.quietSince.replace(
         "{date}",

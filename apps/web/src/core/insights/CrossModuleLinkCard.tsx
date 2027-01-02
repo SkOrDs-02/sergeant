@@ -43,6 +43,7 @@ import { useBalanceHidden } from "@finyk/lib/balanceVisibility";
 import { formatClock } from "@shared/lib/time/formatClock";
 import { daysOfWindow, linkTitle } from "./crossModuleLinkCopy";
 import { discussLink } from "./linkDiscussion";
+import { LinkTrend } from "./LinkTrend";
 import { LinkScatter } from "./LinkScatter";
 import {
   gradeCrossModuleLink,
@@ -451,6 +452,9 @@ export function CrossModuleLinkCard({
 
           {days && days.length > 0 && (
             <>
+              {daysOpen && poleA.metric && poleB.metric && (
+                <LinkTrend a={poleA.metric} b={poleB.metric} />
+              )}
               {daysOpen && (
                 <EvidenceDays days={days} poleA={poleA} poleB={poleB} />
               )}

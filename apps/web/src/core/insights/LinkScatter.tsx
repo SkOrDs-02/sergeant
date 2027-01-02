@@ -51,6 +51,19 @@ export function axisTicks(values: readonly number[]): number[] {
   );
 }
 
+/**
+ * Межа осі, коли один-два дні в рази вищі за решту: оренда серед щоденних
+ * покупок інакше притискає всі інші дні до нуля. `null`, коли таких немає.
+ */
+export function axisCap(values: readonly number[]): number | null {
+  if (values.length < 10) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const usual = sorted[Math.floor(sorted.length * 0.9) - 1] ?? 0;
+  const max = sorted.at(-1) ?? 0;
+  if (usual <= 0 || max <= usual * 3) return null;
+  return Math.max(...sorted.filter((v) => v <= usual * 3));
+}
+
 /** Місце на графіку, % від ширини й висоти. */
 interface Place {
   left: number;
@@ -125,12 +138,27 @@ export function LinkScatter({
 }) {
   const copy = messages.crossModuleLink;
   const today = deviceDayKey();
-  const ticksX = axisX.scale ?? axisTicks(points.map((p) => p.x));
-  const ticksY = axisY.scale ?? axisTicks(points.map((p) => p.y));
+  const scaleOf = (axis: ScatterAxis, values: number[]) => {
+    const cap = axis.scale ? null : axisCap(values);
+    return {
+      capped: cap !== null,
+      ticks:
+        axis.scale ??
+        axisTicks(cap === null ? values : values.filter((v) => v <= cap)),
+    };
+  };
+  const { ticks: ticksX, capped: cappedX } = scaleOf(
+    axisX,
+    points.map((p) => p.x),
+  );
+  const { ticks: ticksY, capped: cappedY } = scaleOf(
+    axisY,
+    points.map((p) => p.y),
+  );
   const at = (value: number, ticks: readonly number[]) => {
     const lo = ticks[0] ?? 0;
     const hi = ticks[ticks.length - 1] ?? 1;
-    return ((value - lo) / (hi - lo)) * 100;
+    return Math.min(100, ((value - lo) / (hi - lo)) * 100);
   };
   const far = points.reduce<ScatterPoint | null>(
     (best, p) => (best === null || p.x > best.x ? p : best),
@@ -270,6 +298,9 @@ export function LinkScatter({
       )}
       {dots.some((d) => d.count > 1) && (
         <p className="text-style-caption text-muted">{copy.sameValues}</p>
+      )}
+      {(cappedX || cappedY) && (
+        <p className="text-style-caption text-muted">{copy.beyondAxis}</p>
       )}
     </div>
   );
