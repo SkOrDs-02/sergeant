@@ -85,6 +85,22 @@ describe("mcpInitialize", () => {
     );
   });
 
+  it("підписує кожен запит власним User-Agent, а не дефолтним `node` (інцидент 2027-01-01)", async () => {
+    const mock = fetchMock();
+    mock
+      .mockResolvedValueOnce(jsonResponse(INIT_RESULT))
+      .mockResolvedValueOnce(new Response(null, { status: 202 }));
+
+    await mcpInitialize("token-abc");
+
+    expect(mock).toHaveBeenCalledTimes(2);
+    for (const [, init] of mock.mock.calls as Array<[string, RequestInit]>) {
+      expect(new Headers(init.headers).get("user-agent")).toMatch(
+        /^Sergeant\//,
+      );
+    }
+  });
+
   it("surfaces auth_required on HTTP 401 without retrying", async () => {
     const mock = fetchMock();
     mock.mockResolvedValueOnce(new Response("unauthorized", { status: 401 }));
@@ -378,6 +394,32 @@ describe("callMcpTool", () => {
         step: "initialize",
       }),
     );
+  });
+
+  it("HTML-сторінка Cloudflare замість MCP: причина видна в issues, текст сторінки ні", async () => {
+    fetchMock().mockResolvedValueOnce(
+      new Response("<title>Attention Required! | Cloudflare</title>", {
+        status: 403,
+        headers: { "content-type": "text/html; charset=UTF-8" },
+      }),
+    );
+
+    const result = await callMcpTool({
+      accessToken: "token-abc",
+      toolName: "silpo_get_my_online_orders",
+      schema,
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: {
+        kind: "protocol_error",
+        status: 403,
+        step: "initialize",
+        issues: "html page instead of MCP reply (WAF block?)",
+      },
+    });
+    expect(JSON.stringify(result)).not.toContain("Attention Required");
   });
 
   it("isError:true is a tool refusal, not schema drift — and carries Silpo's text", async () => {
