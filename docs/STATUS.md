@@ -1,6 +1,6 @@
 # Sergeant — Панель керування
 
-> **Last touched:** 2027-01-01 by docs:gen-status. **Next review:** 2027-01-08.
+> **Last touched:** 2027-01-02 by docs:gen-status. **Next review:** 2027-01-09.
 > **Status:** Reference
 
 <!-- AUTO-GENERATED, ОКРІМ блоку FOCUS. Редагуй лише між `<!-- FOCUS:START -->` / `<!-- FOCUS:END -->`; решту регенеруй через `pnpm docs:gen-status`. -->

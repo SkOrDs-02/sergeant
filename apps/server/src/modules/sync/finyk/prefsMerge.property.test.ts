@@ -269,6 +269,96 @@ const concurrentOps = fc
 const RUNS = Number(process.env["PREFS_PROP_RUNS"] ?? 400);
 
 describe("злиття finyk_prefs: конкурентні опи кількох пристроїв", () => {
+  it("окремі поля плану сходяться після доставки в різному порядку й повторів", () => {
+    fc.assert(
+      fc.property(
+        fc.record({
+          income: fc.nat(1_000_000),
+          expense: fc.nat(1_000_000),
+          savings: fc.nat(1_000_000),
+        }),
+        fc.nat(),
+        fc.nat(),
+        ({ income, expense, savings }, firstOrder, replayOrder) => {
+          const initialIncome: Op = {
+            delta: {
+              v: 2,
+              scalars: {
+                monthlyPlanJson: JSON.stringify({ income }),
+                planFields: ["income"],
+              },
+            },
+            ts: 10,
+            tag: deviceTag("phone"),
+          };
+          const expenseEdit: Op = {
+            delta: {
+              v: 2,
+              scalars: {
+                monthlyPlanJson: JSON.stringify({ income, expense }),
+                planFields: ["expense"],
+              },
+            },
+            ts: 20,
+            tag: deviceTag("tablet"),
+          };
+          const removeIncomeAndSetSavings: Op = {
+            delta: {
+              v: 2,
+              scalars: {
+                monthlyPlanJson: JSON.stringify({ savings }),
+                planFields: ["income", "savings"],
+              },
+            },
+            ts: 30,
+            tag: deviceTag("laptop"),
+          };
+          const edits = [initialIncome, expenseEdit, removeIncomeAndSetSavings];
+          const expected = { expense, savings };
+          const merged = applyAll(
+            serverBase().state,
+            permute(edits, firstOrder),
+          );
+          expect(JSON.parse(merged.monthlyPlanJson)).toEqual(expected);
+          const replayed = applyAll(merged, permute(edits, replayOrder));
+          expect(JSON.parse(replayed.monthlyPlanJson)).toEqual(expected);
+        },
+      ),
+      { numRuns: RUNS },
+    );
+  });
+
+  it("ефективна дельта плану передає лише прийняті поля", () => {
+    const { state } = serverBase();
+    const newer = mergeFinykPrefsDelta(
+      state,
+      {
+        v: 2,
+        scalars: { monthlyPlanJson: '{"income":900}', planFields: ["income"] },
+      },
+      30,
+    ).state;
+    const mixed: FinykPrefsDelta = {
+      v: 2,
+      scalars: {
+        monthlyPlanJson: '{"income":100,"expense":200,"savings":500}',
+        planFields: ["income", "expense"],
+      },
+    };
+    const accepted = mergeFinykPrefsDelta(newer, mixed, 20);
+    expect(accepted.effective.scalars).toEqual({
+      monthlyPlanJson: mixed.scalars?.monthlyPlanJson,
+      planFields: ["expense"],
+    });
+    expect(JSON.parse(accepted.state.monthlyPlanJson)).toEqual({
+      income: 900,
+      expense: 200,
+    });
+    const stale = mergeFinykPrefsDelta(accepted.state, mixed, 19);
+    expect(stale.effective.scalars).toBeUndefined();
+    expect(stale.state.monthlyPlanJson).toBe(accepted.state.monthlyPlanJson);
+  });
+
   it("видимий стан не залежить від порядку прибуття опів", () => {
     fc.assert(
       fc.property(concurrentOps, fc.nat(), fc.nat(), (ops, s1, s2) => {

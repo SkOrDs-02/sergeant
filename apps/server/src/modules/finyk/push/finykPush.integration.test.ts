@@ -120,21 +120,17 @@ async function seedLimit(
 }
 
 /** Витрата в Продуктах (MCC 5411), сума в гривнях. */
-async function spend(userId: string, uah: number, at = NOON): Promise<void> {
+async function spend(userId: string, uah: number, at = NOON): Promise<string> {
+  const txId = randomUUID();
   await pool.query(
     `INSERT INTO mono_transaction
        (user_id, mono_account_id, mono_tx_id, time, amount, operation_amount,
         currency_code, mcc, description, raw, source, category_slug)
      VALUES ($1, $2, $3, $4, $5, $5, 980, 5411, 'Сільпо', '{}'::jsonb,
              'webhook', 'food')`,
-    [
-      userId,
-      ACCOUNT,
-      randomUUID(),
-      new Date(at.getTime() - 60_000),
-      -uah * 100,
-    ],
+    [userId, ACCOUNT, txId, new Date(at.getTime() - 60_000), -uah * 100],
   );
+  return txId;
 }
 
 async function logKeys(userId: string): Promise<string[]> {
@@ -440,21 +436,35 @@ describe("push ліміту Фініка", () => {
 });
 
 describe("push «завтра спишеться»", () => {
-  async function seedSubscription(userId: string): Promise<void> {
+  async function seedSubscription(
+    userId: string,
+    data: Record<string, unknown> = {
+      name: "Netflix",
+      billingDay: 20,
+      expectedAmount: 29_900,
+      currency: "UAH",
+    },
+  ): Promise<void> {
     await pool.query(
       `INSERT INTO finyk_subscriptions (id, user_id, data_json)
        VALUES ($1, $2, $3::jsonb)`,
-      [
-        randomUUID(),
-        userId,
-        JSON.stringify({
-          name: "Netflix",
-          billingDay: 20,
-          expectedAmount: 29_900,
-          currency: "UAH",
-        }),
-      ],
+      [randomUUID(), userId, JSON.stringify(data)],
     );
+  }
+
+  function withQueryFailure(
+    shouldFail: (op: string | undefined, params: unknown[]) => boolean,
+  ): FinykPushDb {
+    return {
+      async query<R extends pg.QueryResultRow>(
+        sql: string,
+        params: unknown[],
+        op?: string,
+      ) {
+        if (shouldFail(op, params)) throw new Error("Database read failed");
+        return db.query<R>(sql, params, op);
+      },
+    };
   }
 
   it("о 09:00 напередодні один раз, з назвою й сумою", async () => {
@@ -491,6 +501,170 @@ describe("push «завтра спишеться»", () => {
     const [, payload] = sendToUserQuietly.mock.calls[0]!;
     expect(payload.title).toBe("Завтра спишеться «Netflix»");
     expect(payload.body).toBe("Суму приховано");
+  });
+
+  it("ховає суму, якщо налаштування видимості не вдалося прочитати", async () => {
+    await seedUser(USER_A);
+    await seedSubscription(USER_A);
+    const failingDb = withQueryFailure((op) => op === "push_amount_visibility");
+
+    await runFinykPushSweep(
+      pool,
+      NINE,
+      new Date(NINE.getTime() - 60_000),
+      failingDb,
+    );
+
+    expect(sendToUserQuietly).toHaveBeenCalledExactlyOnceWith(
+      USER_A,
+      expect.objectContaining({
+        title: "Завтра спишеться «Netflix»",
+        body: "Суму приховано",
+      }),
+      { module: "finyk" },
+    );
+  });
+
+  it("надсилає нагадування про стару підписку після тихих годин у поясі пристрою", async () => {
+    await seedUser(USER_A);
+    await seedSubscription(USER_A, {
+      name: "Netflix",
+      dayOfMonth: 20,
+      amount: 299,
+      currency: "UAH",
+    });
+    await pool.query(
+      `INSERT INTO user_preferences
+         (user_id, time_zone, quiet_hours_enabled, quiet_hours_start_min, quiet_hours_end_min)
+       VALUES ($1, 'Pacific/Kiritimati', TRUE, 1320, 560)`,
+      [USER_A],
+    );
+
+    // На пристрої вже 19 листопада, у Києві ще 18-те.
+    const localNine = new Date("2026-11-18T19:00:00.000Z");
+    const beforeQuietEnd = new Date("2026-11-18T19:19:00.000Z");
+    const afterQuietEnd = new Date("2026-11-18T19:21:00.000Z");
+    await runFinykPushSweep(pool, localNine, null);
+    await runFinykPushSweep(pool, beforeQuietEnd, localNine);
+    expect(sendToUserQuietly).not.toHaveBeenCalled();
+
+    await runFinykPushSweep(pool, afterQuietEnd, beforeQuietEnd);
+    expect(sendToUserQuietly).toHaveBeenCalledExactlyOnceWith(
+      USER_A,
+      expect.objectContaining({
+        tag: "finyk-due-2026-11-20",
+        title: "Завтра спишеться «Netflix»",
+        body: "Сума 299 ₴",
+      }),
+      { module: "finyk" },
+    );
+  });
+
+  it("збій читання платежів першої людини не зупиняє другу", async () => {
+    for (const user of [USER_A, USER_B]) {
+      await seedUser(user);
+      await seedSubscription(user);
+    }
+    let failedUser: unknown;
+    const failingDb = withQueryFailure((op, [userId]) => {
+      if (op !== "finyk_push_flows" || failedUser !== undefined) return false;
+      failedUser = userId;
+      return true;
+    });
+    const previous = new Date(NINE.getTime() - 60_000);
+
+    expect(await runFinykPushSweep(pool, NINE, previous, failingDb)).toEqual({
+      due: 2,
+      catchUp: 0,
+    });
+    expect([USER_A, USER_B]).toContain(failedUser);
+    const successfulUser = failedUser === USER_A ? USER_B : USER_A;
+    expect(sendToUserQuietly.mock.calls.map(([userId]) => userId)).toEqual([
+      successfulUser,
+    ]);
+
+    await runFinykPushSweep(pool, NINE, previous);
+    expect(sendToUserQuietly.mock.calls.map(([userId]) => userId)).toEqual([
+      successfulUser,
+      failedUser,
+    ]);
+  });
+
+  it("після збою відбору кандидатів повторний прохід надсилає нагадування", async () => {
+    await seedUser(USER_A);
+    await seedSubscription(USER_A);
+    const failingDb = withQueryFailure(
+      (op) => op === "finyk_push_candidates_due",
+    );
+    const previous = new Date(NINE.getTime() - 60_000);
+
+    expect(await runFinykPushSweep(pool, NINE, previous, failingDb)).toEqual({
+      due: 0,
+      catchUp: 0,
+    });
+    expect(sendToUserQuietly).not.toHaveBeenCalled();
+
+    await runFinykPushSweep(pool, NINE, previous);
+    expect(sendToUserQuietly).toHaveBeenCalledTimes(1);
+  });
+
+  it("підписка, видалена після відбору кандидатів, не займає слот", async () => {
+    await seedUser(USER_A);
+    await seedSubscription(USER_A);
+    const deletingDb: FinykPushDb = {
+      async query<R extends pg.QueryResultRow>(
+        sql: string,
+        params: unknown[],
+        op?: string,
+      ) {
+        if (op === "finyk_push_flows") {
+          await pool.query(
+            "UPDATE finyk_subscriptions SET deleted_at = NOW() WHERE user_id = $1",
+            [USER_A],
+          );
+        }
+        return db.query<R>(sql, params, op);
+      },
+    };
+
+    const result = await runFinykPushSweep(
+      pool,
+      NINE,
+      new Date(NINE.getTime() - 60_000),
+      deletingDb,
+    );
+    expect(result.due).toBe(1);
+    expect(sendToUserQuietly).not.toHaveBeenCalled();
+    expect(await logKeys(USER_A)).toHaveLength(0);
+  });
+
+  it("враховує старіший за вікно пошуку платіж, прив’язаний до боргу", async () => {
+    await seedUser(USER_A);
+    const txId = await spend(USER_A, 40, new Date("2026-08-01T10:00:00.000Z"));
+    await pool.query(
+      "INSERT INTO finyk_debts (id, user_id, data_json) VALUES ($1, $2, $3::jsonb)",
+      [
+        randomUUID(),
+        USER_A,
+        JSON.stringify({
+          name: "Кредит",
+          amount: 0,
+          totalAmount: 100,
+          dueDate: "2026-11-20",
+          linkedTxIds: [txId],
+        }),
+      ],
+    );
+
+    await runFinykPushSweep(pool, NINE, null);
+    expect(sendToUserQuietly).toHaveBeenCalledExactlyOnceWith(
+      USER_A,
+      expect.objectContaining({
+        title: "Завтра спишеться «Кредит»",
+        body: "Сума 60 ₴",
+      }),
+      { module: "finyk" },
+    );
   });
 
   it("не о 09:00 і не напередодні нічого не шле", async () => {

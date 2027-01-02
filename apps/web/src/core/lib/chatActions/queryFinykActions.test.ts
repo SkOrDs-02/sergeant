@@ -1024,3 +1024,179 @@ describe("Копійки у фінансових підсумках чату", (
     expect(out).toContain("-0,01 грн (-2%)");
   });
 });
+
+describe("межі та повні суми запитів HubChat до Фініка", () => {
+  it("відсіює наступну київську добу й рахує суму усіх збігів до обмеження результатів", () => {
+    __setFinykSqliteStateCacheForTests({
+      manualExpenses: [
+        {
+          id: "manual-coffee",
+          date: "2026-04-10",
+          amount: 18.49,
+          description: "Кава",
+        },
+        { id: "undated-coffee", amount: 18.5, description: "Кава" },
+      ] as unknown as ManualExpense[],
+    });
+    __setFinykMonoMirrorCacheForTests({
+      transactions: [
+        {
+          id: "bank-coffee",
+          description: "Кава",
+          amount: -1850,
+          time: Date.parse("2026-04-09T21:30:00Z") / 1000,
+        },
+        {
+          id: "next-kyiv-day",
+          description: "Кава",
+          amount: -1850,
+          time: Date.parse("2026-04-10T21:30:00Z") / 1000,
+        },
+      ] as never[],
+    });
+
+    const filters = {
+      query: "кава",
+      type: "витрата",
+      amount: "18.50",
+      amount_tolerance: "-0.01",
+      date_to: "2026-04-10",
+    };
+    const limited = call({
+      name: "query_transactions",
+      input: { ...filters, limit: "1" },
+    });
+    expect(limited).toContain("на суму 36,99 грн (показано 1 з 2)");
+    expect(limited).toContain("manual-coffee");
+    expect(limited).not.toContain("bank-coffee");
+
+    const all = call({ name: "query_transactions", input: filters });
+    expect(all).toContain("bank-coffee: 2026-04-10 · 18,5 грн");
+    expect(all).not.toContain("next-kyiv-day");
+    expect(all).not.toContain("undated-coffee");
+  });
+
+  it("позначає недатований запис у пошуку без обмеження за датою", () => {
+    __setFinykSqliteStateCacheForTests({
+      manualExpenses: [
+        { id: "without-date", amount: 16.25, description: "Кава" },
+        { id: "", amount: 1000, description: "Кава" },
+      ] as unknown as ManualExpense[],
+    });
+    expect(
+      call({ name: "query_transactions", input: { query: "кава" } }),
+    ).toContain("Знайдено 1 операц. на суму 16,25 грн: without-date: без дати");
+  });
+
+  it.each([
+    {
+      group: "тиждень",
+      expected:
+        "Розбивка за тижнями з 3 груп: 2026-03-30: 23,75 грн (2); 2026-04-13: 11,5 грн (1)",
+    },
+    {
+      group: "місяць",
+      expected:
+        "Розбивка за місяцями: 2026-04: 42,5 грн (3); 2026-03: 3,5 грн (1)",
+    },
+    {
+      group: "мерчант",
+      expected:
+        "Розбивка за мерчантами з 3 груп: Книгарня: 31,75 грн (2); Без опису: 10,75 грн (1)",
+    },
+  ])(
+    "групує витрати за параметром «$group» і не скорочує загальну суму",
+    ({ group, expected }) => {
+      __setFinykSqliteStateCacheForTests({
+        manualExpenses: [
+          {
+            id: "march",
+            date: "2026-03-31",
+            amount: 3.5,
+            description: "Пошта",
+          },
+          {
+            id: "sunday",
+            date: "2026-04-05",
+            amount: 20.25,
+            description: "Книгарня",
+          },
+          { id: "monday", date: "2026-04-06", amount: 10.75, description: "" },
+          {
+            id: "following-week",
+            date: "2026-04-13",
+            amount: 11.5,
+            description: "Книгарня",
+          },
+        ] as unknown as ManualExpense[],
+      });
+
+      const out = call({
+        name: "aggregate_spending",
+        input: {
+          date_from: "2026-03-31",
+          date_to: "2026-04-13",
+          group_by: group,
+          top: "2",
+        },
+      });
+      expect(out).toContain("46 грн усього (4 операц.)");
+      expect(out).toContain(expected);
+    },
+  );
+
+  it("порівнює дохід у гривнях з банківських копійок і ручних записів", () => {
+    __setFinykSqliteStateCacheForTests({
+      manualExpenses: [
+        { id: "salary", date: "2026-04-01", amount: 12.75, type: "income" },
+        { id: "paid", date: "2026-04-01", amount: 200 },
+      ] as unknown as ManualExpense[],
+    });
+    __setFinykMonoMirrorCacheForTests({
+      transactions: [
+        {
+          id: "deposit",
+          date: "2026-03-31",
+          amount: 1020,
+          description: "Виплата",
+        },
+      ] as never[],
+    });
+
+    const out = call({
+      name: "compare_periods",
+      input: {
+        metric: "дохід",
+        period_a_from: "2026-04-01",
+        period_a_to: "2026-04-01",
+        period_b_from: "2026-03-31",
+        period_b_to: "2026-03-31",
+      },
+    });
+    expect(out).toMatch(/^Дохід:/);
+    expect(out).toContain("= 12,75 грн");
+    expect(out).toContain("= 10,2 грн");
+    expect(out).toContain("+2,55 грн (+25%)");
+  });
+
+  it("повертає дані підписки зі сховища через загальний обробник запитів", () => {
+    __setFinykSqliteStateCacheForTests({
+      subscriptions: [
+        {
+          id: "cloud-plan",
+          name: "Хмара",
+          keyword: "хмара",
+          currency: "UAH",
+          expectedAmount: 1250,
+          billingDay: 15,
+        },
+      ],
+    });
+
+    const out = call({
+      name: "list_finyk_items",
+      input: { kind: "subscriptions" },
+    });
+    expect(out).toContain("Хмара (id:cloud-plan) · 12,5 грн · 15-го числа");
+  });
+});

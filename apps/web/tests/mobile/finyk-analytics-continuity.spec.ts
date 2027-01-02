@@ -40,9 +40,13 @@ test("Аналіз → Операції зберігає рахунок та к�
         from: searchParams.get("from"),
         to: searchParams.get("to"),
       });
-      for (const tx of json.data)
+      for (const tx of json.data) {
         if (tx.description === "Uklon" || tx.description === "Bolt")
           tx.monoAccountId = "e2e-second";
+        // Після скидання фільтра минулі дні згортаються. Контрольну
+        // операцію лишаємо в розгорнутому дні, щоб перевіряти саме рахунок.
+        if (tx.description === "WOG") tx.time = new Date().toISOString();
+      }
       return route.fulfill({ json });
     }
     if (pathname.endsWith("/sync-state"))

@@ -1499,14 +1499,20 @@ async function seed(pool: Pool): Promise<SeedIds> {
 
 describe("crossUserIsolation: повнота списку роутів (без БД)", () => {
   const covered = ISOLATION_CASES.map((c) => c.route);
+  let registered: Set<string>;
 
-  it("кожен зареєстрований роут описаний: кейс, не-user-scoped або TODO", async () => {
+  // Холодний імпорт реєстру й монтування Express є підготовкою для обох перевірок.
+  beforeAll(async () => {
+    registered = new Set(await registeredRoutes());
+  }, INTEGRATION_TIMEOUT_MS);
+
+  it("кожен зареєстрований роут описаний: кейс, не-user-scoped або TODO", () => {
     const known = new Set<string>([
       ...covered,
       ...Object.keys(NOT_USER_SCOPED),
       ...TODO_UNCOVERED,
     ]);
-    const unclassified = (await registeredRoutes()).filter(
+    const unclassified = [...registered].filter(
       (r) => !known.has(r) && !isInternal(r),
     );
     // Якщо тут щось є: новий роут. user-scoped → додай кейс у ISOLATION_CASES
@@ -1515,8 +1521,7 @@ describe("crossUserIsolation: повнота списку роутів (без �
     expect(unclassified).toEqual([]);
   });
 
-  it("у списках немає застарілих ключів (роута вже не існує)", async () => {
-    const registered = new Set(await registeredRoutes());
+  it("у списках немає застарілих ключів (роута вже не існує)", () => {
     const stale = [
       ...covered,
       ...Object.keys(NOT_USER_SCOPED),

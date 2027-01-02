@@ -131,10 +131,23 @@ function ActiveWorkoutBannerTimer({ activeId }: { activeId: string }) {
  * Returns null when there's no active workout, or when `hidden` is true
  * (e.g. during the FTUX session where any extra CTA crowds the splash).
  */
-export function ActiveWorkoutBanner({ hidden = false }: { hidden?: boolean }) {
-  const activeId = useActiveFizrukWorkout();
+export function ActiveWorkoutBanner({
+  hidden = false,
+  onVisibleChange,
+}: {
+  hidden?: boolean;
+  onVisibleChange?: (id: string | null) => void;
+}) {
+  const workoutId = useActiveFizrukWorkout();
+  const activeId = hidden ? null : workoutId;
 
-  if (hidden) return null;
+  // Нижнє меню демонтує рядок на час відкритої клавіатури.
+  useLayoutEffect(() => {
+    if (!onVisibleChange || !activeId) return;
+    onVisibleChange(activeId);
+    return () => onVisibleChange(null);
+  }, [activeId, onVisibleChange]);
+
   if (!activeId) return null;
 
   return <ActiveWorkoutBannerTimer key={activeId} activeId={activeId} />;

@@ -152,7 +152,8 @@ export function VirtualList<T>({
   return (
     <div
       ref={scrollElement ? undefined : internalRef}
-      className={cn("overflow-y-auto", className)}
+      // Прокручує зовнішній елемент: власний overflow лише зрізав би рамку фокуса.
+      className={cn(!scrollElement && "overflow-y-auto", className)}
       style={{
         height: scrollElement
           ? undefined
@@ -175,7 +176,8 @@ export function VirtualList<T>({
               key={virtualRow.key}
               data-index={virtualRow.index}
               ref={virtualizer.measureElement}
-              className="absolute top-0 left-0 w-full"
+              // Наступний рядок лежить вище в шарах і накрив би рамку знизу.
+              className="absolute top-0 left-0 w-full has-[:focus-visible]:z-10"
               style={{
                 transform: `translateY(${virtualRow.start - scrollMargin}px)`,
               }}

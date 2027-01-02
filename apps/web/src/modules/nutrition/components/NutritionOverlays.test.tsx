@@ -34,12 +34,14 @@ vi.mock("./ItemEditSheet", () => ({
     itemEdit: { open, name },
     onClose,
     onRemove,
+    onSave,
     onHalved,
     onAddToShopping,
   }: {
     itemEdit: { open: boolean; name?: string };
     onClose: () => void;
     onRemove: () => void;
+    onSave: (...args: unknown[]) => void;
     onHalved: (left: string) => void;
     onAddToShopping?: (name: string) => boolean | void;
   }) =>
@@ -47,6 +49,9 @@ vi.mock("./ItemEditSheet", () => ({
       <div data-testid="item-edit-sheet">
         <button onClick={onClose}>close-item-edit</button>
         <button onClick={onRemove}>remove-item</button>
+        <button onClick={() => onSave(0, "Молоко", 1, "л", null)}>
+          save-item
+        </button>
         <button onClick={() => onHalved("500 г")}>halve-item</button>
         {onAddToShopping && name && (
           <button
@@ -81,8 +86,10 @@ vi.mock("./AddMealSheet", () => ({
     onQuickAddMeal,
     onPhotoSave,
     recordDate,
+    canSaveEdit,
   }: {
     recordDate?: string;
+    canSaveEdit?: () => boolean;
     open: boolean;
     onClose: () => void;
     onQuickAddMeal?: (chip: { id: string }) => void;
@@ -111,6 +118,7 @@ vi.mock("./AddMealSheet", () => ({
           photo-save
         </button>
         <button onClick={onClose}>close-add-meal</button>
+        <button onClick={() => canSaveEdit?.()}>save-edit</button>
         <button onClick={() => onQuickAddMeal?.({ id: "recent-1" })}>
           quick-chip
         </button>
@@ -308,6 +316,37 @@ describe("NutritionOverlays", () => {
     expect(restoreRow).toHaveBeenCalledWith(milk, { revive: true });
   });
 
+  it("збереження продукту, якого вже немає, пояснює це", () => {
+    const warning = vi.fn();
+    const props = (pantryItems: { id: string; name: string }[]) =>
+      baseProps({
+        toast: { warning, show: vi.fn(), dismiss: vi.fn() } as never,
+        pantry: makePantry({
+          itemEdit: { open: true, idx: 0, itemId: "i-milk", name: "Молоко" },
+          pantryItems,
+        }),
+      });
+    const { rerender } = render(
+      <NutritionOverlays {...props([{ id: "i-milk", name: "Молоко" }])} />,
+    );
+    fireEvent.click(screen.getByText("save-item"));
+    expect(warning).not.toHaveBeenCalled();
+    // На тому самому індексі вже інший продукт.
+    const show = vi.fn();
+    rerender(
+      <NutritionOverlays
+        {...props([{ id: "i-cheese", name: "Сир" }])}
+        toast={{ warning, show, dismiss: vi.fn() } as never}
+      />,
+    );
+    fireEvent.click(screen.getByText("save-item"));
+    fireEvent.click(screen.getByText("halve-item"));
+    expect(show).not.toHaveBeenCalled();
+    expect(warning).toHaveBeenCalledWith(
+      "Зміни не збережено. У коморі вже немає продукту «Молоко». За потреби додай його знову.",
+    );
+  });
+
   it("скасування половини повертає рядок цілком, не через аркуш правки", () => {
     const restoreRow = vi.fn();
     const onSaveItemEdit = vi.fn();
@@ -410,6 +449,38 @@ describe("NutritionOverlays", () => {
     );
     fireEvent.click(screen.getByText("quick-chip"));
     expect(onQuickAddMeal).toHaveBeenCalledWith({ id: "recent-1" }, undefined);
+  });
+
+  it("правка страви, яку прибрали або перенесли, закривається з поясненням", () => {
+    const warning = vi.fn();
+    const setEditingMeal = vi.fn();
+    const setAddMealSheetOpen = vi.fn();
+    const ui = (day: string) => (
+      <NutritionOverlays
+        {...baseProps({
+          toast: { warning, show: vi.fn(), dismiss: vi.fn() } as never,
+          log: makeLog({
+            addMealSheetOpen: true,
+            setAddMealSheetOpen,
+            nutritionLog: { [day]: { meals: [{ id: "m1" }] } },
+          }),
+          editingMeal: { id: "m1", name: "Каша", date: "2026-01-01" },
+          setEditingMeal,
+        })}
+      />
+    );
+    const { rerender } = render(ui("2026-01-01"));
+    fireEvent.click(screen.getByText("save-edit"));
+    expect(warning).not.toHaveBeenCalled();
+
+    // Та сама страва вже в іншому дні.
+    rerender(ui("2026-01-02"));
+    fireEvent.click(screen.getByText("save-edit"));
+    expect(warning).toHaveBeenCalledWith(
+      "Зміни не збережено. Страву прибрали або перенесли. Перевір журнал.",
+    );
+    expect(setAddMealSheetOpen).toHaveBeenCalledWith(false);
+    expect(setEditingMeal).toHaveBeenCalledWith(null);
   });
 
   it("clears meal-editing state when AddMealSheet closes", () => {

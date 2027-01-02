@@ -1,3 +1,4 @@
+import { runEntryUndo } from "../undoStack";
 /** Status: Active. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -311,5 +312,89 @@ describe("списки змішаних даних Finyk", () => {
     expect(out).toContain("без назви (id:unknown) · наступне списання");
     expect(out).not.toContain("17 грн");
     expect(out).not.toContain("35-го числа");
+  });
+});
+
+describe("відкат змін Finyk із холодним кешем", () => {
+  it.each([
+    {
+      label: "редагування підписки",
+      run: () => sub({ sub_id: "s1", amount: 310 }),
+    },
+    {
+      label: "видалення підписки",
+      run: () => sub({ sub_id: "s1", remove: true }),
+    },
+    {
+      label: "редагування активу",
+      run: () => asset({ asset_id: "a1", amount: 61000 }),
+    },
+    {
+      label: "видалення активу",
+      run: () => asset({ asset_id: "a1", remove: true }),
+    },
+  ])(
+    "відхиляє $label, якщо актуальний список ще не завантажився",
+    ({ label, run }) => {
+      const out = run() as ChatActionUndoableResult;
+      if (!out.undo) throw new Error("expected an undo action");
+      const entry = {
+        tool: "finyk",
+        summary: label,
+        undo: out.undo,
+        at: Date.now(),
+        consumed: false,
+      };
+
+      clearFinykSqliteCache();
+      write.mockClear();
+
+      let error: unknown;
+      try {
+        runEntryUndo(entry);
+      } catch (cause) {
+        error = cause;
+      }
+      expect(write).not.toHaveBeenCalled();
+      expect(entry.consumed).toBe(false);
+      expect(error).toEqual(new Error(FINYK_COLD_CACHE_MESSAGE));
+    },
+  );
+
+  it("після завантаження кешу відновлює лише видалений актив поруч із новим", () => {
+    const original = {
+      id: "a1",
+      name: "Депозит",
+      amount: 50000,
+      currency: "UAH",
+    };
+    const newAsset = {
+      id: "a2",
+      name: "Готівка",
+      amount: 500,
+      currency: "UAH",
+    };
+    const out = asset({
+      asset_id: "a1",
+      remove: true,
+    }) as ChatActionUndoableResult;
+    if (!out.undo) throw new Error("expected an undo action");
+    const entry = {
+      tool: "finyk",
+      summary: out.result,
+      undo: out.undo,
+      at: Date.now(),
+      consumed: false,
+    };
+
+    clearFinykSqliteCache();
+    expect(() => runEntryUndo(entry)).toThrow(FINYK_COLD_CACHE_MESSAGE);
+    seed({ manualAssets: [newAsset] });
+    expect(runEntryUndo(entry)).toBe(true);
+    expect(write.mock.calls).toEqual([
+      ["finyk_assets", []],
+      ["finyk_assets", [newAsset, original]],
+    ]);
+    expect(runEntryUndo(entry)).toBe(false);
   });
 });
