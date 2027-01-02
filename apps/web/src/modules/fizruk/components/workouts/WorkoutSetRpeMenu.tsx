@@ -121,6 +121,7 @@ export function WorkoutSetRpeMenu({
         data-testid={testID}
         data-set-slot="rpe"
         onClick={() => setOpen((v) => !v)}
+        onKeyDown={open ? onPanelKeyDown : undefined}
         className={cn(
           RPE_CELL_CLASS,
           "flex h-[44px] select-none items-center justify-center rounded-lg border tabular-nums transition-colors focus-ring",
