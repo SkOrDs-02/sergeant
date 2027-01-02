@@ -616,6 +616,19 @@ describe("Transactions page shell", () => {
     ];
   }
 
+  it.each(["transfer-in", "transfer-out"])(
+    "не пропонує переказ зі скасованою операцією %s за межами повної пари",
+    (id) => {
+      renderTransactions({
+        mono: { realTx: buildTransferPair() },
+        storage: { cancelledTxIds: new Set([id]) },
+      });
+      expect(
+        screen.queryByText("Схоже на внутрішній переказ"),
+      ).not.toBeInTheDocument();
+    },
+  );
+
   it("holds transfer suggestions until the SQLite storage cache is warm", () => {
     renderTransactions({
       mono: { realTx: buildTransferPair() },
