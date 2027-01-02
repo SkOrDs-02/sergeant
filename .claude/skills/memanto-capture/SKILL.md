@@ -9,6 +9,8 @@ lang-reason: "Internal docs in Ukrainian (Hard Rule #15); EN trigger phrase in d
 
 memanto це shell-команда, її запускають через Bash, а не описують. Якщо shell недоступний, так і скажи; не вигадуй стан памʼяті.
 
+**Хмарна сесія:** команди `memanto` немає. Рішення, яке має пережити сесію, запиши в git за [cloud-sessions.md § «Щоб рішення не губились»](../../../docs/start/agents/cloud-sessions.md#щоб-рішення-не-губились).
+
 ## Команда
 
 ```bash

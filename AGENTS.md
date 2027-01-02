@@ -1,6 +1,6 @@
 # Agents in Sergeant
 
-> **Last touched:** 2026-12-29 by @claude (автомерж бере й гілки `codex/`; раніше 2026-12-15: лише правила і маршрути, деталі в доках і скілах). **Next review:** 2027-01-09.
+> **Last touched:** 2027-01-02 by @claude (хмарні сесії, cloud-sessions.md); раніше 2026-12-29 by @claude (автомерж бере й гілки `codex/`; раніше 2026-12-15: лише правила і маршрути, деталі в доках і скілах). **Next review:** 2027-01-09.
 > **Status:** Active
 
 > **If you are an agent:** start with `.agents/skills/sergeant-start-here/SKILL.md`, then load one owner skill for the primary touched surface. Load extra workflow/squad/helper skills only when `docs/start/agents/agent-workflows.md` or the routing catalog explicitly says to. The routing catalog lives in `docs/start/agents/agent-skills-catalog.md`.
@@ -167,6 +167,7 @@ Conventional Commits with **explicit scope** (Hard Rule #5). Scope enum: `web`, 
 
 PR body follows [`.github/PULL_REQUEST_TEMPLATE.md`](./.github/PULL_REQUEST_TEMPLATE.md): Summary → Governing Skill → Playbook → Verification → Docs and Governance → Risk and Rollout → Hard Rule #15 acknowledgement. Do **not** force-push to `main`/`master` (Hard Rule #6) and do **not** skip Husky pre-commit hooks (Hard Rule #7).
 
+- **Хмарна сесія** (Claude Projects, Codex cloud): немає `D:\`, `.env` і `memanto`, у Claude ще й `gh pr`; відповідники в [`cloud-sessions.md`](./docs/start/agents/cloud-sessions.md).
 - **PR відкривай через `gh pr create`** (тіло кирилицею файлом, `--body-file`) як draft; коли верифікація зелена, агент сам переводить у ready. Мерджить [`auto-merge.yml`](./.github/workflows/auto-merge.yml) за [`REVIEW.md` § 10](./REVIEW.md#10-смуги-ризику-і-автомерж) з гілок `claude/` і `codex/`, поки змінна `AUTO_MERGE` = `on` (інакше власник); PR, що чекає рішення власника, лишай draft або став `no-automerge`; власник код не читає і просить лише відкат ([`REVIEW.md` § 11](./REVIEW.md#11-відкат)).
 - **Ревю.** Рубрика одна: [`REVIEW.md`](./REVIEW.md). [`ai-review.yml`](./.github/workflows/ai-review.yml) ставить статус `AI review verdict` (без success автомержу немає), [`ai-autofix.yml`](./.github/workflows/ai-autofix.yml) лагодить знахідки й червоний CI до трьох раундів, далі `needs-owner`.
 - **PR мерджиться швидко, часто поки сесія ще працює.** Перед дописуванням у гілку звір стан PR: у змерджений PR push скаже `ok`, але в `main` не доїде. Тоді нова гілка від свіжого `main`. Ловить хук [`block-push-to-merged-pr.mjs`](./scripts/claude-hooks/block-push-to-merged-pr.mjs).
