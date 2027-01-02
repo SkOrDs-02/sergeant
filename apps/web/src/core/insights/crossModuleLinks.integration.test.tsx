@@ -292,7 +292,8 @@ describe("крос-модульні звʼязки — синтетичний к
     expect(col.filter((v) => v === 0)).toHaveLength(covered - workoutDays);
 
     const means = pairwiseMeans(series, "workout_volume", "spending");
-    expect(means?.n).toBe(covered);
+    // Сьогодні в ряді є, але день ще триває, тож у порівняння не входить.
+    expect(means?.n).toBe(covered - 1);
   });
 
   // ── Знайдені звʼязки vs закладені ─────────────────────────────────────
@@ -308,7 +309,7 @@ describe("крос-модульні звʼязки — синтетичний к
       spend,
       "пара «тренування × витрати» має бути помічена",
     ).toBeDefined();
-    expect(spend!.pearson).toBeLessThan(-NOTABLE_R);
+    expect(spend!.r).toBeLessThan(-NOTABLE_R);
     expect(spend!.phrase).toBe(
       "більший обсяг тренувань збігається з меншими витратами",
     );
@@ -316,7 +317,7 @@ describe("крос-модульні звʼязки — синтетичний к
     // ЗАКЛАДЕНО: у дні тренувань води більше.
     const water = find("workout_volume", "water");
     expect(water, "пара «тренування × вода» має бути помічена").toBeDefined();
-    expect(water!.pearson).toBeGreaterThan(NOTABLE_R);
+    expect(water!.r).toBeGreaterThan(NOTABLE_R);
     expect(water!.phrase).toBe(
       "коли обсяг тренувань був більшим, води записано більше",
     );
@@ -324,7 +325,7 @@ describe("крос-модульні звʼязки — синтетичний к
     // ЗАКЛАДЕНО: більше виконаних звичок → краще самопочуття.
     const mood = find("habit_rate", "wellbeing");
     expect(mood, "пара «звички × самопочуття» має бути помічена").toBeDefined();
-    expect(mood!.pearson).toBeGreaterThan(NOTABLE_R);
+    expect(mood!.r).toBeGreaterThan(NOTABLE_R);
     expect(mood!.phrase).toBe(
       "коли звичок виконано більше, самопочуття було кращим",
     );
@@ -377,15 +378,15 @@ describe("крос-модульні звʼязки — синтетичний к
     // Усі три закладені залежності мають |r| ≥ 0.8 і 59 спільних днів, тож
     // проходять обидві умови — це та рідкість, заради якої слово лишили.
     for (const p of notablePairsFromSeries(series)) {
-      expect(Math.abs(p.pearson)).toBeGreaterThanOrEqual(0.8);
-      expect(gradeCrossModuleLink(p.n, p.pearson, REPEATED)).toBe(3);
+      expect(Math.abs(p.r)).toBeGreaterThanOrEqual(0.8);
+      expect(gradeCrossModuleLink(p.n, p.r, REPEATED)).toBe(3);
     }
   });
 
   it("кожна помічена пара справді перетинає обидва пороги", () => {
     const series = buildCrossModuleSeries();
     for (const p of notablePairsFromSeries(series)) {
-      expect(Math.abs(p.pearson)).toBeGreaterThanOrEqual(NOTABLE_R);
+      expect(Math.abs(p.r)).toBeGreaterThanOrEqual(NOTABLE_R);
       expect(p.n).toBeGreaterThanOrEqual(MIN_N);
     }
   });
@@ -442,7 +443,8 @@ describe("крос-модульні звʼязки — синтетичний к
       expect(link.poleA.module).not.toBe(link.poleB.module);
       expect(link.observations).toBeGreaterThanOrEqual(MIN_N);
       expect(link.phrase).toBeDefined();
-      expect(link.days!.length).toBe(link.observations);
+      // Список днів показує ще й сьогоднішній, незавершений.
+      expect(link.days!.length).toBe(link.observations + 1);
     }
   });
 
@@ -484,7 +486,7 @@ describe("крос-модульні звʼязки — синтетичний к
   });
 
   it("новий тиждень сам не робить звʼязок стабільним, новий запис робить", async () => {
-    const stable = () => screen.queryAllByText(/Тримається стабільно/);
+    const stable = () => screen.queryAllByText(/тримається стабільно/i);
 
     vi.setSystemTime(new Date("2026-08-09T23:59:00"));
     render(<CrossModuleLinksSection />);
@@ -500,13 +502,19 @@ describe("крос-модульні звʼязки — синтетичний к
     vi.setSystemTime(new Date("2026-08-10T20:00:00"));
     const { __setNutritionSqliteCacheForTests } =
       await import("../../modules/nutrition/lib/sqliteReader");
-    // Головна картка тут про тренування й воду, тож новий запис - вода.
+    // Одна з пар тут про тренування й воду, тож новий запис - вода.
     __setNutritionSqliteCacheForTests({
       waterLog: Object.fromEntries([
         ...plan.map((d) => [d.key, d.water]),
         ["2026-08-10", 1600],
       ]) as never,
     });
+    render(<CrossModuleLinksSection />);
+    // Понеділок ще триває: новим доказом він стане, коли завершиться.
+    expect(stable()).toHaveLength(0);
+    cleanup();
+
+    vi.setSystemTime(new Date("2026-08-11T00:01:00"));
     render(<CrossModuleLinksSection />);
     expect(stable().length).toBeGreaterThan(0);
   });

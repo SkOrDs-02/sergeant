@@ -83,4 +83,31 @@ describe("diffRoutineDualWriteOps — habit-skip ops (Хвиля 4)", () => {
       (upsert as { habit: { pauseIntervals?: unknown } }).habit.pauseIntervals,
     ).toEqual([{ from: "2026-07-10", to: null }]);
   });
+
+  it("прочитана порожня нотатка незміненого пропуску не додає операцію до черги", () => {
+    const before = stateWith({ h1: { "2026-07-10": SKIP } });
+    const loaded = stateWith({ h1: { "2026-07-10": { ...SKIP, note: "" } } });
+    expect(diffRoutineDualWriteOps(before, loaded)).toEqual([]);
+  });
+
+  it("сортує зміни пропусків і зберігає нову нотатку та час", () => {
+    const before = stateWith({
+      h1: { "2026-07-13": SKIP, "2026-07-10": SKIP, "2026-07-11": SKIP },
+    });
+    const updated = { ...SKIP, note: "Відпочинок" };
+    const later = { ...SKIP, at: "2026-07-10T09:00:00.000Z" };
+    const after = stateWith({
+      h1: { "2026-07-11": updated, "2026-07-10": later },
+    });
+    expect(diffRoutineDualWriteOps(before, after)).toEqual([
+      {
+        kind: "habit-skip-upsert",
+        skipKey: "h1__2026-07-10",
+        ...later,
+        note: "",
+      },
+      { kind: "habit-skip-upsert", skipKey: "h1__2026-07-11", ...updated },
+      { kind: "habit-skip-delete", skipKey: "h1__2026-07-13" },
+    ]);
+  });
 });

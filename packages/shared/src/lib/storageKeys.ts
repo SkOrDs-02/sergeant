@@ -435,7 +435,7 @@ export const STORAGE_KEYS = {
    */
   // v2 (2026-12-26): перевірки v1 пройшли без трьох вибірок днів їжі, тож
   // ступінь, зароблений на них, не переноситься.
-  CROSS_MODULE_LINK_HISTORY: "hub_cross_module_link_history_v2",
+  CROSS_MODULE_LINK_HISTORY: "hub_cross_module_link_history_v3",
   /**
    * Картку «Що видно з історії банку» на хабі закрили (С-4 (б), спека
    * `hub-newcomer-card-and-insights.md`): `"1"`. Одноразова на профіль

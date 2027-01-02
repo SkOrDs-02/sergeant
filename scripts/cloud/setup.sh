@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Готує хмарний контейнер Claude Code on the web до роботи з Sergeant:
 # ставить бінарник графа коду codebase-memory-mcp і TypeScript LSP для
-# плагіна typescript-lsp. Ідемпотентний: повторний запуск нічого не ламає.
+# плагіна typescript-lsp, а ще gitleaks, без якого pre-commit хук блокує
+# кожен коміт. Ідемпотентний: повторний запуск нічого не ламає.
 #
 # Два місця виклику:
-#   1. Setup script хмарного середовища: вставляй ВМІСТ цього файлу, а не
-#      `bash scripts/cloud/setup.sh`. Setup біжить до старту Claude Code з
-#      гілки за замовчуванням, де файлу може не бути, і робоча тека не
-#      гарантована: виклик за шляхом валить setup (так і сталось
+#   1. Setup script хмарного середовища: рядок із перевіркою наявності файлу
+#      з docs/start/agents/cloud-sessions.md § «Налаштування середовища».
+#      Setup біжить з теки, де лежать клони, тож голий
+#      `bash scripts/cloud/setup.sh` валить його (так і сталось
 #      2026-12-08). Це основний шлях, і єдиний для тредів Claude Projects:
 #      вони не запускають хуки й `.mcp.json`, граф там лише через
 #      `codebase-memory-mcp cli`.
@@ -29,6 +30,10 @@ CBM_VERSION="0.12.1"
 # залежності від glibc контейнера). Оновлюєш версію: онови і суми.
 CBM_SHA256_AMD64="8c3d0341064301e78ecc84cf7348d4e2c6562a0f57448243ea560aaa34de36c1"
 CBM_SHA256_ARM64="ed0f1f548cd79b121c401c2e9f7841c189a001af26d3768368088c24f6a53533"
+
+GITLEAKS_VERSION="8.30.1"
+GITLEAKS_SHA256_X64="551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+GITLEAKS_SHA256_ARM64="e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
@@ -66,6 +71,27 @@ install_cbm() {
   rm -rf "$tmp"
 }
 
+install_gitleaks() {
+  command -v gitleaks >/dev/null 2>&1 && return 0
+  case "$(uname -m)" in
+    x86_64 | amd64) arch=x64 sum="$GITLEAKS_SHA256_X64" ;;
+    aarch64 | arm64) arch=arm64 sum="$GITLEAKS_SHA256_ARM64" ;;
+    *) warn "невідома архітектура $(uname -m), gitleaks пропущено"; return 1 ;;
+  esac
+  asset="gitleaks_${GITLEAKS_VERSION}_linux_${arch}.tar.gz"
+  url="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${asset}"
+  tmp="$(mktemp -d)"
+  if curl -fsSL --retry 3 -o "$tmp/$asset" "$url" &&
+    echo "$sum  $tmp/$asset" | sha256sum -c --quiet - &&
+    tar -xzf "$tmp/$asset" -C "$tmp" gitleaks &&
+    install -m 0755 "$tmp/gitleaks" "$BIN_DIR/gitleaks"; then
+    rm -rf "$tmp"
+  else
+    warn "gitleaks не встановлено (мережа або SHA-256), коміти блокуватиме pre-commit"
+    rm -rf "$tmp"; return 1
+  fi
+}
+
 install_ts_lsp() {
   command -v typescript-language-server >/dev/null 2>&1 && return 0
   npm install -g --silent --prefix "$(dirname "$BIN_DIR")" typescript-language-server typescript >/dev/null 2>&1 ||
@@ -74,6 +100,7 @@ install_ts_lsp() {
 
 cbm_ok=0
 install_cbm && cbm_ok=1
+install_gitleaks
 install_ts_lsp
 
 if [ "${1:-}" = "--index" ] && [ "$cbm_ok" = 1 ]; then

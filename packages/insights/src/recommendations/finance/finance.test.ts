@@ -257,6 +257,25 @@ describe("budgetLimitsRule", () => {
     expect(rec?.actionHash).toBe("budgets");
   });
 
+  it("розрізняє старий ліміт без ID і новий ліміт у тій самій категорії", () => {
+    const recs = budgetLimitsRule.evaluate(
+      baseCtx({
+        limitUsage: [
+          usage({ id: "", categoryId: "food", limit: 100 }, 95),
+          usage({ id: "new", categoryId: "food", limit: 100 }, 95),
+        ],
+      }),
+    );
+
+    expect(recs.map(({ id, actionHash }) => ({ id, actionHash }))).toEqual([
+      { id: "budget_warn_food:legacy:2025-06", actionHash: "budgets" },
+      {
+        id: "budget_warn_food:new:2025-06",
+        actionHash: "budgets?limit=new&period=2025-06",
+      },
+    ]);
+  });
+
   it("нічого не повертає при 0 лімітах", () => {
     expect(budgetLimitsRule.evaluate(baseCtx())).toEqual([]);
   });

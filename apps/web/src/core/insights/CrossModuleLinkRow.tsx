@@ -46,7 +46,7 @@ export function CrossModuleLinkRow(props: CrossModuleLinkCardProps) {
   // — рядок тоді не стверджує нічого, крім самої пари.
   const tier = gradeCrossModuleLink(
     grade?.n ?? observations,
-    grade?.pearson ?? strength,
+    grade?.r ?? strength,
     checks,
   );
 

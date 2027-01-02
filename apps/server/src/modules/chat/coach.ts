@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { CORRELATION_MIN_N, CORRELATION_NOTABLE_R } from "@sergeant/shared";
+import { CORRELATION_MIN_N } from "@sergeant/shared";
 import { withUserContext } from "../../db.js";
 import { getLLMProvider, invokeLLM } from "../../lib/llm/provider.js";
 import { env } from "../../env/env.js";
@@ -221,11 +221,11 @@ function clip(text: string, max: number): string {
 }
 
 /**
- * Звіти, створені раніше, несуть кореляції за старим правилом порівняння
- * калорій (до `METRICS_VERSION` 32) зі словом «їси». Опівночі понеділка за
- * Києвом, щоб перший тижневий звіт за новим правилом уже рахувався.
+ * Звіти, створені раніше, несуть кореляції за старим правилом (до
+ * `METRICS_VERSION` 35): половина з них стояла на випадкових збігах. Опівночі
+ * понеділка за Києвом, щоб перший тижневий звіт за новим правилом рахувався.
  */
-const CORRELATIONS_VALID_FROM = Date.parse("2026-12-27T22:00:00.000Z");
+const CORRELATIONS_VALID_FROM = Date.parse("2027-01-03T22:00:00.000Z");
 
 /**
  * Кореляції з НАЙНОВІШОГО тижневого звіту. Спільна вибірка для weekly-insight
@@ -369,7 +369,7 @@ export async function getCoachCorrelationsBlock(
       // розрахунок тула `get_daily_series` у такому ж форматі, і без
       // підпису обидва читались би як однаково свіжі й однаково доведені.
       // Тут дані НЕ свіжі - це зріз останнього дайджесту.
-      `ПОМІЧЕНІ ЗАКОНОМІРНОСТІ (джерело: тижневий дайджест, зріз станом на ${asOf}; поріг той самий, що й у тула: n ≥ ${CORRELATION_MIN_N} спільних днів, |r| ≥ ${CORRELATION_NOTABLE_R}; рахував код, не модель):`,
+      `ПОМІЧЕНІ ЗАКОНОМІРНОСТІ (джерело: тижневий дайджест, зріз станом на ${asOf}; поріг той самий, що й у тула: рангова кореляція без спільного тренду, n ≥ ${CORRELATION_MIN_N} спільних днів, що менше днів, то сильнішим має бути r; рахував код, не модель):`,
       ...picked.map((c) => `- ${c}`),
     ].join("\n");
   } catch (err) {

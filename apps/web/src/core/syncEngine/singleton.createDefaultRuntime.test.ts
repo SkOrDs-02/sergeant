@@ -407,10 +407,10 @@ describe("createDefaultReaderRuntime (default reader boot path)", () => {
 
     mockGetSession.mockResolvedValueOnce({
       data: null,
-      error: { status: 503 },
+      error: { status: 500 },
     } as never);
     await expect(reader!.pullOnce()).rejects.toThrow(
-      "sync reader: session lookup failed (status 503)",
+      "sync reader: session lookup failed (status 500)",
     );
     expect(mockCapture).toHaveBeenCalledTimes(1);
   });

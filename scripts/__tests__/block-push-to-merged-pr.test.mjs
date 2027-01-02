@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   blockingPr,
+  prePushTargets,
   pushTargets,
 } from "../claude-hooks/block-push-to-merged-pr.mjs";
 
@@ -33,6 +34,22 @@ test("розбирає цілі push", () => {
   assert.deepEqual(pushTargets("git -C scripts -C hooks push"), [
     T(null, "HEAD", "scripts/hooks"),
   ]);
+});
+
+test("розбирає stdin хука pre-push", () => {
+  const zero = "0".repeat(40);
+  assert.deepEqual(
+    prePushTargets(
+      [
+        `refs/heads/a 111 refs/heads/feat/x ${zero}`,
+        `(delete) ${zero} refs/heads/old 222`,
+        `refs/tags/v1 333 refs/tags/v1 ${zero}`,
+        "",
+      ].join("\n"),
+    ),
+    [T("feat/x", "111")],
+  );
+  assert.deepEqual(prePushTargets(""), []);
 });
 
 const merged = {

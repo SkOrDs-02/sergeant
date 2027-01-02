@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-12-26
+ * Last validated: 2027-01-02
  * Status: Active
  *
  * Чиста статистика для рядів `get_daily_series` і «Звʼязків».
@@ -50,6 +50,32 @@ function rank(values: number[]): number[] {
 export function spearman(xs: number[], ys: number[]): number {
   if (xs.length < 2) return NaN;
   return pearson(rank(xs), rank(ys));
+}
+
+/**
+ * Рангова кореляція без спільного повільного тренду.
+ *
+ * Ранги: одна оренда на 14 000 ₴ інакше вирішує все. Тренд: дві величини, що
+ * обидві поволі ростуть, збігаються щодня без жодного стосунку одна до
+ * одної, тож із рангів знято порядковий номер дня (часткова кореляція).
+ *
+ * Береться слабша з двох оцінок, із трендом і без. Коли вони різних знаків,
+ * результат 0: графік під карткою показував би протилежне до сказаного.
+ */
+export function trendFreeSpearman(
+  xs: number[],
+  ys: number[],
+  dayIndex: number[],
+): number {
+  const r = spearman(xs, ys);
+  const xt = spearman(xs, dayIndex);
+  const yt = spearman(ys, dayIndex);
+  const left = (1 - xt * xt) * (1 - yt * yt);
+  // Величина, що йде рівно за календарем: крім тренду, в ній нічого немає.
+  if (left < 1e-9) return 0;
+  const partial = (r - xt * yt) / Math.sqrt(left);
+  if (r * partial <= 0) return 0;
+  return Math.sign(r) * Math.min(Math.abs(r), Math.abs(partial));
 }
 
 export function isConstant(values: readonly number[]): boolean {

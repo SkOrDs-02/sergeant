@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { approachRemaining, detectRoutineMoment } from "./moments";
-import { TODAY, checkToday, daysRange, habit, state } from "./momentsFixtures";
+import {
+  TODAY,
+  checkToday,
+  daysBefore,
+  daysRange,
+  habit,
+  state,
+} from "./momentsFixtures";
 
 /** Наближення: 20% від порога, а не фіксоване число (ADR-0096). */
 describe("наближення до порога", () => {
@@ -23,9 +30,11 @@ describe("наближення до порога", () => {
   });
 
   it("звичка на останніх 20% до висновку каже, скільки відміток лишилось", () => {
-    // 23 відмітки звички «a» за чотири тижні й два місяці; друга звичка
+    // 23 відмітки звички «a»: завершені червень і липень та серпень; друга звичка
     // ще не відмічена, тож день не закривається і не перебиває рядок.
-    const prev = state([habit("a"), habit("b")], { a: daysRange(23, 1) });
+    const prev = state([habit("a"), habit("b")], {
+      a: [daysBefore(60), ...daysRange(22, 1)],
+    });
     expect(
       detectRoutineMoment({
         prev,

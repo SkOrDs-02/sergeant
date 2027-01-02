@@ -19,7 +19,7 @@
  * Last validated: 2026-08-11
  * Status: Active
  */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   categoryColors,
   categoryFallbackOrder,
@@ -80,6 +80,50 @@ const MIN_GAP_TO_ACCENT = 15;
 describe("@sergeant/design-tokens — контракт categoryColors", () => {
   it("літерал у tokens.js збігається з виводом генератора", () => {
     expect(categoryColors).toEqual(buildCategoryColors());
+  });
+
+  it.each([
+    { scenario: "без шляху скрипта", args: [] },
+    { scenario: "з іншого скрипта", args: ["consumer.js"] },
+  ])("імпорт $scenario нічого не друкує", async ({ args }) => {
+    const argv = process.argv;
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      process.argv = [process.execPath, ...args];
+      vi.resetModules();
+      await import("./categoryColors.gen.js");
+      expect(log).not.toHaveBeenCalled();
+    } finally {
+      process.argv = argv;
+      log.mockRestore();
+    }
+  });
+
+  it("прямий запуск друкує всі рядки палітри для вставки в tokens.js", async () => {
+    const argv = process.argv;
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      process.argv = [process.execPath, "categoryColors.gen.js"];
+      vi.resetModules();
+      await import("./categoryColors.gen.js");
+
+      expect(log.mock.calls).toEqual(
+        Object.entries(categoryColors).map(([id, colors]) => {
+          const [hue, chromaMultiplier] = CATEGORY_HUES[id];
+          const pairs = Object.entries(colors)
+            .map(([tier, hex]) => `${tier}: "${hex}"`)
+            .join(", ");
+          const comment =
+            chromaMultiplier === 1
+              ? `H ${hue}`
+              : `H ${hue}, C×${chromaMultiplier}`;
+          return [`  ${id}: { ${pairs} }, // ${comment}`];
+        }),
+      );
+    } finally {
+      process.argv = argv;
+      log.mockRestore();
+    }
   });
 
   for (const [id, [H]] of Object.entries(CATEGORY_HUES)) {
