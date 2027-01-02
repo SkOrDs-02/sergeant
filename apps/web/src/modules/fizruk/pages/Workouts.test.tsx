@@ -374,6 +374,7 @@ vi.mock("@shared/components/ui/DataState", () => ({
 import { useWorkoutsOrchestrator } from "../hooks/useWorkoutsOrchestrator";
 import { ToastProvider } from "@shared/hooks/useToast";
 import { ToastContainer } from "@shared/components/ui/Toast";
+import { MemoryRouter } from "react-router-dom";
 import { ActiveWorkout } from "./ActiveWorkout";
 import { Workouts } from "./Workouts";
 
@@ -696,11 +697,13 @@ describe("Workouts page — log view", () => {
     const onNavigate = vi.fn();
     const route = (workoutId: string, focusItemId?: string) => (
       <ToastProvider>
-        <ActiveWorkout
-          workoutId={workoutId}
-          focusItemId={focusItemId}
-          onNavigate={onNavigate}
-        />
+        <MemoryRouter>
+          <ActiveWorkout
+            workoutId={workoutId}
+            focusItemId={focusItemId}
+            onNavigate={onNavigate}
+          />
+        </MemoryRouter>
       </ToastProvider>
     );
     const view = render(route("w1"));
@@ -732,11 +735,13 @@ describe("Workouts page — log view", () => {
     const onNavigate = vi.fn();
     const route = (workoutId: string, focusItemId?: string) => (
       <ToastProvider>
-        <ActiveWorkout
-          workoutId={workoutId}
-          focusItemId={focusItemId}
-          onNavigate={onNavigate}
-        />
+        <MemoryRouter>
+          <ActiveWorkout
+            workoutId={workoutId}
+            focusItemId={focusItemId}
+            onNavigate={onNavigate}
+          />
+        </MemoryRouter>
       </ToastProvider>
     );
     const view = render(route("w1"));

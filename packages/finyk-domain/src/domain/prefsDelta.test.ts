@@ -735,3 +735,158 @@ describe("flowOptions у дельті", () => {
     );
   });
 });
+
+describe("повтор і нормалізація дельт налаштувань", () => {
+  it("зберігає паралельну правку готівки та застосовує повторену поправку один раз", () => {
+    const baseCash = {
+      ...FULL_CASH,
+      futureMode: { low: 2, high: 4 },
+      obsoleteCashField: true,
+    };
+    const adjustment = { id: "local-correction", amount: -325, at: 3000 };
+    const updatedCash = {
+      ...FULL_CASH,
+      adjustments: [...FULL_CASH.adjustments, adjustment],
+      futureMode: { high: 4, low: 2 },
+      localCashField: "added",
+    };
+    const base = cols({ cashOnHand: baseCash });
+    const local = cols({ cashOnHand: updatedCash });
+    const server = cols({
+      cashOnHand: {
+        ...baseCash,
+        initialAmount: 25000,
+        remoteCashField: "saved",
+      },
+    });
+
+    const patch = computePrefsDelta(columnsToLike(base), columnsToLike(local));
+    expect(patch).toEqual({
+      v: 2,
+      cash: {
+        baseCreatedAt: baseCash.createdAt,
+        adjustmentsAdd: [adjustment],
+        extra: {
+          set: { localCashField: "added" },
+          remove: ["obsoleteCashField"],
+        },
+      },
+    });
+
+    const pending = {
+      key: "pending-correction",
+      row: { prefs_delta: JSON.stringify(patch) },
+    };
+    const merged = resolvePulledPrefs(server, [pending, pending]);
+
+    expect(JSON.parse(merged.prefsJson).cashOnHand).toEqual({
+      ...updatedCash,
+      initialAmount: 25000,
+      remoteCashField: "saved",
+    });
+    expect(resolvePulledPrefs(merged, [pending])).toEqual(merged);
+    expect(JSON.parse(server.prefsJson).cashOnHand).toEqual({
+      ...baseCash,
+      initialAmount: 25000,
+      remoteCashField: "saved",
+    });
+  });
+
+  it("видаляє лише вказане правило й зберігає незалежну правку іншого пристрою", () => {
+    const keep = rule("keep", "remote-category");
+    const drop = rule("drop");
+    const server = cols({ merchantRules: [drop, keep] });
+    const pending = {
+      key: "remove-rule",
+      row: {
+        prefs_delta: {
+          v: 2,
+          rules: { remove: ["drop", "drop", "", 7] },
+          dismissed: { add: [], remove: [] },
+        },
+      },
+    };
+
+    const merged = resolvePulledPrefs(server, [pending]);
+    expect(JSON.parse(merged.prefsJson).merchantRules).toEqual([keep]);
+    expect(merged.dismissed).toEqual([]);
+  });
+
+  it("зберігає перші 5000 різних ідентифікаторів із дельти виключень", () => {
+    const accepted = Array.from(
+      { length: 5000 },
+      (_, index) => `transaction-${index}`,
+    );
+    const delta = parsePrefsDelta({
+      v: 2,
+      excluded: { add: ["", 17, "transaction-0", ...accepted, "overflow"] },
+      scalars: { showBalance: false },
+    });
+
+    expect(delta).toEqual({
+      v: 2,
+      excluded: { add: accepted, remove: [] },
+      scalars: { showBalance: false },
+    });
+  });
+
+  it("обмежує додаткові поля правки готівки, зберігаючи локальну суму і вже наявні поля", () => {
+    const fields = Object.fromEntries(
+      Array.from({ length: 50 }, (_, index) => [`future${index}`, index]),
+    );
+    const base = cols({ cashOnHand: { ...FULL_CASH, keptField: true } });
+    const pending = {
+      key: "cash-extra",
+      row: {
+        prefs_delta: {
+          v: 2,
+          cash: {
+            baseCreatedAt: FULL_CASH.createdAt,
+            extra: {
+              set: { initialAmount: 0, ...fields, overflow: true },
+              remove: ["createdAt"],
+            },
+          },
+        },
+      },
+    };
+
+    expect(
+      JSON.parse(resolvePulledPrefs(base, [pending]).prefsJson).cashOnHand,
+    ).toEqual({
+      ...FULL_CASH,
+      keptField: true,
+      ...fields,
+    });
+  });
+
+  it.each([
+    { label: "порожня", fields: [] },
+    { label: "із дублем", fields: ["income", "income"] },
+    {
+      label: "занадто довга",
+      fields: ["income", "expense", "savings", "extra"],
+    },
+    { label: "рядок замість списку", fields: "income" },
+  ])("зберігає серверний план, коли маска $label", ({ fields }) => {
+    const server = cols({}, { monthlyPlanJson: '{"income":10,"expense":5}' });
+    const pending = {
+      key: "invalid-plan-update",
+      row: {
+        prefs_delta: {
+          v: 2,
+          scalars: {
+            monthlyPlanJson: '{"income":0}',
+            planFields: fields,
+            showBalance: false,
+          },
+        },
+      },
+    };
+
+    expect(resolvePulledPrefs(server, [pending])).toEqual({
+      ...server,
+      showBalance: false,
+    });
+  });
+});

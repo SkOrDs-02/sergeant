@@ -53,6 +53,7 @@ import {
 const FIZRUK_PAST_WORKOUT_COMPOSE_KEY = "fizruk:log-past-workout";
 
 interface WorkoutsProps {
+  onBackToHistory?: (() => void) | undefined;
   workoutId?: string | undefined;
   /** `workout/<id>/<itemId>` — вправа, відкрита на весь екран у сесії. */
   focusItemId?: string | undefined;
@@ -104,6 +105,7 @@ export function Workouts({
   activeOnly = false,
   section,
   onNavigate,
+  onBackToHistory,
   onOpenRoutine,
   programStart,
   pastRequest,
@@ -421,6 +423,7 @@ export function Workouts({
             >
               {() => (
                 <WorkoutJournalSection
+                  onBackToHistory={onBackToHistory}
                   activeWorkout={o.activeWorkout}
                   activeDuration={activeDurationClock}
                   focusItemId={focusItemId}

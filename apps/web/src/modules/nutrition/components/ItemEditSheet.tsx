@@ -80,6 +80,8 @@ interface ItemEditSheetProps {
   onHalved: (left: string) => void;
   /** Місця зберігання — для перемикача нижче. */
   places: readonly Pantry[];
+  /** Фокус після закриття, коли рядка, що відкрив аркуш, уже немає. */
+  returnFocusFallback?: (() => HTMLElement | null) | undefined;
 }
 
 export function ItemEditSheet({
@@ -93,6 +95,7 @@ export function ItemEditSheet({
   onFindRecipe,
   onHalved,
   places,
+  returnFocusFallback,
 }: ItemEditSheetProps) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   // Після «Закінчилось»: відкат уже прибраної позиції.
@@ -154,6 +157,7 @@ export function ItemEditSheet({
         title={itemEdit.name}
         panelClassName="nutrition-sheet"
         zIndex={120}
+        returnFocusFallback={returnFocusFallback}
         footer={
           <div className="grid gap-2">
             {onAddToShopping && (
@@ -205,6 +209,7 @@ export function ItemEditSheet({
       title={itemEdit.name}
       panelClassName="nutrition-sheet"
       zIndex={120}
+      returnFocusFallback={returnFocusFallback}
     >
       <div className="flex items-center justify-between gap-3">
         <Button
