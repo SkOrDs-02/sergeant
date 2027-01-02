@@ -50,7 +50,9 @@ export function withProtocolContext(
     detail: message.slice(0, SILPO_REFUSAL_LOG_MAX_CHARS),
   });
   const issues =
-    summarizeRpcIssues(error.message) ?? asciiRefusalHint(error.message);
+    error.issues ??
+    summarizeRpcIssues(error.message) ??
+    asciiRefusalHint(error.message);
   return {
     ...error,
     message,

@@ -46,15 +46,15 @@ function sseBody(events: Ev[]): string {
   return events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("");
 }
 
-function upstream(
-  events: Ev[],
-  status = 200,
-  cancel?: () => void,
-): { response: Response } & Ev {
+function upstream(events: Ev[], status = 200, cancel?: () => void) {
+  return upstreamWire(sseBody(events), status, cancel);
+}
+
+function upstreamWire(wire: string, status = 200, cancel?: () => void) {
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
-      controller.enqueue(encoder.encode(sseBody(events)));
+      controller.enqueue(encoder.encode(wire));
       if (!cancel) controller.close();
     },
     cancel() {
@@ -845,5 +845,98 @@ describe("streamFirstTurnToSse: службові блоки", () => {
     } finally {
       if (result.outcome === "ok") result.sse.close();
     }
+  });
+});
+
+describe("стрім першого ходу: межі відповідей провайдера", () => {
+  it("пропускає нетипізовані кадри після показаного тексту й передає суфікс", async () => {
+    anthropicMessagesStream.mockResolvedValueOnce(
+      upstreamWire(
+        sseBody(TEXT_EVENTS.slice(0, 3)) +
+          ": ping\r\n\r\ndata: null\r\n\r\ndata: {broken}\r\n\r\n" +
+          sseBody(TEXT_EVENTS.slice(3)),
+      ),
+    );
+    const req = makeReq(body());
+    const res = makeRes();
+
+    await handler(req, res);
+
+    expect(anthropicMessagesStream).toHaveBeenCalledTimes(1);
+    expect(frames(res.writes)).toEqual([
+      { t: "Цього тижня – " },
+      { t: "960 грн." },
+      { final: { text: "Цього тижня – 960 грн." } },
+      "[DONE]",
+    ]);
+    expect(req.aiQuotaRefund).not.toHaveBeenCalled();
+  });
+
+  it("повторює порожню спробу, якщо провайдер передав лише дані без типу події", async () => {
+    const invalidStream = upstreamWire(
+      ': ping\n\ndata: 42\n\ndata: []\n\ndata: {"type":42}\n\ndata: [DONE]\n\n',
+    );
+    anthropicMessagesStream
+      .mockResolvedValueOnce(invalidStream)
+      .mockResolvedValueOnce(upstream(TEXT_EVENTS));
+    const req = makeReq(body());
+    const res = makeRes();
+
+    await handler(req, res);
+
+    expect(invalidStream.recordStreamEnd).toHaveBeenCalledWith("error");
+    expect(anthropicMessagesStream).toHaveBeenCalledTimes(2);
+    expect(frames(res.writes)).toEqual([
+      { t: "Цього тижня – " },
+      { t: "960 грн." },
+      { final: { text: "Цього тижня – 960 грн." } },
+      "[DONE]",
+    ]);
+    expect(req.aiQuotaRefund).not.toHaveBeenCalled();
+  });
+
+  it("обриває потік із пошкодженими аргументами після показаного підпису дії", async () => {
+    const res = makeRes();
+    const req = makeReq(body());
+    anthropicMessagesStream.mockResolvedValueOnce(
+      upstream([...TOOL_EVENTS.slice(0, 6), ...TOOL_EVENTS.slice(7)]),
+    );
+
+    await handler(req, res);
+
+    expect(anthropicMessagesStream).toHaveBeenCalledTimes(1);
+    expect(frames(res.writes)).toEqual([
+      { t: "Зараз знайду." },
+      { tool: "find_transaction" },
+      { err: expect.any(String) },
+      "[DONE]",
+    ]);
+    expect(req.aiQuotaRefund).not.toHaveBeenCalled();
+  });
+
+  it("залишає видимий текст, якщо провайдер відхилив запит продовження", async () => {
+    const unavailable = upstream([], 503);
+    anthropicMessagesStream
+      .mockResolvedValueOnce(
+        upstream([
+          ...TEXT_EVENTS.slice(0, 3),
+          { type: "content_block_stop", index: 0 },
+          { type: "message_delta", delta: { stop_reason: "max_tokens" } },
+        ]),
+      )
+      .mockResolvedValueOnce(unavailable);
+    const req = makeReq(body());
+    const res = makeRes();
+
+    await handler(req, res);
+
+    expect(unavailable.recordStreamEnd).toHaveBeenCalledWith("error");
+    expect(anthropicMessagesStream).toHaveBeenCalledTimes(2);
+    expect(frames(res.writes)).toEqual([
+      { t: "Цього тижня – " },
+      { final: { text: "Цього тижня – " } },
+      "[DONE]",
+    ]);
+    expect(req.aiQuotaRefund).not.toHaveBeenCalled();
   });
 });
