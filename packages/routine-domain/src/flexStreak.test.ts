@@ -591,3 +591,57 @@ describe("flexibleStreakBreakdown: пропуск перед подвійним 
     expect(b.window.filter((c) => c.kind === "miss")).toHaveLength(1);
   });
 });
+
+describe("межі підрахунку серій", () => {
+  it("не обіцяє наступної заморозки, якщо нарахування вимкнено", () => {
+    const result = flexibleStreakBreakdown(daily(), [TODAY], TODAY, {
+      graceStartBudget: 1,
+      graceEarnEveryDays: 0,
+      maxGraceBudget: 3,
+    });
+    expect(result).toMatchObject({
+      days: 1,
+      graceFromStart: 1,
+      graceFromDays: 0,
+      graceRemaining: 1,
+      daysToNextGrace: null,
+    });
+  });
+
+  it("не враховує майбутні й повторні відмітки в найдовшій серії", () => {
+    const completions = [TODAY, TODAY, "2026-08-03", "2026-08-04", "не дата"];
+    expect(longestStreakForHabit(daily(), completions, TODAY)).toBe(1);
+    expect(longestStreakForHabit(daily(), undefined, TODAY)).toBe(0);
+  });
+
+  it("не домішує архівні звички або тижневі одиниці до денного максимуму", () => {
+    const habits = [
+      daily({ id: "daily" }),
+      daily({ id: "empty" }),
+      daily({ id: "archived", archived: true }),
+      daily({
+        id: "weekly-goal",
+        recurrence: "flexible",
+        weeklyTargetHistory: [{ from: "2026-01-01", target: 1 }],
+      }),
+    ];
+    const completions = {
+      daily: runOfDays(TODAY, 2),
+      archived: runOfDays(TODAY, 21),
+      "weekly-goal": runOfDays(TODAY, 21),
+    };
+    expect(flexibleMaxActiveStreak(habits, completions, TODAY)).toBe(2);
+    expect(flexibleMaxStreakAllTimeAcrossHabits(habits, completions)).toBe(2);
+    expect(longestStreakAcrossHabits(habits, completions, TODAY)).toBe(2);
+  });
+
+  it("враховує відмітки старої звички без збереженої дати початку", () => {
+    expect(
+      flexibleStreakBreakdown(
+        daily({ startDate: "" }),
+        runOfDays(TODAY, 3),
+        TODAY,
+      ),
+    ).toMatchObject({ days: 3, brokenOn: null, graceUsed: 0 });
+  });
+});
