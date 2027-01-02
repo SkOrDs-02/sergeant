@@ -72,7 +72,7 @@ export function TransactionsHeader({
           <Icon name="close" size="md" />
         </IconButton>
         <h2
-          className="min-w-0 flex-auto text-style-title text-text [overflow-wrap:anywhere]"
+          className="min-w-0 flex-[1_1_7rem] text-style-title text-text [overflow-wrap:anywhere]"
           aria-live="polite"
         >
           {selectedCount > 0
