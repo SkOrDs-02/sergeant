@@ -60,6 +60,11 @@ Waiting-SW тоді лишається, а користувач бачить man
 
 Перехоплення бази іншою вкладкою (`dbOwnership`/`yieldOwnership`, «Працювати тут») — задумана multi-tab специфікація; введене там захищено тим самим механізмом `formDrafts`, що й замок застосунку: перед закриттям бази й віддачею лока `useFormDraftLifecycle` через `onBeforeYield` синхронно записує знімки живих форм (без файлів фото) у sessionStorage, а після перезавантаження форма відновлює чернетку на маунті.
 
+Якщо браузер блокує читання або запис бюджету reload у `sessionStorage`,
+помилка завантаження доходить до звичайного обробника. Спроба без
+збереженого бюджету могла б повторюватися на кожному новому документі.
+Пошкоджений лічильник починається з нуля, ліміт і пауза між спробами діють далі.
+
 ### Шар 4 — build-id hard-floor
 
 Якщо stale client пропустив усі попередні шари (network failure на `registration.update()`, відсутній SW pipeline, mid-deploy race) — кожна `/api/*` відповідь повертає `X-Server-Build-Id: <short-sha>`. [`@shared/api`](../../../apps/web/src/shared/api/index.ts) пропускає header у [`serverBuildIdBus`](../../../apps/web/src/shared/api/serverBuildIdBus.ts), що bridges-ить його до `setupAutoUpdate`-controller-а через `subscribeServerBuildId`.

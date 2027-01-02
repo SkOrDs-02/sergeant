@@ -172,8 +172,8 @@ export interface ReloadOnceOptions {
 
 /**
  * Reload page once. Returns `true` якщо релоад виконано, `false` якщо
- * cooldown ще не минув, counter перевалив `MAX_RELOADS`, або у вкладці є
- * незбережений ввід (`isForcedReloadBlocked`).
+ * cooldown ще не минув, лічильник досяг `MAX_RELOADS`, бюджет не можна
+ * зберегти або у вкладці є незбережений ввід (`isForcedReloadBlocked`).
  *
  * Параметр `now` — лише для тестів; `options.guardUnsavedInput` описано в
  * {@link ReloadOnceOptions}.
@@ -219,54 +219,48 @@ export function reloadOnceForChunkError(
     return false;
   }
 
-  let storage: Storage | null = null;
   try {
-    storage = window.sessionStorage;
-  } catch {
-    storage = null;
-  }
+    const storage = window.sessionStorage;
+    // Layer 1: time cooldown.
+    const last = Number(storage.getItem(KEY) ?? 0);
+    if (last && now - last < COOLDOWN_MS) return false;
 
-  if (storage) {
-    try {
-      // Layer 1: time cooldown.
-      const last = Number(storage.getItem(KEY) ?? 0);
-      if (last && now - last < COOLDOWN_MS) return false;
-
-      // Layer 2: counter window. Reset if first-event > RESET_AFTER_MS ago.
-      let count = Number(storage.getItem(KEY_COUNT) ?? 0);
-      const firstAt = Number(storage.getItem(KEY_FIRST_AT) ?? 0);
-      if (!firstAt || now - firstAt > RESET_AFTER_MS) {
-        count = 0;
-        storage.setItem(KEY_FIRST_AT, String(now));
-      }
-
-      if (count >= MAX_RELOADS) {
-        const error = new ChunkPersistentError(
-          `Chunk persistently unavailable after ${count} reload(s) within ${RESET_AFTER_MS / 60_000}min — refusing to reload further. Likely persistent CDN issue or rolled-forward broken deploy.`,
-          count,
-        );
-        // Logged + thrown into the global error channel so Sentry / our
-        // ErrorBoundary can show a real fallback UI instead of yet another
-        // blank-screen reload-flicker.
-        logger.error("[chunkReload] " + error.message, error);
-        try {
-          window.dispatchEvent(
-            new CustomEvent("sergeant:chunk-persistent-error", {
-              detail: { reloadCount: count, error },
-            }),
-          );
-        } catch {
-          // jsdom CustomEvent isn't always full-feature; best-effort.
-        }
-        return false;
-      }
-
-      storage.setItem(KEY, String(now));
-      storage.setItem(KEY_COUNT, String(count + 1));
-    } catch {
-      // sessionStorage заблоковано (privacy mode тощо) — продовжуємо
-      // без guard, бо альтернатива гірша (порожній екран).
+    // Layer 2: counter window. Reset if first-event > RESET_AFTER_MS ago.
+    let count = Number(storage.getItem(KEY_COUNT) ?? 0);
+    if (!Number.isSafeInteger(count) || count < 0) count = 0;
+    const firstAt = Number(storage.getItem(KEY_FIRST_AT) ?? 0);
+    if (!firstAt || now - firstAt > RESET_AFTER_MS) {
+      count = 0;
+      storage.setItem(KEY_FIRST_AT, String(now));
     }
+
+    if (count >= MAX_RELOADS) {
+      const error = new ChunkPersistentError(
+        `Chunk persistently unavailable after ${count} reload(s) within ${RESET_AFTER_MS / 60_000}min — refusing to reload further. Likely persistent CDN issue or rolled-forward broken deploy.`,
+        count,
+      );
+      // Logged + thrown into the global error channel so Sentry / our
+      // ErrorBoundary can show a real fallback UI instead of yet another
+      // blank-screen reload-flicker.
+      logger.error("[chunkReload] " + error.message, error);
+      try {
+        window.dispatchEvent(
+          new CustomEvent("sergeant:chunk-persistent-error", {
+            detail: { reloadCount: count, error },
+          }),
+        );
+      } catch {
+        // jsdom CustomEvent isn't always full-feature; best-effort.
+      }
+      return false;
+    }
+
+    storage.setItem(KEY, String(now));
+    storage.setItem(KEY_COUNT, String(count + 1));
+  } catch {
+    // Без збереженого бюджету наступний документ почав би відновлення
+    // з нуля. Передаємо помилку звичайному обробнику замість циклу reload.
+    return false;
   }
   window.location.reload();
   return true;
