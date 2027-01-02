@@ -217,9 +217,10 @@ export function AssetLinkSuggestions({
                     .join(" ");
               const when = txWhen(s);
               const body = (
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 flex-[1_1_10rem]">
                   <span className="block text-style-caption text-muted">
-                    {desc} · {amount}
+                    {desc} ·{" "}
+                    <span className="inline-block max-w-full">{amount}</span>
                   </span>
                   {when && (
                     <span className="block text-style-caption text-subtle">
@@ -239,14 +240,14 @@ export function AssetLinkSuggestions({
                     .replace("{tx}", desc)
                     .replace("{when}", when)}
                   className={cn(
-                    "flex w-full items-center gap-2 rounded-lg py-1 text-left [overflow-wrap:anywhere]",
+                    "flex w-full flex-wrap items-center gap-2 rounded-lg py-1 text-left [overflow-wrap:anywhere]",
                     "focus-ring pointer-coarse:min-h-[44px] hover:bg-panel",
                   )}
                 >
                   {body}
                   <span
                     aria-hidden
-                    className="shrink-0 text-style-caption text-muted"
+                    className="ml-auto shrink-0 text-style-caption text-muted"
                   >
                     {t.openTx} ›
                   </span>
