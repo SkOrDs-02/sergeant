@@ -26,7 +26,7 @@ export function LinkTrend({ a, b }: { a: DailyMetric; b: DailyMetric }) {
       <div
         role="img"
         aria-label={T.trendAria.replace("{list}", said)}
-        className="mt-2 flex h-12 items-end gap-1.5"
+        className="mt-2 flex h-12 items-end justify-between"
       >
         {weeks.map((w) => (
           <span
@@ -34,7 +34,7 @@ export function LinkTrend({ a, b }: { a: DailyMetric; b: DailyMetric }) {
             data-testid="trend-week"
             data-notable={w.notable || undefined}
             className={cn(
-              "flex-1 rounded-sm border",
+              "w-3 rounded-sm border",
               w.notable ? "border-text bg-text" : "border-control bg-panelHi",
             )}
             style={{ height: `${Math.max(6, Math.abs(w.r ?? 0) * 100)}%` }}

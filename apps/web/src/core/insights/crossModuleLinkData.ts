@@ -35,6 +35,7 @@ import {
   splitMetric,
   type NotablePair,
 } from "./digestCorrelations";
+import { median } from "../lib/chatActions/crossActions/dailySeriesStats";
 import { metricModule } from "./metricModules";
 import type {
   CrossModuleLinkCardProps,
@@ -113,7 +114,7 @@ export function pairwiseMeans(
 const MIN_SPLIT_DAYS = 3;
 
 /**
- * Два середні тієї самої метрики: у дні, коли `by` була вищою, і в решту.
+ * Два числа тієї самої метрики: у дні, коли `by` була вищою, і в решту.
  * Дні ті самі, з яких пораховано `r`. Межа медіана `by`; коли вона збігається
  * з найбільшим значенням (усі звички виконано в більшості днів), вищою групою
  * стають дні з цим найбільшим значенням.
@@ -126,7 +127,7 @@ export function pairSplit(
   by: DailyMetric,
   of: DailyMetric,
   r: number,
-): { high: number; low: number } | null {
+): { high: number; low: number; typical: boolean } | null {
   const colBy = series.raw[by];
   const colOf = series.raw[of];
   if (!colBy || !colOf) return null;
@@ -137,19 +138,24 @@ export function pairSplit(
     if (Number.isFinite(x) && Number.isFinite(y)) days.push({ by: x, of: y });
   });
   const sorted = days.map((d) => d.by).sort((x, y) => x - y);
-  const median = sorted[Math.floor(sorted.length / 2)];
-  if (median === undefined) return null;
-  const atTop = median === sorted.at(-1);
+  const middle = sorted[Math.floor(sorted.length / 2)];
+  if (middle === undefined) return null;
+  const atTop = middle === sorted.at(-1);
   const high: number[] = [];
   const low: number[] = [];
   for (const d of days) {
-    const isHigh = atTop ? d.by >= median : d.by > median;
+    const isHigh = atTop ? d.by >= middle : d.by > middle;
     (isHigh ? high : low).push(d.of);
   }
   if (high.length < MIN_SPLIT_DAYS || low.length < MIN_SPLIT_DAYS) return null;
   const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
-  const split = { high: mean(high), low: mean(low) };
-  return (split.high - split.low) * r > 0 ? split : null;
+  const agrees = (s: { high: number; low: number }) => (s.high - s.low) * r > 0;
+  // Спершу медіана: правило рахує за рангами, а середнє одна оренда зсуває в
+  // рази. Де більшість днів нульові, медіани однакові, тож лишається середнє.
+  const usual = { high: median(high), low: median(low), typical: true };
+  if (agrees(usual)) return usual;
+  const split = { high: mean(high), low: mean(low), typical: false };
+  return agrees(split) ? split : null;
 }
 
 /** «У середньому 640 ₴, коли звичок виконано більше, і 1 120 ₴ в решту днів». */
@@ -164,7 +170,7 @@ function comparisonText(
   const copy = messages.crossModuleLink;
   const amount = (v: number) =>
     copy.metricAverage[of].replace("{v}", formatPoleValue(v, of));
-  return copy.comparison
+  return (split.typical ? copy.comparisonTypical : copy.comparison)
     .replace("{high}", amount(split.high))
     .replace("{when}", copy.metricHigher[by])
     .replace("{low}", amount(split.low));

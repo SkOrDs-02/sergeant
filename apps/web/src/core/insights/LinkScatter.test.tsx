@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { LinkScatter, axisTicks, groupDots } from "./LinkScatter";
+import { LinkScatter, axisTicks, groupDots, axisCap } from "./LinkScatter";
 
 describe("axisTicks", () => {
   it("круглі поділки накривають дані", () => {
@@ -216,4 +216,13 @@ describe("LinkScatter", () => {
       ).toEqual(["50%", "75%"]);
     },
   );
+});
+
+describe("axisCap", () => {
+  it("ріже вісь лише там, де один-два дні в рази вищі за решту", () => {
+    const usual = [100, 200, 300, 400, 500, 600, 700, 300, 200, 100, 400];
+    expect(axisCap([...usual, 14000])).toBe(700);
+    expect(axisCap([...usual, 900])).toBeNull();
+    expect(axisCap([100, 200, 14000])).toBeNull();
+  });
 });
