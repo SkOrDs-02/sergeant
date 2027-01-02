@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { saveVibePicks } from "@sergeant/shared";
+import { webKVStore } from "@shared/lib/storage/storage";
 import {
   buildCrossModuleSeries,
   buildDigestCorrelations,
@@ -26,33 +28,32 @@ describe("correlationsFromSeries", () => {
   // закриття бети, і на коротших рядах пара мовчить незалежно від сили
   // звʼязку. Береш ці кейси за зразок — не вкорочуй ряд, інакше тест почне
   // зеленіти з причини «замало днів», а не з тієї, яку перевіряє.
-  const RAMP_10 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-  // Зигзаг проти рампи: |r| ≈ 0.17, тобто впевнено під NOTABLE_R.
-  const ZIGZAG_10 = [1, 2, 1, 2, 1, 2, 1, 2, 1, 2];
+  // Дні перемішані: рівний ряд збігався б уже з календарем, а тренд не доказ.
+  const MIXED_10 = [5, 1, 8, 3, 10, 2, 7, 4, 9, 6];
+  // Зигзаг проти цього ряду: слабкий збіг, впевнено під порогом.
+  const ZIGZAG_10 = [1, 1, 2, 2, 1, 1, 2, 2, 1, 1];
 
-  it("does not mistake a volume correlation for greater spending on workout days", () => {
-    // 208 ₴ за тренувальний день проти 300 ₴ за решту, але r обсягу = +0,79.
+  it("одне велике тренування з великою покупкою не дає звʼязку", () => {
+    // 208 ₴ за тренувальний день проти 300 ₴ за решту. Pearson обсягу
+    // давав +0,79 лише через перший день; ранги так не помиляються.
     const out = correlationsFromSeries(
       series(
         {
-          workout_volume: [1000, 100, 100, 100, 100, 0, 0, 0, 0, 0],
-          workouts: [1, 1, 1, 1, 1, 0, 0, 0, 0, 0],
-          spending: [1000, 10, 10, 10, 10, 300, 300, 300, 300, 300],
+          workout_volume: [1000, 100, 0, 100, 0, 0, 100, 0, 100, 0],
+          spending: [1000, 10, 300, 10, 300, 300, 10, 300, 10, 300],
         },
         10,
       ),
     );
-    expect(out).toEqual([
-      "більший обсяг тренувань збігається з більшими витратами (r=0.79, 10 дн)",
-    ]);
+    expect(out.join()).not.toContain("з більшими витратами");
   });
 
   it("emits the positive phrase for a strong workout_volume↔spending link", () => {
     const out = correlationsFromSeries(
       series(
         {
-          spending: RAMP_10,
-          workout_volume: RAMP_10.map((n) => n * 10),
+          spending: MIXED_10,
+          workout_volume: MIXED_10.map((n) => n * 10),
         },
         10,
       ),
@@ -68,8 +69,8 @@ describe("correlationsFromSeries", () => {
     const out = correlationsFromSeries(
       series(
         {
-          spending: RAMP_10,
-          workout_volume: [...RAMP_10].reverse().map((n) => n * 10),
+          spending: MIXED_10,
+          workout_volume: MIXED_10.map((n) => 110 - n * 10),
         },
         10,
       ),
@@ -83,7 +84,7 @@ describe("correlationsFromSeries", () => {
   it("skips pairs with fewer than MIN_N common days", () => {
     // Рівно на день коротше за поріг, і з |r| = 1: мовчання має вирішувати
     // саме довжина ряду, а не сила звʼязку.
-    const nine = RAMP_10.slice(0, 9);
+    const nine = MIXED_10.slice(0, 9);
     const out = correlationsFromSeries(
       series(
         {
@@ -100,7 +101,7 @@ describe("correlationsFromSeries", () => {
     const out = correlationsFromSeries(
       series(
         {
-          spending: RAMP_10,
+          spending: MIXED_10,
           workout_volume: ZIGZAG_10,
         },
         10,
@@ -113,12 +114,12 @@ describe("correlationsFromSeries", () => {
     const out = correlationsFromSeries(
       series(
         {
-          spending: RAMP_10,
-          workout_volume: RAMP_10,
-          protein: RAMP_10,
-          kcal: RAMP_10,
-          habit_rate: RAMP_10,
-          weight: RAMP_10,
+          spending: MIXED_10,
+          workout_volume: MIXED_10,
+          protein: MIXED_10,
+          kcal: MIXED_10,
+          habit_rate: MIXED_10,
+          weight: MIXED_10,
         },
         10,
       ),
@@ -132,8 +133,8 @@ describe("correlationsFromSeries", () => {
     const out = correlationsFromSeries(
       series(
         {
-          habit_rate: RAMP_10.map((n) => n * 10),
-          wellbeing: RAMP_10,
+          habit_rate: MIXED_10.map((n) => n * 10),
+          wellbeing: MIXED_10,
         },
         10,
       ),
@@ -148,8 +149,8 @@ describe("correlationsFromSeries", () => {
     const out = correlationsFromSeries(
       series(
         {
-          // Той самий зигзаг проти рампи, що й у слабкій парі вище.
-          workouts: RAMP_10,
+          // Той самий зигзаг проти того самого ряду, що й у слабкій парі вище.
+          workouts: MIXED_10,
           habit_rate: ZIGZAG_10,
         },
         10,
@@ -180,6 +181,22 @@ describe("buildCrossModuleSeries — вікно в календарних дня
     expect(series.to).toBe("2026-04-01");
     expect(series.from).toBe("2026-02-01");
     expect(series.days).toHaveLength(WINDOW_DAYS);
+  });
+});
+
+describe("buildCrossModuleSeries — вимкнені модулі", () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it("метрик вимкненого модуля в рядах немає", () => {
+    expect(buildCrossModuleSeries().metrics).toContain("water");
+    saveVibePicks(webKVStore, ["finyk", "routine"]);
+    expect([...buildCrossModuleSeries().metrics].sort()).toEqual([
+      "alcohol_spending",
+      "habit_rate",
+      "smoking_spending",
+      "spending",
+    ]);
   });
 });
 

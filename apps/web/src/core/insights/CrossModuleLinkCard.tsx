@@ -84,20 +84,20 @@ export interface CrossModuleLinkCardProps {
   poleB: CrossModuleLinkPole;
   /** `PairCorrelation.n` — спільні дні з обома метриками (pairwise-complete). */
   observations: number;
-  /** `PairCorrelation.pearson` — -1..1, знак не впливає на ступінь. */
+  /** `PairCorrelation.r` — -1..1, знак не впливає на ступінь. */
   strength: number;
   /**
    * Числа для ступеня певності, коли він нижчий за показані `observations` і
    * `strength`: пари з калоріями перевіряються на кількох вибірках днів, і
    * ступінь дає найслабша (`NotablePair.weakest`).
    */
-  grade?: { n: number; pearson: number };
+  grade?: { n: number; r: number };
   /**
    * Людське формулювання звʼязку — ЄДИНЕ місце, де видно НАПРЯМОК
    * («…витрачаєш більше» проти «…менше»).
    *
    * AI-CONTEXT: додано 2026-08-05 після зауваження власника. До цього
-   * картка показувала два полюси, місток і ступінь — але знак `pearson`
+   * картка показувала два полюси, місток і ступінь — але знак `r`
    * ніде не проявлявся, тож «Фізрук 1,3 × Фінік 412 ₴» читалось однаково
    * і при r = +0.74, і при r = −0.74. Два користувачі робили з однієї
    * картки протилежні висновки. Товщина містка несе ВПЕВНЕНІСТЬ, а не
@@ -358,7 +358,7 @@ export function CrossModuleLinkCard({
 }: CrossModuleLinkCardProps) {
   const tier = gradeCrossModuleLink(
     grade?.n ?? observations,
-    grade?.pearson ?? strength,
+    grade?.r ?? strength,
     checks,
   );
   const consent = useSyncExternalStore(

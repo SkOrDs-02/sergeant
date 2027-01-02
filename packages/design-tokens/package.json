@@ -31,9 +31,12 @@
   "scripts": {
     "typecheck": "echo 'design-tokens has no ts sources'",
     "lint": "echo 'design-tokens has no ts sources'",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {
+    "@sergeant/config": "workspace:*",
+    "@vitest/coverage-v8": "4.1.11",
     "vitest": "^4.1.11"
   }
 }

@@ -456,6 +456,26 @@ describe("diffRoutineDualWriteOps – completion-note ops", () => {
     const keys = ops.map((o) => (o as { noteKey: string }).noteKey);
     expect(keys).toEqual(["h1:2026-04-20", "h2:2026-04-20"]);
   });
+
+  it("сортує вилучення нотаток після пакетної правки й пропускає незмінену", () => {
+    const prev = makeState({
+      completionNotes: {
+        "h2:2026-04-20": "Прибрати",
+        "h1:2026-04-21": "Прибрати",
+        "h1:2026-04-20": "Залишити",
+      },
+    });
+    const next = makeState({
+      completionNotes: {
+        "h1:2026-04-20": "Залишити",
+        "h1:2026-04-21": "  ",
+      },
+    });
+    expect(diffRoutineDualWriteOps(prev, next)).toEqual([
+      { kind: "completion-note-delete", noteKey: "h1:2026-04-21" },
+      { kind: "completion-note-delete", noteKey: "h2:2026-04-20" },
+    ]);
+  });
 });
 
 // ─── stable op ordering ──────────────────────────────────────────────────────
