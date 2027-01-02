@@ -244,7 +244,7 @@ export function detectRoutineMoment({
   } else {
     // Наближення показуємо, лише коли бракує тільки відміток: інакше
     // рядок пообіцяв би висновок, який на порозі все одно не зʼявиться.
-    const progress = habitInsightProgress(next);
+    const progress = habitInsightProgress(next, todayKey);
     const remaining = approachRemaining(
       progress.completions,
       HABIT_INSIGHT_MIN_COMPLETIONS,
@@ -252,7 +252,7 @@ export function detectRoutineMoment({
     if (
       remaining !== null &&
       progress.weeks >= HABIT_INSIGHT_MIN_WEEKS &&
-      Object.keys(progress.monthDone).length >= HABIT_INSIGHT_MIN_MONTHS
+      progress.finishedMonths >= HABIT_INSIGHT_MIN_MONTHS
     ) {
       candidates.push({ kind: "approach", target: habitId, value: remaining });
     }

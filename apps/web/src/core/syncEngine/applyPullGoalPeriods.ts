@@ -19,20 +19,17 @@ import type { ApplyPullOutcome } from "./applyPullOp.js";
  * яка вже описала минулий тиждень, заднім числом стала б іншою — рівно та
  * поведінка, проти якої існує вся ця таблиця (audit E-1).
  *
- * Тому тут INSERT-IF-ABSENT і нічого більше:
+ * Дозволено додати нову сходинку або позначити живу сходинку відкликаною:
  *
- *   - `op='insert'` з уже відомим `id` → `skipped`, а не помилка: `id`
+ *   - Повторний `insert` живої сходинки → `skipped`, а не помилка: `id`
  *     детермінований, повторна доставка нормальна.
  *   - `op='delete'` → ЛИШЕ tombstone (`deleted_at`), тіло рядка не
  *     чіпаємо. Це ретракція помилкового періоду.
+ *   - Знімок передає відкликаний рядок як `insert` із `deleted_at`.
+ *     Для вже відомої живої сходинки переносимо лише мітку відкликання.
  *   - `op='update'` → `rejected`. Серверний apply-шлях такого не пропускає
  *     (`append_only_violation`), тож сюди воно дійти не може; але якщо
  *     дійде — розбіжність має бути ВИДНОЮ, а не проковтнутою.
- *
- * Стадія 1: у цю таблицю вже пишуть (дуал-райт при зміні `dailyTarget*`),
- * але з неї ще ніхто не читає — цілі на екранах беруться з
- * `nutrition_prefs`. Тобто помилка тут поки не видима користувачу; саме
- * тому її треба зафіксувати ЗАРАЗ, доки вона дешева.
  */
 export async function applyNutritionGoalPeriodsPull(
   client: SqliteMigrationClient,
@@ -44,13 +41,14 @@ export async function applyNutritionGoalPeriodsPull(
   if (!id || row["user_id"] !== userId) return "rejected";
 
   if (op.op === "delete") {
-    await client.run(
+    const retracted = await client.all(
       `UPDATE nutrition_goal_periods
           SET deleted_at = ?, updated_at = ?
-        WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
+        WHERE id = ? AND user_id = ? AND deleted_at IS NULL
+        RETURNING 1 AS applied`,
       [op.client_ts, op.client_ts, id, userId],
     );
-    return "applied";
+    return retracted.length > 0 ? "applied" : "skipped";
   }
   if (op.op !== "insert") return "rejected";
 
@@ -62,12 +60,6 @@ export async function applyNutritionGoalPeriodsPull(
     return "rejected";
   }
 
-  const existing = await client.all<{ id: string }>(
-    `SELECT id FROM nutrition_goal_periods WHERE id = ? AND user_id = ?`,
-    [id, userId],
-  );
-  if (existing.length > 0) return "skipped";
-
   const num = (value: unknown): number | null =>
     typeof value === "number" && Number.isFinite(value) ? value : null;
   const origin = typeof row["origin"] === "string" ? row["origin"] : "manual";
@@ -76,11 +68,18 @@ export async function applyNutritionGoalPeriodsPull(
   const deletedAt =
     typeof row["deleted_at"] === "string" ? row["deleted_at"] : null;
 
-  await client.run(
-    `INSERT OR IGNORE INTO nutrition_goal_periods
+  const changed = await client.all(
+    `INSERT INTO nutrition_goal_periods
        (id, user_id, effective_from, kcal, protein_g, fat_g, carbs_g,
         water_ml, origin, created_at, updated_at, deleted_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       deleted_at = excluded.deleted_at,
+       updated_at = excluded.updated_at
+     WHERE nutrition_goal_periods.user_id = excluded.user_id
+       AND nutrition_goal_periods.deleted_at IS NULL
+       AND excluded.deleted_at IS NOT NULL
+     RETURNING 1 AS applied`,
     [
       id,
       userId,
@@ -98,5 +97,5 @@ export async function applyNutritionGoalPeriodsPull(
       deletedAt,
     ],
   );
-  return "applied";
+  return changed.length > 0 ? "applied" : "skipped";
 }

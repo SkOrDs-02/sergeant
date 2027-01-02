@@ -1,6 +1,6 @@
 # Claude in Sergeant
 
-> **Last touched:** 2026-12-08 by @claude (граф коду в хмарних сесіях через `scripts/cloud/setup.sh`, імпорт робочого протоколу власника; раніше 2026-11-26: граф коду недоступний у хмарних сесіях; раніше 2026-09-23: заборону для глобальних агентів перенесено в AGENTS.md, повний список bridge-ів). **Next review:** 2026-12-12.
+> **Last touched:** 2027-01-02 by @claude (хмарні сесії, cloud-sessions.md); раніше 2026-12-08 by @claude (граф коду в хмарних сесіях через `scripts/cloud/setup.sh`, імпорт робочого протоколу власника; раніше 2026-11-26: граф коду недоступний у хмарних сесіях; раніше 2026-09-23: заборону для глобальних агентів перенесено в AGENTS.md, повний список bridge-ів). **Next review:** 2027-03-02.
 > **Status:** Active
 
 > **Single source of truth → [AGENTS.md](./AGENTS.md).** Тонкий wrapper; repo policy приходить нижче через `@import`; не дублюй її тут.
@@ -29,7 +29,7 @@ Root вантажиться при старті; вкладені `CLAUDE.md`: �
 
 ## Граф коду (codebase-memory)
 
-Для питань «де живе X», «хто викликає Y», «що зачепить зміна» спершу граф (`search_graph`, `trace_path`, `get_code_snippet`, `query_graph`), потім `Grep`/`Glob`. Локальний проєкт `D-Sergeant`, у хмарній сесії й треді проєкту інакше: [codebase-graph.md](./docs/start/agents/codebase-graph.md).
+Для питань «де живе X», «хто викликає Y», «що зачепить зміна» спершу граф (`search_graph`, `trace_path`, `get_code_snippet`, `query_graph`), потім `Grep`/`Glob`. Локальний проєкт `D-Sergeant`, у хмарі інакше: [codebase-graph.md](./docs/start/agents/codebase-graph.md). **Хмарна сесія чи тред проєкту:** спершу [cloud-sessions.md](./docs/start/agents/cloud-sessions.md) (`gh pr`, хуки, `memanto` і `D:\` там не працюють).
 
 ## Notes
 

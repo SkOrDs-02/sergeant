@@ -3,7 +3,7 @@ import {
   weeklySummary,
 } from "./crossActions/briefingHandlers";
 import { compareWeeks } from "./crossActions/compareWeeksHandler";
-import { getDailySeries } from "./crossActions/dailySeries";
+import { getDailySeries } from "./crossActions/dailySeriesTool";
 import { exportModuleData } from "./crossActions/exportHandler";
 import {
   categoryBreakdown,

@@ -183,6 +183,7 @@ export function AddMealSheet({
     declineBarcodeBind,
     shareableBarcode,
   } = useBarcodeLookup({
+    open,
     pickedFood,
     setPickedFood,
     setPickedGrams,
@@ -574,7 +575,6 @@ export function AddMealSheet({
   }
 
   const photoItems = !initialMeal?.id ? appliedPhoto?.result.items : undefined;
-  const hasPhotoItems = Boolean(photoItems?.length);
 
   return (
     <>
@@ -699,7 +699,7 @@ export function AddMealSheet({
           <>
             <MealTypePicker mealType={form.mealType} setForm={setForm} />
 
-            {hasPhotoItems && photoItems && (
+            {photoItems && photoItems.length > 0 && (
               <PhotoMealSummary
                 items={photoItems}
                 onEdit={() => setStep("source")}
@@ -709,7 +709,7 @@ export function AddMealSheet({
               form={form}
               field={field}
               setForm={setForm}
-              showName={!hasPhotoItems}
+              showName={!photoItems?.length}
               allowVoice={
                 !pickedFood &&
                 (!initialMeal?.foodId || manualMacros || sourceReplaced)
@@ -759,7 +759,7 @@ export function AddMealSheet({
               />
             )}
 
-            {!hasPhotoItems && (
+            {!photoItems?.length && (
               <MacrosEditor
                 form={form}
                 field={field}

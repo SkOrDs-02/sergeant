@@ -8,7 +8,9 @@ import {
   decodeSnapshotCursor,
   encodeSnapshotCursor,
   readSnapshotPage,
+  requireSyncSnapshotEnabled,
   syncV2Snapshot,
+  type SnapshotPage,
 } from "./syncV2Snapshot.js";
 
 vi.mock("../../db.js", () => {
@@ -20,6 +22,63 @@ const PLAN_TABLE = "nutrition_plans";
 const TABLES = [PLAN_TABLE] as const;
 
 describe("snapshot HTTP handler transaction", () => {
+  it("commits a resumed snapshot before writing the response, keeping the original watermark", async () => {
+    const row = {
+      user_id: "test-user",
+      prefs_json: { showBalance: true, _sync: { floor: 12 } },
+    };
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce({ rows: [{ attname: "user_id" }] })
+      .mockResolvedValueOnce({ rows: [{ row, row_bytes: 80, next_rn: null }] })
+      .mockResolvedValueOnce(undefined);
+    const release = vi.fn();
+    vi.mocked(pool.connect as () => Promise<PoolClient>).mockResolvedValueOnce({
+      query,
+      release,
+    } as unknown as PoolClient);
+    const req = {
+      query: {
+        cursor: encodeSnapshotCursor({ t: "finyk_prefs", k: null }),
+        as_of_op_id: "48",
+        limit: "2",
+      },
+      user: { id: "test-user" },
+    } as unknown as Request;
+    const json = vi.fn<(page: SnapshotPage) => void>();
+
+    await syncV2Snapshot(req, { json } as unknown as Response);
+
+    expect(query).toHaveBeenNthCalledWith(
+      1,
+      "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY",
+    );
+    expect(query).toHaveBeenLastCalledWith("COMMIT");
+    expect(query).toHaveBeenCalledTimes(4);
+    expect(json).toHaveBeenCalledExactlyOnceWith({
+      as_of_op_id: 48,
+      next_cursor: null,
+      ops: [
+        {
+          id: 48,
+          table: "finyk_prefs",
+          op: "insert",
+          row: { user_id: "test-user", prefs_json: { showBalance: true } },
+          client_ts: expect.any(String),
+          server_ts: expect.any(String),
+          origin_device_id: null,
+        },
+      ],
+    });
+    const [page] = json.mock.calls[0]!;
+    expect(page.ops[0]?.client_ts).toBe(page.ops[0]?.server_ts);
+    expect(query.mock.invocationCallOrder[3]!).toBeLessThan(
+      json.mock.invocationCallOrder[0]!,
+    );
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
   it.each([false, true])(
     "releases the connection and keeps the original error (rollback fails: %s)",
     async (rollbackFails) => {
@@ -57,6 +116,28 @@ describe("snapshot HTTP handler transaction", () => {
       expect(query).toHaveBeenCalledTimes(3);
       expect(release).toHaveBeenCalledTimes(1);
       expect(json).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("snapshot feature flag", () => {
+  it.each([undefined, "false", "true"])(
+    "guards the route with SYNC_SNAPSHOT_ENABLED=%s",
+    (value) => {
+      vi.stubEnv("SYNC_SNAPSHOT_ENABLED", value);
+      try {
+        const next = vi.fn();
+        requireSyncSnapshotEnabled()({} as Request, {} as Response, next);
+        if (value === "true") {
+          expect(next).toHaveBeenCalledExactlyOnceWith();
+        } else {
+          expect(next).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ name: "NotFoundError" }),
+          );
+        }
+      } finally {
+        vi.unstubAllEnvs();
+      }
     },
   );
 });
@@ -119,9 +200,9 @@ describe("snapshot row aliases", () => {
 });
 
 describe("readSnapshotPage", () => {
-  it("continues a composite-key page without advancing its watermark", async () => {
+  it("continues from the prior plan kind without advancing its watermark", async () => {
     const startRow = {
-      kind: "week",
+      kind: "day",
       plan_key: "2026-12-21",
       updated_at: "2026-12-21T10:00:00+02:00",
       data: { meals: [] },
@@ -137,7 +218,7 @@ describe("readSnapshotPage", () => {
       .fn()
       .mockResolvedValueOnce({ rows: [{ as_of: "48" }] })
       .mockResolvedValueOnce({
-        rows: ["user_id", "kind", "plan_key"].map((attname) => ({ attname })),
+        rows: ["user_id", "kind"].map((attname) => ({ attname })),
       })
       .mockResolvedValueOnce({
         rows: [{ row: startRow, row_bytes: 120, next_rn: "2" }],
@@ -160,7 +241,7 @@ describe("readSnapshotPage", () => {
         op: "insert",
         table: PLAN_TABLE,
         row: {
-          kind: "week",
+          kind: "day",
           plan_key: "2026-12-21",
           updated_at: startRow.updated_at,
           data_json: '{"meals":[]}',
@@ -173,7 +254,7 @@ describe("readSnapshotPage", () => {
     const cursor = decodeSnapshotCursor(first.next_cursor ?? "", TABLES);
     expect(cursor).toEqual({
       t: PLAN_TABLE,
-      k: { kind: "week", plan_key: "2026-12-21" },
+      k: { kind: "day" },
     });
 
     const next = await readSnapshotPage(client, "test-user", {
@@ -196,7 +277,7 @@ describe("readSnapshotPage", () => {
     expect(query).toHaveBeenCalledTimes(4);
     expect(query).toHaveBeenLastCalledWith(expect.any(String), [
       "test-user",
-      '{"kind":"week","plan_key":"2026-12-21"}',
+      '{"kind":"day"}',
       2,
       0,
       100,

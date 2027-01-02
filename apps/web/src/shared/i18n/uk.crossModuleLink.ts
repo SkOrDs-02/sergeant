@@ -38,7 +38,7 @@ export const crossModuleLinkMessages = {
   axes: "Угору {y}, праворуч {x}",
   axisLess: "менше",
   axisMore: "більше",
-  todayPoint: "сьогодні, ще триває",
+  todayPoint: "сьогодні, ще триває, у порівняння не входить",
   metricName: {
     spending: "витрати",
     income: "доходи",
@@ -52,6 +52,11 @@ export const crossModuleLinkMessages = {
     habit_rate: "звички",
     alcohol_spending: "витрати на алкоголь",
     smoking_spending: "витрати на цигарки",
+    sleep: "сон",
+    energy: "енергія",
+    eating_out_spending: "доставка й заклади",
+    last_meal_eve: "остання їжа напередодні",
+    alcohol_eve: "витрати на алкоголь напередодні",
   },
   /** Умова групи днів у `comparison`: метрика вища за медіану. */
   metricHigher: {
@@ -67,6 +72,11 @@ export const crossModuleLinkMessages = {
     habit_rate: "звичок виконано більше",
     alcohol_spending: "на алкоголь витрачено більше",
     smoking_spending: "на тютюн витрачено більше",
+    sleep: "сну було більше",
+    energy: "енергії було більше",
+    eating_out_spending: "на доставку й заклади витрачено більше",
+    last_meal_eve: "остання їжа напередодні була пізніше",
+    alcohol_eve: "напередодні на алкоголь витрачено більше",
   },
   /** Число з одиницею всередині речення `comparison`. */
   metricAverage: {
@@ -82,6 +92,11 @@ export const crossModuleLinkMessages = {
     habit_rate: "{v}% звичок",
     alcohol_spending: "{v} ₴ на алкоголь",
     smoking_spending: "{v} ₴ на цигарки",
+    sleep: "{v} год сну",
+    energy: "енергія {v} з 5",
+    eating_out_spending: "{v} ₴ на доставку й заклади",
+    last_meal_eve: "остання їжа о {v}",
+    alcohol_eve: "{v} ₴ на алкоголь напередодні",
   },
   /** Назви модулів на полюсах картки. */
   moduleLabel: {
@@ -117,6 +132,11 @@ export const crossModuleLinkMessages = {
     habit_rate: "% звичок за день",
     alcohol_spending: "₴ на алкоголь за день",
     smoking_spending: "₴ на цигарки за день",
+    sleep: "годин сну",
+    energy: "енергія, 1–5",
+    eating_out_spending: "₴ на доставку й заклади за день",
+    last_meal_eve: "остання їжа напередодні",
+    alcohol_eve: "₴ на алкоголь напередодні",
   },
   /** Під графіком, коли хоч одна точка несе число днів (`LinkScatter`). */
   sameValues:
@@ -130,6 +150,13 @@ export const crossModuleLinkMessages = {
    */
   daysToggleOpen: "Показати ці дні",
   daysToggleClose: "Сховати",
+  /** Відкриває чат із чернеткою; надсилає її сама людина. */
+  ask: "Запитати про це",
+  askIntro: "Поясни збіг «{title}».",
+  askDays: "Порівняно {days}.",
+  askOdd: "Дні, що не вкладаються: {days}.",
+  askQuestion:
+    "Що ще може його пояснювати і як це перевірити? Числа бери лише звідси.",
   ratePrompt: "Це порівняння допомогло?",
   helpful: "Так, допомогло",
   notHelpful: "Ні, не допомогло",

@@ -8,12 +8,8 @@
  * paths with real localStorage reads.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import {
-  buildDailySeries,
-  computePairwiseCorrelations,
-  formatDailySeries,
-  getDailySeries,
-} from "./dailySeries";
+import { buildDailySeries, computePairwiseCorrelations } from "./dailySeries";
+import { formatDailySeries, getDailySeries } from "./dailySeriesTool";
 
 // ─── Hoisted mock factories ────────────────────────────────────────────────────
 
@@ -338,6 +334,7 @@ describe("buildDailySeries — nutrition metrics", () => {
     const s = buildDailySeries(["kcal"], {
       from: "2026-04-21",
       to: "2026-04-22",
+      today: "2026-04-23",
     });
     expect(s.raw["kcal"]).toEqual([320, 2000]);
     expect([...s.foodDays!.withoutLow]).toEqual(["2026-04-22"]);
@@ -706,59 +703,71 @@ describe("formatDailySeries — single metric branch", () => {
 
 // ─── formatDailySeries — moderate / weak / absent correlation labels ──────────
 
+describe("buildDailySeries — записи Фізрука", () => {
+  const workout = (day: string, weightKg: number) => ({
+    startedAt: `${day}T10:00:00.000Z`,
+    endedAt: `${day}T11:00:00.000Z`,
+    items: [{ sets: [{ weightKg, reps: 10 }] }],
+  });
+
+  it("тренування без ваги не стає днем відпочинку", () => {
+    mockReadFizrukWorkouts.mockReturnValue([
+      workout("2026-04-10", 50),
+      workout("2026-04-12", 0),
+    ]);
+    const s = buildDailySeries(["workout_volume", "workouts"], {
+      from: "2026-04-10",
+      to: "2026-04-13",
+    });
+    expect(s.raw["workout_volume"]).toEqual([500, 0, undefined, 0]);
+    expect(s.raw["workouts"]).toEqual([1, 0, 1, 0]);
+    mockReadFizrukWorkouts.mockReturnValue([]);
+  });
+
+  it("самопочуття дня береться з останнього запису, у якому б порядку вони не лежали", () => {
+    const rows = [
+      { at: "2026-04-10T20:00:00.000Z", moodScore: 5 },
+      { at: "2026-04-10T08:00:00.000Z", moodScore: 1 },
+    ];
+    for (const log of [rows, [...rows].reverse()]) {
+      mockReadFizrukDailyLog.mockReturnValue(log);
+      const s = buildDailySeries(["wellbeing"], {
+        from: "2026-04-10",
+        to: "2026-04-10",
+      });
+      expect(s.raw["wellbeing"]).toEqual([5]);
+    }
+    mockReadFizrukDailyLog.mockReturnValue([]);
+  });
+});
+
 describe("formatDailySeries — correlation strength labels", () => {
-  it("labels r ≈ 0.5 as помірний прямий", () => {
-    // Both columns are permutations of 1..10 (no ties), so Pearson reduces to
-    // Spearman's exact formula: r = 1 - 6·Σd²/(n³-n) = 1 - 360/990 ≈ 0.636.
+  // Перемішана послідовність: із рівною рампою все пояснив би тренд.
+  const x = [
+    5, 1, 8, 3, 10, 2, 7, 4, 9, 6, 12, 15, 11, 14, 13, 20, 16, 19, 17, 18,
+  ];
+  const MIXED = Array.from({ length: 60 }, (_, i) => x[(i * 7) % 20]!);
+  const text = (income: number[]) => {
     const s = {
       from: "2026-01-01",
-      to: "2026-01-10",
-      days: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"],
-      raw: {
-        spending: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-        income: [1, 3, 5, 7, 9, 2, 4, 6, 8, 10],
-      } as Record<string, (number | undefined)[]>,
+      to: "2026-03-01",
+      days: MIXED.map((_, i) => String(i)),
+      raw: { spending: MIXED, income } as Record<string, number[]>,
       metrics: ["spending", "income"] as import("./dailySeries").DailyMetric[],
     };
-    const corr = computePairwiseCorrelations(s);
-    const out = formatDailySeries(s, corr, "zero");
-    expect(out).toContain("помірний прямий");
+    return formatDailySeries(s, computePairwiseCorrelations(s), "zero");
+  };
+  const noisy = (sign: number) =>
+    MIXED.map((v, i) => sign * v + ((i * 13) % 17) * 1.4);
+
+  it("помірний прямий і помірний зворотній", () => {
+    expect(text(noisy(1))).toContain("помірний прямий");
+    expect(text(noisy(-1))).toContain("помірний зворотній");
   });
 
-  it("absent correlation: r near 0 → майже відсутній", () => {
-    // Derangement of 1..10 tuned so Σd² ≈ n(n²-1)/6, putting r ≈ -0.03.
-    const s = {
-      from: "2026-01-01",
-      to: "2026-01-10",
-      days: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"],
-      raw: {
-        spending: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-        income: [4, 9, 2, 7, 10, 1, 6, 3, 8, 5],
-      } as Record<string, (number | undefined)[]>,
-      metrics: ["spending", "income"] as import("./dailySeries").DailyMetric[],
-    };
-    const corr = computePairwiseCorrelations(s);
-    const out = formatDailySeries(s, corr, "zero");
-    expect(out).toContain("майже відсутній");
-  });
-
-  it("moderate negative r → помірний зворотній", () => {
-    // Mirror of the moderate-positive permutation (y → 11-y) flips the sign
-    // of Pearson r without changing its magnitude: r ≈ -0.636.
-    const s = {
-      from: "2026-01-01",
-      to: "2026-01-10",
-      days: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"],
-      raw: {
-        spending: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-        income: [10, 8, 6, 4, 2, 9, 7, 5, 3, 1],
-      } as Record<string, (number | undefined)[]>,
-      metrics: ["spending", "income"] as import("./dailySeries").DailyMetric[],
-    };
-    const corr = computePairwiseCorrelations(s);
-    expect(corr.length).toBeGreaterThan(0);
-    const out = formatDailySeries(s, corr, "zero");
-    expect(out).toContain("помірний зворотній");
+  it("нижче порога модель отримує «звʼязку не видно» і сам поріг", () => {
+    const out = text(MIXED.map((_, i) => (i * 13) % 17));
+    expect(out).toContain("звʼязку не видно, для 60 днів потрібно від 0.40");
   });
 });
 

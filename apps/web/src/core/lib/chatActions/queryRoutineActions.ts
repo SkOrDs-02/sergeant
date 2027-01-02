@@ -1,24 +1,16 @@
-import { getTxStatAmount } from "../../../modules/finyk/utils";
 import { loadRoutineState } from "../../../modules/routine/lib/routineStorage";
-import {
-  getKyivDayKey,
-  getKyivMondayIndex,
-  parseKyivDate,
-} from "@shared/lib/time/kyivTime";
+import { getKyivMondayIndex, parseKyivDate } from "@shared/lib/time/kyivTime";
 import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
-import { ls } from "../hubChatUtils";
 import { clampDays, normalizeText, round } from "./queryArgs";
-import { readFizrukWorkouts } from "./fizrukActions/shared";
-import { getVisibleFinykMonoMirrorState } from "../../../modules/finyk/lib/monoMirrorReader";
-import { getCachedFinykSqliteState } from "../../../modules/finyk/lib/sqliteReader";
-import { buildFinykSpendingUniverse } from "@sergeant/finyk-domain";
 import type { ChatAction, ChatActionResult } from "./types";
+import { MIN_N } from "./crossActions/dailySeries";
+import { MIN_GROUP_DAYS } from "./crossActions/dailySeriesStats";
+import { compareHabitDays } from "./crossActions/habitComparison";
 import {
   deviceDayKey,
   formatNumberUk,
   habitCorrelationMetric,
 } from "@sergeant/shared";
-import { habitExpectedOn } from "./crossActions/dailySeriesHabits";
 import {
   calcRoutinePeriodCompletion,
   dateKeyMinusDays,
@@ -32,14 +24,12 @@ import {
  * Read-only "talk to your data" виконавці для Рутини (PR3 talk-to-your-data).
  * Дзеркало серверних `QUERY_ROUTINE_TOOLS` (`toolDefs/queryRoutine.ts`). Жоден
  * з них НЕ пише — лише читають канонічний стан звичок через `loadRoutineState()`
- * (SQLite-backed, той самий source, що й мутаційний `handleRoutineAction`) і,
- * для кореляцій, журнал тренувань (`readWorkouts`) та банк-кеш транзакцій
- * (`finyk_tx_cache`).
+ * (SQLite-backed, той самий source, що й мутаційний `handleRoutineAction`), а
+ * порівняння звички з витратами чи тренуваннями бере ряди `dailySeries.ts`.
  *
  * Реєструється у `hubChatActions.ts` dispatch-chain окремою гілкою, не
  * чіпаючи мутаційний `handleRoutineAction`. Дні рахуються від `Date.now()`
- * (days-ago cutoff). Вікно звичок і біни тренувань — день-ключі ПРИСТРОЮ
- * (ADR-0078); біни витрат для кореляції поки київські (`getKyivDayKey`).
+ * (days-ago cutoff). Вікно звичок це день-ключі ПРИСТРОЮ (ADR-0078).
  */
 
 interface QueryHabitsAction {
@@ -55,10 +45,6 @@ interface HabitCorrelationAction {
     period_days?: number | string;
   };
 }
-
-type CorrelationMetric = "spending" | "workouts";
-
-const DAY_MS = 86_400_000;
 
 // Mon-first 0..6 — matches `getKyivMondayIndex` and routine-domain weekday
 // indexing. Labels are the Ukrainian short names used across the routine UI.
@@ -275,64 +261,21 @@ export function queryHabits(action: QueryHabitsAction): ChatActionResult {
   return lines.join("\n");
 }
 
-/** Per-Kyiv-day expense total (грн) from the Mono mirror cache. */
-function spendingByDay(days: number): Map<string, number> {
-  // Всесвіт витрат — банк + РУЧНІ записи, як вимагає канон finyk §5
-  // («банк і ручний світ рівні»).
-  //
-  // AI-DANGER: до 2026-08-24 тут читалось лише Mono-дзеркало, і для
-  // користувача без підключеного банку `habit_correlation` завжди бачив
-  // нуль витрат в ОБОХ групах днів. Тул не мовчав — він упевнено відповідав
-  // «0 грн/день зі звичкою проти 0 грн/день без неї», модель переказувала це
-  // як «звʼязку немає», хоча курований графік на тих самих даних показував
-  // r=-0.99 (браузерний QA 2026-08-24, F-10/F-11). Той самий баг уже ловили
-  // у `crossActions/dailySeries.ts` (F7 репетиції бета-прогону 2026-08-07) —
-  // цей виконавець тоді лишився зі старим всесвітом.
-  const txs = buildFinykSpendingUniverse({
-    bankTxs: getVisibleFinykMonoMirrorState().transactions,
-    manualExpenses: getCachedFinykSqliteState().manualExpenses,
-  }).transactions as Array<{
-    id: string;
-    amount: number;
-    time?: number;
-  }>;
-  const hidden = getCachedFinykSqliteState().hiddenTransactions;
-  // eslint-disable-next-line sergeant-design/no-raw-storage-key -- tx splits are a per-tx user annotation; no SQLite canon yet.
-  const txSplits = ls<Record<string, unknown>>("finyk_tx_splits", {});
-  const byDay = new Map<string, number>();
-  const cutoffTs = (Date.now() - days * DAY_MS) / 1000;
-  for (const t of txs) {
-    if (hidden.includes(t.id || "")) continue;
-    if ((t.time || 0) < cutoffTs) continue;
-    if (t.amount >= 0) continue; // expenses only (negative amounts)
-    const dk = getKyivDayKey((t.time || 0) * 1000);
-    const spent = getTxStatAmount(t, txSplits);
-    byDay.set(dk, (byDay.get(dk) ?? 0) + spent);
-  }
-  return byDay;
+function median(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const hi = sorted[mid] ?? 0;
+  return sorted.length % 2 ? hi : ((sorted[mid - 1] ?? 0) + hi) / 2;
 }
 
-/** Завершені тренування по днях ПРИСТРОЮ (особиста сутність, ADR-0078). */
-function workoutsByDay(days: number): Map<string, number> {
-  const byDay = new Map<string, number>();
-  const cutoff = Date.now() - days * DAY_MS;
-  for (const w of readFizrukWorkouts()) {
-    if (!w.endedAt) continue;
-    const ts = new Date(w.startedAt).getTime();
-    if (!Number.isFinite(ts) || ts < cutoff) continue;
-    const dk = deviceDayKey(ts);
-    byDay.set(dk, (byDay.get(dk) ?? 0) + 1);
-  }
-  return byDay;
-}
+const mean = (values: readonly number[]): number =>
+  values.reduce((sum, v) => sum + v, 0) / values.length;
 
 export function habitCorrelation(
   action: HabitCorrelationAction,
 ): ChatActionResult {
   const filter = normalizeText(action.input.habit);
-  const metric: CorrelationMetric = habitCorrelationMetric(
-    action.input.against,
-  );
+  const metric = habitCorrelationMetric(action.input.against);
   const days = clampDays(action.input.period_days, 60);
   const { habits, completions, skips } = readRoutine();
 
@@ -341,75 +284,57 @@ export function habitCorrelation(
   if (targets.length === 0) {
     return `Звичку "${action.input.habit}" не знайдено.`;
   }
-  const targetIds = new Set(targets.map((h) => h.id));
 
-  const dayKeys = lastDayKeys(days);
-  const metricByDay =
-    metric === "workouts" ? workoutsByDay(days) : spendingByDay(days);
+  const to = deviceDayKey();
+  const c = compareHabitDays(targets, { completions, skips }, metric, {
+    from: dateKeyMinusDays(to, days - 1),
+    to,
+  });
+  const note =
+    (c.excluded > 0
+      ? `\nНе враховано днів без плану, на паузі чи з «не зміг»: ${c.excluded}`
+      : "") + "\nСьогодні не враховано: день ще триває";
 
-  let withSum = 0;
-  let withCount = 0;
-  let withoutSum = 0;
-  let withoutCount = 0;
-  let excludedCount = 0;
-
-  for (const dk of dayKeys) {
-    const habitDone = [...targetIds].some((id) => {
-      const list = completions[id];
-      return Array.isArray(list) && list.includes(dk);
-    });
-    const value = metricByDay.get(dk) ?? 0;
-    if (habitDone) {
-      withSum += value;
-      withCount += 1;
-    } else if (
-      !targets.some((h) => habitExpectedOn(h, dk, skips, completions))
-    ) {
-      // День без плану, на паузі чи з «не зміг» не є днем «без звички»
-      // (рішення власника 2026-12-26, той самий відсів, що у «Звʼязках»).
-      excludedCount += 1;
-    } else {
-      withoutSum += value;
-      withoutCount += 1;
-    }
+  const window = `за останні ${days} днів`;
+  if (c.doneDays === 0) {
+    return `Немає днів із виконанням звички ${window}, нема що порівнювати.${note}`;
   }
-
-  const excluded =
-    excludedCount > 0
-      ? `\nНе враховано днів без плану, на паузі чи з «не зміг»: ${excludedCount}`
-      : "";
-
-  if (withCount === 0) {
-    return `Немає днів із виконанням звички за останні ${days} днів, нема що корелювати.${excluded}`;
+  if (c.missedDays === 0) {
+    return `Звичка виконувалась в усі заплановані дні ${window}, нема днів без неї для порівняння.${note}`;
   }
-  if (withoutCount === 0) {
-    return `Звичка виконувалась в усі заплановані дні за останні ${days} днів, нема днів без неї для порівняння.${excluded}`;
-  }
-
-  // Порожній всесвіт метрики — це «нема даних», а не «різниці нема». Без
-  // цієї гілки тул повертав «0 грн/день проти 0 грн/день, різниця 0%», і
-  // модель переказувала це як упевнене «звʼязку немає» (QA F-10).
-  if (withSum === 0 && withoutSum === 0) {
+  if (c.empty) {
     const what = metric === "workouts" ? "тренування" : "витрати";
-    return `Немає даних про ${what} за останні ${days} днів, порівнювати нема що.${excluded}`;
+    return `Немає даних про ${what} ${window}, порівнювати нема що.${note}`;
+  }
+  const title = metric === "workouts" ? "Тренування" : "Витрати";
+  const head = `${title} ↔ ${scopeLabel(targets)} за ${days} днів:`;
+  if (c.verdict === "early") {
+    return (
+      [
+        head,
+        `Днів зі звичкою: ${c.done.length}`,
+        `Днів без неї: ${c.missed.length}`,
+        `Висновок: порівнювати рано. Потрібно щонайменше ${MIN_N} днів разом і ${MIN_GROUP_DAYS} у кожній групі`,
+      ].join("\n") + note
+    );
   }
 
-  const withAvg = withSum / withCount;
-  const withoutAvg = withoutSum / withoutCount;
-  const unit = metric === "workouts" ? "тренувань/день" : "грн/день";
-  const metricTitle = metric === "workouts" ? "Тренування" : "Витрати";
-  const delta = withAvg - withoutAvg;
-  const pct = withoutAvg !== 0 ? (delta / withoutAvg) * 100 : 0;
-  const sign = (n: number): string => (n >= 0 ? "+" : "");
-  const scope = scopeLabel(targets);
-
+  const group = (values: readonly number[]): string =>
+    metric === "workouts"
+      ? `${formatNumberUk(round(mean(values)))} тренувань/день`
+      : `звичайний день ${formatNumberUk(round(median(values)))} грн, середнє ${formatNumberUk(round(mean(values)))} грн`;
+  const conclusion = {
+    none: "помітної різниці немає, різницю між числами вище може пояснити випадок",
+    higher: `у дні зі звичкою ${metric === "workouts" ? "тренувань більше" : "витрат більше"}. Це збіг у записах, не причина`,
+    lower: `у дні зі звичкою ${metric === "workouts" ? "тренувань менше" : "витрат менше"}. Це збіг у записах, не причина`,
+  }[c.verdict];
   return (
     [
-      `${metricTitle} ↔ ${scope} за ${days} днів:`,
-      `Дні зі звичкою (${withCount}): ${formatNumberUk(round(withAvg))} ${unit}`,
-      `Дні без неї (${withoutCount}): ${formatNumberUk(round(withoutAvg))} ${unit}`,
-      `Різниця: ${sign(delta)}${formatNumberUk(round(delta))} ${unit} (${sign(pct)}${formatNumberUk(pct, { maximumFractionDigits: 1 })}%)`,
-    ].join("\n") + excluded
+      head,
+      `Дні зі звичкою (${c.done.length}): ${group(c.done)}`,
+      `Дні без неї (${c.missed.length}): ${group(c.missed)}`,
+      `Висновок: ${conclusion}`,
+    ].join("\n") + note
   );
 }
 

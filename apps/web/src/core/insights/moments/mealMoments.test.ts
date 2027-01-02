@@ -9,7 +9,10 @@ const DAYS = Array.from(
   (_, i) => `2026-09-${String(i + 1).padStart(2, "0")}`,
 );
 
-/** Відсоток звичок по днях: росте щодня, тож калорії, що ростуть разом, дають сильний звʼязок. */
+/** Дні перемішані: рівне зростання збігалося б уже з календарем. */
+const LEVEL = [5, 1, 8, 3, 10, 2, 7, 4, 9, 6, 12, 11, 14, 13];
+
+/** Відсоток звичок по днях: калорії ходять за ним, тож звʼязок сильний. */
 function series(): DailySeries {
   return {
     from: DAYS[0]!,
@@ -17,14 +20,14 @@ function series(): DailySeries {
     days: DAYS,
     metrics: ["habit_rate", "kcal", "protein"],
     raw: {
-      habit_rate: DAYS.map((_, i) => 0.3 + i * 0.05),
+      habit_rate: LEVEL.map((v) => 0.3 + v * 0.05),
       kcal: DAYS.map(() => undefined),
       protein: DAYS.map(() => undefined),
     },
   };
 }
 
-/** Повні дні їжі на перших `n` днях: 1500 + 90 на кожен наступний. */
+/** Повні дні їжі на перших `n` днях: 1500 + 90 за кожен рівень. */
 function log(n: number): NutritionLog {
   const out: Record<string, unknown> = {};
   for (let i = 0; i < n; i++) {
@@ -32,7 +35,7 @@ function log(n: number): NutritionLog {
       meals: ["breakfast", "lunch", "dinner"].map((mealType) => ({
         id: `m${i}-${mealType}`,
         mealType,
-        macros: { kcal: 500 + i * 30, protein_g: 0 },
+        macros: { kcal: 500 + LEVEL[i]! * 30, protein_g: 0 },
       })),
     };
   }
@@ -56,6 +59,18 @@ describe("моменти запису їжі", () => {
       target: "nutrition:day",
       detail: "коли звичок виконано більше, калорій записано більше",
     });
+  });
+
+  it("сьогоднішня страва звʼязку ще не відкриває: день не завершено", () => {
+    expect(
+      detectMealMoment({
+        prevLog: log(9),
+        nextLog: log(10),
+        workouts: [],
+        series: { ...series(), openDay: DAYS[9]! },
+        target: "nutrition:day",
+      }),
+    ).toBeNull();
   });
 
   it("на останніх 20% до звʼязку обіцяє лише перевірку, без назви звʼязку", () => {
