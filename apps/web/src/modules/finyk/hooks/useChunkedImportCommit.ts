@@ -22,7 +22,7 @@
  * `totals.parts` разом зі своїм `created`, тож повторне «Скасувати імпорт»
  * після збою добиває лише решту.
  */
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ImportCommitProfile, ImportSource } from "@sergeant/api-client";
 import {
   useImportBatchUndo,
@@ -101,6 +101,13 @@ export function useChunkedImportCommit({
   // Ref – джерело правди між await-ами (стан React у замиканні застаріває),
   // state – для рендеру.
   const totalsRef = useRef<ChunkedImportTotals | null>(null);
+  const sessionRef = useRef(0);
+  useEffect(
+    () => () => {
+      sessionRef.current += 1;
+    },
+    [],
+  );
   const [totals, setTotalsState] = useState<ChunkedImportTotals | null>(null);
   const [progress, setProgress] = useState<{
     current: number;
@@ -118,7 +125,8 @@ export function useChunkedImportCommit({
     source,
     profile,
     rows,
-  }: ChunkedCommitParams): Promise<ChunkedCommitOutcome> => {
+  }: ChunkedCommitParams): Promise<ChunkedCommitOutcome | null> => {
+    const session = sessionRef.current;
     const chunks = planCommitChunks(rows);
     const totalRows = chunks.reduce((n, c) => n + c.length, 0);
     const committedRowIds = new Set<string>();
@@ -132,9 +140,11 @@ export function useChunkedImportCommit({
             ...(profile ? { profile } : {}),
             rows: toCommitRows(chunk),
           });
+          if (session !== sessionRef.current) return null;
           setTotals(addPart(totalsRef.current ?? EMPTY_TOTALS, result));
           for (const row of chunk) committedRowIds.add(row.id);
         } catch (error) {
+          if (session !== sessionRef.current) return null;
           return {
             totals: totalsRef.current ?? EMPTY_TOTALS,
             committedRowIds,
@@ -152,39 +162,49 @@ export function useChunkedImportCommit({
         failure: null,
       };
     } finally {
-      setIsPending(false);
-      setProgress(null);
+      if (session === sessionRef.current) {
+        setIsPending(false);
+        setProgress(null);
+      }
     }
   };
 
   /** Скасовує всі батчі по одному. Кидає помилку першого невдалого;
    * скасовані до нього вже прибрані з `totals`. */
-  const undoAll = async (): Promise<void> => {
+  const undoAll = async (): Promise<boolean> => {
+    const session = sessionRef.current;
     setIsUndoing(true);
     try {
       for (;;) {
         const current = totalsRef.current;
         const part = current?.parts[0];
-        if (!current || !part) return;
+        if (!current || !part) return true;
         await batchUndo.mutateAsync({
           batchId: part.batchId,
           localIds: part.locallyWrittenIds,
         });
+        if (session !== sessionRef.current) return false;
         setTotals({
           ...current,
           created: current.created - part.created,
           parts: current.parts.slice(1),
         });
       }
+    } catch (error) {
+      if (session !== sessionRef.current) return false;
+      throw error;
     } finally {
-      setIsUndoing(false);
+      if (session === sessionRef.current) setIsUndoing(false);
     }
   };
 
   // Стабільний: аркуш викликає його в ефекті закриття.
   const reset = useCallback(() => {
+    sessionRef.current += 1;
     totalsRef.current = null;
     setTotalsState(null);
+    setIsPending(false);
+    setIsUndoing(false);
     setProgress(null);
   }, []);
 
