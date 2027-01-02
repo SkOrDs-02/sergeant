@@ -103,6 +103,7 @@ export function WorkoutSetTypeMenu({
         data-set-slot="number"
         data-set-type={current ?? undefined}
         onClick={() => setOpen((v) => !v)}
+        onKeyDown={open ? onPanelKeyDown : undefined}
         className={cn(
           SET_NUMBER_CELL_CLASS,
           "flex h-11 items-center justify-center rounded-lg text-style-label tabular-nums transition-colors focus-ring",
