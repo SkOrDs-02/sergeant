@@ -82,10 +82,11 @@ describe("SessionExerciseList", () => {
     expect(screen.getByText("Минулого разу: 100 кг × 5")).toBeInTheDocument();
   });
 
-  it("surfaces a red recovery warning as the row fact", () => {
+  it("keeps the fact and puts the red recovery warning on a second line", () => {
     renderList({
       recBy: { pec: { status: "red", label: "Груди", daysSince: 1 } },
     });
+    expect(screen.getByText("1 з 1 підходу · 80 кг × 8")).toBeInTheDocument();
     expect(screen.getAllByText("Ще рано: Груди").length).toBeGreaterThan(0);
   });
 

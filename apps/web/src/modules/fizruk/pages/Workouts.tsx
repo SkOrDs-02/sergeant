@@ -646,8 +646,7 @@ export function Workouts({
         {/*
           Аркуш відкриває лише тиха кнопка «Самопочуття» в панелі активного
           тренування (redesign v3.2, позиція 15): на вхід він більше не
-          вигулькує. Без оцінки підказка ваги стан не враховує і каже про це
-          сама (`WorkoutItemNextSetHint`).
+          вигулькує. Без оцінки підказка ваги стан не враховує.
         */}
         <ReadinessSheet
           open={readinessOpen && !!o.activeWorkout && !o.activeWorkout.endedAt}

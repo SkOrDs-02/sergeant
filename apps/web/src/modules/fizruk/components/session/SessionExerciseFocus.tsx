@@ -25,7 +25,10 @@ import { messages } from "@shared/i18n/uk";
 import type { RestTimerState } from "../../hooks/useFizrukRestSound";
 import { ExerciseNoteRow, ExerciseNoteSheet } from "../exercise/ExerciseNote";
 import { useExerciseNotes } from "../../hooks/useExerciseNotes";
-import { WorkoutItemCard } from "../workouts/WorkoutItemCard";
+import {
+  showsMeasureTiles,
+  WorkoutItemCard,
+} from "../workouts/WorkoutItemCard";
 import { useExerciseMeasurePrefs } from "../../hooks/useExerciseMeasurePrefs";
 import {
   countDoneSets,
@@ -129,6 +132,12 @@ export function SessionExerciseFocus({
       it.exerciseId ? findExerciseById(it.exerciseId) : null,
     ) !== null;
 
+  const [measureFor, setMeasureFor] = useState<string | null>(null);
+  const canPickMeasure =
+    !isReadOnly &&
+    !(itemUsesSetRows(it) && countDoneSets(it) > 0) &&
+    !showsMeasureTiles(it, lastByExerciseId);
+
   const { notes, saveNote } = useExerciseNotes();
   const exerciseId = it.exerciseId || null;
   const note = exerciseId ? (notes[exerciseId] ?? "") : "";
@@ -169,6 +178,16 @@ export function SessionExerciseFocus({
               ? messages.fizruk.exerciseNote.edit
               : messages.fizruk.exerciseNote.add,
             onSelect: openNote,
+          },
+        ]
+      : []),
+    ...(canPickMeasure
+      ? [
+          {
+            type: "item" as const,
+            id: "measure",
+            label: ss.recordMode,
+            onSelect: () => setMeasureFor(it.id),
           },
         ]
       : []),
@@ -311,6 +330,8 @@ export function SessionExerciseFocus({
             hasNextExercise={Boolean(next)}
             platesOpen={platesFor === it.id}
             onPlatesOpenChange={(open) => setPlatesFor(open ? it.id : null)}
+            measureOpen={measureFor === it.id}
+            onMeasureClose={() => setMeasureFor(null)}
           />
         </div>
       </section>

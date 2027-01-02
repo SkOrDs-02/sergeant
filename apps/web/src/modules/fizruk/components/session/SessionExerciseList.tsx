@@ -23,10 +23,7 @@ import {
 import { ReplaceExerciseSheet } from "./ReplaceExerciseSheet";
 import { fmtLoose } from "../../lib/numberFmt";
 import type { LastByExerciseEntry } from "../workouts/WorkoutItemLastTimeHint";
-import {
-  referenceLabel,
-  filterNonEmptyStrengthSets,
-} from "../workouts/WorkoutItemLastTimeHint";
+import { filterNonEmptyStrengthSets } from "../workouts/WorkoutItemLastTimeHint";
 import { isSetDone } from "../workouts/WorkoutSetRow";
 import { itemMeasure, itemUsesSetRows } from "@sergeant/fizruk-domain/domain";
 import {
@@ -77,19 +74,15 @@ export interface SessionExerciseListProps {
 
 /**
  * Один короткий факт під назвою вправи — те, чого людині бракує, щоб
- * вирішити «відкривати чи ні»: скільки підходів зроблено, або ціль із
- * минулого разу, або біль. Один рядок, найважливіше першим.
+ * вирішити «відкривати чи ні»: скільки підходів зроблено або вага з
+ * минулого разу. Попередження про біль чи втому стоїть окремим рядком.
  */
 function rowSubline(
   it: WorkoutItem,
   state: SessionItemState,
   last: LastByExerciseEntry | undefined,
-  recBy: Record<string, unknown>,
-  injurySites: ReadonlySet<InjurySiteId>,
-): { text: string; danger: boolean } {
+): string {
   const ss = messages.fizruk.session;
-  const rec = summarizeRecoveryChip(it, recBy, injurySites);
-  if (rec?.tone === "red") return { text: rec.label, danger: true };
   if (itemUsesSetRows(it)) {
     const sets = it.sets || [];
     const doneSets = sets.filter((s) => isSetDone(s, it));
@@ -107,37 +100,21 @@ function rowSubline(
           : lastDone
             ? ` · ${fmtLoose(lastDone.weightKg ?? 0)} кг × ${lastDone.reps}`
             : "";
-      return {
-        text: `${setsProgressLabel(done, sets.length)}${tail}`,
-        danger: false,
-      };
+      return `${setsProgressLabel(done, sets.length)}${tail}`;
     }
     const ghost =
       measure === "weight_reps" && last?.type === "strength"
         ? filterNonEmptyStrengthSets(last.sets)[0]
         : undefined;
     if (ghost) {
-      return {
-        text: `${ss.lastTime}: ${fmtLoose(ghost.weightKg ?? 0)} кг × ${ghost.reps}${last?._startedAt ? " · " + referenceLabel(last) : ""}`,
-        danger: false,
-      };
+      return `${ss.lastTime}: ${fmtLoose(ghost.weightKg ?? 0)} кг × ${ghost.reps}`;
     }
-    return { text: setsProgressLabel(done, sets.length), danger: false };
+    return setsProgressLabel(done, sets.length);
   }
   if (it.type === "time") {
-    return {
-      text: it.durationSec
-        ? formatClockMinSec(it.durationSec)
-        : ss.cardioNoTime,
-      danger: false,
-    };
+    return it.durationSec ? formatClockMinSec(it.durationSec) : ss.cardioNoTime;
   }
-  return {
-    text: it.distanceM
-      ? formatDistanceHuman(it.distanceM)
-      : ss.cardioNoDistance,
-    danger: false,
-  };
+  return it.distanceM ? formatDistanceHuman(it.distanceM) : ss.cardioNoDistance;
 }
 
 /**
@@ -260,7 +237,8 @@ export function SessionExerciseList({
             ? (lastByExerciseId[it.exerciseId] as
                 LastByExerciseEntry | undefined)
             : undefined;
-          const sub = rowSubline(it, state, last, recBy, injurySites);
+          const sub = rowSubline(it, state, last);
+          const rec = summarizeRecoveryChip(it, recBy, injurySites);
           const isCurrent = state === "current" && !isReadOnly;
           const checked = selected.has(it.id);
           const fresh = canEditRows ? freshReplacements?.get(it.id) : undefined;
@@ -335,16 +313,14 @@ export function SessionExerciseList({
                         {it.nameUk}
                       </span>
                     </span>
-                    <span
-                      className={cn(
-                        "mt-0.5 block truncate text-style-caption",
-                        sub.danger
-                          ? "font-semibold text-danger-strong dark:text-danger"
-                          : "text-subtle",
-                      )}
-                    >
-                      {sub.text}
+                    <span className="mt-0.5 block truncate text-style-caption tabular-nums text-subtle">
+                      {sub}
                     </span>
+                    {rec?.tone === "red" ? (
+                      <span className="mt-0.5 block truncate text-style-caption font-semibold text-danger-strong dark:text-danger">
+                        {rec.label}
+                      </span>
+                    ) : null}
                   </span>
                 </button>
                 {canEditRows ? (

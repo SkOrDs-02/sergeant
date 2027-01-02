@@ -4,6 +4,7 @@
  */
 
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
+import { Sheet } from "@shared/components/ui/Sheet";
 import { ChoiceGroup } from "@shared/components/ui/Choice";
 import { cn } from "@shared/lib/ui/cn";
 import { messages } from "@shared/i18n/uk";
@@ -91,6 +92,32 @@ export function MeasureChoice({
         onChange(buildTypeSwitchPatch(m, item), m);
       }}
     />
+  );
+}
+
+/** «Спосіб запису» з меню «···»: тип обрано, аркуш закривається. */
+export function MeasureSheet({
+  item,
+  onClose,
+  onChange,
+}: Pick<MeasureChoiceProps, "item" | "onChange"> & { onClose: () => void }) {
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={messages.fizruk.session.recordMode}
+      panelClassName="fizruk-sheet"
+    >
+      <MeasureChoice
+        className="grid grid-cols-3"
+        ariaLabel={messages.fizruk.typeSwitcher.ariaLabel}
+        item={item}
+        onChange={(patch, m) => {
+          onChange(patch, m);
+          onClose();
+        }}
+      />
+    </Sheet>
   );
 }
 

@@ -199,6 +199,7 @@ export const fizrukPageMessages = {
     finish: "Завершити",
     finishLong: "Завершити тренування",
     moreActions: "Ще дії з тренуванням",
+    recordMode: "Спосіб запису",
     groupIntoSuperset: "Обʼєднати в суперсет",
     selectHint: "Обери 2–3 вправи",
     makeSuperset: "Суперсет",
@@ -334,9 +335,6 @@ export const fizrukPageMessages = {
   // (`WorkoutItemNextSetHint.tsx`): подвійна прогресія і м'який режим.
   nextSetHint: {
     prefix: "Наступний:",
-    // Аркуш самопочуття більше не відкривається сам (redesign v3.2, позиція
-    // 15), тож підказка чесно каже, що стан не врахований.
-    noReadiness: "Без оцінки самопочуття.",
     kgUnit: "кг",
     targetPrefix: "ціль",
     targetSuffix: "повторень",
