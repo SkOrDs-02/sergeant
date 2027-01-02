@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-11-18
+ * Last validated: 2027-01-02
  * Status: Active
  *
  * Справжній прогрес рядка «Звʼязки між сферами» картки «Що зʼявиться і
@@ -22,7 +22,10 @@ import {
   buildCrossModuleSeries,
   notablePairsFromSeries,
 } from "../insights/digestCorrelations";
-import { closestCrossModulePair } from "../insights/crossModuleLinkData";
+import {
+  closestCrossModulePair,
+  isCrossModule,
+} from "../insights/crossModuleLinkData";
 
 export interface NewcomerLinkProgress {
   /** Спільні дні найближчої до порога крос-модульної пари. */
@@ -35,8 +38,13 @@ export function newcomerLinkProgressFromSeries(
   series: DailySeries,
 ): NewcomerLinkProgress {
   return {
-    sharedDays: closestCrossModulePair(series)?.n ?? 0,
-    linkFound: notablePairsFromSeries(series).length > 0,
+    // Без `openDay`: сьогоднішні записи рухають лічильник одразу, хоч у саме
+    // порівняння день увійде завтра.
+    sharedDays:
+      closestCrossModulePair({ ...series, openDay: undefined })?.n ?? 0,
+    linkFound: notablePairsFromSeries(series).some((p) =>
+      isCrossModule(p.a, p.b),
+    ),
   };
 }
 

@@ -8,7 +8,11 @@ import {
   __setFinykSqliteStateCacheForTests,
   clearFinykSqliteCache,
 } from "../../modules/finyk/lib/sqliteReader";
-import { bestHabitMonthInsight, generateInsights } from "./insightsEngine";
+import {
+  bestHabitMonthInsight,
+  generateInsights,
+  workoutKcalGroups,
+} from "./insightsEngine";
 import {
   __setFizrukSqliteCacheForTests,
   clearFizrukSqliteCache,
@@ -235,6 +239,57 @@ describe("generateInsights — cross-module insights", () => {
     expect(ins).not.toBeNull();
     expect(ins!.detail).toBe("Лютий 2025");
     expect(ins!.stat).toBe("100%");
+  });
+
+  it("bestHabitMonthInsight: два дні нового місяця не перемагають повні", () => {
+    const range = (month: string, n: number) =>
+      Array.from(
+        { length: n },
+        (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`,
+      );
+    const habit = {
+      id: "h1",
+      name: "Біг",
+      archived: false,
+      recurrence: "daily",
+      startDate: "2026-11-01",
+    };
+    const done = [
+      ...range("2026-11", 15),
+      ...range("2026-12", 25),
+      ...range("2027-01", 2),
+    ];
+    const ask = (completions: string[]) =>
+      bestHabitMonthInsight(
+        { habits: [habit] as never, completions: { h1: completions } },
+        "2027-01-02",
+      );
+    expect(ask(done)!.detail).toBe("Грудень 2026");
+    // Один завершений місяць ні з чим порівняти.
+    expect(ask(done.slice(15).concat(range("2026-12", 5)))).toBeNull();
+  });
+
+  it("workoutKcalGroups: пізнє тренування лягає на добу пристрою, як їжа", () => {
+    const tz = process.env["TZ"];
+    process.env["TZ"] = "UTC";
+    try {
+      // 23:30 за годинником пристрою, у Києві вже наступний день.
+      const workout = {
+        startedAt: "2026-11-10T23:30:00.000Z",
+        endedAt: "2026-11-11T00:10:00.000Z",
+      };
+      const { logged } = workoutKcalGroups(
+        [workout] as never,
+        {
+          "2026-11-10": fullDay(2500),
+          "2026-11-11": fullDay(1900),
+        } as never,
+      );
+      expect(logged).toEqual({ a: [2500], b: [1900] });
+    } finally {
+      if (tz === undefined) delete process.env["TZ"];
+      else process.env["TZ"] = tz;
+    }
   });
 
   it("workoutKcalInsight: correlates kcal on workout vs rest days", () => {

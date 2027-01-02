@@ -1,6 +1,6 @@
 /**
  * `get_daily_series` — вирівняні по днях ряди метрик з усіх 4 модулів +
- * пораховані КОДОМ кореляції (Pearson/Spearman) для кожної пари. Це базовий
+ * пораховані КОДОМ кореляції (рангові, без спільного тренду) для кожної пари. Це базовий
  * примітив для «чи повʼязано X з Y»: раніше модель мусила зіставляти агрегати
  * різної форми з кількох query-тулів «в умі», що ненадійно.
  *
@@ -21,7 +21,6 @@
 import { calcCategorySpent } from "@sergeant/finyk-domain";
 import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundCredits";
 import { netSpendWithRefunds } from "@sergeant/finyk-domain/lib/refundNetSpend";
-import { isWorkingSet } from "@sergeant/fizruk-domain";
 import {
   foodDaySamples,
   type FoodDaySamples,
@@ -29,21 +28,19 @@ import {
 import {
   CORRELATION_MIN_N,
   CORRELATION_NOTABLE_R,
+  correlationNotableR,
   deviceDayKey,
   formatNumberUk,
 } from "@sergeant/shared";
 import { getKyivDayKey } from "@shared/lib/time/kyivTime";
+import { readFizrukDaily, readFizrukWorkoutMetric } from "./dailySeriesFizruk";
 import { readHabitRate } from "./dailySeriesHabits";
 import { dayMonth, netMonthlyRefunds } from "./dailySeriesRefunds";
-import { isConstant, pearson, spearman } from "./dailySeriesStats";
+import { isConstant, trendFreeSpearman } from "./dailySeriesStats";
 import { getTxStatAmount } from "../../../../modules/finyk/utils";
 import { readFinykStatsContext } from "../../../../modules/finyk/lib/lsStats";
 import { loadNutritionLog } from "../../../../modules/nutrition/lib/nutritionStorage";
 import { getCachedNutritionSqliteState } from "../../../../modules/nutrition/lib/sqliteReader";
-import {
-  readFizrukWorkouts,
-  readFizrukDailyLog,
-} from "../fizrukActions/shared";
 import type { GetDailySeriesAction } from "../types";
 
 // ─── Метрики ─────────────────────────────────────────────────────────────────
@@ -389,50 +386,6 @@ function readWater(): Map<string, number> {
   return out;
 }
 
-function readFizrukWorkoutMetric(
-  kind: "workout_volume" | "workouts",
-): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const w of readFizrukWorkouts()) {
-    if (!w.endedAt || !w.startedAt) continue;
-    // Тренування — особиста подія: доба пристрою, не київська (ADR-0078).
-    const day = deviceDayKey(new Date(w.startedAt));
-    if (kind === "workouts") {
-      addTo(out, day, 1);
-    } else {
-      const volume = (w.items ?? []).reduce(
-        (s, item) =>
-          s +
-          (item.sets ?? []).reduce(
-            // Незроблений рядок плану й розминка поза обʼємом (Фз-3 (в)).
-            (ss, set) =>
-              isWorkingSet(set)
-                ? ss + (set.weightKg ?? 0) * (set.reps ?? 0)
-                : ss,
-            0,
-          ),
-        0,
-      );
-      if (volume > 0) addTo(out, day, volume);
-    }
-  }
-  return out;
-}
-
-function readFizrukDaily(kind: "weight" | "wellbeing"): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const e of readFizrukDailyLog()) {
-    if (!e.at) continue;
-    // Вага й самопочуття — запис про себе: доба пристрою (ADR-0078).
-    const day = deviceDayKey(new Date(e.at));
-    const value =
-      kind === "weight" ? e.weightKg : (e.moodScore ?? e.mood ?? null);
-    if (typeof value === "number" && Number.isFinite(value))
-      out.set(day, value);
-  }
-  return out;
-}
-
 function readMetric(
   metric: DailyMetric,
   days: readonly string[],
@@ -480,6 +433,17 @@ export interface DailySeries {
    */
   foodDays?: FoodDaySamples;
   metrics: DailyMetric[];
+  /**
+   * Сьогодні за годинником пристрою, якщо входить у вікно. День ще триває:
+   * вечірня вечеря чи тренування змінять його число, тож у статистику він не
+   * входить, а в таблиці й на графіку лишається.
+   */
+  openDay?: string | undefined;
+}
+
+/** Чи день `i` уже завершений і має право на голос у порівнянні. */
+export function isClosedDay(series: DailySeries, i: number): boolean {
+  return series.days[i] !== series.openDay;
 }
 
 /**
@@ -529,7 +493,7 @@ function applyStructuralZeros(
  */
 export function buildDailySeries(
   metrics: DailyMetric[],
-  opts: { from: string; to: string; habitId?: string },
+  opts: { from: string; to: string; habitId?: string; today?: string },
 ): DailySeries {
   const days = dayRange(opts.from, opts.to);
   const dayIndex = new Map(days.map((d, i) => [d, i]));
@@ -542,16 +506,23 @@ export function buildDailySeries(
       if (i !== undefined) col[i] = value;
     }
     applyStructuralZeros(col, days, readings, ABSENCE_MEANS[metric]);
-    raw[metric] = col;
+    raw[metric] = col.map((v) => (Number.isNaN(v) ? undefined : v));
   }
+  const today = opts.today ?? deviceDayKey();
   return {
     from: opts.from,
     to: opts.to,
     days,
     raw,
     metrics,
+    ...(dayIndex.has(today) ? { openDay: today } : {}),
     ...(metrics.some(isFoodMetric)
-      ? { foodDays: foodDaySamples(loadNutritionLog(), days) }
+      ? {
+          foodDays: foodDaySamples(
+            loadNutritionLog(),
+            days.filter((day) => day !== today),
+          ),
+        }
       : {}),
   };
 }
@@ -581,7 +552,14 @@ export function withNutritionLog(
     if (!(metric in raw)) continue;
     raw[metric] = columnFrom(series.days, nutritionMacroReadings(log, metric));
   }
-  return { ...series, raw, foodDays: foodDaySamples(log, series.days) };
+  return {
+    ...series,
+    raw,
+    foodDays: foodDaySamples(
+      log,
+      series.days.filter((_, i) => isClosedDay(series, i)),
+    ),
+  };
 }
 
 // ─── Кореляції ───────────────────────────────────────────────────────────────
@@ -590,16 +568,18 @@ export interface PairCorrelation {
   a: DailyMetric;
   b: DailyMetric;
   n: number;
-  /** `NaN`, коли хоч одна величина стала: тоді звʼязок не визначений. */
-  pearson: number;
-  spearman: number;
+  /**
+   * `trendFreeSpearman`. `NaN`, коли хоч одна величина стала: тоді звʼязок
+   * не визначений.
+   */
+  r: number;
   /** Метрики, що на всіх спільних днях мали одне й те саме значення. */
   constant: DailyMetric[];
   /**
    * Та сама пара на вужчих вибірках днів (`FoodDaySamples`). Порожньо, коли
    * в парі немає калорій чи білка: повноту решти записів перевіряти нічим.
    */
-  checks: { n: number; pearson: number }[];
+  checks: { n: number; r: number }[];
 }
 
 /**
@@ -608,16 +588,25 @@ export interface PairCorrelation {
  */
 const MIN_COMPLETE_SHARED_DAYS = 20;
 
+/** Чи `r` вищий за поріг для такої кількості днів. */
+export function isNotable({ n, r }: { n: number; r: number }): boolean {
+  return Number.isFinite(r) && Math.abs(r) >= correlationNotableR(n);
+}
+
 /**
- * Чи всі перевірки кажуть те саме: або звʼязок помітний усюди з одним
- * знаком, або ніде. Інакше результат залежить від того, які дні взяти.
+ * Чи перевірки на днях їжі підтримують висновок пари.
+ *
+ * Поріг для `n` днів пара вже пройшла на всіх записах; вужча вибірка
+ * перевіряє інше, чи висновок не від повноти журналу, тож від неї досить
+ * того самого знака й `CORRELATION_NOTABLE_R`. Повний поріг для меншого `n`
+ * глушив би справжні звʼязки лише за те, що днів стало менше.
  */
 export function pairHolds(c: PairCorrelation): boolean {
-  const verdict = ({ n, pearson: r }: { n: number; pearson: number }) => {
-    if (n < MIN_N || !Number.isFinite(r)) return NaN;
-    return Math.abs(r) < CORRELATION_NOTABLE_R ? 0 : Math.sign(r);
-  };
-  return c.checks.every((check) => verdict(check) === verdict(c));
+  if (!isNotable(c)) return !c.checks.some(isNotable);
+  return c.checks.every(
+    ({ n, r }) =>
+      n >= MIN_N && Math.abs(r) >= CORRELATION_NOTABLE_R && r * c.r > 0,
+  );
 }
 
 function sharedValues(
@@ -625,18 +614,20 @@ function sharedValues(
   a: DailyMetric,
   b: DailyMetric,
   only?: ReadonlySet<string>,
-): { xs: number[]; ys: number[] } {
+): { xs: number[]; ys: number[]; at: number[] } {
   const xs: number[] = [];
   const ys: number[] = [];
+  const at: number[] = [];
   series.days.forEach((day, k) => {
     const va = series.raw[a]?.[k];
     const vb = series.raw[b]?.[k];
     if (va === undefined || vb === undefined) return;
-    if (only && !only.has(day)) return;
+    if (!isClosedDay(series, k) || (only && !only.has(day))) return;
     xs.push(va);
     ys.push(vb);
+    at.push(k);
   });
-  return { xs, ys };
+  return { xs, ys, at };
 }
 
 function foodChecks(
@@ -647,9 +638,9 @@ function foodChecks(
   const { foodDays } = series;
   if (!foodDays || !(isFoodMetric(a) || isFoodMetric(b))) return [];
   const check = (only: ReadonlySet<string>) => {
-    const { xs, ys } = sharedValues(series, a, b, only);
+    const { xs, ys, at } = sharedValues(series, a, b, only);
     const flat = isConstant(xs) || isConstant(ys);
-    return { n: xs.length, pearson: flat ? NaN : pearson(xs, ys) };
+    return { n: xs.length, r: flat ? NaN : trendFreeSpearman(xs, ys, at) };
   };
   const complete = check(foodDays.complete);
   return [
@@ -659,7 +650,7 @@ function foodChecks(
 }
 
 /**
- * Для кожної пари метрик рахує Pearson + Spearman на днях, де ОБИДВІ метрики
+ * Для кожної пари метрик рахує `trendFreeSpearman` на завершених днях, де ОБИДВІ метрики
  * мають реальне значення (pairwise-complete). Пари з < `MIN_N`
  * спільних точок пропускаються — на малій вибірці кореляція шумова.
  */
@@ -672,7 +663,7 @@ export function computePairwiseCorrelations(
     for (let j = i + 1; j < metrics.length; j++) {
       const a = metrics[i] as DailyMetric;
       const b = metrics[j] as DailyMetric;
-      const { xs, ys } = sharedValues(series, a, b);
+      const { xs, ys, at } = sharedValues(series, a, b);
       if (xs.length < MIN_N) continue;
       const constant: DailyMetric[] = [];
       if (isConstant(xs)) constant.push(a);
@@ -684,8 +675,7 @@ export function computePairwiseCorrelations(
         a,
         b,
         n: xs.length,
-        pearson: defined ? pearson(xs, ys) : NaN,
-        spearman: defined ? spearman(xs, ys) : NaN,
+        r: defined ? trendFreeSpearman(xs, ys, at) : NaN,
         constant,
         checks: foodChecks(series, a, b),
       });
@@ -699,10 +689,7 @@ export function computePairwiseCorrelations(
 function strength(r: number): string {
   const abs = Math.abs(r);
   const dir = r > 0 ? "прямий" : "зворотній";
-  if (abs >= 0.7) return `сильний ${dir}`;
-  if (abs >= 0.4) return `помірний ${dir}`;
-  if (abs >= 0.2) return `слабкий ${dir}`;
-  return "майже відсутній";
+  return abs >= 0.7 ? `сильний ${dir}` : `помірний ${dir}`;
 }
 
 function fmt(n: number): string {
@@ -754,7 +741,7 @@ export function formatDailySeries(
       // розрахунок і гейтнутий блок із памʼяті коуча. Без підпису модель не
       // мала як їх розрізнити й зважити.
       lines.push(
-        `Кореляції (джерело: розрахунок цього тула просто зараз; поріг: n ≥ ${MIN_N} спільних днів, Pearson r):`,
+        `Кореляції (джерело: розрахунок цього тула просто зараз; рангова кореляція без спільного тренду, без сьогоднішнього дня; поріг: n ≥ ${MIN_N} спільних днів і r, вищий за поріг для цього n):`,
       );
       for (const c of correlations) {
         if (c.constant.length > 0) {
@@ -770,7 +757,9 @@ export function formatDailySeries(
           continue;
         }
         lines.push(
-          `  ${c.a} ↔ ${c.b}: r=${c.pearson.toFixed(2)} (Spearman ${c.spearman.toFixed(2)}, n=${c.n}): ${strength(c.pearson)}`,
+          isNotable(c)
+            ? `  ${c.a} ↔ ${c.b}: r=${c.r.toFixed(2)} (n=${c.n}): ${strength(c.r)}`
+            : `  ${c.a} ↔ ${c.b}: r=${c.r.toFixed(2)} (n=${c.n}): звʼязку не видно, для ${c.n} днів потрібно від ${correlationNotableR(c.n).toFixed(2)}`,
         );
       }
     }

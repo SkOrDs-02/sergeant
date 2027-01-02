@@ -1,12 +1,20 @@
-import { CORRELATION_NOTABLE_R, deviceDayKey } from "@sergeant/shared";
+import {
+  CORRELATION_NOTABLE_R,
+  deviceDayKey,
+  getActiveModules,
+  isActiveModule,
+} from "@sergeant/shared";
+import { webKVStore } from "@shared/lib/storage/storage";
 import {
   buildDailySeries,
   computePairwiseCorrelations,
+  isNotable,
   pairHolds,
   MIN_N,
   type DailyMetric,
   type DailySeries,
 } from "../lib/chatActions/crossActions/dailySeries";
+import { metricModule } from "./metricModules";
 
 /**
  * Крос-модульні кореляції для weekly-digest → памʼять коуча (WP3).
@@ -276,16 +284,17 @@ const METRICS: DailyMetric[] = [
 export interface NotablePair {
   a: DailyMetric;
   b: DailyMetric;
-  /** Людська фраза, уже обрана за знаком `pearson` (`pos` або `neg`). */
+  /** Людська фраза, уже обрана за знаком `r` (`pos` або `neg`). */
   phrase: string;
   /** Спільні дні з обома метриками (pairwise-complete). */
   n: number;
-  pearson: number;
+  /** Рангова кореляція без спільного тренду (`trendFreeSpearman`). */
+  r: number;
   /**
-   * Найслабша з перевірок пари: з неї, а не з `n` і `pearson`, береться
+   * Найслабша з перевірок пари: з неї, а не з `n` і `r`, береться
    * ступінь певності. Для пар без калорій і білка збігається з ними.
    */
-  weakest: { n: number; pearson: number };
+  weakest: { n: number; r: number };
 }
 
 export interface ComparedPairs {
@@ -312,8 +321,7 @@ export function comparePairs(series: DailySeries): ComparedPairs {
   const unsteady: ComparedPairs["unsteady"] = [];
   for (const p of PAIRS) {
     const c = byPair.get(`${p.a}|${p.b}`) ?? byPair.get(`${p.b}|${p.a}`);
-    if (!c || c.n < MIN_N || !Number.isFinite(c.pearson)) continue;
-    if (Math.abs(c.pearson) < NOTABLE_R) continue;
+    if (!c || !isNotable(c)) continue;
     if (!pairHolds(c)) {
       unsteady.push({ a: p.a, b: p.b });
       continue;
@@ -322,19 +330,17 @@ export function comparePairs(series: DailySeries): ComparedPairs {
     notable.push({
       a: p.a,
       b: p.b,
-      phrase: c.pearson > 0 ? p.pos : p.neg,
+      phrase: c.r > 0 ? p.pos : p.neg,
       n: c.n,
-      pearson: c.pearson,
+      r: c.r,
       weakest: {
         n: Math.min(...all.map((x) => x.n)),
-        pearson:
-          Math.sign(c.pearson) *
-          Math.min(...all.map((x) => Math.abs(x.pearson))),
+        r: Math.sign(c.r) * Math.min(...all.map((x) => Math.abs(x.r))),
       },
     });
   }
 
-  notable.sort((x, y) => Math.abs(y.pearson) - Math.abs(x.pearson));
+  notable.sort((x, y) => Math.abs(y.r) - Math.abs(x.r));
   return { notable, unsteady };
 }
 
@@ -366,7 +372,7 @@ export function correlationsFromSeries(series: DailySeries): string[] {
 export function correlationsFromPairs(pairs: NotablePair[]): string[] {
   return pairs
     .slice(0, MAX_LINES)
-    .map((p) => `${p.phrase} (r=${p.pearson.toFixed(2)}, ${p.n} дн)`);
+    .map((p) => `${p.phrase} (r=${p.r.toFixed(2)}, ${p.n} дн)`);
 }
 
 /**
@@ -395,16 +401,20 @@ export function shiftDayKey(dayKey: string, deltaDays: number): string {
  * Ряди за вікно аналізу — спільна основа для дайджест-рядків і для секції
  * звʼязків на `/insights`. Обидві поверхні мусять дивитись на ОДНЕ вікно,
  * інакше та сама пара показала б різні `n` у різних місцях.
+ *
+ * Метрики вимкнених модулів у ряди не входять: людина прибрала модуль, тож
+ * картки про нього немає ні тут, ні в дайджесті.
  */
 export function buildCrossModuleSeries(now: number = Date.now()): DailySeries {
   // Кінець вікна — сьогодні за годинником пристрою: вісь рядів спільна для
   // грошей і решти, межу доби кожної метрики ріже її читач (`dailySeries.ts`,
   // рішення власника 2026-10-01, f6).
   const to = deviceDayKey(now);
-  return buildDailySeries(METRICS, {
-    from: shiftDayKey(to, -(WINDOW_DAYS - 1)),
-    to,
-  });
+  const active = getActiveModules(webKVStore);
+  return buildDailySeries(
+    METRICS.filter((m) => isActiveModule(active, metricModule(m))),
+    { from: shiftDayKey(to, -(WINDOW_DAYS - 1)), to, today: to },
+  );
 }
 
 /**
