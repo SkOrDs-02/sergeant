@@ -55,6 +55,8 @@ export const CLIENT_PULL_SUPPORTED_TABLES = new Set<string>([
   "fizruk_exercise_aliases",
   // Міграція 192: постійна нотатка до вправи.
   "fizruk_exercise_notes",
+  // Міграція 196: налаштування Фізрука, що синхронізуються між пристроями.
+  "fizruk_settings",
   "nutrition_meals",
   "nutrition_pantries",
   "nutrition_pantry_items",
