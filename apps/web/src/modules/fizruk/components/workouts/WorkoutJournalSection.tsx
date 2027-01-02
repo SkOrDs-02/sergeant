@@ -57,7 +57,7 @@ import {
   deleteWorkoutWithUndo,
 } from "../../lib/deleteWorkoutWithUndo";
 import type { WorkoutPatch } from "../../lib/sessionItemOps";
-import { createSetUndo, type ItemPatch } from "../../lib/restoreDeletedSet";
+import { prepareSetUndo, type ItemPatch } from "../../lib/restoreDeletedSet";
 import { restoreWorkoutDetached } from "../../lib/restoreWorkoutDetached";
 import { signalFinishedWorkoutForRoutine } from "../../lib/routineAutoMarkSignal";
 import {
@@ -167,7 +167,7 @@ export function WorkoutJournalSection({
   onBackToHistory,
 }: WorkoutJournalSectionProps) {
   const toast = useToast();
-  const [prepareSetUndo] = useState(createSetUndo);
+
   const copy = messages.fizruk.workoutSummary;
   const finishCopy = messages.fizruk.finishConfirm;
   // Guard the finish flow against double-click re-entry — the state updates
@@ -250,6 +250,7 @@ export function WorkoutJournalSection({
           const restore = prepareSetUndo(
             activeWorkout.items?.find((item) => item.id === itemId),
             snapshot,
+            wid,
           );
           showUndoToast(toast, {
             msg: messages.fizruk.editFinishedSets.setDeleted,

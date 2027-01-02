@@ -58,3 +58,18 @@ it("keeps later additions and edits when restoring older deletions", () => {
     added,
   ]);
 });
+
+it("keeps the order across editors without mixing workouts with the same item id", () => {
+  const prepare = createSetUndo();
+  const fourth = prepare(item, sets, "first");
+  const third = prepare(item, sets.slice(0, 3), "first");
+  const other = prepare(item, sets, "second");
+  const second = prepare(item, sets.slice(0, 2), "first");
+  const added = { weightKg: 95.5, reps: 12 };
+  let current: WorkoutItem = { ...item, sets: [...sets.slice(0, 1), added] };
+  for (const undo of [fourth, third, second]) {
+    current = { ...current, ...undo()(current) };
+  }
+  expect(current.sets).toEqual([...sets, added]);
+  expect(other()({ ...item, sets: sets.slice(0, 3) })?.sets).toEqual(sets);
+});

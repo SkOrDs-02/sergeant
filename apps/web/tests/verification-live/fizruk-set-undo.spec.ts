@@ -49,9 +49,12 @@ for (const mode of ["Список", "Згорнути"] as const) {
           await button("RPE " + rpe).tap();
         }
       }
-      const check = async () => {
-        await expect(weights).toHaveCount(sets.length, { timeout: 30000 });
-        for (const [i, [kg, count, label, rpe]] of sets.entries()) {
+      const check = async (added = false) => {
+        const expected = added
+          ? [...sets, ["95,5", "12", "Звичайний", null] as const]
+          : sets;
+        await expect(weights).toHaveCount(expected.length, { timeout: 30000 });
+        for (const [i, [kg, count, label, rpe]] of expected.entries()) {
           await expect(weights.nth(i)).toHaveValue(
             new RegExp("^" + kg.replace(",", "[.,]") + "$"),
           );
@@ -99,6 +102,28 @@ for (const mode of ["Список", "Згорнути"] as const) {
           },
         );
       }
+      await test.step("Новий підхід після повторного відкриття вправи", async () => {
+        for (const n of [4, 3])
+          await button(new RegExp("^Видалити підхід " + n + ":")).tap();
+        await button("Список").tap();
+        if (mode === "Згорнути") {
+          await button(mode).tap();
+          await button("Відкрити").tap();
+        }
+        await exercise.tap();
+        await button(/^Видалити підхід 2:/).tap();
+        await button("+ Підхід").tap();
+        await weights.last().fill("95,5");
+        await reps.last().fill("12");
+        await reps.last().blur();
+        for (const count of [3, 2, 1]) {
+          await expect(undo).toHaveCount(count, { timeout: 3000 });
+          await undo.first().tap({ timeout: 3000 });
+        }
+        await check(true);
+        await page.reload();
+        await check(true);
+      });
     },
   );
 }

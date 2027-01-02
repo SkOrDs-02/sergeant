@@ -7,8 +7,8 @@ type ItemEdit = ((current: WorkoutItem) => Partial<WorkoutItem> | null) & {
 };
 export type ItemPatch = Partial<WorkoutItem> | ItemEdit;
 
-/** Редактори видаляють лише останній рядок. У кожного відкритого
- * редактора своя послідовність номерів. Вона зберігає порядок навіть
+/** Редактори видаляють лише останній рядок. Для кожної вправи
+ * в тренуванні своя послідовність номерів. Вона зберігає порядок навіть
  * для однакових підходів і не потрапляє в дані тренування. */
 export function createSetUndo() {
   const orders = new Map<string, number[]>();
@@ -16,11 +16,23 @@ export function createSetUndo() {
   return (
     original: WorkoutItem | undefined,
     snapshot: readonly WorkoutSet[],
+    workoutId?: string,
   ) => {
     const owner = getFizrukWriteOwner();
-    const key = JSON.stringify([owner, original?.id, original?.exerciseId]);
+    const key = JSON.stringify([
+      owner,
+      workoutId,
+      original?.id,
+      original?.exerciseId,
+    ]);
     const order = orders.get(key) ?? [];
+    orders.delete(key);
     orders.set(key, order);
+    // Одночасно видно до трьох сповіщень. Обмежуємо історію останніми вправами.
+    if (orders.size > 8) {
+      const oldest = orders.keys().next().value;
+      if (oldest !== undefined) orders.delete(oldest);
+    }
     // Між видаленнями могли додати нові підходи.
     order.length = Math.min(order.length, snapshot.length);
     while (order.length < snapshot.length) order.push(next++);
@@ -47,3 +59,6 @@ export function createSetUndo() {
     };
   };
 }
+
+// Сповіщення живуть довше за редактор, зокрема після згортання тренування.
+export const prepareSetUndo = createSetUndo();
