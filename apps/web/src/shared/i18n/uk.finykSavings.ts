@@ -92,7 +92,7 @@ export const finykSavingsMessages = {
     noRate: "Без курсу НБУ: не входить у капітал",
   },
   assetLink: {
-    title: "Відкладення",
+    title: "Повʼязати з активом",
     actions: {
       contribution: "Це внесок у…",
       withdrawal: "Повернення з…",
@@ -113,6 +113,11 @@ export const finykSavingsMessages = {
     cancel: "Не треба",
   },
   assetSuggestion: {
+    rejectDeposit: "Відхилити підказку про депозит для «{tx}»",
+    depositTitle: "Операція з депозитом",
+    newDeposit: "Новий депозит",
+    topUp: "Поповнити наявний",
+    until: "до {date}",
     title: "Схоже на внесок у «{name}»",
     titleWithdrawal: "Схоже на повернення з «{name}»",
     titleIncome: "Схоже на дохід з «{name}»",

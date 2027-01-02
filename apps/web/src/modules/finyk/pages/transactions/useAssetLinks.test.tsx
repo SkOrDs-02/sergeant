@@ -91,6 +91,61 @@ describe("useAssetLinks", () => {
     markStorageReady();
   });
 
+  it("за збігу отримувача депозиту можна створити новий або вибрати з усіх відкритих", () => {
+    const prev = tx("prev", -100_000, "Платіж банку");
+    const next = tx("next", -100_000, "Платіж банку");
+    const { hook } = setup(
+      [prev, next],
+      [
+        deposit,
+        { ...deposit, id: "other" },
+        { ...deposit, id: "closed", status: "closed" },
+      ],
+    );
+    act(() =>
+      hook.result.current.links
+        .linkFor(prev)!
+        .onLink("dep", "contribution", 100_000),
+    );
+    const s = hook.result.current.links.suggestions[0]!;
+    expect(s.explicitOpening).toBe(false);
+    expect(s.canCreateDeposit).toBe(true);
+    expect(s.assets.map((a) => a.id)).toEqual(["dep", "other"]);
+    act(() => hook.result.current.links.accept(s, "missing"));
+    expect(eventsOf(hook.result.current.assets, "dep")).toHaveLength(1);
+  });
+
+  it("друге відкриття в тому самому банку лишає вибір і не дублює внесок", () => {
+    const first = tx("a", -320000, "Відкриття депозиту");
+    const second = tx("b", -210000, "Відкриття депозиту");
+    const { hook } = setup([first, second], []);
+    const create = hook.result.current.links.createFrom;
+    const s = hook.result.current.links.suggestions[0]!;
+    const asset = {
+      ...deposit,
+      events: [
+        {
+          id: "ev",
+          type: "contribution",
+          amountMinor: 320000,
+          date: "2026-03-05",
+        },
+      ],
+    };
+    act(() => {
+      create(s, asset);
+      create(s, { ...asset, id: "unexpected" });
+    });
+    expect(hook.result.current.assets).toHaveLength(1);
+    const next = hook.result.current.links.suggestions[0]!;
+    expect(next.kind).toBe("deposit");
+    expect(next.assets.map((a) => a.id)).toEqual(["dep"]);
+    act(() => hook.result.current.links.accept(next, "dep"));
+    expect(
+      eventsOf(hook.result.current.assets, "dep").map((e) => e.txId),
+    ).toEqual(["a", "b"]);
+  });
+
   it("внесок, перенос на інший актив і відвʼязка — одна операція в одному активі", () => {
     const t1 = tx("t1", -500_000, "Inzhur payment");
     const { hook } = setup([t1]);

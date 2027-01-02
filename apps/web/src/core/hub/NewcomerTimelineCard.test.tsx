@@ -21,15 +21,15 @@ describe("NewcomerTimelineCard", () => {
     expect(screen.getByText("Звіт тижня")).toBeTruthy();
     expect(
       screen.getByText(
-        "Щоб перевірити звʼязок, потрібно 10 днів із записами у двох сферах",
+        "Перші порівняння після двох тижнів записів у двох сферах, найчастіше після місяця",
       ),
     ).toBeTruthy();
-    expect(screen.getByText("0 з 10 днів")).toBeTruthy();
+    expect(screen.getByText("0 з 14 днів")).toBeTruthy();
     // Смуги «Модулів увімкнено» більше немає.
     expect(screen.queryByText(/Модулів увімкнено/)).toBeNull();
   });
 
-  it("поріг днів пройдено: без обіцянки «після 10 днів» і без повної смуги", () => {
+  it("поріг днів пройдено: без обіцянки про два тижні і без повної смуги", () => {
     render(
       <NewcomerTimelineCard
         activeModules={["finyk", "routine"]}
@@ -40,8 +40,8 @@ describe("NewcomerTimelineCard", () => {
     expect(
       screen.getByText("14 днів уже є, помітного звʼязку поки немає"),
     ).toBeTruthy();
-    expect(screen.queryByText(/Щоб перевірити звʼязок/)).toBeNull();
-    expect(screen.queryByText("10 з 10 днів")).toBeNull();
+    expect(screen.queryByText(/Перші порівняння після/)).toBeNull();
+    expect(screen.queryByText("14 з 14 днів")).toBeNull();
   });
 
   it("гість з одним модулем без Фініка не бачить картки", () => {

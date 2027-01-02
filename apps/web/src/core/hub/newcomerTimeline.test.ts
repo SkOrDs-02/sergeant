@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { CORRELATION_MIN_N } from "@sergeant/shared";
 import {
   buildNewcomerTimeline,
   isNewcomerTimelineVisible,
+  NEWCOMER_LINK_DAYS,
 } from "./newcomerTimeline";
 
 const ALL = ["finyk", "fizruk", "routine", "nutrition"] as const;
@@ -16,7 +16,7 @@ describe("buildNewcomerTimeline", () => {
     });
     expect(rows.map((r) => r.id)).toEqual(["bankFacts", "weekReport", "links"]);
     const links = rows.find((r) => r.id === "links");
-    expect(links?.progress).toEqual({ value: 0, max: CORRELATION_MIN_N });
+    expect(links?.progress).toEqual({ value: 0, max: NEWCOMER_LINK_DAYS });
   });
 
   it("гостю не показує рядків, що потребують акаунта", () => {
@@ -51,9 +51,9 @@ describe("buildNewcomerTimeline", () => {
     const over = buildNewcomerTimeline({
       activeModules: ALL,
       signedIn: false,
-      sharedDays: CORRELATION_MIN_N + 5,
+      sharedDays: NEWCOMER_LINK_DAYS + 5,
     });
-    expect(over[0]?.progress?.value).toBe(CORRELATION_MIN_N);
+    expect(over[0]?.progress?.value).toBe(NEWCOMER_LINK_DAYS);
     const under = buildNewcomerTimeline({
       activeModules: ALL,
       signedIn: false,
@@ -74,7 +74,7 @@ describe("buildNewcomerTimeline: підключений банк і справж
     expect(rows.map((r) => r.id)).toEqual(["weekReport", "links"]);
     expect(rows.find((r) => r.id === "links")?.progress).toEqual({
       value: 4,
-      max: CORRELATION_MIN_N,
+      max: NEWCOMER_LINK_DAYS,
     });
   });
 });
