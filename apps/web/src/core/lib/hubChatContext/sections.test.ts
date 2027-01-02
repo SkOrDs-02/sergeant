@@ -28,6 +28,7 @@ import {
   isHealthProfileLabel,
 } from "@sergeant/shared";
 import { dateKeyFromDate } from "@sergeant/routine-domain";
+import { normalizeNutritionPrefs } from "@sergeant/nutrition-domain";
 
 const NOW = new Date("2026-06-15T12:00:00Z");
 
@@ -335,12 +336,10 @@ describe("appendNutritionLines", () => {
           ],
         },
       } as never,
-      prefs: {
-        prefsJson: JSON.stringify({
-          dailyTargetKcal: 2000,
-          dailyTargetProtein_g: 150,
-        }),
-      } as never,
+      prefs: normalizeNutritionPrefs({
+        dailyTargetKcal: 2000,
+        dailyTargetProtein_g: 150,
+      }),
       goalPeriods: [
         {
           id: "goal",
@@ -361,8 +360,120 @@ describe("appendNutritionLines", () => {
     const out = lines.join("\n");
     expect(out).toContain("[Харчування сьогодні]");
     expect(out).toContain("[Харчування прийоми]");
+    expect(lines).toContain(
+      "[Харчування ціль] 2000 ккал/день, білок: 150г/день",
+    );
     expect(out).toContain("[Харчування поденні цілі]");
     expect(out).toContain(`${todayKey}: 2000`);
+  });
+
+  it("розділяє тижневу середню, поточну ціль і дні без історичної цілі", () => {
+    const now = new Date(2026, 5, 15, 12);
+    __setNutritionSqliteCacheForTests({
+      log: {
+        "2026-06-08": { meals: [{ macros: { kcal: 1200 } }] },
+        "2026-06-09": { meals: [] },
+        "2026-06-12": { meals: [{ macros: { kcal: 300 } }] },
+        "2026-06-15": { meals: [{ id: "partial", macros: { kcal: 400 } }] },
+      } as never,
+      prefs: normalizeNutritionPrefs({ dailyTargetKcal: 1900 }),
+      goalPeriods: [
+        {
+          id: "protein-only",
+          effectiveFrom: "2026-06-10",
+          kcal: null,
+          proteinG: 100,
+          fatG: null,
+          carbsG: null,
+          waterMl: null,
+          origin: "manual",
+          createdAt: "2026-06-10T00:00:00.000Z",
+          deletedAt: null,
+        },
+        {
+          id: "new-goal",
+          effectiveFrom: "2026-06-13",
+          kcal: 1900,
+          proteinG: null,
+          fatG: null,
+          carbsG: null,
+          waterMl: null,
+          origin: "manual",
+          createdAt: "2026-06-13T00:00:00.000Z",
+          deletedAt: null,
+        },
+      ],
+    });
+    const lines: string[] = [];
+    appendNutritionLines(lines, now);
+    expect(lines).toContain("[Харчування прийоми] ? (400 ккал, id:partial)");
+    expect(lines).toContain(
+      "[Харчування тиждень] середньо 350 ккал/день (за 2 днів)",
+    );
+    expect(lines).toContain("[Харчування ціль] 1900 ккал/день");
+    const history = lines.find((line) =>
+      line.startsWith("[Харчування поденні цілі]"),
+    );
+    expect(history).toContain("2026-06-12: ціль невідома");
+    expect(history).toContain("2026-06-13: 1900");
+    expect(history).not.toContain("2026-06-08");
+  });
+
+  it("порожній день показує нуль прийомів без переліку й тижневого середнього", () => {
+    __setNutritionSqliteCacheForTests({
+      log: { [dateKeyFromDate(NOW)]: { meals: [] } },
+    });
+    const lines: string[] = [];
+    appendNutritionLines(lines, NOW);
+    expect(lines).toEqual([
+      "[Харчування сьогодні] 0 ккал | білок: 0г | жири: 0г | вуглеводи: 0г | прийомів: 0",
+    ]);
+  });
+
+  it("рахує всі прийоми дня, а до переліку передає перші шість", () => {
+    const meals = Array.from({ length: 7 }, (_, i) => ({
+      id: `m${i + 1}`,
+      name: `Запис ${i + 1}`,
+      macros: { kcal: 25 },
+    }));
+    __setNutritionSqliteCacheForTests({
+      log: { [dateKeyFromDate(NOW)]: { meals } } as never,
+    });
+    const lines: string[] = [];
+    appendNutritionLines(lines, NOW);
+    expect(lines).toContain(
+      "[Харчування сьогодні] 175 ккал | білок: 0г | жири: 0г | вуглеводи: 0г | прийомів: 7",
+    );
+    const mealList = lines.find((line) =>
+      line.startsWith("[Харчування прийоми]"),
+    );
+    expect(mealList).toContain("Запис 6 (25 ккал, id:m6)");
+    expect(mealList).not.toContain("Запис 7");
+  });
+
+  it("показує надбавку білка до заданої цілі після тренувальної сесії", () => {
+    const now = new Date(2026, 5, 15, 12);
+    __setFizrukSqliteCacheForTests({
+      workouts: [
+        {
+          id: "w1",
+          startedAt: new Date(2026, 5, 15, 9).toISOString(),
+          endedAt: new Date(2026, 5, 15, 10).toISOString(),
+          items: [],
+        },
+      ] as never,
+    });
+    __setNutritionSqliteCacheForTests({
+      prefs: normalizeNutritionPrefs({
+        dailyTargetProtein_g: 100,
+        trainingDayProteinEnabled: true,
+      }),
+    });
+    const lines: string[] = [];
+    appendNutritionLines(lines, now);
+    expect(lines).toEqual([
+      "[Харчування ціль] білок: 120г/день (сьогодні, з них 20г за тренувальний день)",
+    ]);
   });
 });
 

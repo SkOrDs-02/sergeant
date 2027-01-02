@@ -81,7 +81,9 @@ describe("LinkScatter", () => {
     const dots = screen.getAllByTestId("link-day");
     expect(dots).toHaveLength(3);
     expect(dots.filter((d) => d.dataset["today"])).toHaveLength(1);
-    expect(screen.getByText("сьогодні, ще триває")).toBeInTheDocument();
+    expect(
+      screen.getByText("сьогодні, ще триває, у порівняння не входить"),
+    ).toBeInTheDocument();
     expect(screen.getByText(/^14 /)).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Три дні" })).toBeInTheDocument();
   });
@@ -135,7 +137,9 @@ describe("LinkScatter", () => {
         label="Три дні"
       />,
     );
-    const note = screen.getByText("сьогодні, ще триває");
+    const note = screen.getByText(
+      "сьогодні, ще триває, у порівняння не входить",
+    );
     expect(screen.getByRole("img")).not.toContainElement(note);
   });
 

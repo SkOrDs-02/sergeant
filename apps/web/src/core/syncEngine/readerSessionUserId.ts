@@ -22,6 +22,9 @@ export interface ReaderSessionResult {
  * вона не їде. Решта збоїв несе статус або текст транспорту в заголовку:
  * так `classifyTickError` відсікає офлайн, а Sentry розводить 5xx і мережу
  * по різних issue.
+ *
+ * `SERGEANT-WEB-20`: помилка несе `status`, за ним reader відрізняє 502/503/504
+ * (перезапуск API під час деплою) і повторює тік із паузами.
  */
 export async function resolveReaderUserId(
   getSession: () => Promise<ReaderSessionResult>,
@@ -35,7 +38,10 @@ export async function resolveReaderUserId(
     }
     const cause =
       status !== undefined ? `status ${status}` : error.message || "no status";
-    throw new Error(`sync reader: session lookup failed (${cause})`);
+    throw Object.assign(
+      new Error(`sync reader: session lookup failed (${cause})`),
+      { status },
+    );
   }
   return session.data?.user?.id ?? null;
 }

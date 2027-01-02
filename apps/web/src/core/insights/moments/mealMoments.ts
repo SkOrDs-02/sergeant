@@ -7,6 +7,7 @@
  * лишається такою, як у сховищі: запис їжі їх не змінює.
  */
 
+import { foodDaySamples } from "@sergeant/nutrition-domain/quick-stats";
 import {
   withNutritionLog,
   type DailyMetric,
@@ -20,7 +21,8 @@ import {
   type Workout,
 } from "../../lib/insightsEngine";
 import type { NutritionLog } from "../../../modules/nutrition/lib/nutritionStorage";
-import { isCrossModule, metricModule } from "../crossModuleLinkData";
+import { isCrossModule } from "../crossModuleLinkData";
+import { metricModule } from "../metricModules";
 import {
   CURATED_PAIRS,
   MIN_N,
@@ -34,15 +36,22 @@ function isNutrition(metric: DailyMetric): boolean {
 
 /**
  * Спільні дні пари, на яких стоять обидві обовʼязкові перевірки: без днів, де
- * записано мало калорій. Рахуємо тут, бо `computePairwiseCorrelations` пари
+ * записано мало калорій. Сьогодні рахується: до завтра день завершиться, а
+ * прогрес людина бачить одразу після запису. Рахуємо тут, бо `computePairwiseCorrelations` пари
  * нижче порога не віддає зовсім, а наближення цікавлять саме вони.
  */
-function sharedDays(series: DailySeries, a: DailyMetric, b: DailyMetric) {
+function sharedDays(
+  series: DailySeries,
+  log: NutritionLog,
+  a: DailyMetric,
+  b: DailyMetric,
+) {
+  const { withoutLow } = foodDaySamples(log, series.days);
   return series.days.filter(
     (day, i) =>
       series.raw[a]?.[i] !== undefined &&
       series.raw[b]?.[i] !== undefined &&
-      (series.foodDays?.withoutLow.has(day) ?? true),
+      withoutLow.has(day),
   ).length;
 }
 
@@ -97,11 +106,11 @@ export function detectMealMoment({
       isCrossModule(p.a, p.b) &&
       (isNutrition(p.a) || isNutrition(p.b)),
   )
-    .map((p) => ({ ...p, n: sharedDays(after, p.a, p.b) }))
+    .map((p) => ({ ...p, n: sharedDays(after, nextLog, p.a, p.b) }))
     .filter(
       (p) =>
         approachRemaining(p.n, MIN_N) !== null &&
-        p.n > sharedDays(before, p.a, p.b),
+        p.n > sharedDays(before, prevLog, p.a, p.b),
     )
     .sort((x, y) => y.n - x.n)[0];
   if (closest) {

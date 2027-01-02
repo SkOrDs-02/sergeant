@@ -19,6 +19,68 @@ import type { Habit } from "./types.js";
 import { weeklyTargetForDate } from "./weeklyTarget.js";
 
 describe("routine-domain/drafts", () => {
+  it("зберігає дійсний старий час без нового списку нагадувань", () => {
+    const draft = { ...emptyHabitDraft(), name: "Вода", timeOfDay: " 00:00 " };
+    expect(habitDraftToPatch(draft)).toMatchObject({
+      timeOfDay: "00:00",
+      reminderTimes: [],
+    });
+  });
+
+  it.each([0, 8, 2.5, Number.NaN])(
+    "відхиляє невалідну тижневу ціль %s",
+    (weeklyTarget) => {
+      const draft = {
+        ...emptyHabitDraft(),
+        name: "Вода",
+        recurrence: "flexible" as const,
+        weeklyTarget,
+      };
+      expect(validateHabitDraft(draft).weeklyTarget).toBeTruthy();
+      expect(isHabitDraftValid(draft)).toBe(false);
+    },
+  );
+
+  it.each([1, 7])("приймає тижневу ціль на межі %s", (weeklyTarget) => {
+    const draft = {
+      ...emptyHabitDraft(),
+      name: "Вода",
+      recurrence: "flexible" as const,
+      weeklyTarget,
+    };
+    expect(isHabitDraftValid(draft)).toBe(true);
+  });
+
+  it("відкидає неможливі години й хвилини під час відновлення нагадувань", () => {
+    expect(
+      normalizeReminderTimes({ reminderTimes: ["24:00", "18:75", "23:59"] }),
+    ).toEqual(["23:59"]);
+    expect(normalizeReminderTimes({ timeOfDay: "25:10" })).toEqual([]);
+  });
+
+  it("записує перший дійсний час, а неможливий старий час відкидає", () => {
+    const draft = { ...emptyHabitDraft(), name: "Вода", timeOfDay: "25:10" };
+    expect(
+      habitDraftToPatch({
+        ...draft,
+        reminderTimes: ["08:60", " 07:30:00 ", "15:00"],
+      }),
+    ).toMatchObject({ reminderTimes: ["07:30", "15:00"], timeOfDay: "07:30" });
+    expect(
+      habitDraftToPatch({ ...draft, reminderTimes: ["24:00"] }),
+    ).toMatchObject({ reminderTimes: [], timeOfDay: "" });
+  });
+
+  it("відхиляє дату завершення раніше за початок і приймає той самий день", () => {
+    const draft = {
+      ...emptyHabitDraft(),
+      name: "Вода",
+      startDate: "2027-01-04",
+    };
+    expect(isHabitDraftValid({ ...draft, endDate: "2027-01-03" })).toBe(false);
+    expect(isHabitDraftValid({ ...draft, endDate: "2027-01-04" })).toBe(true);
+  });
+
   it.each([0, 1.5])("відхиляє ціль лічильника %s", (countTarget) => {
     const draft = { ...emptyHabitDraft(), name: "Вода", countTarget };
     expect(validateHabitDraft(draft)).toHaveProperty("countTarget");

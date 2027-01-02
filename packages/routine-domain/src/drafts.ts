@@ -157,11 +157,11 @@ export function normalizeReminderTimes(
 ): string[] {
   if (Array.isArray(habit.reminderTimes) && habit.reminderTimes.length > 0) {
     return habit.reminderTimes.filter(
-      (t) => typeof t === "string" && /^\d{2}:\d{2}$/.test(t),
+      (t) => typeof t === "string" && minutesOfDay(t) !== null,
     );
   }
   const legacy = habit.timeOfDay && String(habit.timeOfDay).trim();
-  if (legacy && /^\d{2}:\d{2}$/.test(legacy)) return [legacy];
+  if (legacy && minutesOfDay(legacy) !== null) return [legacy];
   return [];
 }
 
@@ -301,13 +301,13 @@ export function habitDraftToPatch(
         .trim()
         .slice(0, 5),
     )
-    .filter((t) => /^\d{2}:\d{2}$/.test(t));
+    .filter((t) => minutesOfDay(t) !== null);
 
+  const legacyTime = String(draft.timeOfDay ?? "")
+    .trim()
+    .slice(0, 5);
   const timeOfDay =
-    reminderTimes[0] ||
-    (draft.timeOfDay && String(draft.timeOfDay).trim()
-      ? String(draft.timeOfDay).trim().slice(0, 5)
-      : "");
+    reminderTimes[0] ?? (minutesOfDay(legacyTime) !== null ? legacyTime : "");
 
   const recurrence = draft.recurrence || "daily";
   const startDate = draft.startDate || dateKeyFromDate(routineTodayDate());
