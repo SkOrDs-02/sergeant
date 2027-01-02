@@ -4,6 +4,7 @@ import { loadRoutineState } from "@routine/lib/routineStorage";
 import { getCachedFizrukSqliteState } from "@fizruk/lib/sqliteReader";
 import { workoutItemsLabel } from "@fizruk/lib/workoutItemsLabel";
 import { loadNutritionLog } from "@nutrition/lib/nutritionStorage";
+import { getCachedNutritionSqliteState } from "@nutrition/lib/sqliteReader";
 import { getVisibleFinykMonoMirrorState } from "@finyk/lib/monoMirrorReader";
 import { getCachedFinykSqliteState } from "@finyk/lib/sqliteReader";
 import { tokenize } from "../hubSearchEngine";
@@ -211,18 +212,14 @@ function searchNutrition(tokens: string[]): Hit[] {
   return results.sort((a, b) => b._score - a._score).slice(0, 10);
 }
 
-/**
- * Build a cheap snapshot key that changes whenever the user's stored data
- * changes. We concatenate the raw string lengths (not full strings — avoids
- * hashing MBs of JSON) for the four scored sources. A length change always
- * means a content change; same-length edits (e.g. rename a habit) are rare
- * enough that a stale hit for one keystroke is acceptable.
- */
+const nutritionSearchRevisions = new WeakMap<object, number>();
+let nextNutritionSearchRevision = 0;
+
 function storageSnapshot(): string {
   // routine / fizruk / nutrition / finyk-підписки живуть у SQLite warm
   // caches (їхні LS-ключі — tombstone). Build the cache half from the
-  // canonical readers so the LRU still invalidates when that data changes
-  // (counts + ids + habit/meal/subscription names catch add/remove/rename).
+  // canonical readers using identifiers, selected labels and snapshot
+  // identity where the reader replaces the whole snapshot on refresh.
   // finyk_tx_cache is now tombstoned — derive change-signal from the mirror cache
   // (same semantics: length change + prefix/suffix fingerprint).
   const mirrorTxs = getVisibleFinykMonoMirrorState().transactions;
@@ -240,15 +237,20 @@ function storageSnapshot(): string {
   ];
   const routine = loadRoutineState();
   const fizruk = getCachedFizrukSqliteState();
-  const nutrition = loadNutritionLog();
+  // SQLite replaces the log on refresh. Identity also catches edits that
+  // keep the same date and meal count, without walking the meal history.
+  const nutritionLog = getCachedNutritionSqliteState().log;
+  let nutritionRevision = nutritionSearchRevisions.get(nutritionLog);
+  if (nutritionRevision === undefined) {
+    nutritionRevision = ++nextNutritionSearchRevision;
+    nutritionSearchRevisions.set(nutritionLog, nutritionRevision);
+  }
   const fizrukWarm = fizruk.refreshedAt !== null;
   const cacheParts = [
     `r:${routine.habits.map((h) => `${h.id}${h.name ?? ""}`).join("|")}`,
     `w:${fizrukWarm ? fizruk.workouts.map((w) => w.id).join("|") : ""}`,
     `x:${fizrukWarm ? fizruk.customExercises.map((e) => e.id).join("|") : ""}`,
-    `n:${Object.entries(nutrition)
-      .map(([d, day]) => `${d}#${day.meals?.length ?? 0}`)
-      .join("|")}`,
+    `n:${nutritionRevision}`,
   ];
   return [...lsParts, ...cacheParts].join(",");
 }
