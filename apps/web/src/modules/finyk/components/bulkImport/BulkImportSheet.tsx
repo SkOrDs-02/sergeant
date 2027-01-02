@@ -378,6 +378,7 @@ export function BulkImportSheet({
       profile: commitProfile,
       rows: reviewRows,
     });
+    if (!outcome) return;
     const done = outcome.committedRowIds;
     if (done.size > 0)
       setReviewRows((r) => r.filter((row) => !done.has(row.id)));
@@ -402,8 +403,7 @@ export function BulkImportSheet({
 
   const handleUndo = async () => {
     try {
-      await commit.undoAll();
-      onClose();
+      if (await commit.undoAll()) onClose();
     } catch (err) {
       setFlowError(formatReceiptError(err, "Не вдалось скасувати імпорт."));
     }
