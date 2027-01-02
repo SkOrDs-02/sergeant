@@ -36,7 +36,7 @@ import { readLastMealHour, shiftToNextDay } from "./dailySeriesEve";
 import { readFizrukDaily, readFizrukWorkoutMetric } from "./dailySeriesFizruk";
 import { readHabitRate } from "./dailySeriesHabits";
 import { dayMonth, netMonthlyRefunds } from "./dailySeriesRefunds";
-import { isSparse, trendFreeSpearman } from "./dailySeriesStats";
+import { isSparse, calendarFreeSpearman } from "./dailySeriesStats";
 import { getTxStatAmount } from "../../../../modules/finyk/utils";
 import { readFinykStatsContext } from "../../../../modules/finyk/lib/lsStats";
 import { loadNutritionLog } from "../../../../modules/nutrition/lib/nutritionStorage";
@@ -554,7 +554,7 @@ export interface PairCorrelation {
   b: DailyMetric;
   n: number;
   /**
-   * `trendFreeSpearman`. `NaN`, коли хоч одна величина майже не змінювалась
+   * `calendarFreeSpearman`. `NaN`, коли хоч одна величина майже не змінювалась
    * (`isSparse`): тоді звʼязок не визначений.
    */
   r: number;
@@ -599,10 +599,10 @@ function sharedValues(
   a: DailyMetric,
   b: DailyMetric,
   only?: ReadonlySet<string>,
-): { xs: number[]; ys: number[]; at: number[] } {
+): { xs: number[]; ys: number[]; at: string[] } {
   const xs: number[] = [];
   const ys: number[] = [];
-  const at: number[] = [];
+  const at: string[] = [];
   series.days.forEach((day, k) => {
     const va = series.raw[a]?.[k];
     const vb = series.raw[b]?.[k];
@@ -610,7 +610,7 @@ function sharedValues(
     if (!isClosedDay(series, k) || (only && !only.has(day))) return;
     xs.push(va);
     ys.push(vb);
-    at.push(k);
+    at.push(day);
   });
   return { xs, ys, at };
 }
@@ -625,7 +625,7 @@ function foodChecks(
   const check = (only: ReadonlySet<string>) => {
     const { xs, ys, at } = sharedValues(series, a, b, only);
     const flat = isSparse(xs) || isSparse(ys);
-    return { n: xs.length, r: flat ? NaN : trendFreeSpearman(xs, ys, at) };
+    return { n: xs.length, r: flat ? NaN : calendarFreeSpearman(xs, ys, at) };
   };
   const complete = check(foodDays.complete);
   return [
@@ -635,7 +635,7 @@ function foodChecks(
 }
 
 /**
- * Для кожної пари метрик рахує `trendFreeSpearman` на завершених днях, де ОБИДВІ метрики
+ * Для кожної пари метрик рахує `calendarFreeSpearman` на завершених днях, де ОБИДВІ метрики
  * мають реальне значення (pairwise-complete). Пари з < `MIN_N`
  * спільних точок пропускаються — на малій вибірці кореляція шумова.
  */
@@ -660,7 +660,7 @@ export function computePairwiseCorrelations(
         a,
         b,
         n: xs.length,
-        r: defined ? trendFreeSpearman(xs, ys, at) : NaN,
+        r: defined ? calendarFreeSpearman(xs, ys, at) : NaN,
         constant,
         checks: foodChecks(series, a, b),
       });

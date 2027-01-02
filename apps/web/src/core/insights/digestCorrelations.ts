@@ -280,7 +280,7 @@ export interface NotablePair {
   phrase: string;
   /** Спільні дні з обома метриками (pairwise-complete). */
   n: number;
-  /** Рангова кореляція без спільного тренду (`trendFreeSpearman`). */
+  /** Рангова кореляція без спільного календаря (`calendarFreeSpearman`). */
   r: number;
   /**
    * Найслабша з перевірок пари: з неї, а не з `n` і `r`, береться

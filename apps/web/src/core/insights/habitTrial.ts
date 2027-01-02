@@ -6,7 +6,7 @@
  * від старту. Зберігається лише старт, підсумок щоразу рахується із записів.
  */
 import { z } from "zod";
-import { STORAGE_KEYS } from "@sergeant/shared";
+import { correlationPlannedR, STORAGE_KEYS } from "@sergeant/shared";
 import {
   safeReadLSValidated,
   safeRemoveLS,
@@ -17,7 +17,6 @@ import {
   buildDailySeries,
   DAILY_SERIES_METRICS,
   isClosedDay,
-  isNotable,
   type DailyMetric,
 } from "../lib/chatActions/crossActions/dailySeries";
 import {
@@ -133,6 +132,6 @@ function verdictOf(
     ys.map((_, i) => (i < c.before.length ? 0 : 1)),
     ys,
   );
-  if (!isNotable({ n: ys.length, r })) return "none";
+  if (Math.abs(r) < correlationPlannedR(ys.length)) return "none";
   return r > 0 ? "higher" : "lower";
 }

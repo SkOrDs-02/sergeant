@@ -4,7 +4,7 @@
  *
  * Дні зі звичкою проти днів без неї: один розрахунок для чату
  * (`habit_correlation`) і решти поверхонь. Правило те саме, що в «Звʼязках»:
- * `trendFreeSpearman`, поріг за кількістю днів, сьогодні поза порівнянням.
+ * `calendarFreeSpearman`, поріг за кількістю днів, сьогодні поза порівнянням.
  */
 import type { Habit, HabitSkip } from "@sergeant/routine-domain";
 import {
@@ -19,7 +19,7 @@ import {
   isConstant,
   isSparse,
   MIN_GROUP_DAYS,
-  trendFreeSpearman,
+  calendarFreeSpearman,
 } from "./dailySeriesStats";
 
 export interface HabitComparison {
@@ -57,7 +57,7 @@ export function compareHabitDays(
   const missed: number[] = [];
   const xs: number[] = [];
   const ys: number[] = [];
-  const at: number[] = [];
+  const at: string[] = [];
   let excluded = 0;
   let doneDays = 0;
   let missedDays = 0;
@@ -79,11 +79,12 @@ export function compareHabitDays(
     (isDone ? done : missed).push(value);
     xs.push(isDone ? 1 : 0);
     ys.push(value);
-    at.push(i);
+    at.push(day);
   });
   const early =
     xs.length < MIN_N || Math.min(done.length, missed.length) < MIN_GROUP_DAYS;
-  const r = isConstant(ys) || isSparse(ys) ? 0 : trendFreeSpearman(xs, ys, at);
+  const r =
+    isConstant(ys) || isSparse(ys) ? 0 : calendarFreeSpearman(xs, ys, at);
   return {
     doneDays,
     missedDays,
