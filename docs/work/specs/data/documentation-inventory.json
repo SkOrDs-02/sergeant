@@ -5702,6 +5702,13 @@
       "canonical_owner": "docs/work/specs/fizruk-set-done-flag-and-set-type.md"
     },
     {
+      "old_path": "docs/work/specs/fizruk-ten-improvements.md",
+      "new_path": "docs/work/specs/fizruk-ten-improvements.md",
+      "action": "keep",
+      "genre": "active-work",
+      "canonical_owner": "docs/work/specs/fizruk-ten-improvements.md"
+    },
+    {
       "old_path": "docs/work/specs/fizruk-tired-exercise-swap.md",
       "new_path": "docs/work/specs/fizruk-tired-exercise-swap.md",
       "action": "keep",
