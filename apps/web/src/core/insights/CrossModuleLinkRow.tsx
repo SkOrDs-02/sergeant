@@ -24,10 +24,9 @@ import { Icon } from "@shared/components/ui/Icon";
 import { evidenceReturn } from "./EvidenceDayRow";
 import {
   CrossModuleLinkCard,
-  daysOfWindow,
-  linkTitle,
   type CrossModuleLinkCardProps,
 } from "./CrossModuleLinkCard";
+import { daysOfWindow, linkTitle } from "./crossModuleLinkCopy";
 import { gradeCrossModuleLink, tierWord } from "./crossModuleLinkTiers";
 
 /**
