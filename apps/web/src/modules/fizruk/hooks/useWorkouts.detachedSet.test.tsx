@@ -20,7 +20,7 @@ import {
   clearFizrukSqliteCache,
   getCachedFizrukSqliteState,
 } from "../lib/sqliteReader";
-import { restoreDeletedSet } from "../lib/restoreDeletedSet";
+import { createSetUndo } from "../lib/restoreDeletedSet";
 import type { ReactNode } from "react";
 import { ToastProvider, useToast } from "@shared/hooks/useToast";
 import { RestTimerProvider } from "../context/RestTimerProvider";
@@ -80,10 +80,10 @@ afterEach(() => {
 function removeAndLeave() {
   const { result, unmount } = renderHook(() => useWorkouts());
   const { updateItem } = result.current;
-  const restore = restoreDeletedSet(current(), sets);
+  const restore = createSetUndo()(current(), sets);
   act(() => updateItem("w1", "i1", { sets: sets.slice(0, 1) }));
   unmount();
-  return () => updateItem("w1", "i1", restore);
+  return () => updateItem("w1", "i1", restore());
 }
 it.each([true, false])(
   "повертає підхід після виходу, очікування кешу %s",
