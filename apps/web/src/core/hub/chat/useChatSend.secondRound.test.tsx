@@ -20,6 +20,20 @@ vi.mock("../../billing/usePlan", () => ({
 vi.mock("../../lib/hubChatActions", () => ({
   executeActions: executeActionsMock,
 }));
+const { manualExpenses } = vi.hoisted(() => ({
+  manualExpenses: [] as Array<Record<string, unknown>>,
+}));
+vi.mock("../../../modules/finyk/lib/sqliteReader", async (orig) => {
+  const real =
+    await orig<typeof import("../../../modules/finyk/lib/sqliteReader")>();
+  return {
+    ...real,
+    getCachedFinykSqliteState: () => ({
+      ...real.getCachedFinykSqliteState(),
+      manualExpenses,
+    }),
+  };
+});
 vi.mock("@shared/hooks/useToast", () => ({
   useToast: () => ({
     show: vi.fn(),
@@ -87,6 +101,7 @@ function mountChat() {
 }
 
 beforeEach(() => {
+  manualExpenses.length = 0;
   executeActionsMock.mockReset();
   firstTurnMock.mockReset();
   streamMock.mockReset();
@@ -190,6 +205,69 @@ describe("useChatSend: другий раунд «пошук → запис»", (
     expect(executeActionsMock).toHaveBeenCalledTimes(1);
     expect(streamMock).toHaveBeenCalledTimes(1);
     expect(lastMessage()?.text).toContain(CANCELLED_BY_USER_TEXT);
+  });
+
+  const DELETE_CALL = {
+    id: "tc_del",
+    name: "delete_transaction",
+    input: { tx_id: "m_7c41" },
+  };
+  const twoCoffees = () =>
+    manualExpenses.push(
+      ...["m_7c41", "m_7c44"].map((id) => ({
+        id,
+        date: "2026-07-30",
+        description: "кава",
+        amount: 85,
+        type: "expense",
+      })),
+    );
+
+  it("два однакові записи: після пошуку питає людину, нічого не видаляє", async () => {
+    twoCoffees();
+    executeActionsMock.mockResolvedValueOnce([FIND_RESULT]);
+    streamMock
+      .mockResolvedValueOnce(secondRound(DELETE_CALL))
+      .mockResolvedValueOnce(json({ text: "Видалити один чи обидва?" }));
+
+    const { view, lastMessage } = mountChat();
+    await act(async () => {
+      await view.result.current.send("Видали дубль кави");
+    });
+
+    expect(view.result.current.confirmDestructive.pending).toBeNull();
+    expect(executeActionsMock).toHaveBeenCalledTimes(1);
+    const final = streamMock.mock.calls[1]![0] as {
+      tool_results: Array<{ tool_use_id: string; content: string }>;
+    };
+    expect(final.tool_results.map((r) => r.tool_use_id)).toEqual([
+      "tc_find",
+      "tc_del",
+    ]);
+    expect(final.tool_results[1]!.content).toContain("однакових записів 2");
+    expect(lastMessage()?.text).toContain("Видалити один чи обидва?");
+    expect(lastMessage()?.toolRefs).toContain("m_7c44");
+  });
+
+  it("два однакові записи: видалення першим же ходом теж чекає на питання", async () => {
+    twoCoffees();
+    firstTurnMock.mockResolvedValue({
+      tool_calls: [DELETE_CALL],
+      tool_calls_raw: [{ type: "tool_use", ...DELETE_CALL }],
+    });
+    streamMock.mockResolvedValueOnce(
+      json({ text: "Видалити один чи обидва?" }),
+    );
+
+    const { view, lastMessage } = mountChat();
+    await act(async () => {
+      await view.result.current.send("Видали дубль кави");
+    });
+
+    expect(executeActionsMock).not.toHaveBeenCalled();
+    expect(lastMessage()?.cards).toBeUndefined();
+    expect(lastMessage()?.text).toContain("Видалити один чи обидва?");
+    expect(lastMessage()?.toolRefs).toContain("m_7c44");
   });
 
   it("синтез без другого раунду лишається одним запитом", async () => {

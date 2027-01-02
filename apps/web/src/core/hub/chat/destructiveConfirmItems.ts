@@ -24,7 +24,12 @@ import type { DestructiveConfirmItem } from "./useDestructiveConfirm";
  */
 export function destructiveConfirmItems(
   toolCalls: readonly ToolCallEnvelope[],
-  opts: { userMessage?: string; fileTurn?: boolean } = {},
+  opts: {
+    userMessage?: string;
+    fileTurn?: boolean;
+    /** Виклики, які не виконаються: людину спершу питають словами. */
+    ask?: ReadonlyMap<string, string>;
+  } = {},
 ): DestructiveConfirmItem[] {
   const listBuiltInBatch = toolCalls.some(
     (tc) => tc.name === "build_shopping_list",
@@ -38,6 +43,7 @@ export function destructiveConfirmItems(
   }
   return toolCalls
     .filter((tc) => {
+      if (opts.ask?.has(tc.id)) return false;
       // Кошик, відкладений до перегляду нового списку, нічого не пише.
       if (
         tc.name === "add_to_silpo_cart" &&
