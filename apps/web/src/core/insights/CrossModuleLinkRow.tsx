@@ -24,10 +24,9 @@ import { Icon } from "@shared/components/ui/Icon";
 import { evidenceReturn } from "./EvidenceDayRow";
 import {
   CrossModuleLinkCard,
-  daysOfWindow,
-  linkTitle,
   type CrossModuleLinkCardProps,
 } from "./CrossModuleLinkCard";
+import { daysOfWindow, linkTitle } from "./crossModuleLinkCopy";
 import { gradeCrossModuleLink, tierWord } from "./crossModuleLinkTiers";
 
 /**
@@ -46,7 +45,7 @@ export function CrossModuleLinkRow(props: CrossModuleLinkCardProps) {
   // — рядок тоді не стверджує нічого, крім самої пари.
   const tier = gradeCrossModuleLink(
     grade?.n ?? observations,
-    grade?.pearson ?? strength,
+    grade?.r ?? strength,
     checks,
   );
 

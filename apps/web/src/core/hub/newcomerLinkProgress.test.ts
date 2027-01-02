@@ -28,6 +28,27 @@ describe("newcomerLinkProgressFromSeries", () => {
     expect(progress).toEqual({ sharedDays: 3, linkFound: false });
   });
 
+  it("помітна пара всередині одного модуля звʼязком між сферами не є", () => {
+    const mixed = [5, 1, 8, 3, 10, 2, 7, 4, 9, 6];
+    const days = mixed.map((_, i) => `2026-11-${10 + i}`);
+    const raw = { workout_volume: mixed, wellbeing: mixed };
+    expect(newcomerLinkProgressFromSeries(series(raw, days)).linkFound).toBe(
+      false,
+    );
+    expect(
+      newcomerLinkProgressFromSeries(
+        series({ habit_rate: mixed, wellbeing: mixed }, days),
+      ).linkFound,
+    ).toBe(true);
+  });
+
+  it("сьогоднішній запис рухає лічильник одразу", () => {
+    const s = series({ spending: [1, 2, 3, 4], kcal: [1, 2, 3, 4] }, DAYS);
+    expect(
+      newcomerLinkProgressFromSeries({ ...s, openDay: DAYS[3]! }).sharedDays,
+    ).toBe(4);
+  });
+
   it("порожні ряди: нуль днів", () => {
     expect(newcomerLinkProgressFromSeries(series({}, DAYS))).toEqual({
       sharedDays: 0,

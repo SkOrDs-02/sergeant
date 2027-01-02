@@ -37,9 +37,12 @@ import { Button } from "@shared/components/ui/Button";
 import { cn } from "@shared/lib/ui/cn";
 import { messages } from "@shared/i18n/uk";
 import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
-import { deviceDayKey, pluralDays } from "@sergeant/shared";
+import { deviceDayKey } from "@sergeant/shared";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { useBalanceHidden } from "@finyk/lib/balanceVisibility";
+import { formatClock } from "@shared/lib/time/formatClock";
+import { daysOfWindow, linkTitle } from "./crossModuleLinkCopy";
+import { discussLink } from "./linkDiscussion";
 import { LinkScatter } from "./LinkScatter";
 import {
   gradeCrossModuleLink,
@@ -48,10 +51,9 @@ import {
   formatObservationsUk,
   observationsWordUk,
   MIN_N,
-  WINDOW_DAYS,
 } from "./crossModuleLinkTiers";
 
-const WELLBEING_SCALE = [1, 2, 3, 4, 5];
+const SCORE_SCALE = [1, 2, 3, 4, 5];
 
 export type CrossModuleLinkModule =
   "finyk" | "fizruk" | "routine" | "nutrition";
@@ -84,20 +86,20 @@ export interface CrossModuleLinkCardProps {
   poleB: CrossModuleLinkPole;
   /** `PairCorrelation.n` — спільні дні з обома метриками (pairwise-complete). */
   observations: number;
-  /** `PairCorrelation.pearson` — -1..1, знак не впливає на ступінь. */
+  /** `PairCorrelation.r` — -1..1, знак не впливає на ступінь. */
   strength: number;
   /**
    * Числа для ступеня певності, коли він нижчий за показані `observations` і
    * `strength`: пари з калоріями перевіряються на кількох вибірках днів, і
    * ступінь дає найслабша (`NotablePair.weakest`).
    */
-  grade?: { n: number; pearson: number };
+  grade?: { n: number; r: number };
   /**
    * Людське формулювання звʼязку — ЄДИНЕ місце, де видно НАПРЯМОК
    * («…витрачаєш більше» проти «…менше»).
    *
    * AI-CONTEXT: додано 2026-08-05 після зауваження власника. До цього
-   * картка показувала два полюси, місток і ступінь — але знак `pearson`
+   * картка показувала два полюси, місток і ступінь — але знак `r`
    * ніде не проявлявся, тож «Фізрук 1,3 × Фінік 412 ₴» читалось однаково
    * і при r = +0.74, і при r = −0.74. Два користувачі робили з однієї
    * картки протилежні висновки. Товщина містка несе ВПЕВНЕНІСТЬ, а не
@@ -164,29 +166,6 @@ export const MODULE_TEXT_CLASS: Record<CrossModuleLinkModule, string> = {
 };
 
 const MAX_EVIDENCE_DAY_ROWS = 14;
-
-/** Назва пари метрик; без метрик (сторі, стара фікстура) стоять модулі. */
-export function linkTitle(
-  poleA: CrossModuleLinkPole,
-  poleB: CrossModuleLinkPole,
-): string {
-  const copy = messages.crossModuleLink;
-  const name = (p: CrossModuleLinkPole) =>
-    p.metric ? copy.metricName[p.metric] : p.label;
-  const title = copy.pairTitle
-    .replace("{a}", name(poleA))
-    .replace("{b}", name(poleB));
-  return title.slice(0, 1).toUpperCase() + title.slice(1);
-}
-
-/** «10 днів із 60». */
-export function daysOfWindow(observations: number): string {
-  const n = Math.max(0, Math.round(observations));
-  return messages.crossModuleLink.daysOfWindow
-    .replace("{n}", String(n))
-    .replace("{unit}", pluralDays(n))
-    .replace("{window}", String(WINDOW_DAYS));
-}
 
 function formatDayLabel(key: string): string {
   // Канонічний парсер day-key (`dayKeyLabel.ts`) — таблиця доказової смуги
@@ -358,7 +337,7 @@ export function CrossModuleLinkCard({
 }: CrossModuleLinkCardProps) {
   const tier = gradeCrossModuleLink(
     grade?.n ?? observations,
-    grade?.pearson ?? strength,
+    grade?.r ?? strength,
     checks,
   );
   const consent = useSyncExternalStore(
@@ -378,7 +357,11 @@ export function CrossModuleLinkCard({
   const axis = (pole: CrossModuleLinkPole) => ({
     unit: pole.unit,
     hidden: amountsHidden && pole.module === "finyk",
-    scale: pole.metric === "wellbeing" ? WELLBEING_SCALE : undefined,
+    scale:
+      pole.metric === "wellbeing" || pole.metric === "energy"
+        ? SCORE_SCALE
+        : undefined,
+    format: pole.metric === "last_meal_eve" ? formatClock : undefined,
   });
   const points = (days ?? []).flatMap((d) =>
     d.a === undefined || d.b === undefined
@@ -438,6 +421,24 @@ export function CrossModuleLinkCard({
                 {daysOpen
                   ? messages.crossModuleLink.daysToggleClose
                   : messages.crossModuleLink.daysToggleOpen}
+              </Button>
+            )}
+            {phrase && (
+              <Button
+                variant="text"
+                onClick={() =>
+                  discussLink({
+                    poleA,
+                    poleB,
+                    observations,
+                    strength,
+                    phrase,
+                    comparison,
+                    days: days ?? [],
+                  })
+                }
+              >
+                {messages.crossModuleLink.ask}
               </Button>
             )}
             <span className="ml-auto text-style-label text-muted">

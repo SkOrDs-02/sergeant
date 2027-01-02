@@ -66,6 +66,34 @@ describe("useWorkoutsOrchestrator", () => {
     expect(result.current.mode).toBe("catalog");
   });
 
+  it("keeps the live workout shortcut while viewing a finished or missing session", () => {
+    const { result, rerender } = renderHook(
+      (requestedWorkoutId: string | undefined) =>
+        useWorkoutsOrchestrator({ requestedWorkoutId }),
+      { wrapper, initialProps: undefined as string | undefined },
+    );
+    let past = "";
+    act(() => {
+      past = result.current.createWorkout().id;
+    });
+    act(() =>
+      result.current.updateWorkout(past, { endedAt: new Date().toISOString() }),
+    );
+    let live = "";
+    act(() => {
+      live = result.current.createWorkout().id;
+    });
+    act(() => result.current.setActiveWorkoutId(live));
+    const pointer = () => localStorage.getItem("fizruk_active_workout_id_v1");
+    expect(pointer()).toBe(live);
+    rerender(past);
+    expect(result.current.activeWorkout?.endedAt).toBeTruthy();
+    expect(pointer()).toBe(live);
+    rerender("missing");
+    expect(result.current.activeWorkout).toBeNull();
+    expect(pointer()).toBe(live);
+  });
+
   it("creating a workout and starting it sets the active workout", () => {
     const { result } = setup();
     let id = "";

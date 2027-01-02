@@ -114,7 +114,7 @@ export function SavingsAssetDetails({
         commitFromPrev((prev) => ({
           ...prev,
           status: "closed",
-          closedAt: today,
+          closedAt: a.closedAt,
         })),
     });
   };

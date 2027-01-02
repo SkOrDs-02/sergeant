@@ -142,6 +142,42 @@ function shuffled<T>(xs: readonly T[], seed: number): T[] {
 }
 
 describe("паралельні push finyk_prefs (справжній Postgres)", () => {
+  it("зберігає мітку програного рахунку між push і не повертає його після видалення переможця", async () => {
+    if (!dockerAvailable) return;
+    const older = {
+      cash: { create: { createdAt: NOW - 60_000, initialAmount: 500 } },
+    };
+    const newer = {
+      cash: { create: { createdAt: NOW - 50_000, initialAmount: 700 } },
+    };
+    const send = async (
+      device: string,
+      key: string,
+      tsMs: number,
+      delta: Record<string, unknown>,
+    ) => {
+      const result = await push(device, [{ key, tsMs, delta }]);
+      expect(result.status).toBe(200);
+      expect(result.body.results).toEqual([
+        { idempotency_key: key, status: "applied" },
+      ]);
+    };
+
+    await send("newer-device", "cash-newer", NOW - 50_000, newer);
+    await send("older-device", "cash-older", NOW - 60_000, older);
+    expect((await prefsRow())?.prefs_json["cashOnHand"]).toMatchObject({
+      initialAmount: 700,
+    });
+    await send("newer-device", "cash-clear", NOW - 40_000, {
+      cash: { clear: true, baseCreatedAt: NOW - 50_000 },
+    });
+    await send("older-device", "cash-older-retry", NOW - 30_000, older);
+
+    const row = await prefsRow();
+    expect(row).toBeDefined();
+    expect(row?.prefs_json["cashOnHand"]).toBeUndefined();
+  });
+
   it("20 пристроїв одночасно додають різні виключені операції в ще не створений рядок: жодної не загублено", async () => {
     if (!dockerAvailable) return;
     const results = await Promise.all(

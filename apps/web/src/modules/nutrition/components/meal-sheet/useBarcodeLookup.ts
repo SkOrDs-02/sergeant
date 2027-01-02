@@ -4,6 +4,7 @@
  */
 import {
   useCallback,
+  useLayoutEffect,
   useRef,
   useState,
   type Dispatch,
@@ -27,6 +28,7 @@ import {
 import type { PickedFood } from "./FoodPickerSection";
 
 export interface UseBarcodeLookupParams {
+  open: boolean;
   pickedFood: PickedFood | null;
   setPickedFood: Dispatch<SetStateAction<PickedFood | null>>;
   setPickedGrams: Dispatch<SetStateAction<string>>;
@@ -108,6 +110,7 @@ function isOwnSavedFood(food: PickedFood | null): food is PickedFood {
 }
 
 export function useBarcodeLookup({
+  open,
   pickedFood,
   setPickedFood,
   setPickedGrams,
@@ -131,11 +134,18 @@ export function useBarcodeLookup({
   // Два скани поспіль: відповідь першого, що приїхала пізніше, не має
   // перезаписати вибір другого.
   const lookupSeq = useRef(0);
+  useLayoutEffect(() => {
+    if (!open) return;
+    return () => {
+      // Закриття завершує цей сеанс, навіть якщо аркуш лишається змонтованим.
+      lookupSeq.current += 1;
+    };
+  }, [open]);
 
   const handleBarcodeLookup = useCallback(
     async (codeRaw: string) => {
       const code = String(codeRaw || "").trim();
-      if (!code) return;
+      if (!open || !code) return;
       const seq = ++lookupSeq.current;
       setBarcodeStatus("Шукаю…");
       setBarcodeNotice(null);
@@ -266,7 +276,7 @@ export function useBarcodeLookup({
         `Знайдено: ${[p.name, p.brand].filter(Boolean).join(" · ")}`,
       );
     },
-    [lookupProduct, setPickedFood, setPickedGrams, setForm],
+    [open, lookupProduct, setPickedFood, setPickedGrams, setForm],
   );
 
   const handleBarcodeBind = useCallback(

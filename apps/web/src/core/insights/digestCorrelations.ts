@@ -1,12 +1,20 @@
-import { CORRELATION_NOTABLE_R, deviceDayKey } from "@sergeant/shared";
+import {
+  CORRELATION_NOTABLE_R,
+  deviceDayKey,
+  getActiveModules,
+  isActiveModule,
+} from "@sergeant/shared";
+import { webKVStore } from "@shared/lib/storage/storage";
 import {
   buildDailySeries,
   computePairwiseCorrelations,
+  isNotable,
   pairHolds,
   MIN_N,
   type DailyMetric,
   type DailySeries,
 } from "../lib/chatActions/crossActions/dailySeries";
+import { metricModule } from "./metricModules";
 
 /**
  * Крос-модульні кореляції для weekly-digest → памʼять коуча (WP3).
@@ -104,54 +112,65 @@ const PAIRS: readonly PairPhrase[] = [
     pos: "коли звичок виконано більше, самопочуття було кращим",
     neg: "коли звичок виконано більше, самопочуття було гіршим",
   },
-  // Пари з `alcohol_spending` стали можливими лише після чекового спліту
-  // (Silpo трек F): доти алкоголь був невіддільною частиною `groceries`,
-  // тож поставити це питання не було на чому. Формулювання — про збіг, не
-  // про причину: 60 днів і `r` не доводять причинності, і копія не має
-  // вдавати, ніби доводять.
+  // Алкоголь і пізня їжа стоять напередодні: вечір впливає на ніч і ранок
+  // після нього, а самопочуття того ж дня часто записано ще до покупки.
   {
-    a: "alcohol_spending",
+    a: "alcohol_eve",
+    b: "sleep",
+    pos: "коли напередодні на алкоголь витрачено більше, сну було більше",
+    neg: "коли напередодні на алкоголь витрачено більше, сну було менше",
+  },
+  {
+    a: "alcohol_eve",
     b: "wellbeing",
-    pos: "коли на алкоголь витрачено більше, самопочуття було кращим",
-    neg: "коли на алкоголь витрачено більше, самопочуття було гіршим",
+    pos: "коли напередодні на алкоголь витрачено більше, самопочуття було кращим",
+    neg: "коли напередодні на алкоголь витрачено більше, самопочуття було гіршим",
   },
   {
-    a: "alcohol_spending",
+    a: "last_meal_eve",
+    b: "sleep",
+    pos: "коли остання їжа напередодні була пізніше, сну було більше",
+    neg: "коли остання їжа напередодні була пізніше, сну було менше",
+  },
+  {
+    a: "sleep",
     b: "kcal",
-    pos: "коли на алкоголь витрачено більше, калорій записано більше",
-    neg: "коли на алкоголь витрачено більше, калорій записано менше",
+    pos: "коли сну було більше, калорій записано більше",
+    neg: "коли сну було більше, калорій записано менше",
   },
   {
-    a: "alcohol_spending",
-    b: "habit_rate",
-    pos: "коли на алкоголь витрачено більше, звичок виконано більше",
-    neg: "коли на алкоголь витрачено більше, звичок виконано менше",
+    a: "sleep",
+    b: "spending",
+    pos: "коли сну було більше, витрачено більше",
+    neg: "коли сну було більше, витрачено менше",
   },
-  // Тютюн - другий чековий клас після алкоголю (spec silpo § трек F).
-  // Мапінг у `receiptSplitSuggestion.ts` ловить і назви («цигарк», «тютюн»,
-  // «снюс»), і бренди нагріваних стіків (heets / terea / glo), тож витрата
-  // тримається окремо від решти покупок у супермаркеті.
-  //
-  // Пари ті самі, що в алкоголю, крім калорій: цигарки не їдять, і зв'язок
-  // «курив - більше з'їв» був би вигаданою гіпотезою заради симетрії.
-  // Замість неї - обсяг тренувань: у курця це найпряміший фізичний слід.
+  {
+    a: "sleep",
+    b: "habit_rate",
+    pos: "коли сну було більше, звичок виконано більше",
+    neg: "коли сну було більше, звичок виконано менше",
+  },
+  {
+    a: "habit_rate",
+    b: "energy",
+    pos: "коли звичок виконано більше, енергії було більше",
+    neg: "коли звичок виконано більше, енергії було менше",
+  },
+  {
+    a: "eating_out_spending",
+    b: "kcal",
+    pos: "коли на доставку й заклади витрачено більше, калорій записано більше",
+    neg: "коли на доставку й заклади витрачено більше, калорій записано менше",
+  },
+  // Прибрано 2027-01-02: цигарки й алкоголь × звички, цигарки × обсяг
+  // тренувань, алкоголь × калорії, вага × звички. Вага за день не встигає
+  // відповісти на звички, решта була гіпотезою без читача, а кожна зайва
+  // пара додає випадкових збігів.
   {
     a: "smoking_spending",
     b: "wellbeing",
     pos: "коли на тютюн витрачено більше, самопочуття було кращим",
     neg: "коли на тютюн витрачено більше, самопочуття було гіршим",
-  },
-  {
-    a: "smoking_spending",
-    b: "habit_rate",
-    pos: "коли на тютюн витрачено більше, звичок виконано більше",
-    neg: "коли на тютюн витрачено більше, звичок виконано менше",
-  },
-  {
-    a: "smoking_spending",
-    b: "workout_volume",
-    pos: "коли на тютюн витрачено більше, обсяг тренувань був більшим",
-    neg: "коли на тютюн витрачено більше, обсяг тренувань був меншим",
   },
   {
     a: "wellbeing",
@@ -214,13 +233,6 @@ const PAIRS: readonly PairPhrase[] = [
     pos: "коли води записано більше, самопочуття було кращим",
     neg: "коли води записано більше, самопочуття було гіршим",
   },
-  {
-    a: "weight",
-    b: "habit_rate",
-    by: "b",
-    pos: "коли звичок виконано більше, вага була вищою",
-    neg: "коли звичок виконано більше, вага була нижчою",
-  },
 ];
 
 /**
@@ -248,19 +260,7 @@ export const CURATED_PAIR_PHRASES: readonly string[] = PAIRS.flatMap((p) => [
   p.neg,
 ]);
 
-const METRICS: DailyMetric[] = [
-  "spending",
-  "kcal",
-  "protein",
-  "workout_volume",
-  "weight",
-  "habit_rate",
-  "wellbeing",
-  "water",
-  "workouts",
-  "alcohol_spending",
-  "smoking_spending",
-];
+const METRICS: DailyMetric[] = [...new Set(PAIRS.flatMap((p) => [p.a, p.b]))];
 
 /**
  * Помітна пара в структурованому вигляді — та сама знахідка, що й рядок
@@ -276,16 +276,17 @@ const METRICS: DailyMetric[] = [
 export interface NotablePair {
   a: DailyMetric;
   b: DailyMetric;
-  /** Людська фраза, уже обрана за знаком `pearson` (`pos` або `neg`). */
+  /** Людська фраза, уже обрана за знаком `r` (`pos` або `neg`). */
   phrase: string;
   /** Спільні дні з обома метриками (pairwise-complete). */
   n: number;
-  pearson: number;
+  /** Рангова кореляція без спільного тренду (`trendFreeSpearman`). */
+  r: number;
   /**
-   * Найслабша з перевірок пари: з неї, а не з `n` і `pearson`, береться
+   * Найслабша з перевірок пари: з неї, а не з `n` і `r`, береться
    * ступінь певності. Для пар без калорій і білка збігається з ними.
    */
-  weakest: { n: number; pearson: number };
+  weakest: { n: number; r: number };
 }
 
 export interface ComparedPairs {
@@ -312,8 +313,7 @@ export function comparePairs(series: DailySeries): ComparedPairs {
   const unsteady: ComparedPairs["unsteady"] = [];
   for (const p of PAIRS) {
     const c = byPair.get(`${p.a}|${p.b}`) ?? byPair.get(`${p.b}|${p.a}`);
-    if (!c || c.n < MIN_N || !Number.isFinite(c.pearson)) continue;
-    if (Math.abs(c.pearson) < NOTABLE_R) continue;
+    if (!c || !isNotable(c)) continue;
     if (!pairHolds(c)) {
       unsteady.push({ a: p.a, b: p.b });
       continue;
@@ -322,19 +322,17 @@ export function comparePairs(series: DailySeries): ComparedPairs {
     notable.push({
       a: p.a,
       b: p.b,
-      phrase: c.pearson > 0 ? p.pos : p.neg,
+      phrase: c.r > 0 ? p.pos : p.neg,
       n: c.n,
-      pearson: c.pearson,
+      r: c.r,
       weakest: {
         n: Math.min(...all.map((x) => x.n)),
-        pearson:
-          Math.sign(c.pearson) *
-          Math.min(...all.map((x) => Math.abs(x.pearson))),
+        r: Math.sign(c.r) * Math.min(...all.map((x) => Math.abs(x.r))),
       },
     });
   }
 
-  notable.sort((x, y) => Math.abs(y.pearson) - Math.abs(x.pearson));
+  notable.sort((x, y) => Math.abs(y.r) - Math.abs(x.r));
   return { notable, unsteady };
 }
 
@@ -366,7 +364,7 @@ export function correlationsFromSeries(series: DailySeries): string[] {
 export function correlationsFromPairs(pairs: NotablePair[]): string[] {
   return pairs
     .slice(0, MAX_LINES)
-    .map((p) => `${p.phrase} (r=${p.pearson.toFixed(2)}, ${p.n} дн)`);
+    .map((p) => `${p.phrase} (r=${p.r.toFixed(2)}, ${p.n} дн)`);
 }
 
 /**
@@ -395,16 +393,20 @@ export function shiftDayKey(dayKey: string, deltaDays: number): string {
  * Ряди за вікно аналізу — спільна основа для дайджест-рядків і для секції
  * звʼязків на `/insights`. Обидві поверхні мусять дивитись на ОДНЕ вікно,
  * інакше та сама пара показала б різні `n` у різних місцях.
+ *
+ * Метрики вимкнених модулів у ряди не входять: людина прибрала модуль, тож
+ * картки про нього немає ні тут, ні в дайджесті.
  */
 export function buildCrossModuleSeries(now: number = Date.now()): DailySeries {
   // Кінець вікна — сьогодні за годинником пристрою: вісь рядів спільна для
   // грошей і решти, межу доби кожної метрики ріже її читач (`dailySeries.ts`,
   // рішення власника 2026-10-01, f6).
   const to = deviceDayKey(now);
-  return buildDailySeries(METRICS, {
-    from: shiftDayKey(to, -(WINDOW_DAYS - 1)),
-    to,
-  });
+  const active = getActiveModules(webKVStore);
+  return buildDailySeries(
+    METRICS.filter((m) => isActiveModule(active, metricModule(m))),
+    { from: shiftDayKey(to, -(WINDOW_DAYS - 1)), to, today: to },
+  );
 }
 
 /**

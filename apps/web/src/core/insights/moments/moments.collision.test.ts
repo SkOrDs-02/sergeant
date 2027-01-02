@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { DAY_TARGET, detectRoutineMoment, pickRarest } from "./moments";
-import { TODAY, checkToday, daysRange, habit, state } from "./momentsFixtures";
+import {
+  TODAY,
+  checkToday,
+  daysBefore,
+  daysRange,
+  habit,
+  state,
+} from "./momentsFixtures";
 
 /**
  * Правило збігу (ADR-0096 § Compliance): запис, що влучає у два моменти
@@ -44,8 +51,10 @@ describe("правило збігу", () => {
   });
 
   it("поріг інсайту рідкісніший за все інше в тому самому записі", () => {
-    // 27 відміток за два місяці й чотири тижні; сьогоднішня дає 28-му.
-    const prev = state([habit("a")], { a: daysRange(27, 1) });
+    // 27 відміток, два завершені місяці; сьогоднішня дає 28-му.
+    const prev = state([habit("a")], {
+      a: [daysBefore(60), ...daysRange(26, 1)],
+    });
     expect(
       detectRoutineMoment({
         prev,
