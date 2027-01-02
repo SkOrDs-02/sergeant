@@ -59,7 +59,7 @@ import { PlatesLine } from "./PlatesLine";
 import { WarmupSheet } from "./WarmupSheet";
 import { useBarbellSettings } from "../../hooks/useBarbellSettings";
 import { planWarmupRows } from "../../lib/warmupRows";
-import { MeasureChoice } from "./WorkoutItemTypeSwitcher";
+import { MeasureChoice, MeasureSheet } from "./WorkoutItemTypeSwitcher";
 import {
   seedLiveSet,
   setValuesFor,
@@ -118,6 +118,9 @@ export type WorkoutItemCardProps = {
   /** Аркуш дисків і розминки відкритий; стан тримає екран вправи (меню ⋯). */
   platesOpen?: boolean | undefined;
   onPlatesOpenChange?: ((open: boolean) => void) | undefined;
+  /** Аркуш «Спосіб запису»; стан тримає екран вправи (меню ⋯). */
+  measureOpen?: boolean | undefined;
+  onMeasureClose?: (() => void) | undefined;
 };
 
 /**
@@ -216,12 +219,23 @@ export function restSecAfterCheck(
 }
 
 /**
+ * Чи стоять плитки типу виміру просто в картці: лише у власної вправи без
+ * історії. Вправа каталогу чи з історією відкриває їх із меню ⋯.
+ */
+export function showsMeasureTiles(
+  it: Pick<WorkoutItem, "exerciseId">,
+  lastByExerciseId: Record<string, unknown>,
+): boolean {
+  const id = it.exerciseId;
+  return !id || (!findExerciseById(id) && !lastByExerciseId[id]);
+}
+
+/**
  * Editable body of one exercise inside the session exercise screen
  * (`SessionExerciseFocus` owns the header: photo, name, progress, ⋯).
  *
- * Hosts the labeled recovery chip, the compact type switcher (only while
- * no set is logged yet — the type is decided before the first set, not
- * after), the "next set" hint, the 4-column set rows, "+ Підхід", voice
+ * Hosts the labeled recovery chip, the compact type switcher (own exercise
+ * without history, and only while no set is logged yet), the "next set" hint, the 4-column set rows, "+ Підхід", voice
  * entry and the rest-timer preset. Pure presentational: every mutation
  * flows through a prop.
  */
@@ -244,6 +258,8 @@ export function WorkoutItemCard({
   hasNextExercise = false,
   platesOpen = false,
   onPlatesOpenChange,
+  measureOpen = false,
+  onMeasureClose,
 }: WorkoutItemCardProps) {
   const sr = messages.fizruk.setRow;
   // Помилка голосу — ЛОКАЛЬНИЙ стан, свідомо не `useToast`. Той хук
@@ -380,7 +396,13 @@ export function WorkoutItemCard({
 
   // Тип вирішується до першого підходу: після зарахованого перемикач
   // зникає (журнал канону 2026-09-11, спека типу виміру).
-  const showTypeSwitcher = !isReadOnly && !(usesRows && anyDone);
+  const canSwitchType = !isReadOnly && !(usesRows && anyDone);
+  const changeMeasure = (patch: Partial<WorkoutItem>, m: ExerciseMeasure) => {
+    // Тримаємо stable-key bookkeeping у локстепі з рядками патча.
+    setSetIds((patch.sets || []).map(() => crypto.randomUUID()));
+    updateItem(activeWorkout.id, it.id, patch);
+    if (it.exerciseId) onMeasureChosen?.(it.exerciseId, m);
+  };
 
   const updateSet = (idx: number, patch: Partial<WorkoutSet>) => {
     const next = [...(it.sets || [])];
@@ -411,19 +433,21 @@ export function WorkoutItemCard({
       )}
       {!usesRows && <WorkoutItemLastTimeHint last={last} />}
 
-      {showTypeSwitcher && (
+      {canSwitchType && showsMeasureTiles(it, lastByExerciseId) && (
         <div className="mt-2">
           <MeasureChoice
             ariaLabel={`${messages.fizruk.typeSwitcher.ariaLabel}: ${it.nameUk}`}
             item={it}
-            onChange={(patch, m) => {
-              // Тримаємо stable-key bookkeeping у локстепі з рядками патча.
-              setSetIds((patch.sets || []).map(() => crypto.randomUUID()));
-              updateItem(activeWorkout.id, it.id, patch);
-              if (it.exerciseId) onMeasureChosen?.(it.exerciseId, m);
-            }}
+            onChange={changeMeasure}
           />
         </div>
+      )}
+      {canSwitchType && measureOpen && (
+        <MeasureSheet
+          item={it}
+          onChange={changeMeasure}
+          onClose={() => onMeasureClose?.()}
+        />
       )}
 
       {usesRows && countsBy === "reps" && (

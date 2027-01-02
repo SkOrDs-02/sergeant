@@ -101,15 +101,18 @@ describe("WorkoutItemCard — підходи на час", () => {
     expect(setRestTimer).toHaveBeenCalled();
   });
 
-  it("перемикач до першого підходу пише тип і памʼять вибору", () => {
-    renderCard(hold([{ weightKg: 0, reps: 0 }]));
+  it("перемикач власної вправи без історії пише тип і памʼять вибору", () => {
+    renderCard({
+      ...hold([{ weightKg: 0, reps: 0 }]),
+      exerciseId: "custom_hold",
+    });
     fireEvent.click(screen.getByRole("radio", { name: "Лише повтори" }));
     expect(updateItem).toHaveBeenCalledWith(
       "w1",
       "it-1",
       expect.objectContaining({ measure: "reps", type: "strength" }),
     );
-    expect(onMeasureChosen).toHaveBeenCalledWith("plank", "reps");
+    expect(onMeasureChosen).toHaveBeenCalledWith("custom_hold", "reps");
   });
 });
 

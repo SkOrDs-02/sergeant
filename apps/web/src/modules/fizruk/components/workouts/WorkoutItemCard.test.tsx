@@ -597,6 +597,20 @@ describe("WorkoutItemCard — type switcher", () => {
     expect(screen.queryByRole("radiogroup", { name: /Тип вправи/ })).toBeNull();
   });
 
+  it("ховає плитки для вправи каталогу й вправи з історією", () => {
+    const empty = { sets: [{ weightKg: 0, reps: 0 }] };
+    renderCard({
+      it: makeItem({ ...empty, exerciseId: "bench_press_barbell" }),
+    });
+    expect(screen.queryByRole("radiogroup", { name: /Тип вправи/ })).toBeNull();
+    cleanup();
+    renderCard({
+      it: makeItem(empty),
+      lastByExerciseId: { bench: makeItem({ id: "prev" }) },
+    });
+    expect(screen.queryByRole("radiogroup", { name: /Тип вправи/ })).toBeNull();
+  });
+
   it("switches the item to time type, seeding durationSec", () => {
     renderCard({ it: makeItem({ sets: [{ weightKg: 0, reps: 0 }] }) });
     fireEvent.click(screen.getByRole("radio", { name: /Час: секунди/ }));
