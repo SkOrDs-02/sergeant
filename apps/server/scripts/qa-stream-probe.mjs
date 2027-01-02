@@ -137,3 +137,46 @@ export async function probeStreams(origins, users, write) {
     controller.abort();
   }
 }
+
+// Після перевірки відтворення відкриваємо нові потоки для фази читання.
+// Кожен має підтвердити власну історію та залишатися відкритим до кінця піку.
+export async function openPeakStreams(origins, users) {
+  const controller = new AbortController();
+  const signal = AbortSignal.any([
+    controller.signal,
+    AbortSignal.timeout(120000),
+  ]);
+  setMaxListeners(users.length * 5 + 10, signal);
+  try {
+    const streams = await Promise.all(
+      users.flatMap((user) => {
+        const peer = origins[(origins.indexOf(user.base) + 1) % origins.length];
+        return [user.base, peer].map(async (base) => {
+          const stream = await subscribe(base, user.a, signal);
+          assert.deepEqual(
+            stream.ops.map((op) => op.row).sort(),
+            user.ops.map((op) => op.row.id).sort(),
+          );
+          return stream;
+        });
+      }),
+    );
+    return {
+      count() {
+        for (const stream of streams) {
+          if (stream.error) throw stream.error;
+          assert(!stream.ended && !signal.aborted, "SSE closed during peak");
+          assert.equal(stream.ops.length, 4, "unexpected extra SSE events");
+        }
+        return streams.length;
+      },
+      async close() {
+        controller.abort();
+        await Promise.all(streams.map((stream) => stream.done));
+      },
+    };
+  } catch (error) {
+    controller.abort();
+    throw error;
+  }
+}

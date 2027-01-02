@@ -5,10 +5,11 @@
  * --streamProbe для 2–50 користувачів вмикає SSE лише на стенді (ADR-0065).
  * Для порівняння з одним процесом додати --replicas 2 --poolSize 5.
  * --streamLog з --streamProbe читає спільний журнал PostgreSQL (ADR-0108).
+ * --openStreams тримає по два потоки на акаунт упродовж усіх піків.
  * Код 1 після очищення, якщо за 3 с інший потік не отримав усі події.
  * --cookies передає всі непорожні cookie другого входу. Потрібен локальний Docker.
  */
-import { probeStreams } from "./qa-stream-probe.mjs";
+import { openPeakStreams, probeStreams } from "./qa-stream-probe.mjs";
 import { randomBytes, randomUUID } from "node:crypto";
 import { Agent, get } from "node:http";
 import { fork } from "node:child_process";
@@ -19,6 +20,7 @@ import { setTimeout as delay } from "node:timers/promises";
 const {
   positionals,
   values: {
+    openStreams,
     streamLog,
     streamProbe,
     cold,
@@ -33,6 +35,7 @@ const {
 } = parseArgs({
   allowPositionals: true,
   options: {
+    openStreams: { type: "boolean", default: false },
     streamLog: { type: "boolean", default: false },
     streamProbe: { type: "boolean", default: false },
     cold: { type: "boolean", default: false },
@@ -47,7 +50,7 @@ const {
 });
 assert(
   positionals.length <= 2,
-  "Expected [count] [peak] [--cold] [--cookies] [--poolSize N] [--replicas N] [--repeat N] [--profile] [--redis] [--holdBack] [--streamProbe] [--streamLog]",
+  "Expected [count] [peak] [--cold] [--cookies] [--poolSize N] [--replicas N] [--repeat N] [--profile] [--redis] [--holdBack] [--streamProbe] [--streamLog] [--openStreams]",
 );
 if (poolSize !== undefined)
   assert(/^(?:[1-9]|[1-5][0-9]|60)$/.test(poolSize), "poolSize must be 1..60");
@@ -64,7 +67,8 @@ if (replicas !== "1")
   );
 const peak = Number(positionals[1] ?? count);
 const peaks = [];
-let streams;
+let streams, peakConnections;
+if (openStreams) assert(streamProbe, "openStreams requires streamProbe");
 if (streamLog) assert(streamProbe, "streamLog requires streamProbe");
 if (streamProbe)
   assert(count >= 2 && count <= 50, "streamProbe needs 2..50 users");
@@ -397,6 +401,28 @@ async function run() {
     assert(u.a !== u.b, "independent sessions");
     await pull(u, "pull");
   });
+  if (openStreams) {
+    stage = "openStreams";
+    peakConnections = await openPeakStreams(origins, users);
+    await pool.query("SELECT pg_stat_statements_reset()");
+    await delay(3000);
+    streams.idle3s = (
+      await pool.query(
+        `SELECT coalesce(sum(calls),0)::int AS polls,
+          round(coalesce(sum(total_exec_time),0)::numeric,2)::float8 AS "totalMs"
+        FROM pg_stat_statements
+        WHERE dbid=(SELECT oid FROM pg_database WHERE datname=current_database())
+          AND query ILIKE '%sync_op_log%'
+          AND query ILIKE '%WITH ORDINALITY%'
+          AND query NOT ILIKE '%pg_stat_statements%'`,
+      )
+    ).rows[0];
+    console.log(
+      "active streams",
+      peakConnections.count(),
+      JSON.stringify(streams.idle3s),
+    );
+  }
   const widths = [50, 200]
     .filter((n) => n < peak)
     .concat(Array(Number(repeat)).fill(peak));
@@ -413,6 +439,8 @@ async function run() {
           await pull(u, "warm");
         });
     }
+    // Зсуваємо початок піків відносно секундного опитування журналу.
+    if (openStreams && connected) await delay(150);
     const retry = [];
     await pool.query("SELECT pg_stat_statements_reset()");
     const evalStart = redis
@@ -444,6 +472,7 @@ async function run() {
       servers.map((server) => responseFromApi(server, "end")),
     );
     const stats = aggregate(reports);
+    if (peakConnections) stats.openStreams = peakConnections.count();
     if (redis) {
       stats.redisEvalCalls =
         (await responseFromApi(servers[0], "evalCount")) - evalStart;
@@ -453,6 +482,7 @@ async function run() {
     stats.sql = (
       await pool.query(`
       SELECT CASE
+        WHEN query ILIKE '%sync_op_log%' AND query ILIKE '%WITH ORDINALITY%' THEN 'stream-poll'
         WHEN query ILIKE '%sync_op_log%' THEN 'sync'
         WHEN query ILIKE 'DELETE FROM rate_limit_buckets%' THEN 'rate-cleanup'
         WHEN query ILIKE '%rate_limit_buckets%' THEN 'rate'
@@ -485,6 +515,8 @@ async function run() {
     console.log("peak report", JSON.stringify(peaks.at(-1)));
     for (const u of retry) await pull(u, "recovery");
   }
+  await peakConnections?.close();
+  peakConnections = undefined;
   await phase("update", 8, async (u) => {
     const item = u.ops.find((o) => o.table === "finyk_budgets");
     const edit = {
@@ -628,6 +660,7 @@ try {
     e.cause?.code,
   );
 } finally {
+  await peakConnections?.close();
   for (const u of users) u.agent?.destroy();
   for (const server of servers) if (server.connected) server.disconnect();
   try {
