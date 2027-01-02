@@ -1,6 +1,7 @@
 // Status: Active. Дочірній процес ізольованого стенда qa-lifecycle.mjs.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createServer } from "node:http";
+import { summarizePoolTrace } from "./qa-pool-trace.ts";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { Session } from "node:inspector/promises";
@@ -27,6 +28,15 @@ if (process.env.REDIS_URL) {
 const tracing = process.argv.includes("--tracePool");
 const context = new AsyncLocalStorage();
 const app = createApp();
+const leases = new WeakMap();
+if (tracing) {
+  pool.on("release", (_error, client) => {
+    const span = leases.get(client);
+    if (!span) return;
+    span.release = performance.now();
+    leases.delete(client);
+  });
+}
 let sample, timer;
 function traceRequest(req, res) {
   const current = sample;
@@ -36,27 +46,7 @@ function traceRequest(req, res) {
   res.once("finish", () => {
     const end = performance.now();
     state.finished = true;
-    // Враховуємо лише завершені до відповіді очікування. Інтервали в порядку початку.
-    let cursor = start;
-    let wait = 0;
-    let pending = 0;
-    for (const span of state.spans) {
-      if (span.end === null) {
-        pending++;
-        continue;
-      }
-      if (span.end > cursor) {
-        wait += span.end - Math.max(cursor, span.start);
-        cursor = span.end;
-      }
-    }
-    current.poolTraces.push({
-      calls: state.spans.length,
-      pending,
-      totalMs: end - start,
-      waitingMs: wait,
-      otherMs: end - start - wait,
-    });
+    current.poolTraces.push(summarizePoolTrace(start, end, state.spans));
   });
   return context.run(state, () => app(req, res));
 }
@@ -73,21 +63,36 @@ pool.connect = (callback) => {
   if (!s) return callback ? connect(callback) : connect();
   const start = performance.now();
   const state = context.getStore();
-  const span = state && !state.finished ? { start, end: null } : null;
+  const span =
+    state && !state.finished ? { start, end: null, release: null } : null;
   if (span) state.spans.push(span);
   if (tracing) s.started++;
-  const record = () => {
+  const record = (client) => {
     const end = performance.now();
     s.waits.push(end - start);
-    if (span) span.end = end;
+    if (span) {
+      span.end = end;
+      if (client) leases.set(client, span);
+      else span.release = end;
+    }
   };
   if (callback)
     return connect((...args) => {
-      record();
+      record(args[1]);
       if (tracing) context.run(state, callback, ...args);
       else callback(...args);
     });
-  return connect().finally(record);
+  if (!span) return connect().finally(record);
+  return connect().then(
+    (client) => {
+      record(client);
+      return client;
+    },
+    (error) => {
+      record();
+      throw error;
+    },
+  );
 };
 server.prependListener("request", (_req, res) => {
   const s = sample;
