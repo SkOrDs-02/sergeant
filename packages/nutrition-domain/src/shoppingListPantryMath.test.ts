@@ -788,4 +788,17 @@ describe("D-A: ручна позиція — явний намір купити;
     ]);
     expect(r.athome).toHaveLength(1);
   });
+
+  it.each([0, 400])(
+    "не виводить одиницю з голого числа (запас %i шт)",
+    (qty) => {
+      const result = applyPantryToShoppingList(generated("Нутелла 350", ""), [
+        { name: "Нутелла", qty, unit: "шт" },
+      ]);
+      expect(result.athome).toEqual([]);
+      expect(result.categories.flatMap(({ items }) => items)).toEqual([
+        expect.objectContaining({ name: "Нутелла 350", quantity: "" }),
+      ]);
+    },
+  );
 });
