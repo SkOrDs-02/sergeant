@@ -551,6 +551,33 @@ describe("generateRecommendations", () => {
     expect(rec!.pauseSince).toBe(started.getTime() + 3600000);
   });
 
+  it("показує дату початку нічного тренування з журналу, а паузу відлічує від завершення", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(localClock(2026, 4, 27, 9));
+    const start = localClock(2026, 4, 11, 23);
+    const end = localClock(2026, 4, 12, 1);
+    setLS("fizruk_workouts_v1", [
+      {
+        id: "night",
+        startedAt: start.toISOString(),
+        endedAt: end.toISOString(),
+        items: [],
+      },
+      {
+        id: "older",
+        startedAt: localClock(2026, 4, 8, 10).toISOString(),
+        endedAt: localClock(2026, 4, 8, 11).toISOString(),
+        items: [],
+      },
+    ]);
+    const rec = generateRecommendations().find(
+      (r) => r.id === "fizruk_long_break",
+    );
+    expect(rec?.body).toContain("11 кві");
+    expect(rec?.pauseSince).toBe(end.getTime());
+    expect(rec?.destination?.path).toBe("/fizruk/workout/night");
+  });
+
   it("не показує fizruk_long_break якщо тренувались менше 5 днів тому", () => {
     const recent = new Date();
     recent.setDate(recent.getDate() - 2);
