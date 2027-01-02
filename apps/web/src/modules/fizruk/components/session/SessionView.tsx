@@ -45,7 +45,7 @@ import {
   groupSessionItems,
   type WorkoutPatch,
 } from "../../lib/sessionItemOps";
-import { restoreDeletedSet, type ItemPatch } from "../../lib/restoreDeletedSet";
+import { prepareSetUndo, type ItemPatch } from "../../lib/restoreDeletedSet";
 import {
   exercisesGenitiveWord,
   groupByItemId,
@@ -113,6 +113,7 @@ export function SessionView({
   const ss = messages.fizruk.session;
   const nx = messages.fizruk.sessionExtra.nextExercise;
   const toast = useToast();
+
   const { restTimer, setRestTimer } = useRestTimer();
   const {
     getDefaultForGroup,
@@ -279,14 +280,15 @@ export function SessionView({
    */
   const handleDeleteSet = useCallback(
     (workoutId: string, itemId: string, snapshot: WorkoutSet[]) => {
-      const restore = restoreDeletedSet(
+      const restore = prepareSetUndo(
         activeWorkout.items?.find((item) => item.id === itemId),
         snapshot,
+        workoutId,
       );
       showUndoToast(toast, {
         msg: "Підхід видалено",
         onUndo: () => {
-          updateItem(workoutId, itemId, restore);
+          updateItem(workoutId, itemId, restore());
         },
       });
     },
