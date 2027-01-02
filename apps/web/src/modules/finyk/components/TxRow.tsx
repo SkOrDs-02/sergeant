@@ -216,7 +216,7 @@ function TxRowImpl({
           </div>
         )}
 
-        <div className="shrink-0 ml-auto max-w-full text-right [overflow-wrap:anywhere]">
+        <div className="shrink-0 ml-auto max-w-full text-right [overflow-wrap:break-word]">
           {/* Запис заднім числом несе лише день (штамп 12:00 UTC): вигаданий
               час «14:00» не показуємо. */}
           {tx.time != null &&

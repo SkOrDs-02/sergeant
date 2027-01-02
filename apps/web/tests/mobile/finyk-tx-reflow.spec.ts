@@ -12,7 +12,7 @@ test("категорія й заголовок вибору не перекри�
   await expect(page.getByText("Сільпо", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Запис", exact: true }).click();
   const dialog = page.getByRole("dialog").last();
-  await dialog.getByPlaceholder("0", { exact: true }).fill("132,65");
+  await dialog.getByPlaceholder("0", { exact: true }).fill("1250000,50");
   await dialog
     .getByPlaceholder("Назва", { exact: true })
     .fill("Кава на вокзалі");
@@ -28,6 +28,40 @@ test("категорія й заголовок вибору не перекри�
     await new Promise((resolve) => requestAnimationFrame(resolve));
   });
   const item = merchant.locator("xpath=ancestor::button[1]");
+  // Навіть із «Повторити» число, копійки й валюта мають читатись разом.
+  const amount = item
+    .locator("xpath=following-sibling::div[1]")
+    .getByText(/1\s*250\s*000,50\s*₴/);
+  await expect(amount).toBeVisible();
+  for (const size of ["240%", "200%"]) {
+    await page.evaluate((size) => {
+      document.documentElement.style.fontSize = size;
+    }, size);
+    await expect
+      .poll(() =>
+        amount.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          return (
+            el.getClientRects().length === 1 &&
+            box.left >= 0 &&
+            box.right <= window.innerWidth
+          );
+        }),
+      )
+      .toBe(true);
+  }
+  const today = page
+    .getByRole("button", { name: /сьогодні/i, expanded: true })
+    .getByText(/^сьогодні$/i);
+  await expect(today).toBeVisible();
+  expect(
+    await today.evaluate((el) => {
+      return (
+        el.getBoundingClientRect().height -
+        parseFloat(getComputedStyle(el).lineHeight)
+      );
+    }),
+  ).toBeLessThanOrEqual(1);
   const category = item.getByText("Продукти", { exact: true });
   await expect(category).toBeVisible();
   // Край блока може не збігатися з краєм напису, якщо слово довше за колонку.

@@ -48,7 +48,7 @@ export function TransactionDayHeader({
       aria-expanded={!collapsed}
       className="flex min-h-[50px] w-full flex-wrap items-center justify-between gap-x-2 text-left text-style-body font-semibold text-text focus-ring"
     >
-      <span className="flex min-w-0 flex-1 items-center gap-3">
+      <span className="flex min-w-0 grow items-center gap-3">
         <svg
           width="16"
           height="16"
@@ -74,7 +74,7 @@ export function TransactionDayHeader({
         </span>
       </span>
       {showTotal && (
-        <span className="shrink-0 tabular-nums">
+        <span className="ml-auto shrink-0 tabular-nums">
           {/* `signed` дає `+` для додатних — знак несе сама сума, тож
               префікс у розмітці не дублюємо (анти-слоп П4). */}
           <MaskedAmount
