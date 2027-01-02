@@ -355,6 +355,8 @@ describe("SwipeToAction — підказка і дії без свайпу", () 
     expect(hint.className).not.toContain("absolute");
     expect(container.firstChild).not.toContainElement(hint);
     expect(container.firstChild?.nextSibling).toBe(hint);
+    // `Icon` на невідому назву мовчки повертає null: стрілка має бути в DOM.
+    expect(hint.querySelector("svg")).not.toBeNull();
   });
 
   it("на fine pointer (desktop) підказка про свайп не показується", () => {
