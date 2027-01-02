@@ -37,6 +37,7 @@ vi.mock("@shared/api", async () => {
   };
 });
 
+import { availablePairs } from "../pages/transactions/manualTransferPairs";
 import { BankTransactionDetailsSheet } from "./BankTransactionDetailsSheet";
 
 const TRANSACTION: Transaction = {
@@ -570,5 +571,123 @@ describe("BankTransactionDetailsSheet", () => {
         screen.getByRole("button", { name: "Завжди так для «Зарахування»" }),
       ).toBeInTheDocument();
     });
+  });
+});
+
+describe("Внутрішній переказ у деталях", () => {
+  const peer = {
+    ...INCOME_TRANSACTION,
+    amount: 24950,
+    description: "На картку",
+    accountId: "account-2",
+    _accountId: "account-2",
+    categoryId: "other",
+    time: TRANSACTION.time + 86400,
+  };
+  const bank = {
+    ...TRANSACTION,
+    commissionRate: 50,
+    description: "На мій рахунок",
+  };
+  const details = () => ({
+    accounts: [{ id: "account-1" }, { id: "account-2" }],
+    current: [bank],
+    history: [peer],
+    excluded: new Set<string>(),
+    categories: {},
+    splits: {},
+    confirm: vi.fn(),
+  });
+  it("пояснює автоматичне виключення і зберігає попередній ручний вибір", () => {
+    const { onToggleExcludedFromStats } = renderSheet({
+      overrideCatId: "internal_transfer",
+      excludedFromStats: true,
+    });
+    expect(
+      screen.queryByRole("switch", { name: /Не враховувати у статистиці/ }),
+    ).toBeNull();
+    expect(screen.getByText(/автоматично не враховується/)).toBeInTheDocument();
+    expect(screen.getByText(/ручне виключення/)).toBeInTheDocument();
+    expect(onToggleExcludedFromStats).not.toHaveBeenCalled();
+  });
+  it("не змінює категорій до підтвердження, не розкриває сум", () => {
+    const data = details();
+    renderSheet({ transaction: bank, transferDetails: data, hideAmount: true });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Переказ між моїми рахунками" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /На картку/ }));
+    expect(data.confirm).not.toHaveBeenCalled();
+    expect(screen.getByText(/Комісія банку/).textContent).toContain("••••");
+    expect(document.body.textContent).not.toContain("249,50");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Підтвердити переказ" }),
+    );
+    expect(data.confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        incoming: peer,
+        outgoing: bank,
+        amountMinor: 24950,
+      }),
+    );
+  });
+  it("показує суми обох операцій та комісію до копійки", () => {
+    renderSheet({ transaction: bank, transferDetails: details() });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Переказ між моїми рахунками" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /На картку/ }));
+    expect(document.body.textContent).toContain("249,50");
+    expect(screen.getByText(/Комісія банку/).textContent).toContain("0,50");
+  });
+  it("працює в обох напрямках на межі місяців та усуває дубль виписки", () => {
+    const data = details();
+    const out = {
+      ...bank,
+      time: Date.parse("2026-12-31T23:59:00+02:00") / 1000,
+    };
+    const inc = { ...peer, time: out.time + 90, amount: 25000 };
+    const d = { ...data, current: [out, inc], history: [inc] };
+    for (const id of [out.id, inc.id]) {
+      expect(availablePairs(id, d)).toEqual([
+        {
+          incoming: inc,
+          outgoing: out,
+          timeDeltaSeconds: 90,
+          amountMinor: 25000,
+        },
+      ]);
+    }
+  });
+  it("не підбирає навмання, не перезаписує правок та скасувань", () => {
+    const d = details();
+    for (const override of [
+      { amount: 24999 },
+      { accountId: "account-1" },
+      { accountId: "new" },
+      { amount: -24950 },
+      { accountCurrencyCode: 840 },
+      { time: peer.time + 86400 * 8 },
+      { manual: true },
+      { description: "Скасування. Покупка" },
+    ]) {
+      expect(
+        availablePairs(bank.id, { ...d, history: [{ ...peer, ...override }] }),
+      ).toEqual([]);
+    }
+    for (const id of [bank.id, peer.id]) {
+      expect(
+        availablePairs(bank.id, { ...d, excluded: new Set([id]) }),
+      ).toEqual([]);
+      expect(
+        availablePairs(bank.id, { ...d, categories: { [id]: "food" } }),
+      ).toEqual([]);
+      expect(
+        availablePairs(bank.id, {
+          ...d,
+          splits: { [id]: [{ categoryId: "food", amount: 1 }] },
+        }),
+      ).toEqual([]);
+    }
   });
 });
