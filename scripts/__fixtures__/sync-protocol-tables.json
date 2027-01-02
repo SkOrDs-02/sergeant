@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "tables": [
     "finyk_assets",
     "finyk_budgets",
@@ -29,6 +29,7 @@
     "fizruk_monthly_plan",
     "fizruk_plan_templates",
     "fizruk_programs",
+    "fizruk_settings",
     "fizruk_wellbeing",
     "fizruk_workout_items",
     "fizruk_workout_sets",

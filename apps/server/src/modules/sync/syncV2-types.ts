@@ -189,6 +189,9 @@ export const APPLY_REJECT_REASONS = [
   "invalid_note",
   // Міграція 193 (Фізрук): `program_run` не JSON потрібної форми.
   "invalid_program_run",
+  // Міграція 196 (Фізрук): ключ налаштування довший за 200 знаків або
+  // значення не JSON до 2000 знаків.
+  "invalid_setting",
   // Міграція 176 (Фізрук, Фз-3 (в)): `done` підходу не boolean / 0 / 1 / null
   // і `set_type` поза `WORKOUT_SET_TYPES` (`fizruk/setMeasureFields.ts`).
   "invalid_done",

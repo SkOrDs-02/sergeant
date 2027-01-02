@@ -89,6 +89,7 @@ export const MODULE_EXPORT_TABLES = {
     "fizruk_daily_log",
     "fizruk_exercise_aliases",
     "fizruk_exercise_notes",
+    "fizruk_settings",
     "fizruk_exercise_prefs",
     "fizruk_injuries",
     "fizruk_measurements",

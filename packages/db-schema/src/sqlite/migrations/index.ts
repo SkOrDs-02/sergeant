@@ -1285,6 +1285,22 @@ const FIZRUK_015_PROGRAM_RUN_SQL = `
 ALTER TABLE fizruk_programs ADD COLUMN program_run TEXT;
 `;
 
+/**
+ * 016 — вибір людини у Фізруку (дзеркало серверної 196, спека
+ * fizruk-ten-improvements): ключ -> JSON, LWW по `updated_at`, soft-delete.
+ */
+const FIZRUK_016_SETTINGS_SQL = `
+CREATE TABLE IF NOT EXISTS fizruk_settings (
+  id          TEXT NOT NULL,
+  user_id     TEXT NOT NULL,
+  value       TEXT NOT NULL,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  deleted_at  TEXT,
+  PRIMARY KEY (user_id, id)
+);
+`;
+
 export const FIZRUK_CLIENT_MIGRATIONS: readonly MigrationFile[] = [
   { name: "001_fizruk_tables.sql", sql: FIZRUK_001_SQL },
   {
@@ -1342,6 +1358,10 @@ export const FIZRUK_CLIENT_MIGRATIONS: readonly MigrationFile[] = [
   {
     name: "015_fizruk_program_run.sql",
     sql: FIZRUK_015_PROGRAM_RUN_SQL,
+  },
+  {
+    name: "016_fizruk_settings.sql",
+    sql: FIZRUK_016_SETTINGS_SQL,
   },
 ] as const;
 

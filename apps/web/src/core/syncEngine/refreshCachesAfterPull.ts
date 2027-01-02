@@ -60,6 +60,8 @@ const FIZRUK_PULL_TABLES = new Set([
   "fizruk_exercise_aliases",
   // Нотатка до вправи з іншого пристрою.
   "fizruk_exercise_notes",
+  // Налаштування Фізрука з іншого пристрою.
+  "fizruk_settings",
 ]);
 const NUTRITION_PULL_TABLES = new Set([
   "nutrition_meals",
