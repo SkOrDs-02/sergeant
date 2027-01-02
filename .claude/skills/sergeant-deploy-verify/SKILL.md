@@ -22,7 +22,7 @@ lang-reason: "Internal docs in Ukrainian (Hard Rule #15); EN trigger phrase in d
 pnpm deploy:status
 ```
 
-`scripts/deploy-status.mjs` сам читає токени з `D:\Sergeant\.env`, а де файлу немає, бере GitHub Deployments через `gh`. Не передавай токени аргументами, не друкуй `.env` і не згадуй імена токенів у командах. Вердикт по бекенду точний (Coolify знає коміт), по фронту це оцінка за часом.
+`scripts/deploy-status.mjs` сам читає токени з `D:\Sergeant\.env`, а де файлу немає, бере GitHub Deployments через `gh`. Не передавай токени аргументами, не друкуй `.env` і не згадуй імена токенів у командах. Вердикт по бекенду точний (Coolify знає коміт), по фронту з токенами це оцінка за часом, а за GitHub Deployments теж коміт.
 
 ## 2. Джоба деплою
 

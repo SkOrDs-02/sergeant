@@ -172,15 +172,45 @@ function githubStatus(name, environment, paths) {
   );
   // Найновіший успішний. Попередні успішні GitHub переводить у `inactive`, а
   // пропущені викочування Vercel мають `inactive` одразу, тож їх минаємо.
-  const last = deployments.find(
-    (d) =>
-      gh(`repos/${GITHUB_REPO}/deployments/${d.id}/statuses?per_page=1`)[0]
-        ?.state === "success",
-  );
+  let logUrl = "";
+  const last = deployments.find((d) => {
+    const status = gh(
+      `repos/${GITHUB_REPO}/deployments/${d.id}/statuses?per_page=1`,
+    )[0];
+    logUrl = status?.log_url ?? "";
+    return status?.state === "success";
+  });
   if (!last)
     return {
       name,
       detail: `серед останніх ${deployments.length} деплоїв GitHub успішного немає`,
+      stale: null,
+    };
+
+  // rollback-api.yml працює в тому ж середовищі `production`, але його запис
+  // несе голову `main`, а не коміт, на який Coolify відкотився.
+  const runId = /\/actions\/runs\/(\d+)/.exec(logUrl)?.[1];
+  if (
+    runId &&
+    gh(`repos/${GITHUB_REPO}/actions/runs/${runId}`).path?.includes("rollback")
+  )
+    return {
+      name,
+      detail: `останнім був відкат, коміт проду дивись у прогоні ${runId}`,
+      stale: null,
+    };
+
+  const short = last.sha.slice(0, 9);
+  // deploy-api завершується зеленим і тоді, коли тримає відкочену зміну поза
+  // продом (мітка `rolled-back`), тож за такої мітки запис не доказ.
+  if (
+    environment === "production" &&
+    gh(`repos/${GITHUB_REPO}/issues?labels=rolled-back&state=all&per_page=1`)
+      .length > 0
+  )
+    return {
+      name,
+      detail: `останній зелений deploy-api на ${short}, але є PR з міткою rolled-back: чи викочено, дивись у журналі джоби`,
       stale: null,
     };
 
@@ -190,7 +220,6 @@ function githubStatus(name, environment, paths) {
     git(["rev-parse", "--is-shallow-repository"]) === "true"
   )
     git(["fetch", "--quiet", "--deepen=500", "origin", "main"]);
-  const short = last.sha.slice(0, 9);
   if (!hasCommit(last.sha))
     return {
       name,

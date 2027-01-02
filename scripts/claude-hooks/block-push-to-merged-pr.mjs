@@ -123,11 +123,11 @@ function sh(cmd, args, cwd) {
   }).trim();
 }
 
-function check(targets, cwd) {
+function check(targets, cwd, remoteUrl = null) {
   for (const target of targets) {
     const dir = target.dir ? resolve(cwd, target.dir) : cwd;
     const slug = /github\.com[/:]([^/]+)\/([^/]+?)(\.git)?$/.exec(
-      sh("git", ["remote", "get-url", "origin"], dir),
+      remoteUrl ?? sh("git", ["remote", "get-url", "origin"], dir),
     );
     if (!slug) continue;
     const [, owner, repo] = slug;
@@ -169,7 +169,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const stdin = readFileSync(0, "utf8");
     if (process.argv[2] === "--pre-push") {
-      reason = check(prePushTargets(stdin), process.cwd());
+      reason = check(prePushTargets(stdin), process.cwd(), process.argv[3]);
     } else {
       const payload = JSON.parse(stdin);
       const command = payload?.tool_input?.command;

@@ -1,6 +1,6 @@
 # Agents in Sergeant
 
-> **Last touched:** 2026-12-29 by @claude (автомерж бере й гілки `codex/`; раніше 2026-12-15: лише правила і маршрути, деталі в доках і скілах). **Next review:** 2027-01-09.
+> **Last touched:** 2027-01-02 by @claude (хмарні сесії, cloud-sessions.md); раніше 2026-12-29 by @claude (автомерж бере й гілки `codex/`; раніше 2026-12-15: лише правила і маршрути, деталі в доках і скілах). **Next review:** 2027-01-09.
 > **Status:** Active
 
 > **If you are an agent:** start with `.agents/skills/sergeant-start-here/SKILL.md`, then load one owner skill for the primary touched surface. Load extra workflow/squad/helper skills only when `docs/start/agents/agent-workflows.md` or the routing catalog explicitly says to. The routing catalog lives in `docs/start/agents/agent-skills-catalog.md`.
