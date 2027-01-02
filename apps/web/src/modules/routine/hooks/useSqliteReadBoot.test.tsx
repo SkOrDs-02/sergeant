@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 
 const bootMock = vi.fn();
 const emitMock = vi.fn();
@@ -20,9 +20,14 @@ vi.mock("../lib/routineStorage", () => ({
 }));
 
 import { useSqliteReadBoot } from "./useSqliteReadBoot";
+import {
+  __resetRoutineReadBootStateForTests,
+  isRoutineReadBootPending,
+} from "../lib/readBootState";
 
 describe("useSqliteReadBoot", () => {
   beforeEach(() => {
+    __resetRoutineReadBootStateForTests();
     vi.clearAllMocks();
     authUser = null;
     authStatus = "unauthenticated";
@@ -97,5 +102,38 @@ describe("useSqliteReadBoot", () => {
     await waitFor(() => expect(bootMock).toHaveBeenCalledWith("acct-1"));
     expect(prepareMock).toHaveBeenCalledWith("acct-1");
     expect(bootMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("завершення читання гостя не відпускає гейт акаунта", async () => {
+    let finishGuest!: (value: boolean) => void;
+    let finishAccount!: (value: boolean) => void;
+    const guest = new Promise<boolean>((resolve) => {
+      finishGuest = resolve;
+    });
+    const account = new Promise<boolean>((resolve) => {
+      finishAccount = resolve;
+    });
+    bootMock.mockImplementation((id: string) =>
+      id === "local-anon" ? guest : account,
+    );
+    const { rerender } = renderHook(() => useSqliteReadBoot());
+    authUser = { id: "acct-1" };
+    authStatus = "authenticated";
+    rerender();
+    expect(bootMock).toHaveBeenLastCalledWith("acct-1");
+
+    await act(async () => {
+      finishGuest(true);
+      await guest;
+    });
+    expect.soft(isRoutineReadBootPending()).toBe(true);
+    expect.soft(emitMock).not.toHaveBeenCalled();
+
+    await act(async () => {
+      finishAccount(true);
+      await account;
+    });
+    expect(isRoutineReadBootPending()).toBe(false);
+    expect(emitMock).toHaveBeenCalledTimes(1);
   });
 });

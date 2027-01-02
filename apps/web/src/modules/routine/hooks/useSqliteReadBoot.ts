@@ -20,6 +20,7 @@ import {
   prepareRoutineReadPathForUser,
 } from "../lib/sqliteReadBoot";
 import { emitRoutineStorage } from "../lib/routineStorage";
+import { isRoutineSqliteReadUser } from "../lib/sqliteReader";
 import {
   expectRoutineReadBootNow,
   markRoutineReadBootStarted,
@@ -39,21 +40,27 @@ export function useSqliteReadBoot(): void {
   // cache (QA D-001) and an anonymous visitor reads back what
   // `useRoutineDualWriteBoot` wrote under the same id.
   const userId = useLocalUserId();
-  // Для якого id цей екземпляр хука вже бутив диск (гість → акаунт = новий буті).
-  const bootedFor = useRef<string | null>(null);
+  const activeRead = useRef<{ userId: string } | null>(null);
 
   useEffect(() => {
-    if (!userId || bootedFor.current === userId) return;
-    bootedFor.current = userId;
+    if (!userId) {
+      activeRead.current = null;
+      return;
+    }
+    if (activeRead.current?.userId === userId) return;
+    const request = { userId };
+    activeRead.current = request;
 
     // Інший користувач без reload: спершу скидання read-path гостя, потім boot.
     // Кеш очищено: екрани перечитують стан і до першого читання показують
     // «Завантажую…», а не дані гостя.
     if (prepareRoutineReadPathForUser(userId)) emitRoutineStorage();
     markRoutineReadBootStarted();
+    const isCurrent = () =>
+      activeRead.current === request && isRoutineSqliteReadUser(userId);
     void bootSqliteReadPath(userId)
       .then((activated) => {
-        if (activated) {
+        if (activated && isCurrent()) {
           // Re-emit so any mounted useRoutineState hooks re-read with
           // the SQLite-overlaid completions.
           // AI-CONTEXT: `setState` слухачів `ROUTINE_EVENT` поза подією React
@@ -70,6 +77,8 @@ export function useSqliteReadBoot(): void {
       // Рішення є і на збої: читати нема звідки, порожній стан правдивий.
       // Після синхронно зафіксованого `emit`: гейт ніколи не відпускається
       // раніше за рендер із прочитаними даними.
-      .finally(settleRoutineReadBoot);
+      .finally(() => {
+        if (isCurrent()) settleRoutineReadBoot();
+      });
   }, [userId]);
 }
