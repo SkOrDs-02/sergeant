@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/** Status: Active. */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { handleQueryFinykAction } from "./queryFinykActions";
 import {
@@ -97,6 +98,42 @@ function seed(): void {
 // query_transactions
 // ---------------------------------------------------------------------------
 describe("query_transactions", () => {
+  it("показує один збіг, але рахує суму всіх збігів", () => {
+    seed();
+    const out = call({
+      name: "query_transactions",
+      input: { query: " АТБ ", limit: "1" },
+    });
+    expect(out).toContain("2 операц. на суму 320 грн (показано 1 з 2)");
+    expect(out.match(/m_(atb|march):/g)).toHaveLength(1);
+  });
+
+  it("порівнює суми банківських списань у гривнях із заданим допуском", () => {
+    seed();
+    expect(
+      call({
+        name: "query_transactions",
+        input: { amount: "149", amount_tolerance: "-1", type: "витрата" },
+      }),
+    ).toContain("b_taxi");
+    expect(
+      call({
+        name: "query_transactions",
+        input: { amount: "149", amount_tolerance: "0.99" },
+      }),
+    ).toContain("не знайдено");
+  });
+
+  it("включає кінцевий день пошуку без початкової межі", () => {
+    seed();
+    const out = call({
+      name: "query_transactions",
+      input: { query: "АТБ", date_to: "2026-03-12" },
+    });
+    expect(out).toContain("m_march");
+    expect(out).not.toContain("m_atb");
+  });
+
   it("happy: finds by text query with count and sum", () => {
     seed();
     const out = call({ name: "query_transactions", input: { query: "АТБ" } });
@@ -169,6 +206,48 @@ describe("query_transactions", () => {
 // aggregate_spending
 // ---------------------------------------------------------------------------
 describe("aggregate_spending", () => {
+  it("групує витрати за місяцями й зберігає суму поза лімітом груп", () => {
+    seed();
+    const out = call({
+      name: "aggregate_spending",
+      input: {
+        group_by: "місяць",
+        date_from: "2026-03-01",
+        date_to: "2026-04-30",
+        top: "1",
+      },
+    });
+    expect(out).toContain("820 грн усього (5 операц.)");
+    expect(out).toContain("за місяцями з 2 груп: 2026-04: 700 грн (4)");
+    expect(out).not.toContain("2026-03: 120 грн");
+  });
+
+  it("агрегує витрати одного мерчанта за різні місяці", () => {
+    seed();
+    const out = call({
+      name: "aggregate_spending",
+      input: {
+        group_by: "мерчант",
+        date_from: "2026-03-01",
+        date_to: "2026-04-30",
+      },
+    });
+    expect(out).toContain("АТБ: 320 грн (2)");
+    expect(out).toContain("Сільпо: 300 грн (1)");
+  });
+
+  it("групує витрати поточного місяця за тижнями", () => {
+    seed();
+    const out = call({
+      name: "aggregate_spending",
+      input: { group_by: "тиждень" },
+    });
+    expect(out).toContain("Розбивка за тижнями");
+    expect(out).toContain("200 грн (2)");
+    expect(out).toContain("300 грн (1)");
+    expect(out).toContain("700 грн усього (4 операц.)");
+  });
+
   it("happy: groups expenses by category for default (current month)", () => {
     seed();
     const out = call({ name: "aggregate_spending", input: {} });
@@ -693,6 +772,13 @@ describe("aggregate_spending · підпис періоду", () => {
 // router
 // ---------------------------------------------------------------------------
 describe("handleQueryFinykAction router", () => {
+  it("передає запит списку підписок у виконавець Фініка", () => {
+    __setFinykSqliteStateCacheForTests({ subscriptions: [] });
+    expect(
+      call({ name: "list_finyk_items", input: { kind: "subscriptions" } }),
+    ).toBe("Підписок немає.");
+  });
+
   it("returns undefined for non-query actions (falls through dispatch chain)", () => {
     const out = handleQueryFinykAction({
       name: "create_transaction",
