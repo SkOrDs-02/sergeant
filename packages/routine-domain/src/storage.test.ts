@@ -35,6 +35,42 @@ function state(partial: Partial<RoutineState> = {}): RoutineState {
 }
 
 describe("routine-domain/storage", () => {
+  it("відновлює лише можливий час нагадування зі старої копії", () => {
+    const restored = normalizeRoutineState({
+      habits: [habit({ reminderTimes: ["24:00", "08:60", "00:00", "23:59"] })],
+    });
+    expect(restored.habits[0]?.reminderTimes).toEqual(["00:00", "23:59"]);
+  });
+
+  it("залишає відмітки числового ключа й об'єднує перетини пауз з відкритим кінцем", () => {
+    const restored = normalizeRoutineState({
+      habits: [
+        null,
+        [],
+        {
+          id: 7,
+          name: 42,
+          pauseIntervals: [
+            { from: "2026-01-04", to: "2026-01-07" },
+            { from: "2026-01-02", to: "2026-01-05" },
+            { from: "2026-01-07", to: null },
+            { from: "2026-01-10", to: "2026-01-12" },
+          ],
+        },
+      ],
+      completions: { "7": ["2026-01-01"] },
+    });
+    expect(restored.habits).toEqual([
+      expect.objectContaining({
+        id: "7",
+        name: "42",
+        pauseIntervals: [{ from: "2026-01-02", to: null }],
+      }),
+    ]);
+    expect(restored.completions["7"]).toEqual(["2026-01-01"]);
+    expect(ensureHabitOrder(restored).state.habitOrder).toEqual(["7"]);
+  });
+
   it("відновлює придатні записи зі змішаного бекапу", () => {
     const restored = normalizeRoutineState({
       tags: [null, "bad", { id: "keep", name: "Ранок" }],
