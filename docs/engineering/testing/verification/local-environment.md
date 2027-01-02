@@ -36,7 +36,7 @@ pnpm --filter @sergeant/server db:migrate:dev
 
 ## Хмарний Linux-контейнер без Docker (2026-10-08)
 
-Стенд прогону `durability-2026-10-08`. Docker-демона в контейнері немає, тому все локально:
+Стенд прогону `durability-2026-10-08`. Тоді Docker-демона в контейнері не було, тому все локально. Станом на 2027-01-02 Docker у хмарі Claude є, його досить запустити ([cloud-sessions.md § Postgres](../../../start/agents/cloud-sessions.md#postgres)); цей розділ лишається запасним шляхом:
 
 - **Postgres 16 з apt** (`service postgresql start`, роль `hub/hub`, база `sergeant_verify`). Пакет `postgresql-16-pgvector` з apt має версію 0.6 без `halfvec`, і міграція 025 на ньому падає. pgvector ≥0.7 збирається з вихідників (`git clone --branch v0.8.0 … && make && make install`, потрібен `postgresql-server-dev-16`). Міграції: `DATABASE_URL` і `MIGRATE_DATABASE_URL` на локальну базу, далі `pnpm --filter @sergeant/server db:migrate:dev`.
 - **API:** `pnpm --filter @sergeant/server dev` з `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=http://127.0.0.1:3000`, `ALLOWED_ORIGINS=http://127.0.0.1:4173` у процесі.

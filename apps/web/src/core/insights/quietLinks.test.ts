@@ -30,8 +30,8 @@ const PAIR: NotablePair = {
   b: "kcal",
   phrase: "коли обсяг тренувань був більшим, калорій записано більше",
   n: 12,
-  pearson: 0.6,
-  weakest: { n: 12, pearson: 0.6 },
+  r: 0.6,
+  weakest: { n: 12, r: 0.6 },
 };
 
 const NONE = { notable: [], unsteady: [] };

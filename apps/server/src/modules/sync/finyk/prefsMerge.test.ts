@@ -638,6 +638,85 @@ describe("v2: ідентичність рахунку готівки (baseCreate
     expect(cashOf(s)?.createdAt).toBe(2000);
     expect(cashOf(s)?.adjustments.map((a) => a.id)).toEqual(["n"]);
   });
+
+  it.each(["старіше", "новіше"] as const)(
+    "конкурентний рахунок не повертається після видалення переможця, якщо першим надійшло %s створення",
+    (first) => {
+      const attempts = [
+        { delta: parseFinykPrefsDelta(create(1000, 500))!, ts: T("10:00") },
+        { delta: parseFinykPrefsDelta(create(2000, 700))!, ts: T("10:05") },
+      ];
+      if (first === "новіше") attempts.reverse();
+      let state = blank();
+      for (const { delta, ts } of attempts) {
+        state = mergeFinykPrefsDelta(state, delta, ts).state;
+      }
+      expect(cashOf(state)?.createdAt).toBe(2000);
+
+      state = apply(
+        state,
+        { v: 2, cash: { clear: true, baseCreatedAt: 2000 } },
+        T("10:06"),
+      );
+      const replay = mergeFinykPrefsDelta(
+        state,
+        parseFinykPrefsDelta(create(1000, 500))!,
+        T("10:07"),
+      );
+      expect(cashOf(replay.state)).toBeUndefined();
+      expect(replay.effective.cash).toBeUndefined();
+    },
+  );
+
+  it.each([
+    { editAmount: false, expected: 700 },
+    { editAmount: true, expected: 900 },
+  ])(
+    "повторна заміна з тією самою ідентичністю зберігає журнал і дає суму $expected",
+    ({ editAmount, expected }) => {
+      const replace = (initialAmount: number): FinykPrefsDelta => ({
+        v: 2,
+        cash: {
+          baseCreatedAt: 1000,
+          clear: true,
+          create: { createdAt: 2000, initialAmount },
+        },
+      });
+      const initial = apply(blank(), create(1000), T("10:00"));
+      const replaced = mergeFinykPrefsDelta(
+        initial,
+        replace(500),
+        T("10:01"),
+        "a",
+      ).state;
+      const withAdjustment = apply(
+        replaced,
+        adj(2000, "new-adjustment"),
+        T("10:02"),
+      );
+      const current = editAmount
+        ? apply(
+            withAdjustment,
+            { v: 2, cash: { baseCreatedAt: 2000, amount: 900 } },
+            T("10:03"),
+          )
+        : withAdjustment;
+      const result = mergeFinykPrefsDelta(
+        current,
+        replace(700),
+        T("10:01"),
+        "b",
+      );
+      expect(cashOf(result.state)).toMatchObject({
+        createdAt: 2000,
+        initialAmount: expected,
+        adjustments: [{ id: "new-adjustment" }],
+      });
+      expect(result.effective.cash).toEqual(
+        editAmount ? undefined : { baseCreatedAt: 2000, amount: 700 },
+      );
+    },
+  );
 });
 
 describe("legacy-знімок старого клієнта над рядком з мітками", () => {

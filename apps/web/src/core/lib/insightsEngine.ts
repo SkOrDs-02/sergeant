@@ -37,7 +37,7 @@ import type { IconName } from "@shared/components/ui/Icon";
 import { steadyKcalDiff, type KcalGroups } from "./steadyKcalDiff";
 
 /* eslint-disable @typescript-eslint/no-non-null-assertion --
-   pre-existing guarded index accesses (`dowCount[i]!`, `monthDone[mk]!`,
+   pre-existing guarded index accesses (`dowCount[i]!`,
    `completions[h.id]!` after array / length guards). Day / week / month
    bucketing is Kyiv-anchored via the @shared/lib/time/kyivTime helpers
    (domain invariant: Europe/Kyiv day boundaries). */
@@ -247,7 +247,8 @@ function activeWeeksSpendingInsight(): Insight | null {
 export interface HabitInsightProgress {
   completions: number;
   weeks: number;
-  monthDone: Record<string, number>;
+  /** Завершені місяці з відмітками: лише вони змагаються за «найстабільніший». */
+  finishedMonths: number;
 }
 
 type RoutineStateSlice = Pick<
@@ -258,22 +259,27 @@ type RoutineStateSlice = Pick<
 
 export function habitInsightProgress(
   state: RoutineStateSlice,
+  todayKey: string = deviceDayKey(),
 ): HabitInsightProgress {
   const habits = (state.habits || []).filter((h) => !h.archived);
   const completions = state.completions || {};
-  const monthDone: Record<string, number> = {};
+  const months = new Set<string>();
   const weekKeys = new Set<string>();
   let total = 0;
 
   for (const h of habits) {
     for (const dk of completions[h.id] || []) {
-      monthDone[dk.slice(0, 7)] = (monthDone[dk.slice(0, 7)] || 0) + 1;
+      if (dk.slice(0, 7) < todayKey.slice(0, 7)) months.add(dk.slice(0, 7));
       total++;
       const parsed = parseKyivDate(dk);
       if (parsed) weekKeys.add(getKyivWeekStartKey(parsed));
     }
   }
-  return { completions: total, weeks: weekKeys.size, monthDone };
+  return {
+    completions: total,
+    weeks: weekKeys.size,
+    finishedMonths: months.size,
+  };
 }
 
 /**
@@ -294,8 +300,8 @@ export function bestHabitMonthInsight(
   const {
     completions: totalCompletions,
     weeks,
-    monthDone,
-  } = habitInsightProgress(state);
+    finishedMonths,
+  } = habitInsightProgress(state, todayKey);
 
   if (
     totalCompletions < HABIT_INSIGHT_MIN_COMPLETIONS ||
@@ -303,8 +309,7 @@ export function bestHabitMonthInsight(
   )
     return null;
 
-  const months = Object.keys(monthDone);
-  if (months.length < HABIT_INSIGHT_MIN_MONTHS) return null;
+  if (finishedMonths < HABIT_INSIGHT_MIN_MONTHS) return null;
 
   // П-18 (А), 2026-11-18 (`METRICS_VERSION` 23): той самий знаменник, що
   // модуль: заплановані дні без днів «не зміг», поточний місяць до сьогодні
@@ -347,7 +352,9 @@ export function workoutKcalGroups(
   const workoutDays = new Set<string>(
     all
       .filter((w) => w.endedAt)
-      .map((w) => getKyivDayKey(new Date(w.startedAt))),
+      // Той самий ключ доби, що в журналу їжі: пристрою, не київський
+      // (ADR-0078). Інакше пізнє тренування лягало на сусідній день.
+      .map((w) => deviceDayKey(new Date(w.startedAt))),
   );
   const samples = foodDaySamples(log, Object.keys(log));
   const split = (days: ReadonlySet<string>): KcalGroups => {
