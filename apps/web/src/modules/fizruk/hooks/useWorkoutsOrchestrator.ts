@@ -267,7 +267,14 @@ export function useWorkoutsOrchestrator(
     [conflictingWorkout, pendingWorkoutStart, resolveStaleWorkout],
   );
 
-  useActiveWorkoutIdPersistence(activeWorkoutId);
+  // Маршрут може показувати історію або ще чекати на запис із SQLite.
+  // В обох випадках залишаємо вказівник на поточне тренування.
+  const viewingHistoryOrLoading =
+    options.requestedWorkoutId === activeWorkoutId &&
+    (!activeWorkout || Boolean(activeWorkout.endedAt));
+  useActiveWorkoutIdPersistence(
+    viewingHistoryOrLoading ? undefined : activeWorkoutId,
+  );
   useStaleActiveWorkoutCleanup(
     workoutsLoaded,
     workouts,
