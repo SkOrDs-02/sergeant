@@ -334,4 +334,62 @@ describe("поповнення комори й відкат", () => {
       }),
     );
   });
+
+  it.each([0, 250])(
+    "повертає ручне поповнення позиції з чека, коли пізніше додали %i г",
+    (laterQty) => {
+      const purchased = {
+        name: "Рис Жасмин",
+        qty: 1000,
+        unit: "г",
+        addedAt: "2026-12-31",
+      };
+      seed([
+        { id: "r1", name: "рис", qty: 1000, unit: "г", sources: [purchased] },
+      ]);
+      const result = render();
+      let lines: ReturnType<typeof result.current.upsertItemForAutoImport> = [];
+
+      act(() => {
+        lines = result.current.upsertItemForAutoImport([
+          { name: "рис", qty: 0.5, unit: "кг", notes: null },
+        ]);
+      });
+      expect(lines).toHaveLength(1);
+      expect(lines[0]?.addedQty).toBe(500);
+      expect(result.current.pantryItems[0]?.qty).toBe(1500);
+      if (laterQty > 0) {
+        act(() => {
+          result.current.upsertItem(`рис ${laterQty} г`);
+        });
+      }
+      appendMock.mockClear();
+
+      act(() => {
+        expect(result.current.revertReplenish(lines)).toEqual({
+          unreverted: 0,
+        });
+      });
+
+      expect(result.current.pantryItems[0]).toMatchObject({
+        qty: 1000 + laterQty,
+        unit: "г",
+        sources:
+          laterQty > 0
+            ? [
+                purchased,
+                { name: "рис", qty: laterQty, unit: "г", addedAt: null },
+              ]
+            : [purchased],
+      });
+      expect(appendMock).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          itemId: "r1",
+          kind: "replenish",
+          deltaQty: -500,
+          unit: "г",
+        }),
+      );
+    },
+  );
 });
