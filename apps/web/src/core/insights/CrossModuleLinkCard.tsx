@@ -423,22 +423,24 @@ export function CrossModuleLinkCard({
                   : messages.crossModuleLink.daysToggleOpen}
               </Button>
             )}
-            <Button
-              variant="text"
-              onClick={() =>
-                discussLink({
-                  poleA,
-                  poleB,
-                  observations,
-                  strength,
-                  phrase: phrase ?? "",
-                  comparison,
-                  days: days ?? [],
-                })
-              }
-            >
-              {messages.crossModuleLink.ask}
-            </Button>
+            {phrase && (
+              <Button
+                variant="text"
+                onClick={() =>
+                  discussLink({
+                    poleA,
+                    poleB,
+                    observations,
+                    strength,
+                    phrase,
+                    comparison,
+                    days: days ?? [],
+                  })
+                }
+              >
+                {messages.crossModuleLink.ask}
+              </Button>
+            )}
             <span className="ml-auto text-style-label text-muted">
               {messages.crossModuleLink.notCause.replace(
                 "{tier}",
