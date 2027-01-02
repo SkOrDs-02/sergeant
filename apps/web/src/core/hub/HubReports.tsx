@@ -51,6 +51,7 @@ const FitnessCard = lazyDefault(() => import("./FitnessCard"));
 const ExpensesCard = lazyDefault(() => import("./ExpensesCard"));
 const RoutineCard = lazyDefault(() => import("./RoutineCard"));
 const NutritionCard = lazyDefault(() => import("./NutritionCard"));
+const LinkLab = lazyDefault(() => import("../insights/LinkLab"));
 const CrossModuleLinksSection = lazyDefault(
   () => import("../insights/CrossModuleLinksSection"),
 );
@@ -284,6 +285,12 @@ export function HubReports() {
           ))}
         </ul>
       )}
+
+      <ChunkErrorBoundary minH={104}>
+        <Suspense fallback={null}>
+          <LinkLab />
+        </Suspense>
+      </ChunkErrorBoundary>
 
       {/*
         Звіти за період — чотири модульні аркуші. Кікер і перемикач в одному

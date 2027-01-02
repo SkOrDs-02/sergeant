@@ -85,16 +85,15 @@ export function appendWorkoutLines(lines: string[]): void {
     if (w.length === 0) return;
 
     const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-    const withTs = w.map((x) => ({
-      ...x,
-      _ts: x.startedAt ? new Date(x.startedAt).getTime() : 0,
-    }));
-    const cnt = withTs.filter((x) => x._ts > weekAgo).length;
-    const sorted = [...withTs].sort((a, b) => b._ts - a._ts);
-    const last = sorted[0];
-    const dt = last?.startedAt
-      ? formatDateShort(new Date(last.startedAt))
-      : "—";
+    const dated = w
+      .map((workout) => ({
+        workout,
+        startedAtMs: Date.parse(workout.startedAt ?? ""),
+      }))
+      .filter(({ startedAtMs }) => Number.isFinite(startedAtMs));
+    const cnt = dated.filter(({ startedAtMs }) => startedAtMs > weekAgo).length;
+    const last = dated.sort((a, b) => b.startedAtMs - a.startedAtMs)[0];
+    const dt = last ? formatDateShort(new Date(last.startedAtMs)) : "—";
     lines.push(
       `[Тренування] завершених всього: ${completedWorkoutsCount(w)}, цього тижня завершено: ${countCompletedInCurrentWeek(w)}, за останні 7 днів сесій: ${cnt}, остання дата: ${dt}`,
     );
@@ -122,7 +121,7 @@ export function appendWorkoutLines(lines: string[]): void {
     }
     lines.push(`[Фізрук активне тренування] ${activeHint}`);
 
-    const firstItems = sorted[0]?.items;
+    const firstItems = last?.workout.items;
     if (firstItems && firstItems.length > 0) {
       const exercises = firstItems
         .map(

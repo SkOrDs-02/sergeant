@@ -15,11 +15,13 @@ const {
   loggerErrorMock,
   generateRecommendationsMock,
   generateInsightsMock,
+  isMemoryBankReadyMock,
   readMemoryEntriesMock,
 } = vi.hoisted(() => ({
   loggerErrorMock: vi.fn(),
   generateRecommendationsMock: vi.fn(() => [] as unknown[]),
   generateInsightsMock: vi.fn(() => [] as unknown[]),
+  isMemoryBankReadyMock: vi.fn(() => true),
   readMemoryEntriesMock: vi.fn(() => [] as unknown[]),
 }));
 
@@ -42,6 +44,7 @@ vi.mock("../insightsEngine", () => ({
 
 vi.mock("../../profile/memoryBank", () => ({
   CATEGORY_META: {},
+  isMemoryBankReady: () => isMemoryBankReadyMock(),
   readMemoryEntries: () => readMemoryEntriesMock(),
 }));
 
@@ -51,6 +54,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   generateRecommendationsMock.mockReturnValue([]);
   generateInsightsMock.mockReturnValue([]);
+  isMemoryBankReadyMock.mockReturnValue(true);
   readMemoryEntriesMock.mockReturnValue([]);
 });
 
@@ -83,5 +87,71 @@ describe("appendAiSignalLines — три незалежні секції гас�
     appendAiSignalLines(lines);
     expect(lines).toContain("[Профіль користувача] дані тимчасово недоступні");
     expect(loggerErrorMock).toHaveBeenCalled();
+  });
+
+  it("обмежує рекомендації п’ятьма й форматує інсайти зі статистикою та без неї", () => {
+    generateRecommendationsMock.mockReturnValue(
+      Array.from({ length: 6 }, (_, i) => ({
+        icon: "•",
+        title: `Порада ${i + 1}`,
+        body: "Опис",
+        module: "routine",
+      })),
+    );
+    generateInsightsMock.mockReturnValue([
+      { title: "Ритм", stat: "3 дні", detail: "Поточна серія" },
+      { title: "Розклад", detail: "Заплановано на завтра" },
+    ]);
+
+    const lines: string[] = [];
+    appendAiSignalLines(lines);
+
+    expect(lines).toEqual([
+      "[Активні рекомендації]",
+      ...Array.from(
+        { length: 5 },
+        (_, i) => `  • Порада ${i + 1}: Опис (модуль: routine)`,
+      ),
+      "[Аналітичні інсайти]",
+      "  Ритм (3 дні): Поточна серія",
+      "  Розклад: Заплановано на завтра",
+    ]);
+  });
+
+  it("зберігає інсайти та групує профіль, коли джерело рекомендацій недоступне", () => {
+    generateRecommendationsMock.mockImplementation(() => {
+      throw new Error("unavailable recommendations");
+    });
+    generateInsightsMock.mockReturnValue([
+      { title: "Ритм", detail: "Серія триває" },
+    ]);
+    readMemoryEntriesMock.mockReturnValue([
+      { fact: "Біг уранці" },
+      { category: "other", fact: "Готує вдома" },
+    ]);
+
+    const lines: string[] = [];
+    appendAiSignalLines(lines);
+
+    expect(lines).toEqual([
+      "[Активні рекомендації] дані тимчасово недоступні",
+      "[Аналітичні інсайти]",
+      "  Ритм: Серія триває",
+      "[Профіль користувача]",
+      "  other: Біг уранці; Готує вдома",
+    ]);
+    expect(loggerErrorMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("позначає профіль недоступним і пропускає читання до готовності банку", () => {
+    isMemoryBankReadyMock.mockReturnValue(false);
+    readMemoryEntriesMock.mockReturnValue([{ fact: "Застарілий факт" }]);
+
+    const lines: string[] = [];
+    appendAiSignalLines(lines);
+
+    expect(lines).toEqual(["[Профіль користувача] дані тимчасово недоступні"]);
+    expect(readMemoryEntriesMock).not.toHaveBeenCalled();
+    expect(loggerErrorMock).not.toHaveBeenCalled();
   });
 });

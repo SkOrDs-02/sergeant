@@ -159,6 +159,8 @@ export interface MergeItemResult {
   /** Додано в одиниці `rowUnit`; `null`, коли вхідна позиція без кількості. */
   addedInRowUnit: number | null;
   rowUnit: string | null;
+  /** Варіант без чека, створений при ручному поповненні рядка з покупками. */
+  addedSource?: PantryItemSource;
   /** Заповнює `mergeItemsIntoPlacesDetailed`: місце рядка. */
   pantryId?: string | null;
 }
@@ -194,8 +196,16 @@ export function mergeItemsDetailed(
       rowId: string | null,
       addedInRowUnit: number | null,
       rowUnit: string | null,
+      addedSource?: PantryItemSource,
     ): void => {
-      results.push({ inputIndex, outcome, rowId, addedInRowUnit, rowUnit });
+      results.push({
+        inputIndex,
+        outcome,
+        rowId,
+        addedInRowUnit,
+        rowUnit,
+        ...(addedSource && { addedSource }),
+      });
     };
     // `display` іде у показ і в новий запис, `key` — лише у зіставлення.
     const display = displayFoodName(it?.name);
@@ -290,16 +300,14 @@ export function mergeItemsDetailed(
               // двох покупок з чека) варіантів не несе. Без синтетичного
               // запису його кількість зникла б: qty позиції перераховується
               // з варіантів, і те, чого в них немає, просто не існує.
-              const incoming =
-                incomingSources.length > 0
-                  ? incomingSources
-                  : ([
-                      syntheticSource({
-                        name: display,
-                        qty: incomingQty,
-                        unit: incomingUnit,
-                      }),
-                    ].filter(Boolean) as PantryItemSource[]);
+              const addedSource =
+                incomingSources.length === 0
+                  ? syntheticSource({
+                      name: display,
+                      qty: incomingQty,
+                      unit: incomingUnit,
+                    })
+                  : null;
               // Картка продукту: числа лишаються в базовій одиниці, а
               // «Яготинське 2.6%» не зникає разом із брендом.
               const beforeTotal = sourcesTotal(existingSourcesOf(cur));
@@ -307,7 +315,7 @@ export function mergeItemsDetailed(
                 { ...cur, name },
                 mergeSources(
                   existingSourcesOf(cur),
-                  incoming,
+                  addedSource ? [addedSource] : incomingSources,
                   name,
                   // Дедуп потрібен лише покупці з чека (її несе власний
                   // варіант). Ручне доливання без варіантів — нова подія,
@@ -320,7 +328,13 @@ export function mergeItemsDetailed(
               // Дубль покупки (дедуп) кількості не додав: це `noop`.
               const added = roundBase(Number(updated.qty) - beforeTotal);
               if (added > 0)
-                record("merged", cur.id ?? null, added, updated.unit ?? null);
+                record(
+                  "merged",
+                  cur.id ?? null,
+                  added,
+                  updated.unit ?? null,
+                  addedSource ?? undefined,
+                );
               else record("noop", cur.id ?? null, null, updated.unit ?? null);
               continue;
             }

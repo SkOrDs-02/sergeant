@@ -8,11 +8,12 @@ import {
 import {
   buildDailySeries,
   computePairwiseCorrelations,
-  formatDailySeries,
-  getDailySeries,
+  isNotable,
   MIN_N,
   type DailySeries,
 } from "./dailySeries";
+import { spearman } from "./dailySeriesStats";
+import { formatDailySeries, getDailySeries } from "./dailySeriesTool";
 
 function series(
   metrics: DailySeries["metrics"],
@@ -41,20 +42,101 @@ function seedJournal(
   }));
 }
 
+/** Ряд без тренду: рівна рампа збігалась би вже з самим календарем. */
+const MIXED = [5, 1, 8, 3, 10, 2, 7, 4, 9, 6];
+
 describe("computePairwiseCorrelations", () => {
+  const pair = (a: number[], b: number[], openDay?: string) =>
+    computePairwiseCorrelations({
+      ...series(
+        ["spending", "habit_rate"],
+        { spending: a, habit_rate: b },
+        a.length,
+      ),
+      openDay,
+    })[0];
+
+  it("одна велика сума не вирішує все (оренда)", () => {
+    const habits = [...MIXED, ...MIXED].map((v) => v * 10);
+    const spend = habits.map((v) => 1000 - v * 5);
+    const before = pair(spend, habits)!;
+    // Оренда в день, коли всі звички виконано.
+    spend[habits.indexOf(100)] = 14_000;
+    const after = pair(spend, habits)!;
+    expect(before.r).toBeCloseTo(-1, 5);
+    expect(after.r).toBeLessThan(-0.6);
+    expect(isNotable(after)).toBe(true);
+  });
+
+  it("спільний повільний тренд не є звʼязком", () => {
+    const n = 30;
+    const grow = (noise: number) =>
+      Array.from({ length: n }, (_, i) => i + ((i * noise) % 11));
+    const c = pair(grow(7), grow(5))!;
+    expect(Math.abs(c.r)).toBeLessThan(0.4);
+    expect(
+      pair(
+        Array.from({ length: n }, (_, i) => i),
+        grow(7),
+      )!.r,
+    ).toBe(0);
+  });
+
+  it("незавершений сьогоднішній день не враховується", () => {
+    const a = [...MIXED, 999];
+    const b = [...MIXED, 0];
+    expect(pair(a, b, "2026-01-11")).toMatchObject({ n: 10 });
+    expect(pair(a, b, "2026-01-11")!.r).toBeCloseTo(1, 5);
+    expect(pair(a, b)!.n).toBe(11);
+  });
+
+  it("спільний ритм вихідних не є звʼязком", () => {
+    // Дні 2026-01-03 і далі: субота й неділя вищі в обох величинах.
+    const wave = [3, 1, 4, 2, 5];
+    const other = [2, 5, 1, 3, 4, 1, 3];
+    const isWeekend = (i: number) => [2, 3].includes(i % 7);
+    const s = series(
+      ["spending", "sleep"],
+      {
+        spending: Array.from(
+          { length: 28 },
+          (_, i) => (wave[i % 5] ?? 0) + (isWeekend(i) ? 20 : 0),
+        ),
+        sleep: Array.from(
+          { length: 28 },
+          (_, i) => (other[(i * 3) % 7] ?? 0) + (isWeekend(i) ? 20 : 0),
+        ),
+      },
+      28,
+    );
+    const [c] = computePairwiseCorrelations(s);
+    expect(
+      spearman(s.raw["spending"] as number[], s.raw["sleep"] as number[]),
+    ).toBeGreaterThan(0.5);
+    expect(Math.abs(c!.r)).toBeLessThan(0.4);
+  });
+
+  it("що менше днів, то сильнішим має бути збіг", () => {
+    expect(isNotable({ n: 9, r: 1 })).toBe(false);
+    expect(isNotable({ n: 10, r: 0.84 })).toBe(false);
+    expect(isNotable({ n: 10, r: -0.87 })).toBe(true);
+    expect(isNotable({ n: 30, r: 0.5 })).toBe(false);
+    expect(isNotable({ n: 60, r: 0.41 })).toBe(true);
+    expect(isNotable({ n: 60, r: 0.39 })).toBe(false);
+  });
+
   it("perfect positive correlation → r ≈ 1", () => {
     const s = series(
       ["spending", "income"],
       {
-        spending: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-        income: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20],
+        spending: MIXED,
+        income: MIXED.map((v) => v * 2),
       },
       10,
     );
     const [c] = computePairwiseCorrelations(s);
     expect(c).toBeDefined();
-    expect(c!.pearson).toBeCloseTo(1, 5);
-    expect(c!.spearman).toBeCloseTo(1, 5);
+    expect(c!.r).toBeCloseTo(1, 5);
     expect(c!.n).toBe(10);
   });
 
@@ -62,13 +144,13 @@ describe("computePairwiseCorrelations", () => {
     const s = series(
       ["weight", "kcal"],
       {
-        weight: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-        kcal: [20, 18, 16, 14, 12, 10, 8, 6, 4, 2],
+        weight: MIXED,
+        kcal: MIXED.map((v) => 22 - v * 2),
       },
       10,
     );
     const [c] = computePairwiseCorrelations(s);
-    expect(c!.pearson).toBeCloseTo(-1, 5);
+    expect(c!.r).toBeCloseTo(-1, 5);
   });
 
   it(`only pairwise-complete days count; skips pairs with < ${MIN_N} common points`, () => {
@@ -89,14 +171,14 @@ describe("computePairwiseCorrelations", () => {
       ["spending", "income"],
       {
         // day 6 spending missing → dropped from the pair, rest perfectly correlated
-        spending: [1, 2, 3, 4, 5, undefined, 7, 8, 9, 10, 11],
-        income: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110],
+        spending: [...MIXED.slice(0, 5), undefined, ...MIXED.slice(5)],
+        income: [...MIXED.slice(0, 5), 60, ...MIXED.slice(5)],
       },
       11,
     );
     const [c] = computePairwiseCorrelations(s);
     expect(c!.n).toBe(10);
-    expect(c!.pearson).toBeCloseTo(1, 5);
+    expect(c!.r).toBeCloseTo(1, 5);
   });
 
   it("flat metric (zero variance) → NaN, not a crash", () => {
@@ -109,8 +191,23 @@ describe("computePairwiseCorrelations", () => {
       10,
     );
     const [c] = computePairwiseCorrelations(s);
-    expect(Number.isNaN(c!.pearson)).toBe(true);
+    expect(Number.isNaN(c!.r)).toBe(true);
     expect(c!.constant).toEqual(["water"]);
+  });
+
+  it("два дні, що збіглись, ще не звʼязок", () => {
+    const col = (n: number) =>
+      Array.from({ length: 30 }, (_, i) => (i < n ? 1 : 0));
+    const at = (n: number) =>
+      computePairwiseCorrelations(
+        series(
+          ["workouts", "spending"],
+          { workouts: col(n), spending: col(n) },
+          30,
+        ),
+      )[0]!;
+    expect(at(2).r).toBeNaN();
+    expect(at(3).r).toBeGreaterThan(0.9);
   });
 
   it("стала дробова величина теж не дає випадкового r", () => {
@@ -123,11 +220,11 @@ describe("computePairwiseCorrelations", () => {
       10,
     );
     const [c] = computePairwiseCorrelations(s);
-    expect(c!.pearson).toBeNaN();
+    expect(c!.r).toBeNaN();
   });
 
   it("чат називає причину замість «r=NaN: майже відсутній», решта пар рахується", () => {
-    const ramp = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    const ramp = MIXED;
     const s = series(
       ["spending", "water", "weight"],
       { spending: ramp, water: ramp.map(() => 1950), weight: ramp },
@@ -136,7 +233,7 @@ describe("computePairwiseCorrelations", () => {
     const out = formatDailySeries(s, computePairwiseCorrelations(s), "null");
     expect(out).not.toContain("NaN");
     expect(out).toContain(
-      "spending ↔ water: звʼязок оцінити не можна, n=10: water без змін на всіх спільних днях",
+      "spending ↔ water: звʼязок оцінити не можна, n=10: water майже без змін на спільних днях",
     );
     expect(out).toContain("spending ↔ weight: r=1.00");
   });
@@ -217,8 +314,8 @@ describe("getDailySeries — executor", () => {
       await import("../../../../modules/finyk/lib/monoMirrorReader");
     const nowSec = Math.floor(Date.now() / 1000);
     const txs: Array<{ id: string; amount: number; time: number }> = [];
-    // 10 consecutive days, one expense + one (proportional) income each.
-    for (let d = 0; d < 10; d++) {
+    // 11 consecutive days (today is still open and does not count), one expense + one (proportional) income each.
+    for (let d = 0; d < 11; d++) {
       const t = nowSec - d * 86400;
       txs.push({ id: `e${d}`, amount: -(1000 + d * 100) * 100, time: t });
       txs.push({ id: `i${d}`, amount: (2000 + d * 200) * 100, time: t });
@@ -466,6 +563,8 @@ describe("buildDailySeries — структурні нулі", () => {
       "2026-04-19",
       "2026-04-21",
     ]);
+    // Усі десять днів завершені: сьогоднішній у порівняння не входить.
+    vi.setSystemTime(new Date("2026-04-23T12:00:00"));
     __setFizrukSqliteCacheForTests({
       dailyLog: seedJournal([
         { at: "2026-04-13T09:00:00.000Z", moodScore: 5 },
@@ -491,7 +590,7 @@ describe("buildDailySeries — структурні нулі", () => {
     // уже «так».
     expect(c).toBeDefined();
     expect(c!.n).toBe(10);
-    expect(c!.pearson).toBeCloseTo(1, 5);
+    expect(c!.r).toBeCloseTo(1, 5);
   });
 });
 
@@ -623,8 +722,8 @@ describe("formatDailySeries — correlation strength labels", () => {
     const s = series(
       ["spending", "income"],
       {
-        spending: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-        income: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20],
+        spending: MIXED,
+        income: MIXED.map((v) => v * 2),
       },
       10,
     );
@@ -637,8 +736,8 @@ describe("formatDailySeries — correlation strength labels", () => {
     const s = series(
       ["weight", "kcal"],
       {
-        weight: [10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
-        kcal: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+        weight: MIXED,
+        kcal: MIXED.map((v) => 11 - v),
       },
       10,
     );

@@ -219,6 +219,12 @@ export function listFinykItems(action: ListFinykItemsAction): ChatActionResult {
   return `${parts.join(". ")}. (для моделі: щоб повернути, hide_transaction з mode=restore і цим id)`;
 }
 
+function readUndoCache() {
+  const cache = warmFinykCache();
+  if (!cache) throw new Error(FINYK_COLD_CACHE_MESSAGE);
+  return cache;
+}
+
 export function editSubscription(
   action: EditSubscriptionAction,
 ): ChatActionResult {
@@ -240,7 +246,7 @@ export function editSubscription(
     return {
       result: `Підписку «${title}» видалено (id:${id})`,
       undo: () => {
-        const cur = (warmFinykCache()?.subscriptions ?? []) as SubRow[];
+        const cur = readUndoCache().subscriptions as SubRow[];
         if (cur.some((s) => s.id === id)) return;
         void finykChatWrite("finyk_subs", [...cur, prev]);
       },
@@ -306,7 +312,7 @@ export function editSubscription(
   return {
     result: `Підписку «${title}» оновлено: ${changed.join(", ")} (id:${id})`,
     undo: () => {
-      const cur = (warmFinykCache()?.subscriptions ?? []) as SubRow[];
+      const cur = readUndoCache().subscriptions as SubRow[];
       void finykChatWrite(
         "finyk_subs",
         cur.map((s) => (s.id === id ? prev : s)),
@@ -334,7 +340,7 @@ export function editAsset(action: EditAssetAction): ChatActionResult {
     return {
       result: `Актив «${title}» видалено (id:${id})`,
       undo: () => {
-        const cur = warmFinykCache()?.manualAssets ?? [];
+        const cur = readUndoCache().manualAssets;
         if (cur.some((a) => a.id === id)) return;
         void finykChatWrite("finyk_assets", [...cur, prev]);
       },
@@ -364,7 +370,7 @@ export function editAsset(action: EditAssetAction): ChatActionResult {
   return {
     result: `Актив «${title}» оновлено: ${changed.join(", ")} (id:${id})`,
     undo: () => {
-      const cur = warmFinykCache()?.manualAssets ?? [];
+      const cur = readUndoCache().manualAssets;
       void finykChatWrite(
         "finyk_assets",
         cur.map((a) => (a.id === id ? prev : a)),

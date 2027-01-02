@@ -18,6 +18,14 @@ import {
 const T = (hhmm: string): number => Date.parse(`2026-11-29T${hhmm}:00.000Z`);
 
 describe("службові мітки налаштувань", () => {
+  it("зчитує межу старого рядка без карти часових міток", () => {
+    expect(readMeta({ _sync: { floor: 42 } })).toEqual({
+      floor: 42,
+      ts: {},
+      dv: {},
+    });
+  });
+
   it("зберігає придатні мітки навіть у частково пошкодженому записі", () => {
     expect(
       readMeta({
@@ -542,6 +550,85 @@ describe("v2: ідентичність рахунку готівки (baseCreate
         }
       | undefined;
 
+  it.each([
+    { label: "без попереднього рахунку", state: blank },
+    { label: "із конкурентним рахунком", state: baseState },
+  ])("застосовує повний create $label", ({ state }) => {
+    const account = {
+      createdAt: 2000,
+      initialAmount: 700,
+      adjustments: [{ id: "initial", amount: 50, at: 2001 }],
+      countAsExpenseTxIds: ["expense"],
+      ignoredDepositTxIds: ["deposit"],
+      preferForManual: true,
+      flowOptions: { countDeposits: true },
+      extra: { currencyNote: "saved" },
+    };
+    const parsed = parseFinykPrefsDelta({
+      v: 2,
+      cash: {
+        create: account,
+        baseCreatedAt: account.createdAt,
+        amount: 999,
+        adjustmentsAdd: [{ id: "side", amount: 50, at: 2002 }],
+        countAsExpense: { add: ["side-expense"], remove: [] },
+        ignoredDeposits: { add: ["side-deposit"], remove: [] },
+        flowOptions: { countDeposits: false, countPartialReversals: true },
+        preferForManual: false,
+        extra: { set: { currencyNote: "side" }, remove: [] },
+      },
+    })!;
+    const result = mergeFinykPrefsDelta(
+      state(),
+      parsed,
+      T("10:05"),
+      "device-b",
+    );
+    expect(result.effective.cash).toEqual({ create: account });
+    const { extra, ...stored } = account;
+    expect(cashOf(result.state)).toEqual({ ...stored, ...extra });
+  });
+
+  it.each(["a", "b"] as const)(
+    "за однакового часу тег визначає переможця незалежно від першого пристрою %s",
+    (first) => {
+      const ts = T("10:05");
+      const byDevice = {
+        a: parseFinykPrefsDelta(create(1000, 500))!,
+        b: parseFinykPrefsDelta(create(2000, 700))!,
+      };
+      const second = first === "a" ? "b" : "a";
+      const firstState = mergeFinykPrefsDelta(
+        blank(),
+        byDevice[first],
+        ts,
+        first,
+      ).state;
+      const result = mergeFinykPrefsDelta(
+        firstState,
+        byDevice[second],
+        ts,
+        second,
+      );
+      expect(cashOf(result.state)).toMatchObject({
+        createdAt: 2000,
+        initialAmount: 700,
+      });
+      expect(readMeta(result.state.prefs).ts["cd:1000"]).toBe(ts);
+    },
+  );
+
+  it("порожнє видалення без ідентичності не створює мітки видалення", () => {
+    const result = mergeFinykPrefsDelta(
+      blank(),
+      { v: 2, cash: { clear: true } },
+      T("10:05"),
+    );
+    expect(cashOf(result.state)).toBeUndefined();
+    expect(result.effective.cash).toBeUndefined();
+    expect(readMeta(result.state.prefs).ts).toEqual({});
+  });
+
   it("Б1a: A видалено, створено B; запізнілі поправка й сума до A не чіпають B і не перестворюють A", () => {
     let s = apply(blank(), create(1000), T("10:00"));
     s = apply(s, adj(1000, "a1"), T("10:01"));
@@ -638,6 +725,85 @@ describe("v2: ідентичність рахунку готівки (baseCreate
     expect(cashOf(s)?.createdAt).toBe(2000);
     expect(cashOf(s)?.adjustments.map((a) => a.id)).toEqual(["n"]);
   });
+
+  it.each(["старіше", "новіше"] as const)(
+    "конкурентний рахунок не повертається після видалення переможця, якщо першим надійшло %s створення",
+    (first) => {
+      const attempts = [
+        { delta: parseFinykPrefsDelta(create(1000, 500))!, ts: T("10:00") },
+        { delta: parseFinykPrefsDelta(create(2000, 700))!, ts: T("10:05") },
+      ];
+      if (first === "новіше") attempts.reverse();
+      let state = blank();
+      for (const { delta, ts } of attempts) {
+        state = mergeFinykPrefsDelta(state, delta, ts).state;
+      }
+      expect(cashOf(state)?.createdAt).toBe(2000);
+
+      state = apply(
+        state,
+        { v: 2, cash: { clear: true, baseCreatedAt: 2000 } },
+        T("10:06"),
+      );
+      const replay = mergeFinykPrefsDelta(
+        state,
+        parseFinykPrefsDelta(create(1000, 500))!,
+        T("10:07"),
+      );
+      expect(cashOf(replay.state)).toBeUndefined();
+      expect(replay.effective.cash).toBeUndefined();
+    },
+  );
+
+  it.each([
+    { editAmount: false, expected: 700 },
+    { editAmount: true, expected: 900 },
+  ])(
+    "повторна заміна з тією самою ідентичністю зберігає журнал і дає суму $expected",
+    ({ editAmount, expected }) => {
+      const replace = (initialAmount: number): FinykPrefsDelta => ({
+        v: 2,
+        cash: {
+          baseCreatedAt: 1000,
+          clear: true,
+          create: { createdAt: 2000, initialAmount },
+        },
+      });
+      const initial = apply(blank(), create(1000), T("10:00"));
+      const replaced = mergeFinykPrefsDelta(
+        initial,
+        replace(500),
+        T("10:01"),
+        "a",
+      ).state;
+      const withAdjustment = apply(
+        replaced,
+        adj(2000, "new-adjustment"),
+        T("10:02"),
+      );
+      const current = editAmount
+        ? apply(
+            withAdjustment,
+            { v: 2, cash: { baseCreatedAt: 2000, amount: 900 } },
+            T("10:03"),
+          )
+        : withAdjustment;
+      const result = mergeFinykPrefsDelta(
+        current,
+        replace(700),
+        T("10:01"),
+        "b",
+      );
+      expect(cashOf(result.state)).toMatchObject({
+        createdAt: 2000,
+        initialAmount: expected,
+        adjustments: [{ id: "new-adjustment" }],
+      });
+      expect(result.effective.cash).toEqual(
+        editAmount ? undefined : { baseCreatedAt: 2000, amount: 700 },
+      );
+    },
+  );
 });
 
 describe("legacy-знімок старого клієнта над рядком з мітками", () => {
@@ -652,6 +818,55 @@ describe("legacy-знімок старого клієнта над рядком 
     ...emptyPrefsColumns(),
     prefsJson: JSON.stringify(prefs),
     ...over,
+  });
+
+  it("відновлює готівку зі старого знімка, якщо її ще не видаляли", () => {
+    const restored = leg(
+      blank(),
+      cols({ cashOnHand: { initialAmount: 900, createdAt: 2000 } }),
+      T("10:01"),
+    );
+    expect(cashOf2(restored)).toMatchObject({
+      createdAt: 2000,
+      initialAmount: 900,
+    });
+  });
+
+  it("не відновлює видалене правило зі знімка поруч із пошкодженим елементом", () => {
+    const initial = baseState();
+    const deleted = apply(
+      initial,
+      { v: 2, rules: { upsert: [], remove: ["mr_1"] } },
+      T("10:01"),
+    );
+    deleted.prefs["merchantRules"] = [false, rule("mr_2", "атб")];
+    const restored = leg(
+      deleted,
+      cols({ merchantRules: [rule("mr_1", "сільпо"), rule("mr_2", "атб")] }),
+      T("10:02"),
+    );
+    expect(restored.prefs["merchantRules"]).toEqual([rule("mr_2", "атб")]);
+  });
+
+  it("відсікає старий знімок з іншою ідентичністю після видалення готівки", () => {
+    const opened = apply(
+      blank(),
+      { v: 2, cash: { create: { initialAmount: 100, createdAt: 1000 } } },
+      T("10:00"),
+    );
+    const removed = apply(
+      opened,
+      { v: 2, cash: { clear: true, baseCreatedAt: 1000 } },
+      T("10:05"),
+    );
+    const oldSnapshot = cols({
+      cashOnHand: { initialAmount: 900, createdAt: 2000, adjustments: [] },
+    });
+    expect(cashOf2(leg(removed, oldSnapshot, T("10:01")))).toBeUndefined();
+    expect(cashOf2(leg(removed, oldSnapshot, T("10:06")))).toMatchObject({
+      createdAt: 2000,
+      initialAmount: 900,
+    });
   });
 
   it("старий знімок не повертає зняте виключення, а явна дельта може", () => {
@@ -843,6 +1058,26 @@ describe("невідомі й нові поля готівки та prefs_json",
 });
 
 describe("межа міток", () => {
+  it("під час обрізки зберігає новішу стару мітку без тега пристрою", () => {
+    const retained = "e:retained";
+    const state: FinykPrefsState = {
+      ...blank(),
+      excluded: ["retained"],
+      prefs: { _sync: { ts: { [retained]: 3000 } } },
+    };
+    const incoming = Array.from({ length: 2000 }, (_, i) => `tx${i}`);
+    const merged = apply(
+      state,
+      { v: 2, excluded: { add: incoming, remove: [] } },
+      2000,
+    );
+    const meta = readMeta(merged.prefs);
+    expect(meta.floor).toBe(2000);
+    expect(meta.ts[retained]).toBe(3000);
+    expect(meta.dv).not.toHaveProperty(retained);
+    expect(merged.excluded).toContain("retained");
+  });
+
   it("не росте безмежно: лишаються найновіші", () => {
     let s = baseState();
     for (let i = 0; i < 2100; i++) s = apply(s, exclude(`t${i}`), 1000 + i);

@@ -67,6 +67,41 @@ describe("isChunkLoadError", () => {
     ).toBe(true);
   });
 
+  it("matches a chunk error supplied by an object's string representation", () => {
+    const reason = {
+      toString: () => "Failed to fetch dynamically imported module: x.js",
+    };
+    expect(isChunkLoadError(reason)).toBe(true);
+  });
+
+  it("ignores a rejection object with no readable message", () => {
+    expect(isChunkLoadError(Object.create(null))).toBe(false);
+    expect(
+      isChunkLoadError({
+        toString() {
+          throw new Error("unreadable error");
+        },
+      }),
+    ).toBe(false);
+  });
+
+  it.each(["name", "message", "toString"])(
+    "ignores an error payload whose %s getter throws",
+    (property) => {
+      const reason = Object.defineProperty({}, property, {
+        get() {
+          throw new Error("unreadable property");
+        },
+      });
+      expect(isChunkLoadError(reason)).toBe(false);
+    },
+  );
+
+  it("ignores primitive rejections and non-string results from toString", () => {
+    expect(isChunkLoadError(42)).toBe(false);
+    expect(isChunkLoadError({ toString: () => Symbol("chunk") })).toBe(false);
+  });
+
   // Аудит телеметрії 2026-08-16: 18 користувачів на SERGEANT-API-M /
   // SERGEANT-WEB-R. `sqlite3.wasm` тягне власний `fetch()` у emscripten-glue,
   // тому старі патерни (усі про JS-модулі) цей стейл-асет не бачили.
@@ -87,6 +122,17 @@ describe("isChunkLoadError", () => {
       ),
     ).toBe(true);
   });
+});
+
+it("does not install recovery or reload when there is no browser window", () => {
+  __resetChunkReloadInstalledForTests();
+  vi.stubGlobal("window", undefined);
+  try {
+    expect(() => installChunkLoadRecover()).not.toThrow();
+    expect(reloadOnceForChunkError(1_000)).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 describe("reloadOnceForChunkError", () => {
@@ -114,6 +160,36 @@ describe("reloadOnceForChunkError", () => {
     expect(reloadOnceForChunkError(1_000)).toBe(true);
     expect(reloadSpy).toHaveBeenCalledTimes(1);
     expect(sessionStorage.getItem("__sergeant_chunk_reload_at")).toBe("1000");
+  });
+
+  it("keeps the page when the browser denies access to sessionStorage", () => {
+    const denied = vi
+      .spyOn(window, "sessionStorage", "get")
+      .mockImplementation(() => {
+        throw new DOMException("Storage unavailable", "SecurityError");
+      });
+    try {
+      expect(reloadOnceForChunkError(1_000)).toBe(false);
+      expect(reloadSpy).not.toHaveBeenCalled();
+    } finally {
+      denied.mockRestore();
+    }
+    expect(reloadOnceForChunkError(1_000)).toBe(true);
+  });
+
+  it("keeps the page when the reload budget cannot be persisted", () => {
+    const denied = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new DOMException("Storage full", "QuotaExceededError");
+      });
+    try {
+      expect(reloadOnceForChunkError(1_000)).toBe(false);
+      expect(reloadSpy).not.toHaveBeenCalled();
+    } finally {
+      denied.mockRestore();
+    }
+    expect(reloadOnceForChunkError(1_000)).toBe(true);
   });
 
   // Офлайн reload міняє живий застосунок на порожню сторінку і нічого не
@@ -347,6 +423,26 @@ describe("reloadOnceForChunkError", () => {
       expect(reloadOnceForChunkError(12_000)).toBe(true);
       expect(reloadSpy).toHaveBeenCalledTimes(2);
     });
+
+    it.each(["NaN", "-10"])(
+      "restores the limit after a corrupt counter (%s)",
+      (value) => {
+        const base = 100_000;
+        sessionStorage.setItem(
+          "__sergeant_chunk_reload_first_at",
+          String(base),
+        );
+        sessionStorage.setItem("__sergeant_chunk_reload_count", value);
+        for (let i = 0; i < MAX_RELOADS; i++) {
+          expect(reloadOnceForChunkError(base + i * 11_000)).toBe(true);
+        }
+        expect(reloadOnceForChunkError(base + MAX_RELOADS * 11_000)).toBe(
+          false,
+        );
+        expect(reloadSpy).toHaveBeenCalledTimes(MAX_RELOADS);
+        expect(persistentEventSpy).toHaveBeenCalledOnce();
+      },
+    );
   });
 });
 
@@ -431,6 +527,34 @@ describe("installChunkLoadRecover", () => {
     window.dispatchEvent(event);
     expect(reloadSpy).not.toHaveBeenCalled();
     expect(event.defaultPrevented).toBe(false);
+  });
+
+  it("reloads on a script error with a known chunk failure", () => {
+    installChunkLoadRecover();
+    const event = new ErrorEvent("error", {
+      cancelable: true,
+      error: new TypeError("Failed to fetch dynamically imported module: x.js"),
+    });
+    window.dispatchEvent(event);
+    expect(reloadSpy).toHaveBeenCalledOnce();
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("lets Vite surface the original error when the reload budget cannot be saved", () => {
+    installChunkLoadRecover();
+    const denied = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new DOMException("Storage full", "QuotaExceededError");
+      });
+    try {
+      const event = new Event("vite:preloadError", { cancelable: true });
+      window.dispatchEvent(event);
+      expect(reloadSpy).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(false);
+    } finally {
+      denied.mockRestore();
+    }
   });
 
   it("is idempotent across multiple installs", () => {

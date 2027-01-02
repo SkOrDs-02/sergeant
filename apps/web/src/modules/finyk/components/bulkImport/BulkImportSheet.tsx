@@ -202,6 +202,7 @@ export function BulkImportSheet({
 
   const screenshotInputRef = useRef<HTMLInputElement>(null);
   const csvInputRef = useRef<HTMLInputElement>(null);
+  const documentAttempt = useRef(0);
   const armPinchZoomReset = useResetPinchZoomAfterCameraCapture();
 
   const screenshotAnalyze = useImportScreenshotAnalyze();
@@ -212,7 +213,11 @@ export function BulkImportSheet({
   const resetCommit = commit.reset;
 
   useEffect(() => {
-    if (open) return;
+    if (open) {
+      return () => {
+        documentAttempt.current += 1;
+      };
+    }
     // Deferred to a microtask — see `ReceiptScanSheet.tsx`'s identical
     // comment: a synchronous `setState` directly in the effect body trips
     // `react-hooks/set-state-in-effect`.
@@ -230,6 +235,7 @@ export function BulkImportSheet({
       setProcessing(null);
       setPendingScreenshot(null);
     });
+    return undefined;
   }, [open, resetCommit]);
 
   /** Повертає з `processing` на вибір файлу з поясненням, що пішло не так.
@@ -244,11 +250,13 @@ export function BulkImportSheet({
   const analyzeScreenshot = async (file: File) => {
     setFlowError(null);
     if (!visionPaywall.requireAccess()) return;
+    const attempt = ++documentAttempt.current;
     // Спінер до `await`: стиснення великого фото саме по собі помітна
     // пауза, і саме вона першою читалась як зависання.
     setProcessing({ label: "Готую фото…", hint: SCREENSHOT_SLOW_HINT });
     setStage("processing");
     const imageResult = await readReceiptImageFile(file);
+    if (attempt !== documentAttempt.current) return;
     if (!imageResult.ok) {
       failBackToChoose(imageResult.error);
       return;
@@ -261,6 +269,7 @@ export function BulkImportSheet({
       const { draft } = await screenshotAnalyze.mutateAsync(
         imageResult.payload,
       );
+      if (attempt !== documentAttempt.current) return;
       if (draft.docType === "receipt") {
         failBackToChoose(
           "Це схоже на чек. Відкрий «Сканувати чек», там можна кілька фото одразу.",
@@ -278,6 +287,7 @@ export function BulkImportSheet({
       setProcessing(null);
       setStage("bulk-review");
     } catch (err) {
+      if (attempt !== documentAttempt.current) return;
       visionPaywall.onError(err);
       failBackToChoose(formatReceiptError(err, "Не вдалось розпізнати скрін."));
     }
@@ -319,18 +329,22 @@ export function BulkImportSheet({
   };
 
   const handleStatementSelected = async (file: File) => {
+    const attempt = ++documentAttempt.current;
     setFlowError(null);
     setProcessing({ label: "Читаю виписку…", hint: CSV_SLOW_HINT });
     setStage("processing");
     const fileResult = await readStatementFile(file);
+    if (attempt !== documentAttempt.current) return;
     if (!fileResult.ok) {
       failBackToChoose(fileResult.error);
       return;
     }
     try {
       const response = await statementPreview.mutateAsync(fileResult.payload);
+      if (attempt !== documentAttempt.current) return;
       applyStatementPreview(response, fileResult.payload);
     } catch (err) {
+      if (attempt !== documentAttempt.current) return;
       failBackToChoose(
         formatReceiptError(err, "Не вдалось прочитати виписку."),
       );
@@ -341,6 +355,7 @@ export function BulkImportSheet({
     mapping: Parameters<typeof statementPreview.mutateAsync>[0]["mapping"],
   ) => {
     if (!pendingStatementFile) return;
+    const attempt = ++documentAttempt.current;
     setFlowError(null);
     // Тут стадію НЕ міняємо: мапер лишається змонтованим навмисно (його
     // власні колонки живуть у `useState`, і підміна на спінер губила б
@@ -351,8 +366,10 @@ export function BulkImportSheet({
         ...pendingStatementFile,
         mapping,
       });
+      if (attempt !== documentAttempt.current) return;
       applyStatementPreview(response, pendingStatementFile);
     } catch (err) {
+      if (attempt !== documentAttempt.current) return;
       setFlowError(formatReceiptError(err, "Не вдалось прочитати виписку."));
     }
   };
@@ -365,6 +382,7 @@ export function BulkImportSheet({
       profile: commitProfile,
       rows: reviewRows,
     });
+    if (!outcome) return;
     const done = outcome.committedRowIds;
     if (done.size > 0)
       setReviewRows((r) => r.filter((row) => !done.has(row.id)));
@@ -389,8 +407,7 @@ export function BulkImportSheet({
 
   const handleUndo = async () => {
     try {
-      await commit.undoAll();
-      onClose();
+      if (await commit.undoAll()) onClose();
     } catch (err) {
       setFlowError(formatReceiptError(err, "Не вдалось скасувати імпорт."));
     }

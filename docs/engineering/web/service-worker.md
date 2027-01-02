@@ -60,6 +60,11 @@ Waiting-SW тоді лишається, а користувач бачить man
 
 Перехоплення бази іншою вкладкою (`dbOwnership`/`yieldOwnership`, «Працювати тут») — задумана multi-tab специфікація; введене там захищено тим самим механізмом `formDrafts`, що й замок застосунку: перед закриттям бази й віддачею лока `useFormDraftLifecycle` через `onBeforeYield` синхронно записує знімки живих форм (без файлів фото) у sessionStorage, а після перезавантаження форма відновлює чернетку на маунті.
 
+Якщо браузер блокує читання або запис бюджету reload у `sessionStorage`,
+помилка завантаження доходить до звичайного обробника. Спроба без
+збереженого бюджету могла б повторюватися на кожному новому документі.
+Пошкоджений лічильник починається з нуля, ліміт і пауза між спробами діють далі.
+
 ### Шар 4 — build-id hard-floor
 
 Якщо stale client пропустив усі попередні шари (network failure на `registration.update()`, відсутній SW pipeline, mid-deploy race) — кожна `/api/*` відповідь повертає `X-Server-Build-Id: <short-sha>`. [`@shared/api`](../../../apps/web/src/shared/api/index.ts) пропускає header у [`serverBuildIdBus`](../../../apps/web/src/shared/api/serverBuildIdBus.ts), що bridges-ить його до `setupAutoUpdate`-controller-а через `subscribeServerBuildId`.
@@ -95,6 +100,7 @@ Waiting-SW тоді лишається, а користувач бачить man
 - **Діагностика.** Якщо `#root` порожній і сторінку контролює SW, сторож шле йому `SW_FETCH_DIAG` через `MessageChannel` (1.5 с на відповідь). SW віддає знімок кільцевого буфера [`sw/fetchDiag.ts`](../../../apps/web/src/sw/fetchDiag.ts): останні 60 fetch-подій (шлях без query, id-сегменти замасковані; режим, призначення, обробник Workbox, остання стадія, початок/кінець, результат) і позначки часу `SW_SET_USER` / `CLEAR_SW_CACHES` (початок і кінець) та `activate`. Запис без `handler` і без кінця означає «подія дійшла до SW, жоден route не взяв»; з `handler` і без кінця означає, що завис усередині стратегії (стадія показує де).
 - **Звіт.** У момент спрацювання мережі немає, тому сторож кладе JSON у `sessionStorage["sergeant.boot_watchdog_report"]`; на наступному буті [`bootWatchdogReport.ts`](../../../apps/web/src/core/observability/bootWatchdogReport.ts) (виклик у `main.tsx` після `initSentry()`) шле його в Sentry (`boot watchdog: #root stayed empty`, теги `boot_watchdog.*`) і видаляє.
 - **Відновлення.** Не частіше раз на хвилину (мітка `sergeant.boot_watchdog_at`; без `sessionStorage` не діє зовсім). Контрольована сторінка, що застрягла в `loading` або має завислі SW-fetch: `unregister()` усіх реєстрацій і reload (мережа повз SW; `registerSW` на наступному буті поставить воркер заново). Інакше простий reload, як і раніше.
+- **Перевірка перед перезавантаженням.** Сторож перечитує `#root` після відповіді SW чи таймауту. Якщо сторінка вже змонтувалася, відновлення завершується. Після початку зняття реєстрації лише перший результат або таймаут може викликати reload, і тільки якщо `#root` досі порожній.
 - **CSP.** `script-src` без `'unsafe-inline'`, тож хеш тіла скрипта (`'sha256-…'`) стоїть у `<meta>` CSP `index.html` і в заголовку `vercel.json`. Змінив текст скрипта — онови обидва хеші; [`bootWatchdog.test.ts`](../../../apps/web/src/core/lib/bootWatchdog.test.ts) падає з підказкою нового значення. `<!-- prettier-ignore -->` над скриптом обовʼязковий: форматування змінило б байти й хеш.
 
 ## Перехід між сторінками у Firefox

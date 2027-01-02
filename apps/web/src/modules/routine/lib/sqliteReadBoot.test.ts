@@ -31,7 +31,8 @@ vi.mock("../../../core/db/sqlite.js", () => ({
   readActiveSqliteUserId: activeUserIdMock,
 }));
 vi.mock("./clientMigrate.js", () => ({ migrateRoutine: migrateMock }));
-vi.mock("./sqliteReader.js", () => ({
+vi.mock("./sqliteReader.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./sqliteReader.js")>()),
   refreshSqliteCompletions: refreshCompletionsMock,
   refreshSqliteRoutineState: refreshStateMock,
   holdRoutineColdPatchAfterBootFailure: () => false,
@@ -45,6 +46,7 @@ import {
   ROUTINE_BOOT_RETRY_DELAYS_MS,
   __resetSqliteReadBootForTests,
   bootSqliteReadPath,
+  prepareRoutineReadPathForUser,
 } from "./sqliteReadBoot";
 
 describe("bootSqliteReadPath", () => {
@@ -81,6 +83,26 @@ describe("bootSqliteReadPath", () => {
     getSqliteDbMock.mockClear();
     expect(await bootSqliteReadPath("u1")).toBe(false);
     expect(getSqliteDbMock).not.toHaveBeenCalled();
+  });
+
+  it("відкриття бази гостя після зміни акаунта не блокує новий бут", async () => {
+    let release!: (handle: { migrationClient: () => { id: string } }) => void;
+    const opening = new Promise<{ migrationClient: () => { id: string } }>(
+      (resolve) => {
+        release = resolve;
+      },
+    );
+    prepareRoutineReadPathForUser("local-anon");
+    getSqliteDbMock.mockImplementationOnce(() => opening);
+    const guest = bootSqliteReadPath("local-anon");
+    prepareRoutineReadPathForUser("u1");
+    release({ migrationClient: () => ({ id: "guest-client" }) });
+
+    expect(await guest).toBe(false);
+    expect(refreshCompletionsMock).not.toHaveBeenCalled();
+    expect(refreshStateMock).not.toHaveBeenCalled();
+    expect(await bootSqliteReadPath("u1")).toBe(true);
+    expect(refreshStateMock).toHaveBeenCalledWith({ id: "client" }, "u1");
   });
 
   it("falls back and records telemetry when boot throws", async () => {

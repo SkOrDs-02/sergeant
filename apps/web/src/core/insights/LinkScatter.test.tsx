@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { LinkScatter, axisTicks, groupDots } from "./LinkScatter";
+import { LinkScatter, axisTicks, groupDots, axisCap } from "./LinkScatter";
 
 describe("axisTicks", () => {
   it("круглі поділки накривають дані", () => {
@@ -81,7 +81,9 @@ describe("LinkScatter", () => {
     const dots = screen.getAllByTestId("link-day");
     expect(dots).toHaveLength(3);
     expect(dots.filter((d) => d.dataset["today"])).toHaveLength(1);
-    expect(screen.getByText("сьогодні, ще триває")).toBeInTheDocument();
+    expect(
+      screen.getByText("сьогодні, ще триває, у порівняння не входить"),
+    ).toBeInTheDocument();
     expect(screen.getByText(/^14 /)).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Три дні" })).toBeInTheDocument();
   });
@@ -135,7 +137,9 @@ describe("LinkScatter", () => {
         label="Три дні"
       />,
     );
-    const note = screen.getByText("сьогодні, ще триває");
+    const note = screen.getByText(
+      "сьогодні, ще триває, у порівняння не входить",
+    );
     expect(screen.getByRole("img")).not.toContainElement(note);
   });
 
@@ -212,4 +216,13 @@ describe("LinkScatter", () => {
       ).toEqual(["50%", "75%"]);
     },
   );
+});
+
+describe("axisCap", () => {
+  it("ріже вісь лише там, де один-два дні в рази вищі за решту", () => {
+    const usual = [100, 200, 300, 400, 500, 600, 700, 300, 200, 100, 400];
+    expect(axisCap([...usual, 14000])).toBe(700);
+    expect(axisCap([...usual, 900])).toBeNull();
+    expect(axisCap([100, 200, 14000])).toBeNull();
+  });
 });

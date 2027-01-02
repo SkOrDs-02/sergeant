@@ -26,9 +26,9 @@ import { useFizrukSqliteReadTick } from "../../modules/fizruk/lib/sqliteReadGate
 import { useNutritionSqliteReadTick } from "../../modules/nutrition/lib/sqliteReadGate";
 import {
   CrossModuleLinkCard,
-  linkTitle,
   type CrossModuleLinkCardProps,
 } from "./CrossModuleLinkCard";
+import { linkTitle } from "./crossModuleLinkCopy";
 import { CrossModuleLinkRow } from "./CrossModuleLinkRow";
 import {
   buildCrossModuleSeries,
@@ -73,6 +73,11 @@ function quietLinkText(q: QuietLink): string {
   if (q.reason === "unsteady") {
     const { poleA, poleB } = silentPoles(q.a, q.b);
     return T.unsteady.replace("{title}", linkTitle(poleA, poleB));
+  }
+  if (q.reason === "faded") {
+    return T.faded
+      .replace("{phrase}", q.phrase)
+      .replace("{days}", String(WINDOW_DAYS));
   }
   const base = q.since
     ? T.quietSince.replace(

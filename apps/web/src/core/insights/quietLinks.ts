@@ -20,7 +20,7 @@ import {
   type DailySeries,
 } from "../lib/chatActions/crossActions/dailySeries";
 import type { CrossModuleLinkModule } from "./CrossModuleLinkCard";
-import { metricModule } from "./crossModuleLinkData";
+import { metricModule } from "./metricModules";
 import {
   WINDOW_DAYS,
   isCurrentPhrase,
@@ -36,6 +36,9 @@ import {
  * 60-денному вікні ще не встигає тихо розсипатись.
  */
 export const QUIET_AFTER_DAYS = 7;
+
+/** Стільки днів кажемо, що збіг послабшав; далі це вже не новина. */
+const FADED_SHOWN_DAYS = 14;
 
 /** Скільки пояснень показуємо над секцією: більше вже шум. */
 const MAX_QUIET = 2;
@@ -117,14 +120,16 @@ export type QuietLink =
       /** Останній день із записом у вікні, або `null`, якщо у вікні записів нема. */
       since: string | null;
     }
+  /** Записи є, а збіг за останні 60 днів уже нижчий за поріг. */
+  | { reason: "faded"; phrase: string }
   /** Без днів, де записано мало калорій, пара показує інше. */
   | { reason: "unsteady"; a: DailyMetric; b: DailyMetric };
 
 /**
  * Звʼязки, які вже бували помітними, зараз ні, і причина видна: один із
- * модулів тиждень і довше без записів або звʼязок не витримав перевірок на
- * днях їжі. Звʼязок, що ослаб при живих обох модулях, сюди не потрапляє: це
- * вже не мовчання, а відповідь даних.
+ * модулів тиждень і довше без записів, звʼязок не витримав перевірок на днях
+ * їжі або послабшав при живих модулях. Останнє кажемо два тижні: без цього
+ * картка просто зникала (рішення власника 2027-01-02, історія звʼязку).
  */
 export function quietLinks(
   series: DailySeries,
@@ -145,6 +150,7 @@ export function quietLinks(
     if (failed) {
       out.push({ reason: "unsteady", ...failed });
     } else if (isCurrentPhrase(link.a, link.b, link.phrase)) {
+      const silentBefore = out.length;
       for (const metric of metrics as DailyMetric[]) {
         const last = lastActiveDay(series, metric);
         if (last === null || last <= cutoff) {
@@ -156,6 +162,12 @@ export function quietLinks(
           });
           break;
         }
+      }
+      if (
+        out.length === silentBefore &&
+        link.seenOn >= shiftDayKey(series.to, -FADED_SHOWN_DAYS)
+      ) {
+        out.push({ reason: "faded", phrase: link.phrase });
       }
     }
     if (out.length >= MAX_QUIET) break;

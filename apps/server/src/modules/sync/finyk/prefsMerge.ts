@@ -362,11 +362,12 @@ export function mergeFinykPrefsDelta(
       ts: meta.ts[`ca:${id}`] ?? id,
       dv: meta.dv[`ca:${id}`] ?? "",
     });
-    const bury = (id: number): void => {
+    const bury = (id: number, deletedAt = opTsMs): void => {
       const prev = meta.ts[`cd:${id}`];
-      if (prev === undefined || opTsMs > prev) meta.ts[`cd:${id}`] = opTsMs;
+      if (prev === undefined || deletedAt > prev)
+        meta.ts[`cd:${id}`] = deletedAt;
       const last = meta.ts["cdel"];
-      if (last === undefined || opTsMs > last) meta.ts["cdel"] = opTsMs;
+      if (last === undefined || deletedAt > last) meta.ts["cdel"] = deletedAt;
     };
 
     // 1. Видалення: лише рахунок із цією ідентичністю; час не порівнюється
@@ -415,10 +416,14 @@ export function mergeFinykPrefsDelta(
       } else if (cur) {
         const c0 = ctsOf(cur.createdAt);
         const wins = opTsMs > c0.ts || (opTsMs === c0.ts && tag >= c0.dv);
-        if (!legacy && wins && accepts(`ca:${id}`)) {
+        if (!legacy && !wins) {
+          // Та сама мітка, яку поставив би переможець, замінивши рахунок.
+          bury(id, c0.ts);
+        } else if (!legacy && accepts(`ca:${id}`)) {
           bury(cur.createdAt);
           stamp(`ca:${id}`);
-          c.create = foldCreate(create, d);
+          // Повний create задає стан нового рахунку, як і на клієнті.
+          c.create = { ...create };
           cur = readCash({
             ...c.create,
             adjustments: c.create.adjustments ?? [],
@@ -431,7 +436,7 @@ export function mergeFinykPrefsDelta(
         !(legacy && opTsMs <= (meta.ts["cdel"] ?? 0))
       ) {
         stamp(`ca:${id}`);
-        c.create = foldCreate(create, d);
+        c.create = { ...create };
         cur = readCash({
           ...c.create,
           adjustments: c.create.adjustments ?? [],
@@ -508,40 +513,5 @@ function explodeCreate(
   if (cr.flowOptions) out.flowOptions = cr.flowOptions;
   if (cr.extra && Object.keys(cr.extra).length)
     out.extra = { set: cr.extra, remove: [] };
-  return out;
-}
-
-/** Початковий стан нового рахунку + правки тієї ж дельти (`create` + поправки). */
-function foldCreate(
-  cr: CashCreateDelta,
-  d: NonNullable<FinykPrefsDelta["cash"]>,
-): CashCreateDelta {
-  const out: CashCreateDelta = { ...cr };
-  const applicable =
-    d.baseCreatedAt === undefined || d.baseCreatedAt === cr.createdAt;
-  if (!applicable || d.create) return out;
-  if (d.adjustmentsAdd?.length)
-    out.adjustments = [...(out.adjustments ?? []), ...d.adjustmentsAdd];
-  if (d.countAsExpense?.add.length)
-    out.countAsExpenseTxIds = [
-      ...(out.countAsExpenseTxIds ?? []),
-      ...d.countAsExpense.add,
-    ];
-  if (d.ignoredDeposits?.add.length)
-    out.ignoredDepositTxIds = [
-      ...(out.ignoredDepositTxIds ?? []),
-      ...d.ignoredDeposits.add,
-    ];
-  if (d.preferForManual === true) out.preferForManual = true;
-  if (d.flowOptions) {
-    const flow: Partial<Record<CashFlowOptionKey, boolean>> = {
-      ...(out.flowOptions ?? {}),
-    };
-    for (const k of CASH_FLOW_OPTION_KEYS)
-      if (d.flowOptions[k] === true) flow[k] = true;
-    out.flowOptions = flow;
-  }
-  if (d.extra?.set && Object.keys(d.extra.set).length)
-    out.extra = { ...(out.extra ?? {}), ...d.extra.set };
   return out;
 }

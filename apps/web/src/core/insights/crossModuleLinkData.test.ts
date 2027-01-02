@@ -273,7 +273,7 @@ describe("closestCrossModulePair", () => {
 });
 
 describe("pairSplit", () => {
-  it("ділить дні за медіаною і рахує два середні тієї самої метрики", () => {
+  it("ділить дні за медіаною і порівнює звичайні дні тієї самої метрики", () => {
     const s = series(
       {
         workout_volume: [0, 0, 0, 0, 100, 200, 300],
@@ -284,6 +284,7 @@ describe("pairSplit", () => {
     expect(pairSplit(s, "workout_volume", "kcal", 0.9)).toEqual({
       high: 2000,
       low: 1000,
+      typical: true,
     });
   });
 
@@ -298,6 +299,34 @@ describe("pairSplit", () => {
     expect(pairSplit(s, "habit_rate", "spending", -0.9)).toEqual({
       high: 100,
       low: 300,
+      typical: true,
+    });
+  });
+
+  it("одна оренда не зсуває число, а нульові дні лишають середнє", () => {
+    const rent = series(
+      {
+        sleep: [6, 6, 6, 6, 8, 8, 8],
+        spending: [700, 800, 900, 14000, 200, 300, 400],
+      },
+      7,
+    );
+    expect(pairSplit(rent, "sleep", "spending", -0.8)).toEqual({
+      high: 300,
+      low: 850,
+      typical: true,
+    });
+    const zeros = series(
+      {
+        habit_rate: [0, 0, 0, 0, 100, 100, 100],
+        spending: [0, 0, 0, 0, 0, 0, 900],
+      },
+      7,
+    );
+    expect(pairSplit(zeros, "habit_rate", "spending", 0.5)).toEqual({
+      high: 300,
+      low: 0,
+      typical: false,
     });
   });
 

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import type { DailySeries } from "../lib/chatActions/crossActions/dailySeries";
 import type { NotablePair } from "./digestCorrelations";
+import { shiftDayKey } from "./digestCorrelations";
 import { lastActiveDay, quietLinks, recordNotableLinks } from "./quietLinks";
 
 const DAYS = Array.from(
@@ -30,8 +31,8 @@ const PAIR: NotablePair = {
   b: "kcal",
   phrase: "коли обсяг тренувань був більшим, калорій записано більше",
   n: 12,
-  pearson: 0.6,
-  weakest: { n: 12, pearson: 0.6 },
+  r: 0.6,
+  weakest: { n: 12, r: 0.6 },
 };
 
 const NONE = { notable: [], unsteady: [] };
@@ -57,9 +58,15 @@ describe("F-5: звʼязок, чий модуль замовк", () => {
     ]);
   });
 
-  it("звʼязок, що ослаб при живих обох модулях, не пояснюється мовчанням", () => {
-    const remembered = recordNotableLinks([PAIR], "2026-09-10");
-    expect(quietLinks(series(20, 20), NONE, remembered)).toEqual([]);
+  it("звʼязок, що ослаб при живих обох модулях, два тижні називає себе", () => {
+    const remembered = (seenOn: string) => recordNotableLinks([PAIR], seenOn);
+    const live = series(20, 20);
+    expect(
+      quietLinks(live, NONE, remembered(shiftDayKey(live.to, -14))),
+    ).toEqual([{ reason: "faded", phrase: PAIR.phrase }]);
+    expect(
+      quietLinks(live, NONE, remembered(shiftDayKey(live.to, -15))),
+    ).toEqual([]);
   });
 
   it("поки звʼязок помітний, пояснення немає", () => {

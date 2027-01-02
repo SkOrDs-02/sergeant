@@ -1,5 +1,7 @@
 # @sergeant/design-tokens
 
+> **Status:** Active
+
 Єдине джерело брендових дизайн-токенів Sergeant — кольори, типографія, opacity scale. Tailwind preset для web і mobile.
 
 ## Що всередині
@@ -45,7 +47,10 @@ export default { presets: [preset] /* … */ };
 pnpm --filter @sergeant/design-tokens typecheck  # no-op — пакет без TS-сорсів
 pnpm --filter @sergeant/design-tokens lint       # no-op — пакет без TS-сорсів
 pnpm --filter @sergeant/design-tokens test       # Vitest (snapshot-тести токенів)
+pnpm --filter @sergeant/design-tokens test:coverage
 ```
+
+Команда покриття входить у плановий CI і створює `coverage/coverage-summary.json`. Спільний мінімум покриття рядків задано в [`coverage-thresholds.json`](../../coverage-thresholds.json).
 
 ## Глибше
 

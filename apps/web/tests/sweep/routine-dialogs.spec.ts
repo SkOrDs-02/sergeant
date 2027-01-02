@@ -43,6 +43,10 @@ test("rich routine profile saves a renamed habit after reload", async ({
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox").first().fill("Вода після прогулянки");
   await dialog.getByRole("button", { name: "Зберегти зміни" }).click();
+  const details = page.getByRole("dialog", { name: "Вода після прогулянки" });
+  await expect(details).toBeVisible();
+  await details.getByRole("button", { name: "Закрити", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
   await expect(row("Вода після прогулянки")).toBeVisible();
   await page.reload();
   await expect(row("Вода після прогулянки")).toBeVisible({

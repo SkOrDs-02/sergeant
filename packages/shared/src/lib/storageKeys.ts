@@ -116,9 +116,15 @@ export const STORAGE_KEYS = {
    * phrase, seenOn } }`. Потрібні F-5 (спека `reward-loop-and-reminders.md`):
    * коли модуль замовк, звʼязок має сказати це прямо, а не тихо зникнути,
    * а без памʼяті про нього зниклий звʼязок не відрізнити від ніколи не
-   * баченого.
+   * баченого. v2 (2027-01-02): пари v1 помітило старе правило, і «послабшав»
+   * про них означало б зміну методики, а не записів.
    */
-  LINKS_REMEMBERED: "insights_links_remembered_v1",
+  LINKS_REMEMBERED: "insights_links_remembered_v2",
+  /**
+   * Двотижнева перевірка звички: `{ habitId, habitName, metric, startedOn }`.
+   * Лише старт; підсумок щоразу рахується із записів. Без синку.
+   */
+  HABIT_TRIAL: "insights_habit_trial_v1",
   NUTRITION_QUICK_STATS: "nutrition_quick_stats",
 
   // PWA / install prompts
@@ -435,7 +441,7 @@ export const STORAGE_KEYS = {
    */
   // v2 (2026-12-26): перевірки v1 пройшли без трьох вибірок днів їжі, тож
   // ступінь, зароблений на них, не переноситься.
-  CROSS_MODULE_LINK_HISTORY: "hub_cross_module_link_history_v2",
+  CROSS_MODULE_LINK_HISTORY: "hub_cross_module_link_history_v3",
   /**
    * Картку «Що видно з історії банку» на хабі закрили (С-4 (б), спека
    * `hub-newcomer-card-and-insights.md`): `"1"`. Одноразова на профіль

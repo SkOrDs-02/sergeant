@@ -315,12 +315,15 @@ async function readIteration(
         if (!line.startsWith("data: ")) continue;
         const raw = line.slice(6).trim();
         if (raw === "[DONE]") continue;
-        let ev: StreamEvent;
+        let parsed: unknown;
         try {
-          ev = JSON.parse(raw) as StreamEvent;
+          parsed = JSON.parse(raw);
         } catch {
           continue;
         }
+        if (parsed === null || typeof parsed !== "object") continue;
+        const ev = parsed as StreamEvent;
+        if (typeof ev.type !== "string") continue;
         sawEvent = true;
         handle(ev);
         // `handle` міняє `outcome` у замиканні, звуження TS цього не бачить.

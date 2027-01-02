@@ -26,6 +26,7 @@
  */
 import { messages } from "@shared/i18n/uk";
 import {
+  isClosedDay,
   type DailyMetric,
   type DailySeries,
 } from "../lib/chatActions/crossActions/dailySeries";
@@ -34,75 +35,38 @@ import {
   splitMetric,
   type NotablePair,
 } from "./digestCorrelations";
+import { median } from "../lib/chatActions/crossActions/dailySeriesStats";
+import { metricModule } from "./metricModules";
 import type {
   CrossModuleLinkCardProps,
   CrossModuleLinkDay,
-  CrossModuleLinkModule,
   CrossModuleLinkPole,
 } from "./CrossModuleLinkCard";
 import { formatNumberUk } from "@sergeant/shared";
+import { formatClock } from "@shared/lib/time/formatClock";
 import { maskAmount } from "@finyk/lib/balanceVisibility";
-
-/**
- * Метрика → модуль, якому вона належить. Тримає module-accent containment:
- * полюс фарбується акцентом СВОГО модуля, тож зіставлення має бути одне на
- * весь продукт, а не вгадуватись на місці рендеру.
- *
- * AI-CONTEXT: `wellbeing` спершу було записано в Рутину — помилково.
- * Самопочуття пишеться і читається зі ЩОДЕННИКА ФІЗРУКА (`readFizrukDaily`
- * у `dailySeries.ts`, запис через `fizrukActions/wellbeing.ts`) — того
- * самого, звідки береться вага. Помилка була не косметична: вона
- * перевертала фільтр `isCrossModule` на двох парах — `habit_rate ×
- * wellbeing` дарма відкидалась як внутрішньомодульна, а `workout_volume ×
- * wellbeing` дарма вважалась крос-модульною.
- *
- * Наслідок, який варто знати: Рутина має рівно ОДНУ метрику —
- * `habit_rate`. Усі її крос-модульні пари йдуть тільки через неї.
- */
-const METRIC_MODULE: Record<DailyMetric, CrossModuleLinkModule> = {
-  spending: "finyk",
-  income: "finyk",
-  kcal: "nutrition",
-  protein: "nutrition",
-  water: "nutrition",
-  workout_volume: "fizruk",
-  workouts: "fizruk",
-  weight: "fizruk",
-  wellbeing: "fizruk",
-  habit_rate: "routine",
-  // Витрати за категорією — Фінік, як і будь-які інші гроші. Саме тому
-  // пари «алкоголь × самопочуття/калорії/звички» рахуються крос-модульними
-  // (`isCrossModule`), а «алкоголь × spending» — ні, і це правильно: обидва
-  // полюси там з одного модуля й одних даних.
-  alcohol_spending: "finyk",
-  smoking_spending: "finyk",
-};
 
 /**
  * Округлення під величину: тисячі гривень з розрядами, дрібні лічильники
  * («1.3 тренування») — з десятковою, бо ціле «1» приховало б різницю між
  * «майже щодня» і «через день».
  */
-/** Модуль, якому належить метрика (для F-5 і моментів звʼязку). */
-export function metricModule(metric: DailyMetric): CrossModuleLinkModule {
-  return METRIC_MODULE[metric];
-}
-
 /**
  * Гроші: «Приховати суми» ховає їх і тут (картка, дні, спостереження).
  * Решта метрик Фініка немає, тож модуля досить.
  */
 export function isMoneyMetric(metric: DailyMetric): boolean {
-  return METRIC_MODULE[metric] === "finyk";
+  return metricModule(metric) === "finyk";
 }
 
-function formatPoleValue(mean: number, metric: DailyMetric): string {
+export function formatPoleValue(mean: number, metric: DailyMetric): string {
   if (!Number.isFinite(mean)) return "—";
   if (isMoneyMetric(metric)) return maskAmount(formatPlain(mean, metric));
   return formatPlain(mean, metric);
 }
 
 function formatPlain(mean: number, metric: DailyMetric): string {
+  if (metric === "last_meal_eve") return formatClock(mean);
   if (metric === "weight") {
     return formatNumberUk(mean, {
       minimumFractionDigits: 1,
@@ -115,7 +79,8 @@ function formatPlain(mean: number, metric: DailyMetric): string {
 }
 
 /**
- * Середні обох метрик по спільних днях. Повертає `null`, якщо спільних днів
+ * Середні обох метрик по спільних завершених днях (сьогодні ще триває і в
+ * `r` не входить). Повертає `null`, якщо спільних днів
  * немає — тоді картка для цієї пари просто не будується.
  */
 export function pairwiseMeans(
@@ -132,6 +97,7 @@ export function pairwiseMeans(
   let n = 0;
   const len = Math.min(colA.length, colB.length);
   for (let i = 0; i < len; i += 1) {
+    if (!isClosedDay(series, i)) continue;
     const va = colA[i];
     const vb = colB[i];
     if (va === undefined || vb === undefined) continue;
@@ -148,7 +114,7 @@ export function pairwiseMeans(
 const MIN_SPLIT_DAYS = 3;
 
 /**
- * Два середні тієї самої метрики: у дні, коли `by` була вищою, і в решту.
+ * Два числа тієї самої метрики: у дні, коли `by` була вищою, і в решту.
  * Дні ті самі, з яких пораховано `r`. Межа медіана `by`; коли вона збігається
  * з найбільшим значенням (усі звички виконано в більшості днів), вищою групою
  * стають дні з цим найбільшим значенням.
@@ -160,31 +126,36 @@ export function pairSplit(
   series: DailySeries,
   by: DailyMetric,
   of: DailyMetric,
-  pearson: number,
-): { high: number; low: number } | null {
+  r: number,
+): { high: number; low: number; typical: boolean } | null {
   const colBy = series.raw[by];
   const colOf = series.raw[of];
   if (!colBy || !colOf) return null;
   const days: { by: number; of: number }[] = [];
   colBy.forEach((x, i) => {
     const y = colOf[i];
-    if (x === undefined || y === undefined) return;
+    if (!isClosedDay(series, i) || x === undefined || y === undefined) return;
     if (Number.isFinite(x) && Number.isFinite(y)) days.push({ by: x, of: y });
   });
   const sorted = days.map((d) => d.by).sort((x, y) => x - y);
-  const median = sorted[Math.floor(sorted.length / 2)];
-  if (median === undefined) return null;
-  const atTop = median === sorted.at(-1);
+  const middle = sorted[Math.floor(sorted.length / 2)];
+  if (middle === undefined) return null;
+  const atTop = middle === sorted.at(-1);
   const high: number[] = [];
   const low: number[] = [];
   for (const d of days) {
-    const isHigh = atTop ? d.by >= median : d.by > median;
+    const isHigh = atTop ? d.by >= middle : d.by > middle;
     (isHigh ? high : low).push(d.of);
   }
   if (high.length < MIN_SPLIT_DAYS || low.length < MIN_SPLIT_DAYS) return null;
   const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
-  const split = { high: mean(high), low: mean(low) };
-  return (split.high - split.low) * pearson > 0 ? split : null;
+  const agrees = (s: { high: number; low: number }) => (s.high - s.low) * r > 0;
+  // Спершу медіана: правило рахує за рангами, а середнє одна оренда зсуває в
+  // рази. Де більшість днів нульові, медіани однакові, тож лишається середнє.
+  const usual = { high: median(high), low: median(low), typical: true };
+  if (agrees(usual)) return usual;
+  const split = { high: mean(high), low: mean(low), typical: false };
+  return agrees(split) ? split : null;
 }
 
 /** «У середньому 640 ₴, коли звичок виконано більше, і 1 120 ₴ в решту днів». */
@@ -194,12 +165,12 @@ function comparisonText(
 ): string | undefined {
   const by = splitMetric(pair.a, pair.b);
   const of = by === pair.a ? pair.b : pair.a;
-  const split = pairSplit(series, by, of, pair.pearson);
+  const split = pairSplit(series, by, of, pair.r);
   if (!split) return undefined;
   const copy = messages.crossModuleLink;
   const amount = (v: number) =>
     copy.metricAverage[of].replace("{v}", formatPoleValue(v, of));
-  return copy.comparison
+  return (split.typical ? copy.comparisonTypical : copy.comparison)
     .replace("{high}", amount(split.high))
     .replace("{when}", copy.metricHigher[by])
     .replace("{low}", amount(split.low));
@@ -216,7 +187,7 @@ function capitalizeFirst(text: string): string {
 }
 
 function pole(metric: DailyMetric, mean: number): CrossModuleLinkPole {
-  const module = METRIC_MODULE[metric];
+  const module = metricModule(metric);
   return {
     module,
     label: messages.crossModuleLink.moduleLabel[module],
@@ -228,6 +199,7 @@ function pole(metric: DailyMetric, mean: number): CrossModuleLinkPole {
 
 /**
  * Ті самі спільні дні, але поштучно — для розгортання доказової смуги.
+ * Сьогодні тут є, хоч у порівняння й не входить: графік позначає його окремо.
  * Найновіші перші: остання картина цікавіша за позаминулий місяць.
  *
  * Формат значень той самий, що й на полюсах (`formatPoleValue`), щоб число
@@ -263,7 +235,7 @@ export function pairwiseDays(
 
 /** Чи справді пара перетинає межу модулів. */
 export function isCrossModule(a: DailyMetric, b: DailyMetric): boolean {
-  return METRIC_MODULE[a] !== METRIC_MODULE[b];
+  return metricModule(a) !== metricModule(b);
 }
 
 /**
@@ -272,7 +244,7 @@ export function isCrossModule(a: DailyMetric, b: DailyMetric): boolean {
  *
  * AI-CONTEXT: курований набір `PAIRS` зібраний для дайджест-рядків, і одна
  * пара там — `workout_volume × wellbeing` — обидві половини має у Фізруку
- * (`wellbeing` належить фізруковому щоденнику — див. `METRIC_MODULE` вище).
+ * (`wellbeing` належить фізруковому щоденнику, див. `metricModules.ts`).
  * Рядку дайджесту це не шкодить («коли обсяг тренувань був більшим, самопочуття було кращим» —
  * коректне спостереження), але картка КРОС-модульного звʼязку намалювала б
  * «Фізрук × Фізрук», тобто збрехала б формою. Тому фільтр тут, а не в
@@ -289,12 +261,12 @@ export function linkFromPair(
     poleA: pole(pair.a, means.meanA),
     poleB: pole(pair.b, means.meanB),
     observations: pair.n,
-    strength: pair.pearson,
+    strength: pair.r,
     grade: pair.weakest,
     comparison: comparisonText(series, pair),
     phrase:
       pair.a === "weight" && pair.b === "kcal"
-        ? `За спільні дні (${pair.n}) вища вага збігалася з ${pair.pearson > 0 ? "більшою" : "меншою"} калорійністю записаного`
+        ? `За спільні дні (${pair.n}) вища вага збігалася з ${pair.r > 0 ? "більшою" : "меншою"} калорійністю записаного`
         : capitalizeFirst(pair.phrase),
     days: pairwiseDays(series, pair.a, pair.b),
   };

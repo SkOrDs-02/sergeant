@@ -242,6 +242,111 @@ describe("BulkImportSheet — нарізка commit-у на частини (ux-0
     );
   });
 
+  async function openNewReview(setOpen: (open: boolean) => void) {
+    setOpen(false);
+    await act(async () => Promise.resolve());
+    setOpen(true);
+    previewImportStatementMock.mockResolvedValueOnce({
+      profile: "privat24",
+      needsMapping: false,
+      rows: [
+        {
+          date: "2026-08-02",
+          amountKopiykas: 1800,
+          direction: "expense",
+          description: "Нова виписка",
+        },
+      ],
+      skipped: [],
+    });
+    fireEvent.change(fileInputFor(/виписку файлом/i), {
+      target: { files: [new File(["x"], "new.csv", { type: "text/csv" })] },
+    });
+    expect(await screen.findByDisplayValue("Нова виписка")).toBeInTheDocument();
+  }
+
+  it.each(["успіх", "помилка"])(
+    "ізолює нову виписку, коли commit закритого аркуша повертає «%s»",
+    async (outcome) => {
+      let finish: () => void = () => {};
+      commitImportMock
+        .mockImplementationOnce(
+          (body: { rows: { description: string }[] }) =>
+            new Promise((resolve, reject) => {
+              finish = () => {
+                if (outcome === "успіх") resolve(okCommit(body));
+                else reject(new Error("Збій старого імпорту"));
+              };
+            }),
+        )
+        .mockImplementation(okCommit);
+      const { setOpen, storage } = await reachReviewWith(5);
+      fireEvent.click(screen.getByRole("button", { name: "Імпортувати" }));
+      await waitFor(() => expect(commitImportMock).toHaveBeenCalledTimes(1));
+
+      await openNewReview(setOpen);
+      const importButton = screen.getByRole("button", { name: "Імпортувати" });
+      const wasEnabled = !(importButton as HTMLButtonElement).disabled;
+      await act(async () => finish());
+
+      expect(screen.getByDisplayValue("Нова виписка")).toBeInTheDocument();
+      expect(
+        screen.queryByText("Збій старого імпорту"),
+      ).not.toBeInTheDocument();
+      expect(commitImportMock).toHaveBeenCalledTimes(1);
+      expect(wasEnabled).toBe(true);
+      expect(storage.addManualExpense).toHaveBeenCalledTimes(
+        outcome === "успіх" ? 3 : 0,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Імпортувати" }));
+      expect(await screen.findByText("Створено: 1")).toBeInTheDocument();
+      expect(sentRows(1)).toEqual([
+        expect.objectContaining({ description: "Нова виписка" }),
+      ]);
+    },
+  );
+
+  it.each(["успіх", "помилка"])(
+    "не чіпає новий аркуш після «%s» скасування старого імпорту",
+    async (outcome) => {
+      let finish: () => void = () => {};
+      commitImportMock.mockImplementation(okCommit);
+      deleteImportBatchMock
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve, reject) => {
+              finish = () => {
+                if (outcome === "успіх")
+                  resolve({ batch: null, tombstoned: 3 });
+                else reject(new Error("Збій старого скасування"));
+              };
+            }),
+        )
+        .mockResolvedValue({ batch: null, tombstoned: 1 });
+      const { setOpen, onClose, storage } = await reachReviewWith(4);
+      fireEvent.click(screen.getByRole("button", { name: "Імпортувати" }));
+      expect(await screen.findByText("Створено: 4")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Скасувати імпорт" }));
+      await waitFor(() =>
+        expect(deleteImportBatchMock).toHaveBeenCalledTimes(1),
+      );
+      await openNewReview(setOpen);
+      await act(async () => finish());
+
+      expect(screen.getByDisplayValue("Нова виписка")).toBeInTheDocument();
+      expect(
+        screen.queryByText("Збій старого скасування"),
+      ).not.toBeInTheDocument();
+      expect(deleteImportBatchMock).toHaveBeenCalledTimes(1);
+      expect(storage.removeManualExpense).toHaveBeenCalledTimes(
+        outcome === "успіх" ? 3 : 0,
+      );
+      expect(onClose).not.toHaveBeenCalled();
+    },
+  );
+
   it("збій другої частини: пояснення, імпортоване зникає з таблиці, повтор досилає лише решту", async () => {
     commitImportMock
       .mockImplementationOnce(okCommit)

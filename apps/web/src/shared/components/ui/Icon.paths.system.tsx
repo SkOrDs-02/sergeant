@@ -195,6 +195,13 @@ export const SYSTEM_PATHS: Record<string, ReactNode> = {
   //
   // Мораль на майбутнє: аліас, який розійшовся з оригіналом, гірший за
   // відсутність аліаса — він обіцяє тотожність, якої немає.
+  // `arrow-left`: підказка про свайп у `SwipeToAction`.
+  "arrow-left": (
+    <>
+      <line x1="19" y1="12" x2="5" y2="12" />
+      <polyline points="12 19 5 12 12 5" />
+    </>
+  ),
   // `arrow-up` / `arrow-down` — vertical pointers for trending / numeric
   // change indicators. Lucide spec.
   "arrow-up": (

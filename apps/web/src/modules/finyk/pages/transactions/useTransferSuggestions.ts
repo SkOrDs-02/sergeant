@@ -62,6 +62,7 @@ export interface UseTransferSuggestionsArgs {
   storageReady: boolean;
   activeTx: readonly Transaction[];
   hiddenTxIds: readonly string[];
+  cancelledTxIds: ReadonlySet<string> | undefined;
   txCategories: TxCategoriesMap;
   jars?: ReadonlyArray<{ monoJarId?: string | undefined }> | undefined;
   overrideCategory: (id: string, catId: string | null) => void;
@@ -83,6 +84,7 @@ export function useTransferSuggestions({
   storageReady,
   activeTx,
   hiddenTxIds,
+  cancelledTxIds,
   txCategories,
   jars,
   overrideCategory,
@@ -114,8 +116,11 @@ export function useTransferSuggestions({
     // не прочитані — обидва стани повернули б у чергу вже вирішені пари.
     if (!storageReady || !readWithKv) return [];
     const hidden = new Set(hiddenTxIds);
+    // Скасована операція не має конкурувати зі справжнім переказом за збіг.
     const raw = findInternalTransferSuggestions(
-      activeTx.filter((tx) => !hidden.has(tx.id)),
+      activeTx.filter(
+        (tx) => !hidden.has(tx.id) && !cancelledTxIds?.has(tx.id),
+      ),
       { txCategories, jarAccountIds },
     );
     return filterTransferSuggestions(raw, {
@@ -129,6 +134,7 @@ export function useTransferSuggestions({
     readWithKv,
     activeTx,
     hiddenTxIds,
+    cancelledTxIds,
     txCategories,
     jarAccountIds,
     decisions,

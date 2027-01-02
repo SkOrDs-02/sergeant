@@ -190,6 +190,7 @@ export function Transactions({
     storageReady,
     activeTx: filters.activeTx,
     hiddenTxIds,
+    cancelledTxIds,
     txCategories,
     jars,
     overrideCategory,

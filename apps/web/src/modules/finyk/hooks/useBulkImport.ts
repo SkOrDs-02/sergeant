@@ -116,67 +116,36 @@ function writeThroughRow(
 }
 
 /**
- * Легасі-шлях для сервера, який ще не віддає `response.rows` (web і
- * server деплояться окремо). Обмеження те саме, що й було: id з
- * `createdRowIds` зіставні з поданими рядками ЛИШЕ коли не пропущено
- * жодного — інакше позиції зсуваються.
+ * Повертає ID створених рядків у порядку запиту. Сервер із поштучними
+ * статусами дає це зіставлення напряму. Для старого сервера список батчу
+ * придатний лише коли створено кожен рядок і довжина списку збігається.
  */
-async function writeThroughViaBatchFetch(
-  storage: ImportWriteThroughStorage,
-  batchId: number,
-  rows: ImportCommitRequest["rows"],
+async function readCreatedRowIds(
   response: ImportCommitResponse,
-): Promise<string[]> {
-  const noSkips =
-    response.skipped.monoMatched === 0 &&
-    response.skipped.duplicate === 0 &&
-    response.created === rows.length;
-  if (!noSkips || response.created === 0) return [];
-
-  // Best-effort: a failed follow-up fetch must not fail the commit itself
-  // — the rows are safely on the server either way (§ докстрінг).
-  const { batch } = await apiClient.finyk
-    .getImportBatch(batchId)
-    .catch(() => ({ batch: null }));
-  if (!batch) return [];
-
-  const writtenIds: string[] = [];
-  batch.createdRowIds.forEach((id, i) => {
-    const row = rows[i];
-    if (!row) return;
-    if (writeThroughRow(storage, id, row)) writtenIds.push(id);
-  });
-  return writtenIds;
-}
-
-async function writeThroughCommittedRows(
-  storage: ImportWriteThroughStorage,
-  batchId: number,
-  rows: ImportCommitRequest["rows"],
-  response: ImportCommitResponse,
-): Promise<string[]> {
-  // Довжина, а не просто «непорожній»: 1:1-зіставлення з `rows` запиту —
-  // це і є контракт поля, і розбіжність означає, що щось пішло не так,
-  // а не «частково довіряй». `?? []` — на випадок тіла, яке не пройшло
-  // через zod-дефолт схеми (сервер старої версії за проксі, стаб у тесті).
+  rowCount: number,
+): Promise<ReadonlyArray<string | undefined> | null> {
   const rowResults = response.rows ?? [];
-  if (rowResults.length !== rows.length) {
-    return writeThroughViaBatchFetch(storage, batchId, rows, response);
+  if (rowResults.length === rowCount) {
+    // Дублікати синхронізуються з фактичним серверним blob-ом, зокрема
+    // з його категорією. Локальний драфт дубліката не записуємо.
+    return rowResults.map((result) =>
+      result.status === "created" ? result.id : undefined,
+    );
   }
 
-  const writtenIds: string[] = [];
-  rowResults.forEach((result, i) => {
-    // Лише `created`. `duplicate` приїде pull-ом з ФАКТИЧНИМ серверним
-    // blob-ом: id хешує дату/суму/напрям/опис, але НЕ категорію, тож
-    // локальний запис із поточного драфту міг би розійтися з тим, що на
-    // сервері вже лежить. `tombstoned` не воскрешаємо, `mono_matched`
-    // уже видно як mono-транзакцію.
-    if (result.status !== "created") return;
-    const row = rows[i];
-    if (!row) return;
-    if (writeThroughRow(storage, result.id, row)) writtenIds.push(result.id);
-  });
-  return writtenIds;
+  if (
+    response.created === 0 ||
+    response.created !== rowCount ||
+    response.skipped.monoMatched > 0 ||
+    response.skipped.duplicate > 0
+  ) {
+    return null;
+  }
+
+  const { batch } = await apiClient.finyk
+    .getImportBatch(response.batchId)
+    .catch(() => ({ batch: null }));
+  return batch?.createdRowIds.length === rowCount ? batch.createdRowIds : null;
 }
 
 /**
@@ -212,19 +181,26 @@ export function useImportCommit({ storage }: UseImportCommitOptions) {
     },
     mutationFn: async (params) => {
       const response = await apiClient.finyk.commitImport(params);
-      const locallyWrittenIds = await writeThroughCommittedRows(
-        storage,
-        response.batchId,
-        params.rows,
-        response,
-      );
-      // Рядки, яких write-through свідомо не торкнувся (уже лежали на
-      // сервері), видимі лише через pull — просимо його зараз, а не за
-      // хвилину. Не `await`: імпорт завершено, і мережевий цикл не має
-      // тримати кнопку в стані «зберігаю».
-      if ((response.rows ?? []).some((r) => r.status === "duplicate")) {
+      const ids = await readCreatedRowIds(response, params.rows.length);
+      const locallyWrittenIds: string[] = [];
+      let needsPull = ids === null && response.created > 0;
+      for (const [index, row] of params.rows.entries()) {
+        const id = ids?.[index];
+        if (!id) continue;
+        try {
+          if (writeThroughRow(storage, id, row)) locallyWrittenIds.push(id);
+        } catch {
+          // Сервер уже підтвердив батч. Продовжуємо локально з іншими рядками.
+          needsPull = true;
+        }
+      }
+      if (
+        needsPull ||
+        (response.rows ?? []).some((row) => row.status === "duplicate")
+      ) {
         void nudgeSyncPull();
       }
+
       return { ...response, locallyWrittenIds };
     },
   });
@@ -245,7 +221,20 @@ export function useImportBatchUndo({ storage }: UseImportBatchUndoOptions) {
   return useMutation({
     mutationFn: async ({ batchId, localIds }: ImportBatchUndoParams) => {
       const response = await apiClient.finyk.deleteImportBatch(batchId);
-      for (const id of localIds) storage.removeManualExpense(id);
+      let needsPull =
+        Math.max(
+          response.tombstoned,
+          response.batch?.createdRowIds?.length ?? 0,
+        ) > localIds.length;
+      for (const id of localIds) {
+        try {
+          storage.removeManualExpense(id);
+        } catch {
+          // Сервер уже записав tombstone. Pull відновить локальний стан.
+          needsPull = true;
+        }
+      }
+      if (needsPull) void nudgeSyncPull();
       return response;
     },
   });

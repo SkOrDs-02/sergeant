@@ -41,6 +41,28 @@ const suggestion: AssetLinkSuggestion = {
 };
 
 describe("AssetLinkSuggestions", () => {
+  it("показує неконвертовану операцію у валюті рахунку", () => {
+    const pending = {
+      ...suggestion,
+      tx: {
+        ...bondBuy,
+        amount: -203_884,
+        amountUah: null,
+        fxRate: null,
+      },
+    };
+    render(
+      <AssetLinkSuggestions
+        suggestions={[pending]}
+        accept={vi.fn()}
+        reject={vi.fn()}
+        createFrom={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/2\s?038,84\s*€/)).toBeInTheDocument();
+    expect(screen.queryByText(/₴/)).not.toBeInTheDocument();
+  });
+
   it("без активу: «Створити актив» відкриває форму з даними операції", () => {
     const reject = vi.fn();
     render(

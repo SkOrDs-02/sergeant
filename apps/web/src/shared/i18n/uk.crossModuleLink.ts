@@ -1,5 +1,7 @@
 /** @status Active */
 
+import { linkLabMessages } from "./uk.linkLab";
+
 /**
  * Копія `CrossModuleLinkCard` (P2 анти-слоп плану, `docs/design/design/
  * anti-slop-strategy.md` §5) — форма крос-модульного звʼязку.
@@ -15,6 +17,7 @@
  * вибачається за нього.
  */
 export const crossModuleLinkMessages = {
+  lab: linkLabMessages,
   date: "Дата",
   showMore: "Показати ще ({count})",
   missingDay:
@@ -33,12 +36,15 @@ export const crossModuleLinkMessages = {
   /** Хвіст ступеня: «Поки що збіг, не причина». */
   notCause: "{tier}, не причина",
   /** Назва пари: «Витрати й калорії». */
-  pairTitle: "{a} й {b}",
+  pairTitle: "{a} {and} {b}",
   comparison: "У середньому {high}, коли {when}, і {low} в решту днів",
+  /** Те саме медіаною: одна оренда її не зсуває. */
+  comparisonTypical:
+    "Звичайний день: {high}, коли {when}, і {low} в решту днів",
   axes: "Угору {y}, праворуч {x}",
   axisLess: "менше",
   axisMore: "більше",
-  todayPoint: "сьогодні, ще триває",
+  todayPoint: "сьогодні, ще триває, у порівняння не входить",
   metricName: {
     spending: "витрати",
     income: "доходи",
@@ -52,6 +58,11 @@ export const crossModuleLinkMessages = {
     habit_rate: "звички",
     alcohol_spending: "витрати на алкоголь",
     smoking_spending: "витрати на цигарки",
+    sleep: "сон",
+    energy: "енергія",
+    eating_out_spending: "доставка й заклади",
+    last_meal_eve: "остання їжа напередодні",
+    alcohol_eve: "витрати на алкоголь напередодні",
   },
   /** Умова групи днів у `comparison`: метрика вища за медіану. */
   metricHigher: {
@@ -67,6 +78,31 @@ export const crossModuleLinkMessages = {
     habit_rate: "звичок виконано більше",
     alcohol_spending: "на алкоголь витрачено більше",
     smoking_spending: "на тютюн витрачено більше",
+    sleep: "сну було більше",
+    energy: "енергії було більше",
+    eating_out_spending: "на доставку й заклади витрачено більше",
+    last_meal_eve: "остання їжа напередодні була пізніше",
+    alcohol_eve: "напередодні на алкоголь витрачено більше",
+  },
+  /** Те саме навпаки: для зворотного збігу у власному порівнянні. */
+  metricLower: {
+    spending: "витрачено менше",
+    income: "дохід був меншим",
+    kcal: "калорій записано менше",
+    protein: "білка записано менше",
+    water: "води записано менше",
+    workout_volume: "обсяг тренувань був меншим",
+    workouts: "тренувань було менше",
+    weight: "вага була нижчою",
+    wellbeing: "самопочуття було гіршим",
+    habit_rate: "звичок виконано менше",
+    alcohol_spending: "на алкоголь витрачено менше",
+    smoking_spending: "на тютюн витрачено менше",
+    sleep: "сну було менше",
+    energy: "енергії було менше",
+    eating_out_spending: "на доставку й заклади витрачено менше",
+    last_meal_eve: "остання їжа напередодні була раніше",
+    alcohol_eve: "напередодні на алкоголь витрачено менше",
   },
   /** Число з одиницею всередині речення `comparison`. */
   metricAverage: {
@@ -82,6 +118,11 @@ export const crossModuleLinkMessages = {
     habit_rate: "{v}% звичок",
     alcohol_spending: "{v} ₴ на алкоголь",
     smoking_spending: "{v} ₴ на цигарки",
+    sleep: "{v} год сну",
+    energy: "енергія {v} з 5",
+    eating_out_spending: "{v} ₴ на доставку й заклади",
+    last_meal_eve: "остання їжа о {v}",
+    alcohol_eve: "{v} ₴ на алкоголь напередодні",
   },
   /** Назви модулів на полюсах картки. */
   moduleLabel: {
@@ -117,10 +158,17 @@ export const crossModuleLinkMessages = {
     habit_rate: "% звичок за день",
     alcohol_spending: "₴ на алкоголь за день",
     smoking_spending: "₴ на цигарки за день",
+    sleep: "годин сну",
+    energy: "енергія, 1–5",
+    eating_out_spending: "₴ на доставку й заклади за день",
+    last_meal_eve: "остання їжа напередодні",
+    alcohol_eve: "₴ на алкоголь напередодні",
   },
   /** Під графіком, коли хоч одна точка несе число днів (`LinkScatter`). */
   sameValues:
     "Число на точці: скільки днів мають однакові або близькі значення.",
+  /** Один-два дні в рази більші за решту (`axisCap`). */
+  beyondAxis: "Дні з набагато більшим числом стоять на краю графіка.",
   /**
    * Розгортання доказової смуги (рішення власника 2026-08-05).
    *
@@ -130,6 +178,13 @@ export const crossModuleLinkMessages = {
    */
   daysToggleOpen: "Показати ці дні",
   daysToggleClose: "Сховати",
+  /** Відкриває чат із чернеткою; надсилає її сама людина. */
+  ask: "Запитати про це",
+  askIntro: "Поясни збіг «{title}».",
+  askDays: "Порівняно {days}.",
+  askOdd: "Дні, що не вкладаються: {days}.",
+  askQuestion:
+    "Що ще може його пояснювати і як це перевірити? Числа бери лише звідси.",
   ratePrompt: "Це порівняння допомогло?",
   helpful: "Так, допомогло",
   notHelpful: "Ні, не допомогло",
@@ -191,6 +246,8 @@ export const crossModuleLinkMessages = {
     "Звʼязок «{phrase}» не оновлюється: у модулі {module} немає записів з {date}.",
   quietWindow:
     "Звʼязок «{phrase}» не оновлюється: у модулі {module} немає записів за {days} днів.",
+  faded:
+    "Збіг «{phrase}» послабшав: за останні {days} днів він уже непомітний.",
   // Збіг показувався раніше, але не тримається без днів, де записано мало
   // калорій (рішення власника 2026-12-26). Хто раніше його не бачив, рядка
   // не бачить: пояснювати нічого.

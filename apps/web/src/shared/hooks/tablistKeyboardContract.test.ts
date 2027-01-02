@@ -20,9 +20,13 @@
  * стояти у списку нижче з поясненням власної клавіатурної машинерії.
  */
 import { describe, expect, it } from "vitest";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  listSourceFiles,
+  scanSourceFiles,
+} from "../../test/helpers/sourceContractScan";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB_SRC = resolve(HERE, "../..");
@@ -68,21 +72,6 @@ const OWN_IMPLEMENTATION = new Map<string, string>([
  */
 const TABLIST_ROLE = /role=\{?[^}\n]*"tablist"/;
 
-function collectSourceFiles(dir: string, out: string[] = []): string[] {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) {
-      if (entry === "node_modules") continue;
-      collectSourceFiles(full, out);
-      continue;
-    }
-    if (!/\.tsx?$/.test(entry)) continue;
-    if (entry.includes(".test.") || entry.includes(".stories.")) continue;
-    out.push(full);
-  }
-  return out;
-}
-
 /**
  * Прибирає коментарі. Два файли (`BodyAtlasSegGroup`, `PantrySourceTabs`)
  * ЦИТУЮТЬ `role="tablist"`, пояснюючи, чому вони його свідомо НЕ беруть —
@@ -95,25 +84,30 @@ function stripComments(src: string): string {
 }
 
 describe("контракт role=tablist ↔ клавіатура", () => {
-  const files = collectSourceFiles(WEB_SRC);
+  const files = listSourceFiles(
+    WEB_SRC,
+    (name) =>
+      /\.tsx?$/.test(name) &&
+      !name.includes(".test.") &&
+      !name.includes(".stories."),
+    "node_modules",
+  );
 
   it("сканер бачить достатньо файлів, щоб перевірка щось означала", () => {
     expect(files.length).toBeGreaterThan(500);
   });
 
-  it("кожен tablist має стрілки — свої або з хука", () => {
-    const offenders: string[] = [];
-    for (const file of files) {
-      const code = stripComments(readFileSync(file, "utf8"));
-      if (!TABLIST_ROLE.test(code)) continue;
+  it("кожен tablist має стрілки — свої або з хука", async () => {
+    const offenders = await scanSourceFiles(files, (file, source) => {
+      if (!TABLIST_ROLE.test(stripComments(source))) return [];
 
       const rel = relative(WEB_SRC, file).split("\\").join("/");
-      if (OWN_IMPLEMENTATION.has(rel)) continue;
+      if (OWN_IMPLEMENTATION.has(rel)) return [];
 
-      offenders.push(
+      return [
         `${rel} — має role="tablist", але не є канонічним контролом і не має перевіреної власної машинерії`,
-      );
-    }
+      ];
+    });
     expect(offenders).toEqual([]);
   });
 

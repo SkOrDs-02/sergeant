@@ -7,6 +7,8 @@ lang-reason: "Internal docs in Ukrainian (Hard Rule #15); EN trigger phrase in d
 
 # Стан CI для PR
 
+> **Хмарна сесія:** `gh pr checks` закритий, чеки через REST. Команди: [cloud-sessions.md](../../../docs/start/agents/cloud-sessions.md).
+
 ## 1. Один чек
 
 ```powershell

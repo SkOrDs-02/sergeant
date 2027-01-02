@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { McpError } from "./mcpClient.js";
 
 /** Допоміжне для `mcpClient.ts` (кеш сесії, стеля тіла, `Retry-After`); окремо через max-lines 600. */
 
@@ -47,6 +48,46 @@ export function sessionCacheSet(key: string, sessionId: string | null): void {
     sessionId,
     expiresAt: Date.now() + SESSION_CACHE_TTL_MS,
   });
+}
+
+/**
+ * Чесний підпис усіх запитів до `mcp.silpo.ua`, у форматі решти наших клієнтів
+ * (`zakazLookup.ts`, `barcode.ts`). Без нього `fetch` у Node підписується
+ * `node`, а Cloudflare перед Сільпо з 2027-01-01 (~09:08 UTC) відповідає на
+ * такий підпис 403 зі сторінкою «you have been blocked» ще до самого MCP.
+ */
+export const SILPO_USER_AGENT = "Sergeant/1.0 (+https://sergeant.com.ua)";
+
+/** Єдиний вихід до `mcp.silpo.ua`: додає {@link SILPO_USER_AGENT}. */
+export function silpoFetch(
+  url: string,
+  init: Omit<RequestInit, "headers"> & {
+    headers?: Record<string, string>;
+  } = {},
+): Promise<Response> {
+  return fetch(url, {
+    ...init,
+    headers: { ...init.headers, "User-Agent": SILPO_USER_AGENT },
+  });
+}
+
+/**
+ * `protocol_error` на HTTP 4xx, крім 401/429. Коли замість відповіді MCP
+ * прийшла HTML-сторінка (захист Cloudflare), додає про це `issues` для Sentry,
+ * без тексту самої сторінки.
+ */
+export function httpRefusal(
+  status: number,
+  contentType: string | null,
+): McpError {
+  return {
+    kind: "protocol_error",
+    message: `Silpo MCP HTTP ${status}`,
+    status,
+    ...(contentType?.includes("text/html")
+      ? { issues: "html page instead of MCP reply (WAF block?)" }
+      : {}),
+  };
 }
 
 export class BodyTooLargeError extends Error {

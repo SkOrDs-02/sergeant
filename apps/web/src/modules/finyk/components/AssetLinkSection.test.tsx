@@ -72,6 +72,119 @@ describe("AssetLinkSection", () => {
     );
   });
 
+  it("очищена сума блокує підтвердження до повторного введення", () => {
+    const onLink = vi.fn();
+    render(
+      <AssetLinkSection
+        transaction={debit}
+        api={{ assets, current: undefined, onLink, onUnlink: vi.fn() }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Це внесок у…" }));
+    const amount = screen.getByRole("textbox", { name: "Сума в UAH" });
+    fireEvent.change(amount, { target: { value: "" } });
+    const submit = screen.getByRole("button", { name: "Привʼязати" });
+    expect(amount).toHaveValue("");
+    expect(submit).toBeDisabled();
+    fireEvent.click(submit);
+    expect(onLink).not.toHaveBeenCalled();
+
+    fireEvent.change(amount, { target: { value: "250" } });
+    fireEvent.click(submit);
+    expect(onLink).toHaveBeenCalledWith(
+      "fund",
+      "contribution",
+      25_000,
+      undefined,
+    );
+  });
+
+  it("при перемиканні ОВДП підставляє нову валюту і скидає кількість", () => {
+    const onLink = vi.fn();
+    const uahBond = {
+      id: "uah-bond",
+      name: "ОВДП ₴",
+      amount: 0,
+      currency: "UAH",
+      kind: "ovdp",
+    };
+    render(
+      <AssetLinkSection
+        transaction={debit}
+        api={{
+          assets: [...assets, uahBond],
+          current: undefined,
+          onLink,
+          onUnlink: vi.fn(),
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Це внесок у…" }));
+    fireEvent.click(screen.getByRole("radio", { name: "ОВДП $ · USD" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Сума в USD" }), {
+      target: { value: "99" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "Облігацій, шт" }), {
+      target: { value: "7" },
+    });
+    fireEvent.click(screen.getByRole("radio", { name: "ОВДП ₴ · UAH" }));
+    expect(screen.getByRole("textbox", { name: "Облігацій, шт" })).toHaveValue(
+      "",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Привʼязати" }));
+    expect(onLink).toHaveBeenCalledWith(
+      "uah-bond",
+      "contribution",
+      500_000,
+      undefined,
+    );
+  });
+
+  it("після скасованого повернення відкриває чисту форму доходу", () => {
+    const onLink = vi.fn();
+    render(
+      <AssetLinkSection
+        transaction={{ ...debit, amount: 500_000 }}
+        api={{ assets, current: undefined, onLink, onUnlink: vi.fn() }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Повернення з…" }));
+    fireEvent.click(screen.getByRole("radio", { name: "ОВДП $ · USD" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Сума в USD" }), {
+      target: { value: "99" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Не треба" }));
+    fireEvent.click(screen.getByRole("button", { name: "Дохід з…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Привʼязати" }));
+    expect(onLink).toHaveBeenCalledWith("usd", "income", 12_500, undefined);
+  });
+
+  it.each([
+    ["4", 4],
+    ["1.5", undefined],
+    ["0", undefined],
+  ])("для ОВДП передає лише додатну цілу кількість (%s)", (count, expected) => {
+    const onLink = vi.fn();
+    render(
+      <AssetLinkSection
+        transaction={debit}
+        api={{ assets, current: undefined, onLink, onUnlink: vi.fn() }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Це внесок у…" }));
+    fireEvent.click(screen.getByRole("radio", { name: "ОВДП $ · USD" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Облігацій, шт" }), {
+      target: { value: count },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Привʼязати" }));
+    expect(onLink).toHaveBeenCalledWith(
+      "usd",
+      "contribution",
+      12_500,
+      expected,
+    );
+  });
+
   it("привʼязана операція показує актив і відвʼязується", () => {
     const onUnlink = vi.fn();
     render(
@@ -88,6 +201,36 @@ describe("AssetLinkSection", () => {
     expect(screen.getByText("Внесок у «Інжур»")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Відвʼязати" }));
     expect(onUnlink).toHaveBeenCalled();
+  });
+
+  it("не прив’язує операцію до іншого активу, коли вибраний зник", () => {
+    const onLink = vi.fn();
+    const onUnlink = vi.fn();
+    const { rerender } = render(
+      <AssetLinkSection
+        transaction={debit}
+        api={{ assets, current: undefined, onLink, onUnlink }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Це внесок у…" }));
+    const legacy = { id: "legacy", name: "Старий актив", amount: 0 };
+    rerender(
+      <AssetLinkSection
+        transaction={debit}
+        api={{ assets: [legacy], current: undefined, onLink, onUnlink }}
+      />,
+    );
+    const submit = screen.getByRole("button", { name: "Привʼязати" });
+    expect(submit).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "Сума в UAH" })).toHaveValue("");
+    fireEvent.click(screen.getByRole("radio", { name: "Старий актив · UAH" }));
+    fireEvent.click(submit);
+    expect(onLink).toHaveBeenCalledWith(
+      "legacy",
+      "contribution",
+      500_000,
+      undefined,
+    );
   });
 });
 

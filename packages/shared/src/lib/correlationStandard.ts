@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-09-22
+ * Last validated: 2027-01-02
  * Status: Active
  *
  * Епістемічний стандарт крос-модульних звʼязків - ОДИН на всі поверхні.
@@ -30,5 +30,54 @@
  */
 export const CORRELATION_MIN_N = 10;
 
-/** Мінімальна |r|, з якої звʼязок узагалі вважається помітним. */
+/**
+ * Найнижча |r|, з якої звʼязок вважається помітним. На малих вибірках поріг
+ * вищий: його дає `correlationNotableR`, а це число лише підлога.
+ */
 export const CORRELATION_NOTABLE_R = 0.4;
+
+/**
+ * Скільки стандартних похибок має бути між `r` і нулем.
+ *
+ * Чому 3, а не звичні 2: курованих пар 23, і рівень «одна з двадцяти»
+ * давав би хибний збіг майже кожній людині. Симуляція на незалежних рядах -
+ * ADR-0097, доповнення 2027-01-02.
+ */
+const CORRELATION_NOTABLE_Z = 3;
+
+/**
+ * Та сама рідкість випадку, що й `z`, у розподілі Стьюдента з `df` ступенями
+ * свободи (розклад Корніша-Фішера). Без цього на 10-14 днях випадковий збіг
+ * проходив учетверо частіше, ніж на 60.
+ */
+function studentT(z: number, df: number): number {
+  return (
+    z +
+    (z ** 3 + z) / (4 * df) +
+    (5 * z ** 5 + 16 * z ** 3 + 3 * z) / (96 * df ** 2)
+  );
+}
+
+/**
+ * Поріг помітності для `n` спільних днів: 0,86 на десяти, 0,40 від 56.
+ * Мінус три ступені свободи: два середні й спільний тренд, який знято з `r`.
+ */
+export function correlationNotableR(n: number): number {
+  if (!(n >= CORRELATION_MIN_N)) return Infinity;
+  return Math.max(CORRELATION_NOTABLE_R, criticalR(CORRELATION_NOTABLE_Z, n));
+}
+
+/**
+ * Поріг для одного запитання, яке людина поставила наперед (двотижнева
+ * перевірка звички). Двадцяти трьох спроб угадати тут немає, тож суворість
+ * списку пар лише ховала б справжню різницю.
+ */
+export function correlationPlannedR(n: number): number {
+  return n >= CORRELATION_MIN_N ? criticalR(2.58, n) : Infinity;
+}
+
+function criticalR(z: number, n: number): number {
+  const df = n - 3;
+  const t = studentT(z, df);
+  return t / Math.sqrt(df + t * t);
+}

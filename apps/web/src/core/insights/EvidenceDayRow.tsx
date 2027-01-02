@@ -1,9 +1,17 @@
 /** @status Active */
 import { useEffect, useRef, useState } from "react";
+import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
+import { shiftDayKey } from "./digestCorrelations";
+import { isEveMetric } from "./metricModules";
 import type {
   CrossModuleLinkDay,
   CrossModuleLinkPole,
 } from "./CrossModuleLinkCard";
+
+/** День, де лежить сам запис: «напередодні» записано на добу раніше. */
+function recordedOn(pole: CrossModuleLinkPole, day: string): string {
+  return isEveMetric(pole.metric) ? shiftDayKey(day, -1) : day;
+}
 
 function journal(pole: CrossModuleLinkPole, day: string) {
   const date = encodeURIComponent(day);
@@ -15,7 +23,11 @@ function journal(pole: CrossModuleLinkPole, day: string) {
     case "routine":
       return `/routine?routineDay=${date}`;
     case "fizruk": {
-      const body = pole.metric === "weight" || pole.metric === "wellbeing";
+      const body =
+        pole.metric === "weight" ||
+        pole.metric === "wellbeing" ||
+        pole.metric === "sleep" ||
+        pole.metric === "energy";
       return `/fizruk/${body ? "body" : "history"}?date=${date}`;
     }
   }
@@ -88,10 +100,15 @@ export function EvidenceDayRow({
                 <a
                   key={pole.module}
                   className="focus-ring inline-flex min-h-11 items-center font-semibold text-text underline underline-offset-4"
-                  href={journal(pole, day.key)}
+                  href={journal(pole, recordedOn(pole, day.key))}
                   onClick={rememberDay}
                 >
-                  {pole.label} · {label}
+                  {pole.label} ·{" "}
+                  {isEveMetric(pole.metric)
+                    ? formatDayKeyUk(recordedOn(pole, day.key), {
+                        relative: false,
+                      })
+                    : label}
                 </a>
               ))}
             </div>

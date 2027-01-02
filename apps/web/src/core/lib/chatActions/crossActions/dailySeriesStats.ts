@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-12-26
+ * Last validated: 2027-01-02
  * Status: Active
  *
  * Чиста статистика для рядів `get_daily_series` і «Звʼязків».
@@ -24,7 +24,7 @@ export function pearson(xs: number[], ys: number[]): number {
 }
 
 /** Average-rank transform (ties share the mean rank). */
-function rank(values: number[]): number[] {
+export function rank(values: number[]): number[] {
   const order = values.map((v, i) => ({ v, i })).sort((a, b) => a.v - b.v);
   const ranks = new Array<number>(values.length).fill(0);
   let i = 0;
@@ -52,6 +52,72 @@ export function spearman(xs: number[], ys: number[]): number {
   return pearson(rank(xs), rank(ys));
 }
 
+/** Часткова рангова кореляція: з обох рядів по черзі знято кожен із `controls`. */
+function partialSpearman(
+  xs: number[],
+  ys: number[],
+  controls: readonly number[][],
+): number {
+  const [control, ...rest] = controls;
+  if (!control) return spearman(xs, ys);
+  const r = partialSpearman(xs, ys, rest);
+  const xc = partialSpearman(xs, control, rest);
+  const yc = partialSpearman(ys, control, rest);
+  const left = (1 - xc * xc) * (1 - yc * yc);
+  // Величина, що йде рівно за календарем: крім нього, в ній нічого немає.
+  return left < 1e-9 ? 0 : (r - xc * yc) / Math.sqrt(left);
+}
+
+/**
+ * Рангова кореляція без спільного календаря: повільного тренду й вихідних.
+ *
+ * Ранги: одна оренда на 14 000 ₴ інакше вирішує все. Тренд: дві величини, що
+ * обидві поволі ростуть, збігаються щодня без жодного стосунку одна до
+ * одної. Вихідні так само: у суботу довший сон і більші витрати це субота, а
+ * не сон. Тож із рангів знято порядковий номер дня й ознаку вихідного.
+ *
+ * Береться найслабша з оцінок. Коли вони різних знаків, результат 0: графік
+ * під карткою показував би протилежне до сказаного.
+ */
+export function calendarFreeSpearman(
+  xs: number[],
+  ys: number[],
+  /** Ключі днів `YYYY-MM-DD` за зростанням. */
+  days: readonly string[],
+): number {
+  const order = days.map((day) => Date.parse(day));
+  const weekend = days.map((day) =>
+    [0, 6].includes(new Date(day).getUTCDay()) ? 1 : 0,
+  );
+  const controls = [[], [order]];
+  if (!isConstant(weekend)) controls.push([order, weekend]);
+  const estimates = controls.map((c) => partialSpearman(xs, ys, c));
+  const sign = Math.sign(estimates[0] ?? 0);
+  if (estimates.some((r) => Math.sign(r) !== sign)) return 0;
+  return sign * Math.min(...estimates.map(Math.abs));
+}
+
 export function isConstant(values: readonly number[]): boolean {
   return values.every((v) => v === values[0]);
+}
+
+/** Менша група днів дає випадкове середнє й випадковий збіг. */
+export const MIN_GROUP_DAYS = 3;
+
+/**
+ * Чи величина майже весь час однакова: від звичного значення відхиляються
+ * менш ніж `MIN_GROUP_DAYS` дні. Одне тренування в день однієї покупки дає
+ * `r = 1` на будь-якій кількості днів, а доказ там з однієї точки.
+ */
+export function isSparse(values: readonly number[]): boolean {
+  const counts = new Map<number, number>();
+  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
+  return values.length - Math.max(0, ...counts.values()) < MIN_GROUP_DAYS;
+}
+
+export function median(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const hi = sorted[mid] ?? 0;
+  return sorted.length % 2 ? hi : ((sorted[mid - 1] ?? 0) + hi) / 2;
 }
