@@ -152,8 +152,21 @@ export function setRoutineColdRebaseListener(
 // too, so an older in-flight refresh can never overwrite them.
 let completionsRefreshSeq = 0;
 let completionsPublishedSeq = 0;
+let completionsClearedThrough = 0;
 let stateRefreshSeq = 0;
 let statePublishedSeq = 0;
+let stateClearedThrough = 0;
+let readUserId: string | null = null;
+
+export function setRoutineSqliteReadUser(userId: string | null): string | null {
+  const previous = readUserId;
+  readUserId = userId;
+  return previous;
+}
+
+export function isRoutineSqliteReadUser(userId: string): boolean {
+  return readUserId === null || readUserId === userId;
+}
 
 /**
  * Необовʼязковий «дзвінок назад» читачів: `published = false`, коли знімок
@@ -182,7 +195,8 @@ export async function refreshSqliteCompletions(
   userId: string,
   outcome?: RefreshOutcome,
 ): Promise<SqliteCompletionsCache> {
-  if (outcome) outcome.published = true;
+  if (outcome) outcome.published = false;
+  if (!isRoutineSqliteReadUser(userId)) return cache;
   const seq = ++completionsRefreshSeq;
   const localWrites = markRoutineLocalWrites();
   const rows = await client.all<{ id: string }>(
@@ -190,6 +204,9 @@ export async function refreshSqliteCompletions(
       WHERE user_id = ? AND deleted_at IS NULL`,
     [userId],
   );
+  if (seq <= completionsClearedThrough || !isRoutineSqliteReadUser(userId))
+    return cache;
+  if (outcome) outcome.published = true;
 
   const completions: Record<string, string[]> = {};
   for (const row of rows) {
@@ -249,8 +266,8 @@ export async function refreshSqliteCompletions(
 /** Reset cache — used by tests and when the flag is toggled off. */
 export function clearSqliteCompletionsCache(): void {
   cache = { ...EMPTY_CACHE };
-  completionsRefreshSeq = 0;
-  completionsPublishedSeq = 0;
+  completionsClearedThrough = completionsRefreshSeq;
+  completionsPublishedSeq = completionsClearedThrough;
   completionsDiskLoaded = false;
   completionsColdWritten = false;
 }
@@ -301,7 +318,8 @@ export async function refreshSqliteRoutineState(
   userId: string,
   outcome?: RefreshOutcome,
 ): Promise<SqliteRoutineStateCache> {
-  if (outcome) outcome.published = true;
+  if (outcome) outcome.published = false;
+  if (!isRoutineSqliteReadUser(userId)) return stateCache;
   const seq = ++stateRefreshSeq;
   const localWrites = markRoutineLocalWrites();
   const [habits, tags, categories, prefs, order, notes, skips, counts] =
@@ -315,6 +333,10 @@ export async function refreshSqliteRoutineState(
       readHabitSkips(client, userId),
       readHabitCounts(client, userId),
     ]);
+  // Перехід між акаунтами відкидає старий знімок до холодного злиття.
+  if (seq <= stateClearedThrough || !isRoutineSqliteReadUser(userId))
+    return stateCache;
+  if (outcome) outcome.published = true;
 
   if ((stateColdWritten || !isColdPatchEmpty(coldPatch)) && !stateDiskLoaded) {
     return publishColdMergedState(seq, {
@@ -442,8 +464,8 @@ export function holdRoutineColdPatchAfterBootFailure(): boolean {
 /** Reset full-state cache — used by tests. */
 export function clearSqliteRoutineStateCache(): void {
   stateCache = { ...EMPTY_STATE_CACHE };
-  stateRefreshSeq = 0;
-  statePublishedSeq = 0;
+  stateClearedThrough = stateRefreshSeq;
+  statePublishedSeq = stateClearedThrough;
   stateDiskLoaded = false;
   stateColdWritten = false;
   coldPatch = emptyColdPatch();

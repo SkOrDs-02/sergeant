@@ -47,8 +47,10 @@ import {
   clearSqliteRoutineStateCache,
   getCachedSqliteRoutineState,
   holdRoutineColdPatchAfterBootFailure,
+  isRoutineSqliteReadUser,
   refreshSqliteCompletions,
   refreshSqliteRoutineState,
+  setRoutineSqliteReadUser,
 } from "./sqliteReader.js";
 
 // AI-CONTEXT: FTUX-детекція «чи є справжні записи» читає канонічний
@@ -73,8 +75,7 @@ export const ROUTINE_BOOT_RETRY_DELAYS_MS: readonly number[] = [
 ];
 
 let booted = false;
-/** Для кого read-path востаннє бутився: зміна id без reload = інший користувач. */
-let bootedForUserId: string | null = null;
+let bootEpoch = 0;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
 function cancelBootRetry(): void {
@@ -89,6 +90,7 @@ async function readDiskOnce(userId: string): Promise<void> {
   const handle = await getSqliteDb();
   const client = handle.migrationClient();
   await migrateRoutine(client);
+  if (!isRoutineSqliteReadUser(userId)) return;
 
   // Stage 10: також прогріваємо full-state кеш (habits, tags, categories,
   // prefs, habitOrder, completionNotes). Обидва читання йдуть паралельно:
@@ -106,6 +108,9 @@ function scheduleBootRetry(
   attempt: number,
   partition: string | null = readActiveSqliteUserId(),
 ): void {
+  const epoch = bootEpoch;
+  const isCurrent = () =>
+    epoch === bootEpoch && isRoutineSqliteReadUser(userId);
   const delay = ROUTINE_BOOT_RETRY_DELAYS_MS[attempt];
   if (delay === undefined) {
     recordReadFallback("routine", "boot-retries-exhausted");
@@ -115,7 +120,7 @@ function scheduleBootRetry(
   cancelBootRetry();
   retryTimer = setTimeout(() => {
     retryTimer = null;
-    if (booted) return;
+    if (booted || !isCurrent()) return;
     // AI-DANGER: гість входить в акаунт БЕЗ reload (`AuthContext`), тож між
     // збоєм і повтором активна партиція SQLite могла змінитись. Повтор із
     // `userId` гостя прочитав би порожні рядки з бази акаунта, і корекція
@@ -127,6 +132,7 @@ function scheduleBootRetry(
     }
     void readDiskOnce(userId).then(
       () => {
+        if (!isCurrent()) return;
         booted = true;
         recordReadFallback("routine", "boot-recovered-on-retry");
         // Кеш прогрітий уже після першого кадру: екран перечитує стан.
@@ -137,7 +143,9 @@ function scheduleBootRetry(
         }
         emitHubBus("storageUpdated", undefined);
       },
-      () => scheduleBootRetry(userId, attempt + 1, partition),
+      () => {
+        if (isCurrent()) scheduleBootRetry(userId, attempt + 1, partition);
+      },
     );
   }, delay);
 }
@@ -156,9 +164,9 @@ function scheduleBootRetry(
  * Повертає `true`, коли скидання було.
  */
 export function prepareRoutineReadPathForUser(userId: string): boolean {
-  const previous = bootedForUserId;
-  bootedForUserId = userId;
+  const previous = setRoutineSqliteReadUser(userId);
   if (previous === null || previous === userId) return false;
+  bootEpoch += 1;
   cancelBootRetry();
   booted = false;
   clearSqliteRoutineStateCache();
@@ -178,14 +186,19 @@ export async function bootSqliteReadPath(
   userId: string | null,
 ): Promise<boolean> {
   if (booted) return false;
-  if (!userId) return false;
+  if (!userId || !isRoutineSqliteReadUser(userId)) return false;
   cancelBootRetry();
+  const epoch = bootEpoch;
+  const isCurrent = () =>
+    epoch === bootEpoch && isRoutineSqliteReadUser(userId);
 
   try {
     await readDiskOnce(userId);
+    if (!isCurrent()) return false;
     booted = true;
     return true;
   } catch (err) {
+    if (!isCurrent()) return false;
     logger.warn(
       "[routine.sqliteRead] boot failed, falling back to LS",
       err instanceof Error ? err.message : err,
@@ -209,6 +222,7 @@ export async function bootSqliteReadPath(
 /** Test helper — reset boot state between specs. */
 export function __resetSqliteReadBootForTests(): void {
   booted = false;
-  bootedForUserId = null;
+  bootEpoch += 1;
+  setRoutineSqliteReadUser(null);
   cancelBootRetry();
 }

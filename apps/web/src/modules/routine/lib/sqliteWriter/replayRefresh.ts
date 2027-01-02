@@ -4,6 +4,7 @@ import { emitHubBus } from "@shared/lib/modules/hubBus";
 import { recordReadFallback } from "../../../../core/observability/dualWriteTelemetry.js";
 import { whenRoutineLocalWritesIdle } from "../localWriteWindow.js";
 import {
+  isRoutineSqliteReadUser,
   refreshSqliteCompletions,
   refreshSqliteRoutineState,
   type RefreshOutcome,
@@ -31,7 +32,9 @@ export async function refreshAfterReplay(
   ctx: RoutineDualWriteContext,
 ): Promise<void> {
   const userId = ctx.getUserId();
-  if (!userId) return;
+  if (!userId || !isRoutineSqliteReadUser(userId)) return;
+  const isCurrent = () =>
+    ctx.getUserId() === userId && isRoutineSqliteReadUser(userId);
   try {
     const client = await ctx.getMigrationClient();
     if (!client) return;
@@ -44,13 +47,16 @@ export async function refreshAfterReplay(
       // екрані «Звичок ще немає» до наступного перезавантаження. Тому
       // чекаємо тиші й повторюємо, доки знімок не опублікується.
       await whenRoutineLocalWritesIdle(REPLAY_REFRESH_IDLE_CEILING_MS);
+      if (!isCurrent()) return;
       const state: RefreshOutcome = { published: true };
       const completions: RefreshOutcome = { published: true };
       await refreshSqliteRoutineState(client, userId, state);
+      if (!isCurrent()) return;
       await refreshSqliteCompletions(client, userId, completions);
       if (state.published && completions.published) break;
     }
   } catch (err) {
+    if (!isCurrent()) return;
     recordReadFallback(
       "routine",
       err instanceof Error
@@ -59,6 +65,7 @@ export async function refreshAfterReplay(
     );
     return;
   }
+  if (!isCurrent()) return;
   try {
     window.dispatchEvent(new CustomEvent(ROUTINE_EVENT));
   } catch {
