@@ -3,6 +3,7 @@
  * рішення власника 2026-11-19): стрім синтезу через шлюз закрився успішно без
  * жодного символу тексту → рівно один перезапит без міркувань у ту саму
  * SSE-відповідь. Мокається лише HTTP-межа (`lib/anthropic.js`).
+ * Status: Active.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { Request, Response } from "express";
@@ -266,6 +267,76 @@ describe("streamAnthropicToSse — empty synthesis retry", () => {
     const { refund, res } = await run();
 
     expect(streamMock).toHaveBeenCalledTimes(2);
+    expect(frames(res.writes)).toEqual([GENERIC_ERR, "[DONE]"]);
+    expect(refund).toHaveBeenCalledTimes(1);
+    expect(await retryCount("error")).toBe(before + 1);
+  });
+
+  it.each([
+    { fallback: undefined, expected: GENERIC_ERR, refunds: 1 },
+    {
+      fallback: "Зміни збережено.",
+      expected: JSON.stringify({ t: "Зміни збережено." }),
+      refunds: 0,
+    },
+  ])(
+    "retry HTTP error closes the upstream body and ends SSE (refunds: $refunds)",
+    async ({ fallback, expected, refunds }) => {
+      const failed = {
+        response: new NodeResponse("provider unavailable", { status: 503 }),
+        recordStreamEnd: vi.fn(),
+      };
+      const before = await retryCount("error");
+      streamMock
+        .mockResolvedValueOnce(stub(THINKING_ONLY))
+        .mockResolvedValueOnce(failed);
+
+      const { refund, res } = await run(fallback ? { fallback } : {});
+
+      expect(streamMock).toHaveBeenCalledTimes(2);
+      expect(failed.recordStreamEnd).toHaveBeenCalledExactlyOnceWith("error");
+      expect(failed.response.bodyUsed).toBe(true);
+      expect(frames(res.writes)).toEqual([expected, "[DONE]"]);
+      expect(refund).toHaveBeenCalledTimes(refunds);
+      expect(await retryCount("error")).toBe(before + 1);
+    },
+  );
+
+  it("закриває SSE, навіть якщо скасування тіла невдалого перезапиту кидає помилку", async () => {
+    const cancel = vi
+      .fn()
+      .mockRejectedValue(new Error("upstream already closed"));
+    const response = new NodeResponse(new NodeReadableStream({ cancel }), {
+      status: 503,
+    });
+    streamMock
+      .mockResolvedValueOnce(stub(THINKING_ONLY))
+      .mockResolvedValueOnce({ response, recordStreamEnd: vi.fn() });
+
+    const { refund, res } = await run();
+
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(streamMock).toHaveBeenCalledTimes(2);
+    expect(frames(res.writes)).toEqual([GENERIC_ERR, "[DONE]"]);
+    expect(refund).toHaveBeenCalledTimes(1);
+  });
+
+  it("retry that fails before emitting text refunds once and emits a generic error", async () => {
+    const failed = stub([
+      {
+        type: "error",
+        error: { type: "overloaded_error", message: "upstream failure" },
+      },
+    ]);
+    const before = await retryCount("error");
+    streamMock
+      .mockResolvedValueOnce(stub(THINKING_ONLY))
+      .mockResolvedValueOnce(failed);
+
+    const { refund, res } = await run();
+
+    expect(streamMock).toHaveBeenCalledTimes(2);
+    expect(failed.recordStreamEnd).toHaveBeenCalledExactlyOnceWith("error");
     expect(frames(res.writes)).toEqual([GENERIC_ERR, "[DONE]"]);
     expect(refund).toHaveBeenCalledTimes(1);
     expect(await retryCount("error")).toBe(before + 1);
