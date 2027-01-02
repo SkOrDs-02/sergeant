@@ -436,6 +436,29 @@ export const fizrukExerciseNotes = pgTable(
 );
 
 /**
+ * Postgres schema for `fizruk_settings`.
+ * Mirrors migration `196_fizruk_settings.sql`.
+ * Вибір людини: `id` = ключ, `value` = JSON. PK `(user_id, id)`, LWW по
+ * `updated_at`, soft-delete = налаштування прибрали.
+ */
+export const fizrukSettings = pgTable(
+  "fizruk_settings",
+  {
+    id: text().notNull(),
+    userId: text("user_id").notNull(),
+    value: text().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.id] })],
+);
+
+/**
  * Postgres schema for `fizruk_exercise_aliases`.
  * Mirrors migration `185_fizruk_exercise_aliases.sql`.
  *

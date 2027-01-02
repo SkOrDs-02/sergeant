@@ -14,6 +14,7 @@ import {
   fizrukWorkoutTemplates,
   fizrukExerciseAliases,
   fizrukExerciseNotes,
+  fizrukSettings,
   fizrukExercisePrefs,
 } from "../sqlite/fizruk.js";
 import {
@@ -612,8 +613,8 @@ describe("sqlite/fizrukWorkoutTemplates schema snapshot", () => {
 });
 
 describe("sqlite/fizruk migrations exports", () => {
-  it("exports the 001 baseline + 002 full-state + 003 injuries + 004 pushups + 005 kcal/activities + 006 chosen-variant + 007 pushups→workouts + 008 measurement-fields + 009 program-ref + 010 set-measure + 011 exercise-prefs + 012 set-done-and-type + 013 exercise-aliases + 014 exercise-notes + 015 program-run migration", () => {
-    expect(FIZRUK_CLIENT_MIGRATIONS).toHaveLength(15);
+  it("exports the 001 baseline + 002 full-state + 003 injuries + 004 pushups + 005 kcal/activities + 006 chosen-variant + 007 pushups→workouts + 008 measurement-fields + 009 program-ref + 010 set-measure + 011 exercise-prefs + 012 set-done-and-type + 013 exercise-aliases + 014 exercise-notes + 015 program-run + 016 settings migration", () => {
+    expect(FIZRUK_CLIENT_MIGRATIONS).toHaveLength(16);
     expect(FIZRUK_CLIENT_MIGRATIONS[0]!.name).toBe("001_fizruk_tables.sql");
     expect(FIZRUK_CLIENT_MIGRATIONS[0]!.sql).toMatch(
       /CREATE TABLE IF NOT EXISTS fizruk_workouts/,
@@ -782,6 +783,12 @@ describe("sqlite/fizruk migrations exports", () => {
       /ALTER TABLE fizruk_programs ADD COLUMN program_run TEXT;/,
     );
 
+    // 016 дзеркалить серверну 196: вибір людини.
+    expect(FIZRUK_CLIENT_MIGRATIONS[15]!.name).toBe("016_fizruk_settings.sql");
+    expect(FIZRUK_CLIENT_MIGRATIONS[15]!.sql).toMatch(
+      /CREATE TABLE IF NOT EXISTS fizruk_settings/,
+    );
+
     expect(FIZRUK_CLIENT_MIGRATIONS[7]!.name).toBe(
       "008_fizruk_measurement_fields.sql",
     );
@@ -873,6 +880,39 @@ describe("sqlite/fizrukExerciseNotes schema snapshot", () => {
       "id",
     ]);
     expect(columnMap["note"]!.notNull).toBe(true);
+    expect(columnMap["deleted_at"]!.notNull).toBe(false);
+    expect(config.indexes).toHaveLength(0);
+  });
+});
+
+describe("sqlite/fizrukSettings schema snapshot", () => {
+  const config = getTableConfig(fizrukSettings);
+
+  it("has the canonical table name", () => {
+    expect(config.name).toBe("fizruk_settings");
+  });
+
+  it("declares all expected columns (серверна 196, клієнтська 016)", () => {
+    expect(config.columns.map((c) => c.name)).toEqual([
+      "id",
+      "user_id",
+      "value",
+      "created_at",
+      "updated_at",
+      "deleted_at",
+    ]);
+  });
+
+  it("keys on (user_id, id), value NOT NULL, deleted_at nullable", () => {
+    const columnMap = Object.fromEntries(
+      config.columns.map((c) => [c.name, c]),
+    );
+    expect(config.primaryKeys).toHaveLength(1);
+    expect(config.primaryKeys[0]!.columns.map((c) => c.name)).toEqual([
+      "user_id",
+      "id",
+    ]);
+    expect(columnMap["value"]!.notNull).toBe(true);
     expect(columnMap["deleted_at"]!.notNull).toBe(false);
     expect(config.indexes).toHaveLength(0);
   });

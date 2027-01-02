@@ -419,6 +419,29 @@ export const fizrukExerciseNotes = sqliteTable(
 );
 
 /**
+ * SQLite counterpart of `fizruk_settings` (серверна 196).
+ * Shipped by client migration `016_fizruk_settings.sql`.
+ * Вибір людини: `id` = ключ, `value` = JSON. PK `(user_id, id)`, LWW по
+ * `updated_at`, soft-delete = налаштування прибрали.
+ */
+export const fizrukSettings = sqliteTable(
+  "fizruk_settings",
+  {
+    id: text().notNull(),
+    userId: text("user_id").notNull(),
+    value: text().notNull(),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
+    updatedAt: text("updated_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
+    deletedAt: text("deleted_at"),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.id] })],
+);
+
+/**
  * SQLite counterpart of `fizruk_exercise_aliases` (серверна 185).
  * Shipped by client migration `013_fizruk_exercise_aliases.sql`.
  * Рядок на назву зі скріна: `id` = нормалізована назва, `exercise_id` =
