@@ -98,7 +98,7 @@ export const CROSS_MODULE_TOOLS: AnthropicTool[] = [
   {
     name: "get_daily_series",
     description:
-      "Вирівняні по днях ряди метрик з різних модулів + пораховані кодом рангові кореляції для кожної пари. ГОЛОВНИЙ інструмент для 'чи повʼязано / чи корелює / чи залежить X від Y' по БУДЬ-ЯКІЙ парі метрик, коли в парі НЕ звичка: 'чи повʼязані мої витрати з тренуваннями?', 'вага корелює з калоріями?', 'більше білка — більший обʼєм?', 'чи більше я їм, коли погано сплю?'. Обери 1-6 метрик; кореляції рахуються на днях, де обидві метрики мають дані. (Якщо в парі є звичка — habit_correlation.)",
+      "Вирівняні по днях ряди метрик з різних модулів + пораховані кодом кореляції (Pearson/Spearman) для кожної пари. ГОЛОВНИЙ інструмент для 'чи повʼязано / чи корелює / чи залежить X від Y' по БУДЬ-ЯКІЙ парі метрик, коли в парі НЕ звичка: 'чи повʼязані мої витрати з тренуваннями?', 'чи менше витрачаю коли тренуюсь?', 'вага корелює з калоріями?', 'більше білка — більший обʼєм?'. Обери 1-6 метрик; кореляції рахуються на днях, де обидві метрики мають дані. (Якщо в парі є звичка — habit_correlation.)",
     input_schema: {
       type: "object",
       properties: {
@@ -117,15 +117,10 @@ export const CROSS_MODULE_TOOLS: AnthropicTool[] = [
               "weight",
               "wellbeing",
               "habit_rate",
-              "sleep",
-              "energy",
-              "eating_out_spending",
-              "alcohol_eve",
-              "last_meal_eve",
             ],
           },
           description:
-            "1-6 метрик. eating_out_spending: доставка й заклади; alcohol_eve: алкоголь напередодні; last_meal_eve: година останньої їжі напередодні; sleep: год; wellbeing (настрій), energy: 1-5; habit_rate: % звичок дня.",
+            "1-6 метрик. finyk: spending/income (грн). nutrition: kcal, protein (г), water (мл). fizruk: workout_volume (кг×повт), workouts (шт/день), weight (кг), wellbeing (настрій 1-5). routine: habit_rate (% виконаних звичок/день).",
         },
         habit_id: {
           type: "string",
@@ -145,7 +140,7 @@ export const CROSS_MODULE_TOOLS: AnthropicTool[] = [
           type: "string",
           enum: ["zero", "null"],
           description:
-            "Дні без запису в таблиці: zero (default) або null. На кореляції не впливає.",
+            "Чим заповнювати дні без запису у таблиці: zero (0) або null (порожньо). Default zero. На кореляції не впливає — вони рахуються лише на спільних непорожніх днях.",
         },
       },
       required: ["metrics"],
