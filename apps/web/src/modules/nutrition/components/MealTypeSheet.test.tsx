@@ -126,7 +126,7 @@ describe("MealTypeSheet", () => {
     expect(onRemoveMeal).toHaveBeenCalledWith("2026-09-15", m);
   });
 
-  it("рядок має десктопну кнопку видалення зі свайп-дії (нерядковий підпис)", () => {
+  it("залишає одну кнопку видалення з назвою страви поруч із дією свайпу", () => {
     const onRemoveMeal = vi.fn();
     render(
       <MealTypeSheet
@@ -138,9 +138,9 @@ describe("MealTypeSheet", () => {
         onRemoveMeal={onRemoveMeal}
       />,
     );
-    const btn = document.querySelector('button[title="Видалити"]');
-    expect(btn).not.toBeNull();
-    fireEvent.click(btn as HTMLElement);
+    const btn = screen.getByRole("button", { name: /^Видалити/ });
+    expect(btn).toHaveAccessibleName("Видалити Курка з рисом");
+    fireEvent.click(btn);
     expect(onRemoveMeal).toHaveBeenCalledTimes(1);
   });
 });
