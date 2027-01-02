@@ -31,6 +31,8 @@ export interface ScatterAxis {
   hidden: boolean;
   /** Усі можливі значення, коли їх кілька: оцінка 1–5 не має поділок 0 і 6. */
   scale?: readonly number[] | undefined;
+  /** Підпис поділки, коли число саме по собі не читається: година доби. */
+  format?: ((value: number) => string) | undefined;
 }
 
 /** Круглі поділки, що накривають дані; вісь від нуля, коли він поруч. */
@@ -170,7 +172,7 @@ export function LinkScatter({
             >
               {!axisY.hidden && (
                 <span className="absolute right-full mr-[calc(0.64rem+4px)] min-w-10 -translate-y-1/2 whitespace-nowrap text-right text-style-caption tnum text-muted">
-                  {formatNumberUk(tick)}
+                  {(axisY.format ?? formatNumberUk)(tick)}
                 </span>
               )}
             </div>
@@ -246,7 +248,7 @@ export function LinkScatter({
                 )}
                 style={{ left: `${at(tick, ticksX)}%` }}
               >
-                {formatNumberUk(tick)}
+                {(axisX.format ?? formatNumberUk)(tick)}
               </span>
             ))
           )}

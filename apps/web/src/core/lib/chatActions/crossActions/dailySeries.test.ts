@@ -8,12 +8,11 @@ import {
 import {
   buildDailySeries,
   computePairwiseCorrelations,
-  formatDailySeries,
-  getDailySeries,
   isNotable,
   MIN_N,
   type DailySeries,
 } from "./dailySeries";
+import { formatDailySeries, getDailySeries } from "./dailySeriesTool";
 
 function series(
   metrics: DailySeries["metrics"],
@@ -169,6 +168,21 @@ describe("computePairwiseCorrelations", () => {
     expect(c!.constant).toEqual(["water"]);
   });
 
+  it("два дні, що збіглись, ще не звʼязок", () => {
+    const col = (n: number) =>
+      Array.from({ length: 30 }, (_, i) => (i < n ? 1 : 0));
+    const at = (n: number) =>
+      computePairwiseCorrelations(
+        series(
+          ["workouts", "spending"],
+          { workouts: col(n), spending: col(n) },
+          30,
+        ),
+      )[0]!;
+    expect(at(2).r).toBeNaN();
+    expect(at(3).r).toBeGreaterThan(0.9);
+  });
+
   it("стала дробова величина теж не дає випадкового r", () => {
     const s = series(
       ["weight", "spending"],
@@ -192,7 +206,7 @@ describe("computePairwiseCorrelations", () => {
     const out = formatDailySeries(s, computePairwiseCorrelations(s), "null");
     expect(out).not.toContain("NaN");
     expect(out).toContain(
-      "spending ↔ water: звʼязок оцінити не можна, n=10: water без змін на всіх спільних днях",
+      "spending ↔ water: звʼязок оцінити не можна, n=10: water майже без змін на спільних днях",
     );
     expect(out).toContain("spending ↔ weight: r=1.00");
   });

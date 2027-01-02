@@ -84,35 +84,59 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("habit_correlation — всесвіт витрат", () => {
-  it("рахує РУЧНІ витрати, а не лише банківські", () => {
+/** Дні 1-21 квітня 2026: сьогодні 22-ге, воно ще триває. */
+const APRIL = Array.from(
+  { length: 21 },
+  (_, i) => `2026-04-${String(i + 1).padStart(2, "0")}`,
+);
+const EVEN = APRIL.filter((_, i) => i % 2 === 0);
+
+const ask = (period_days: number): string =>
+  call({
+    name: "habit_correlation",
+    input: { habit: "Медитація", against: "spending", period_days },
+  } as ChatAction);
+
+describe("habit_correlation: всесвіт витрат і спільне правило", () => {
+  it("рахує ручні витрати й каже висновок", () => {
     seed({
-      doneDays: ["2026-04-21", "2026-04-20"],
-      expenses: [
-        { date: "2026-04-21", amount: 100 },
-        { date: "2026-04-20", amount: 100 },
-        { date: "2026-04-19", amount: 900 },
-        { date: "2026-04-18", amount: 900 },
-      ],
+      doneDays: EVEN,
+      expenses: APRIL.map((date, i) => ({
+        date,
+        amount: (i % 2 === 0 ? 100 : 900) + i,
+      })),
     });
+    const out = ask(30);
+    expect(out).toContain("Дні зі звичкою (11): звичайний день 110 грн");
+    expect(out).toContain("Дні без неї (10): звичайний день 910 грн");
+    expect(out).toContain("витрат менше");
+    expect(out).toContain("не причина");
+  });
 
-    const out = call({
-      name: "habit_correlation",
-      input: { habit: "Медитація", against: "spending", period_days: 7 },
-    } as ChatAction);
+  it("одна оренда не робить висновку", () => {
+    // Без оренди дні однакові; середнє з нею різниться в десятки разів.
+    seed({
+      doneDays: EVEN,
+      expenses: APRIL.map((date, i) => ({
+        date,
+        amount: i === 2 ? 14_000 : 200 + ((i * 7) % 5),
+      })),
+    });
+    const out = ask(30);
+    expect(out).toContain("помітної різниці немає");
+    expect(out).toMatch(/Дні зі звичкою \(11\): звичайний день 20\d грн/);
+  });
 
-    // Головне: суми НЕ нульові — до фіксу тут було «0 грн/день» в обох групах.
-    expect(out).not.toMatch(/Дні зі звичкою \(\d+\): 0 грн\/день/);
-    expect(out).toContain("Витрати");
-    // Дні зі звичкою дешевші за дні без неї — напрямок звʼязку збережено.
-    const withAvg = Number(out.match(/Дні зі звичкою \(\d+\): (\d+)/)?.[1]);
-    const withoutAvg = Number(out.match(/Дні без неї \(\d+\): (\d+)/)?.[1]);
-    expect(withAvg).toBeGreaterThan(0);
-    expect(withAvg).toBeLessThan(withoutAvg);
+  it("сьогодні в групи не входить", () => {
+    seed({
+      doneDays: [...EVEN, "2026-04-22"],
+      expenses: [...APRIL, "2026-04-22"].map((date) => ({ date, amount: 50 })),
+    });
+    expect(ask(30)).toContain("Дні зі звичкою (11)");
   });
 
   it("каже «нема даних» замість «різниці нема», коли витрат немає взагалі", () => {
-    seed({ doneDays: ["2026-04-21"], expenses: [] });
+    seed({ doneDays: ["2026-04-18"], expenses: [] });
 
     const out = call({
       name: "habit_correlation",
@@ -129,7 +153,7 @@ describe("habit_correlation: лише дні, коли від звички че�
     // 2026-04-22 середа. План Пн-Пт: 16 (чт) пауза, 17 (пт) «не зміг»,
     // 18-19 вихідні, 20 (пн) виконано, 21 (вт) пропущено, 22 (ср) виконано.
     seed({
-      doneDays: ["2026-04-20", "2026-04-22"],
+      doneDays: ["2026-04-15", "2026-04-20", "2026-04-22"],
       expenses: [
         { date: "2026-04-16", amount: 900 },
         { date: "2026-04-17", amount: 900 },
@@ -156,8 +180,9 @@ describe("habit_correlation: лише дні, коли від звички че�
       input: { habit: "Медитація", against: "spending", period_days: 7 },
     } as ChatAction);
 
-    expect(out).toContain("Дні зі звичкою (2): 100 грн/день");
-    expect(out).toContain("Дні без неї (1): 200 грн/день");
+    // 20-те зі звичкою, 21-ше без неї; 22-ге ще триває.
+    expect(out).toContain("Днів зі звичкою: 1");
+    expect(out).toContain("Днів без неї: 1");
     expect(out).toContain(
       "Не враховано днів без плану, на паузі чи з «не зміг»: 4",
     );
@@ -167,7 +192,7 @@ describe("habit_correlation: лише дні, коли від звички че�
     // Тиждень 13-19 квітня: ціль 2 рази добрано. Тиждень від 20-го: 1 з 2.
     seed({
       doneDays: ["2026-04-16", "2026-04-17", "2026-04-20"],
-      expenses: [{ date: "2026-04-21", amount: 200 }],
+      expenses: APRIL.map((date) => ({ date, amount: 200 })),
       habit: {
         recurrence: "flexible",
         weeklyTargetHistory: [{ from: "2026-04-06", target: 2 }],
@@ -179,8 +204,8 @@ describe("habit_correlation: лише дні, коли від звички че�
       input: { habit: "Медитація", against: "spending", period_days: 7 },
     } as ChatAction);
 
-    expect(out).toContain("Дні зі звичкою (3)");
-    expect(out).toContain("Дні без неї (2)");
+    expect(out).toContain("Днів зі звичкою: 3");
+    expect(out).toContain("Днів без неї: 1");
     expect(out).toContain("«не зміг»: 2");
   });
 

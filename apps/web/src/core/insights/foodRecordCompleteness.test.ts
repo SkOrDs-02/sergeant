@@ -10,10 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { __setFizrukSqliteCacheForTests } from "../../modules/fizruk/lib/sqliteReader";
 import { __setNutritionSqliteCacheForTests } from "../../modules/nutrition/lib/sqliteReader";
 import { workoutKcalInsight } from "../lib/insightsEngine";
-import {
-  computePairwiseCorrelations,
-  formatDailySeries,
-} from "../lib/chatActions/crossActions/dailySeries";
+import { computePairwiseCorrelations } from "../lib/chatActions/crossActions/dailySeries";
+import { formatDailySeries } from "../lib/chatActions/crossActions/dailySeriesTool";
 import { buildCrossModuleSeries, comparePairs } from "./digestCorrelations";
 
 const DAYS = Array.from({ length: 60 }, (_, i) => {
@@ -119,7 +117,11 @@ describe("висновки про калорії й повнота журнал�
     const out = formatDailySeries(s, computePairwiseCorrelations(s), "zero");
     const line = out
       .split("\n")
-      .find((l) => /workouts.*kcal|kcal.*workouts/.test(l) && l.includes("↔"));
+      .find(
+        (l) =>
+          /workout_volume.*kcal|kcal.*workout_volume/.test(l) &&
+          l.includes("↔"),
+      );
     expect(line).toContain("звʼязок оцінити не можна");
     expect(line).not.toContain("r=");
   });

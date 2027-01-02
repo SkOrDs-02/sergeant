@@ -35,7 +35,17 @@ const METRIC_MODULE: Record<DailyMetric, CrossModuleLinkModule> = {
   // полюси там з одного модуля й одних даних.
   alcohol_spending: "finyk",
   smoking_spending: "finyk",
+  sleep: "fizruk",
+  energy: "fizruk",
+  eating_out_spending: "finyk",
+  last_meal_eve: "nutrition",
+  alcohol_eve: "finyk",
 };
+
+/** Метрики, чиє значення записано напередодні дня, під яким воно стоїть. */
+export function isEveMetric(metric: DailyMetric | undefined): boolean {
+  return metric === "last_meal_eve" || metric === "alcohol_eve";
+}
 
 /** Модуль, якому належить метрика (для F-5 і моментів звʼязку). */
 export function metricModule(metric: DailyMetric): CrossModuleLinkModule {

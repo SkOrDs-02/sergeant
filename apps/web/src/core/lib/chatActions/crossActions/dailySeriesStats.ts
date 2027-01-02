@@ -81,3 +81,17 @@ export function trendFreeSpearman(
 export function isConstant(values: readonly number[]): boolean {
   return values.every((v) => v === values[0]);
 }
+
+/** Менша група днів дає випадкове середнє й випадковий збіг. */
+export const MIN_GROUP_DAYS = 3;
+
+/**
+ * Чи величина майже весь час однакова: від звичного значення відхиляються
+ * менш ніж `MIN_GROUP_DAYS` дні. Одне тренування в день однієї покупки дає
+ * `r = 1` на будь-якій кількості днів, а доказ там з однієї точки.
+ */
+export function isSparse(values: readonly number[]): boolean {
+  const counts = new Map<number, number>();
+  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
+  return values.length - Math.max(0, ...counts.values()) < MIN_GROUP_DAYS;
+}

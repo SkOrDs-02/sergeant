@@ -47,9 +47,9 @@ export function readFizrukWorkoutMetric(
   return out;
 }
 
-/** Вага або самопочуття дня. */
+/** Вага, сон, енергія або самопочуття дня. */
 export function readFizrukDaily(
-  kind: "weight" | "wellbeing",
+  kind: "weight" | "wellbeing" | "sleep" | "energy",
 ): Map<string, number> {
   const out = new Map<string, number>();
   const latest = new Map<string, number>();
@@ -57,8 +57,12 @@ export function readFizrukDaily(
     if (!e.at) continue;
     // Вага й самопочуття — запис про себе: доба пристрою (ADR-0078).
     const day = deviceDayKey(new Date(e.at));
-    const value =
-      kind === "weight" ? e.weightKg : (e.moodScore ?? e.mood ?? null);
+    const value = {
+      weight: e.weightKg,
+      sleep: e.sleepHours,
+      energy: e.energyLevel,
+      wellbeing: e.moodScore ?? e.mood ?? null,
+    }[kind];
     if (typeof value !== "number" || !Number.isFinite(value)) continue;
     // За день кілька записів: чинний останній за часом, а не за порядком у
     // журналі (новіші там перші, тож ранковий перекривав вечірній).
