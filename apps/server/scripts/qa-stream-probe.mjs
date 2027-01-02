@@ -1,21 +1,32 @@
 // Status: Active. Лише для одноразового локального стенда qa-lifecycle.
+import { get } from "node:http";
+import { setMaxListeners } from "node:events";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 
 async function subscribe(base, cookie, signal, since = 0) {
   assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base));
-  const response = await fetch(base + "/api/v2/sync/stream?since=" + since, {
-    headers: {
-      Cookie: cookie,
-      Accept: "text/event-stream",
-      "X-Requested-With": "XMLHttpRequest",
-    },
-    signal,
-    redirect: "error",
-  });
-  assert.equal(response.status, 200);
+  const response = await new Promise((resolve, reject) =>
+    get(
+      base + "/api/v2/sync/stream?since=" + since,
+      {
+        headers: {
+          Cookie: cookie,
+          Accept: "text/event-stream",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        signal,
+        agent: false,
+      },
+      resolve,
+    ).on("error", reject),
+  );
+  assert.equal(response.statusCode, 200);
   const state = { ops: [], ready: false, ended: false };
-  const body = response.body.pipeThrough(new TextDecoderStream());
+  const body = response.setEncoding("utf8");
+  const stop = () => body.destroy();
+  signal.addEventListener("abort", stop, { once: true });
+  if (signal.aborted) stop();
   async function consume() {
     let buffer = "";
     for await (const chunk of body) {
@@ -26,6 +37,7 @@ async function subscribe(base, cookie, signal, since = 0) {
         if (/^event: op$/m.test(frame)) {
           const data = JSON.parse(frame.match(/^data: (.+)$/m)[1]);
           state.ops.push({ id: data.id, row: data.row.id });
+          state.lastOpAt = performance.now();
         }
       }
     }
@@ -35,6 +47,7 @@ async function subscribe(base, cookie, signal, since = 0) {
       if (!signal.aborted) state.error = err;
     })
     .finally(() => {
+      signal.removeEventListener("abort", stop);
       state.ended = true;
     });
   while (!state.ready) {
@@ -45,41 +58,80 @@ async function subscribe(base, cookie, signal, since = 0) {
   return state;
 }
 
-export async function probeStreams(origins, user, write) {
+export async function probeStreams(origins, users, write) {
   const controller = new AbortController();
   const signal = AbortSignal.any([
     controller.signal,
-    AbortSignal.timeout(30000),
+    AbortSignal.timeout(60000),
   ]);
+  const live = new AbortController();
+  const liveSignal = AbortSignal.any([signal, live.signal]);
+  setMaxListeners(users.length * 5 + 10, signal, liveSignal);
   try {
-    const live = new AbortController();
-    const liveSignal = AbortSignal.any([signal, live.signal]);
-    const local = await subscribe(user.base, user.a, liveSignal);
-    const peerBase = origins.find((base) => base !== user.base) ?? user.base;
-    const peer = await subscribe(peerBase, user.a, liveSignal);
+    const pairs = await Promise.all(
+      users.map(async (user) => {
+        const peerBase =
+          origins[(origins.indexOf(user.base) + 1) % origins.length];
+        const local = await subscribe(user.base, user.a, liveSignal);
+        const peer = await subscribe(peerBase, user.a, liveSignal);
+        return { user, peerBase, local, peer };
+      }),
+    );
     await write();
     await delay(3000);
-    const expected = user.ops.map((o) => o.row.id).sort();
-    for (const stream of [local, peer]) {
-      if (stream.error) throw stream.error;
-      assert(!stream.ended, "SSE closed during write");
+    for (const { user, local, peer } of pairs) {
+      for (const stream of [local, peer]) {
+        if (stream.error) throw stream.error;
+        assert(!stream.ended, "SSE closed during write");
+      }
+      assert.deepEqual(
+        local.ops.map((o) => o.row).sort(),
+        user.ops.map((o) => o.row.id).sort(),
+      );
     }
-    assert.deepEqual(local.ops.map((o) => o.row).sort(), expected);
+    console.log("SSE live window complete");
     live.abort();
-    await Promise.all([local.done, peer.done]);
-    const replay = await subscribe(peerBase, user.a, signal);
-    assert.deepEqual(replay.ops, local.ops);
-    assert(Number.isSafeInteger(replay.ops[1].id));
-    const partial = await subscribe(peerBase, user.a, signal, replay.ops[1].id);
-    assert.deepEqual(partial.ops, replay.ops.slice(2));
+    await Promise.all(
+      pairs.flatMap(({ local, peer }) => [local.done, peer.done]),
+    );
+    await Promise.all(
+      pairs.map(async ({ user, peerBase, local }) => {
+        const replay = await subscribe(peerBase, user.a, signal);
+        assert.deepEqual(replay.ops, local.ops);
+        assert(Number.isSafeInteger(replay.ops[1].id));
+        const partial = await subscribe(
+          peerBase,
+          user.a,
+          signal,
+          replay.ops[1].id,
+        );
+        assert.deepEqual(partial.ops, replay.ops.slice(2));
+      }),
+    );
+    const stats = (key) => {
+      const times = pairs
+        .filter((pair) => pair[key].ops.length === pair.user.ops.length)
+        .map((pair) => pair[key].lastOpAt - pair.user.writeStart)
+        .sort((a, b) => a - b);
+      return {
+        events: pairs.reduce((n, pair) => n + pair[key].ops.length, 0),
+        complete: times.length,
+        p95LastMs: times.length
+          ? Math.round(times[Math.ceil(times.length * 0.95) - 1])
+          : null,
+      };
+    };
     return {
       replicas: origins.length,
       windowMs: 3000,
-      local: local.ops.length,
-      peer: peer.ops.length,
-      replay: replay.ops.length,
-      partial: partial.ops.length,
-      liveOK: JSON.stringify(peer.ops) === JSON.stringify(local.ops),
+      local: stats("local"),
+      peer: stats("peer"),
+      replay: pairs.reduce((n, p) => n + p.local.ops.length, 0),
+      partial: pairs.reduce((n, p) => n + p.local.ops.length - 2, 0),
+      liveOK: pairs.every(
+        ({ local, peer }) =>
+          JSON.stringify(peer.ops) === JSON.stringify(local.ops),
+      ),
     };
   } finally {
     controller.abort();
