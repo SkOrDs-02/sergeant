@@ -645,9 +645,14 @@ describe("HubBackupPanel", () => {
     });
     expect(reloadMock).not.toHaveBeenCalled();
 
+    const leave = () =>
+      window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    const allowedDuringWrite = leave();
     await act(async () => {
       releaseOutbox();
     });
+    expect(allowedDuringWrite).toBe(false);
+    expect(leave()).toBe(true);
     await waitFor(() => expect(reloadMock).toHaveBeenCalledTimes(1));
   });
 
@@ -669,6 +674,9 @@ describe("HubBackupPanel", () => {
         expect.anything(),
       ),
     );
+    expect(
+      window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    ).toBe(true);
     expect(reloadMock).not.toHaveBeenCalled();
   });
 

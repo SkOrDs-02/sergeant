@@ -209,6 +209,12 @@ export function HubBackupPanel({ lastLabel, children }: HubBackupPanelProps) {
     }
     const { data } = pendingImport;
     const importMode = mode;
+    // Діалог закривається раніше за запис. Захист живе до завершення
+    // імпорту, навіть якщо за цей час розмонтували панель налаштувань.
+    const warnOnLeave = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
     setPendingImport(null);
     setBusy(true);
     try {
@@ -226,6 +232,7 @@ export function HubBackupPanel({ lastLabel, children }: HubBackupPanelProps) {
       }
       // Чекпоінт беремо ДО запису: він покриває всі рядки outbox, поставлені
       // під час імпорту, зокрема хвіст fire-and-forget черги адаптерів.
+      window.addEventListener("beforeunload", warnOnLeave);
       const outboxSettled = outboxCheckpoint();
       await applyHubBackupPayload(data, { mode: importMode });
       // reload вбиває чергу outbox, тож чекаємо, поки всі рядки лягли.
@@ -234,12 +241,14 @@ export function HubBackupPanel({ lastLabel, children }: HubBackupPanelProps) {
           "Дані записались на пристрої, але не всі стали в чергу синхронізації. Спробуй імпорт ще раз.",
         );
       }
-      if (readActiveSqliteVfs() !== "memory") window.location.reload();
     } catch (err) {
       showParseError(err);
+      return;
     } finally {
+      window.removeEventListener("beforeunload", warnOnLeave);
       setBusy(false);
     }
+    if (readActiveSqliteVfs() !== "memory") window.location.reload();
   };
 
   const cancelImport = () => {
