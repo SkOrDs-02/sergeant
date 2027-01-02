@@ -38,19 +38,32 @@ vi.mock("@shared/api", async () => {
 import { ApiError } from "@shared/api";
 import { useBarcodeLookup } from "./useBarcodeLookup";
 
+function deferredResponse() {
+  let resolve!: (value: unknown) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<unknown>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
 function setup(pickedFood: { id?: string } | null = null) {
   const setPickedFood = vi.fn();
   const setPickedGrams = vi.fn();
   const setForm = vi.fn();
-  const { result } = renderHook(() =>
-    useBarcodeLookup({
-      pickedFood: pickedFood as never,
-      setPickedFood,
-      setPickedGrams,
-      setForm,
-    }),
+  const { result, rerender } = renderHook(
+    ({ open }) =>
+      useBarcodeLookup({
+        open,
+        pickedFood: pickedFood as never,
+        setPickedFood,
+        setPickedGrams,
+        setForm,
+      }),
+    { initialProps: { open: true } },
   );
-  return { result, setPickedFood, setPickedGrams, setForm };
+  return { result, rerender, setPickedFood, setPickedGrams, setForm };
 }
 
 beforeEach(() => {
@@ -224,6 +237,84 @@ describe("handleBarcodeLookup", () => {
     expect(setPickedFood).toHaveBeenCalledWith(
       expect.objectContaining({ name: "Другий" }),
     );
+  });
+
+  it.each([false, true])(
+    "відкидає відповідь старого скану після закриття аркуша (відкрито знову: %s)",
+    async (reopen) => {
+      lookupFoodByBarcodeMock.mockResolvedValue(null);
+      const remote = deferredResponse();
+      lookupProductMock.mockReturnValueOnce(remote.promise);
+      const { result, rerender, setPickedFood, setPickedGrams, setForm } =
+        setup();
+      let pending: Promise<void> | undefined;
+      await act(async () => {
+        pending = result.current.handleBarcodeLookup("4820000000011");
+      });
+      expect(lookupProductMock).toHaveBeenCalledExactlyOnceWith(
+        "4820000000011",
+      );
+
+      rerender({ open: false });
+      if (reopen) rerender({ open: true });
+
+      await act(async () => {
+        remote.resolve({ name: "Продукт старого скану", kcal_100g: 75 });
+        await pending;
+      });
+      expect(setPickedFood).not.toHaveBeenCalled();
+      expect(setPickedGrams).not.toHaveBeenCalled();
+      expect(setForm).not.toHaveBeenCalled();
+      expect(result.current.barcodeNotice).toBeNull();
+    },
+  );
+
+  it("закритий аркуш не запускає мережевий пошук після пізньої відповіді локального каталогу", async () => {
+    const local = deferredResponse();
+    lookupFoodByBarcodeMock.mockReturnValueOnce(local.promise);
+    const { result, rerender } = setup();
+    let pending: Promise<void> | undefined;
+    await act(async () => {
+      pending = result.current.handleBarcodeLookup("4820000000011");
+    });
+    rerender({ open: false });
+    await act(async () => {
+      local.resolve(null);
+      await pending;
+      await result.current.handleBarcodeLookup("4820000000022");
+    });
+
+    expect(lookupFoodByBarcodeMock).toHaveBeenCalledExactlyOnceWith(
+      "4820000000011",
+    );
+    expect(lookupProductMock).not.toHaveBeenCalled();
+  });
+
+  it("пізня помилка першого скану не підміняє локальний результат другого", async () => {
+    lookupFoodByBarcodeMock.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      id: "local-2",
+      name: "Другий продукт",
+    });
+    const remote = deferredResponse();
+    lookupProductMock.mockReturnValueOnce(remote.promise);
+    const { result, setPickedFood, setPickedGrams } = setup();
+    let first: Promise<void> | undefined;
+    await act(async () => {
+      first = result.current.handleBarcodeLookup("4820000000011");
+    });
+    await act(async () => {
+      await result.current.handleBarcodeLookup("4820000000022");
+    });
+    await act(async () => {
+      remote.reject(new Error("Пізня відповідь відсутня"));
+      await first;
+    });
+    expect(setPickedFood).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: "local-2" }),
+    );
+    expect(setPickedGrams).toHaveBeenCalledExactlyOnceWith("100");
+    expect(result.current.barcodeStatus).toBe("Знайдено");
+    expect(result.current.barcodeNotice).toBeNull();
   });
 
   it("reports product-not-found as a distinct not-found notice (404, not a 503 text blob)", async () => {
