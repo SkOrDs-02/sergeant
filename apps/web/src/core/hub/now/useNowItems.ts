@@ -29,7 +29,9 @@
  * Status: Scaffolded
  * @nextStep PR 2 осі дії монтує цей хук у `HubDashboard` (див. `nowItems.ts`).
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
+import { fizrukRoutePath } from "@fizruk/lib/fizrukRouter";
+import { VisibleWorkoutContext } from "./VisibleWorkoutContext";
 import { useLocalStorageState } from "@shared/hooks/useLocalStorageState";
 import { useAllInsights } from "@shared/lib/insights/useAllInsights";
 import { useInsightDismissal } from "@shared/lib/insights/useInsightDismissal";
@@ -123,7 +125,18 @@ export function useNowItems(): UseNowItemsResult {
   const shown = all.filter(
     (item) => item.module === "hub" || active.includes(item.module),
   );
-  const items = shown.filter((item) => !isPostponed(item));
+  // Не записуємо дубль у «Закрито». Коли меню зникне, підказка знову доступна.
+  const visibleWorkout = useContext(VisibleWorkoutContext);
+  const items = shown.filter((item) => {
+    if (
+      visibleWorkout &&
+      item.id === "fizruk-rest-day-overdue" &&
+      item.action.kind === "navigate" &&
+      item.action.path === fizrukRoutePath("workout", visibleWorkout)
+    )
+      return false;
+    return !isPostponed(item);
+  });
   const checked = shown.filter(
     (item) =>
       isPostponed(item) &&

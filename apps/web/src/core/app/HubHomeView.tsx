@@ -1,4 +1,5 @@
-import { Suspense, useCallback } from "react";
+import { Suspense, useCallback, useState } from "react";
+import { VisibleWorkoutContext } from "../hub/now/VisibleWorkoutContext";
 import { type User } from "@sergeant/shared";
 import { MeshBackground } from "@shared/components/layout/MeshBackground";
 import { ActiveWorkoutBanner } from "./ActiveWorkoutBanner";
@@ -83,6 +84,7 @@ export function HubHomeView(props: HubHomeViewProps) {
   // allow the user to sign in. Otherwise they can land on the dashboard
   // (no entries yet) with no discoverable auth entry point.
   const hasFirstRealEntry = hasAnyRealEntry();
+  const [visibleWorkout, setVisibleWorkout] = useState<string | null>(null);
   const inFtuxSession = !hasFirstRealEntry && !isFirstRealEntryDone();
 
   // C · Контроль (home redesign 2026-06): system chrome banners (SW update,
@@ -153,15 +155,22 @@ export function HubHomeView(props: HubHomeViewProps) {
           і попередження перед кінцем; без гранту не рендерить нічого. */}
       <ManualPremiumNotice />
 
-      <HubMainContent
-        onOpenModule={openFromDashboard}
-        hubView={ui.hubView}
-        user={user}
-        onShowAuth={onOpenAuth}
-      />
+      <VisibleWorkoutContext.Provider value={visibleWorkout}>
+        <HubMainContent
+          onOpenModule={openFromDashboard}
+          hubView={ui.hubView}
+          user={user}
+          onShowAuth={onOpenAuth}
+        />
+      </VisibleWorkoutContext.Provider>
 
       <HubBottomNav
-        aboveNav={<ActiveWorkoutBanner hidden={inFtuxSession} />}
+        aboveNav={
+          <ActiveWorkoutBanner
+            hidden={inFtuxSession}
+            onVisibleChange={setVisibleWorkout}
+          />
+        }
         hubView={ui.hubView}
         onChange={ui.setHubView}
         // UX-feedback 2026-05-08: «Звіти» була прихована до першого

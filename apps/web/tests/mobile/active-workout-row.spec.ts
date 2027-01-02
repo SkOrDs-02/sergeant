@@ -2,6 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { applyScenario, installWorld } from "../utils/scenario";
 import { getWorld } from "../fixtures/worlds";
+import fixture from "../fixtures/worlds/fizruk-active-session.json" with { type: "json" };
 
 test("активне тренування займає власний рядок над меню", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
@@ -21,7 +22,21 @@ test("активне тренування займає власний рядок
   });
   await expect(page.locator("nav.bottom-nav-shell")).toBeVisible();
   await expect(resume).toHaveCount(0);
-  await applyScenario(page, "fizruk-active-session", "/");
+  // Після трьох днів спрацьовує ще й нагадування про перерву.
+  const world = getWorld("fizruk-active-session");
+  await applyScenario(page, "fizruk-active-session", "/", {
+    ...world,
+    local: {
+      ...fixture.local,
+      fizrukWorkouts: fixture.local.fizrukWorkouts.map((workout) =>
+        workout.active ? workout : { ...workout, daysAgo: workout.daysAgo + 3 },
+      ),
+    },
+  });
+  await expect(resume).toBeVisible({ timeout: 15000 });
+  await expect(
+    page.getByText("Продовжити тренування", { exact: true }),
+  ).toHaveCount(0);
   for (const path of ["/", "/routine", "/nutrition", "/finyk"]) {
     if (path !== "/") await page.goto(path);
     await expect(resume).toBeVisible({ timeout: 15000 });
