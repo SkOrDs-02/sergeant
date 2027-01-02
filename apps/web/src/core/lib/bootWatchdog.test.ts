@@ -161,6 +161,53 @@ describe("inline boot-watchdog", () => {
       expect(reload).toHaveBeenCalledOnce();
       expect(report()).toMatchObject({ act: "reload" });
     });
+
+    it("не перезавантажує сторінку, що змонтувалась під час очікування SW", async () => {
+      const { unregister, postMessage } = stubSw(null, false);
+      boot();
+      expect(postMessage).toHaveBeenCalledOnce();
+      document.getElementById("root")!.append(document.createElement("main"));
+      await vi.advanceTimersByTimeAsync(1_600);
+      expect(unregister).not.toHaveBeenCalled();
+      expect(reload).not.toHaveBeenCalled();
+      expect(report()).toBeNull();
+      expect(sessionStorage.getItem(STAMP_KEY)).toBeNull();
+    });
+
+    it("перезавантажує лише раз, якщо зняття реєстрації SW завершилось після таймауту", async () => {
+      const { unregister } = stubSw({ pending: 1, fetches: [] });
+      let finishUnregister!: (value: boolean) => void;
+      unregister.mockReturnValue(
+        new Promise<boolean>((resolve) => {
+          finishUnregister = resolve;
+        }),
+      );
+      boot();
+      await vi.advanceTimersByTimeAsync(2_100);
+      expect(unregister).toHaveBeenCalledOnce();
+      expect(reload).toHaveBeenCalledOnce();
+      finishUnregister(true);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(reload).toHaveBeenCalledOnce();
+    });
+
+    it("не перезавантажує сторінку, що змонтувалась під час зняття реєстрації SW", async () => {
+      const { unregister } = stubSw({ pending: 1, fetches: [] });
+      let finishUnregister!: (value: boolean) => void;
+      unregister.mockReturnValue(
+        new Promise<boolean>((resolve) => {
+          finishUnregister = resolve;
+        }),
+      );
+      boot();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(unregister).toHaveBeenCalledOnce();
+      document.getElementById("root")!.append(document.createElement("main"));
+      await vi.advanceTimersByTimeAsync(2_100);
+      finishUnregister(true);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(reload).not.toHaveBeenCalled();
+    });
   });
 });
 
