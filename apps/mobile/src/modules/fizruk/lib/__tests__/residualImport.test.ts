@@ -495,4 +495,205 @@ describe("importFizrukResidualFromMmkv — Stage 12 keys", () => {
       false,
     );
   });
+
+  it("restores completed workouts with their ordered items, sets and checklists", async () => {
+    const startedAt = "2026-05-08T17:00:00.000Z";
+    const endedAt = "2026-05-08T18:00:00.000Z";
+    const warmup = [{ id: "warmup", label: "Розминка", done: true }];
+    const cooldown = [{ id: "cooldown", label: "Розтяжка", done: false }];
+    const groups = [{ id: "group-1", itemIds: ["strength", "cardio"] }];
+    safeWriteLS(STORAGE_KEYS.FIZRUK_WORKOUTS, [
+      null,
+      { startedAt },
+      { id: "old-started", startedAt },
+      {
+        id: "old-completed",
+        startedAt,
+        endedAt,
+        note: "legacy session",
+        groups,
+        warmup,
+        cooldown,
+        wellbeing: { energy: 4, mood: 3 },
+        items: [
+          {
+            id: "strength",
+            exerciseId: "squat",
+            nameUk: "Присідання",
+            primaryGroup: "legs",
+            musclesPrimary: ["quads"],
+            musclesSecondary: ["glutes"],
+            sets: [
+              { reps: 5, weightKg: 60, rpe: 7 },
+              { reps: 4, weightKg: 65 },
+            ],
+          },
+          {
+            id: "cardio",
+            exerciseId: "run",
+            nameUk: "Біг",
+            type: "cardio",
+            durationSec: 600,
+            distanceM: 1500,
+          },
+        ],
+      },
+    ]);
+
+    expect(await importFizrukResidualFromMmkv(client, USER_ID)).toEqual({
+      imported: true,
+      cleaned: true,
+    });
+    const workouts = await client.all<{
+      id: string;
+      groups_json: string;
+      warmup_json: string | null;
+      cooldown_json: string | null;
+      wellbeing_json: string | null;
+    }>(
+      "SELECT id, started_at, ended_at, note, groups_json, warmup_json, cooldown_json, wellbeing_json FROM fizruk_workouts WHERE user_id = ? ORDER BY id",
+      [USER_ID],
+    );
+    expect(workouts).toMatchObject([
+      {
+        id: "old-completed",
+        started_at: startedAt,
+        ended_at: endedAt,
+        note: "legacy session",
+      },
+      {
+        id: "old-started",
+        started_at: startedAt,
+        ended_at: null,
+        note: "",
+        groups_json: "[]",
+        warmup_json: null,
+        cooldown_json: null,
+        wellbeing_json: null,
+      },
+    ]);
+    const completed = workouts.find((row) => row.id === "old-completed");
+    if (!completed) throw new Error("Expected the completed workout");
+    expect(JSON.parse(completed.groups_json)).toEqual(groups);
+    expect(JSON.parse(completed.warmup_json ?? "null")).toEqual(warmup);
+    expect(JSON.parse(completed.cooldown_json ?? "null")).toEqual(cooldown);
+    expect(JSON.parse(completed.wellbeing_json ?? "null")).toEqual({
+      energy: 4,
+      mood: 3,
+    });
+    expect(
+      await client.all(
+        "SELECT id, workout_id, exercise_id, type, duration_sec, distance_m FROM fizruk_workout_items WHERE user_id = ? ORDER BY sort_order",
+        [USER_ID],
+      ),
+    ).toEqual([
+      {
+        id: "strength",
+        workout_id: "old-completed",
+        exercise_id: "squat",
+        type: "strength",
+        duration_sec: null,
+        distance_m: null,
+      },
+      {
+        id: "cardio",
+        workout_id: "old-completed",
+        exercise_id: "run",
+        type: "cardio",
+        duration_sec: 600,
+        distance_m: 1500,
+      },
+    ]);
+    expect(
+      await client.all(
+        "SELECT workout_item_id, weight_kg, reps, rpe FROM fizruk_workout_sets WHERE user_id = ? ORDER BY sort_order",
+        [USER_ID],
+      ),
+    ).toEqual([
+      { workout_item_id: "strength", weight_kg: 60, reps: 5, rpe: 7 },
+      { workout_item_id: "strength", weight_kg: 65, reps: 4, rpe: null },
+    ]);
+    expect(_getMMKVInstance().contains(STORAGE_KEYS.FIZRUK_WORKOUTS)).toBe(
+      false,
+    );
+  });
+
+  it("unwraps old custom exercises and restores precise measurements", async () => {
+    const measuredAt = "2026-05-07T06:30:00.000Z";
+    safeWriteLS(STORAGE_KEYS.FIZRUK_CUSTOM_EXERCISES, {
+      schemaVersion: 1,
+      items: [
+        null,
+        { nameUk: "Без ключа" },
+        { id: 17, nameUk: "Власна вправа" },
+      ],
+    });
+    safeWriteLS(STORAGE_KEYS.FIZRUK_MEASUREMENTS, [
+      null,
+      { id: "undated", weightKg: 65 },
+      {
+        id: 42,
+        at: measuredAt,
+        weightKg: 81.4,
+        waistCm: 82.6,
+        sleepHours: 7.5,
+      },
+    ]);
+    expect(await importFizrukResidualFromMmkv(client, USER_ID)).toEqual({
+      imported: true,
+      cleaned: true,
+    });
+    expect(
+      await client.all(
+        "SELECT id, data_json FROM fizruk_custom_exercises WHERE user_id = ?",
+        [USER_ID],
+      ),
+    ).toEqual([
+      {
+        id: "17",
+        data_json: JSON.stringify({ id: "17", nameUk: "Власна вправа" }),
+      },
+    ]);
+    expect(
+      await client.all(
+        "SELECT id, measured_at, weight_kg, waist_cm, sleep_hours FROM fizruk_measurements WHERE user_id = ?",
+        [USER_ID],
+      ),
+    ).toEqual([
+      {
+        id: "42",
+        measured_at: measuredAt,
+        weight_kg: 81.4,
+        waist_cm: 82.6,
+        sleep_hours: 7.5,
+      },
+    ]);
+    expect(
+      _getMMKVInstance().contains(STORAGE_KEYS.FIZRUK_CUSTOM_EXERCISES),
+    ).toBe(false);
+    expect(_getMMKVInstance().contains(STORAGE_KEYS.FIZRUK_MEASUREMENTS)).toBe(
+      false,
+    );
+  });
+
+  it("cleans exhausted legacy keys without writing workouts or measurements", async () => {
+    safeWriteLS(STORAGE_KEYS.FIZRUK_WORKOUTS, { items: [] });
+    safeWriteLS(STORAGE_KEYS.FIZRUK_CUSTOM_EXERCISES, {
+      schemaVersion: 1,
+      items: [],
+    });
+    safeWriteLS(STORAGE_KEYS.FIZRUK_MEASUREMENTS, "invalid old list");
+    expect(await importFizrukResidualFromMmkv(client, USER_ID)).toEqual({
+      imported: false,
+      cleaned: true,
+    });
+    const storage = _getMMKVInstance();
+    expect(storage.contains(STORAGE_KEYS.FIZRUK_WORKOUTS)).toBe(false);
+    expect(storage.contains(STORAGE_KEYS.FIZRUK_CUSTOM_EXERCISES)).toBe(false);
+    expect(storage.contains(STORAGE_KEYS.FIZRUK_MEASUREMENTS)).toBe(false);
+    expect(await importFizrukResidualFromMmkv(client, USER_ID)).toEqual({
+      imported: false,
+      cleaned: false,
+    });
+  });
 });
