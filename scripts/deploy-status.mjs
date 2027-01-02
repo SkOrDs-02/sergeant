@@ -16,9 +16,13 @@
 //   фронт  - Vercel деплоїться локальним CLI без Git-інтеграції, тож коміт там
 //            не зберігається взагалі, і лишається порівняння за часом.
 // Тому вердикт по бекенду точний, а по фронту це оцінка. Так і підписано у виводі.
+//
+// Без .env трунку (хмарна сесія, інша машина) токенів немає. Тоді джерело одне:
+// записи GitHub Deployments, які пишуть і `deploy-api`, і Vercel. Читаються через
+// `gh`, секретів не потребують і дають коміт для всіх трьох поверхонь.
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 import { refreshTrunkMain } from "./lib/refresh-trunk-main.mjs";
 
@@ -135,6 +139,74 @@ async function vercelStatus(label, projectId, paths) {
   };
 }
 
+const GITHUB_REPO = "skords-02/sergeant";
+const GITHUB_ENVIRONMENTS = [
+  ["бекенд", "production", BACKEND_PATHS],
+  ["фронт (web)", "Production – sergeant", WEB_PATHS],
+  ["лендинг", "Production – sergeant-landing", LANDING_PATHS],
+];
+
+function gh(path) {
+  return JSON.parse(
+    execFileSync("gh", ["api", path], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    }),
+  );
+}
+
+function hasCommit(sha) {
+  try {
+    execFileSync("git", ["cat-file", "-e", `${sha}^{commit}`], {
+      stdio: "ignore",
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function githubStatus(name, environment, paths) {
+  const deployments = gh(
+    `repos/${GITHUB_REPO}/deployments?environment=${encodeURIComponent(environment)}&per_page=50`,
+  );
+  // Найновіший успішний. Попередні успішні GitHub переводить у `inactive`, а
+  // пропущені викочування Vercel мають `inactive` одразу, тож їх минаємо.
+  const last = deployments.find(
+    (d) =>
+      gh(`repos/${GITHUB_REPO}/deployments/${d.id}/statuses?per_page=1`)[0]
+        ?.state === "success",
+  );
+  if (!last)
+    return {
+      name,
+      detail: `серед останніх ${deployments.length} деплоїв GitHub успішного немає`,
+      stale: null,
+    };
+
+  // Хмарний клон має 50 комітів історії; прод буває старішим.
+  if (
+    !hasCommit(last.sha) &&
+    git(["rev-parse", "--is-shallow-repository"]) === "true"
+  )
+    git(["fetch", "--quiet", "--deepen=500", "origin", "main"]);
+  const short = last.sha.slice(0, 9);
+  if (!hasCommit(last.sha))
+    return {
+      name,
+      detail: `прод на ${short}, якого немає локально`,
+      stale: null,
+    };
+
+  const mine = countCommits(last.sha, paths);
+  return {
+    name,
+    detail: `прод на ${short} (${last.created_at.slice(0, 16).replace("T", " ")} UTC), main попереду на ${countCommits(last.sha, ["."])} комітів, з них ${mine} по його поверхнях`,
+    stale: mine > 0,
+    exact: true,
+  };
+}
+
 git(["fetch", "origin", "--quiet"]);
 
 // Те саме робить pre-push хук, але покладатися лише на нього не можна: він лежить
@@ -146,6 +218,7 @@ const trunk = refreshTrunkMain();
 // Мовчазна операція, яку ніхто не бачить, з часом перестає працювати непомітно -
 // саме так сталося з хуком. Тому результат називається вголос.
 const TRUNK_NOTE = {
+  absent: "трунк: на цій машині його немає (хмара), пропущено",
   "ff-merged": "трунк: підтягнутий разом із файлами (хуки свіжі)",
   "ref-updated":
     "трунк: оновлено ref main, але файли старі, тож хуки звідти не діють",
@@ -155,11 +228,15 @@ const TRUNK_NOTE = {
 console.log(TRUNK_NOTE[trunk] ?? `трунк: ${trunk}`);
 
 const results = [];
-for (const task of [
-  () => backendStatus(),
-  () => vercelStatus("фронт (web)", VERCEL_PROJECTS.web, WEB_PATHS),
-  () => vercelStatus("лендинг", VERCEL_PROJECTS.landing, LANDING_PATHS),
-]) {
+const hasTokens = existsSync(ENV_PATH);
+const tasks = hasTokens
+  ? [
+      () => backendStatus(),
+      () => vercelStatus("фронт (web)", VERCEL_PROJECTS.web, WEB_PATHS),
+      () => vercelStatus("лендинг", VERCEL_PROJECTS.landing, LANDING_PATHS),
+    ]
+  : GITHUB_ENVIRONMENTS.map((env) => () => githubStatus(...env));
+for (const task of tasks) {
   try {
     results.push(await task());
   } catch (err) {
@@ -182,7 +259,9 @@ for (const r of results) {
 
 if (anyStale) {
   console.log(
-    "\nВикотити: pnpm deploy:api -- --yes (спершу бекенд), далі pnpm deploy:web -- --yes / pnpm deploy:landing -- --yes.",
+    hasTokens
+      ? "\nВикотити: pnpm deploy:api -- --yes (спершу бекенд), далі pnpm deploy:web -- --yes / pnpm deploy:landing -- --yes."
+      : "\nРучний деплой звідси недоступний (немає токенів). Бекенд викотить deploy-api після зеленого CI на main, фронт викотить Vercel.",
   );
 }
 process.exit(0);

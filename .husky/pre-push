@@ -1,3 +1,9 @@
+# Гейт: не дає дописати коміт у гілку, чий PR уже змерджено (коміт не доїде в
+# main). Той самий скрипт працює хуком харнеса, але треди Claude Projects хуків
+# із .claude/settings.json не виконують. `[ ! -f ]`, бо локально хук береться з
+# трунку, а робоче дерево може бути старшим за скрипт.
+[ ! -f scripts/claude-hooks/block-push-to-merged-pr.mjs ] ||
+  node scripts/claude-hooks/block-push-to-merged-pr.mjs --pre-push || exit 1
 # Тримає `main` у трунку D:\Sergeant свіжим, бо `core.hooksPath` указує на
 # `.husky/_` саме трунку (див. scripts/lib/refresh-trunk-main.mjs). Не гейт:
 # будь-яка помилка тут мовчазна, пуш не зупиняє.

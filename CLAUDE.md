@@ -29,7 +29,7 @@ Root вантажиться при старті; вкладені `CLAUDE.md`: �
 
 ## Граф коду (codebase-memory)
 
-Для питань «де живе X», «хто викликає Y», «що зачепить зміна» спершу граф (`search_graph`, `trace_path`, `get_code_snippet`, `query_graph`), потім `Grep`/`Glob`. Локальний проєкт `D-Sergeant`, у хмарній сесії й треді проєкту інакше: [codebase-graph.md](./docs/start/agents/codebase-graph.md).
+Для питань «де живе X», «хто викликає Y», «що зачепить зміна» спершу граф (`search_graph`, `trace_path`, `get_code_snippet`, `query_graph`), потім `Grep`/`Glob`. Локальний проєкт `D-Sergeant`, у хмарі інакше: [codebase-graph.md](./docs/start/agents/codebase-graph.md). **Хмарна сесія чи тред проєкту:** спершу [cloud-sessions.md](./docs/start/agents/cloud-sessions.md) (`gh pr`, хуки, `memanto` і `D:\` там не працюють).
 
 ## Notes
 

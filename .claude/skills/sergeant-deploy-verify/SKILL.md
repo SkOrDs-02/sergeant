@@ -7,6 +7,8 @@ lang-reason: "Internal docs in Ukrainian (Hard Rule #15); EN trigger phrase in d
 
 # Перевірка прод-деплою
 
+> **Хмарна сесія:** `pnpm deploy:status` працює без токенів, за даними GitHub Deployments; решта через REST. Команди: [cloud-sessions.md](../../../docs/start/agents/cloud-sessions.md).
+
 Скіл лише читає стан. Викочування (`pnpm deploy:api -- --yes` тощо) не входить: це рішення власника, див. [deploy-pipeline.md](../../../docs/operations/deploy/deploy-pipeline.md) § «Прод не оновлюється сам».
 
 ## Як деплоїться
@@ -20,7 +22,7 @@ lang-reason: "Internal docs in Ukrainian (Hard Rule #15); EN trigger phrase in d
 pnpm deploy:status
 ```
 
-`scripts/deploy-status.mjs` сам читає токени з `D:\Sergeant\.env`. Не передавай токени аргументами, не друкуй `.env` і не згадуй імена токенів у командах. Вердикт по бекенду точний (Coolify знає коміт), по фронту це оцінка за часом.
+`scripts/deploy-status.mjs` сам читає токени з `D:\Sergeant\.env`, а де файлу немає, бере GitHub Deployments через `gh`. Не передавай токени аргументами, не друкуй `.env` і не згадуй імена токенів у командах. Вердикт по бекенду точний (Coolify знає коміт), по фронту це оцінка за часом.
 
 ## 2. Джоба деплою
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Invoked as a subprocess by `.claude/settings.json` and `.codex/hooks.json`
- * (PreToolUse on Bash), never imported except by its test. Do NOT delete as
+ * (PreToolUse on Bash) and by `.husky/pre-push` with `--pre-push`, never
+ * imported except by its test. Do NOT delete as
  * dead code.
  */
 // PreToolUse hook: зупиняє `git push` у гілку, чий PR уже змерджено.
@@ -17,6 +18,9 @@
 // Перезапуск гілки від свіжого `main` під тим самим імʼям проходить: у ньому
 // старої голови немає. Будь-яка помилка (немає `gh`, мережі, remote не
 // GitHub) пропускає push: хук не має ламати роботу офлайн.
+//
+// Режим `--pre-push` (з `.husky/pre-push`) потрібен там, де хуків харнеса немає:
+// треди Claude Projects не виконують `.claude/settings.json`.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -78,6 +82,26 @@ export function pushTargets(command) {
 }
 
 /**
+ * Цілі з stdin git-хука `pre-push`: рядки
+ * `<local ref> <local sha> <remote ref> <remote sha>`. Теги й видалення
+ * (нульовий local sha) пропускаємо.
+ */
+export function prePushTargets(stdin) {
+  return stdin
+    .split("\n")
+    .map((line) => line.trim().split(/\s+/))
+    .filter(
+      ([, sha, ref]) =>
+        sha && !/^0+$/.test(sha) && ref?.startsWith("refs/heads/"),
+    )
+    .map(([, sha, ref]) => ({
+      branch: ref.slice("refs/heads/".length),
+      src: sha,
+      dir: null,
+    }));
+}
+
+/**
  * @param {{number:number, state:string, merged_at:string|null, head:{sha:string}}[]} prs
  * @param {(sha:string)=>boolean} headContains
  * @returns {{number:number, merged_at:string}|null} змерджений PR, що блокує push
@@ -99,9 +123,7 @@ function sh(cmd, args, cwd) {
   }).trim();
 }
 
-function check(command, cwd) {
-  const targets = pushTargets(command);
-  if (targets.length === 0) return null;
+function check(targets, cwd) {
   for (const target of targets) {
     const dir = target.dir ? resolve(cwd, target.dir) : cwd;
     const slug = /github\.com[/:]([^/]+)\/([^/]+?)(\.git)?$/.exec(
@@ -145,10 +167,18 @@ function check(command, cwd) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   let reason = null;
   try {
-    const payload = JSON.parse(readFileSync(0, "utf8"));
-    const command = payload?.tool_input?.command;
-    if (typeof command === "string" && /\bgit\b[^|;&]*\bpush\b/.test(command)) {
-      reason = check(command, payload?.cwd || process.cwd());
+    const stdin = readFileSync(0, "utf8");
+    if (process.argv[2] === "--pre-push") {
+      reason = check(prePushTargets(stdin), process.cwd());
+    } else {
+      const payload = JSON.parse(stdin);
+      const command = payload?.tool_input?.command;
+      if (
+        typeof command === "string" &&
+        /\bgit\b[^|;&]*\bpush\b/.test(command)
+      ) {
+        reason = check(pushTargets(command), payload?.cwd || process.cwd());
+      }
     }
   } catch {
     reason = null;
