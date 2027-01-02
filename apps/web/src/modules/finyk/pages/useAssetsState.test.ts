@@ -190,7 +190,7 @@ describe("useAssetsState", () => {
     expect(result.current.showDebtForm).toBe(true);
   });
 
-  it("openSubscriptionForm opens subscriptions section and shows form", () => {
+  it("openSubscriptionForm shows the form without opening the list", () => {
     const { result } = renderHook(() =>
       useAssetsState({
         mono: makeMono(),
@@ -199,7 +199,7 @@ describe("useAssetsState", () => {
     );
     act(() => result.current.openSubscriptionForm());
 
-    expect(result.current.open.subscriptions).toBe(true);
+    expect(result.current.open.subscriptions).toBe(false);
     expect(result.current.showSubForm).toBe(true);
   });
 

@@ -15,7 +15,6 @@ import { useToast } from "@shared/hooks/useToast";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
 import { notifyFinykRoutineCalendarSync } from "../hubRoutineSync";
 import { useSubscriptionRemoval } from "../hooks/useSubscriptionRemoval";
-import { SubscriptionForm } from "./AssetsForm";
 import { SubscriptionsTotalsLine } from "./budgets/SubscriptionsTotalsLine";
 import type { useAssetsState } from "./useAssetsState";
 
@@ -39,10 +38,6 @@ export function AssetsSubscriptionsSection({
     subscriptions,
     setSubscriptions,
     transactions,
-    showSubForm,
-    setShowSubForm,
-    newSub,
-    setNewSub,
     setTxPicker,
     showBalance,
   } = state;
@@ -148,20 +143,6 @@ export function AssetsSubscriptionsSection({
           onLinkTransactions={() => setTxPicker({ type: "sub", subId: sub.id })}
         />
       ))}
-      {/* Вхід у форму — пункт «Підписка» комбінованого пікера
-          «Запланувати» внизу сторінки Планування (`Budgets.tsx`, founder-UX
-          audit round 2, F2; до цього — окремий quick-action «+ Підписка»
-          угорі, звіт власника 2026-09-03). Власна кнопка секції дублювала
-          його й тому прибрана. */}
-      {showSubForm && (
-        <SubscriptionForm
-          newSub={newSub}
-          setNewSub={setNewSub}
-          setSubscriptions={setSubscriptions}
-          setShowSubForm={setShowSubForm}
-          transactions={transactions}
-        />
-      )}
     </div>
   );
 }

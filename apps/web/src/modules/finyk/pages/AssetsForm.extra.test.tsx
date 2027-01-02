@@ -9,12 +9,8 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import {
-  SubscriptionForm,
-  AssetForm,
-  DebtForm,
-  ReceivableForm,
-} from "./AssetsForm";
+import { AssetForm, DebtForm, ReceivableForm } from "./AssetsForm";
+import { SubscriptionForm } from "./SubscriptionForm";
 import { type ReactNode } from "react";
 
 // ── VoiceMicButton exposes onResult ─────────────────────────────────────────
@@ -76,7 +72,7 @@ describe("SubscriptionForm (extra) — empty name guard", () => {
   it("does not commit when name is empty even with a valid billingDay", () => {
     const setSubscriptions = vi.fn();
     const setShowSubForm = vi.fn();
-    const { container } = render(
+    render(
       <SubscriptionForm
         newSub={{
           name: "",
@@ -91,7 +87,7 @@ describe("SubscriptionForm (extra) — empty name guard", () => {
       />,
     );
     fireEvent.click(
-      within(container)
+      screen
         .getAllByRole("button")
         .find((b) => b.textContent?.trim() === "Додати")!,
     );

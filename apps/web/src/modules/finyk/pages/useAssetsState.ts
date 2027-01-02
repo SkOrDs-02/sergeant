@@ -290,10 +290,7 @@ export function useAssetsState({
   // скидала стан редагування сама; після зняття дублів (звіт власника
   // 2026-09-03) скидання живе тут, інакше «+ Актив» після редагування
   // відкривав би форму з чужими значеннями.
-  const openSubscriptionForm = () => {
-    setOpen((v) => ({ ...v, subscriptions: true }));
-    setShowSubForm(true);
-  };
+  const openSubscriptionForm = () => setShowSubForm(true);
   const openAssetForm = () => {
     setEditingAssetId(null);
     setNewAsset({ name: "", amount: "", currency: "UAH", emoji: "" });

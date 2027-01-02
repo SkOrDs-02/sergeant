@@ -3,12 +3,8 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import {
-  SubscriptionForm,
-  AssetForm,
-  DebtForm,
-  ReceivableForm,
-} from "./AssetsForm";
+import { AssetForm, DebtForm, ReceivableForm } from "./AssetsForm";
+import { SubscriptionForm } from "./SubscriptionForm";
 import { useState, type ReactNode } from "react";
 
 // AssetForm uses `useFeatureGate("multi-currency")` (Phase 7 D2) which calls
@@ -28,7 +24,7 @@ function withQueryClient(ui: ReactNode) {
 
 describe("SubscriptionForm", () => {
   it("renders inputs and buttons", () => {
-    const { container } = render(
+    render(
       <SubscriptionForm
         newSub={{
           name: "",
@@ -46,12 +42,12 @@ describe("SubscriptionForm", () => {
       screen.getByLabelText("Пошук операції за описом"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/знайду найновішу витрату, опис якої містить цей текст/),
+      screen.getByText(/з останньої витрати з цим словом/),
     ).toBeInTheDocument();
     expect(
       screen.getByPlaceholderText("День списання (1-31)"),
     ).toBeInTheDocument();
-    const buttons = within(container).getAllByRole("button");
+    const buttons = screen.getAllByRole("button");
     const buttonLabels = buttons.map((b) => b.textContent?.trim());
     expect(buttonLabels).toContain("Додати");
     expect(buttonLabels).toContain("Скасувати");
@@ -72,7 +68,7 @@ describe("SubscriptionForm", () => {
     };
 
     // 0 — must NOT call setSubscriptions
-    const { container: c0, unmount: u0 } = render(
+    const { unmount: u0 } = render(
       <SubscriptionForm
         newSub={{ ...baseSub, billingDay: 0 }}
         setNewSub={vi.fn()}
@@ -81,7 +77,7 @@ describe("SubscriptionForm", () => {
       />,
     );
     fireEvent.click(
-      within(c0)
+      screen
         .getAllByRole("button")
         .find((b) => b.textContent?.trim() === "Додати")!,
     );
@@ -89,7 +85,7 @@ describe("SubscriptionForm", () => {
     u0();
 
     // 99 — must NOT call setSubscriptions
-    const { container: c99, unmount: u99 } = render(
+    const { unmount: u99 } = render(
       <SubscriptionForm
         newSub={{ ...baseSub, billingDay: 99 }}
         setNewSub={vi.fn()}
@@ -98,7 +94,7 @@ describe("SubscriptionForm", () => {
       />,
     );
     fireEvent.click(
-      within(c99)
+      screen
         .getAllByRole("button")
         .find((b) => b.textContent?.trim() === "Додати")!,
     );
@@ -106,7 +102,7 @@ describe("SubscriptionForm", () => {
     u99();
 
     // 15 — valid, must commit and close the form
-    const { container: c15 } = render(
+    render(
       <SubscriptionForm
         newSub={{ ...baseSub, billingDay: 15 }}
         setNewSub={vi.fn()}
@@ -115,7 +111,7 @@ describe("SubscriptionForm", () => {
       />,
     );
     fireEvent.click(
-      within(c15)
+      screen
         .getAllByRole("button")
         .find((b) => b.textContent?.trim() === "Додати")!,
     );
@@ -158,6 +154,37 @@ describe("SubscriptionForm", () => {
     expect(saved[0]).toMatchObject({ period: "yearly", billingMonth: 3 });
   });
 
+  it("очікувана сума лягає в мінорні одиниці, без неї поля немає", () => {
+    const setSubscriptions = vi.fn();
+    const base = {
+      name: "Netflix",
+      emoji: "x",
+      keyword: "",
+      billingDay: 5,
+      currency: "USD",
+    };
+    for (const expected of ["9.99", ""]) {
+      const { unmount } = render(
+        <SubscriptionForm
+          newSub={{ ...base, expected }}
+          setNewSub={vi.fn()}
+          setSubscriptions={setSubscriptions}
+          setShowSubForm={vi.fn()}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Додати" }));
+      unmount();
+    }
+    const [withSum, without] = setSubscriptions.mock.calls.map(
+      (call) => call[0]([])[0],
+    );
+    expect(withSum).toMatchObject({ expectedAmount: 999, currency: "USD" });
+    // `amount` читала б стара форма запису як гривні.
+    expect(withSum).not.toHaveProperty("amount");
+    expect(withSum).not.toHaveProperty("expected");
+    expect(without).not.toHaveProperty("expectedAmount");
+  });
+
   it("місячна підписка не пише period у запис", () => {
     const setSubscriptions = vi.fn();
     render(
@@ -183,7 +210,7 @@ describe("SubscriptionForm", () => {
 
   it("calls setShowSubForm(false) on cancel", () => {
     const onCancel = vi.fn();
-    const { container } = render(
+    render(
       <SubscriptionForm
         newSub={{
           name: "",
@@ -197,7 +224,7 @@ describe("SubscriptionForm", () => {
         setShowSubForm={onCancel}
       />,
     );
-    const cancelBtn = within(container)
+    const cancelBtn = screen
       .getAllByRole("button")
       .find((b) => b.textContent?.trim() === "Скасувати");
     fireEvent.click(cancelBtn!);

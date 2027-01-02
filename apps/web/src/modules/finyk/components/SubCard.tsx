@@ -30,6 +30,8 @@ import {
   describeNextCharge,
   readSubscriptionCadence,
 } from "../lib/subscriptionDisplay";
+import { expectedAmountPatch } from "../lib/subscriptionFormSave";
+import { MaxAmountMoneyInput } from "./MaxAmountHint";
 import { SubscriptionPeriodFields } from "./SubscriptionPeriodFields";
 import { SubscriptionPriceChangeNote } from "./SubscriptionPriceChangeNote";
 
@@ -64,6 +66,7 @@ interface SubCardProps {
     /** `undefined` = щомісяця: поле знімається із запису. */
     period: SubscriptionPeriod | undefined;
     billingMonth: number | undefined;
+    expectedAmount: number | undefined;
   }) => void;
   onLinkTransactions?: () => void;
   showBalance?: boolean;
@@ -88,6 +91,10 @@ function subscriptionForm(sub: SubCardProps["sub"]) {
     billingDay: sub.billingDay,
     currency: sub.currency || "UAH",
     ...readSubscriptionCadence(sub),
+    expected:
+      Number(sub.expectedAmount) > 0
+        ? String(Number(sub.expectedAmount) / 100)
+        : "",
   };
 }
 
@@ -166,6 +173,7 @@ function SubCardComponent({
       currency: form.currency,
       period: form.period === "monthly" ? undefined : form.period,
       billingMonth: form.period === "monthly" ? undefined : form.billingMonth,
+      expectedAmount: expectedAmountPatch(form.expected).expectedAmount,
     });
     setEditing(false);
   };
@@ -238,6 +246,20 @@ function SubCardComponent({
           billingMonth={form.billingMonth}
           onChange={(next) => setForm((f) => ({ ...f, ...next }))}
         />
+        {/* Є списання: сума береться з нього, поле нічого б не змінило. */}
+        {!lastTx && showBalance && (
+          <MaxAmountMoneyInput
+            aria-label={tPlan.expectedAmount}
+            placeholder={tPlan.expectedAmount}
+            value={form.expected}
+            onValueChange={(next) =>
+              setForm((f) => ({
+                ...f,
+                expected: next == null ? "" : String(next),
+              }))
+            }
+          />
+        )}
         {!editValid ? (
           <p className="text-style-caption text-subtle" role="status">
             {form.period !== "monthly" && form.billingMonth === undefined

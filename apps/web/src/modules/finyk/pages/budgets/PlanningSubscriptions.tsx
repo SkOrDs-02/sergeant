@@ -14,7 +14,6 @@ import { filterVisibleAccounts } from "@sergeant/finyk-domain/lib/accounts";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { finykForecastMessages } from "@shared/i18n/uk.finykForecast";
 import { getKyivDateParts } from "@shared/lib/time/kyivTime";
-import { motionScrollBehavior } from "@shared/lib/ui/motion";
 import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
 import { messages } from "@shared/i18n/uk";
 import { RecurringSuggestions } from "../../components/RecurringSuggestions";
@@ -23,6 +22,7 @@ import { useRecurringCandidates } from "../../hooks/useRecurringCandidates";
 import { useRecurringHistory } from "../../hooks/useRecurringHistory";
 import { latestFxRatesFromTransactions } from "../../lib/fxRates";
 import { AssetsSubscriptionsSection } from "../AssetsSubscriptionsSection";
+import { SubscriptionForm } from "../SubscriptionForm";
 import { AssetsTxPickerView } from "../AssetsTxPickerView";
 import { useAssetsState, type AssetsProps } from "../useAssetsState";
 import { useFlowSchedule } from "../overview/useFlowSchedule";
@@ -147,21 +147,6 @@ export function PlanningSubscriptions({
     // повторний запуск безпечний: `prevSubscriptionSignal` уже дорівнює сигналу.
   }, [openSubscriptionSignal, openSubscriptionForm]);
 
-  // Форма відкривається під списком підписок: прокрутка й фокус, як у формі
-  // ліміту (`Budgets.tsx`), інакше після дотику на екрані нічого не міняється.
-  const listRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    if (!state.showSubForm) return;
-    const input = listRef.current?.querySelector<HTMLElement>(
-      "#finyk-subscription-name",
-    );
-    input?.scrollIntoView?.({
-      behavior: motionScrollBehavior(),
-      block: "center",
-    });
-    input?.focus({ preventScroll: true });
-  }, [state.showSubForm, open.subscriptions, openSubscriptionSignal]);
-
   const nowMs = useKyivDayNow();
   const kyivToday = getKyivDateParts(nowMs);
   const { plannedFlows, subscriptionFlows } = useFlowSchedule({
@@ -268,18 +253,22 @@ export function PlanningSubscriptions({
 
   const count = subscriptions.length;
   const possible = recurring.filter((c) => !c.weakEvidence).length;
-  const caption = [
-    next && formatDayMonth(next.dueDate, { timeZone: KYIV_TIME_ZONE }),
-    count > 0
-      ? `${next ? `${p.totalSubs} ` : ""}${count} ${pluralUa(count, {
-          one: p.subOne,
-          few: p.subFew,
-          many: p.subMany,
-        })}`
-      : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const nextDate =
+    next && formatDayMonth(next.dueDate, { timeZone: KYIV_TIME_ZONE });
+  const nextAmount = next && next.amount != null && next.currency && (
+    <span className="tabular-nums">
+      {showBalance ? (
+        <Money
+          amount={next.amount}
+          symbol={next.currency}
+          maxFractionDigits={2}
+          tone="inherit"
+        />
+      ) : (
+        "••••"
+      )}
+    </span>
+  );
   const possibleLabel =
     possible > 0
       ? pluralUa(possible, {
@@ -325,36 +314,41 @@ export function PlanningSubscriptions({
           }
           className="flex min-h-[60px] w-full items-center gap-3 border-t border-line py-1.5 text-left focus-ring"
         >
+          {/* Із підписками рядок називає список. Сума стоїть у підписі
+              біля найближчого платежу, щоб не читалась як загальна. */}
           <span className="min-w-0 flex-1">
-            <span className="sr-only">{t.subscriptionsTitle}. </span>
             <span className="block text-style-body font-semibold text-text wrap-break-word">
-              {next ? `${f.nearest} ${next.title}` : t.subscriptionsTitle}
+              {count > 0
+                ? p.allSubs.replace("{n}", String(count))
+                : next
+                  ? `${f.nearest} ${next.title}`
+                  : t.subscriptionsTitle}
             </span>
-            <span className="block text-style-caption text-muted">
-              {[caption || (possibleLabel ? null : p.noSubs), possibleLabel]
-                .filter(Boolean)
-                .join(", ")}
-            </span>
+            {next ? (
+              <span className="block text-style-caption text-muted wrap-break-word">
+                {count > 0 && `${f.nearest} ${next.title} · `}
+                {nextDate}
+                {nextAmount && <> · {nextAmount}</>}
+              </span>
+            ) : (
+              count === 0 &&
+              !possibleLabel && (
+                <span className="block text-style-caption text-muted">
+                  {p.noSubs}
+                </span>
+              )
+            )}
+            {possibleLabel && (
+              <span className="block text-style-caption text-muted">
+                {possibleLabel}
+              </span>
+            )}
           </span>
-          {next && next.amount != null && next.currency && (
-            <span className="shrink-0 text-style-body font-semibold tabular-nums text-text">
-              {showBalance ? (
-                <Money
-                  amount={next.amount}
-                  symbol={next.currency}
-                  maxFractionDigits={2}
-                  tone="inherit"
-                />
-              ) : (
-                "••••"
-              )}
-            </span>
-          )}
           <MorphChevron open={open.subscriptions} className="text-muted" />
         </button>
       )}
       {open.subscriptions && (
-        <div ref={listRef} className="space-y-4 pb-4">
+        <div className="space-y-4 pb-4">
           <PlannedFlowsCard
             plannedFlows={upcoming.flowsWithHints}
             showBalance={showBalance}
@@ -373,6 +367,16 @@ export function PlanningSubscriptions({
             defaultOpen={initialOpenRecurring}
           />
         </div>
+      )}
+      {state.showSubForm && (
+        <SubscriptionForm
+          newSub={state.newSub}
+          setNewSub={state.setNewSub}
+          setSubscriptions={state.setSubscriptions}
+          setShowSubForm={state.setShowSubForm}
+          transactions={transactions}
+          onAdded={() => setOpen((v) => ({ ...v, subscriptions: true }))}
+        />
       )}
     </div>
   );

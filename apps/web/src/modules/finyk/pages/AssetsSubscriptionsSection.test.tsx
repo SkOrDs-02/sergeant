@@ -2,7 +2,7 @@
 /**
  * Coverage tests for AssetsSubscriptionsSection.
  *
- * The section has 0% coverage. We mock SubCard and SubscriptionForm to keep
+ * The section has 0% coverage. We mock SubCard to keep
  * tests isolated from their own complexity, then focus on the section's own
  * logic: rendering subscriptions vs. empty state, the routine-calendar link,
  * the delete + undo path, the edit path, and linking transactions.
@@ -31,10 +31,6 @@ vi.mock("../components/SubCard", () => ({
       <button onClick={onLinkTransactions}>link-{sub.id}</button>
     </div>
   ),
-}));
-
-vi.mock("./AssetsForm", () => ({
-  SubscriptionForm: () => <div data-testid="subscription-form" />,
 }));
 
 vi.mock("../hubRoutineSync", () => ({
@@ -163,7 +159,6 @@ describe("AssetsSubscriptionsSection", () => {
   it("does not render its own add button — the quick-action row owns it", () => {
     render(<AssetsSubscriptionsSection state={makeState()} />);
     expect(screen.queryByText("+ Додати підписку")).toBeNull();
-    expect(screen.queryByTestId("subscription-form")).toBeNull();
   });
 
   it("shows the shared totals line instead of the old duplicate row", () => {
@@ -189,13 +184,6 @@ describe("AssetsSubscriptionsSection", () => {
     render(<AssetsSubscriptionsSection state={state} />);
     fireEvent.click(screen.getByText("Побачити у календарі Рутини"));
     expect(openHubModuleMock).toHaveBeenCalledWith("routine", "");
-  });
-
-  it("shows SubscriptionForm when showSubForm is true", () => {
-    render(
-      <AssetsSubscriptionsSection state={makeState({ showSubForm: true })} />,
-    );
-    expect(screen.getByTestId("subscription-form")).toBeInTheDocument();
   });
 
   it("renders a SubCard per subscription", () => {

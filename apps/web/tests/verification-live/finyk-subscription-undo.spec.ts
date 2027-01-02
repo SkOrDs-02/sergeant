@@ -97,7 +97,7 @@ for (const scenario of ["План", "Хаб"]) {
     const day = page.getByLabel("День списання (1-31)");
     const freq = page.getByLabel("Як часто списується");
     const add = page
-      .getByTestId("plan-sections")
+      .getByRole("dialog", { name: "Нова підписка" })
       .getByRole("button", { name: "Додати", exact: true });
     await name.fill("Хмара QA");
     await day.fill("32");

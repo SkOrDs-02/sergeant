@@ -6,6 +6,7 @@
  * `pages/AssetsForm.tsx` заради Hard Rule #18.
  */
 import type { SubscriptionPeriod } from "@sergeant/finyk-domain/domain/subscriptionUtils";
+import { parseAmountToMinor } from "@shared/lib/format/amount";
 import { subscriptionCadencePatch } from "./subscriptionDisplay";
 
 export interface NewSubscriptionFields {
@@ -14,6 +15,8 @@ export interface NewSubscriptionFields {
   keyword: string;
   billingDay: string | number;
   currency: string;
+  /** Очікувана сума як у полі. Не `amount`: те імʼя читає стара форма запису. */
+  expected?: string | undefined;
   period?: SubscriptionPeriod | undefined;
   billingMonth?: number | undefined;
 }
@@ -28,6 +31,14 @@ export const EMPTY_NEW_SUBSCRIPTION: NewSubscriptionFields = {
   period: "monthly",
   billingMonth: undefined,
 };
+
+/** Сума для плану в мінорних одиницях; порожнє чи хибне поле нічого не пише. */
+export function expectedAmountPatch(raw: string | undefined): {
+  expectedAmount?: number;
+} {
+  const parsed = parseAmountToMinor(raw ?? "");
+  return parsed.ok ? { expectedAmount: parsed.minor } : {};
+}
 
 /**
  * Запис підписки або `null`, коли поля невалідні. День списання `<input
@@ -46,11 +57,12 @@ export function buildSubscriptionFromForm(
   if (!Number.isFinite(parsedDay) || parsedDay < 1 || parsedDay > 31) {
     return null;
   }
-  const { period = "monthly", billingMonth, ...base } = fields;
+  const { period = "monthly", billingMonth, expected, ...base } = fields;
   if (period !== "monthly" && billingMonth === undefined) return null;
   return {
     ...base,
     ...subscriptionCadencePatch(period, billingMonth),
+    ...expectedAmountPatch(expected),
     id,
     billingDay: parsedDay,
   };
