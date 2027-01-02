@@ -38,7 +38,7 @@ export const crossModuleLinkMessages = {
   axes: "Угору {y}, праворуч {x}",
   axisLess: "менше",
   axisMore: "більше",
-  todayPoint: "сьогодні, ще триває",
+  todayPoint: "сьогодні, ще триває, у порівняння не входить",
   metricName: {
     spending: "витрати",
     income: "доходи",

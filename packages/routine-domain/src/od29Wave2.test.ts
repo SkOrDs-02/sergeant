@@ -88,7 +88,7 @@ describe("Р-3 (а): «не зміг» поза знаменником усюд�
     expect(r.scheduled).toBe(2);
   });
 
-  it("найпослідовніший місяць: поточний місяць рахується лише до сьогодні", () => {
+  it("найпослідовніший місяць: поточний рахується до сьогодні, але не змагається", () => {
     const h = habit("a", { startDate: "2025-12-01" });
     // Грудень: 20 з 31. Січень: 10 з 10 днів до сьогодні (10-го).
     const dec = Array.from(
@@ -99,12 +99,10 @@ describe("Р-3 (а): «не зміг» поза знаменником усюд�
       { length: 10 },
       (_, i) => `2026-01-${String(i + 1).padStart(2, "0")}`,
     );
-    const best = bestRoutineMonth(
-      [h],
-      { a: [...dec, ...jan] },
-      { todayKey: "2026-01-10" },
-    );
-    expect(best).toEqual({
+    const completions = { a: [...dec, ...jan] };
+    const opts = { todayKey: "2026-01-10" };
+    expect(bestRoutineMonth([h], completions, opts)?.monthKey).toBe("2025-12");
+    expect(routineMonthCompletions([h], completions, opts)[1]).toEqual({
       monthKey: "2026-01",
       completed: 10,
       scheduled: 10,

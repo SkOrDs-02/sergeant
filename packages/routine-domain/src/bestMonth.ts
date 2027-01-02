@@ -82,6 +82,9 @@ export function routineMonthCompletions(
  * Місяць із найвищим відсотком. Нічия лишається за раннішим місяцем (як у
  * попередній реалізації інсайту: строге `>`). `null`, коли жоден місяць не
  * має запланованих днів.
+ *
+ * Поточний місяць не змагається: «Січень, 100%» другого січня стоїть на
+ * двох днях проти тридцяти (рішення власника 2027-01-02).
  */
 export function bestRoutineMonth(
   habits: readonly Habit[],
@@ -91,6 +94,7 @@ export function bestRoutineMonth(
   let best: RoutineMonthCompletion | null = null;
   for (const m of routineMonthCompletions(habits, completions, opts)) {
     if (m.scheduled === 0) continue;
+    if (m.monthKey === opts.todayKey.slice(0, 7)) continue;
     if (!best || m.pct > best.pct) best = m;
   }
   return best;

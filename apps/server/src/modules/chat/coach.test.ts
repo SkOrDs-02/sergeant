@@ -966,7 +966,7 @@ describe("buildCoachInsightPrompt — хвалить відновлення, а 
 // першого туру чату, повз `context.max(40000)`. Блоби, збережені до появи
 // ліміту в схемі (кореляція на 2 МБ), мають бути обрізані на читанні.
 describe("getCoachCorrelationsBlock — обрізання роздутих кореляцій (rel-18)", () => {
-  const FRESH = "2026-12-28T06:00:00.000Z";
+  const FRESH = "2027-01-04T06:00:00.000Z";
   function memoryWith(
     correlations: string[],
     weekRange = "29 вер – 5 жов",
