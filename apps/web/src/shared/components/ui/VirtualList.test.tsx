@@ -198,4 +198,20 @@ describe("VirtualList", () => {
     expect(options.estimateSize(2)).toBe(54);
     expect(options.estimateSize(1)).toBe(58);
   });
+
+  it("із зовнішньою прокруткою не зрізає рамку фокуса власним overflow", () => {
+    const { container } = render(
+      <VirtualList
+        items={["a"]}
+        estimateSize={40}
+        scrollElement={document.createElement("div")}
+        className="custom-list"
+      >
+        {(item) => <span>{item}</span>}
+      </VirtualList>,
+    );
+    expect(container.querySelector(".custom-list")?.className).not.toContain(
+      "overflow",
+    );
+  });
 });
