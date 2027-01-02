@@ -43,7 +43,7 @@ import { useBalanceHidden } from "@finyk/lib/balanceVisibility";
 import { formatClock } from "@shared/lib/time/formatClock";
 import { daysOfWindow, linkTitle } from "./crossModuleLinkCopy";
 import { discussLink } from "./linkDiscussion";
-import { LinkTrend } from "./LinkTrend";
+import { LinkTrend } from "./LinkTrendBars";
 import { LinkScatter } from "./LinkScatter";
 import {
   gradeCrossModuleLink,
