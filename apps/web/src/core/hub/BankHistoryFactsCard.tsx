@@ -17,7 +17,7 @@ import { formatNumberUk, NARROW_NBSP, STORAGE_KEYS } from "@sergeant/shared";
 import { Button } from "@shared/components/ui/Button";
 import { Card } from "@shared/components/ui/Card";
 import { Icon } from "@shared/components/ui/Icon";
-import { coreMessages } from "@shared/i18n/uk.core";
+import { hubMessages } from "@shared/i18n/uk.hub";
 import { webKVStore } from "@shared/lib/storage/storage";
 import { formatKyivLongDate } from "@shared/lib/time/kyivTime";
 import { uaWeekdayName } from "@shared/lib/time/uaWeekdayDate";
@@ -39,7 +39,7 @@ import {
   type BankHistoryFacts,
 } from "../insights/bankHistoryFacts";
 
-const copy = coreMessages.hub.bankFacts;
+const copy = hubMessages.bankFacts;
 
 const fill = (tpl: string, vars: Record<string, string | number>) =>
   tpl.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ""));

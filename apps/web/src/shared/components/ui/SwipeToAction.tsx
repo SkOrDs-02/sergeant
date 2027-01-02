@@ -243,7 +243,7 @@ function SwipeToActionImpl({
       {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- слухач лише перехоплює Delete від сфокусованих нащадків; сам контейнер не інтерактивний */}
       <div
         className={cn(
-          "group/swipe relative overflow-hidden rounded-panel",
+          "group/swipe relative flex overflow-hidden rounded-panel",
           // Рамка фокуса малюється назовні рядка, у спокої її не зрізаємо.
           offset === 0 && "has-[:focus-visible]:overflow-visible",
         )}
@@ -293,6 +293,7 @@ function SwipeToActionImpl({
         )}
         <div
           data-no-swipe
+          className="min-w-0 flex-1"
           style={{
             transform: `translateX(${committed ? (offset < 0 ? -MAX_SWIPE * 2 : MAX_SWIPE * 2) : offset}px)`,
             transition:
@@ -317,8 +318,10 @@ function SwipeToActionImpl({
         {showDesktopActions && !disabled && (onSwipeLeft || onSwipeRight) && (
           <div
             className={cn(
-              "absolute inset-y-0 right-2 z-10 flex items-center gap-1",
-              "pointer-coarse:hidden opacity-0 transition-opacity",
+              // Кнопкам своє місце. Навіть прозорий шар поверх числа ловив клік.
+              "flex shrink-0 items-center gap-1 px-2 pointer-coarse:hidden",
+              "pointer-events-none opacity-0 transition-opacity",
+              "group-hover/swipe:pointer-events-auto group-focus-within/swipe:pointer-events-auto",
               "group-hover/swipe:opacity-100 group-focus-within/swipe:opacity-100",
             )}
           >

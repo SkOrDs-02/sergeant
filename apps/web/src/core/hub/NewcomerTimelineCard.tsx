@@ -9,14 +9,14 @@
  */
 import { pluralDays } from "@sergeant/shared";
 import { ProgressBar } from "@shared/components/ui";
-import { coreMessages } from "@shared/i18n/uk.core";
+import { hubMessages } from "@shared/i18n/uk.hub";
 import {
   buildNewcomerTimeline,
   type NewcomerTimelineInput,
   type NewcomerTimelineRow,
 } from "./newcomerTimeline";
 
-const copy = coreMessages.hub.newcomerTimeline;
+const copy = hubMessages.newcomerTimeline;
 
 const fill = (tpl: string, vars: Record<string, string | number>) =>
   tpl.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ""));
