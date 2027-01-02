@@ -30,6 +30,7 @@ export function undoChatCheckIn(
   previousSkip: HabitSkip | undefined,
 ): void {
   const cur = loadRoutineState();
+  if (!cur.completions[habitId]?.includes(dateKey)) return;
   const reverted = applyToggleHabitCompletion(
     cur,
     habitId,
@@ -56,6 +57,11 @@ export function undoChatCheckIn(
 /** Undo чат-зняття відмітки: повернути її (подія `done`, якщо змінилось). */
 export function undoChatUncheck(habitId: string, dateKey: string): void {
   const cur = loadRoutineState();
+  if (
+    cur.completions[habitId]?.includes(dateKey) ||
+    cur.skips?.[habitId]?.[dateKey]
+  )
+    return;
   const next = applyToggleHabitCompletion(
     cur,
     habitId,

@@ -22,6 +22,7 @@
 // не чіпаємо. Будь-яка помилка тут мовчазна: це зручність, а не гейт.
 
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 
 const TRUNK = "D:\\Sergeant";
 
@@ -39,9 +40,11 @@ function git(args, opts = {}) {
 }
 
 /**
- * @returns {"ff-merged"|"ref-updated"|"dirty"|"skipped"} що саме сталося
+ * @returns {"absent"|"ff-merged"|"ref-updated"|"dirty"|"skipped"} що саме сталося
  */
 export function refreshTrunkMain() {
+  // Хмарний контейнер або інша машина: трунку немає, оновлювати нічого.
+  if (!existsSync(TRUNK)) return "absent";
   try {
     const head = git(["rev-parse", "--abbrev-ref", "HEAD"]);
 

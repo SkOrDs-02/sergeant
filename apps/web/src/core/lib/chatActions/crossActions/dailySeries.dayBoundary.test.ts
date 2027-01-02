@@ -17,7 +17,8 @@ import {
   clearFizrukSqliteCache,
   type CachedDailyLogEntry,
 } from "../../../../modules/fizruk/lib/sqliteReader";
-import { buildDailySeries, getDailySeries } from "./dailySeries";
+import { buildDailySeries } from "./dailySeries";
+import { getDailySeries } from "./dailySeriesTool";
 import { buildCrossModuleSeries } from "../../../insights/digestCorrelations";
 
 const INSTANT = "2026-09-16T21:30:00Z";

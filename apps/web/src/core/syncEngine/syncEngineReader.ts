@@ -60,6 +60,19 @@ export const FIRST_PULL_RETRY_DELAYS_MS: readonly number[] = [
   2_000, 5_000, 15_000,
 ];
 
+/**
+ * Паузи між повторами тіка, який упав на 502/503/504: проксі не достукався до
+ * API. Разом 52 с, довше за звичайний перезапуск під час деплою (~45 с).
+ *
+ * AI-CONTEXT (`SERGEANT-WEB-20`, рішення власника 2027-01-02): поки повтори
+ * тривають, у Sentry не звітуємо; коли вичерпано, API справді лежить, і подія
+ * їде. Повторюється тік, а не запит усередині нього: на завершення тіка чекають
+ * `pause()` (зміна акаунта), імпорт і ручне оновлення.
+ */
+export const GATEWAY_RETRY_DELAYS_MS: readonly number[] = [
+  2_000, 5_000, 15_000, 30_000,
+];
+
 export interface SyncEnginePullResult {
   readonly pulled: number;
   readonly applied: number;
@@ -100,7 +113,7 @@ export interface SyncEngineReaderDeps {
   readonly originDeviceId: string;
   readonly setInterval: (handler: () => void, ms: number) => unknown;
   readonly clearInterval: (handle: unknown) => void;
-  /** Таймер повтору першого pull; за замовчуванням глобальний `setTimeout`. */
+  /** Таймер повтору невдалого тіка; за замовчуванням глобальний `setTimeout`. */
   readonly setTimeout?: (handler: () => void, ms: number) => unknown;
   readonly clearTimeout?: (handle: unknown) => void;
   readonly eventTarget: {
@@ -301,6 +314,12 @@ function retryAfterFloorMs(error: unknown): number {
   return Math.min(retryAfterMs, MAX_RATE_LIMIT_WAIT_MS);
 }
 
+function isGatewayError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const { status } = error as { status?: unknown };
+  return status === 502 || status === 503 || status === 504;
+}
+
 const STOPPED_PULL = Symbol("stopped pull");
 
 function waitForRateLimit(delay: number, signal: AbortSignal): Promise<void> {
@@ -320,6 +339,7 @@ export function createSyncEngineReaderRuntime(
 ): SyncEngineReaderRuntime {
   let intervalHandle: unknown = null;
   let retryHandle: unknown = null;
+  let gatewayFailures = 0;
   let inflight: Promise<SyncEnginePullResult> | null = null;
   let inflightController: AbortController | null = null;
   let started = false;
@@ -627,6 +647,13 @@ export function createSyncEngineReaderRuntime(
         lastOpId: maxOpId,
       };
     })()
+      .then((result) => {
+        if (gatewayFailures > 0) {
+          gatewayFailures = 0;
+          clearRetry();
+        }
+        return result;
+      })
       .catch((error: unknown) => {
         if (error === STOPPED_PULL)
           return {
@@ -637,6 +664,7 @@ export function createSyncEngineReaderRuntime(
             lastOpId: 0,
           };
         if (signal.aborted) throw error;
+        if (scheduleRetry(error)) throw error;
         // Той самий класифікатор, що й у push-тіку: офлайн — не помилка.
         // Тут немає breadcrumb-каналу в deps, тож офлайн просто не
         // репортиться; лічильники тіка й далі веде викликач.
@@ -648,7 +676,6 @@ export function createSyncEngineReaderRuntime(
         if (verdict.report) {
           deps.captureException?.(error, verdict.context);
         }
-        scheduleFirstPullRetry(error);
         throw error;
       })
       .finally(() => {
@@ -668,26 +695,40 @@ export function createSyncEngineReaderRuntime(
     });
   };
 
-  const clearFirstPullRetry = (): void => {
+  const clearRetry = (): void => {
     if (retryHandle === null) return;
     (deps.clearTimeout ?? ((h) => clearTimeout(h as number)))(retryHandle);
     retryHandle = null;
   };
 
   /**
-   * Короткий повтор невдалого першого pull (2/5/15 с), далі фаза `failed`.
-   * Сервер, що попросив довшу паузу (`Retry-After`), її отримує.
+   * Короткий повтор невдалого першого pull (2/5/15 с), далі фаза `failed`, або
+   * тіка, що впав на 502/503/504 (`GATEWAY_RETRY_DELAYS_MS`). Сервер, що
+   * попросив довшу паузу (`Retry-After`), її отримує.
+   *
+   * `true`: збій шлюзу, повтор попереду, у Sentry звітувати зарано.
    */
-  function scheduleFirstPullRetry(error: unknown): void {
+  function scheduleRetry(error: unknown): boolean {
     const failures = noteFirstPullFailure(FIRST_PULL_RETRY_DELAYS_MS.length);
-    const base = FIRST_PULL_RETRY_DELAYS_MS[failures - 1];
-    if (!started || base === undefined) return;
+    const gateway = isGatewayError(error);
+    if (!started) return false;
+    let base: number | undefined;
+    if (failures > 0) {
+      base = FIRST_PULL_RETRY_DELAYS_MS[failures - 1];
+    } else if (gateway) {
+      // Тік від іншого сигналу (видимість, push) не витрачає спробу.
+      if (retryHandle !== null) return true;
+      base = GATEWAY_RETRY_DELAYS_MS[gatewayFailures];
+      gatewayFailures += 1;
+    }
+    if (base === undefined) return false;
     const delay = Math.max(base, retryAfterFloorMs(error));
-    clearFirstPullRetry();
+    clearRetry();
     retryHandle = (deps.setTimeout ?? ((h, ms) => setTimeout(h, ms)))(() => {
       retryHandle = null;
       scheduleTick();
     }, delay);
+    return gateway;
   }
 
   // Під час короткого розриву SSE може лишитися відкритим, а pull за
@@ -735,7 +776,8 @@ export function createSyncEngineReaderRuntime(
       started = false;
       inflightController?.abort();
       pendingRefresh = null;
-      clearFirstPullRetry();
+      gatewayFailures = 0;
+      clearRetry();
       resetInitialPull();
       if (intervalHandle !== null) {
         deps.clearInterval(intervalHandle);

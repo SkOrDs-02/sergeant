@@ -29,7 +29,10 @@ describe("resolveReaderUserId", () => {
   it("інший збій несе статус або текст транспорту в заголовку", async () => {
     await expect(
       resolveReaderUserId(session(null, { status: 503 })),
-    ).rejects.toThrow("sync reader: session lookup failed (status 503)");
+    ).rejects.toMatchObject({
+      message: "sync reader: session lookup failed (status 503)",
+      status: 503,
+    });
     await expect(
       resolveReaderUserId(session(null, { message: "Failed to fetch" })),
     ).rejects.toThrow("sync reader: session lookup failed (Failed to fetch)");

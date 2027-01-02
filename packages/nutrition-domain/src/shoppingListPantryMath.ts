@@ -308,12 +308,13 @@ function buildPools(summaries: Map<string, PantryKeySummary>): StockPool {
  * («яйця 30 шт»): розбираємо тим самим парсером, що й перенесення в комору, і
  * далі рахуємо як «потреба мінус комора». Без розпізнаної кількості - як є.
  */
-function withQuantityFromName(item: ShoppingItem): ShoppingItem {
+function withQuantityFromName(item: ShoppingItem): ShoppingItem | null {
   if (String(item.quantity ?? "").trim()) return item;
   const parsed = parseLoosePantryText(item.name);
   const only = parsed[0];
   if (parsed.length !== 1 || !only || only.qty == null || !only.unit)
     return item;
+  if (only.ambiguousQty) return null;
   const need = parseQuantity(`${only.qty} ${only.unit}`);
   if (!need) return item;
   return {
@@ -381,13 +382,14 @@ function resolveItem(
   // нейтральна примітка, що продукт є вдома.
   const manual = rawItem.source === "manual";
   const item = manual ? rawItem : withQuantityFromName(rawItem);
-  let key = canonicalFoodKey(item.name);
-  let summary = key ? summaries.get(key) : undefined;
   const base: ShoppingItemWithCalc = {
-    ...item,
+    ...(item ?? rawItem),
     calcNote: "",
     calcSource: "list",
   };
+  if (!item) return { item: base, covered: false };
+  let key = canonicalFoodKey(item.name);
+  let summary = key ? summaries.get(key) : undefined;
   let fuzzyName: string | null = null;
   if (!summary && key) {
     const fuzzy = fuzzyMatchPantry(item.name, summaries);

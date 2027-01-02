@@ -20,7 +20,7 @@ import {
   type DailySeries,
 } from "../lib/chatActions/crossActions/dailySeries";
 import type { CrossModuleLinkModule } from "./CrossModuleLinkCard";
-import { metricModule } from "./crossModuleLinkData";
+import { metricModule } from "./metricModules";
 import {
   WINDOW_DAYS,
   isCurrentPhrase,

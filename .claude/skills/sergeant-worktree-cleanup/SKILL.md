@@ -7,6 +7,8 @@ lang-reason: "Internal docs in Ukrainian (Hard Rule #15); EN trigger phrase in d
 
 # Видалення worktree після merge
 
+> **Хмарна сесія:** worktree немає, прибирати нічого. Команди: [cloud-sessions.md](../../../docs/start/agents/cloud-sessions.md).
+
 Worktree одноразовий: після merge PR його прибирають. Видаляти лише коли пройдено **всі три** перевірки.
 
 ## 1. PR змерджено

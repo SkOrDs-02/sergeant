@@ -7,6 +7,8 @@ lang-reason: "Internal docs in Ukrainian (Hard Rule #15); EN trigger phrase in d
 
 # Push і draft PR
 
+> **Хмарна сесія:** `gh pr` закритий, PR відкривай через REST. Команди: [cloud-sessions.md](../../../docs/start/agents/cloud-sessions.md).
+
 ## 1. Push
 
 ```powershell

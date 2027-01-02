@@ -1,5 +1,5 @@
 /**
- * Last validated: 2026-12-26
+ * Last validated: 2027-01-02
  * Status: Active
  *
  * Історія тижневих перевірок крос-модульних пар - доказова база для другого
@@ -26,9 +26,10 @@
 import { z } from "zod";
 import { getWeekKey, STORAGE_KEYS } from "@sergeant/shared";
 import { safeReadLSValidated, safeWriteLS } from "@shared/lib/storage/storage";
-import type {
-  DailyMetric,
-  DailySeries,
+import {
+  isClosedDay,
+  type DailyMetric,
+  type DailySeries,
 } from "../lib/chatActions/crossActions/dailySeries";
 import { shiftDayKey } from "./digestCorrelations";
 
@@ -88,10 +89,12 @@ function checkLastDay(check: LinkCheck): string {
 export function newestSharedDay(
   series: DailySeries,
   { a, b }: MetricPair,
+  closedOnly = false,
 ): string | null {
   const colA = series.raw[a] ?? [];
   const colB = series.raw[b] ?? [];
   for (let i = series.days.length - 1; i >= 0; i -= 1) {
+    if (closedOnly && !isClosedDay(series, i)) continue;
     const va = colA[i];
     const vb = colB[i];
     if (va === undefined || vb === undefined) continue;
@@ -148,7 +151,12 @@ export function recordWeeklyChecks(
     if (last && checkWeek(last) === weekKey) continue;
     const lastDay = newestSharedDay(series, pair);
     if (lastDay === null) continue;
-    if (last && lastDay <= checkLastDay(last)) continue;
+    // У порівняння входять лише завершені дні, тож і новим доказом є лише
+    // такий. Зберігаємо ж останній день разом із сьогоднішнім: інакше неділя о
+    // 23:59 і понеділок о 00:01 на тих самих записах дали б дві перевірки.
+    const closed = newestSharedDay(series, pair, true);
+    if (closed === null) continue;
+    if (last && closed <= checkLastDay(last)) continue;
     history[key] = [{ week: weekKey, lastDay }, ...checks].slice(
       0,
       MAX_WEEKS_KEPT,

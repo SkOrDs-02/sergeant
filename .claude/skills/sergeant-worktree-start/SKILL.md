@@ -7,6 +7,8 @@ lang-reason: "Internal docs in Ukrainian (Hard Rule #15); EN trigger phrase in d
 
 # Новий worktree під задачу
 
+> **Хмарна сесія:** worktree не потрібен, працюй у клоні на гілці від свіжого `origin/main`. Команди: [cloud-sessions.md](../../../docs/start/agents/cloud-sessions.md).
+
 Трунк `D:\Sergeant` не для роботи над фічами: там бувають чужі незакомічені зміни. Кожна задача отримує власний worktree на `D:` від свіжого `origin/main`.
 
 ## 1. Перевір pnpm store
