@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+// Status: Active.
+import { describe, expect, it, vi } from "vitest";
 import { INTERNAL_TRANSFER_ID } from "../constants";
 import {
   compareAmounts,
@@ -14,7 +15,7 @@ import {
   selectCategoryDistributionFromIndex,
   selectTopCategoriesFromIndex,
 } from "./selectors";
-import type { Category, Transaction } from "./types";
+import type { Category, MonthFilter, Transaction } from "./types";
 
 function tx(
   id: string,
@@ -49,6 +50,107 @@ const customCategories: Category[] = [
 ];
 
 describe("finyk selectors", () => {
+  it("порівнює поточний і попередній місяці, якщо старе налаштування періоду має невідомий тип", () => {
+    const restoredFilter = true as unknown as MonthFilter;
+    const list = [tx("january", -10_000, jan), tx("february", -25_000, feb)];
+
+    expect(
+      getCurrentVsPreviousComparison(list, {
+        now: feb,
+        currentMonth: restoredFilter,
+        previousMonth: restoredFilter,
+      }),
+    ).toMatchObject({
+      currentMonth: "2026-02",
+      previousMonth: "2026-01",
+      currentSpent: 250,
+      prevSpent: 100,
+    });
+  });
+
+  it.each([
+    {
+      boundary: "2026-09-30T21:00:00Z",
+      currentMonth: "2026-10",
+      previousMonth: "2026-09",
+    },
+    {
+      boundary: "2026-12-31T22:00:00Z",
+      currentMonth: "2027-01",
+      previousMonth: "2026-12",
+    },
+  ])(
+    "розділяє витрати на межі $previousMonth і $currentMonth за Києвом",
+    ({ boundary, currentMonth, previousMonth }) => {
+      vi.stubEnv("TZ", "America/Los_Angeles");
+      try {
+        const now = new Date(boundary);
+        const transactions = [
+          tx("before", -10_000, new Date(now.getTime() - 1000)),
+          tx("at-boundary", -25_000, now),
+          {
+            ...tx("invalid-time", -50_000, now),
+            time: Number.POSITIVE_INFINITY,
+          },
+        ];
+        expect(getMonthlySummary(transactions, currentMonth)).toMatchObject({
+          spent: 250,
+          txCount: 1,
+        });
+        expect(
+          getCurrentVsPreviousComparison(transactions, { now }),
+        ).toMatchObject({
+          currentMonth,
+          previousMonth,
+          currentSpent: 250,
+          prevSpent: 100,
+        });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
+
+  it("фільтрує старий виклик за місяцем і пропускає записи без часу", () => {
+    const undated = { ...tx("undated", -70_000, jan), time: 0 };
+    expect(
+      getMonthlySummary(
+        [tx("current", -10_000, jan), tx("outside", -50_000, feb), undated],
+        "2026-01",
+      ),
+    ).toMatchObject({ spent: 100 });
+  });
+
+  it.each(["2026-13", { year: 2026, month: 1.5 }])(
+    "не переносить витрати з неіснуючого місяця %j в інший період",
+    (month) => {
+      expect(
+        getMonthlySummary([tx("january", -10_000, jan)], { month }),
+      ).toMatchObject({ spent: 0, txCount: 0 });
+    },
+  );
+
+  it("у рейтингах ігнорує чисті перекази та враховує ліміт із параметрами", () => {
+    const transactions = [
+      tx("transfer", -100_000, jan, "Переказ"),
+      tx("food", -20_000, jan, "АТБ", 5411),
+      tx("cafe", -15_000, jan, "Кавʼярня", 5812),
+      tx("next-month", -30_000, feb, "Ресторан", 5812),
+    ];
+    const options = {
+      month: "2026-01",
+      txSplits: {
+        transfer: [{ categoryId: INTERNAL_TRANSFER_ID, amount: 1000 }],
+      },
+    };
+    expect(getTopMerchants(transactions, options, 1)).toMatchObject([
+      { name: "АТБ", totalMinor: 20_000 },
+    ]);
+    expect(getTopCategories(transactions, options, 1)).toMatchObject([
+      { categoryId: "food", spent: 200 },
+    ]);
+  });
+
   it("summarizes by month, exclusions and split-adjusted spend", () => {
     const transactions = [
       tx("jan-food", -10_000, jan, "АТБ", 5411),

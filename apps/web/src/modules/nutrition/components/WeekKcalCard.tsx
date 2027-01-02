@@ -137,7 +137,7 @@ export function WeekKcalCard({
   if (tooFewDays) {
     return (
       <Card as="section" padding="md" className="min-w-0">
-        <SectionHeading size="lg" action={logLink}>
+        <SectionHeading as="h2" size="lg" action={logLink}>
           {t.headingShort}
         </SectionHeading>
         <p className="mt-1 text-style-label text-muted">
@@ -149,7 +149,7 @@ export function WeekKcalCard({
 
   return (
     <Card as="section" padding="md" className="min-w-0">
-      <SectionHeading size="lg" action={logLink}>
+      <SectionHeading as="h2" size="lg" action={logLink}>
         {t.heading}
       </SectionHeading>
 

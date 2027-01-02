@@ -46,6 +46,52 @@ const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"];
 const BLOCKING = new Set(["serious", "critical"]);
 
 test.describe("доступність лендінга", () => {
+  test("картки каталогу відкривають відповідний гайд і зберігаються після повернення", async ({
+    page,
+  }) => {
+    await page.goto("/guides");
+    const catalogLinks = page.locator('main a[href^="/guides/"]');
+    const expectedGuides = ROUTES.filter((route) =>
+      route.startsWith("/guides/"),
+    ).sort();
+    const getGuidePaths = () =>
+      catalogLinks.evaluateAll((links) =>
+        links.map((link) => link.getAttribute("href")).sort(),
+      );
+    expect(await getGuidePaths()).toEqual(expectedGuides);
+
+    await page.getByRole("link", { name: /Як підʼєднати Monobank/ }).click();
+    await expect(page).toHaveURL(/\/guides\/monobank$/);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(
+      "Monobank",
+    );
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/guides$/);
+    expect(await getGuidePaths()).toEqual(expectedGuides);
+  });
+
+  test("мобільне меню повертає фокус на перемикач після Escape", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/guides");
+
+    const toggle = page.locator("header summary");
+    const menu = page.getByRole("navigation", { name: "Мобільна навігація" });
+    await toggle.press("Enter");
+    await expect(toggle).toHaveAccessibleName("Закрити меню");
+    await page.keyboard.press("Tab");
+    const firstLink = menu.getByRole("link", { name: "Гроші", exact: true });
+    await expect(firstLink).toBeFocused();
+    await page.keyboard.press("Escape");
+
+    await expect(menu).toBeHidden();
+    await expect(toggle).toBeFocused();
+    await toggle.press("Enter");
+    await expect(menu).toBeVisible();
+  });
+
   for (const route of ROUTES) {
     test(`axe: ${route}`, async ({ page }) => {
       const response = await page.goto(route, { waitUntil: "load" });

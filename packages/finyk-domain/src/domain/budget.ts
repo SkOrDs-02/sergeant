@@ -849,7 +849,7 @@ export function validateLimitBudgetForm(
     return { error: "Оберіть категорію", normalized: null };
   }
   const limitVal = Number(form.limit);
-  if (!form.limit || Number.isNaN(limitVal) || limitVal <= 0) {
+  if (!Number.isFinite(limitVal) || limitVal <= 0) {
     return { error: "Вкажіть ліміт більше 0", normalized: null };
   }
   // Дублікатом вважається лише ТОЧНО такий самий набір категорій; частковий
@@ -908,10 +908,13 @@ export function validateGoalBudgetForm(
     return { error: "Вкажіть назву цілі", normalized: null };
   }
   const targetVal = Number(form.targetAmount);
-  if (!form.targetAmount || Number.isNaN(targetVal) || targetVal <= 0) {
+  if (!Number.isFinite(targetVal) || targetVal <= 0) {
     return { error: "Вкажіть суму цілі більше 0", normalized: null };
   }
-  const savedVal = Number(form.savedAmount || 0);
+  const savedVal = Number(form.savedAmount ?? 0);
+  if (!Number.isFinite(savedVal)) {
+    return { error: "Вкажіть коректну відкладену суму", normalized: null };
+  }
   if (savedVal < 0) {
     return {
       error: "Відкладена сума не може бути відʼємною",

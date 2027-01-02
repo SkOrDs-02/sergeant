@@ -1,5 +1,7 @@
 import { useMemo } from "react";
 import { aggregateSpendingByAccount } from "@sergeant/finyk-domain/domain/accountBreakdown";
+import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundCredits";
+import type { TxCategoriesLike } from "@sergeant/finyk-domain/lib/transactions";
 import type {
   Transaction,
   TxSplitsMap,
@@ -24,6 +26,10 @@ export function AccountBars({
   previousTransactions,
   excludedTxIds,
   txSplits,
+  txCategories,
+  customCategories,
+  refundCredits,
+  previousRefundCredits,
   accounts,
   selected,
   onSelect,
@@ -35,14 +41,32 @@ export function AccountBars({
   previousTransactions: readonly Transaction[] | null;
   excludedTxIds: Set<string> | Iterable<string>;
   txSplits: TxSplitsMap;
+  txCategories?: TxCategoriesLike | undefined;
+  customCategories?: readonly unknown[] | undefined;
+  refundCredits?: readonly RefundCredit[] | undefined;
+  previousRefundCredits?: readonly RefundCredit[] | undefined;
   accounts: readonly AccountBarsAccount[];
   selected: string | null;
   onSelect: (accountKey: string | null) => void;
   showBalance: boolean;
 }) {
   const rows = useMemo(
-    () => aggregateSpendingByAccount(transactions, { excludedTxIds, txSplits }),
-    [transactions, excludedTxIds, txSplits],
+    () =>
+      aggregateSpendingByAccount(transactions, {
+        excludedTxIds,
+        txSplits,
+        txCategories,
+        customCategories,
+        refundCredits,
+      }),
+    [
+      transactions,
+      excludedTxIds,
+      txSplits,
+      txCategories,
+      customCategories,
+      refundCredits,
+    ],
   );
   const previous = useMemo(
     () =>
@@ -50,9 +74,19 @@ export function AccountBars({
         ? aggregateSpendingByAccount(previousTransactions, {
             excludedTxIds,
             txSplits,
+            txCategories,
+            customCategories,
+            refundCredits: previousRefundCredits,
           }).map((r) => ({ categoryId: r.accountKey, prevMinor: r.spentMinor }))
         : undefined,
-    [previousTransactions, excludedTxIds, txSplits],
+    [
+      previousTransactions,
+      excludedTxIds,
+      txSplits,
+      txCategories,
+      customCategories,
+      previousRefundCredits,
+    ],
   );
 
   // Один рахунок без фільтра нічого не розрізає: блок мовчить.

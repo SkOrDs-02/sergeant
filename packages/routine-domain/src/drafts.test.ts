@@ -1,3 +1,4 @@
+// Status: Active.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -19,6 +20,31 @@ import type { Habit } from "./types.js";
 import { weeklyTargetForDate } from "./weeklyTarget.js";
 
 describe("routine-domain/drafts", () => {
+  it.each([0, -1, 1.5, Number.POSITIVE_INFINITY])(
+    "відхиляє недійсну ціль лічильника %s",
+    (countTarget) => {
+      const draft = { ...emptyHabitDraft(), name: "Читання", countTarget };
+      expect(validateHabitDraft(draft)).toMatchObject({
+        countTarget: "Ціль: ціле число від 1.",
+      });
+      expect(isHabitDraftValid(draft)).toBe(false);
+      expect(isHabitDraftValid({ ...draft, countTarget: 1 })).toBe(true);
+    },
+  );
+
+  it("не показує відкладену зміну цілі для щоденної чи нової гнучкої звички", () => {
+    const draft = emptyHabitDraft();
+    expect(
+      weeklyTargetChangeStart({ ...draft, recurrence: "daily" }, "2026-11-25"),
+    ).toBeNull();
+    expect(
+      weeklyTargetChangeStart(
+        { ...draft, recurrence: "flexible" },
+        "2026-11-25",
+      ),
+    ).toBeNull();
+  });
+
   it("normalizeReminderTimes uses reminderTimes if valid", () => {
     expect(normalizeReminderTimes({ reminderTimes: ["08:00", "xx"] })).toEqual([
       "08:00",
@@ -429,6 +455,28 @@ describe("habitDraftToPatch — історія тижневої цілі (R2)", 
       habitDraftToPatch({ ...draft, name: "Інша" }, { editing: true })
         .weeklyTargetHistory,
     ).toEqual([{ from: "2026-12-21", target: 5 }]);
+  });
+
+  it("після перенесення старту додає нову ціль від нового старту, зберігаючи попередні інтервали", () => {
+    vi.useFakeTimers({ now: WED });
+    const history = [
+      { from: "2026-11-02", target: 3 },
+      { from: "2026-11-16", target: 4 },
+    ];
+    const future = {
+      ...base,
+      startDate: "2026-12-08",
+      weeklyTarget: 5,
+      weeklyTargetHistory: history,
+    };
+    expect(weeklyTargetChangeStart(future, "2026-11-25")).toBeNull();
+    expect(
+      habitDraftToPatch(future, { editing: true }).weeklyTargetHistory,
+    ).toEqual([...history, { from: "2026-12-08", target: 5 }]);
+    expect(
+      habitDraftToPatch({ ...future, weeklyTarget: 4 }, { editing: true })
+        .weeklyTargetHistory,
+    ).toEqual(history);
   });
 
   it("щойно створена звичка: зміна цілі замінює запис, а не відкладається", () => {

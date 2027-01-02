@@ -15,7 +15,11 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import type { Workout, WorkoutItem } from "@sergeant/fizruk-domain/domain";
+import type {
+  Workout,
+  WorkoutItem,
+  WorkoutSet,
+} from "@sergeant/fizruk-domain/domain";
 
 import { triggerFizrukDualWrite } from "../lib/sqliteWriter";
 import {
@@ -40,7 +44,8 @@ export interface FizrukWorkoutItem {
   musclesPrimary?: string[];
   musclesSecondary?: string[];
   type?: "strength" | "distance" | "time";
-  sets?: { weightKg: number; reps: number }[];
+  measure?: string;
+  sets?: WorkoutSet[];
   durationSec?: number;
   distanceM?: number;
   [extra: string]: unknown;
@@ -60,6 +65,7 @@ export interface FizrukWorkout {
   warmup: FizrukChecklistItem[] | null;
   cooldown: FizrukChecklistItem[] | null;
   note: string;
+  wellbeing?: Workout["wellbeing"];
 }
 
 function uid(prefix = "id"): string {
@@ -79,8 +85,9 @@ function projectWorkoutItem(item: WorkoutItem): FizrukWorkoutItem {
   if (item.musclesPrimary) out.musclesPrimary = item.musclesPrimary;
   if (item.musclesSecondary) out.musclesSecondary = item.musclesSecondary;
   if (item.type) out.type = item.type;
+  if (item.measure !== undefined) out.measure = item.measure;
   if (item.sets) {
-    out.sets = item.sets.map((s) => ({ weightKg: s.weightKg, reps: s.reps }));
+    out.sets = item.sets.map((set) => ({ ...set }));
   }
   if (item.durationSec != null) out.durationSec = item.durationSec;
   if (item.distanceM != null) out.distanceM = item.distanceM;
@@ -100,6 +107,7 @@ function projectWorkout(workout: Workout): FizrukWorkout {
     groups: workout.groups,
     warmup: workout.warmup,
     cooldown: workout.cooldown,
+    ...(workout.wellbeing !== undefined && { wellbeing: workout.wellbeing }),
   };
 }
 
@@ -163,11 +171,23 @@ export function useFizrukWorkouts(): UseFizrukWorkoutsResult {
       if (next === prev) return;
       stateRef.current = next;
 
-      const prevDualWrite =
-        peekFizrukDualWriteState() ?? EMPTY_FIZRUK_DUAL_WRITE_STATE;
+      const base = peekFizrukDualWriteState() ?? EMPTY_FIZRUK_DUAL_WRITE_STATE;
+      // SQLite may not yet reflect the preceding local action. Shared snapshot
+      // references keep unchanged workouts out of the write batch.
+      const previousSnapshots = new Map(
+        prev.map((workout) => [workout, extractWorkoutSnapshots([workout])]),
+      );
+      const prevDualWrite = {
+        ...base,
+        workouts: [...previousSnapshots.values()].flat(),
+      };
       const nextDualWrite = {
-        ...prevDualWrite,
-        workouts: extractWorkoutSnapshots(next),
+        ...base,
+        workouts: next.flatMap(
+          (workout) =>
+            previousSnapshots.get(workout) ??
+            extractWorkoutSnapshots([workout]),
+        ),
       };
       try {
         triggerFizrukDualWrite(prevDualWrite, nextDualWrite);
@@ -249,10 +269,8 @@ export function useFizrukWorkouts(): UseFizrukWorkoutsResult {
         endedAt: new Date().toISOString(),
       };
       persist((prev) => {
-        const i = prev.findIndex((w) => w.id === id);
-        if (i < 0 || prev[i]!.endedAt) return prev;
         const next = prev.slice();
-        next[i] = ended;
+        next[idx] = ended;
         return next;
       });
       return ended;
@@ -265,10 +283,9 @@ export function useFizrukWorkouts(): UseFizrukWorkoutsResult {
       const itemId = item.id || uid("i");
       // Synchronous existence check via `stateRef` so we can return the
       // generated id (or `null`) without waiting for the React batch.
-      if (!stateRef.current.some((w) => w.id === workoutId)) return null;
+      const idx = stateRef.current.findIndex((w) => w.id === workoutId);
+      if (idx < 0) return null;
       persist((prev) => {
-        const idx = prev.findIndex((w) => w.id === workoutId);
-        if (idx < 0) return prev;
         const next = prev.slice();
         next[idx] = {
           ...prev[idx]!,

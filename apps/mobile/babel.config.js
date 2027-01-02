@@ -14,18 +14,21 @@ module.exports = function (api) {
       // worklets plugin. That plugin isn't installed (and we don't need
       // NativeWind runtime resolution under Jest — tests just inspect the
       // `className` prop that reaches the RN primitive). In `test` env
-      // we therefore fall back to the plain expo preset.
+      // we therefore fall back to the plain expo preset. Keep CommonJS enabled
+      // when Jest instruments files that no test has imported.
       isTest
-        ? "babel-preset-expo"
+        ? ["babel-preset-expo", { disableImportExportTransform: false }]
         : ["babel-preset-expo", { jsxImportSource: "nativewind" }],
       // `nativewind/babel` re-exports `react-native-css-interop/babel`,
       // which also requires `react-native-worklets/plugin`. Drop it under
       // Jest for the same reason.
       ...(isTest ? [] : ["nativewind/babel"]),
     ],
-    // Reanimated's Babel plugin rewrites worklet functions; the runtime
-    // library isn't exercised under Jest so we skip the plugin there and
-    // avoid the worklets-plugin dependency entirely.
-    plugins: isTest ? [] : ["react-native-reanimated/plugin"],
+    // Jest runs CommonJS on Node, while Metro handles dynamic imports in app
+    // bundles. Transform the imports in tests so React.lazy loads real cards.
+    // Reanimated worklets are transformed only for app bundles.
+    plugins: isTest
+      ? ["@babel/plugin-transform-dynamic-import"]
+      : ["react-native-reanimated/plugin"],
   };
 };

@@ -50,20 +50,33 @@ export function isFinykDualWriteRegistered(): boolean {
   return registeredContext !== null;
 }
 
+export function getFinykDualWriteUserId(): string | null {
+  return registeredContext?.getUserId() ?? null;
+}
+
+type FinykStateSource =
+  | FinykDualWriteState
+  | ((
+      client: SqliteMigrationClient,
+      userId: string,
+    ) => Promise<FinykDualWriteState>);
+
 export async function dualWriteFinykState(
   prev: FinykDualWriteState,
-  next: FinykDualWriteState,
+  next: FinykStateSource,
+  afterApply?: (client: SqliteMigrationClient, userId: string) => Promise<void>,
 ): Promise<DualWriteOutcome> {
   const ctx = registeredContext;
   if (!ctx) return { status: "skipped", reason: "context-unset" };
 
-  const ops = diffFinykDualWriteOps(prev, next);
-  if (ops.length === 0) return { status: "skipped", reason: "no-ops" };
+  let ops =
+    typeof next === "function" ? undefined : diffFinykDualWriteOps(prev, next);
+  if (ops?.length === 0) return { status: "skipped", reason: "no-ops" };
 
   const userId = ctx.getUserId();
   if (!userId) {
     logSafe(ctx, "warn", "dual-write skipped: user id unavailable", {
-      ops: ops.length,
+      ops: ops?.length,
     });
     return { status: "skipped", reason: "user-id-missing" };
   }
@@ -82,11 +95,17 @@ export async function dualWriteFinykState(
     return { status: "skipped", reason: "sqlite-unavailable" };
   }
 
+  if (typeof next === "function") {
+    ops = diffFinykDualWriteOps(prev, await next(client, userId));
+  }
+  if (!ops?.length) return { status: "skipped", reason: "no-ops" };
+
   const result = await applyFinykDualWriteOps(client, ops, {
     userId,
     clientTs: ctx.getNow(),
     logger: ctx.logger,
   });
+  if (afterApply) await afterApply(client, userId);
   return { status: "applied", result };
 }
 

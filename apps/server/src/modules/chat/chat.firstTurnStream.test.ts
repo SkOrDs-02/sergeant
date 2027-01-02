@@ -27,11 +27,12 @@ import {
   anthropicMessagesStream as _anthropicMessagesStream,
 } from "../../lib/anthropic.js";
 import handler from "./chat.js";
-import { streamFirstTurnToSse } from "./chatFirstTurnStream.js";
+import { FirstTurnSse, streamFirstTurnToSse } from "./chatFirstTurnStream.js";
 import { __resetChatResponseCache } from "./chatResponseCache.js";
 import { ChatStreamFrameSchema } from "@sergeant/shared";
 import { ExternalServiceError } from "../../obs/errors.js";
 import { chatFirstTurnFirstVisibleMs } from "../../obs/metrics.js";
+import { env } from "../../env.js";
 
 const anthropicMessages = _anthropicMessages as unknown as Mock;
 const anthropicMessagesStream = _anthropicMessagesStream as unknown as Mock;
@@ -42,19 +43,24 @@ function sseBody(events: Ev[]): string {
   return events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("");
 }
 
-function upstream(events: Ev[], status = 200): { response: Response } & Ev {
-  const encoder = new TextEncoder();
-  const body = new ReadableStream<Uint8Array>({
+function upstream(events: Ev[] | string, status = 200, cancel?: () => void) {
+  const data = new TextEncoder().encode(
+    typeof events === "string" ? events : sseBody(events),
+  );
+  const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      controller.enqueue(encoder.encode(sseBody(events)));
-      controller.close();
+      controller.enqueue(data);
+      if (!cancel) controller.close();
+    },
+    cancel() {
+      cancel?.();
     },
   });
   return {
-    response: new globalThis.Response(body, {
+    response: new globalThis.Response(stream, {
       status,
       headers: { "content-type": "text/event-stream" },
-    }) as unknown as Response,
+    }),
     recordStreamEnd: vi.fn(),
   };
 }
@@ -215,6 +221,58 @@ beforeEach(() => {
   __resetChatResponseCache();
 });
 
+describe("FirstTurnSse: життєвий цикл каналу", () => {
+  it("відпускає heartbeat для ескалації та завершує новий канал лише раз", () => {
+    vi.useFakeTimers();
+    try {
+      const res = makeRes();
+      const scoped = new FirstTurnSse(res);
+      scoped.open();
+      scoped.open();
+      vi.advanceTimersByTime(env.SSE_HEARTBEAT_MS);
+      expect(res.writes).toEqual([": ping\n\n"]);
+
+      scoped.release();
+      vi.advanceTimersByTime(env.SSE_HEARTBEAT_MS);
+      expect(res.writes).toHaveLength(1);
+      expect(res.ended).toBe(false);
+
+      const full = new FirstTurnSse(res);
+      full.frame({ t: "Відповідь" });
+      full.close();
+      full.close();
+      vi.advanceTimersByTime(env.SSE_HEARTBEAT_MS);
+      expect(frames(res.writes)).toEqual([{ t: "Відповідь" }, "[DONE]"]);
+      expect(res.writes).toHaveLength(3);
+      expect(res.ended).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("закриває канал до заголовків і пропускає записи після закриття відповіді", () => {
+    vi.useFakeTimers();
+    try {
+      const res = makeRes();
+      const sse = new FirstTurnSse(res);
+      sse.close();
+      expect(res.headers).toEqual({});
+      expect(res.ended).toBe(false);
+
+      sse.open();
+      res.ended = true;
+      const write = vi.spyOn(res, "write");
+      vi.advanceTimersByTime(env.SSE_HEARTBEAT_MS);
+      sse.frame({ t: "Запізнілий кадр" });
+      sse.close();
+      expect(write).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("стрім першого ходу: кадри", () => {
   it("текстова відповідь: кадри `t`, потім `final` у формі JSON-відповіді", async () => {
     anthropicMessagesStream.mockResolvedValueOnce(upstream(TEXT_EVENTS));
@@ -265,6 +323,77 @@ describe("стрім першого ходу: кадри", () => {
     expect(res.writes.join("")).not.toContain('{\\"query\\":');
   });
 
+  it("читає CRLF і поле data без пробілу", async () => {
+    const input = sseBody(TEXT_EVENTS)
+      .replaceAll("data: ", "data:")
+      .replaceAll("\n", "\r\n");
+    const first = upstream(input);
+    anthropicMessagesStream.mockResolvedValueOnce(first);
+    const res = makeRes();
+    await handler(makeReq(body()), res);
+
+    expect(anthropicMessagesStream).toHaveBeenCalledTimes(1);
+    expect(frames(res.writes).at(-2)).toEqual({
+      final: { text: "Цього тижня – 960 грн." },
+    });
+    expect(first.response.body?.locked).toBe(false);
+  });
+
+  it("пропускає некоректні payload між справжніми подіями", async () => {
+    anthropicMessagesStream.mockResolvedValueOnce(
+      upstream(
+        sseBody(TEXT_EVENTS.slice(0, 3)) +
+          "data: broken\n\ndata: null\n\ndata: []\n\n" +
+          sseBody(TEXT_EVENTS.slice(3)),
+      ),
+    );
+    const res = makeRes();
+    await handler(makeReq(body()), res);
+
+    expect(frames(res.writes).at(-2)).toEqual({
+      final: { text: "Цього тижня – 960 грн." },
+    });
+  });
+
+  it("після max_tokens додає префікс у запит продовження і збирає одну відповідь", async () => {
+    const first = upstream([
+      ...TEXT_EVENTS.slice(0, 3),
+      { type: "content_block_stop", index: 0 },
+      { type: "message_delta", delta: { stop_reason: "max_tokens" } },
+    ]);
+    const continuation = upstream([
+      TEXT_EVENTS[0]!,
+      TEXT_EVENTS[1]!,
+      TEXT_EVENTS[3]!,
+      ...TEXT_EVENTS.slice(4),
+    ]);
+    anthropicMessagesStream
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(continuation);
+    const res = makeRes();
+    await handler(makeReq(body()), res);
+
+    expect(anthropicMessagesStream).toHaveBeenCalledTimes(2);
+    expect(anthropicMessagesStream).toHaveBeenNthCalledWith(
+      2,
+      expect.any(String),
+      expect.objectContaining({
+        messages: [
+          expect.objectContaining({ role: "user" }),
+          { role: "assistant", content: "Цього тижня – " },
+        ],
+      }),
+      expect.objectContaining({ endpoint: "chat-cont" }),
+    );
+    expect(continuation.recordStreamEnd).toHaveBeenCalledWith("ok");
+    expect(frames(res.writes)).toEqual([
+      { t: "Цього тижня – " },
+      { t: "960 грн." },
+      { final: { text: "Цього тижня – 960 грн." } },
+      "[DONE]",
+    ]);
+  });
+
   it("пише час до першого видимого знаку", async () => {
     anthropicMessagesStream.mockResolvedValueOnce(upstream(TOOL_EVENTS));
     const before = await chatFirstTurnFirstVisibleMs.get();
@@ -301,21 +430,155 @@ describe("стрім першого ходу: кадри", () => {
 });
 
 describe("стрім першого ходу: збої", () => {
-  it("обрив після видимого тексту: кадр `err`, без повтору й без повернення квоти", async () => {
-    anthropicMessagesStream.mockResolvedValueOnce(
-      upstreamThenError(TEXT_EVENTS.slice(0, 3)),
+  it("дві відповіді без SSE-тіла: повертає квоту і закриває потік з err", async () => {
+    const empty = () => ({
+      response: new globalThis.Response(null, { status: 200 }),
+      recordStreamEnd: vi.fn(),
+    });
+    const first = empty();
+    const second = empty();
+    anthropicMessagesStream
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(second);
+    const req = makeReq(body());
+    const res = makeRes();
+    await handler(req, res);
+
+    expect(anthropicMessagesStream).toHaveBeenCalledTimes(2);
+    expect(first.recordStreamEnd).toHaveBeenCalledWith("error");
+    expect(second.recordStreamEnd).toHaveBeenCalledWith("error");
+    expect(frames(res.writes)).toEqual([
+      { err: "Сержант тимчасово недоступний" },
+      "[DONE]",
+    ]);
+    expect(req.aiQuotaRefund).toHaveBeenCalledOnce();
+    expect(res.ended).toBe(true);
+  });
+
+  it("обірваний JSON аргументів після видимого підпису інструмента завершує хід з err", async () => {
+    const cancel = vi.fn();
+    const first = upstream(
+      // Провайдер закриває блок, не надіславши останній фрагмент аргументів.
+      [...TOOL_EVENTS.slice(0, -3), ...TOOL_EVENTS.slice(-2)],
+      200,
+      cancel,
     );
+    anthropicMessagesStream.mockResolvedValueOnce(first);
     const req = makeReq(body());
     const res = makeRes();
     await handler(req, res);
 
     expect(anthropicMessagesStream).toHaveBeenCalledTimes(1);
+    expect(first.recordStreamEnd).toHaveBeenCalledWith("error");
+    expect(cancel).toHaveBeenCalledOnce();
     expect(frames(res.writes)).toEqual([
-      { t: "Цього тижня – " },
+      { t: "Зараз знайду." },
+      { tool: "find_transaction" },
       { err: "Сержант тимчасово недоступний" },
       "[DONE]",
     ]);
     expect(req.aiQuotaRefund).not.toHaveBeenCalled();
+  });
+
+  it.each(["HTTP 502", "мережевий збій", "обрив SSE"] as const)(
+    "збій продовження (%s): видимий текст лишається, кешу відповіді немає",
+    async (failure) => {
+      const first = upstream([
+        ...TEXT_EVENTS.slice(0, 3),
+        { type: "content_block_stop", index: 0 },
+        { type: "message_delta", delta: { stop_reason: "max_tokens" } },
+      ]);
+      const continuation =
+        failure === "HTTP 502"
+          ? upstream([], 502)
+          : upstream([TEXT_EVENTS[1]!, TEXT_EVENTS[3]!]);
+      anthropicMessagesStream.mockResolvedValueOnce(first);
+      if (failure === "мережевий збій") {
+        anthropicMessagesStream.mockRejectedValueOnce(new Error("upstream"));
+      } else {
+        anthropicMessagesStream.mockResolvedValueOnce(continuation);
+      }
+      const question = body();
+      const req = makeReq(question);
+      const res = makeRes();
+      await handler(req, res);
+
+      expect(anthropicMessagesStream).toHaveBeenCalledTimes(2);
+      expect(first.recordStreamEnd).toHaveBeenCalledWith("ok");
+      if (failure !== "мережевий збій") {
+        expect(continuation.recordStreamEnd).toHaveBeenCalledWith("error");
+      }
+      expect(frames(res.writes)).toEqual([
+        { t: "Цього тижня – " },
+        ...(failure === "обрив SSE" ? [{ t: "960 грн." }] : []),
+        { err: "Сержант тимчасово недоступний" },
+        "[DONE]",
+      ]);
+      expect(res.ended).toBe(true);
+      expect(req.aiQuotaRefund).not.toHaveBeenCalled();
+
+      anthropicMessagesStream.mockResolvedValueOnce(upstream(TEXT_EVENTS));
+      const retry = makeRes();
+      await handler(makeReq(question), retry);
+      expect(anthropicMessagesStream).toHaveBeenCalledTimes(3);
+      expect(frames(retry.writes).at(-2)).toEqual({
+        final: { text: "Цього тижня – 960 грн." },
+      });
+    },
+  );
+
+  it.each([
+    ["помилка провайдера", upstreamThenError],
+    ["EOF без stop_reason", upstream],
+  ] as const)(
+    "%s після тексту: err, без повтору й повернення квоти",
+    async (_, makeUpstream) => {
+      const first = makeUpstream(TEXT_EVENTS.slice(0, 3));
+      anthropicMessagesStream.mockResolvedValueOnce(first);
+      const req = makeReq(body());
+      const res = makeRes();
+      await handler(req, res);
+
+      expect(anthropicMessagesStream).toHaveBeenCalledTimes(1);
+      expect(frames(res.writes)).toEqual([
+        { t: "Цього тижня – " },
+        { err: "Сержант тимчасово недоступний" },
+        "[DONE]",
+      ]);
+      expect(req.aiQuotaRefund).not.toHaveBeenCalled();
+    },
+  );
+
+  it("закриває reader, якщо після кадру помилки провайдер тримає потік відкритим", async () => {
+    const cancel = vi.fn();
+    const first = upstream(
+      [
+        ...TEXT_EVENTS.slice(0, 3),
+        { type: "error", error: { type: "overloaded_error" } },
+      ],
+      200,
+      cancel,
+    );
+    anthropicMessagesStream.mockResolvedValueOnce(first);
+    await handler(makeReq(body()), makeRes());
+
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(first.response.body?.locked).toBe(false);
+  });
+
+  it("тихо повторює спробу, якщо провайдер закрив потік після ping", async () => {
+    const first = upstream([{ type: "ping" }]);
+    anthropicMessagesStream
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(upstream(TEXT_EVENTS));
+    const res = makeRes();
+    await handler(makeReq(body()), res);
+
+    expect(first.recordStreamEnd).toHaveBeenCalledWith("error");
+    expect(anthropicMessagesStream).toHaveBeenCalledTimes(2);
+    expect(frames(res.writes).at(-2)).toEqual({
+      final: { text: "Цього тижня – 960 грн." },
+    });
   });
 
   it("5xx до першого кадру: тиха повторна спроба", async () => {
@@ -428,5 +691,6 @@ describe("streamFirstTurnToSse: тихий повтор при зависанн�
       { t: "Цього тижня – " },
       { t: "960 грн." },
     ]);
+    if (result.outcome === "ok") result.sse.close();
   });
 });

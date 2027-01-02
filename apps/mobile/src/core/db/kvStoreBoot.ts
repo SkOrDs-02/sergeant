@@ -86,6 +86,7 @@ let activeSqliteClient: SqliteKVStoreClient | null = null;
  * No `BroadcastChannel` on mobile — single process, no cross-tab.
  */
 let activeSqliteKvStore: KVStore | null = null;
+let bootInFlight: Promise<BootstrapMobileKvStoreResult> | null = null;
 
 /** Test-only escape hatch — exported so unit tests can reset the singleton. */
 export function __resetKvStoreBootForTests(): void {
@@ -93,6 +94,7 @@ export function __resetKvStoreBootForTests(): void {
   kvStoreBoot.loaded = false;
   activeSqliteClient = null;
   activeSqliteKvStore = null;
+  bootInFlight = null;
 }
 
 /**
@@ -119,21 +121,24 @@ export function getActiveSqliteKvStore(): KVStore | null {
  * handle. expo-sqlite Drizzle is async (returns Promises), which the
  * `SqliteKVStoreClient` interface supports (`void | Promise<void>`).
  */
+function upsertKvStoreRow(
+  db: Pick<SqliteDb, "insert">,
+  row: Parameters<SqliteKVStoreClient["upsert"]>[0],
+) {
+  const updatedAt = new Date(row.updatedAt);
+  return db
+    .insert(kvStore)
+    .values({ key: row.key, value: row.value, updatedAt })
+    .onConflictDoUpdate({
+      target: kvStore.key,
+      set: { value: row.value, updatedAt },
+    });
+}
+
 function makeSqliteKvStoreClient(db: SqliteDb): SqliteKVStoreClient {
   return {
     async upsert(row) {
-      const updatedAt = new Date(row.updatedAt);
-      await db
-        .insert(kvStore)
-        .values({
-          key: row.key,
-          value: row.value,
-          updatedAt,
-        })
-        .onConflictDoUpdate({
-          target: kvStore.key,
-          set: { value: row.value, updatedAt },
-        });
+      await upsertKvStoreRow(db, row);
     },
     async remove(key) {
       await db.delete(kvStore).where(eq(kvStore.key, key));
@@ -180,9 +185,8 @@ export interface MmkvMigrationSource {
  * leave `kvStoreBoot.loaded = false` so the MMKV fallback stays in
  * effect.
  *
- * Idempotent: if `bootstrapMobileKvStore` has already populated the
- * warm cache, the second call returns the existing state without
- * re-querying SQLite.
+ * Concurrent callers share the startup. Once the cache is loaded,
+ * subsequent calls return the existing state without re-querying SQLite.
  */
 export async function bootstrapMobileKvStore(
   opts: BootstrapMobileKvStoreOptions = {},
@@ -194,7 +198,15 @@ export async function bootstrapMobileKvStore(
       loaded: true,
     };
   }
+  bootInFlight ??= runKvStoreBootstrap(opts).finally(() => {
+    bootInFlight = null;
+  });
+  return bootInFlight;
+}
 
+async function runKvStoreBootstrap(
+  opts: BootstrapMobileKvStoreOptions,
+): Promise<BootstrapMobileKvStoreResult> {
   const onError =
     opts.onError ??
     ((stage, err) => {
@@ -256,18 +268,17 @@ export async function bootstrapMobileKvStore(
   // 4. One-time MMKV→kv_store import. Skipped if the marker is already
   // in the warm cache (or the caller passed mmkv: null).
   if (!kvStoreBoot.warmCache.has(MMKV_MIGRATION_FLAG_KEY)) {
-    const mmkv = resolveMmkv(opts.mmkv);
-    if (mmkv) {
-      try {
-        await migrateMmkvToKvStore({
-          mmkv,
-          sqliteClient,
-          warmCache: kvStoreBoot.warmCache,
-          now: opts.now ?? Date.now,
-        });
-      } catch (err) {
-        onError("mmkv-migration", err);
+    try {
+      const mmkv = resolveMmkv(opts.mmkv);
+      if (mmkv) {
+        const imported = migrateMmkvToKvStore(db, mmkv, opts.now ?? Date.now);
+        for (const [key, value] of imported) {
+          kvStoreBoot.warmCache.set(key, value);
+        }
       }
+    } catch (err) {
+      onError("mmkv-migration", err);
+      return { boot: kvStoreBoot, sqlite: null, loaded: false };
     }
   }
 
@@ -303,45 +314,33 @@ export async function bootstrapMobileKvStore(
 }
 
 /**
- * Bulk-import every key currently in MMKV into `kv_store` + the warm
- * cache, then write the migration marker so a subsequent boot is a
- * no-op.
+ * Commit the MMKV values and the marker together. The caller publishes
+ * the imported values to the warm cache once the transaction succeeds.
  */
-async function migrateMmkvToKvStore(args: {
-  readonly mmkv: MmkvMigrationSource;
-  readonly sqliteClient: SqliteKVStoreClient;
-  readonly warmCache: Map<string, string>;
-  readonly now: () => number;
-}): Promise<void> {
-  const { mmkv, sqliteClient, warmCache, now } = args;
-
-  const keys = mmkv.getAllKeys();
-  for (const key of keys) {
-    if (key === MMKV_MIGRATION_FLAG_KEY) continue;
-    const value = mmkv.getString(key);
-    if (value === undefined) continue;
-    try {
-      const updatedAt = now();
-      await sqliteClient.upsert({ key, value, updatedAt });
-      warmCache.set(key, value);
-    } catch (err) {
-      console.warn(
-        `[kvStoreBoot:mobile] mmkv-migration: skipped key "${key}"`,
-        err,
-      );
+function migrateMmkvToKvStore(
+  db: SqliteDb,
+  mmkv: MmkvMigrationSource,
+  now: () => number,
+): Map<string, string> {
+  return db.transaction((tx) => {
+    const imported = new Map<string, string>();
+    for (const key of mmkv.getAllKeys()) {
+      if (key === MMKV_MIGRATION_FLAG_KEY) continue;
+      const value = mmkv.getString(key);
+      if (value === undefined) continue;
+      upsertKvStoreRow(tx, { key, value, updatedAt: now() }).run();
+      imported.set(key, value);
     }
-  }
-
-  const markerUpdatedAt = now();
-  await sqliteClient.upsert({
-    key: MMKV_MIGRATION_FLAG_KEY,
-    value: new Date(markerUpdatedAt).toISOString(),
-    updatedAt: markerUpdatedAt,
+    const updatedAt = now();
+    const value = new Date(updatedAt).toISOString();
+    upsertKvStoreRow(tx, {
+      key: MMKV_MIGRATION_FLAG_KEY,
+      value,
+      updatedAt,
+    }).run();
+    imported.set(MMKV_MIGRATION_FLAG_KEY, value);
+    return imported;
   });
-  warmCache.set(
-    MMKV_MIGRATION_FLAG_KEY,
-    new Date(markerUpdatedAt).toISOString(),
-  );
 }
 
 /**
@@ -352,16 +351,10 @@ function resolveMmkv(
   override: MmkvMigrationSource | null | undefined,
 ): MmkvMigrationSource | null {
   if (override !== undefined) return override;
-  try {
-    // Lazy import to avoid coupling the bootstrap to the storage module
-    // at the module-evaluation level. The `_getMMKVInstance` export is
-    // always available after `bootstrapEncryptedStorage()` has run.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { _getMMKVInstance } = require("../../lib/storage") as {
-      _getMMKVInstance: () => MmkvMigrationSource;
-    };
-    return _getMMKVInstance();
-  } catch {
-    return null;
-  }
+  // Lazy import to avoid the circular dependency at module evaluation.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { _getMMKVInstance } = require("../../lib/storage") as {
+    _getMMKVInstance: () => MmkvMigrationSource;
+  };
+  return _getMMKVInstance();
 }

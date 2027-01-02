@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { formatNumberUk } from "@sergeant/shared";
 import type { RefundCredit } from "@sergeant/finyk-domain/lib/refundNet";
 import { spendingVelocityRule } from "./spendingVelocity.js";
+import { paceWindowSpend } from "./paceSpend.js";
 import {
   dailyVsWeeklyPaceRule,
   evaluateDailyPace,
@@ -54,6 +55,23 @@ const credit = (
 });
 
 const CATS = { this: "food", prev: "food", today: "food" };
+
+it("віднімає повернення від старої ручної витрати без id", () => {
+  const c = ctx("2025-06-18T12:00:00Z", {
+    manualExpenses: [
+      { date: "2025-06-17T09:00:00Z", amount: 300, category: "food" },
+    ],
+    refundCredits: [credit(100, "2025-06-17T10:00:00Z")],
+  });
+  expect(
+    paceWindowSpend(
+      c,
+      new Set(),
+      Date.parse("2025-06-17"),
+      Date.parse("2025-06-18"),
+    ),
+  ).toBe(200);
+});
 
 describe("spendingVelocityRule × повернення", () => {
   const NOW = "2025-06-18T12:00:00Z"; // середа

@@ -256,10 +256,17 @@ export function editSubscription(
   if (amount != null && amount !== "") {
     const amt = Number(amount);
     if (!Number.isFinite(amt) || amt <= 0) return "Сума має бути додатною.";
+    const amountMinor = Math.round(amt * 100);
+    if (amountMinor < 1) {
+      return "Сума підписки після округлення має бути не меншою за 1 копійку.";
+    }
+    if (!Number.isSafeInteger(amountMinor)) {
+      return "Сума підписки завелика для точного запису в копійках.";
+    }
     // Канонічна сума в копійках; стару гривневу `amount` нижче знімаємо,
     // щоб вона не розходилась з новою.
-    patch["expectedAmount"] = Math.round(amt * 100);
-    changed.push(`сума ${formatNumberUk(amt)} грн`);
+    patch["expectedAmount"] = amountMinor;
+    changed.push(`сума ${formatNumberUk(amountMinor / 100)} грн`);
   }
   if (day_of_month != null && day_of_month !== "") {
     const day = Number(day_of_month);

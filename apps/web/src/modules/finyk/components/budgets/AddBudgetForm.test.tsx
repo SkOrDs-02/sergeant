@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
+  act,
   render,
   screen,
   fireEvent,
@@ -353,6 +354,26 @@ describe("AddBudgetForm — useApiForm + zod (Item #8 round-13)", () => {
         linkedJarId: undefined,
       } satisfies NewBudgetDraft);
     });
+  });
+
+  it("rejects an out-of-range goal date even when the form receives a submit event", async () => {
+    const { onSubmit } = setup();
+    fireEvent.click(screen.getByRole("radio", { name: /Ціль/ }));
+    fireEvent.change(screen.getByLabelText("Назва цілі"), {
+      target: { value: "Резерв" },
+    });
+    fireEvent.change(screen.getByLabelText("Сума цілі"), {
+      target: { value: "5000" },
+    });
+    fireEvent.change(screen.getByLabelText("Дата завершення"), {
+      target: { value: "2100-01-02" },
+    });
+
+    expect(screen.getByRole("button", { name: "Додати" })).toBeDisabled();
+    await act(async () => {
+      fireEvent.submit(screen.getByRole("form", { name: "Нова ціль бюджету" }));
+    });
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it("does not render the jar dropdown when the user has no Monobank jars", () => {

@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   SHELL_DEEPLINK_BRIDGE_READY_KEY,
+  SHELL_DEEPLINK_QUEUE_EVENT,
   SHELL_DEEPLINK_QUEUE_KEY,
 } from "@sergeant/shared";
 
@@ -108,6 +109,38 @@ afterEach(() => {
 });
 
 describe("deep-link bridge — preference order", () => {
+  it.each(["unavailable", "failed-post"])(
+    "будить готовий web-міст через резервну чергу, якщо канал %s",
+    async (scenario) => {
+      const mocks = installCapacitorMocks();
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      class FailingChannel {
+        postMessage() {
+          throw new Error("WebView channel unavailable");
+        }
+      }
+      vi.stubGlobal(
+        "BroadcastChannel",
+        scenario === "unavailable" ? undefined : FailingChannel,
+      );
+      const w = window as BridgeWindow;
+      w[SHELL_DEEPLINK_BRIDGE_READY_KEY] = true;
+      const onQueued = vi.fn();
+      w.addEventListener(SHELL_DEEPLINK_QUEUE_EVENT, onQueued);
+      try {
+        const cb = await captureUrlOpenCallback(mocks);
+        cb({ url: "com.sergeant.shell://profile" });
+        cb({ url: "com.sergeant.shell://chat" });
+        expect(w[SHELL_DEEPLINK_QUEUE_KEY]).toEqual(["/profile", "/chat"]);
+        expect(onQueued).toHaveBeenCalledTimes(2);
+      } finally {
+        w.removeEventListener(SHELL_DEEPLINK_QUEUE_EVENT, onQueued);
+        warn.mockRestore();
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
   it("`options.navigate` short-circuits BroadcastChannel and queue", async () => {
     const mocks = installCapacitorMocks();
     const optionsNav = vi.fn();

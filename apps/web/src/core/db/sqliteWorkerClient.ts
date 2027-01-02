@@ -17,12 +17,17 @@
  *    разом, а не висять вічно. Це найпідліший випадок: без цього застосунок
  *    виглядав би просто «задумливим».
  *
- * AI-DANGER: після відкриття таймаутів на запити НЕМА і бути не має.
+ * AI-DANGER: SQL-запити не мають таймауту. Таймаут завершальних команд
+ * обмежує очікування під час виходу або передачі доступу до бази.
  * Транзакція на 1356 рядків — легітимно довга, і відхилити її по таймеру
  * означало б порвати запис посередині. Межу тут ставить смерть воркера, а
  * не годинник.
  */
 import workerUrl from "./sqliteWorker?worker&url";
+import {
+  OPEN_TIMEOUT_RETRY_PAUSE_MS,
+  OPEN_TIMEOUT_RETRY_TIMEOUT_MS,
+} from "./workerOpenRetry";
 import type {
   KvvfsSnapshot,
   SqliteWorkerBind,
@@ -38,6 +43,7 @@ import type {
 
 /** Скільки чекаємо на `open`: ініціалізація WASM + підняття пулу. */
 const OPEN_TIMEOUT_MS = 30_000;
+const TEARDOWN_TIMEOUT_MS = 30_000;
 
 /**
  * Відкриття не вклалось у таймаут. Окремий клас, щоб `sqlite.ts` міг
@@ -48,6 +54,14 @@ export class SqliteWorkerOpenTimeoutError extends Error {
   constructor() {
     super("sqlite-worker: timed out");
     this.name = "SqliteWorkerOpenTimeoutError"; // зіставляється за name у workerOpenRetry.ts
+  }
+}
+
+/** A transient worker startup failure before the first open reply. */
+export class SqliteWorkerStartupError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SqliteWorkerStartupError";
   }
 }
 
@@ -120,6 +134,12 @@ type Pending = {
   reject: (err: unknown) => void;
 };
 
+type SuccessfulReply = Extract<SqliteWorkerResponse, { ok: true }>;
+type RequestKind = SqliteWorkerCall["kind"];
+type ReplyFor<K extends RequestKind> = SuccessfulReply & {
+  readonly kind: K extends "openMemory" ? "open" : K;
+};
+
 function spawnWorker(): Worker {
   if (typeof Worker === "undefined") {
     throw new Error("sqlite-worker: Worker is unavailable");
@@ -168,36 +188,62 @@ export function openSqliteInWorker(
  * і друга вкладка (пул тримає перша) отримують ту саму SQL-поверхню, що й
  * основний шлях. Кидає, якщо воркер не піднявся взагалі.
  */
-export function openSqliteMemoryInWorker(): Promise<SqliteWorkerConnection> {
-  return connect(":memory:", { kind: "openMemory" }, OPEN_TIMEOUT_MS);
+export async function openSqliteMemoryInWorker(): Promise<SqliteWorkerConnection> {
+  try {
+    return await connect(":memory:", { kind: "openMemory" }, OPEN_TIMEOUT_MS);
+  } catch (err) {
+    if (!(err instanceof SqliteWorkerStartupError)) throw err;
+    // Дати завершеному воркеру звільнити ресурси, перш ніж створити новий.
+    await new Promise<void>((resolve) =>
+      setTimeout(resolve, OPEN_TIMEOUT_RETRY_PAUSE_MS),
+    );
+    return connect(
+      ":memory:",
+      { kind: "openMemory" },
+      OPEN_TIMEOUT_RETRY_TIMEOUT_MS,
+    );
+  }
 }
 
 async function connect(
   dbName: string,
-  openRequest: SqliteWorkerCall,
+  openRequest: Extract<SqliteWorkerCall, { kind: "open" | "openMemory" }>,
   openTimeoutMs: number,
 ): Promise<SqliteWorkerConnection> {
   const worker = spawnWorker();
   const pending = new Map<number, Pending>();
   let nextId = 1;
   let dead: Error | null = null;
+  let receivedReply = false;
 
-  const killAll = (err: Error) => {
+  const terminate = (err = new Error("sqlite-worker: connection closed")) => {
+    if (dead) return;
     dead = err;
     for (const [, entry] of pending) entry.reject(err);
     pending.clear();
+    // Помилка повідомлення сама по собі не зупиняє воркер. Він може
+    // продовжувати тримати OPFS-пул вже після відмови всіх викликів.
+    worker.terminate();
   };
 
   worker.onmessage = (event: MessageEvent<SqliteWorkerResponse>) => {
     const entry = pending.get(event.data.id);
     if (!entry) return;
+    receivedReply = true;
     pending.delete(event.data.id);
     entry.resolve(event.data);
   };
-  worker.onerror = (event) =>
-    killAll(new Error(event.message || "sqlite-worker: worker error"));
+  worker.onerror = (event) => {
+    const message = event.message || "sqlite-worker: worker error";
+    if (!receivedReply && !event.message) {
+      event.preventDefault();
+      terminate(new SqliteWorkerStartupError(message));
+      return;
+    }
+    terminate(new Error(message));
+  };
   worker.onmessageerror = () =>
-    killAll(new Error("sqlite-worker: message could not be deserialized"));
+    terminate(new Error("sqlite-worker: message could not be deserialized"));
 
   const send = (
     request: SqliteWorkerCall,
@@ -213,10 +259,11 @@ async function connect(
           : setTimeout(() => {
               pending.delete(id);
               reject(
-                onTimeout ? onTimeout() : new Error("sqlite-worker: timed out"),
+                onTimeout?.() ??
+                  new Error(`sqlite-worker: ${request.kind} timed out`),
               );
             }, timeoutMs);
-      pending.set(id, {
+      const entry: Pending = {
         resolve: (response) => {
           if (timer) clearTimeout(timer);
           resolve(response);
@@ -225,16 +272,22 @@ async function connect(
           if (timer) clearTimeout(timer);
           reject(err);
         },
-      });
-      worker.postMessage({ ...request, id } as SqliteWorkerRequest);
+      };
+      pending.set(id, entry);
+      try {
+        worker.postMessage({ ...request, id } as SqliteWorkerRequest);
+      } catch (err) {
+        pending.delete(id);
+        entry.reject(err);
+      }
     });
   };
 
-  const call = async (
-    request: SqliteWorkerCall,
+  const call = async <K extends RequestKind>(
+    request: SqliteWorkerCall & { kind: K },
     timeoutMs?: number,
     onTimeout?: () => Error,
-  ): Promise<SqliteWorkerResponse> => {
+  ): Promise<ReplyFor<K>> => {
     const response = await send(request, timeoutMs, onTimeout);
     if (!response.ok) {
       throw new SqliteWorkerError(
@@ -243,10 +296,16 @@ async function connect(
         response.error.resultCode,
       );
     }
-    return response;
+    const expected = request.kind === "openMemory" ? "open" : request.kind;
+    if (response.kind !== expected) {
+      throw new Error(
+        `sqlite-worker: expected ${expected} reply, received ${response.kind}`,
+      );
+    }
+    return response as ReplyFor<K>;
   };
 
-  let opened: SqliteWorkerResponse;
+  let opened: ReplyFor<"open" | "openMemory">;
   try {
     opened = await call(
       openRequest,
@@ -256,19 +315,11 @@ async function connect(
   } catch (err) {
     // Невдале відкриття — воркер більше ні для чого не потрібен. Лишити
     // його висіти означало б тримати потік і, можливо, OPFS-лок.
-    worker.terminate();
+    terminate();
     throw err;
   }
-  const grewBy = opened.ok && opened.kind === "open" ? opened.result.grewBy : 0;
-  const imported =
-    opened.ok && opened.kind === "open" ? opened.result.imported : false;
-  let batchSupported =
-    opened.ok && opened.kind === "open" && opened.result.batch === true;
-
-  const terminate = () => {
-    killAll(new Error("sqlite-worker: connection closed"));
-    worker.terminate();
-  };
+  const { grewBy, imported } = opened.result;
+  let batchSupported = opened.result.batch === true;
 
   return {
     dbName,
@@ -302,16 +353,11 @@ async function connect(
     },
     async all(sql, bind, rowMode) {
       const response = await call({ kind: "all", sql, bind, rowMode });
-      return response.ok && response.kind === "all"
-        ? Array.from(response.rows)
-        : [];
+      return Array.from(response.rows);
     },
     async diagnostics() {
       try {
-        const response = await call({ kind: "diagnostics" });
-        return response.ok && response.kind === "diagnostics"
-          ? response.result
-          : null;
+        return (await call({ kind: "diagnostics" })).result;
       } catch {
         // Діагностика не має права стати новим шляхом відмови.
         return null;
@@ -322,16 +368,13 @@ async function connect(
       // нічого: без цього `close()` після `wipe()` кидав «connection closed».
       if (dead) return;
       try {
-        await call({ kind: "close" });
+        await call({ kind: "close" }, TEARDOWN_TIMEOUT_MS);
       } finally {
         terminate();
       }
     },
     async prune(keep, force, sweep) {
-      const response = await call({ kind: "prune", keep, force, sweep });
-      return response.ok && response.kind === "prune"
-        ? response.result
-        : { removed: [], kept: [] };
+      return (await call({ kind: "prune", keep, force, sweep })).result;
     },
     async wipe() {
       // Обробник `wipe` у воркері сам закриває БД і лише тоді робить
@@ -340,7 +383,7 @@ async function connect(
       // після стирання більше не потрібен — гасимо його (навіть якщо
       // стирання впало, щоб не лишати тримача OPFS-хендлів).
       try {
-        await call({ kind: "wipe" });
+        await call({ kind: "wipe" }, TEARDOWN_TIMEOUT_MS);
       } finally {
         terminate();
       }

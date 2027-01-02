@@ -7,6 +7,7 @@
  */
 import Database from "better-sqlite3";
 import type { Database as BetterSqliteDatabase } from "better-sqlite3";
+import type { SyncV2PullOp } from "@sergeant/api-client";
 
 import {
   createSqliteAdapter,
@@ -17,8 +18,21 @@ import {
   ROUTINE_MIGRATIONS_TABLE,
 } from "@sergeant/db-schema/sqlite";
 import { runMigrations } from "@sergeant/db-schema/migrate/runner";
+import { habitSkipKey } from "@sergeant/routine-domain";
 
 import { applyPullOp, __resetApplyPullOpCachesForTests } from "./applyPullOp";
+import { createSyncEngineReaderRuntime } from "./syncEngineReader";
+import { migrateNutrition } from "@/modules/nutrition/lib/clientMigrate";
+import {
+  clearNutritionSqliteCache,
+  getCachedNutritionSqliteState,
+  refreshNutritionSqliteState,
+} from "@/modules/nutrition/lib/sqliteReader";
+import {
+  clearSqliteRoutineStateCache,
+  getCachedSqliteRoutineState,
+  refreshSqliteRoutineState,
+} from "@/modules/routine/lib/sqliteReader";
 import { readPullSinceCursor, writePullSinceCursor } from "./syncOpCursor";
 
 function makeSqliteClient(db: BetterSqliteDatabase): SqliteMigrationClient {
@@ -89,6 +103,218 @@ describe("applyPullOp (mobile)", () => {
 
   afterEach(() => {
     db.close();
+    clearSqliteRoutineStateCache();
+    clearNutritionSqliteCache();
+  });
+
+  it("refreshes the warm nutrition goal journal after a pull and preserves append-only history", async () => {
+    const userId = "user-1";
+    await migrateNutrition(client);
+    await refreshNutritionSqliteState(client, userId);
+    const createdAt = "2026-07-10T08:00:00.000Z";
+    const retraction = "2026-07-12T08:00:00.000Z";
+    const row = {
+      id: "goal-1",
+      user_id: userId,
+      effective_from: "2026-07-10",
+      kcal: 1800,
+      protein_g: 90.5,
+    };
+    const insert: SyncV2PullOp = {
+      id: 1,
+      table: "nutrition_goal_periods",
+      op: "insert",
+      row,
+      client_ts: createdAt,
+      server_ts: createdAt,
+      origin_device_id: "other-device",
+    };
+    const pull = jest
+      .fn()
+      .mockResolvedValueOnce({ ops: [insert], next_cursor: null })
+      .mockResolvedValueOnce({
+        ops: [
+          { ...insert, id: 2, row: { ...row, kcal: 2200 } },
+          { ...insert, id: 3, op: "update", row: { ...row, kcal: 2300 } },
+          {
+            ...insert,
+            id: 4,
+            row: { ...row, id: "bad-date", effective_from: "10/07/2026" },
+          },
+          {
+            ...insert,
+            id: 5,
+            row: { ...row, id: "wrong-user", user_id: "user-2" },
+          },
+        ],
+        next_cursor: null,
+      })
+      .mockResolvedValueOnce({
+        ops: [
+          {
+            ...insert,
+            id: 6,
+            op: "delete",
+            row: { id: row.id, user_id: userId },
+            client_ts: retraction,
+          },
+          { ...insert, id: 7 },
+        ],
+        next_cursor: null,
+      });
+    const runtime = createSyncEngineReaderRuntime({
+      pull,
+      resolveClient: async () => client,
+      resolveUserId: async () => userId,
+      originDeviceId: "local-device",
+      setInterval: jest.fn(),
+      clearInterval: jest.fn(),
+      eventTarget: {
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+      },
+      intervalMs: 60_000,
+      limit: 100,
+    });
+
+    expect(getCachedNutritionSqliteState().goalPeriods).toEqual([]);
+    await expect(runtime.pullOnce()).resolves.toMatchObject({
+      applied: 1,
+      rejected: 0,
+    });
+    expect(getCachedNutritionSqliteState().goalPeriods).toEqual([
+      expect.objectContaining({
+        id: row.id,
+        effectiveFrom: row.effective_from,
+        kcal: row.kcal,
+        proteinG: row.protein_g,
+        waterMl: null,
+        createdAt,
+      }),
+    ]);
+    await expect(runtime.pullOnce()).resolves.toMatchObject({
+      applied: 0,
+      skipped: 1,
+      rejected: 3,
+    });
+    await expect(runtime.pullOnce()).resolves.toMatchObject({
+      applied: 1,
+      skipped: 1,
+    });
+    expect(getCachedNutritionSqliteState().goalPeriods).toEqual([
+      expect.objectContaining({
+        id: row.id,
+        kcal: row.kcal,
+        deletedAt: retraction,
+      }),
+    ]);
+    expect(await readPullSinceCursor(client)).toBe(7);
+  });
+
+  it("preserves goal snapshot metadata and rejects malformed journal rows", async () => {
+    await migrateNutrition(client);
+    const userId = "user-1";
+    const timestamp = "2026-07-12T08:00:00.000Z";
+    const row = {
+      id: "goal-snapshot",
+      user_id: userId,
+      effective_from: "2026-07-10",
+      origin: "preset",
+      created_at: "2026-07-09T08:00:00.000Z",
+      deleted_at: "2026-07-11T08:00:00.000Z",
+      water_ml: 1500,
+    };
+    const snapshot: SyncV2PullOp = {
+      id: 8,
+      table: "nutrition_goal_periods",
+      op: "insert",
+      row,
+      client_ts: timestamp,
+      server_ts: timestamp,
+      origin_device_id: null,
+    };
+    for (const invalid of [
+      { id: null },
+      { id: "" },
+      { effective_from: null },
+      { origin: "unknown-origin" },
+      { origin: 1 },
+    ]) {
+      await expect(
+        applyPullOp(
+          client,
+          { ...snapshot, row: { ...row, ...invalid } },
+          userId,
+          "local",
+        ),
+      ).resolves.toBe("rejected");
+    }
+    await expect(applyPullOp(client, snapshot, userId, "local")).resolves.toBe(
+      "applied",
+    );
+    const cache = await refreshNutritionSqliteState(client, userId);
+    expect(cache.goalPeriods).toEqual([
+      expect.objectContaining({
+        id: row.id,
+        origin: row.origin,
+        createdAt: row.created_at,
+        deletedAt: row.deleted_at,
+        waterMl: row.water_ml,
+      }),
+    ]);
+  });
+
+  it("reads a synced skip from SQLite and drops it after a newer delete", async () => {
+    const table = "routine_habit_skips";
+    const user = "user-1";
+    const timestamp = "2026-07-10T08:00:00.000Z";
+    const base = {
+      id: 1,
+      table,
+      origin_device_id: "other-device",
+      client_ts: timestamp,
+      server_ts: timestamp,
+      op: "insert" as const,
+      row: {
+        user_id: user,
+        skip_key: habitSkipKey("habit-1", "2026-07-10"),
+        reason: "travel",
+        note: "У дорозі",
+        at: timestamp,
+        deleted_at: null,
+      },
+    };
+    expect(await applyPullOp(client, base, user, "local-device")).toBe(
+      "applied",
+    );
+    await refreshSqliteRoutineState(client, user);
+    expect(getCachedSqliteRoutineState().skips).toEqual({
+      "habit-1": {
+        "2026-07-10": { reason: "travel", note: "У дорозі", at: timestamp },
+      },
+    });
+
+    const deletedAt = "2026-07-10T09:00:00.000Z";
+    expect(
+      await applyPullOp(
+        client,
+        {
+          ...base,
+          id: 2,
+          op: "delete",
+          row: { user_id: user, skip_key: base.row.skip_key },
+          client_ts: deletedAt,
+          server_ts: deletedAt,
+        },
+        user,
+        "local-device",
+      ),
+    ).toBe("applied");
+    expect(await applyPullOp(client, base, user, "local-device")).toBe(
+      "skipped",
+    );
+    await refreshSqliteRoutineState(client, user);
+    expect(getCachedSqliteRoutineState().skips).toEqual({});
   });
 
   it("applies a newer routine_entries upsert and skips a stale replay", async () => {
@@ -131,6 +357,136 @@ describe("applyPullOp (mobile)", () => {
       ["habit1:2026-07-10"],
     );
     expect(rows[0]?.name).toBe("Run");
+  });
+
+  it("restores a routine skip when a newer insert omits deleted_at", async () => {
+    const userId = "user-1";
+    const skipKey = habitSkipKey("habit-1", "2026-07-10");
+    const insertedAt = "2026-07-10T08:00:00.000Z";
+    const removedAt = "2026-07-10T09:00:00.000Z";
+    const restoredAt = "2026-07-10T10:00:00.000Z";
+    const base = {
+      id: 20,
+      table: "routine_habit_skips",
+      op: "insert" as const,
+      client_ts: insertedAt,
+      server_ts: insertedAt,
+      origin_device_id: "device-b",
+      row: {
+        user_id: userId,
+        skip_key: skipKey,
+        reason: "travel",
+        note: "У дорозі",
+        at: insertedAt,
+      },
+    };
+    const deleted = {
+      ...base,
+      id: 21,
+      op: "delete" as const,
+      client_ts: removedAt,
+      row: { user_id: userId, skip_key: skipKey },
+    };
+    const restored = {
+      ...base,
+      id: 22,
+      client_ts: restoredAt,
+      row: { ...base.row, note: "У дорозі до вечора", at: restoredAt },
+    };
+
+    expect(await applyPullOp(client, base, userId, "device-a")).toBe("applied");
+    expect(await applyPullOp(client, deleted, userId, "device-a")).toBe(
+      "applied",
+    );
+    await refreshSqliteRoutineState(client, userId);
+    expect(getCachedSqliteRoutineState().skips).toEqual({});
+
+    expect(await applyPullOp(client, restored, userId, "device-a")).toBe(
+      "applied",
+    );
+    expect(await applyPullOp(client, deleted, userId, "device-a")).toBe(
+      "skipped",
+    );
+    expect(await applyPullOp(client, restored, userId, "device-a")).toBe(
+      "skipped",
+    );
+    await refreshSqliteRoutineState(client, userId);
+    expect(getCachedSqliteRoutineState().skips).toEqual({
+      "habit-1": {
+        "2026-07-10": {
+          reason: "travel",
+          note: "У дорозі до вечора",
+          at: restoredAt,
+        },
+      },
+    });
+  });
+
+  it("keeps an explicit tombstone on a pulled routine skip snapshot", async () => {
+    const userId = "user-1";
+    const timestamp = "2026-07-10T08:00:00.000Z";
+    const skipKey = habitSkipKey("habit-1", "2026-07-10");
+    const op = {
+      id: 23,
+      table: "routine_habit_skips",
+      op: "insert" as const,
+      client_ts: timestamp,
+      server_ts: timestamp,
+      origin_device_id: null,
+      row: {
+        user_id: userId,
+        skip_key: skipKey,
+        reason: "travel",
+        note: "У дорозі",
+        at: timestamp,
+        deleted_at: timestamp,
+      },
+    };
+
+    expect(await applyPullOp(client, op, userId, "device-a")).toBe("applied");
+    expect(
+      await client.all(
+        `SELECT deleted_at FROM routine_habit_skips WHERE user_id = ? AND skip_key = ?`,
+        [userId, skipKey],
+      ),
+    ).toEqual([{ deleted_at: timestamp }]);
+    await refreshSqliteRoutineState(client, userId);
+    expect(getCachedSqliteRoutineState().skips).toEqual({});
+  });
+
+  it("rejects pulls without a composite key and skips deletes of missing entries", async () => {
+    const userId = "user-1";
+    const timestamp = "2026-07-10T08:00:00.000Z";
+    const base = {
+      id: 24,
+      op: "delete" as const,
+      client_ts: timestamp,
+      server_ts: timestamp,
+      origin_device_id: "device-b",
+    };
+
+    expect(
+      await applyPullOp(
+        client,
+        { ...base, table: "routine_habit_skips", row: { user_id: userId } },
+        userId,
+        "device-a",
+      ),
+    ).toBe("rejected");
+    expect(
+      await applyPullOp(
+        client,
+        {
+          ...base,
+          id: 25,
+          table: "routine_entries",
+          row: { user_id: userId, id: "habit-1:2026-07-10" },
+        },
+        userId,
+        "device-a",
+      ),
+    ).toBe("skipped");
+    expect(await client.all(`SELECT id FROM routine_entries`)).toEqual([]);
   });
 
   it("routine_completion_events — insert-only append-шлях (W1-ROUTINE-APPEND)", async () => {
@@ -274,33 +630,79 @@ describe("applyPullOp (mobile)", () => {
 
   it("applies routine_streaks increment and clamps negative", async () => {
     const userId = "u1";
+    const timestamp = "2026-07-10T08:00:00.000Z";
+    const base = {
+      id: 30,
+      table: "routine_streaks",
+      client_ts: timestamp,
+      server_ts: timestamp,
+      origin_device_id: "device-b",
+    };
+    const readStreak = async () =>
+      (
+        await client.all(
+          `SELECT current_streak, longest_streak, last_completed_at
+           FROM routine_streaks WHERE user_id = ?`,
+          [userId],
+        )
+      )[0];
+    const increment = (id: number, delta: number) =>
+      applyPullOp(
+        client,
+        { ...base, id, op: "increment", row: { user_id: userId, delta } },
+        userId,
+        "device-a",
+      );
 
-    // First, apply a full streak upsert to create the row.
-    await applyPullOp(
-      client,
-      {
-        id: 2,
-        table: "routine_streaks",
-        op: "insert",
-        row: {
-          user_id: userId,
-          current_streak: 5,
-          longest_streak: 10,
-          last_completed_at: null,
+    expect(await increment(30, -1)).toBe("applied");
+    expect(await readStreak()).toEqual({
+      current_streak: 0,
+      longest_streak: 0,
+      last_completed_at: null,
+    });
+
+    expect(
+      await applyPullOp(
+        client,
+        {
+          ...base,
+          id: 31,
+          op: "insert",
+          row: {
+            user_id: userId,
+            current_streak: 5,
+            longest_streak: 6,
+            last_completed_at: timestamp,
+          },
         },
-        client_ts: "2026-07-10T08:00:00.000Z",
-        server_ts: "2026-07-10T08:00:00.000Z",
-        origin_device_id: "device-b",
-      },
-      userId,
-      "device-a",
-    );
+        userId,
+        "device-a",
+      ),
+    ).toBe("applied");
+    expect(await increment(32, 2)).toBe("applied");
+    expect(await readStreak()).toEqual({
+      current_streak: 7,
+      longest_streak: 7,
+      last_completed_at: timestamp,
+    });
 
-    const rows = await client.all<{ current_streak: number }>(
-      `SELECT current_streak FROM routine_streaks WHERE user_id = ?`,
-      [userId],
-    );
-    expect(rows[0]?.current_streak).toBe(5);
+    expect(await increment(33, -8)).toBe("applied");
+    expect(await increment(34, 1.5)).toBe("rejected");
+    expect(await readStreak()).toEqual({
+      current_streak: 0,
+      longest_streak: 7,
+      last_completed_at: timestamp,
+    });
+
+    expect(
+      await applyPullOp(
+        client,
+        { ...base, id: 35, op: "delete", row: { user_id: userId } },
+        userId,
+        "device-a",
+      ),
+    ).toBe("applied");
+    expect(await readStreak()).toBeUndefined();
   });
 
   it("applies a routine_entries delete as a soft-delete", async () => {

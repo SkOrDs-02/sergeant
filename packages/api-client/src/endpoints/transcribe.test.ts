@@ -135,15 +135,18 @@ describe("createTranscribeEndpoints.send", () => {
     });
   });
 
-  it("403 без коду згоди лишається generic error", async () => {
-    mockFetchOnce({ error: "Forbidden" }, { status: 403 });
-    const http = createHttpClient({ baseUrl: "https://api.example.com" });
-    const transcribe = createTranscribeEndpoints(http);
+  it.each([{ error: "Forbidden" }, "Forbidden", null])(
+    "403 без коду згоди лишається generic error (%j)",
+    async (body) => {
+      mockFetchOnce(body, { status: 403 });
+      const http = createHttpClient({ baseUrl: "https://api.example.com" });
+      const transcribe = createTranscribeEndpoints(http);
 
-    await expect(
-      transcribe.send({ audio: new ArrayBuffer(1), mimeType: "audio/webm" }),
-    ).resolves.toMatchObject({ outcome: "error", status: 403 });
-  });
+      await expect(
+        transcribe.send({ audio: new ArrayBuffer(1), mimeType: "audio/webm" }),
+      ).resolves.toMatchObject({ outcome: "error", status: 403 });
+    },
+  );
 
   it("rejects an out-of-range query via the canonical schema before sending anything", async () => {
     const fetchMock = mockFetchOnce({});

@@ -4,14 +4,27 @@
  * Mirrors `apps/web/src/core/hub/hubReports.aggregation.ts`. The web copy
  * imports `@finyk/utils` (`calcFinykSpendingByDate`) and the web-only
  * `@shared/lib/ui/parseFizrukWorkouts`; neither resolves under the mobile
- * package graph, so this module re-implements the same math inline, reading
- * the same legacy MMKV shards that `coachSnapshot.ts` / `insightsEngine`
- * already read on native.
+ * package graph, so this module aggregates the normalized report inputs.
  *
  * Day boundaries follow `Europe/Kyiv` semantics the same way the web copy
  * does — week is пн–нд, month is 1-ше … останнє число — computed off the
  * device's local `Date`, which matches the rest of the app's date helpers.
  */
+
+import type { Workout } from "@sergeant/fizruk-domain/domain";
+import { calcFinykSpendingByDate } from "@sergeant/finyk-domain/lib/spending";
+import { toKyivISODate } from "@sergeant/shared";
+import {
+  calcRoutinePeriodCompletion,
+  habitCountsTowardMetrics,
+  type RoutinePeriodCompletionOptions,
+  type RoutineState as RoutineSnapshot,
+} from "@sergeant/routine-domain";
+import {
+  calcNutritionPeriodAverages,
+  getDayMacros,
+  type NutritionLogLike,
+} from "@sergeant/nutrition-domain";
 
 export type Period = "week" | "month";
 
@@ -80,6 +93,8 @@ export interface SpendingAggregate {
 export interface HabitsAggregate {
   pct: number;
   daily: Record<string, number>;
+  dailyScheduled: Record<string, number>;
+  scheduled: number;
 }
 
 export interface KcalAggregate {
@@ -88,53 +103,29 @@ export interface KcalAggregate {
   daily: Record<string, number>;
 }
 
-interface Workout {
-  startedAt?: number | string;
-  endedAt?: number | string | null;
+export type ReportWorkout = Pick<Workout, "startedAt" | "endedAt">;
+
+export function completedWorkoutStart(workout: ReportWorkout): Date | null {
+  if (!workout.endedAt) return null;
+  // The MMKV import stringified older epoch-millisecond timestamps.
+  const ts = /^-?\d{10,}$/.test(workout.startedAt)
+    ? Number(workout.startedAt)
+    : Date.parse(workout.startedAt);
+  const date = new Date(ts);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
-/**
- * Parse the `fizruk_workouts_v1` shard, tolerating both legacy shapes
- * (`[]` and `{ workouts: [] }`) and malformed JSON. Mirrors
- * `parseFizrukWorkouts` from the web side without the web-only import.
- */
-function parseWorkouts(raw: string | null): Workout[] {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as
-      Workout[] | { workouts?: Workout[] } | null;
-    if (Array.isArray(parsed)) return parsed;
-    if (parsed && Array.isArray(parsed.workouts)) return parsed.workouts;
-  } catch {
-    /* malformed — treated as empty */
-  }
-  return [];
-}
-
-/**
- * Counts finished workouts (`endedAt` truthy) inside the date range.
- * Empty/absent shard → `{ count: 0, daily: {} }`, matching the web copy.
- */
+/** Counts finished workouts by their local start date inside the range. */
 export function aggregateWorkouts(
-  rawWorkouts: string | null,
+  workouts: readonly ReportWorkout[],
   dates: string[],
 ): WorkoutsAggregate {
-  const workouts = parseWorkouts(rawWorkouts);
-  if (!workouts.length) return { count: 0, daily: {} };
-
   const dateSet = new Set(dates);
   const daily: Record<string, number> = {};
   let count = 0;
   for (const w of workouts) {
-    if (!w.endedAt) continue;
-    const started = w.startedAt;
-    const startedDate =
-      typeof started === "number"
-        ? new Date(started)
-        : typeof started === "string"
-          ? new Date(started)
-          : null;
-    if (!startedDate || Number.isNaN(startedDate.getTime())) continue;
+    const startedDate = completedWorkoutStart(w);
+    if (!startedDate) continue;
     const dk = localDateKey(startedDate);
     if (!dateSet.has(dk)) continue;
     count++;
@@ -143,124 +134,63 @@ export function aggregateWorkouts(
   return { count, daily };
 }
 
-interface FinykTx {
-  id: string;
-  amount: number;
-  time: number;
-}
+export type SpendingInputs = Omit<
+  Parameters<typeof calcFinykSpendingByDate>[1],
+  "dateSet" | "localDateKeyFn"
+> & { txList: Parameters<typeof calcFinykSpendingByDate>[0] };
 
-export interface SpendingInputs {
-  txList: FinykTx[];
-  excludedTxIds: Set<string>;
-}
-
-/**
- * Sum of outgoing (`amount < 0`) transactions per day, excluding hidden /
- * transfer tx ids. Amounts are kopiykas (minor units) — kept as the raw
- * absolute integer so downstream `toLocaleString` renders whole hryvnia
- * the same way the web spending card does (it delegates to the same
- * minor-unit aggregation).
- */
+/** Finance follows Kyiv day boundaries. The shared aggregator returns UAH. */
 export function aggregateSpending(
-  inputs: SpendingInputs,
+  { txList, ...options }: SpendingInputs,
   dates: string[],
 ): SpendingAggregate {
-  const dateSet = new Set(dates);
-  const daily: Record<string, number> = {};
-  let total = 0;
-  for (const tx of inputs.txList) {
-    if (inputs.excludedTxIds.has(tx.id)) continue;
-    if (typeof tx.amount !== "number" || tx.amount >= 0) continue;
-    const ts = tx.time > 1e10 ? tx.time : tx.time * 1000;
-    const dk = localDateKey(new Date(ts));
-    if (!dateSet.has(dk)) continue;
-    const spent = Math.abs(tx.amount);
-    total += spent;
-    daily[dk] = (daily[dk] ?? 0) + spent;
-  }
-  return { total, daily };
+  return calcFinykSpendingByDate(txList, {
+    ...options,
+    dateSet: new Set(dates),
+    localDateKeyFn: toKyivISODate,
+  });
 }
 
-interface Habit {
-  id: string;
-  archived?: boolean;
-}
+export type RoutineState = Pick<
+  RoutineSnapshot,
+  "habits" | "completions" | "skips"
+>;
 
-export interface RoutineState {
-  habits?: Habit[];
-  completions?: Record<string, string[]>;
-}
-
-/**
- * Habit-completion percentage (`done / possible * 100`) summed across the
- * range, plus a daily series for the bar chart. Archived habits are
- * excluded. `state == null` → `{ pct: 0, daily: {} }`.
- */
+/** Keeps the report's percentage and daily series on the Routine denominator. */
 export function aggregateHabits(
   state: RoutineState | null,
   dates: string[],
+  opts: Pick<RoutinePeriodCompletionOptions, "pausedFrom" | "todayKey"> = {},
 ): HabitsAggregate {
-  if (!state) return { pct: 0, daily: {} };
-  const habits = Array.isArray(state.habits)
-    ? state.habits.filter((h) => !h.archived)
-    : [];
-  const completions = state.completions ?? {};
-  if (!habits.length) return { pct: 0, daily: {} };
-
-  const daily: Record<string, number> = {};
-  let totalPossible = 0;
-  let totalDone = 0;
-  for (const dk of dates) {
-    const possible = habits.length;
-    const done = habits.filter((h) => {
-      const list = completions[h.id];
-      return Array.isArray(list) && list.includes(dk);
-    }).length;
-    totalPossible += possible;
-    totalDone += done;
-    daily[dk] = possible > 0 ? Math.round((done / possible) * 100) : 0;
+  if (
+    !state?.habits.some(
+      (habit) => !habit.archived && habitCountsTowardMetrics(habit),
+    )
+  ) {
+    return { pct: 0, daily: {}, dailyScheduled: {}, scheduled: 0 };
   }
-  return {
-    pct: totalPossible > 0 ? Math.round((totalDone / totalPossible) * 100) : 0,
-    daily,
-  };
+  const { pct, daily, dailyScheduled, scheduled } = calcRoutinePeriodCompletion(
+    state.habits,
+    state.completions,
+    dates,
+    { ...opts, skips: state.skips, weekInProgress: "by-attainability" },
+  );
+  return { pct, daily, dailyScheduled, scheduled };
 }
-
-interface NutritionMeal {
-  macros?: { kcal?: number };
-}
-
-interface NutritionDayLog {
-  meals?: NutritionMeal[];
-}
-
-export type NutritionLog = Record<string, NutritionDayLog | undefined>;
 
 /**
- * Sum of kcal in the meal log over the range. `avg` is the mean over days
- * that have at least one meal (zero days do not dilute the average) —
- * deliberately matching the web copy.
+ * Daily kcal series and canonical period totals. The daily chart keeps
+ * empty entries visible while the average counts days with logged calories.
  */
 export function aggregateKcal(
-  log: NutritionLog | null | undefined,
+  log: NutritionLogLike,
   dates: string[],
 ): KcalAggregate {
-  const safeLog: NutritionLog = log ?? {};
-  const dateSet = new Set(dates);
   const daily: Record<string, number> = {};
-  let total = 0;
-  for (const dk of Object.keys(safeLog)) {
-    if (!dateSet.has(dk)) continue;
-    const day = safeLog[dk];
-    const meals = Array.isArray(day?.meals) ? day.meals : [];
-    const kcal = meals.reduce((s, m) => s + (m?.macros?.kcal ?? 0), 0);
-    total += kcal;
-    daily[dk] = Math.round(kcal);
+  for (const dk of dates) {
+    if (!log?.[dk]) continue;
+    daily[dk] = Math.round(getDayMacros(log, dk).kcal);
   }
-  const daysWithData = Object.keys(daily).length;
-  return {
-    total: Math.round(total),
-    avg: daysWithData > 0 ? Math.round(total / daysWithData) : 0,
-    daily,
-  };
+  const { totalKcal, avgKcal } = calcNutritionPeriodAverages(log, dates);
+  return { total: totalKcal, avg: avgKcal, daily };
 }

@@ -12,12 +12,14 @@
  * Read path:    SQLite warm cache → `FinykBackup` shape.
  * Apply path:   normalised `FinykBackup` → `FinykDualWriteState`
  *               diff vs. `EMPTY_FINYK_STATE` → fresh-`Date.now()`
- *               op-log batch via `triggerFinykDualWrite`.
+ *               op-log batch via `dualWriteFinykState`.
  */
 
 import type { FinykBackup } from "@sergeant/finyk-domain/backup";
+import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 
-import { triggerFinykDualWrite } from "./sqliteWriter";
+import { notifyFinykSqliteCacheRefresh } from "./sqliteReadGate";
+import { dualWriteFinykState, getFinykDualWriteUserId } from "./sqliteWriter";
 import {
   EMPTY_FINYK_STATE,
   type FinykDualWriteState,
@@ -31,7 +33,14 @@ import {
   txCatsFromMap,
   txSplitsFromMap,
 } from "./sqliteWriter/extract";
-import { getCachedFinykSqliteState } from "./sqliteReader";
+import {
+  getCachedFinykSqliteOwner,
+  getCachedFinykSqliteState,
+  refreshFinykSqliteState,
+  type SqliteFinykCache,
+} from "./sqliteReader";
+
+const staleBackupCaches = new WeakSet<SqliteFinykCache>();
 
 /**
  * Snapshot of current Finyk data for backup export. Reads from the
@@ -41,6 +50,13 @@ import { getCachedFinykSqliteState } from "./sqliteReader";
  */
 export function readFinykBackupFromCache(): FinykBackup {
   const cache = getCachedFinykSqliteState();
+  const owner = getCachedFinykSqliteOwner();
+  if (
+    staleBackupCaches.has(cache) ||
+    (owner !== null && owner !== getFinykDualWriteUserId())
+  ) {
+    throw new Error("Дані Фініка ще завантажуються. Спробуй ще раз.");
+  }
   return {
     version: 2,
     budgets: cache.budgets,
@@ -50,6 +66,7 @@ export function readFinykBackupFromCache(): FinykBackup {
     receivables: cache.receivables,
     hiddenAccounts: cache.hiddenAccounts,
     hiddenTxIds: cache.hiddenTransactions,
+    excludedStatTxIds: cache.excludedStatTxIds ?? [],
     monthlyPlan: monthlyPlanToRecord(cache.monthlyPlan),
     txCategories: cache.txCategories,
     txSplits: cache.txSplits,
@@ -63,15 +80,64 @@ export function readFinykBackupFromCache(): FinykBackup {
 }
 
 /**
- * Persist a normalised Finyk backup. Routes every slice through the
- * dual-write trigger so the SQLite tables become source of truth and
- * the warm cache reflects the restored payload on the next refresh
- * tick. Op-log timestamps come from the registered context's
- * `getNow()` (= `Date.now()` ISO), so the LWW guard accepts them.
+ * Apply the normalised values supplied by the file. Rows are upserted
+ * additively and absent preferences are copied from the SQLite row.
  */
-export function persistFinykNormalizedToStorage(normalized: FinykBackup): void {
+export async function persistFinykNormalizedToStorage(
+  normalized: FinykBackup,
+): Promise<void> {
   const next = buildStateFromBackup(normalized);
-  triggerFinykDualWrite(EMPTY_FINYK_STATE, next);
+  const hasPrefs =
+    normalized.monthlyPlan !== undefined ||
+    normalized.excludedStatTxIds !== undefined ||
+    normalized.dismissedRecurring !== undefined;
+  const outcome = await dualWriteFinykState(
+    EMPTY_FINYK_STATE,
+    hasPrefs
+      ? async (client, userId) => ({
+          ...next,
+          prefs: await prefsFromBackup(normalized, client, userId),
+        })
+      : next,
+    refreshAfterRestore,
+  );
+
+  if (outcome.status === "skipped") {
+    if (outcome.reason === "no-ops") return;
+    throw new Error("Сховище Фініка недоступне. Спробуй ще раз.");
+  }
+  if (outcome.result.errored > 0 || outcome.result.skipped > 0) {
+    throw new Error("Не вдалося відновити всі дані Фініка.");
+  }
+}
+
+async function refreshAfterRestore(
+  client: SqliteMigrationClient,
+  userId: string,
+): Promise<void> {
+  const isCurrentUser = () => getFinykDualWriteUserId() === userId;
+  const invalidatePreviousSnapshot = () => {
+    const owner = getCachedFinykSqliteOwner();
+    if (owner === null || owner === userId) {
+      staleBackupCaches.add(getCachedFinykSqliteState());
+    }
+  };
+  invalidatePreviousSnapshot();
+  try {
+    if (!isCurrentUser()) throw new Error("Змінився акаунт Фініка.");
+    await refreshFinykSqliteState(client, userId, isCurrentUser);
+    if (
+      !isCurrentUser() ||
+      getCachedFinykSqliteOwner() !== userId ||
+      staleBackupCaches.has(getCachedFinykSqliteState())
+    ) {
+      throw new Error("Змінився акаунт Фініка.");
+    }
+  } catch {
+    invalidatePreviousSnapshot();
+    throw new Error("Не вдалося оновити дані Фініка після відновлення.");
+  }
+  notifyFinykSqliteCacheRefresh();
 }
 
 function buildStateFromBackup(b: FinykBackup): FinykDualWriteState {
@@ -93,38 +159,40 @@ function buildStateFromBackup(b: FinykBackup): FinykDualWriteState {
     txSplits: txSplitsFromMap(b.txSplits ?? {}),
     monoDebtLinks: monoDebtLinksFromMap(asMonoDebtMap(b.monoDebtLinkedTxIds)),
     networthHistory: networthHistoryFrom(asNetworthArray(b.networthHistory)),
-    prefs: prefsFromBackup(b),
+    prefs: null,
   };
 }
 
-function prefsFromBackup(b: FinykBackup): FinykPrefsSnapshot | null {
-  // Avoid emitting a prefs op when none of the slots are present.
-  // `monthlyPlan === undefined` and `dismissedRecurring === undefined`
-  // both mean "the legacy backup didn't carry the field" — leaving
-  // `prefs: null` preserves whatever the SQLite row already holds.
-  if (b.monthlyPlan === undefined && b.dismissedRecurring === undefined) {
-    return null;
-  }
-  let monthlyPlanJson: string;
-  try {
-    monthlyPlanJson = JSON.stringify(b.monthlyPlan ?? {});
-  } catch {
-    monthlyPlanJson = "{}";
-  }
-  let dismissedRecurringJson: string;
-  try {
-    const arr = Array.isArray(b.dismissedRecurring)
-      ? b.dismissedRecurring.filter((v): v is string => typeof v === "string")
-      : [];
-    dismissedRecurringJson = JSON.stringify(arr);
-  } catch {
-    dismissedRecurringJson = "[]";
-  }
+async function prefsFromBackup(
+  b: FinykBackup,
+  client: SqliteMigrationClient,
+  userId: string,
+): Promise<FinykPrefsSnapshot> {
+  const [current] = await client.all<{
+    monthly_plan_json: string | null;
+    show_balance: number | null;
+    excluded_stat_tx_ids_json: string | null;
+    dismissed_recurring_json: string | null;
+  }>(
+    `SELECT monthly_plan_json, show_balance, excluded_stat_tx_ids_json,
+            dismissed_recurring_json
+     FROM finyk_prefs WHERE user_id = ?`,
+    [userId],
+  );
   return {
-    monthlyPlanJson,
-    showBalance: true,
-    excludedStatTxIdsJson: "[]",
-    dismissedRecurringJson,
+    monthlyPlanJson:
+      b.monthlyPlan === undefined
+        ? (current?.monthly_plan_json ?? "{}")
+        : JSON.stringify(b.monthlyPlan),
+    showBalance: current?.show_balance !== 0,
+    excludedStatTxIdsJson:
+      b.excludedStatTxIds === undefined
+        ? (current?.excluded_stat_tx_ids_json ?? "[]")
+        : JSON.stringify(b.excludedStatTxIds),
+    dismissedRecurringJson:
+      b.dismissedRecurring === undefined
+        ? (current?.dismissed_recurring_json ?? "[]")
+        : JSON.stringify(b.dismissedRecurring),
   };
 }
 

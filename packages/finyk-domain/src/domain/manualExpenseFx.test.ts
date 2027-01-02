@@ -1,3 +1,5 @@
+// Status: Active.
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { isForeignAccountTx } from "../lib/foreignAccountTx";
 import { manualFxToUah, readManualFx } from "./manualExpenseFx";
@@ -16,6 +18,23 @@ describe("валюта ручного запису", () => {
     expect(manualFxToUah(0.1, 41.555)).toBe(4.16);
     expect(manualFxToUah(19.99, 1.8412)).toBe(36.81);
     expect(manualFxToUah(1, 1.005)).toBe(1.01);
+  });
+
+  it("збігається з цілочисельним округленням для курсу до шести знаків", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 1_000_000 }),
+        fc.integer({ min: 1, max: 1_000_000_000 }),
+        (foreignMinor, rateMillionths) => {
+          const product = BigInt(foreignMinor) * BigInt(rateMillionths);
+          const expectedMinor = (product + 500_000n) / 1_000_000n;
+          expect(
+            manualFxToUah(foreignMinor / 100, rateMillionths / 1_000_000),
+          ).toBe(Number(expectedMinor) / 100);
+        },
+      ),
+      { numRuns: 1_000 },
+    );
   });
 
   it("операція входить в облік гривнею, а валютна сума їде поруч", () => {
@@ -54,8 +73,12 @@ describe("валюта ручного запису", () => {
     null,
     "USD",
     { ...fx, currency: "UAH" },
+    { ...fx, currency: 840 },
     { ...fx, currency: "toString" },
     { ...fx, amount: 0 },
+    { ...fx, amount: Number.NaN },
+    { ...fx, uahPerUnit: Number.POSITIVE_INFINITY },
+    { ...fx, uahPerUnit: -44 },
     { ...fx, uahPerUnit: "44" },
   ])("пошкоджена валюта %# лишає запис гривневим", (broken) => {
     expect(readManualFx(broken)).toBeNull();

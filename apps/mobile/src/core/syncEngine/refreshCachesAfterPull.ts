@@ -18,6 +18,7 @@ const ROUTINE_PULL_TABLES = new Set([
   "routine_prefs",
   "routine_habit_order",
   "routine_completion_notes",
+  "routine_habit_skips",
   // W1-ROUTINE-APPEND стадія 1. Писар уже є (append-only journal), читачів
   // ще немає — але без цього рядка перший же pull чужого запису не
   // інвалідує routine-кеш, коли (у стадії 3) журнал стане джерелом правди.
@@ -57,6 +58,7 @@ const NUTRITION_PULL_TABLES = new Set([
   "nutrition_meals",
   "nutrition_pantries",
   "nutrition_pantry_items",
+  "nutrition_goal_periods",
   "nutrition_prefs",
   "nutrition_recipes",
   "nutrition_water_log",

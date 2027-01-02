@@ -15,11 +15,9 @@
  * SQLite tables that all hooks read from.
  *
  * Read path:    SQLite warm cache → JSON-string blobs keyed by the
- *               same `FIZRUK_FULL_BACKUP_KEYS` the web copy emits, so
- *               the on-disk file format stays identical (a backup
- *               taken on mobile imports cleanly on web and vice-versa).
+ *               same `FIZRUK_FULL_BACKUP_KEYS` the web copy emits.
  * Apply path:   parse each JSON string → diff-friendly `FizrukDual-
- *               WriteState` slice → `triggerFizrukDualWrite` against
+ *               WriteState` slice → `dualWriteFizrukState` against
  *               `EMPTY_STATE`, emitting a fresh-`Date.now()` op-log
  *               batch the LWW guard accepts.
  */
@@ -37,26 +35,39 @@ import {
   normalizeMonthlyPlanState,
   type MonthlyPlanState,
 } from "@sergeant/fizruk-domain/domain/plan/index";
-import type {
-  FizrukData,
-  MeasurementEntry,
-  Workout,
+import {
+  parseWorkoutsFromStorage,
+  type FizrukData,
+  type MeasurementEntry,
+  type Workout,
 } from "@sergeant/fizruk-domain";
+import { STORAGE_KEYS } from "@sergeant/shared";
 
 import { safeReadStringLS, safeWriteLS } from "@/lib/storage";
 
-import { triggerFizrukDualWrite } from "./sqliteWriter";
-import { type FizrukDualWriteState } from "./sqliteWriter/diff";
+import { dualWriteFizrukState } from "./sqliteWriter";
+import {
+  diffFizrukDualWriteOps,
+  type FizrukDualWriteState,
+} from "./sqliteWriter/diff";
 import {
   extractCustomExerciseSnapshots,
+  extractDailyLogSnapshots,
   extractMeasurementSnapshots,
   extractMonthlyPlanSnapshot,
+  extractProgramsSnapshot,
   extractWorkoutSnapshots,
   extractWorkoutTemplateSnapshots,
+  type FizrukDailyLogEntryLike,
+  type FizrukProgramsLike,
 } from "./fizrukDualWriteState";
-import { getCachedFizrukSqliteState } from "./sqliteReader";
+import {
+  assertFizrukBackupSnapshotReady,
+  getCachedFizrukSqliteState,
+} from "./sqliteReader";
 
 type RawExerciseDef = FizrukData.RawExerciseDef;
+const PROGRAMS_BACKUP_KEY = "fizruk_programs_v1";
 
 const EMPTY_STATE: FizrukDualWriteState = {
   workouts: [],
@@ -77,32 +88,44 @@ export interface FizrukFullBackupPayload {
   data: Record<string, string | null>;
 }
 
+let restoreInProgress = false;
+
 /**
  * Snapshot the SQLite warm cache + the still-MMKV-only
- * `FIZRUK_SELECTED_TEMPLATE` slot into the legacy LS-string shape so
- * the export is byte-compatible with the web payload.
+ * `FIZRUK_SELECTED_TEMPLATE` slot into the shared LS-string key shape.
  *
  * Cache slices map straight onto LS keys:
  *   workouts                 → `fizruk_workouts_v1`
  *   measurements             → `fizruk_measurements_v1`
+ *   dailyLog                 → `fizruk_daily_log_v1`
  *   customExercises          → `fizruk_custom_exercises_v1`
  *   workoutTemplates         → `fizruk_workout_templates_v1`
  *   monthlyPlan              → `fizruk_monthly_plan_v1`
+ *   programs                 → `fizruk_programs_v1`
  *
  * `fizruk_selected_template_id_v1` remains a regular MMKV slot
  * (not yet on SQLite); read it directly so its current value lands
  * in the backup just like any other LS-string slot.
  */
 export function buildFizrukFullBackupPayload(): FizrukFullBackupPayload {
+  if (restoreInProgress) throw new Error("Відновлення Фізрука ще триває.");
+  assertFizrukBackupSnapshotReady();
   const cache = getCachedFizrukSqliteState();
+  if (cache.refreshedAt === null) {
+    throw new Error("Дані Фізрука ще завантажуються. Спробуйте ще раз.");
+  }
   const data: Record<string, string | null> = {};
 
   data[WORKOUTS_STORAGE_KEY] = safeStringify(cache.workouts);
   data[MEASUREMENTS_STORAGE_KEY] = safeStringify(cache.measurements);
+  data[STORAGE_KEYS.FIZRUK_DAILY_LOG] = safeStringify(cache.dailyLog);
   data[CUSTOM_EXERCISES_KEY] = safeStringify(cache.customExercises);
   data[TEMPLATES_STORAGE_KEY] = safeStringify(cache.workoutTemplates);
   data[MONTHLY_PLAN_STORAGE_KEY] = cache.monthlyPlan
     ? safeStringify(cache.monthlyPlan)
+    : null;
+  data[PROGRAMS_BACKUP_KEY] = cache.programs
+    ? safeStringify(cache.programs)
     : null;
   data[SELECTED_TEMPLATE_STORAGE_KEY] = safeReadStringLS(
     SELECTED_TEMPLATE_STORAGE_KEY,
@@ -118,14 +141,15 @@ export function buildFizrukFullBackupPayload(): FizrukFullBackupPayload {
 }
 
 /**
- * Apply the legacy LS-string blobs through the dual-write pipeline.
- * Each slot is parsed back into its domain shape, fed through the
- * shared `extract*Snapshots` helpers (so the snapshot semantics stay
- * identical to the boot-time residual-import path) and then handed to
- * `triggerFizrukDualWrite` as a single `prev → next` op batch with a
+ * Apply mobile array payloads and web envelopes through the dual-write
+ * pipeline. Each slot is parsed back into its domain shape, fed through
+ * the `extract*Snapshots` helpers and then handed to
+ * `dualWriteFizrukState` as a single `prev → next` op batch with a
  * fresh `Date.now()` clientTs.
  */
-export function applyFizrukFullBackupPayload(parsed: unknown): void {
+export async function applyFizrukFullBackupPayload(
+  parsed: unknown,
+): Promise<void> {
   if (!parsed || typeof parsed !== "object") {
     throw new Error("Невірний формат файлу");
   }
@@ -135,17 +159,25 @@ export function applyFizrukFullBackupPayload(parsed: unknown): void {
   }
   const dataObj = d as Record<string, unknown>;
 
-  const workouts = parseJson<Workout[]>(dataObj[WORKOUTS_STORAGE_KEY]);
+  const workoutsRaw = dataObj[WORKOUTS_STORAGE_KEY];
+  const workouts = parseWorkoutsFromStorage(
+    typeof workoutsRaw === "string" ? workoutsRaw : null,
+  ) as Workout[];
   const customExercises = parseCustomExercises(dataObj[CUSTOM_EXERCISES_KEY]);
   const measurements = parseJson<MeasurementEntry[]>(
     dataObj[MEASUREMENTS_STORAGE_KEY],
   );
+  const dailyLog = parseJson<FizrukDailyLogEntryLike[]>(
+    dataObj[STORAGE_KEYS.FIZRUK_DAILY_LOG],
+  );
   const workoutTemplates = parseJson<unknown[]>(dataObj[TEMPLATES_STORAGE_KEY]);
   const monthlyPlan = parseMonthlyPlan(dataObj[MONTHLY_PLAN_STORAGE_KEY]);
+  const programs = parseJson<FizrukProgramsLike>(dataObj[PROGRAMS_BACKUP_KEY]);
+  const activeProgramId = programs?.activeProgramId;
   const selectedTemplateRaw = dataObj[SELECTED_TEMPLATE_STORAGE_KEY];
 
   const next: FizrukDualWriteState = {
-    workouts: Array.isArray(workouts) ? extractWorkoutSnapshots(workouts) : [],
+    workouts: extractWorkoutSnapshots(workouts),
     customExercises: Array.isArray(customExercises)
       ? extractCustomExerciseSnapshots(customExercises)
       : [],
@@ -154,25 +186,49 @@ export function applyFizrukFullBackupPayload(parsed: unknown): void {
           measurements as ReadonlyArray<{ id: string; at: string }>,
         )
       : [],
-    dailyLog: [],
+    dailyLog: extractDailyLogSnapshots(dailyLog ?? []),
     monthlyPlan: monthlyPlan ? extractMonthlyPlanSnapshot(monthlyPlan) : null,
     workoutTemplates: Array.isArray(workoutTemplates)
       ? extractWorkoutTemplateSnapshots(
           workoutTemplates as ReadonlyArray<{ id: string }>,
         )
       : [],
-    programs: null,
+    programs:
+      typeof activeProgramId === "string" || activeProgramId === null
+        ? extractProgramsSnapshot({ activeProgramId })
+        : null,
     planTemplate: null,
     wellbeing: [],
   };
 
-  triggerFizrukDualWrite(EMPTY_STATE, next);
+  if (restoreInProgress) throw new Error("Відновлення Фізрука ще триває.");
+  restoreInProgress = true;
+  const outcome = await dualWriteFizrukState(EMPTY_STATE, next, {
+    refreshAfterApply: true,
+  }).finally(() => {
+    restoreInProgress = false;
+  });
+  if (outcome.status === "skipped") {
+    // The writer checks its context before computing the diff. An empty
+    // backup or a template selection alone does not need SQLite.
+    if (
+      outcome.reason !== "no-ops" &&
+      diffFizrukDualWriteOps(EMPTY_STATE, next).length > 0
+    ) {
+      throw new Error("Не вдалося зберегти дані Фізрука.");
+    }
+  } else if (outcome.result.errored > 0 || outcome.result.skipped > 0) {
+    throw new Error("Не вдалося зберегти дані Фізрука.");
+  }
 
   // `fizruk_selected_template_id_v1` is not yet a SQLite slot — keep
   // writing it to MMKV directly so the import still restores the
   // user's last-selected template.
-  if (typeof selectedTemplateRaw === "string") {
-    safeWriteLS(SELECTED_TEMPLATE_STORAGE_KEY, selectedTemplateRaw);
+  if (
+    typeof selectedTemplateRaw === "string" &&
+    !safeWriteLS(SELECTED_TEMPLATE_STORAGE_KEY, selectedTemplateRaw)
+  ) {
+    throw new Error("Не вдалося відновити вибраний шаблон Фізрука.");
   }
 }
 
@@ -198,7 +254,11 @@ function parseCustomExercises(raw: unknown): RawExerciseDef[] | null {
   if (parsed === null || parsed === undefined) return null;
   if (Array.isArray(parsed)) return parsed as RawExerciseDef[];
   if (parsed && typeof parsed === "object") {
-    const items = (parsed as { items?: unknown }).items;
+    const { exercises, items } = parsed as {
+      exercises?: unknown;
+      items?: unknown;
+    };
+    if (Array.isArray(exercises)) return exercises as RawExerciseDef[];
     return Array.isArray(items) ? (items as RawExerciseDef[]) : [];
   }
   return [];

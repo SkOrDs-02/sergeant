@@ -7,6 +7,7 @@
  *  - при колізії дня виграє новіший `at`;
  *  - tombstone-записи (`deleted_at`) не враховуються.
  */
+// Status: Active.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { deviceDayKey } from "@sergeant/shared";
@@ -37,6 +38,24 @@ afterEach(() => {
 });
 
 describe("selectBodyWeightSamples", () => {
+  it("пропускає неповні записи й віддає перевагу заміру при однаковому часі", () => {
+    const at = "2026-06-20T08:00:00Z";
+    expect(
+      selectBodyWeightSamples(
+        [
+          { id: "daily", at, weightKg: 82 },
+          { id: "no-time", weightKg: 95 },
+        ],
+        [null as never, { id: "measured", at, weightKg: 81.5 }],
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        id: "measured",
+        weightKg: 81.5,
+        source: "measurements",
+      }),
+    ]);
+  });
   it("обʼєднує обидва сховища — жоден день не губиться", () => {
     const samples = selectBodyWeightSamples(
       [{ id: "dl1", at: "2026-06-20T08:00:00Z", weightKg: 82 }],

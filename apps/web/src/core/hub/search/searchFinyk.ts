@@ -11,8 +11,9 @@
  * Нотатки й теги беруть участь у скорингу через «довгий» підпис, але на
  * екран іде короткий (сума · дата), як у каталозі вправ Фізрука.
  */
-import { formatMoney, formatMoneyFromKopecks } from "@sergeant/shared";
+import { formatMoney } from "@sergeant/shared";
 import { manualExpenseToTransaction } from "@sergeant/finyk-domain/domain/transactions";
+import { getSubscriptionAmountMeta } from "@sergeant/finyk-domain/domain/subscriptionUtils";
 import { getVisibleFinykMonoMirrorState } from "@finyk/lib/monoMirrorReader";
 import { getCachedFinykSqliteState } from "@finyk/lib/sqliteReader";
 import { isFinykBalanceHidden, maskAmount } from "@finyk/lib/balanceVisibility";
@@ -25,12 +26,6 @@ interface FinykTx {
   amount?: number;
   description?: string;
   comment?: string;
-}
-
-interface FinykSub {
-  id?: string;
-  name?: string;
-  amount?: number;
 }
 
 const MODULE_LABEL = "Фінік";
@@ -131,12 +126,21 @@ export function searchFinyk(tokens: string[]): Hit[] {
   // Підписки пишуться лише в SQLite (LS-ключ `finyk_subs` — tombstone),
   // тож пошук читає SQLite-кеш Фініка.
   const subHits: Hit[] = [];
-  const subs = cache.subscriptions as FinykSub[];
+  const subs = cache.subscriptions;
   if (Array.isArray(subs)) {
     for (const s of subs) {
       if (!s || typeof s !== "object") continue;
-      const amtRaw = Number(s.amount);
-      const amt = Number.isFinite(amtRaw) && amtRaw > 0 ? amtRaw : 0;
+      const { amount, currency } = getSubscriptionAmountMeta(s, []);
+      const subtitle =
+        amount === null
+          ? "Підписка"
+          : `Підписка · ${maskAmount(
+              formatMoney(amount, {
+                symbol: currency,
+                maxFractionDigits: 2,
+              }).trimEnd(),
+              hidden,
+            )}`;
       pushScored(
         subHits,
         {
@@ -144,7 +148,7 @@ export function searchFinyk(tokens: string[]): Hit[] {
           module: "finyk",
           moduleLabel: MODULE_LABEL,
           title: s.name || "Підписка",
-          subtitle: `Підписка · ${amt ? maskAmount(formatMoneyFromKopecks(amt), hidden) : ""}`,
+          subtitle,
           icon: "refresh-cw",
           target: { kind: "module", moduleId: "finyk" },
         },
@@ -162,23 +166,4 @@ export function searchFinyk(tokens: string[]): Hit[] {
     if (display) r.subtitle = display;
   }
   return top;
-}
-
-/**
- * Сигнал змін для LRU пошуку: ручні записи, нотатки й теги. Довжини й id
- * замість повних рядків, як решта знімка в `searchSources.ts`.
- */
-export function finykManualSearchSnapshot(): string {
-  const cache = getCachedFinykSqliteState();
-  const manual = (cache.manualExpenses ?? [])
-    .map((e) => `${e?.id ?? ""}${e?.description ?? ""}`)
-    .join("|");
-  const notes = Object.entries(cache.txNotes ?? {})
-    .map(([id, n]) => `${id}${n?.length ?? 0}`)
-    .join("|");
-  const tags = Object.entries(cache.txTags ?? {})
-    .map(([id, t]) => `${id}${t.join(",")}`)
-    .join("|");
-  // Режим «Приховати суми» теж у сигналі: інакше LRU віддасть підписи зі старим режимом.
-  return `m:${manual},tn:${notes},tt:${tags},h:${isFinykBalanceHidden() ? 1 : 0}`;
 }

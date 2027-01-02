@@ -406,9 +406,12 @@ describe("копія застосунку без AI-патернів", () => {
     expect(texts("<p>{count} Слухай себе.</p>")).toContain("Слухай себе.");
   });
 
-  it("у src немає AI-патернів поза текстом для моделі", () => {
+  it("у src немає AI-патернів поза текстом для моделі", async () => {
     const hits: string[] = [];
-    for (const { rel, clean } of [...webCopySources(), ...legalSources()]) {
+    for (const { rel, clean } of [
+      ...(await webCopySources()),
+      ...legalSources(),
+    ]) {
       if (rel in MODEL_FACING) continue;
       const chunks = [
         ...literalsIn(clean),

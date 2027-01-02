@@ -38,7 +38,7 @@
  *    `darkMode === false → "light"`, missing → `"system"` (follows OS).
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { DeviceEventEmitter, Pressable, Text, View } from "react-native";
 import { Sun, Moon, Smartphone } from "lucide-react-native";
 
@@ -222,6 +222,10 @@ function ModuleReorderList() {
 export function GeneralSection() {
   const [prefs, setPrefs] = useLocalStorage<HubPrefs>(HUB_PREFS_KEY, {});
   const [confirmImport, setConfirmImport] = useState(false);
+  const [backupAction, setBackupAction] = useState<"import" | "export" | null>(
+    null,
+  );
+  const backupActionPending = useRef(false);
   // Tour replay (S4.5 mobile parity): show the welcome wizard in
   // read-only mode so users can re-watch the FTUX without resetting
   // their state. Distinct from "Перезапустити онбординг", which wipes
@@ -269,47 +273,74 @@ export function GeneralSection() {
     setHideInactiveModules(mobileKVStore, next);
   };
 
-  const handleExport = async () => {
+  const runBackupAction = async (
+    kind: "import" | "export",
+    action: () => Promise<void>,
+  ) => {
+    if (backupActionPending.current) return;
+    backupActionPending.current = true;
+    setBackupAction(kind);
     try {
-      const payload = buildHubBackupPayload();
-      await downloadJson(
-        `hub-backup-${new Date().toISOString().slice(0, 10)}.json`,
-        payload,
-      );
-    } catch (err) {
-      // Ретрай безпечний: `buildHubBackupPayload` перечитує стан наново, а
-      // часткового запису тут не буває — файл або створився, або ні.
-      toast.error(
-        err instanceof Error ? err.message : "Не вдалось експортувати",
-        undefined,
-        { label: "Повторити", onPress: () => void handleExport() },
-      );
+      await action();
+    } finally {
+      backupActionPending.current = false;
+      setBackupAction(null);
     }
   };
 
-  const handleImportConfirmed = async () => {
-    setConfirmImport(false);
-    try {
-      const result = await pickJson();
-      if (!result) return;
-      applyHubBackupPayload(result.data);
-      toast.success("Резервну копію відновлено");
-    } catch (err) {
-      // «Обрати інший», а не «Повторити»: сюди долітає лише виняток
-      // валідації з `applyHubBackupPayload` (`hubBackup.ts:98-100`), яка
-      // стоїть ПЕРЕД будь-яким записом — тобто файл виявився не тим, а не
-      // імпорт зламався на півдорозі. Кожен модульний зріз усередині має
-      // власний try/catch, тож часткового застосування теж не буває.
-      toast.error(
-        err instanceof Error ? err.message : "Не вдалось імпортувати файл",
-        undefined,
-        {
-          label: "Обрати інший",
-          onPress: () => void handleImportConfirmed(),
-        },
-      );
-    }
-  };
+  const handleExport = () =>
+    runBackupAction("export", async () => {
+      try {
+        const payload = buildHubBackupPayload();
+        await downloadJson(
+          `hub-backup-${new Date().toISOString().slice(0, 10)}.json`,
+          payload,
+        );
+      } catch (err) {
+        // Ретрай безпечний: `buildHubBackupPayload` перечитує стан наново, а
+        // часткового запису тут не буває — файл або створився, або ні.
+        toast.error(
+          err instanceof Error ? err.message : "Не вдалось експортувати",
+          undefined,
+          { label: "Повторити", onPress: () => void handleExport() },
+        );
+      }
+    });
+
+  const handleImportConfirmed = () =>
+    runBackupAction("import", async () => {
+      setConfirmImport(false);
+      try {
+        const result = await pickJson();
+        if (!result) return;
+        const { finykFailed, fizrukFailed, nutritionFailed, routineFailed } =
+          await applyHubBackupPayload(result.data);
+        const failedModules = [
+          finykFailed ? "Фініка" : null,
+          fizrukFailed ? "Фізрука" : null,
+          nutritionFailed ? "Їжі" : null,
+          routineFailed ? "Рутини" : null,
+        ].filter((module) => module !== null);
+        const lastFailedModule = failedModules.pop();
+        if (lastFailedModule) {
+          const modules = [failedModules.join(", "), lastFailedModule]
+            .filter(Boolean)
+            .join(" й ");
+          toast.error(`Не вдалося відновити дані ${modules}.`);
+          return;
+        }
+        toast.success("Резервну копію відновлено");
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : "Не вдалось імпортувати файл",
+          undefined,
+          {
+            label: "Обрати інший",
+            onPress: () => void handleImportConfirmed(),
+          },
+        );
+      }
+    });
 
   return (
     <SettingsGroup title="Загальні" emoji="⚙️" testID="settings-general-group">
@@ -461,17 +492,19 @@ export function GeneralSection() {
               size="sm"
               variant="secondary"
               onPress={handleExport}
+              disabled={backupAction !== null}
               testID="general-export-backup"
             >
-              Експортувати
+              {backupAction === "export" ? "Експортую…" : "Експортувати"}
             </Button>
             <Button
               size="sm"
               variant="secondary"
               onPress={() => setConfirmImport(true)}
+              disabled={backupAction !== null}
               testID="general-import-backup"
             >
-              Імпортувати…
+              {backupAction === "import" ? "Відновлюю…" : "Імпортувати…"}
             </Button>
           </View>
         </Card>

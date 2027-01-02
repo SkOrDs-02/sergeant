@@ -114,6 +114,8 @@ pnpm --filter @sergeant/mobile e2e:test:android     # Detox tests (Android emula
 pnpm --filter @sergeant/mobile e2e:test:android:ci  # Detox tests Android у headless-режимі з логами (CI)
 ```
 
+У тестовому середовищі Babel явно вмикає перетворення імпортів і експортів у CommonJS. Це дає Jest змогу врахувати у звіті також файли, яких жоден тест не завантажив. Повідомлення `Failed to collect coverage from` означає, що названий файл випав із заміру.
+
 ## Dev Client (on-device development)
 
 We build a **custom Expo Dev Client** instead of using Expo Go, because we
@@ -242,6 +244,12 @@ apps/mobile
 ├── metro.config.js               # monorepo watchFolders + node_modules
 └── tsconfig.json                 # extends expo/tsconfig.base + @/*  paths
 ```
+
+### Зменшений рух
+
+`useReduceMotion` синхронізує майстер онбордингу й хук тактильної віддачі
+із системним налаштуванням. Якщо налаштування змінилося під час початкового
+читання, застосовується остання системна подія.
 
 ## Deep links
 

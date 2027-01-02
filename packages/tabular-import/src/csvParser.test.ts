@@ -46,6 +46,19 @@ describe("tokenizeCsv", () => {
     ]);
   });
 
+  it("розділяє CR, CRLF і LF та зберігає CR усередині лапок", () => {
+    expect(tokenizeCsv('a,b\r"опис\rоперації",1\r\n"",2\n', ",")).toEqual([
+      ["a", "b"],
+      ["опис\rоперації", "1"],
+      ["", "2"],
+    ]);
+  });
+
+  it("зберігає останній рядок із закавиченою порожньою клітинкою", () => {
+    expect(tokenizeCsv('Нотатка\n""', ",")).toEqual([["Нотатка"], [""]]);
+    expect(tokenizeCsv("", ",")).toEqual([]);
+  });
+
   it("не додає зайвий порожній рядок за trailing newline", () => {
     const rows = tokenizeCsv("a,b\n1,2\n", ",");
     expect(rows).toHaveLength(2);

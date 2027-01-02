@@ -60,10 +60,10 @@ export function encodeRefundCategory(
   categoryId: string,
   previousCategoryId?: string | null,
 ): string {
-  const prev =
-    previousCategoryId && parseRefundCategory(previousCategoryId) === null
-      ? `${REFUND_PREVIOUS_SEPARATOR}${previousCategoryId}`
-      : "";
+  const categoryBeforeRefund = stripRefundMarker(previousCategoryId);
+  const prev = categoryBeforeRefund
+    ? `${REFUND_PREVIOUS_SEPARATOR}${categoryBeforeRefund}`
+    : "";
   return `${REFUND_CATEGORY_PREFIX}${categoryId}${prev}`;
 }
 

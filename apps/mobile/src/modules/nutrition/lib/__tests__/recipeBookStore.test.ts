@@ -163,6 +163,25 @@ describe("recipeBookStore", () => {
     expect(importRecipesFromJson("[]")?.ok).toBe(false);
     expect(mockTriggerDualWrite).not.toHaveBeenCalled();
   });
+
+  it("imports only recipe objects from a mixed JSON list", () => {
+    const result = importRecipesFromJson(
+      JSON.stringify([null, [], true, { id: "soup", title: "Суп" }]),
+    );
+
+    expect(result).toEqual({ ok: true, count: 1 });
+    expect(mockTriggerDualWrite).toHaveBeenCalledTimes(1);
+    const [, next] = mockTriggerDualWrite.mock.calls[0]!;
+    expect(next.recipes.map((r: { id: string }) => r.id)).toEqual(["soup"]);
+  });
+
+  it.each(["[null,[],true]", '{"recipes":"invalid"}'])(
+    "rejects malformed recipe imports without writing (%s)",
+    (raw) => {
+      expect(importRecipesFromJson(raw)).toMatchObject({ ok: false });
+      expect(mockTriggerDualWrite).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("recipe components and cookedWeightG", () => {

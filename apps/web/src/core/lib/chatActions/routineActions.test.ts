@@ -634,6 +634,24 @@ describe("pause_habit", () => {
     expect(out).toContain("не може бути раніше");
   });
 
+  it.each([
+    { from: "2026-04-31", to: "2026-05-02", field: "початку" },
+    { from: "2026-06-27", to: "2026-06-31", field: "кінця" },
+  ])(
+    "не змінює звичку, якщо дати $field паузи не існує",
+    ({ from, to, field }) => {
+      seedHabit("h1", "Вода");
+      const before = loadRoutineState();
+      const out = call({
+        name: "pause_habit",
+        input: { habit_id: "h1", from, to },
+      });
+
+      expect(loadRoutineState()).toEqual(before);
+      expect(out).toContain(`Некоректна дата ${field} паузи`);
+    },
+  );
+
   it("error: habit not found returns error", () => {
     const out = call({
       name: "pause_habit",

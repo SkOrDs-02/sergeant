@@ -140,6 +140,45 @@ describe("ManualExpenseSheet: валюта", () => {
       await screen.findByText(/Курс НБУ приходить після входу/),
     ).toBeInTheDocument();
     expect(getNbuRates).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Курс НБУ" })).toBeNull();
+  });
+
+  it("показує всі цифри курсу, за яким рахує гривні", async () => {
+    auth.value = { user: null, isLoading: false };
+    const onSave = await setup();
+    typeAmount("1000");
+    pick("USD");
+    fireEvent.change(await screen.findByLabelText("Гривень за 1 $"), {
+      target: { value: "45,123456" },
+    });
+    expect(
+      screen.getByText("45,123456 ₴ за 1 $, твій курс"),
+    ).toBeInTheDocument();
+    save();
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(onSave.mock.calls[0]![0]).toMatchObject({
+      amount: 45123.46,
+      fx: { uahPerUnit: 45.123456 },
+    });
+  });
+
+  it("невдале повернення до НБУ не стирає введений курс", async () => {
+    const onSave = await setup();
+    typeAmount("10");
+    pick("USD");
+    await screen.findByText(/НБУ на/);
+    fireEvent.click(screen.getByRole("button", { name: "Змінити курс" }));
+    fireEvent.change(screen.getByLabelText("Гривень за 1 $"), {
+      target: { value: "45,2" },
+    });
+    getNbuRates.mockRejectedValueOnce(new Error("offline"));
+    fireEvent.click(screen.getByRole("button", { name: "Курс НБУ" }));
+    expect(await screen.findByLabelText("Гривень за 1 $")).toHaveValue("45,2");
+    expect(getNbuRates).toHaveBeenCalledTimes(2);
+    save();
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(onSave.mock.calls[0]![0]).toMatchObject({ amount: 452 });
+    expect(onSave.mock.calls[0]![0].fx).not.toHaveProperty("asOf");
   });
 
   it("запізнілий курс попередньої валюти не потрапляє в нову", async () => {

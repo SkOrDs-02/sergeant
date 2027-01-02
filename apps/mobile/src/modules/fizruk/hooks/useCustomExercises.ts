@@ -19,7 +19,6 @@ import type { FizrukData } from "@sergeant/fizruk-domain";
 import { triggerFizrukDualWrite } from "../lib/sqliteWriter";
 import {
   EMPTY_FIZRUK_DUAL_WRITE_STATE,
-  extractCustomExerciseSnapshots,
   peekFizrukDualWriteState,
 } from "../lib/fizrukDualWriteState";
 import { getCachedFizrukSqliteState } from "../lib/sqliteReader";
@@ -59,12 +58,17 @@ function uid(): string {
  * shape consumed by `useExerciseCatalog`.
  */
 function projectFromCache(ex: RawExerciseDef): CustomExercise {
+  const { type, notes } = ex;
   return {
     id: ex.id,
     nameUk: ex.name?.uk ?? "",
     primaryGroup: ex.primaryGroup ?? "",
     musclesPrimary: ex.muscles?.primary ?? [],
     musclesSecondary: ex.muscles?.secondary ?? [],
+    ...((type === "strength" || type === "distance" || type === "time") && {
+      type,
+    }),
+    ...(typeof notes === "string" && { notes }),
   };
 }
 
@@ -73,15 +77,21 @@ function projectFromCache(ex: RawExerciseDef): CustomExercise {
  * `RawExerciseDef` shape understood by the dual-write snapshot
  * extractor and the SQLite adapter.
  */
-function toRawExerciseDef(ex: CustomExercise): RawExerciseDef {
+function toRawExerciseDef(
+  ex: CustomExercise,
+  stored?: RawExerciseDef,
+): RawExerciseDef {
   return {
+    ...stored,
     id: ex.id,
-    name: { uk: ex.nameUk },
+    name: { ...stored?.name, uk: ex.nameUk },
     primaryGroup: ex.primaryGroup ?? "",
     muscles: {
       primary: ex.musclesPrimary ?? [],
       secondary: ex.musclesSecondary ?? [],
     },
+    type: ex.type,
+    notes: ex.notes,
     _custom: true,
   };
 }
@@ -131,12 +141,28 @@ export function useCustomExercises(): UseCustomExercisesResult {
       if (next === prev) return;
       stateRef.current = next;
 
-      const prevDualWrite =
-        peekFizrukDualWriteState() ?? EMPTY_FIZRUK_DUAL_WRITE_STATE;
+      const base = peekFizrukDualWriteState() ?? EMPTY_FIZRUK_DUAL_WRITE_STATE;
+      const storedById = new Map(
+        getCachedFizrukSqliteState().customExercises.map((entry) => [
+          entry.id,
+          entry,
+        ]),
+      );
+      const toSnapshot = (entry: CustomExercise) =>
+        toRawExerciseDef(entry, storedById.get(entry.id));
+      // The preceding local edit may not have reached the SQLite cache yet.
+      // Share unchanged snapshot objects so the diff only writes changed rows.
+      const previousSnapshots = new Map(
+        prev.map((entry) => [entry, toSnapshot(entry)]),
+      );
+      const prevDualWrite = {
+        ...base,
+        customExercises: [...previousSnapshots.values()],
+      };
       const nextDualWrite = {
-        ...prevDualWrite,
-        customExercises: extractCustomExerciseSnapshots(
-          next.map(toRawExerciseDef),
+        ...base,
+        customExercises: next.map(
+          (entry) => previousSnapshots.get(entry) ?? toSnapshot(entry),
         ),
       };
       try {
@@ -187,10 +213,8 @@ export function useCustomExercises(): UseCustomExercisesResult {
         id,
       };
       persist((prev) => {
-        const i = prev.findIndex((e) => e.id === id);
-        if (i < 0) return prev;
         const next = prev.slice();
-        next[i] = updated;
+        next[idx] = updated;
         return next;
       });
       return updated;

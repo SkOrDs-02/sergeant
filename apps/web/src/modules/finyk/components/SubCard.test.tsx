@@ -40,6 +40,27 @@ describe("SubCard", () => {
     expect(screen.getByText("Ще не списувалось")).toBeInTheDocument();
   });
 
+  it.each(["Europe/Kyiv", "Pacific/Kiritimati"])(
+    "показує «Завтра» за київським календарем у поясі %s",
+    (zone) => {
+      vi.stubEnv("TZ", zone);
+      try {
+        vi.setSystemTime(new Date("2026-01-05T10:00:00Z"));
+        render(
+          <SubCard
+            sub={{ ...baseSub, billingDay: 6 }}
+            transactions={[]}
+            onDelete={vi.fn()}
+          />,
+        );
+
+        expect(screen.getByText(/Завтра · 6-го/)).toBeInTheDocument();
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
+
   it("masks the amount when showBalance is false", () => {
     const tx = {
       id: "tx-1",
@@ -178,14 +199,23 @@ describe("SubCard", () => {
     expect(
       screen.getByText(/для суми підписки знайду найновішу витратну/),
     ).toBeInTheDocument();
-    // Now in edit mode — change the name and save.
-    const nameInput = screen.getByPlaceholderText("Назва");
-    fireEvent.change(nameInput, { target: { value: "Netflix Premium" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Назва підписки" }), {
+      target: { value: "Netflix Premium" },
+    });
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Пошук операції за описом" }),
+      { target: { value: "netflix premium" } },
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Валюта" }), {
+      target: { value: "USD" },
+    });
     fireEvent.click(screen.getByText("Зберегти"));
     expect(onEdit).toHaveBeenCalledTimes(1);
     expect(onEdit.mock.calls[0]![0]).toMatchObject({
       name: "Netflix Premium",
       billingDay: 15,
+      keyword: "netflix premium",
+      currency: "USD",
     });
   });
 
@@ -242,6 +272,7 @@ describe("SubCard", () => {
 
   it("запит редагування зі шторки бере ключове слово, збережене після монтування", () => {
     const sub = { ...baseSub, keyword: "" };
+    const onEditSignalConsumed = vi.fn();
     const { rerender } = render(
       <SubCard sub={sub} transactions={[]} onDelete={vi.fn()} />,
     );
@@ -251,8 +282,13 @@ describe("SubCard", () => {
         transactions={[]}
         onDelete={vi.fn()}
         editSignal={1}
+        onEditSignalConsumed={onEditSignalConsumed}
       />,
     );
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
+    expect(onEditSignalConsumed).toHaveBeenCalledOnce();
     expect(screen.getByDisplayValue("sh.systems")).toBeInTheDocument();
   });
 });

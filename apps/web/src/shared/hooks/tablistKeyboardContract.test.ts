@@ -20,7 +20,8 @@
  * стояти у списку нижче з поясненням власної клавіатурної машинерії.
  */
 import { describe, expect, it } from "vitest";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -69,15 +70,16 @@ const OWN_IMPLEMENTATION = new Map<string, string>([
 const TABLIST_ROLE = /role=\{?[^}\n]*"tablist"/;
 
 function collectSourceFiles(dir: string, out: string[] = []): string[] {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) {
-      if (entry === "node_modules") continue;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === "node_modules") continue;
       collectSourceFiles(full, out);
       continue;
     }
-    if (!/\.tsx?$/.test(entry)) continue;
-    if (entry.includes(".test.") || entry.includes(".stories.")) continue;
+    if (!/\.tsx?$/.test(entry.name)) continue;
+    if (entry.name.includes(".test.") || entry.name.includes(".stories."))
+      continue;
     out.push(full);
   }
   return out;
@@ -101,18 +103,34 @@ describe("контракт role=tablist ↔ клавіатура", () => {
     expect(files.length).toBeGreaterThan(500);
   });
 
-  it("кожен tablist має стрілки — свої або з хука", () => {
+  it("кожен tablist має стрілки — свої або з хука", async () => {
     const offenders: string[] = [];
-    for (const file of files) {
-      const code = stripComments(readFileSync(file, "utf8"));
-      if (!TABLIST_ROLE.test(code)) continue;
-
-      const rel = relative(WEB_SRC, file).split("\\").join("/");
-      if (OWN_IMPLEMENTATION.has(rel)) continue;
-
-      offenders.push(
-        `${rel} — має role="tablist", але не є канонічним контролом і не має перевіреної власної машинерії`,
+    // На Windows послідовні читання тисяч файлів можуть зайняти весь
+    // таймаут тесту. Читаємо групами з обмеженою кількістю відкритих файлів.
+    const batchSize = 32;
+    for (let index = 0; index < files.length; index += batchSize) {
+      const batch = files.slice(index, index + batchSize);
+      const sources = await Promise.all(
+        batch.map(async (file) => ({
+          file,
+          code: await readFile(file, "utf8"),
+        })),
       );
+      for (const { file, code } of sources) {
+        if (
+          !code.includes("tablist") ||
+          !TABLIST_ROLE.test(stripComments(code))
+        ) {
+          continue;
+        }
+
+        const rel = relative(WEB_SRC, file).split("\\").join("/");
+        if (OWN_IMPLEMENTATION.has(rel)) continue;
+
+        offenders.push(
+          `${rel} — має role="tablist", але не є канонічним контролом і не має перевіреної власної машинерії`,
+        );
+      }
     }
     expect(offenders).toEqual([]);
   });

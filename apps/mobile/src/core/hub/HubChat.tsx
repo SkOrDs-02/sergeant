@@ -49,7 +49,7 @@ export function HubChat({
     sessions,
     activeId,
     messages,
-    setMessages,
+    updateSessionMessages,
     historyOpen,
     setHistoryOpen,
     handleCreateSession,
@@ -68,8 +68,9 @@ export function HubChat({
 
   const { input, setInput, loading, online, send, cancelInFlight, sendRef } =
     useChatSend({
+      sessionId: activeId,
       messages,
-      setMessages,
+      updateSessionMessages,
       ...(initialMessage !== undefined ? { initialMessage } : {}),
       ...(autoSendInitial !== undefined ? { autoSendInitial } : {}),
       onOpenCatalogue: onOpenCatalogue ?? fallbackOpenCatalogue,

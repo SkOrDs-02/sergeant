@@ -5,9 +5,14 @@ import {
   type TableSpec,
 } from "@sergeant/dualwrite-core";
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
+import { isExerciseMeasure, isWorkoutSetType } from "@sergeant/shared";
 
 import { enqueueOutboxUpsert } from "@/core/syncEngine/enqueueOutboxUpsert";
-import type { FizrukItemSnapshot, FizrukWorkoutSnapshot } from "./diff";
+import type {
+  FizrukItemSnapshot,
+  FizrukSetSnapshot,
+  FizrukWorkoutSnapshot,
+} from "./diff";
 
 // -----------------------------------------------------------------------
 // Table specs
@@ -42,8 +47,8 @@ const WORKOUT_ITEM_UPSERT_SPEC: TableSpec = {
   insertClause: `INSERT INTO fizruk_workout_items
        (id, workout_id, user_id, exercise_id, name_uk, primary_group,
         muscles_primary, muscles_secondary, type, duration_sec, distance_m,
-        sort_order, created_at, updated_at, deleted_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+        measure, sort_order, created_at, updated_at, deleted_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
   conflictTarget: ["id"],
   updateColumns: [
     { column: "workout_id" },
@@ -55,6 +60,7 @@ const WORKOUT_ITEM_UPSERT_SPEC: TableSpec = {
     { column: "type" },
     { column: "duration_sec" },
     { column: "distance_m" },
+    { column: "measure" },
     { column: "sort_order" },
     { column: "updated_at" },
     { column: "deleted_at", value: "NULL" },
@@ -68,13 +74,18 @@ const WORKOUT_SET_UPSERT_SPEC: TableSpec = {
   table: "fizruk_workout_sets",
   insertClause: `INSERT INTO fizruk_workout_sets
        (id, workout_item_id, user_id, weight_kg, reps, rpe,
+        duration_sec, distance_m, done, set_type,
         sort_order, created_at, updated_at, deleted_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
   conflictTarget: ["id"],
   updateColumns: [
     { column: "weight_kg" },
     { column: "reps" },
     { column: "rpe" },
+    { column: "duration_sec" },
+    { column: "distance_m" },
+    { column: "done" },
+    { column: "set_type" },
     { column: "sort_order" },
     { column: "updated_at" },
     { column: "deleted_at", value: "NULL" },
@@ -175,6 +186,7 @@ async function upsertWorkoutItem(
 ): Promise<void> {
   const musclesPrimary = JSON.stringify(item.musclesPrimary ?? []);
   const musclesSecondary = JSON.stringify(item.musclesSecondary ?? []);
+  const measure = isExerciseMeasure(item.measure) ? item.measure : null;
 
   await client.run(WORKOUT_ITEM_UPSERT_SQL, [
     item.id,
@@ -188,6 +200,7 @@ async function upsertWorkoutItem(
     item.type ?? "strength",
     item.durationSec ?? null,
     item.distanceM ?? null,
+    measure,
     sortOrder,
     clientTs,
     clientTs,
@@ -209,6 +222,7 @@ async function upsertWorkoutItem(
       type: item.type ?? "strength",
       duration_sec: item.durationSec ?? null,
       distance_m: item.distanceM ?? null,
+      measure,
       sort_order: sortOrder,
       created_at: clientTs,
       deleted_at: null,
@@ -243,20 +257,25 @@ async function upsertWorkoutItem(
   );
 }
 
+function roundedSetValue(value: number | undefined): number | null {
+  return value !== undefined && Number.isFinite(value)
+    ? Math.round(value)
+    : null;
+}
+
 async function upsertWorkoutSet(
   client: SqliteMigrationClient,
   setId: string,
   workoutItemId: string,
   userId: string,
   clientTs: string,
-  set: {
-    weightKg: number;
-    reps: number;
-    rpe?: number | null;
-    [k: string]: unknown;
-  },
+  set: FizrukSetSnapshot,
   sortOrder: number,
 ): Promise<void> {
+  const durationSec = roundedSetValue(set.durationSec);
+  const distanceM = roundedSetValue(set.distanceM);
+  const done = typeof set.done === "boolean" ? set.done : null;
+  const setType = isWorkoutSetType(set.setType) ? set.setType : null;
   await client.run(WORKOUT_SET_UPSERT_SQL, [
     setId,
     workoutItemId,
@@ -264,6 +283,10 @@ async function upsertWorkoutSet(
     set.weightKg ?? 0,
     set.reps ?? 0,
     set.rpe ?? null,
+    durationSec,
+    distanceM,
+    done === null ? null : Number(done),
+    setType,
     sortOrder,
     clientTs,
     clientTs,
@@ -280,6 +303,10 @@ async function upsertWorkoutSet(
       weight_kg: set.weightKg ?? 0,
       reps: set.reps ?? 0,
       rpe: set.rpe ?? null,
+      duration_sec: durationSec,
+      distance_m: distanceM,
+      done,
+      set_type: setType,
       sort_order: sortOrder,
       created_at: clientTs,
       deleted_at: null,

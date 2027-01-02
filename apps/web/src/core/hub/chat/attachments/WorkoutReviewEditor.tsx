@@ -17,12 +17,12 @@ import {
   attachmentExercisePool,
   needsExerciseReview,
 } from "../../../lib/chatActions/fizrukActions/attachmentWorkout";
+import { CREATE_ATTACHMENT_EXERCISE } from "../../../lib/chatActions/fizrukActions/exerciseResolve";
 import type { AttachmentReviewEditorProps } from "./attachmentKinds";
 
 type Exercise = AttachmentWorkout["exercises"][number];
 type WorkoutSet = Exercise["sets"][number];
 
-const NEW_EXERCISE = "__new__";
 const EFFORT_OPTIONS = ["", "warmup", "6", "7", "8", "9", "10"] as const;
 const CANDIDATES = 6;
 
@@ -118,12 +118,12 @@ export function WorkoutReviewEditor({
           )}
           <Select
             aria-label={COPY.exerciseLabel(ex.nameSource)}
-            value={ex.catalogId ?? NEW_EXERCISE}
+            value={ex.catalogId ?? ""}
             onChange={(e) => {
               const v = e.target.value;
               updateExercise(i, {
-                catalogId: v === NEW_EXERCISE ? null : v,
-                matchConfidence: 1,
+                catalogId: v || null,
+                matchConfidence: v ? 1 : 0,
               });
             }}
           >
@@ -132,7 +132,8 @@ export function WorkoutReviewEditor({
                 {exerciseName(d)}
               </option>
             ))}
-            <option value={NEW_EXERCISE}>
+            <option value="">{COPY.matchExerciseByName}</option>
+            <option value={CREATE_ATTACHMENT_EXERCISE}>
               {COPY.createExercise(ex.nameSource)}
             </option>
           </Select>

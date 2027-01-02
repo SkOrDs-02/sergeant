@@ -70,8 +70,6 @@ function createInitialSession(messages?: ChatMessage[]): HubChatSession {
  * якщо нова схема вже заповнена, не чіпає її.
  */
 function migrateLegacyIfNeeded(): HubChatSession[] | null {
-  const existing = lsReadString(SESSIONS_STORAGE_KEY);
-  if (existing) return null;
   const parsed = lsRead<unknown>(LEGACY_KEY);
   if (!Array.isArray(parsed) || parsed.length === 0) return null;
   const session = createInitialSession(
@@ -81,13 +79,13 @@ function migrateLegacyIfNeeded(): HubChatSession[] | null {
 }
 
 export function loadSessions(): HubChatSession[] {
-  const migrated = migrateLegacyIfNeeded();
-  if (migrated) {
+  const parsed = lsRead<unknown>(SESSIONS_STORAGE_KEY);
+  if (!Array.isArray(parsed)) {
+    const migrated = migrateLegacyIfNeeded();
+    if (!migrated) return [];
     saveSessions(migrated);
     return migrated;
   }
-  const parsed = lsRead<unknown>(SESSIONS_STORAGE_KEY);
-  if (!Array.isArray(parsed)) return [];
   try {
     return parsed
       .filter(

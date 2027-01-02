@@ -109,6 +109,64 @@ describe("TxListItem swipe label", () => {
     );
   });
 
+  it("routes repeat and delete independently on a manual expense", () => {
+    const tx = {
+      id: "manual-row",
+      amount: -100,
+      description: "Кава",
+      _manual: true,
+      _manualId: "manual-source",
+    } as TxRowTx;
+    const onRepeatExpense = vi.fn();
+    const onSwipeDeleteManual = vi.fn();
+    render(
+      <TxListItem
+        {...baseProps}
+        tx={tx}
+        onRepeatExpense={onRepeatExpense}
+        onSwipeDeleteManual={onSwipeDeleteManual}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Повторити витрату Кава" }),
+    );
+    expect(onRepeatExpense).toHaveBeenCalledExactlyOnceWith("manual-source");
+    expect(onSwipeDeleteManual).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "swipe-left" }));
+    expect(onSwipeDeleteManual).toHaveBeenCalledExactlyOnceWith(tx);
+    expect(onRepeatExpense).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { name: "an income", amount: 100 },
+    { name: "a cancelled expense", amount: -100, isCancelled: true },
+    { name: "selection mode", amount: -100, selectMode: true },
+  ])("hides repeat for $name", ({ amount, isCancelled, selectMode }) => {
+    const tx = {
+      id: "manual-row",
+      amount,
+      description: "Кава",
+      _manual: true,
+      _manualId: "manual-source",
+    } as TxRowTx;
+
+    render(
+      <TxListItem
+        {...baseProps}
+        tx={tx}
+        isCancelled={isCancelled ?? false}
+        selectMode={selectMode ?? false}
+        onRepeatExpense={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: /^Повторити витрату/ }),
+    ).toBeNull();
+  });
+
   it("keeps the hide label for an imported transaction", () => {
     const tx = {
       id: "bank-1",
@@ -284,5 +342,48 @@ describe("TxListItem swipe label", () => {
     );
     expect(container.querySelector("[inert]")).toBeNull();
     expect(screen.queryByRole("button", { name: /^Вибрати/ })).toBeNull();
+  });
+
+  it.each([
+    { manual: false, amount: -100, name: "Операція" },
+    { manual: true, amount: -100, name: "Ручна витрата" },
+    { manual: true, amount: 100, name: "Ручне надходження" },
+  ])("називає операцію без опису «$name»", ({ manual, amount, name }) => {
+    const onToggleSelect = vi.fn();
+    const tx = { id: "unnamed", amount, _manual: manual } as TxRowTx;
+    render(
+      <TxListItem
+        {...baseProps}
+        tx={tx}
+        selectMode
+        hideAmount
+        onToggleSelect={onToggleSelect}
+      />,
+    );
+
+    const select = screen.getByRole("button", { name: `Вибрати: ${name}` });
+    expect(select).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(select);
+    expect(onToggleSelect).toHaveBeenCalledExactlyOnceWith("unnamed");
+  });
+
+  it("не пропонує повторно приховати вже приховану операцію", () => {
+    const onSwipeHideTx = vi.fn();
+    const tx = { id: "hidden", amount: -100, description: "Кава" } as TxRowTx;
+    render(
+      <TxListItem
+        {...baseProps}
+        tx={tx}
+        hidden
+        onSwipeHideTx={onSwipeHideTx}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "swipe-left" }));
+    expect(onSwipeHideTx).not.toHaveBeenCalled();
+    expect(screen.getByTestId("swipe")).toHaveAttribute(
+      "data-show-hint",
+      "false",
+    );
   });
 });

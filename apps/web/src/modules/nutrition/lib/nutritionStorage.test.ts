@@ -9,6 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const triggerSpy = vi.fn();
+const pendingWritesSpy = vi.fn(() => false);
 
 vi.mock("./sqliteWriter/index", async () => {
   const actual = await vi.importActual<typeof import("./sqliteWriter/index")>(
@@ -17,6 +18,7 @@ vi.mock("./sqliteWriter/index", async () => {
   return {
     ...actual,
     triggerNutritionDualWrite: (...args: unknown[]) => triggerSpy(...args),
+    hasPendingNutritionDualWrites: () => pendingWritesSpy(),
   };
 });
 
@@ -85,9 +87,13 @@ beforeEach(() => {
   clearNutritionSqliteCache();
   __resetInitialPullStateForTests();
   triggerSpy.mockReset();
+  pendingWritesSpy.mockReturnValue(false);
 });
 
 afterEach(() => {
+  for (const [, , onSettled] of triggerSpy.mock.calls) {
+    if (typeof onSettled === "function") onSettled();
+  }
   clearNutritionSqliteCache();
   __resetInitialPullStateForTests();
   __resetActiveSqliteVfsForTests();
@@ -228,6 +234,29 @@ describe("persistPantries — dual-write only (no LS write)", () => {
       "a",
     );
     expect(triggerSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("diffs a quick undo against the queued pantry snapshot before SQLite refresh", () => {
+    const pantry = (qty: number): Pantry[] => [
+      {
+        id: "home",
+        name: "Дім",
+        text: "",
+        items: [{ id: "eggs", name: "яйця", qty, unit: "шт", notes: null }],
+      },
+    ];
+    __setNutritionSqliteCacheForTests({ pantries: pantry(2) });
+    persistPantries(undefined, undefined, pantry(3));
+    persistPantries(undefined, undefined, pantry(2));
+
+    const [prev, next, onSettled] = triggerSpy.mock.calls[1]!;
+    expect(prev.pantries[0].items[0].qty).toBe(3);
+    expect(next.pantries[0].items[0].qty).toBe(2);
+
+    onSettled();
+    __setNutritionSqliteCacheForTests({ pantries: pantry(8) });
+    persistPantries(undefined, undefined, pantry(9));
+    expect(triggerSpy.mock.calls[2]![0].pantries[0].items[0].qty).toBe(8);
   });
 
   it("serializes pantry items into stable dual-write item snapshots", () => {
@@ -619,6 +648,26 @@ describe("persistNutritionWaterLog — dual-write only", () => {
 });
 
 describe("persistNutritionShoppingList — dual-write only", () => {
+  it("diffs a shopping undo against the queued removal", () => {
+    const list = {
+      categories: [
+        {
+          name: "Інше",
+          items: [
+            { id: "i1", name: "Молоко", quantity: "", note: "", checked: true },
+          ],
+        },
+      ],
+    };
+    __setNutritionSqliteCacheForTests({ shoppingList: list });
+    persistNutritionShoppingList({ categories: [] });
+    persistNutritionShoppingList(list);
+
+    const [prev, next] = triggerSpy.mock.calls[1]!;
+    expect(JSON.parse(prev.shoppingList.dataJson)).toEqual({ categories: [] });
+    expect(JSON.parse(next.shoppingList.dataJson)).toMatchObject(list);
+  });
+
   it("data-03: на непрогрітому кеші (refreshedAt === null) — no-op", () => {
     expect(
       persistNutritionShoppingList({

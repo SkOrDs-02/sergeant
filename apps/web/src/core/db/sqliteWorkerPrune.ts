@@ -23,6 +23,13 @@ export interface PrunePool {
 /** Основний файл бази партиції; журнали (`-journal`, `-wal`) не збігаються. */
 const PARTITION_FILE = /^\/sergeant-.+\.db$/;
 
+/** Відсутній файл уже прибрано. Файл, який лишився в пулі, треба повторити. */
+export function unlinkSqliteFile(pool: PrunePool, file: string): void {
+  if (!pool.unlink(file) && pool.getFileNames().includes(file)) {
+    throw new Error("sqlite-worker: partition file could not be removed");
+  }
+}
+
 /**
  * `true`, коли в чужому файлі є недоставлені записи або це не вдалося
  * з'ясувати. Лише `0` у `sync_op_outbox` дозволяє видалення без `force`:
@@ -68,8 +75,10 @@ export function pruneOrphanPartitions(
   const forceSet = new Set(force.map(norm));
   const removed: string[] = [];
   const kept: string[] = [];
-  const names = pool.getFileNames();
-  for (const file of names) {
+  const names = new Set(pool.getFileNames());
+  // У попередній спробі міг зникнути основний файл, але лишитись журнал.
+  const candidates = new Set([...names, ...forceSet]);
+  for (const file of candidates) {
     if (!PARTITION_FILE.test(file) || keepSet.has(file)) continue;
     const forced = forceSet.has(file);
     if (!forced && !sweep) continue;
@@ -77,9 +86,11 @@ export function pruneOrphanPartitions(
       kept.push(file);
       continue;
     }
-    for (const sibling of [file, `${file}-journal`, `${file}-wal`]) {
-      if (names.includes(sibling)) pool.unlink(sibling);
-    }
+    const files = [file, `${file}-journal`, `${file}-wal`].filter((name) =>
+      names.has(name),
+    );
+    if (files.length === 0) continue;
+    for (const sibling of files) unlinkSqliteFile(pool, sibling);
     removed.push(file);
   }
   return { removed, kept };

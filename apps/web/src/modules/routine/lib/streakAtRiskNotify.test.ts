@@ -65,10 +65,10 @@ function setVisibility(state: "visible" | "hidden"): void {
 function stubServiceWorker(pending: unknown[] | "no-api"): void {
   const reg =
     pending === "no-api"
-      ? {}
-      : { getNotifications: vi.fn().mockResolvedValue(pending) };
+      ? { active: {} }
+      : { active: {}, getNotifications: vi.fn().mockResolvedValue(pending) };
   Object.defineProperty(navigator, "serviceWorker", {
-    value: { ready: Promise.resolve(reg) },
+    value: { getRegistration: vi.fn().mockResolvedValue(reg) },
     configurable: true,
   });
 }
@@ -229,6 +229,20 @@ describe("maybeNotifyStreakAtRisk", () => {
 
   it("браузер без getNotifications: показує як раніше", async () => {
     stubServiceWorker("no-api");
+    expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "20:00")).toBe(true);
+    await flush();
+    expect(show).toHaveBeenCalledTimes(1);
+  });
+
+  it("показує нагадування, коли активного service worker ще немає", async () => {
+    Object.defineProperty(navigator, "serviceWorker", {
+      value: {
+        ready: new Promise(() => {}),
+        getRegistration: vi.fn().mockResolvedValue(undefined),
+      },
+      configurable: true,
+    });
+
     expect(maybeNotifyStreakAtRisk(atRisk(), TODAY, "20:00")).toBe(true);
     await flush();
     expect(show).toHaveBeenCalledTimes(1);

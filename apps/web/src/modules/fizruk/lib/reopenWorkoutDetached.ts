@@ -5,8 +5,8 @@
  * «Повернутись у сесію» (Фз-2, OD-28) БЕЗ екземпляра `useWorkouts`.
  *
  * AI-CONTEXT: завершення комітиться одразу (`endWorkout`), а повернення —
- * це відкат до знімка ДО завершення: `endedAt = null` і самопочуття, яке
- * було до кроку «Завершити». Коміт-одразу обрано свідомо: закрита вкладка
+ * це відкат полів завершення: `endedAt = null` і самопочуття, яке було до
+ * кроку «Завершити». Решта полів береться з поточного кешу. Закрита вкладка
  * чи вивантажений iOS PWA у 10-секундному вікні лишають тренування
  * завершеним, бо відкладеному коміту не було б кому виконатись.
  *
@@ -36,10 +36,13 @@ export function reopenWorkoutDetached(
   // Видалене тренування не воскрешаємо.
   if (!current) return;
 
-  const [reopened] = extractWorkoutSnapshots([
-    { ...beforeFinish, endedAt: null },
-  ]);
-  if (!reopened) return;
+  const [beforeSnapshot] = extractWorkoutSnapshots([beforeFinish]);
+  if (!beforeSnapshot) return;
+  const reopened = {
+    ...current,
+    endedAt: null,
+    wellbeing: beforeSnapshot.wellbeing ?? null,
+  };
   const others = cached.workouts.filter((w) => w.id !== beforeFinish.id);
   const prevEntry = current.endedAt
     ? current

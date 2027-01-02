@@ -66,6 +66,7 @@ describe("roundToNearest2_5", () => {
   it("rounds up / down / to zero", () => {
     expect(roundToNearest2_5(0)).toBe(0);
     expect(roundToNearest2_5(-10)).toBe(0);
+    expect(roundToNearest2_5(Infinity)).toBe(0);
     expect(roundToNearest2_5(3.4)).toBe(2.5);
     expect(roundToNearest2_5(3.75)).toBe(5);
     expect(roundToNearest2_5(103)).toBe(102.5);
@@ -145,6 +146,26 @@ describe("collectExerciseHistory", () => {
 });
 
 describe("computeExerciseBest", () => {
+  it("вибирає останню силову сесію за моментом і пропускає пошкоджену мітку", () => {
+    const recent = "2026-11-01T23:00:00Z";
+    const earlier = "2026-11-02T00:30:00+03:00";
+    const history = collectExerciseHistory(
+      [
+        w("earlier", earlier, [
+          strength("old-set", "squat", [{ weightKg: 100, reps: 5 }]),
+        ]),
+        w("invalid", "невідома дата", [
+          strength("bad-set", "squat", [{ weightKg: 60, reps: 5 }]),
+        ]),
+        w("recent", recent, [
+          strength("new-set", "squat", [{ weightKg: 80, reps: 5 }]),
+        ]),
+      ],
+      "squat",
+    );
+    expect(computeExerciseBest(history).lastStrengthAt).toBe(recent);
+  });
+
   it("returns zeroed summary for empty history", () => {
     expect(computeExerciseBest([])).toEqual({
       best1rm: 0,
@@ -401,6 +422,39 @@ describe("computeExerciseWeeklyTrend", () => {
     expect(rmPoints).toEqual([]);
     expect(volPoints).toEqual([]);
   });
+
+  it("у тижневому тоннажі враховує тільки виконані підходи з вагою", () => {
+    const startedAt = "2026-04-10T10:00:00Z";
+    const strengthItem = strength("loaded", "squat", [
+      { weightKg: 80, reps: 5 },
+    ]);
+    const history = [
+      {
+        workout: w("without-date", "", []),
+        item: strength("missing", "squat", [{ weightKg: 100, reps: 5 }]),
+      },
+      {
+        workout: w("reps-only", startedAt, []),
+        item: {
+          ...strength("reps", "squat", [{ weightKg: 100, reps: 5 }]),
+          measure: "reps" as const,
+        },
+      },
+      {
+        workout: w("valid", startedAt, []),
+        item: {
+          ...strengthItem,
+          sets: [
+            { weightKg: 160, reps: 3, done: false },
+            { weightKg: 80, reps: 5 },
+          ],
+        },
+      },
+    ];
+    const { rmPoints, volPoints } = computeExerciseWeeklyTrend(history);
+    expect(rmPoints.map(({ value }) => value)).toEqual([93]);
+    expect(volPoints.map(({ value }) => value)).toEqual([400]);
+  });
 });
 
 describe("computeExerciseCardioTrend", () => {
@@ -440,6 +494,30 @@ describe("computeExerciseCardioTrend", () => {
       pacePoints: [],
       distPoints: [],
     });
+  });
+
+  it("пропускає силові, недатовані й пошкоджені записи у графіку кардіо", () => {
+    const history = [
+      {
+        workout: w("valid", "2026-04-20T10:00:00Z", []),
+        item: distance("run", "run", 2000, 660),
+      },
+      {
+        workout: w("undated", "", []),
+        item: distance("missing-date", "run", 1000, 250),
+      },
+      {
+        workout: w("invalid", "некоректна дата", []),
+        item: distance("invalid-date", "run", 1000, 300),
+      },
+      {
+        workout: w("strength", "2026-04-10T10:00:00Z", []),
+        item: strength("loaded-run", "run", [{ weightKg: 80, reps: 5 }]),
+      },
+    ];
+    const { pacePoints, distPoints } = computeExerciseCardioTrend(history);
+    expect(pacePoints.map(({ value }) => value)).toEqual([5.5]);
+    expect(distPoints.map(({ value }) => value)).toEqual([2]);
   });
 });
 

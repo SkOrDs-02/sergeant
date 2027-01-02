@@ -53,14 +53,11 @@ export const WeeklyDigestCard = memo(function WeeklyDigestCard({
     void generate();
   }, [generate]);
 
-  const generatedAt = digest?.generatedAt
-    ? new Date(
-        typeof digest.generatedAt === "string" ||
-          typeof digest.generatedAt === "number"
-          ? digest.generatedAt
-          : String(digest.generatedAt),
-      )
-    : null;
+  const timestamp = digest?.generatedAt;
+  const generatedAt =
+    typeof timestamp === "string" || typeof timestamp === "number"
+      ? new Date(timestamp)
+      : null;
 
   const hasData = Boolean(
     digest &&
@@ -93,7 +90,7 @@ export const WeeklyDigestCard = memo(function WeeklyDigestCard({
               <Text className="text-xl font-bold text-fg">
                 Тиждень {resolvedWeekKey}
               </Text>
-              {generatedAt ? (
+              {generatedAt && Number.isFinite(generatedAt.getTime()) ? (
                 <Text className="text-xs text-fg-muted">
                   Згенеровано{" "}
                   {generatedAt.toLocaleDateString("uk-UA", {

@@ -14,6 +14,12 @@ import type { ReceiptDraft } from "@sergeant/api-client";
 const lookupReceiptMock = vi.fn();
 const analyzeReceiptMock = vi.fn();
 const saveReceiptMock = vi.fn();
+const qrGate = vi.hoisted(() => ({ enabled: false }));
+vi.mock("./dpsQrGate", () => ({
+  get DPS_QR_SCAN_ENABLED() {
+    return qrGate.enabled;
+  },
+}));
 vi.mock("@shared/api", async () => {
   const actual =
     await vi.importActual<typeof import("@shared/api")>("@shared/api");
@@ -91,6 +97,7 @@ const DPS_URL =
   "https://cabinet.tax.gov.ua/cashregs/check?id=1&date=17082026&time=1000&fn=4000123456&sm=5000";
 
 beforeEach(() => {
+  qrGate.enabled = false;
   lookupReceiptMock.mockReset();
   analyzeReceiptMock.mockReset();
   saveReceiptMock.mockReset();
@@ -111,7 +118,7 @@ function renderSheet(
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  render(
+  const { unmount } = render(
     <QueryClientProvider client={client}>
       <ReceiptScanSheet
         open
@@ -123,89 +130,92 @@ function renderSheet(
       />
     </QueryClientProvider>,
   );
-  return { storage, onClose, onSaved, onReceiptLinked };
+  return { storage, onClose, onSaved, onReceiptLinked, unmount };
 }
 
 describe("ReceiptScanSheet — choose stage", () => {
-  it("рендерить фото-кнопку; QR-кнопка лише коли ДПС-гейт увімкнено", () => {
-    renderSheet();
-    expect(
-      screen.getByRole("button", { name: /Завантажити фото/ }),
-    ).toBeInTheDocument();
-    // Гейт `dpsQrGate.ts`: поки реєстр ДПС закритий на воєнний стан,
-    // QR-кнопки НЕМАЄ (бета-фідбек 2026-08-18); фліп гейта поверне її і
-    // оживить skipIf-тести нижче.
-    const qrButton = screen.queryByRole("button", { name: /Скан QR камерою/ });
-    if (DPS_QR_SCAN_ENABLED) {
-      expect(qrButton).toBeInTheDocument();
-    } else {
-      expect(qrButton).not.toBeInTheDocument();
-    }
-  });
-});
-
-describe.skipIf(!DPS_QR_SCAN_ENABLED)(
-  "ReceiptScanSheet — camera QR path",
-  () => {
-    it("a valid DPS QR triggers lookup and opens the review screen", async () => {
-      lookupReceiptMock.mockResolvedValue({ draft: draft() });
+  it.each([false, true])(
+    "дозволяє додати фото в обох станах гейта й показує QR за стану %s",
+    (enabled) => {
+      qrGate.enabled = enabled;
       renderSheet();
 
-      fireEvent.click(screen.getByRole("button", { name: /Скан QR камерою/ }));
-      await act(async () => {
-        onDetectedRef.current?.(DPS_URL);
-      });
+      expect(
+        screen.getByRole("button", { name: /Завантажити фото/ }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryAllByRole("button", { name: /Скан QR камерою/ }),
+      ).toHaveLength(enabled ? 1 : 0);
+    },
+  );
+});
 
-      await waitFor(() =>
-        expect(screen.getByDisplayValue("АТБ")).toBeInTheDocument(),
-      );
-      expect(lookupReceiptMock).toHaveBeenCalledWith({
+describe("ReceiptScanSheet — camera QR path", () => {
+  beforeEach(() => {
+    qrGate.enabled = true;
+  });
+
+  it("a valid DPS QR triggers lookup and opens the review screen", async () => {
+    lookupReceiptMock.mockResolvedValue({ draft: draft() });
+    renderSheet();
+
+    fireEvent.click(screen.getByRole("button", { name: /Скан QR камерою/ }));
+    await act(async () => {
+      onDetectedRef.current?.(DPS_URL);
+    });
+
+    await waitFor(() =>
+      expect(screen.getByDisplayValue("АТБ")).toBeInTheDocument(),
+    );
+    expect(lookupReceiptMock).toHaveBeenCalledWith(
+      {
         fn: "4000123456",
         id: "1",
         date: "17082026",
         time: "1000",
         sm: "5000",
-      });
+      },
+      { signal: expect.any(AbortSignal) },
+    );
+  });
+
+  it("an unrelated QR shows an inline error and stays on the camera stage", async () => {
+    renderSheet();
+    fireEvent.click(screen.getByRole("button", { name: /Скан QR камерою/ }));
+    await act(async () => {
+      onDetectedRef.current?.("https://example.com/not-a-receipt");
     });
 
-    it("an unrelated QR shows an inline error and stays on the camera stage", async () => {
-      renderSheet();
-      fireEvent.click(screen.getByRole("button", { name: /Скан QR камерою/ }));
-      await act(async () => {
-        onDetectedRef.current?.("https://example.com/not-a-receipt");
-      });
+    expect(lookupReceiptMock).not.toHaveBeenCalled();
+    expect(screen.getByText(/не схожий на чек ДПС/)).toBeInTheDocument();
+  });
 
-      expect(lookupReceiptMock).not.toHaveBeenCalled();
-      expect(screen.getByText(/не схожий на чек ДПС/)).toBeInTheDocument();
+  it("surfaces the server's human message when the DPS lookup fails (e.g. not found)", async () => {
+    lookupReceiptMock.mockRejectedValue(
+      new ApiError({
+        kind: "http",
+        status: 404,
+        message: "HTTP 404",
+        url: "https://api.test/finyk/receipts/lookup",
+        body: {
+          error:
+            "Чек ще не зʼявився в реєстрі ДПС, спробуй за кілька хвилин або сфотографуй чек.",
+        },
+      }),
+    );
+    renderSheet();
+    fireEvent.click(screen.getByRole("button", { name: /Скан QR камерою/ }));
+    await act(async () => {
+      onDetectedRef.current?.(DPS_URL);
     });
 
-    it("surfaces the server's human message when the DPS lookup fails (e.g. not found)", async () => {
-      lookupReceiptMock.mockRejectedValue(
-        new ApiError({
-          kind: "http",
-          status: 404,
-          message: "HTTP 404",
-          url: "https://api.test/finyk/receipts/lookup",
-          body: {
-            error:
-              "Чек ще не зʼявився в реєстрі ДПС, спробуй за кілька хвилин або сфотографуй чек.",
-          },
-        }),
-      );
-      renderSheet();
-      fireEvent.click(screen.getByRole("button", { name: /Скан QR камерою/ }));
-      await act(async () => {
-        onDetectedRef.current?.(DPS_URL);
-      });
-
-      await waitFor(() =>
-        expect(
-          screen.getByText(/ще не зʼявився в реєстрі ДПС/),
-        ).toBeInTheDocument(),
-      );
-    });
-  },
-);
+    await waitFor(() =>
+      expect(
+        screen.getByText(/ще не зʼявився в реєстрі ДПС/),
+      ).toBeInTheDocument(),
+    );
+  });
+});
 
 describe("ReceiptScanSheet — photo upload path", () => {
   function selectPhoto(file: File) {
@@ -216,46 +226,152 @@ describe("ReceiptScanSheet — photo upload path", () => {
     fireEvent.change(input, { target: { files: [file] } });
   }
 
-  it.skipIf(!DPS_QR_SCAN_ENABLED)(
-    "uses the QR-in-photo lookup path when zxing finds a DPS QR in the image",
-    async () => {
-      decodeQrFromImageFileMock.mockResolvedValue(DPS_URL);
-      lookupReceiptMock.mockResolvedValue({ draft: draft() });
-      renderSheet();
+  it("не надсилає фото, якщо сканер закрито під час підготовки", async () => {
+    const read = FileReader.prototype.readAsDataURL;
+    let finishReading: (() => Promise<void>) | undefined;
+    const reading = vi
+      .spyOn(FileReader.prototype, "readAsDataURL")
+      .mockImplementationOnce(function (this: FileReader, file) {
+        finishReading = () =>
+          new Promise<void>((resolve) => {
+            this.addEventListener("loadend", () => resolve(), { once: true });
+            read.call(this, file);
+          });
+      });
+    const { unmount } = renderSheet();
+    try {
+      selectPhoto(new File(["receipt"], "receipt.jpg", { type: "image/jpeg" }));
+      await waitFor(() => expect(reading).toHaveBeenCalledOnce());
 
+      unmount();
       await act(async () => {
-        selectPhoto(
-          new File([new Uint8Array(10)], "chek.jpg", { type: "image/jpeg" }),
-        );
+        await finishReading?.();
       });
 
-      await waitFor(() => expect(lookupReceiptMock).toHaveBeenCalled());
       expect(analyzeReceiptMock).not.toHaveBeenCalled();
-      await waitFor(() =>
-        expect(screen.getByDisplayValue("АТБ")).toBeInTheDocument(),
+    } finally {
+      reading.mockRestore();
+    }
+  });
+
+  it("скасовує поточний запит розпізнавання при закритті сканера", async () => {
+    analyzeReceiptMock.mockImplementation(
+      (_body: unknown, { signal }: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason), {
+            once: true,
+          });
+        }),
+    );
+    const { unmount } = renderSheet();
+
+    selectPhoto(new File(["receipt"], "receipt.jpg", { type: "image/jpeg" }));
+    await waitFor(() => expect(analyzeReceiptMock).toHaveBeenCalledOnce());
+    const signal = analyzeReceiptMock.mock.calls[0]?.[1]?.signal as
+      AbortSignal | undefined;
+    expect(signal?.aborted).toBe(false);
+
+    await act(async () => {
+      unmount();
+    });
+
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it("uses the QR-in-photo lookup path when zxing finds a DPS QR in the image", async () => {
+    qrGate.enabled = true;
+    decodeQrFromImageFileMock.mockResolvedValue(DPS_URL);
+    lookupReceiptMock.mockResolvedValue({ draft: draft() });
+    renderSheet();
+
+    await act(async () => {
+      selectPhoto(
+        new File([new Uint8Array(10)], "chek.jpg", { type: "image/jpeg" }),
       );
-    },
-  );
+    });
 
-  it.skipIf(DPS_QR_SCAN_ENABLED)(
-    "з вимкненим ДПС-гейтом фото йде ОДРАЗУ у vision — QR-декод навіть не викликається",
-    async () => {
-      analyzeReceiptMock.mockResolvedValue({
-        draft: draft({ source: "vision", fiscalNum: null, store: "Сільпо" }),
-      });
-      renderSheet();
+    await waitFor(() => expect(lookupReceiptMock).toHaveBeenCalled());
+    expect(analyzeReceiptMock).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.getByDisplayValue("АТБ")).toBeInTheDocument(),
+    );
+  });
 
-      await act(async () => {
-        selectPhoto(
-          new File([new Uint8Array(10)], "chek.jpg", { type: "image/jpeg" }),
-        );
-      });
+  it("розпізнає те саме фото, якщо ДПС не знайшла чек за QR", async () => {
+    qrGate.enabled = true;
+    decodeQrFromImageFileMock.mockResolvedValue(DPS_URL);
+    lookupReceiptMock.mockRejectedValue(new Error("DPS unavailable"));
+    analyzeReceiptMock.mockResolvedValue({
+      draft: draft({ source: "vision", fiscalNum: null, store: "Сільпо" }),
+    });
+    renderSheet();
 
-      await waitFor(() => expect(analyzeReceiptMock).toHaveBeenCalled());
-      expect(decodeQrFromImageFileMock).not.toHaveBeenCalled();
-      expect(lookupReceiptMock).not.toHaveBeenCalled();
-    },
-  );
+    selectPhoto(new File(["receipt"], "receipt.jpg", { type: "image/jpeg" }));
+
+    expect(await screen.findByDisplayValue("Сільпо")).toBeInTheDocument();
+    const signal = lookupReceiptMock.mock.calls[0]?.[1]?.signal;
+    expect(analyzeReceiptMock).toHaveBeenCalledExactlyOnceWith(
+      { image_base64: "cmVjZWlwdA==", mime_type: "image/jpeg" },
+      { signal },
+    );
+  });
+
+  it("закриття під час пошуку за QR не запускає розпізнавання як запасний шлях", async () => {
+    qrGate.enabled = true;
+    decodeQrFromImageFileMock.mockResolvedValue(DPS_URL);
+    lookupReceiptMock.mockImplementation(
+      (_body: unknown, { signal }: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason), {
+            once: true,
+          });
+        }),
+    );
+    const { unmount } = renderSheet();
+
+    selectPhoto(new File(["receipt"], "receipt.jpg", { type: "image/jpeg" }));
+    await waitFor(() => expect(lookupReceiptMock).toHaveBeenCalledOnce());
+    const signal = lookupReceiptMock.mock.calls[0]?.[1]?.signal as AbortSignal;
+
+    await act(async () => {
+      unmount();
+    });
+
+    expect(signal.aborted).toBe(true);
+    expect(analyzeReceiptMock).not.toHaveBeenCalled();
+  });
+
+  it("після відхиленого файлу дозволяє повторно вибрати фото", async () => {
+    analyzeReceiptMock.mockResolvedValue({
+      draft: draft({ source: "vision", fiscalNum: null, store: "Сільпо" }),
+    });
+    renderSheet();
+
+    selectPhoto(new File(["receipt"], "receipt.txt", { type: "text/plain" }));
+    expect(await screen.findByText(/Обери файл зображення/)).toBeVisible();
+    expect(analyzeReceiptMock).not.toHaveBeenCalled();
+
+    selectPhoto(new File(["receipt"], "receipt.jpg", { type: "image/jpeg" }));
+    expect(await screen.findByDisplayValue("Сільпо")).toBeInTheDocument();
+    expect(analyzeReceiptMock).toHaveBeenCalledOnce();
+  });
+
+  it("з вимкненим ДПС-гейтом фото йде ОДРАЗУ у vision — QR-декод навіть не викликається", async () => {
+    analyzeReceiptMock.mockResolvedValue({
+      draft: draft({ source: "vision", fiscalNum: null, store: "Сільпо" }),
+    });
+    renderSheet();
+
+    await act(async () => {
+      selectPhoto(
+        new File([new Uint8Array(10)], "chek.jpg", { type: "image/jpeg" }),
+      );
+    });
+
+    await waitFor(() => expect(analyzeReceiptMock).toHaveBeenCalled());
+    expect(decodeQrFromImageFileMock).not.toHaveBeenCalled();
+    expect(lookupReceiptMock).not.toHaveBeenCalled();
+  });
 
   it("показує «Розпізнаю чек…», поки vision у польоті", async () => {
     // Бета-фідбек №5 (2026-08-18): статус має називати ФАЗУ, а не стояти
@@ -481,6 +597,15 @@ describe("ReceiptScanSheet — чеки пачкою (multiple-пікер)", () 
     expect(
       screen.getByRole("button", { name: "Зберегти вибрані (2)" }),
     ).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Редагувати" })[0]!);
+    fireEvent.change(screen.getByLabelText("Категорія"), {
+      target: { value: "food" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /До списку чеків/ }));
+
+    expect(screen.getByLabelText("Категорія: АТБ")).toHaveValue("food");
+    expect(screen.getByLabelText("Категорія: Сільпо")).toHaveValue("other");
   });
 
   it("заповнення полів у review порожнього чека повертає його у вибрані", async () => {

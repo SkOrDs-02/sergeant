@@ -27,9 +27,8 @@ export interface WeeklyDigestRecord {
   generatedAt?: string | number;
   weekKey?: string;
   weekRange?: string;
-  // Module-specific summaries live under freeform keys. We deliberately
-  // keep this open so the shared helpers never parse the body; the UI
-  // layer (web card) owns the per-module render contract.
+  // Keep report metadata open for consumers that render additional facts.
+  // The cache reader validates fields displayed directly by the cards.
   [key: string]: unknown;
 }
 
@@ -73,13 +72,62 @@ export function digestStorageKey(weekKey: string): string {
   return `${STORAGE_KEYS.WEEKLY_DIGEST_PREFIX}${weekKey}`;
 }
 
+function isDigestObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isDigestText(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function cleanDigestTextList(record: Record<string, unknown>, key: string) {
+  const values = record[key];
+  if (Array.isArray(values)) record[key] = values.filter(isDigestText);
+  else delete record[key];
+}
+
+function normalizeWeeklyDigestRecord(
+  value: unknown,
+): WeeklyDigestRecord | null {
+  if (!isDigestObject(value)) return null;
+  const record = { ...value };
+  const generatedAt = record["generatedAt"];
+  if (
+    (typeof generatedAt !== "string" && typeof generatedAt !== "number") ||
+    !Number.isFinite(new Date(generatedAt).getTime())
+  ) {
+    delete record["generatedAt"];
+  }
+  for (const key of ["weekKey", "weekRange"] as const) {
+    if (!isDigestText(record[key])) delete record[key];
+  }
+
+  cleanDigestTextList(record, "overallRecommendations");
+  for (const key of ["finyk", "fizruk", "nutrition", "routine"] as const) {
+    const value = record[key];
+    if (value === null) continue;
+    if (!isDigestObject(value)) {
+      delete record[key];
+      continue;
+    }
+
+    const section = { ...value };
+    for (const field of ["summary", "comment"] as const) {
+      if (!isDigestText(section[field])) delete section[field];
+    }
+    cleanDigestTextList(section, "recommendations");
+    record[key] = section;
+  }
+  return record;
+}
+
 /**
  * Load a persisted digest for the given week. Returns `null` on:
  *  - missing payload,
  *  - malformed JSON,
  *  - non-object payloads (arrays / primitives).
  *
- * Never throws.
+ * Never throws. Older records keep their readable text and unrelated metadata.
  */
 export function loadDigest(
   weekKey: string,
@@ -93,11 +141,7 @@ export function loadDigest(
   }
   if (raw == null || raw === "") return null;
   try {
-    const parsed: unknown = JSON.parse(raw);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      return parsed as WeeklyDigestRecord;
-    }
-    return null;
+    return normalizeWeeklyDigestRecord(JSON.parse(raw));
   } catch {
     return null;
   }
@@ -118,21 +162,27 @@ export function hasLiveWeeklyDigest(
   storage: StorageReader,
   now: Date = new Date(),
 ): boolean {
-  if (now.getDay() === 1) return true;
-  const wk = getWeekKey(now);
-  const cur = loadDigest(wk, storage);
-  if (cur) return true;
+  return (
+    now.getDay() === 1 || getLiveWeeklyDigestWeekKey(storage, now) !== null
+  );
+}
+
+/** Select the cached week to open: current first, then a fresh previous week. */
+export function getLiveWeeklyDigestWeekKey(
+  storage: StorageReader,
+  now: Date = new Date(),
+): string | null {
+  const currentWeek = getWeekKey(now);
+  if (loadDigest(currentWeek, storage)) return currentWeek;
+
   const prev = new Date(now);
   prev.setDate(now.getDate() - 7);
-  const prevDigest = loadDigest(getWeekKey(prev), storage);
+  const previousWeek = getWeekKey(prev);
+  const prevDigest = loadDigest(previousWeek, storage);
   if (prevDigest?.generatedAt !== undefined) {
-    const generatedAt = new Date(
-      prevDigest.generatedAt as string | number,
-    ).getTime();
-    if (Number.isFinite(generatedAt)) {
-      const ageMs = now.getTime() - generatedAt;
-      if (ageMs >= 0 && ageMs <= FRESH_DIGEST_AGE_MS) return true;
-    }
+    const generatedAt = new Date(prevDigest.generatedAt).getTime();
+    const ageMs = now.getTime() - generatedAt;
+    if (ageMs >= 0 && ageMs <= FRESH_DIGEST_AGE_MS) return previousWeek;
   }
-  return false;
+  return null;
 }

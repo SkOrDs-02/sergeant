@@ -27,6 +27,9 @@ import { getCachedFizrukSqliteState } from "../../../../modules/fizruk/lib/sqlit
 
 type RawExerciseDef = FizrukData.RawExerciseDef;
 
+/** Маркер вибору в чернетці, який ніколи не записується як ID вправи. */
+export const CREATE_ATTACHMENT_EXERCISE = "__new__";
+
 /** Пробіли всередині зводяться до одного: «Жим  штанги» не стає новою вправою. */
 function squash(s: unknown): string {
   return String(s ?? "")
@@ -47,6 +50,7 @@ function labelsOf(ex: RawExerciseDef): string[] {
 export interface ChatExerciseResolver {
   /** Вправа з каталогу/custom, або щойно створена custom-вправа. */
   resolve(name: string): RawExerciseDef;
+  createCustom(name: string): RawExerciseDef;
   /** Створені цим резолвером custom-вправи (ще НЕ записані в базу). */
   readonly created: readonly RawExerciseDef[];
 }
@@ -90,6 +94,7 @@ export function __resetPendingChatExercisesForTests(): void {
 
 export function createChatExerciseResolver(): ChatExerciseResolver {
   const created: RawExerciseDef[] = [];
+  const explicitlyCreated = new Map<string, RawExerciseDef>();
 
   function pool(): RawExerciseDef[] {
     return FizrukData.mergeExerciseCatalog(
@@ -129,8 +134,24 @@ export function createChatExerciseResolver(): ChatExerciseResolver {
     };
   }
 
+  function addCustom(name: string): RawExerciseDef {
+    const custom = buildCustom(name);
+    created.push(custom);
+    pendingCustom.set(custom.id, { def: custom, at: Date.now() });
+    return custom;
+  }
+
   return {
     created,
+    createCustom(rawName) {
+      const name = squash(rawName);
+      const key = norm(name);
+      const existing = explicitlyCreated.get(key);
+      if (existing) return existing;
+      const custom = addCustom(name);
+      explicitlyCreated.set(key, custom);
+      return custom;
+    },
     resolve(rawName: string): RawExerciseDef {
       const name = squash(rawName);
       const q = norm(name);
@@ -144,10 +165,7 @@ export function createChatExerciseResolver(): ChatExerciseResolver {
       );
       if (byLabel.length === 1 && byLabel[0]) return adopt(byLabel[0]);
 
-      const custom = buildCustom(name);
-      created.push(custom);
-      pendingCustom.set(custom.id, { def: custom, at: Date.now() });
-      return custom;
+      return addCustom(name);
     },
   };
 }

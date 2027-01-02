@@ -5,17 +5,17 @@
  *   - a week/month period selector with prev/next offset navigation
  *   - a weekly-digest slot (placeholder until H4 lands the real card)
  *   - four lazy per-domain report cards (Fitness / Expenses / Routine /
- *     Nutrition), each a self-contained chunk that reads its own MMKV
- *     shard and renders a skeleton while loading
+ *     Nutrition), each a self-contained chunk that renders a skeleton
+ *     while loading
  *   - a cross-module insights list
- *   - a Premium-gated PDF/HTML export action
+ *   - an optional HTML share action
  *
  * Day boundaries follow Europe/Kyiv semantics via `getPeriodRange`
  * (week = пн–нд). Money is kopiykas in storage, converted to hryvnia for
  * display inside the spending card.
  */
 
-import { lazy, Suspense, useCallback, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -32,7 +32,7 @@ import { Button } from "@/components/ui/Button";
 import { useFlag } from "@/core/lib/featureFlags";
 
 import { getPeriodRange, type Period } from "./reports/hubReports.aggregation";
-import { generateInsights } from "./reports/insightsEngine";
+import { useReportInsights } from "./reports/insightsEngine";
 import { exportReport } from "./reports/exportReport";
 
 const FitnessCard = lazy(() => import("./reports/FitnessCard"));
@@ -143,14 +143,16 @@ export function HubReports({ onClose }: HubReportsProps) {
   const router = useRouter();
   const [period, setPeriod] = useState<Period>("week");
   const [offset, setOffset] = useState(0);
-  const [exporting, setExporting] = useState(false);
+  const [exportStatus, setExportStatus] = useState<"idle" | "busy" | "error">(
+    "idle",
+  );
 
   const exportEnabled = useFlag(EXPORT_FLAG_ID);
 
   const label = formatPeriodLabel(period, offset);
   const isCurrentPeriod = offset === 0;
 
-  const insights = useMemo(() => generateInsights(), []);
+  const insights = useReportInsights();
 
   const handleClose = useCallback(() => {
     if (onClose) onClose();
@@ -158,17 +160,15 @@ export function HubReports({ onClose }: HubReportsProps) {
     else router.replace("/(tabs)");
   }, [onClose, router]);
 
-  const handleExport = useCallback(() => {
-    if (!exportEnabled) {
-      // TODO(mobile-entitlement-gate): 2027-03-31 — open the Premium paywall instead of a no-op once
-      // the mobile entitlement surface exists (web opens PaywallModal here).
-      return;
+  const handleExport = useCallback(async () => {
+    setExportStatus("busy");
+    try {
+      await exportReport({ title: "Sergeant · звіт", subtitle: label });
+      setExportStatus("idle");
+    } catch {
+      setExportStatus("error");
     }
-    setExporting(true);
-    void exportReport({ title: "Sergeant · звіт", subtitle: label }).finally(
-      () => setExporting(false),
-    );
-  }, [exportEnabled, label]);
+  }, [label]);
 
   return (
     <SafeAreaView
@@ -293,15 +293,27 @@ export function HubReports({ onClose }: HubReportsProps) {
           </View>
         )}
 
-        <Button
-          variant="secondary"
-          onPress={handleExport}
-          loading={exporting}
-          leftIcon={<Download size={16} color="#1c1917" />}
-          accessibilityLabel="Експортувати звіт"
-        >
-          Експортувати PDF
-        </Button>
+        {exportEnabled ? (
+          <View className="gap-2">
+            <Button
+              variant="secondary"
+              onPress={() => void handleExport()}
+              loading={exportStatus === "busy"}
+              leftIcon={<Download size={16} color="#1c1917" />}
+            >
+              Експортувати HTML
+            </Button>
+            {exportStatus === "error" ? (
+              <Text
+                accessibilityRole="alert"
+                accessibilityLiveRegion="polite"
+                className="text-sm text-danger"
+              >
+                Не вдалося експортувати звіт
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );

@@ -89,18 +89,19 @@ function NumberField({
 const STORAGE_ERR_MSG = "Не вдалося зберегти налаштування Їжі.";
 
 export function NutritionSection() {
-  // data-04: prefs читаються з кешу живцем (тік), а не один раз у `useState`,
-  // а до гідратації (кеш без рядка prefs і початковий pull ще не завершено)
-  // контроли заблоковані: запис із дефолтів стер би шаблони страв, ціль і
-  // нагадування на всіх пристроях.
-  const { prefs, hydrated } = useNutritionPrefsSnapshot();
+  // Значення оновлюються з кешу, а редагування чекає готовності запису.
+  const { prefs, writable } = useNutritionPrefsSnapshot();
   const [storageErr, setStorageErr] = useState<string>("");
 
   // Пишемо ЛИШЕ змінене поле: решту `patchNutritionPrefs` бере з актуального
   // кешу в момент виклику, а не зі стану цього компонента.
-  const patchPrefs = useCallback((patch: Partial<NutritionPrefs>) => {
-    setStorageErr(patchNutritionPrefs(patch) ? "" : STORAGE_ERR_MSG);
-  }, []);
+  const patchPrefs = useCallback(
+    (patch: Partial<NutritionPrefs>) => {
+      if (!writable) return;
+      setStorageErr(patchNutritionPrefs(patch) ? "" : STORAGE_ERR_MSG);
+    },
+    [writable],
+  );
 
   const navigate = useNavigate();
 
@@ -125,7 +126,7 @@ export function NutritionSection() {
         </div>
       )}
 
-      {!hydrated && (
+      {!writable && (
         <p className="text-style-body text-subtle leading-snug">
           Налаштування Їжі ще завантажуються.
         </p>
@@ -137,7 +138,7 @@ export function NutritionSection() {
           suffix="мл"
           value={prefs.waterGoalMl}
           placeholder="2000"
-          disabled={!hydrated}
+          disabled={!writable}
           onCommit={(v) =>
             patchPrefs({
               waterGoalMl: v != null ? v : defaultNutritionPrefs().waterGoalMl,
@@ -148,7 +149,7 @@ export function NutritionSection() {
           label="Коригувати норму за вагою"
           description="Щотижня уточнює ціль за журналом їжі й вагою. Ручна правка денного плану ставить його на паузу."
           checked={prefs.adaptiveGoalEnabled}
-          disabled={!hydrated}
+          disabled={!writable}
           onChange={(checked) =>
             patchPrefs({
               adaptiveGoalEnabled: checked,
@@ -160,7 +161,7 @@ export function NutritionSection() {
           label="Більше білка в день тренування"
           description={`Коли у Фізруку є завершене тренування, ціль білка в цей день вища на ${TRAINING_DAY_PROTEIN_G_PER_KG.toString().replace(".", ",")} г на кг ваги (від ${TRAINING_DAY_PROTEIN_MIN_BONUS_G} до ${TRAINING_DAY_PROTEIN_MAX_BONUS_G} г, без ваги ${TRAINING_DAY_PROTEIN_FALLBACK_BONUS_G} г). Калорії не змінюються.`}
           checked={prefs.trainingDayProteinEnabled}
-          disabled={!hydrated}
+          disabled={!writable}
           onChange={(checked) =>
             patchPrefs({ trainingDayProteinEnabled: checked })
           }

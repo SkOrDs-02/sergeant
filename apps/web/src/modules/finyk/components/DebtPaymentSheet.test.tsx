@@ -80,4 +80,29 @@ describe("DebtPaymentSheet", () => {
       expect.objectContaining({ account: "cash", note: "Ключ", amount: 100 }),
     );
   });
+
+  it("не записує платіж за межами календаря через Enter або кнопку", () => {
+    const onSubmit = setup();
+    const amount = screen.getByLabelText(/Сума/);
+    const date = screen.getByLabelText("Дата");
+    const submit = screen.getByRole("button", { name: "Внести" });
+    fireEvent.change(amount, { target: { value: "100" } });
+    fireEvent.change(date, { target: { value: "1969-12-31" } });
+
+    expect(screen.getByText("Дата поза допустимим діапазоном.")).toBeVisible();
+    fireEvent.keyDown(amount, { key: "Enter" });
+    fireEvent.click(submit);
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(submit).toBeDisabled();
+
+    fireEvent.change(date, { target: { value: "2099-12-31" } });
+    expect(screen.getByText(/Дата в майбутньому/)).toBeVisible();
+    expect(submit).toBeDisabled();
+
+    fireEvent.change(date, { target: { value: "1970-01-01" } });
+    fireEvent.keyDown(amount, { key: "Enter" });
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ amount: 100, dayKey: "1970-01-01" }),
+    );
+  });
 });

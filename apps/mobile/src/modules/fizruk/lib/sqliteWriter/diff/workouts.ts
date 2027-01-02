@@ -11,11 +11,16 @@
  */
 
 import { diffArray } from "./diffArray";
+import type { WorkoutSetType } from "@sergeant/shared";
 
 export interface FizrukSetSnapshot {
   readonly weightKg: number;
   readonly reps: number;
   readonly rpe?: number | null;
+  readonly durationSec?: number;
+  readonly distanceM?: number;
+  readonly done?: boolean | null;
+  readonly setType?: WorkoutSetType | null;
   readonly [extra: string]: unknown;
 }
 
@@ -27,6 +32,7 @@ export interface FizrukItemSnapshot {
   readonly musclesPrimary: string[];
   readonly musclesSecondary: string[];
   readonly type: string;
+  readonly measure?: string;
   readonly sets?: FizrukSetSnapshot[];
   readonly durationSec?: number;
   readonly distanceM?: number;

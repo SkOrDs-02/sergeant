@@ -39,6 +39,30 @@ function endpoints() {
 }
 
 describe("createSpeechEndpoints.synthesize", () => {
+  it.each([null, "gateway timeout"])(
+    "returns unavailable if the gateway sends a JSON primitive: %j",
+    async (body) => {
+      mockFetch(jsonRes(503, body));
+      expect(await endpoints().synthesize({ text: "Привіт" })).toEqual({
+        outcome: "unavailable",
+        status: 503,
+      });
+    },
+  );
+  it("повертає unavailable, якщо проксі віддав HTML замість JSON із помилкою", async () => {
+    mockFetch(
+      new Response("<html>Service unavailable</html>", {
+        status: 503,
+        headers: { "content-type": "text/html" },
+      }),
+    );
+
+    expect(await endpoints().synthesize({ text: "а" })).toEqual({
+      outcome: "unavailable",
+      status: 503,
+    });
+  });
+
   it("шле JSON із текстом і повертає аудіо-блоб", async () => {
     const fetchMock = mockFetch(
       new Response(new Uint8Array([1, 2, 3]), {

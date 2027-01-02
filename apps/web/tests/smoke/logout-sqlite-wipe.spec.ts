@@ -29,6 +29,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
 const API = process.env["VITE_API_BASE_URL"] ?? "http://127.0.0.1:3000";
 const PARTITION = "sergeant-[A-Za-z0-9_-]+\\.db";
 const PENDING_WIPE_KEY = "sqlite_pending_wipe_v1";
+const ALLOW_PRUNE = "test-allow-pending-wipe-cleanup";
 
 async function register(page: Page) {
   const nonce = crypto.randomUUID();
@@ -67,73 +68,167 @@ async function addExpense(page: Page, title: string) {
   await expect(dialog).toBeHidden();
 }
 
-test("@storage priv-05: після виходу дані користувача стерті з OPFS, маркер стирання знято", async ({
-  page,
-}) => {
-  test.setTimeout(150_000);
-  const errors = await collectPageErrors(page);
-  const title = `WIPE ${crypto.randomUUID()}`;
-  const probe = { needles: [title], headerPattern: PARTITION };
+const scenarios = [
+  { label: "після виходу дані стерті з OPFS, маркер знято", stallWipe: false },
+  {
+    label: "після таймауту wipe і відмови prune маркер зберігається до повтору",
+    stallWipe: true,
+  },
+];
 
-  await seedFTUX(page, "post-ftux", { extra: { finyk_manual_only_v1: "1" } });
-  await register(page);
-  await page.goto("/finyk/transactions", { waitUntil: "domcontentloaded" });
-  await addExpense(page, title);
+for (const { label, stallWipe } of scenarios) {
+  test(`@storage priv-05: ${label}`, async ({ page, browserName }) => {
+    test.skip(
+      stallWipe && browserName !== "chromium",
+      "Потрібен робочий OPFS SAH.",
+    );
+    test.setTimeout(150_000);
+    const errors = await collectPageErrors(page);
+    const title = `WIPE ${crypto.randomUUID()}`;
+    const probe = { needles: [title], headerPattern: PARTITION };
 
-  // Запис дійшов до сервера: вихід не питатиме про незбережене, а сам факт
-  // доставки відрізняє «стерто» від «ще не лягло».
-  await expect
-    .poll(
-      async () => {
-        const res = await page
-          .context()
-          .request.get(`${API}/api/v2/sync/pull?since=0`);
-        if (res.status() !== 200) return 0;
-        const data = (await res.json()) as SyncV2PullResponse;
-        return data.ops.filter((op) => JSON.stringify(op.row).includes(title))
-          .length;
-      },
-      { timeout: 60_000 },
-    )
-    .toBe(1);
+    await seedFTUX(page, "post-ftux", { extra: { finyk_manual_only_v1: "1" } });
+    if (stallWipe) {
+      await page.addInitScript((allowPruneKey) => {
+        const NativeWorker = window.Worker;
+        const probe = { received: false, blockedPrune: false };
+        window.Worker = class WipeProbe extends NativeWorker {
+          constructor(url: string | URL, options?: WorkerOptions) {
+            super(url, options);
+            if (
+              !/\/sqliteWorker-[\w-]+\.js$/.test(
+                new URL(url, location.href).pathname,
+              )
+            ) {
+              return;
+            }
+            const send = this.postMessage.bind(this);
+            Object.defineProperty(this, "postMessage", {
+              value: (
+                message: { kind?: string; force?: string[] },
+                ...options: unknown[]
+              ) => {
+                if (message.kind === "wipe") {
+                  probe.received = true;
+                  return;
+                }
+                if (
+                  message.kind === "prune" &&
+                  message.force?.length &&
+                  !sessionStorage.getItem(allowPruneKey)
+                ) {
+                  probe.blockedPrune = true;
+                  throw new Error("Test: force-prune temporarily failed");
+                }
+                return Reflect.apply(send, undefined, [message, ...options]);
+              },
+            });
+          }
+        };
+        Object.defineProperty(window, "sqliteWipeProbe", { value: probe });
+      }, ALLOW_PRUNE);
+    }
+    await register(page);
+    await page.goto("/finyk/transactions", { waitUntil: "domcontentloaded" });
+    await addExpense(page, title);
 
-  // Передумова: текст справді лежить у файлі партиції користувача, не в anon.
-  const before = await probeOpfs(page, probe);
-  const holder = before.find((f) => f.needles.includes(title));
-  expect(holder?.partition).toBeTruthy();
-  expect(holder?.partition).not.toBe("sergeant-anon.db");
+    // Запис дійшов до сервера: вихід не питатиме про незбережене, а сам факт
+    // доставки відрізняє «стерто» від «ще не лягло».
+    await expect
+      .poll(
+        async () => {
+          const res = await page
+            .context()
+            .request.get(`${API}/api/v2/sync/pull?since=0`);
+          if (res.status() !== 200) return 0;
+          const data = (await res.json()) as SyncV2PullResponse;
+          return data.ops.filter((op) => JSON.stringify(op.row).includes(title))
+            .length;
+        },
+        { timeout: 60_000 },
+      )
+      .toBe(1);
 
-  await page.goto("/profile", { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "Вийти", exact: true }).click();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: "Вийти", exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/sign-in/, { timeout: 30_000 });
+    // Передумова: текст справді лежить у файлі партиції користувача, не в anon.
+    const before = await probeOpfs(page, probe);
+    const holder = before.find((f) => f.needles.includes(title));
+    expect(holder?.partition).toBeTruthy();
+    expect(holder?.partition).not.toBe("sergeant-anon.db");
 
-  await expect
-    .poll(
-      async () =>
-        (await probeOpfs(page, probe)).filter((f) => f.needles.includes(title))
-          .length,
-      { timeout: 30_000, message: "текст витрати лишився в OPFS після виходу" },
-    )
-    .toBe(0);
+    await page.goto("/profile", { waitUntil: "domcontentloaded" });
+    if (stallWipe) await page.clock.install();
+    await page.getByRole("button", { name: "Вийти", exact: true }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Вийти", exact: true })
+      .click();
+    if (stallWipe) {
+      await expect
+        .poll(() =>
+          page.evaluate(() => Reflect.get(window, "sqliteWipeProbe").received),
+        )
+        .toBe(true);
+      const pending = await page.evaluate(
+        (key) => localStorage.getItem(key),
+        PENDING_WIPE_KEY,
+      );
+      expect(pending).toContain(holder?.partition);
+      await page.clock.fastForward(31_000);
+    }
+    await expect(page).toHaveURL(/\/sign-in/, { timeout: 30_000 });
 
-  // Анонімну партицію вихід не чіпає (там можуть лежати чернетки).
-  const after = await probeOpfs(page, probe);
-  expect(after.some((f) => f.partition === "sergeant-anon.db")).toBe(true);
+    if (stallWipe) {
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => Reflect.get(window, "sqliteWipeProbe").blockedPrune,
+          ),
+        )
+        .toBe(true);
+      const pending = await page.evaluate(
+        (key) => localStorage.getItem(key),
+        PENDING_WIPE_KEY,
+      );
+      expect(pending).toContain(holder?.partition);
+      expect(
+        (await probeOpfs(page, probe)).some((f) => f.needles.includes(title)),
+      ).toBe(true);
 
-  // Маркер знято: стирання довершено, а не відкладено на наступний старт.
-  await expect
-    .poll(
-      () =>
-        page.evaluate(
-          (key) => window.localStorage.getItem(key),
-          PENDING_WIPE_KEY,
-        ),
-      { timeout: 30_000 },
-    )
-    .toBeNull();
-  expect(errors).toEqual([]);
-});
+      await page.evaluate(
+        (key) => sessionStorage.setItem(key, "1"),
+        ALLOW_PRUNE,
+      );
+      await page.reload({ waitUntil: "domcontentloaded" });
+    }
+
+    await expect
+      .poll(
+        async () =>
+          (await probeOpfs(page, probe)).filter((f) =>
+            f.needles.includes(title),
+          ).length,
+        {
+          timeout: 30_000,
+          message: "текст витрати лишився в OPFS після виходу",
+        },
+      )
+      .toBe(0);
+
+    // Анонімну партицію вихід не чіпає (там можуть лежати чернетки).
+    const after = await probeOpfs(page, probe);
+    expect(after.some((f) => f.partition === "sergeant-anon.db")).toBe(true);
+
+    // Маркер знято: стирання довершено, а не відкладено на наступний старт.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            (key) => window.localStorage.getItem(key),
+            PENDING_WIPE_KEY,
+          ),
+        { timeout: 30_000 },
+      )
+      .toBeNull();
+    expect(errors).toEqual([]);
+  });
+}

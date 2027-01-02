@@ -16,6 +16,7 @@ import {
   peekFizrukDualWriteState,
 } from "../../../../modules/fizruk/lib/fizrukDualWriteState";
 import { getCachedFizrukSqliteState } from "../../../../modules/fizruk/lib/sqliteReader";
+import { CREATE_ATTACHMENT_EXERCISE } from "./exerciseResolve";
 
 const ALIAS_KEY_MAX = 200;
 
@@ -41,7 +42,13 @@ export function withExerciseAliases(
 ): AttachmentWorkout {
   const aliases = currentAliases();
   let changed = false;
-  const exercises = w.exercises.map((ex) => {
+  const exercises = w.exercises.map((candidate) => {
+    // Тільки редактор може явно позначити створення нової вправи.
+    const ex =
+      candidate.catalogId === CREATE_ATTACHMENT_EXERCISE
+        ? { ...candidate, catalogId: null, matchConfidence: 0 }
+        : candidate;
+    if (ex !== candidate) changed = true;
     const id = aliases[exerciseAliasKey(ex.nameSource)];
     if (!id || !knownIds.has(id) || ex.catalogId === id) return ex;
     changed = true;

@@ -116,8 +116,24 @@ export interface SqliteDbHandle {
  */
 const ANON_USER_KEY = "anon";
 
-let inFlight: Promise<SqliteDbHandle> | null = null;
-let inFlightKey: string | null = null;
+type SqliteReopenReason = "handoff" | "partition-switch";
+
+interface InitializedSqliteDb {
+  readonly handle: SqliteDbHandle;
+  readonly open: OpenedDb;
+}
+
+interface PendingSqliteOpen {
+  readonly key: string;
+  readonly promise: Promise<SqliteDbHandle>;
+  retire(
+    cleanup: (db: InitializedSqliteDb) => Promise<void>,
+    reopen?: boolean,
+  ): Promise<void>;
+}
+
+let inFlight: PendingSqliteOpen | null = null;
+let partitionClosing: Promise<void> | null = null;
 let resolved: SqliteDbHandle | null = null;
 let resolvedKey: string | null = null;
 /** The currently-open low-level DB, retained so {@link wipeSqliteDb} can
@@ -163,7 +179,10 @@ export async function switchSqliteUser(
   userId: string | null | undefined,
 ): Promise<void> {
   const key = sanitizeUserKey(userId);
-  if (key === activeUserKey) return;
+  if (key === activeUserKey) {
+    await partitionClosing;
+    return;
+  }
   // Forensic trace of the storage-layer partition switch (page-audit-10 F17,
   // rec #3). Redacted to anon/user — never the raw id — so we don't regress
   // the "hash userId before logging" hardening (L10).
@@ -179,15 +198,9 @@ export async function switchSqliteUser(
   activeUserKey = key;
   activeUserId = key === ANON_USER_KEY ? null : (userId ?? null);
   if (key === ANON_USER_KEY) markKvAnonPartition();
-  const stale = resolved;
-  resolved = null;
-  resolvedKey = null;
-  inFlight = null;
-  inFlightKey = null;
-  currentOpen = null;
-  if (stale) {
-    await stale.close();
-  }
+  const close = () => closeSqliteForReopen("partition-switch");
+  const closing = partitionClosing ? partitionClosing.then(close) : close();
+  if (!(await waitForPartitionTeardown(closing))) return;
   // KV-кеш заповнено на буті з `anon`: без перечитування залогінений
   // користувач читав би анонімні значення до кінця сесії. Після `close()`,
   // бо перечитування відкриває новий handle, а два одночасно не можна.
@@ -198,6 +211,20 @@ export async function switchSqliteUser(
     await import("../security/aiAtRest")
       .then((m) => m.hydrateAtRest())
       .catch(() => undefined);
+  }
+}
+
+/** Відкриття чекають завершення teardown. Повертає, чи це останній teardown. */
+async function waitForPartitionTeardown(
+  closing: Promise<void>,
+): Promise<boolean> {
+  const ready = closing.catch(() => {});
+  partitionClosing = ready;
+  try {
+    await closing;
+    return partitionClosing === ready;
+  } finally {
+    if (partitionClosing === ready) partitionClosing = null;
   }
 }
 
@@ -220,10 +247,11 @@ export async function switchSqliteUser(
  * нічого незамінного (стадія 3, `canRemoveKvvfsStore`, priv-17).
  */
 export async function wipeSqliteDb(): Promise<void> {
-  // Snapshot + reset synchronously so any concurrent getSqliteDb() re-opens a
-  // fresh DB instead of reusing the one being wiped.
+  // Synchronously detach both the ready handle and any pending open. Wait
+  // for the wipe before letting concurrent callers open another handle.
   const open = currentOpen;
   const stale = resolved;
+  const opening = inFlight;
   const userIdBeingWiped = activeUserId;
   // Локальна репліка стерта: «pull уже був» більше не правда, доки не
   // пройде новий (гейт відновлення з файлу data-07, prefs Їжі data-04).
@@ -233,9 +261,24 @@ export async function wipeSqliteDb(): Promise<void> {
   resolved = null;
   resolvedKey = null;
   inFlight = null;
-  inFlightKey = null;
   currentOpen = null;
 
+  const clean = () => wipeSqliteHandle(stale, open, userIdBeingWiped);
+  const wiping = opening
+    ? opening.retire(({ handle, open }) =>
+        wipeSqliteHandle(handle, open, userIdBeingWiped),
+      )
+    : partitionClosing
+      ? partitionClosing.then(clean)
+      : clean();
+  await waitForPartitionTeardown(wiping);
+}
+
+async function wipeSqliteHandle(
+  stale: SqliteDbHandle | null,
+  open: OpenedDb | null,
+  userIdBeingWiped: string | null,
+): Promise<void> {
   // Ordering is backend-dependent and NOT interchangeable
   // ({@link OpenedDb.wipeBeforeClose}):
   //   - the worker backend's `wipe` message is handled INSIDE the worker,
@@ -290,13 +333,17 @@ export async function wipeSqliteDb(): Promise<void> {
  * permanently brick `getSqliteDb()` for the session.
  */
 export function getSqliteDb(): Promise<SqliteDbHandle> {
+  if (partitionClosing) return partitionClosing.then(getSqliteDb);
   const key = activeUserKey;
   if (resolved && resolvedKey === key) return Promise.resolve(resolved);
-  if (inFlight && inFlightKey === key) return inFlight;
+  if (inFlight?.key === key) return inFlight.promise;
 
-  inFlightKey = key;
-  const pending = initSqliteDb(key).then(
+  const initialization = initSqliteDb(key);
+  let finishRetiredOpen:
+    ((handle: SqliteDbHandle) => Promise<SqliteDbHandle>) | null = null;
+  const promise = initialization.then(
     ({ handle, open }) => {
+      if (finishRetiredOpen) return finishRetiredOpen(handle);
       // A user switch (setSqliteUser / wipeSqliteDb) may have landed while we
       // were initialising. Only publish the handle if its key is still active;
       // otherwise it's orphaned — close it so we don't leak an OPFS lock.
@@ -307,19 +354,29 @@ export function getSqliteDb(): Promise<SqliteDbHandle> {
       } else {
         void handle.close().catch(() => {});
       }
-      if (inFlight === pending) inFlight = null;
+      if (inFlight === opening) inFlight = null;
       return handle;
     },
     (err: unknown) => {
-      if (inFlight === pending) {
-        inFlight = null;
-        inFlightKey = null;
-      }
+      if (inFlight === opening) inFlight = null;
       throw err;
     },
   );
-  inFlight = pending;
-  return pending;
+  const opening: PendingSqliteOpen = {
+    key,
+    promise,
+    retire(cleanup, reopen = false) {
+      const closed = initialization.then(cleanup, () => undefined);
+      // У тій самій партиції можна перейти на памʼятеву базу послідовника.
+      // Запити попереднього акаунта не отримують хендл нового акаунта.
+      finishRetiredOpen = reopen
+        ? getSqliteDb
+        : (handle) => closed.catch(() => {}).then(() => handle);
+      return closed;
+    },
+  };
+  inFlight = opening;
+  return promise;
 }
 
 /**
@@ -328,7 +385,7 @@ export function getSqliteDb(): Promise<SqliteDbHandle> {
  */
 export function __resetSqliteDbForTests(): void {
   inFlight = null;
-  inFlightKey = null;
+  partitionClosing = null;
   resolved = null;
   resolvedKey = null;
   currentOpen = null;
@@ -337,25 +394,31 @@ export function __resetSqliteDbForTests(): void {
 }
 
 /**
- * Віддати базу вкладці, яка натиснула «Працювати тут».
+ * Відʼєднати поточне зʼєднання перед передачею бази чи зміною партиції.
  *
- * Сингълтон скидається СИНХРОННО, до `close()`: доки він скинутий, будь-який
- * паралельний `getSqliteDb()` відкриє нову (вже памʼятєву) базу замість того,
- * щоб дочекатись хендла, який зараз закривається.
+ * Скидаємо синглтон синхронно. Під час передачі нові запити підуть у базу
+ * послідовника, а під час зміни партиції дочекаються закриття попередньої.
  */
-onYieldRequested(async () => {
+async function closeSqliteForReopen(reason: SqliteReopenReason): Promise<void> {
   const stale = resolved;
+  const opening = inFlight;
   resolved = null;
   resolvedKey = null;
   inFlight = null;
-  inFlightKey = null;
   currentOpen = null;
-  if (stale) await stale.close();
+  try {
+    await opening?.retire(({ handle }) => handle.close(), reason === "handoff");
+  } finally {
+    await stale?.close();
+  }
+}
+
+onYieldRequested(async () => {
+  if (partitionClosing) await partitionClosing;
+  await closeSqliteForReopen("handoff");
 });
 
-async function initSqliteDb(
-  userKey: string,
-): Promise<{ handle: SqliteDbHandle; open: OpenedDb }> {
+async function initSqliteDb(userKey: string): Promise<InitializedSqliteDb> {
   const coi = warnIfNotCrossOriginIsolated();
 
   // sqlite-wasm на головному потоці не вантажиться ніколи (PR-T1): і
@@ -467,8 +530,8 @@ async function openWorkerBackedDb(userKey: string): Promise<OpenedDb | null> {
         message:
           reason === "lock"
             ? "sqlite: opfs pool busy, retrying"
-            : "sqlite: worker open timed out, retrying with fresh worker",
-        data: { attempt, delayMs },
+            : "sqlite: retrying storage open with a fresh worker",
+        data: { attempt, delayMs, reason },
       });
     },
     onGiveUp: (err) => {

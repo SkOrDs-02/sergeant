@@ -193,7 +193,15 @@ export function WorkoutTemplatesSection({
     const exerciseIds = [...groupSelected];
     const newGroup = { id: uid("g"), type, exerciseIds, restSec: 60 };
     setGroups((gs) => [
-      ...gs.filter((g) => !g.exerciseIds.some((id) => groupSelected.has(id))),
+      ...gs.flatMap((group) => {
+        const remaining = group.exerciseIds.filter(
+          (id) => !groupSelected.has(id),
+        );
+        if (remaining.length === group.exerciseIds.length) return [group];
+        return remaining.length >= 2
+          ? [{ ...group, exerciseIds: remaining }]
+          : [];
+      }),
       newGroup,
     ]);
     setGroupSelected(new Set());

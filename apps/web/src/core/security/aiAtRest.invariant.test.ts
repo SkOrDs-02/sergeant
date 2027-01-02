@@ -5,6 +5,7 @@
 // свіжий / нерозібраний / замкнений / готовий × зміна епохи × записи,
 // читання, гідратація, зовнішні записи, барʼєр, збій ключа і шифрування.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setImmediate } from "node:timers/promises";
 
 const h = vi.hoisted(() => ({
   keyFails: false,
@@ -70,7 +71,8 @@ const isEnvelope = (raw: string | null) =>
   raw !== null && raw.startsWith('{"v":');
 
 async function tick(n = 6): Promise<void> {
-  for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0));
+  // Підмінені open і seal очікують проміси, а не затримки таймерів.
+  for (let i = 0; i < n; i++) await setImmediate();
 }
 
 // ── оракул ──────────────────────────────────────────────────────────────────

@@ -225,6 +225,7 @@ export function findCancellationPairs<T extends RefundTxLike>(
   const pairs: CancellationPair<T>[] = [];
 
   for (const credit of credits) {
+    if (claimed.has(credit.tx.id)) continue;
     const bucket = debits.get(`${credit.key}|${pairAmountOf(credit.tx)}`);
     if (!bucket) continue;
 
@@ -249,13 +250,14 @@ export function findCancellationPairs<T extends RefundTxLike>(
         best = debit;
         bestRank = rank;
         tied = false;
-      } else if (rank === bestRank) {
+      } else if (rank === bestRank && debit.tx.id !== best?.tx.id) {
         tied = true;
       }
     }
     if (!best || tied) continue;
 
     claimed.add(best.tx.id);
+    claimed.add(credit.tx.id);
     pairs.push({
       debit: best.tx,
       credit: credit.tx,

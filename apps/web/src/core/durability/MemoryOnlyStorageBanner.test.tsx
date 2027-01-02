@@ -49,6 +49,17 @@ describe("MemoryOnlyStorageBanner", () => {
     expect(screen.queryByText(m.title)).toBeNull();
   });
 
+  it("прибирає попередження, коли активна база знову відкривається в OPFS", () => {
+    noteActiveSqliteVfs("memory");
+    render(<MemoryOnlyStorageBanner />);
+    expect(screen.getByRole("alert")).toHaveTextContent(m.title);
+
+    act(() => noteActiveSqliteVfs("opfs-sahpool"));
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: m.reload })).toBeNull();
+  });
+
   it("називає іншу вкладку, коли пул тримає вона", () => {
     noteSqliteVfsFallbackReason("pool-busy");
     noteActiveSqliteVfs("memory");

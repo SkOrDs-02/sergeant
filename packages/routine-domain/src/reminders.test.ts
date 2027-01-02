@@ -43,6 +43,21 @@ function state(partial: Partial<RoutineState> = {}): RoutineState {
 }
 
 describe("routine-domain/reminders", () => {
+  it("не переносить нагадування з некоректним часом на іншу годину або день", () => {
+    const reminders = buildReminderSchedule(
+      state({
+        habits: [
+          habit({ id: "new", reminderTimes: ["23:59", "24:00", "09:60"] }),
+          habit({ id: "legacy", timeOfDay: "99:01" }),
+        ],
+      }),
+      { now: new Date(2026, 0, 5, 9), daysAhead: 1 },
+    );
+    expect(reminders.map(({ habitId, time }) => ({ habitId, time }))).toEqual([
+      { habitId: "new", time: "23:59" },
+    ]);
+  });
+
   it("returns no descriptors when reminders are disabled", () => {
     expect(
       buildReminderSchedule(

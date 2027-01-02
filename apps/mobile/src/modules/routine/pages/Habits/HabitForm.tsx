@@ -151,6 +151,9 @@ export function HabitForm({
   ) {
     effectiveErrors = { ...effectiveErrors, weekdays: undefined };
   }
+  if (effectiveErrors.endDate && !validateHabitDraft(draft).endDate) {
+    effectiveErrors = { ...effectiveErrors, endDate: undefined };
+  }
   if (effectiveErrors !== errors) {
     setErrors(effectiveErrors);
   }
@@ -182,8 +185,9 @@ export function HabitForm({
 
   const handleSubmit = useCallback(() => {
     const next = validateHabitDraft(draft);
-    if (next.name || next.weekdays) {
+    if (next.name || next.weekdays || next.endDate) {
       setErrors(next);
+      if (next.endDate) setShowAdvanced(true);
       return;
     }
     setErrors({});
@@ -439,6 +443,14 @@ export function HabitForm({
                 testID={testID ? `${testID}-end-date` : undefined}
                 accessibilityLabel="Дата завершення"
               />
+              {errors.endDate ? (
+                <Text
+                  className="text-xs text-danger mt-1"
+                  testID={testID ? `${testID}-end-date-error` : undefined}
+                >
+                  {errors.endDate}
+                </Text>
+              ) : null}
             </View>
 
             {routine.tags.length > 0 ? (

@@ -12,8 +12,10 @@ import {
   __clearNutritionDualWriteContextForTests,
   applyNutritionDualWriteOps,
   dualWriteNutritionState,
+  getNutritionDualWriteUserId,
   isNutritionDualWriteRegistered,
   registerNutritionDualWriteContext,
+  subscribeNutritionDualWriteContext,
   triggerNutritionDualWrite,
   type NutritionDualWriteContext,
   type NutritionDualWriteState,
@@ -60,6 +62,22 @@ describe("nutrition dualWrite orchestrator", () => {
     expect(isNutritionDualWriteRegistered()).toBe(true);
     teardown();
     expect(isNutritionDualWriteRegistered()).toBe(false);
+  });
+
+  it("notifies readiness subscribers when a writer registers or the previous writer is restored", () => {
+    const users: Array<string | null> = [];
+    const unsubscribe = subscribeNutritionDualWriteContext(() => {
+      users.push(getNutritionDualWriteUserId());
+    });
+    const removeGuest = registerNutritionDualWriteContext(
+      makeCtx({ getUserId: () => "local-anon" }),
+    );
+    const removeCurrent = registerNutritionDualWriteContext(makeCtx());
+    removeCurrent();
+    unsubscribe();
+    removeGuest();
+
+    expect(users).toEqual(["local-anon", UID, "local-anon"]);
   });
 
   it("returns context-unset when no context registered", async () => {

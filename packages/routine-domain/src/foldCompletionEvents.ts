@@ -33,8 +33,12 @@ function beats(candidate: CompletionEvent, current: Winner): boolean {
   const a = occurredAtMs(candidate.occurredAt);
   const b = occurredAtMs(current.occurredAt);
   if (a !== b) return a > b;
-  // Однаковий момент (або обидва непарсовні): рядок, потім id — детермінізм.
-  if (candidate.occurredAt !== current.occurredAt) {
+  // Для непарсовних міток рядок є запасним порядком. Валідні
+  // представлення одного моменту мають однакову вагу.
+  if (
+    a === Number.NEGATIVE_INFINITY &&
+    candidate.occurredAt !== current.occurredAt
+  ) {
     return candidate.occurredAt > current.occurredAt;
   }
   return candidate.id > current.id;
@@ -65,7 +69,8 @@ const KEY_SEPARATOR = "\u0000";
  * змін у жодному читачі.
  *
  * Порядок подій на вході НЕ має значення — згортка комутативна за
- * побудовою (перемагає максимум за `(occurredAt, id)`).
+ * побудовою (перемагає максимум за моментом події, далі за id
+ * для валідних міток).
  */
 export function foldCompletionEvents(
   events: readonly CompletionEvent[],

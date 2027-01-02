@@ -18,15 +18,18 @@ import { buildHubBackupPayload } from "../hub/hubBackup";
 
 export type ArchiveScope = "all" | "finyk";
 
-export function useDataArchive(onSaved: () => void) {
+export function useDataArchive(onSaved: () => void, restoring = false) {
   const toast = useToast();
   const table = useFinykHistoryTable();
   const { transactions, toCsv } = table;
   // «Повторити» збирає копію заново, тож і операції бере свіжі, а не з дотику,
   // що впав: інакше таблиця й файл відновлення розійдуться.
   const tableRef = useRef(table);
+  const restoringRef = useRef(restoring);
+  const runningRef = useRef(false);
   useEffect(() => {
     tableRef.current = table;
+    restoringRef.current = restoring;
   });
   const [busy, setBusy] = useState(false);
 
@@ -50,6 +53,9 @@ export function useDataArchive(onSaved: () => void) {
     build: () => Promise<File>,
     isArchive: boolean,
   ): Promise<void> => {
+    // «Повторити» зі старого тосту читає стан відновлення на цей момент.
+    if (restoringRef.current || runningRef.current) return;
+    runningRef.current = true;
     setBusy(true);
     try {
       await deliver(await build(), isArchive);
@@ -59,6 +65,7 @@ export function useDataArchive(onSaved: () => void) {
         onClick: () => void run(build, isArchive),
       });
     } finally {
+      runningRef.current = false;
       setBusy(false);
     }
   };

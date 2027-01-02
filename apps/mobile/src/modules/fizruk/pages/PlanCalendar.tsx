@@ -26,21 +26,9 @@
  *    `reminderMinute`) — the hook surfaces the state but the UI lands
  *    with the Fizruk settings PR.
  *
- * Workouts are still read directly from MMKV under the shared fizruk
- * `WORKOUTS_STORAGE_KEY` because the workouts overlay path on mobile
- * uses the `useFizrukWorkouts` hook from a different surface. Workout
- * templates were migrated to SQLite in Stage 12 PR
- * #057f-tombstone-mobile-stage12 — reads now flow through the
- * `useWorkoutTemplates` hook. Wellbeing entries (used here as
- * recovery-forecast input) were migrated to SQLite in Stage 12.5 PR
- * #057f2-tombstone-mobile-stage12-5 — reads now flow through the
- * `useWellbeing` hook (cache overlay). The aggregation remains pure
- * (`aggregatePlannedByDate` from `@sergeant/fizruk-domain`) so swapping
- * to a typed hook later is a one-line change. Imports use the
- * package's subpath entrypoints (`/constants`, `/domain/plan/index`,
- * `/domain/types`) to avoid pulling in the non-strict `lib/*` JS
- * files through the top-level barrel — same pattern as `Workouts.tsx`
- * / `Atlas.tsx`.
+ * Recovery uses training history from the SQLite cache. Templates and
+ * wellbeing also read SQLite through their hooks. Planned records use the
+ * legacy MMKV list, since the SQLite history has no `planned` field.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -78,6 +66,8 @@ import { fizrukRouteFor } from "../shell/fizrukRoute";
 import { useMonthlyPlan } from "../hooks/useMonthlyPlan";
 import { useWellbeing, type WellbeingEntry } from "../hooks/useWellbeing";
 import { useWorkoutTemplates } from "../hooks/useWorkoutTemplates";
+import { useFizrukSqliteReadTick } from "../lib/sqliteReadGate";
+import { getCachedFizrukSqliteState } from "../lib/sqliteReader";
 import { PlanCalendarHeader } from "../components/plan/PlanCalendarHeader";
 import { CalendarGrid } from "../components/plan/CalendarGrid";
 import { DaySheet } from "../components/plan/DaySheet";
@@ -121,13 +111,6 @@ function projectWellbeingForRecovery(
   return out;
 }
 
-interface OpenSheet {
-  dateKey: string;
-  day: number;
-  templateId: string | null;
-  planned: PlannedWorkoutLike[];
-}
-
 function formatMonthTitle(y: number, m: number): string {
   try {
     return new Date(y, m, 1).toLocaleDateString("uk-UA", {
@@ -155,9 +138,7 @@ export interface PlanCalendarProps {
   /** `Date.now()` seam for deterministic jest tests. */
   now?: Date;
   /**
-   * Dependency-injected templates + workouts for jest tests. Production
-   * code leaves both unset and the component reads from MMKV via
-   * `safeReadLS`.
+   * Dependency-injected templates and workouts for Jest tests.
    */
   templates?: readonly WorkoutTemplate[];
   workouts?: readonly PlannedWorkoutLike[];
@@ -192,15 +173,14 @@ export function PlanCalendar({
     return hookTemplates as readonly WorkoutTemplate[] as WorkoutTemplate[];
   }, [injectedTemplates, hookTemplates]);
 
-  // Workouts are still read synchronously from MMKV here: they have
-  // their own SQLite overlay via `useFizrukWorkouts` surfaces
-  // elsewhere, and wiring them through this screen is out of scope
-  // for the tombstone PR. We re-read on mount + whenever the MMKV
-  // key changes so edits from the Workouts screen reflect here without
-  // a full navigation cycle.
+  // Імпортовані заплановані записи зі старого формату несуть прапорець
+  // `planned`, якого немає в таблиці історії тренувань SQLite.
   const [workouts, setWorkouts] = useState<PlannedWorkoutLike[]>(() =>
     injectedWorkouts ? [...injectedWorkouts] : readWorkouts(),
   );
+  useFizrukSqliteReadTick();
+  const recoveryWorkouts =
+    injectedWorkouts ?? getCachedFizrukSqliteState().workouts;
 
   // Stage 12.5 / PR #057f2-tombstone-mobile-stage12-5 — wellbeing
   // entries come from the `useWellbeing` hook (SQLite cache + dual-write
@@ -233,10 +213,7 @@ export function PlanCalendar({
     [cursor.y, cursor.m],
   );
 
-  // Recovery forecast keyed by date for every numbered cell in the
-  // current month grid. Treats workouts as `Partial<Workout>[]` — the
-  // MMKV payload only overlaps partially with the strict type, which
-  // is exactly what `computeRecoveryForecast` accepts.
+  // Recovery forecast keyed by date for every numbered cell in the month.
   const recoveryForecast = useMemo<Record<string, DayRecoveryForecast>>(() => {
     const keys: string[] = [];
     for (const day of cells) {
@@ -245,14 +222,14 @@ export function PlanCalendar({
     }
     return computeRecoveryForecast(
       keys,
-      workouts as ReadonlyArray<Partial<Workout>>,
+      recoveryWorkouts as ReadonlyArray<Partial<Workout>>,
       MUSCLES_UK,
       {
         nowMs: now.getTime(),
         dailyLogEntries: projectWellbeingForRecovery(dailyLog),
       },
     );
-  }, [cells, cursor.y, cursor.m, workouts, dailyLog, now]);
+  }, [cells, cursor.y, cursor.m, recoveryWorkouts, dailyLog, now]);
 
   const monthTitle = useMemo(
     () => formatMonthTitle(cursor.y, cursor.m),
@@ -271,7 +248,7 @@ export function PlanCalendar({
   );
 
   const todayKey = useMemo(() => todayDateKey(now), [now]);
-  const [sheet, setSheet] = useState<OpenSheet | null>(null);
+  const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
 
   const go = useCallback((delta: number) => {
     setCursor((c) => shiftMonthCursor(c, delta));
@@ -282,30 +259,21 @@ export function PlanCalendar({
   }, [now]);
 
   const openDay = useCallback(
-    (day: number) => {
-      const key = dateKeyFromYMD(cursor.y, cursor.m, day);
-      setSheet({
-        dateKey: key,
-        day,
-        templateId: getTemplateForDate(key),
-        planned: plannedByDate[key] ?? [],
-      });
-    },
-    [cursor.y, cursor.m, getTemplateForDate, plannedByDate],
+    (day: number) =>
+      setSelectedDateKey(dateKeyFromYMD(cursor.y, cursor.m, day)),
+    [cursor.y, cursor.m],
   );
-
-  const sheetForecast = sheet ? recoveryForecast[sheet.dateKey] : null;
 
   const applySheet = useCallback(
     (templateId: string | null) => {
-      if (!sheet) return;
-      setDayTemplate(sheet.dateKey, templateId);
-      setSheet(null);
+      if (!selectedDateKey) return;
+      setDayTemplate(selectedDateKey, templateId);
+      setSelectedDateKey(null);
     },
-    [sheet, setDayTemplate],
+    [selectedDateKey, setDayTemplate],
   );
 
-  const closeSheet = useCallback(() => setSheet(null), []);
+  const closeSheet = useCallback(() => setSelectedDateKey(null), []);
 
   const templateSummary =
     days && Object.keys(days).length > 0
@@ -375,9 +343,9 @@ export function PlanCalendar({
       </ScrollView>
 
       <Sheet
-        open={!!sheet}
+        open={selectedDateKey !== null}
         onClose={closeSheet}
-        title={sheet ? formatSheetTitle(sheet.dateKey) : ""}
+        title={selectedDateKey ? formatSheetTitle(selectedDateKey) : ""}
         footer={
           <Button
             variant="ghost"
@@ -389,11 +357,11 @@ export function PlanCalendar({
           </Button>
         }
       >
-        {sheet ? (
+        {selectedDateKey ? (
           <DaySheet
-            templateId={sheet.templateId}
-            planned={sheet.planned}
-            forecast={sheetForecast ?? null}
+            templateId={getTemplateForDate(selectedDateKey)}
+            planned={plannedByDate[selectedDateKey] ?? []}
+            forecast={recoveryForecast[selectedDateKey] ?? null}
             templates={templates}
             onApply={applySheet}
           />

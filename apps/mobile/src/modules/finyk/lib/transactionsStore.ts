@@ -16,7 +16,7 @@
  * MMKV (`FINYK_TX_CACHE` / `FINYK_TX_CACHE_LAST_GOOD`) and the Mono
  * mirror SQLite path.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   FINYK_BACKUP_STORAGE_KEYS,
@@ -25,7 +25,12 @@ import {
 import type { MonoAccount, Transaction } from "@sergeant/finyk-domain/domain";
 import { STORAGE_KEYS } from "@sergeant/shared";
 
-import { _getMMKVInstance, safeReadLS, safeWriteLS } from "@/lib/storage";
+import {
+  _getMMKVInstance,
+  safeReadLS,
+  safeWriteLS,
+  useLocalStorage,
+} from "@/lib/storage";
 import { triggerFinykDualWrite } from "./sqliteWriter";
 import {
   blobsFromArray,
@@ -71,23 +76,37 @@ interface TxCacheSnapshot {
   timestamp: number;
 }
 
+type BankCacheValue = TxCacheSnapshot | Transaction[] | null;
+
+function snapshotTransactions(
+  snapshot: BankCacheValue,
+): Transaction[] | undefined {
+  const txs = Array.isArray(snapshot) ? snapshot : snapshot?.txs;
+  return Array.isArray(txs) && txs.length > 0 ? txs : undefined;
+}
+
 /**
  * Read the cached bank-statement snapshot, falling back to the
  * `last_good` blob when the primary cache is empty (matches web parity).
  */
 function readBankTxCache(): Transaction[] {
-  const primary = safeReadLS<TxCacheSnapshot | null>(KEY_TX_CACHE, null);
-  if (primary && Array.isArray(primary.txs) && primary.txs.length > 0) {
-    return primary.txs;
-  }
-  const fallback = safeReadLS<TxCacheSnapshot | null>(
+  return (
+    snapshotTransactions(safeReadLS<BankCacheValue>(KEY_TX_CACHE, null)) ??
+    snapshotTransactions(
+      safeReadLS<BankCacheValue>(KEY_TX_CACHE_LAST_GOOD, null),
+    ) ??
+    []
+  );
+}
+
+/** Reactive bank snapshot for consumers while the SQLite mirror is empty. */
+export function useFinykBankTransactionCache(): Transaction[] | undefined {
+  const [primary] = useLocalStorage<BankCacheValue>(KEY_TX_CACHE, null);
+  const [lastGood] = useLocalStorage<BankCacheValue>(
     KEY_TX_CACHE_LAST_GOOD,
     null,
   );
-  if (fallback && Array.isArray(fallback.txs) && fallback.txs.length > 0) {
-    return fallback.txs;
-  }
-  return [];
+  return snapshotTransactions(primary) ?? snapshotTransactions(lastGood);
 }
 
 /**
@@ -142,7 +161,7 @@ export interface UseFinykTransactionsStoreReturn {
   unhideTx: (id: string) => void;
   overrideCategory: (txId: string, categoryId: string | null) => void;
   setSplitTx: (txId: string, splits: TxSplitEntry[]) => void;
-  /** Re-read every persisted slice from MMKV. Used by pull-to-refresh. */
+  /** Reload the bank snapshot and the legacy fallback before SQLite is ready. */
   refresh: () => void;
 }
 
@@ -224,6 +243,39 @@ function genId(): string {
   return `me_${Date.now().toString(36)}_${crypto.randomUUID()}`;
 }
 
+type TransactionSlices = Pick<
+  UseFinykTransactionsStoreReturn,
+  "manualExpenses" | "txCategories" | "txSplits" | "hiddenTxIds"
+>;
+
+function readLegacyTxSlices(): TransactionSlices {
+  return {
+    manualExpenses: read(KEY_MANUAL, []),
+    txCategories: read(KEY_TX_CATS, {}),
+    txSplits: read(KEY_TX_SPLITS, {}),
+    hiddenTxIds: read(KEY_HIDDEN_TXS, []),
+  };
+}
+
+function readSqliteTxSlices(): TransactionSlices | null {
+  const cache = getCachedFinykSqliteState();
+  if (cache.refreshedAt === null) return null;
+  return {
+    manualExpenses: cache.manualExpenses,
+    txCategories: Object.fromEntries(
+      Object.entries(cache.txCategories).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string",
+      ),
+    ),
+    txSplits: Object.fromEntries(
+      Object.entries(cache.txSplits).filter(
+        (entry): entry is [string, TxSplitEntry[]] => Array.isArray(entry[1]),
+      ),
+    ),
+    hiddenTxIds: cache.hiddenTransactions,
+  };
+}
+
 /**
  * Read-through MMKV hook for the Transactions page slices. Mirrors the
  * `useFinykAssetsStore` shape exactly so future consolidation into a
@@ -232,18 +284,32 @@ function genId(): string {
 export function useFinykTransactionsStore(
   seed?: FinykTransactionsSeed,
 ): UseFinykTransactionsStoreReturn {
-  const [manualExpenses, setManualState] = useState<ManualExpenseRecord[]>(
-    () => seed?.manualExpenses ?? read<ManualExpenseRecord[]>(KEY_MANUAL, []),
-  );
-  const [txCategories, setTxCatsState] = useState<Record<string, string>>(
-    () => seed?.txCategories ?? read<Record<string, string>>(KEY_TX_CATS, {}),
-  );
-  const [txSplits, setTxSplitsState] = useState<Record<string, TxSplitEntry[]>>(
-    () =>
-      seed?.txSplits ?? read<Record<string, TxSplitEntry[]>>(KEY_TX_SPLITS, {}),
-  );
-  const [hiddenTxIds, setHiddenState] = useState<string[]>(
-    () => seed?.hiddenTxIds ?? read<string[]>(KEY_HIDDEN_TXS, []),
+  const [slices, setSlices] = useState<TransactionSlices>(() => {
+    const initial = readSqliteTxSlices() ?? readLegacyTxSlices();
+    return {
+      manualExpenses: seed?.manualExpenses ?? initial.manualExpenses,
+      txCategories: seed?.txCategories ?? initial.txCategories,
+      txSplits: seed?.txSplits ?? initial.txSplits,
+      hiddenTxIds: seed?.hiddenTxIds ?? initial.hiddenTxIds,
+    };
+  });
+  const currentSlices = useRef(slices);
+  const hasLocalWrites = useRef(false);
+  useEffect(() => {
+    currentSlices.current = slices;
+  }, [slices]);
+
+  const replaceSlice = useCallback(
+    <K extends keyof TransactionSlices>(
+      key: K,
+      value: TransactionSlices[K],
+    ) => {
+      const next = { ...currentSlices.current, [key]: value };
+      currentSlices.current = next;
+      hasLocalWrites.current = true;
+      setSlices(next);
+    },
+    [],
   );
   const [realTx, setRealTxState] = useState<Transaction[]>(
     () => seed?.realTx ?? readBankTxCache(),
@@ -303,29 +369,9 @@ export function useFinykTransactionsStore(
   if (sqliteCacheTick !== prevTick) {
     setPrevTick(sqliteCacheTick);
     const cache = getCachedFinykSqliteState();
-    if (cache.refreshedAt !== null) {
-      // The cache's `ManualExpense` shape mirrors `ManualExpenseRecord`
-      // exactly (kept in sync inside `sqliteReader.ts` to avoid a
-      // circular import); the assignment is a structural pass-through.
-      setManualState(cache.manualExpenses);
-      // `TxCategoriesMap` declares `string | undefined` values; the
-      // `_State` setter takes `Record<string, string>`. Sweep
-      // `undefined`-valued entries (cache rows always carry a defined
-      // `category_id` so this is defensive only).
-      const txCats: Record<string, string> = {};
-      for (const [k, v] of Object.entries(cache.txCategories)) {
-        if (typeof v === "string") txCats[k] = v;
-      }
-      setTxCatsState(txCats);
-      // `TxSplitsMap` declares `TxSplit[] | undefined`; the
-      // `_State` setter takes `Record<string, TxSplitEntry[]>`. Same
-      // sweep — drop `undefined`-valued buckets.
-      const txSplitsMap: Record<string, TxSplitEntry[]> = {};
-      for (const [k, v] of Object.entries(cache.txSplits)) {
-        if (Array.isArray(v)) txSplitsMap[k] = v;
-      }
-      setTxSplitsState(txSplitsMap);
-      setHiddenState(cache.hiddenTransactions);
+    const next = readSqliteTxSlices();
+    if (next) {
+      setSlices(next);
       // Overlay `customCategories` from SQLite so settings changes
       // (written via `useFinykCustomCategories`) are immediately
       // visible to the Transactions screen without a remount.
@@ -386,14 +432,17 @@ export function useFinykTransactionsStore(
     };
   }, [realTx, userId]);
 
-  const writeManual = useCallback((next: ManualExpenseRecord[]) => {
-    const prev = read<ManualExpenseRecord[]>(KEY_MANUAL, []);
-    setManualState(next);
-    triggerFinykDualWrite(
-      stateWithSlice("manualExpenses", blobsFromArray(prev)),
-      stateWithSlice("manualExpenses", blobsFromArray(next)),
-    );
-  }, []);
+  const writeManual = useCallback(
+    (next: ManualExpenseRecord[]) => {
+      const prev = currentSlices.current.manualExpenses;
+      replaceSlice("manualExpenses", next);
+      triggerFinykDualWrite(
+        stateWithSlice("manualExpenses", blobsFromArray(prev)),
+        stateWithSlice("manualExpenses", blobsFromArray(next)),
+      );
+    },
+    [replaceSlice],
+  );
 
   const addManualExpense = useCallback(
     (entry: ManualExpensePayload): ManualExpenseRecord => {
@@ -405,9 +454,7 @@ export function useFinykTransactionsStore(
         amount: entry.amount,
         category: entry.category,
       };
-      // Reuse the latest persisted snapshot so back-to-back adds don't
-      // race the React state setter.
-      const current = read<ManualExpenseRecord[]>(KEY_MANUAL, []);
+      const current = currentSlices.current.manualExpenses;
       writeManual([record, ...current.filter((e) => e.id !== id)]);
       return record;
     },
@@ -416,7 +463,8 @@ export function useFinykTransactionsStore(
 
   const updateManualExpense = useCallback(
     (id: string, patch: ManualExpensePayload) => {
-      const current = read<ManualExpenseRecord[]>(KEY_MANUAL, []);
+      const current = currentSlices.current.manualExpenses;
+      if (!current.some((e) => e.id === id)) return;
       const next = current.map((e) =>
         e.id === id
           ? {
@@ -435,80 +483,93 @@ export function useFinykTransactionsStore(
 
   const removeManualExpense = useCallback(
     (id: string) => {
-      const current = read<ManualExpenseRecord[]>(KEY_MANUAL, []);
-      writeManual(current.filter((e) => e.id !== id));
+      const current = currentSlices.current.manualExpenses;
+      const next = current.filter((e) => e.id !== id);
+      if (next.length !== current.length) writeManual(next);
     },
     [writeManual],
   );
 
-  const hideTx = useCallback((id: string) => {
-    const current = read<string[]>(KEY_HIDDEN_TXS, []);
-    if (current.includes(id)) return;
-    const next = [...current, id];
-    setHiddenState(next);
-    triggerFinykDualWrite(
-      stateWithSlice("hiddenTransactions", idsFromArray(current)),
-      stateWithSlice("hiddenTransactions", idsFromArray(next)),
-    );
-  }, []);
+  const hideTx = useCallback(
+    (id: string) => {
+      const current = currentSlices.current.hiddenTxIds;
+      if (current.includes(id)) return;
+      const next = [...current, id];
+      replaceSlice("hiddenTxIds", next);
+      triggerFinykDualWrite(
+        stateWithSlice("hiddenTransactions", idsFromArray(current)),
+        stateWithSlice("hiddenTransactions", idsFromArray(next)),
+      );
+    },
+    [replaceSlice],
+  );
 
-  const unhideTx = useCallback((id: string) => {
-    const current = read<string[]>(KEY_HIDDEN_TXS, []);
-    if (!current.includes(id)) return;
-    const next = current.filter((x) => x !== id);
-    setHiddenState(next);
-    triggerFinykDualWrite(
-      stateWithSlice("hiddenTransactions", idsFromArray(current)),
-      stateWithSlice("hiddenTransactions", idsFromArray(next)),
-    );
-  }, []);
+  const unhideTx = useCallback(
+    (id: string) => {
+      const current = currentSlices.current.hiddenTxIds;
+      if (!current.includes(id)) return;
+      const next = current.filter((x) => x !== id);
+      replaceSlice("hiddenTxIds", next);
+      triggerFinykDualWrite(
+        stateWithSlice("hiddenTransactions", idsFromArray(current)),
+        stateWithSlice("hiddenTransactions", idsFromArray(next)),
+      );
+    },
+    [replaceSlice],
+  );
 
   const overrideCategory = useCallback(
     (txId: string, categoryId: string | null) => {
-      const current = read<Record<string, string>>(KEY_TX_CATS, {});
+      const current = currentSlices.current.txCategories;
       const next = { ...current };
       if (categoryId == null || categoryId === "") {
         delete next[txId];
       } else {
         next[txId] = categoryId;
       }
-      setTxCatsState(next);
+      replaceSlice("txCategories", next);
       triggerFinykDualWrite(
         stateWithSlice("txCategories", txCatsFromMap(current)),
         stateWithSlice("txCategories", txCatsFromMap(next)),
       );
     },
-    [],
+    [replaceSlice],
   );
 
-  const setSplitTx = useCallback((txId: string, splits: TxSplitEntry[]) => {
-    const current = read<Record<string, TxSplitEntry[]>>(KEY_TX_SPLITS, {});
-    const next = { ...current };
-    if (!splits || splits.length === 0) {
-      delete next[txId];
-    } else {
-      next[txId] = splits;
-    }
-    setTxSplitsState(next);
-    triggerFinykDualWrite(
-      stateWithSlice("txSplits", txSplitsFromMap(current)),
-      stateWithSlice("txSplits", txSplitsFromMap(next)),
-    );
-  }, []);
+  const setSplitTx = useCallback(
+    (txId: string, splits: TxSplitEntry[]) => {
+      const current = currentSlices.current.txSplits;
+      const next = { ...current };
+      if (!splits || splits.length === 0) {
+        delete next[txId];
+      } else {
+        next[txId] = splits;
+      }
+      replaceSlice("txSplits", next);
+      triggerFinykDualWrite(
+        stateWithSlice("txSplits", txSplitsFromMap(current)),
+        stateWithSlice("txSplits", txSplitsFromMap(next)),
+      );
+    },
+    [replaceSlice],
+  );
 
   const refresh = useCallback(() => {
-    setManualState(read<ManualExpenseRecord[]>(KEY_MANUAL, []));
-    setTxCatsState(read<Record<string, string>>(KEY_TX_CATS, {}));
-    setTxSplitsState(read<Record<string, TxSplitEntry[]>>(KEY_TX_SPLITS, {}));
-    setHiddenState(read<string[]>(KEY_HIDDEN_TXS, []));
+    // Warm SQLite rows arrive through the cache notification. Pull-to-refresh
+    // must not restore retired MMKV values or discard optimistic changes.
+    if (
+      getCachedFinykSqliteState().refreshedAt === null &&
+      !hasLocalWrites.current
+    ) {
+      const next = readLegacyTxSlices();
+      currentSlices.current = next;
+      setSlices(next);
+    }
     setRealTxState(readBankTxCache());
   }, []);
 
   return {
-    manualExpenses,
-    txCategories,
-    txSplits,
-    hiddenTxIds,
+    ...slices,
     realTx,
     accounts: seed?.accounts ?? [],
     // `customCategories` is overlaid from the SQLite cache via the

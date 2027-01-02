@@ -6,6 +6,7 @@ import {
   buildFinykFlowSchedule,
   getSubscriptionDueDate,
   getSubscriptionNextBillingDate,
+  selectFinykChargesDueOn,
   subscriptionCycle,
 } from "./flowSchedule";
 import type { SubscriptionPeriod } from "./subscriptionUtils";
@@ -160,21 +161,105 @@ describe("getSubscriptionDueDate: оплачений цикл", () => {
     );
   });
 
-  // Сервіс знімає гроші «на день-два раніше» (шапка модуля), і цикл таке
-  // списання закриває. Але якір річної підписки без `billingMonth` береться з
-  // місяця списання: річна підписка на 1 січня, знята 30 грудня, отримує
-  // якір «грудень» і наступну дату 1 грудня, на місяць раніше реальної.
-  it.fails(
-    "річна без billingMonth, списана на два дні раніше: наступна дата не зсувається на місяць",
-    () => {
-      const now = new Date(Date.UTC(2026, 0, 5, 10));
-      const earlyCharge = Date.UTC(2025, 11, 30, 10) / 1000;
-      const due = getSubscriptionDueDate(1, now, earlyCharge, {
-        period: "yearly",
-      });
-      expect(keyOf(due)).toBe("2027-01-01");
+  it.each([
+    {
+      period: "yearly",
+      day: 1,
+      charge: "2025-12-30T10:00:00Z",
+      now: "2026-01-05",
+      expected: "2027-01-01",
+    },
+    {
+      period: "yearly",
+      day: 2,
+      charge: "2025-12-30T22:15:00Z",
+      now: "2025-12-31",
+      expected: "2027-01-02",
+    },
+    {
+      period: "quarterly",
+      day: 1,
+      charge: "2026-09-30T10:00:00Z",
+      now: "2026-10-04",
+      expected: "2027-01-01",
+    },
+    {
+      period: "yearly",
+      day: 1,
+      charge: "2025-12-29T10:00:00Z",
+      now: "2026-01-05",
+      expected: "2026-12-01",
+    },
+    {
+      period: "quarterly",
+      day: 31,
+      charge: "2026-04-30T10:00:00Z",
+      now: "2026-05-06",
+      expected: "2026-07-31",
+    },
+  ] as const)(
+    "$period: списання $charge за дня $day дає наступну дату $expected",
+    ({ period, day, charge, now, expected }) => {
+      const lastChargeSec = Date.parse(charge) / 1000;
+      expect(
+        keyOf(
+          getSubscriptionDueDate(day, new Date(now), lastChargeSec, { period }),
+        ),
+      ).toBe(expected);
     },
   );
+
+  it("залишає явно вибраний місяць незалежно від дати раннього списання", () => {
+    const lastChargeSec = Date.parse("2025-12-30T10:00:00Z") / 1000;
+    const due = getSubscriptionDueDate(
+      1,
+      new Date("2026-01-05"),
+      lastChargeSec,
+      {
+        period: "yearly",
+        billingMonth: 12,
+      },
+    );
+
+    expect(keyOf(due)).toBe("2026-12-01");
+  });
+
+  it("у розкладі й нагадуванні про платежі використовує той самий січневий цикл", () => {
+    const input = {
+      subscriptions: [
+        {
+          id: "yearly",
+          name: "Річна підписка",
+          billingDay: 1,
+          period: "yearly",
+          linkedTxId: "charge",
+        },
+      ],
+      transactions: [
+        {
+          id: "charge",
+          amount: -42000,
+          time: Date.parse("2025-12-30T10:00:00Z") / 1000,
+          currencyCode: 980,
+        },
+      ],
+      manualDebts: [],
+      nowMs: Date.parse("2025-12-31T10:00:00Z"),
+    } as const;
+    expect(buildFinykFlowSchedule(input).subscriptionFlows).toMatchObject([
+      { id: "sub-yearly", dueDayKey: "2027-01-01", amountUahMinor: 42000 },
+    ]);
+    expect(
+      selectFinykChargesDueOn({ ...input, dueDayKey: "2026-01-01" }),
+    ).toEqual([]);
+    expect(
+      selectFinykChargesDueOn({
+        ...input,
+        nowMs: Date.parse("2026-12-31T10:00:00Z"),
+        dueDayKey: "2027-01-01",
+      }),
+    ).toMatchObject([{ flowId: "sub-yearly", dueDayKey: "2027-01-01" }]);
+  });
 });
 
 describe("розклад потоків не залежить від поясу пристрою", () => {

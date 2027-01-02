@@ -29,11 +29,7 @@ import { Card } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import { showUndoToast } from "@/lib/showUndoToast";
 
-import {
-  AddMealSheet,
-  type InitialMeal,
-  type MealSavePayload,
-} from "../components/AddMealSheet";
+import { AddMealSheet, type MealSavePayload } from "../components/AddMealSheet";
 import { NutritionIcon } from "../components/NutritionIcon";
 import { useNutritionLog } from "../hooks/useNutritionLog";
 
@@ -104,7 +100,7 @@ export function Log({ testID, onMealAdded }: LogProps) {
   } = useNutritionLog();
   const toast = useToast();
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [editMeal, setEditMeal] = useState<InitialMeal | null>(null);
+  const [editMeal, setEditMeal] = useState<Meal | null>(null);
 
   const handleAdd = useCallback(() => {
     setEditMeal(null);
@@ -112,20 +108,27 @@ export function Log({ testID, onMealAdded }: LogProps) {
   }, []);
 
   const handleEdit = useCallback((meal: Meal) => {
-    setEditMeal({
-      id: meal.id,
-      name: meal.name,
-      mealType: meal.mealType,
-      time: meal.time,
-      macros: meal.macros,
-    });
+    setEditMeal(meal);
     setSheetOpen(true);
   }, []);
 
   const handleSave = useCallback(
     (payload: MealSavePayload) => {
-      if (editMeal?.id) {
-        updateMeal(selectedDate, payload);
+      if (editMeal) {
+        const { macros } = payload;
+        const before = editMeal.macros;
+        const macrosChanged =
+          macros.kcal !== before.kcal ||
+          macros.protein_g !== before.protein_g ||
+          macros.fat_g !== before.fat_g ||
+          macros.carbs_g !== before.carbs_g;
+        updateMeal(selectedDate, {
+          ...payload,
+          source: editMeal.source,
+          macroSource: macrosChanged ? "manual" : editMeal.macroSource,
+          foodId: macrosChanged ? null : editMeal.foodId,
+          amount_g: editMeal.amount_g,
+        });
       } else {
         addMeal(selectedDate, payload);
       }

@@ -4,7 +4,7 @@
  * `triggerNutritionDualWrite`. The test mocks the dual-write trigger
  * and verifies it receives the restored payload.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const triggerSpy = vi.fn();
 
@@ -56,6 +56,12 @@ function createLocalStorageMock() {
 beforeEach(() => {
   globalThis.localStorage = createLocalStorageMock() as Storage;
   triggerSpy.mockReset();
+});
+
+afterEach(() => {
+  for (const [, , onSettled] of triggerSpy.mock.calls) {
+    if (typeof onSettled === "function") onSettled();
+  }
 });
 
 describe("nutrition backup", () => {
@@ -217,6 +223,7 @@ describe("nutrition backup", () => {
 function reduceIntoCache(
   prev: NutritionDualWriteState,
   next: NutritionDualWriteState,
+  onSettled?: () => void,
 ) {
   const patch: Record<string, unknown> = {};
   if (next.pantries !== prev.pantries) {
@@ -259,6 +266,7 @@ function reduceIntoCache(
     ...getCachedNutritionSqliteState(),
     ...patch,
   });
+  onSettled?.();
 }
 
 function allOps() {
@@ -521,6 +529,42 @@ describe("nutrition backup — повнота (data-35)", () => {
       expect("sources" in item).toBe(false);
     }
   });
+
+  it.each([
+    ["порожній запис", null],
+    ["пропущена одиниця виміру", { name: "Молоко", qty: 500 }],
+    ["текстова кількість пакувань", { ...SOURCES[0], packCount: "2" }],
+  ])(
+    "пошкоджене джерело (%s) не переписує наявну історію",
+    async (_label, damagedSource) => {
+      __setNutritionSqliteCacheForTests({ pantries: MILK_PANTRY as never });
+      const backup = await exportNutritionFile();
+      const pantry = backup.data.pantries[0]!;
+      await applyNutritionBackupPayload(
+        {
+          ...backup,
+          data: {
+            ...backup.data,
+            pantries: [
+              {
+                ...pantry,
+                items: [
+                  null,
+                  { ...pantry.items[0], sources: [SOURCES[0], damagedSource] },
+                ],
+              },
+            ],
+          },
+        },
+        "replace",
+      );
+
+      expect(getCachedNutritionSqliteState().pantries[0]?.items).toMatchObject([
+        { name: "Молоко", sources: SOURCES },
+      ]);
+      expect(allOpKinds()).not.toContain("pantry-upsert");
+    },
+  );
 
   it("round-trip по всіх секціях відновлює той самий стан на порожньому пристрої", async () => {
     __setNutritionSqliteCacheForTests({

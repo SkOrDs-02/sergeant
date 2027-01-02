@@ -1,6 +1,7 @@
 import {
   AttachmentRecordSchema,
   AttachmentTableResponseSchema,
+  ChatFirstTurnResponseSchema,
   ChatStreamFrameSchema,
   ChatUsageResponseSchema,
 } from "@sergeant/shared";
@@ -143,6 +144,69 @@ export class ChatStreamError extends Error {
 /** Текст обриву без кадру `final` (`ChatStreamError.message`). */
 export const CHAT_STREAM_INTERRUPTED = "Відповідь обірвалась";
 
+export const CHAT_RESPONSE_TOO_LONG_TEXT =
+  "Відповідь занадто довга. Постав вужче питання.";
+
+const SYNTHESIS_MAX_BYTES = 256 * 1024;
+const SYNTHESIS_LINE_MAX_BYTES = 8 * 1024;
+
+/**
+ * Reads the synthesis turn's text and error frames. The server's terminal
+ * marker distinguishes a complete reply from a connection closed mid-answer.
+ */
+export async function consumeChatSynthesisSse(
+  response: Response,
+  onDelta: (delta: string) => void,
+): Promise<void> {
+  const reader = response.body?.getReader();
+  if (!reader) throw new ChatStreamError(CHAT_STREAM_INTERRUPTED);
+
+  const decoder = new TextDecoder();
+  let totalBytes = 0;
+  let lineBytes = 0;
+  let line = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) throw new ChatStreamError(CHAT_STREAM_INTERRUPTED);
+
+      for (let offset = 0; offset < value.length;) {
+        const newline = value.indexOf(10, offset);
+        const end = newline === -1 ? value.length : newline;
+        lineBytes += end - offset;
+        totalBytes += end - offset + (newline === -1 ? 0 : 1);
+        if (
+          lineBytes > SYNTHESIS_LINE_MAX_BYTES ||
+          totalBytes > SYNTHESIS_MAX_BYTES
+        ) {
+          throw new ChatStreamError(CHAT_RESPONSE_TOO_LONG_TEXT);
+        }
+
+        line += decoder.decode(value.subarray(offset, end), {
+          stream: newline === -1,
+        });
+        if (newline === -1) break;
+
+        const raw = line.startsWith("data:") ? line.slice(5).trim() : "";
+        offset = end + 1;
+        line = "";
+        lineBytes = 0;
+        if (!raw) continue;
+        if (raw === "[DONE]") return;
+
+        const frame = parseChatStreamFrame(raw);
+        if (!frame) continue;
+        if ("err" in frame) throw new ChatStreamError(frame.err, frame.code);
+        if ("t" in frame && frame.t) onDelta(frame.t);
+      }
+    }
+  } finally {
+    // Closing one branch of a teed stream must not delay the chat turn.
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
 /**
  * Стеля байтів потоку першого ходу. Кадр `final` несе `tool_calls_raw` з
  * результатами пошуку інструментів, тож стеля ширша за текстовий стрім.
@@ -158,33 +222,35 @@ async function readFirstTurnSse(
   const dec = new TextDecoder();
   let buf = "";
   let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value?.byteLength ?? 0;
-    if (total > FIRST_TURN_MAX_BYTES) {
-      await reader.cancel().catch(() => {});
-      throw new ChatStreamError(CHAT_STREAM_INTERRUPTED);
-    }
-    buf += dec.decode(value, { stream: true });
+  try {
     for (;;) {
-      const nl = buf.indexOf("\n");
-      if (nl === -1) break;
-      const line = buf.slice(0, nl).replace(/\r$/, "");
-      buf = buf.slice(nl + 1);
-      if (!line.startsWith("data: ")) continue;
-      const frame = parseChatStreamFrame(line.slice(6).trim());
-      if (!frame) continue;
-      if ("t" in frame) opts.onText?.(frame.t);
-      else if ("tool" in frame) opts.onTool?.(frame.tool);
-      else if ("err" in frame) throw new ChatStreamError(frame.err, frame.code);
-      else {
-        await reader.cancel().catch(() => {});
-        return frame.final as ChatResponse;
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > FIRST_TURN_MAX_BYTES) {
+        throw new ChatStreamError(CHAT_STREAM_INTERRUPTED);
+      }
+      buf += dec.decode(value, { stream: true });
+      for (;;) {
+        const nl = buf.indexOf("\n");
+        if (nl === -1) break;
+        const line = buf.slice(0, nl).replace(/\r$/, "");
+        buf = buf.slice(nl + 1);
+        if (!line.startsWith("data:")) continue;
+        const frame = parseChatStreamFrame(line.slice(5).trim());
+        if (!frame) continue;
+        if ("t" in frame) opts.onText?.(frame.t);
+        else if ("tool" in frame) opts.onTool?.(frame.tool);
+        else if ("err" in frame)
+          throw new ChatStreamError(frame.err, frame.code);
+        else return frame.final as ChatResponse;
       }
     }
+    throw new ChatStreamError(CHAT_STREAM_INTERRUPTED);
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
   }
-  throw new ChatStreamError(CHAT_STREAM_INTERRUPTED);
 }
 
 /**
@@ -194,11 +260,9 @@ async function readFirstTurnSse(
 async function readFirstTurnJson(res: Response): Promise<ChatResponse> {
   const bodyText = await res.text();
   let body: unknown;
-  let parseFailed = false;
   try {
     body = bodyText ? JSON.parse(bodyText) : {};
   } catch {
-    parseFailed = true;
     body = undefined;
   }
   if (!res.ok) {
@@ -219,7 +283,7 @@ async function readFirstTurnJson(res: Response): Promise<ChatResponse> {
       requestId: res.headers.get("x-request-id") || undefined,
     });
   }
-  if (parseFailed) {
+  if (!ChatFirstTurnResponseSchema.safeParse(body).success) {
     throw new ApiError({
       kind: "parse",
       message: "Некоректна відповідь сервера",

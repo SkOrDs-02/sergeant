@@ -61,6 +61,16 @@ describe("computeMeasureRecord", () => {
     expect(rec?.at).toBe("2026-11-01");
   });
 
+  it("рівний результат із запису без дати залишає відому дату рекорду", () => {
+    const legacy = { exerciseId: "plank", type: "time", durationSec: 60 };
+    expect(
+      computeMeasureRecord(
+        [entry("2026-11-01", timeItem([60])), { workout: {}, item: legacy }],
+        "time",
+      ),
+    ).toMatchObject({ value: 60, at: "2026-11-01" });
+  });
+
   it("не зараховані й розминка не рекорд", () => {
     const item = {
       ...timeItem([30]),
@@ -160,6 +170,46 @@ describe("computeMeasureRecord", () => {
     expect(rec?.bestPaceSecPerKm).toBeNull();
   });
 
+  it("зараховує темп рівно на 1 км і відкидає швидшу розминку та незавершений підхід", () => {
+    const item = runItem([
+      { distanceM: 1_000, durationSec: 320 },
+      { distanceM: 1_200, durationSec: 300, setType: "warmup" },
+      { distanceM: 2_000, durationSec: 400, done: false },
+    ]);
+    expect(
+      computeMeasureRecord([entry("2026-11-01", item)], "distance_time"),
+    ).toMatchObject({
+      value: 1_000,
+      bestPaceSecPerKm: 320,
+      bestPaceAt: "2026-11-01",
+      bestPaceDistanceM: 1_000,
+    });
+  });
+
+  it.each(["прямому", "зворотному"])(
+    "показує найраніший однаковий темп за %s порядку записів",
+    (order) => {
+      const tied = [
+        entry("2026-11-01", runItem([{ distanceM: 1_000, durationSec: 300 }])),
+        entry("2026-11-10", runItem([{ distanceM: 2_000, durationSec: 600 }])),
+      ];
+      if (order === "зворотному") tied.reverse();
+      const farther = entry(
+        "2026-11-15",
+        runItem([{ distanceM: 4_000, durationSec: 1_400 }]),
+      );
+      expect(
+        computeMeasureRecord([...tied, farther], "distance_time"),
+      ).toMatchObject({
+        value: 4_000,
+        at: "2026-11-15",
+        bestPaceSecPerKm: 300,
+        bestPaceAt: "2026-11-01",
+        bestPaceDistanceM: 1_000,
+      });
+    },
+  );
+
   it("вага × дистанція: без темпу, вага — контекст", () => {
     const item = {
       exerciseId: "sled",
@@ -186,6 +236,18 @@ describe("computeMeasureRecord", () => {
     expect(rec).toMatchObject({ value: 25, dimension: "reps" });
   });
 
+  it("старе утримання з вагою без повторів не створює рекорд після зміни виміру", () => {
+    const legacy = {
+      exerciseId: "hold",
+      type: "strength",
+      durationSec: 90,
+      sets: [{ weightKg: 20 }],
+    };
+    expect(
+      computeMeasureRecord([entry("2026-10-01", legacy)], "reps"),
+    ).toBeNull();
+  });
+
   it("записи з іншою лічильною величиною (вправу перемкнули) ігноруються", () => {
     const strength = {
       exerciseId: "plank",
@@ -201,6 +263,25 @@ describe("computeMeasureRecord", () => {
 });
 
 describe("collectMeasureRecords", () => {
+  it("сортує одночасні рекорди без збереженої назви за ID вправи", () => {
+    const records = collectMeasureRecords([
+      {
+        startedAt: "2026-11-01T10:00:00Z",
+        items: [
+          { ...timeItem([40]), exerciseId: "imported-z" },
+          null,
+          { ...timeItem([30]), exerciseId: "imported-a" },
+        ],
+      },
+    ]);
+    expect(
+      records.map(({ exerciseId, nameUk }) => [exerciseId, nameUk]),
+    ).toEqual([
+      ["imported-a", null],
+      ["imported-z", null],
+    ]);
+  });
+
   const workouts = [
     {
       startedAt: "2026-11-01T10:00:00Z",

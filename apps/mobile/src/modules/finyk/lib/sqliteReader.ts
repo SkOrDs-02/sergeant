@@ -119,10 +119,15 @@ const EMPTY_CACHE: SqliteFinykCache = {
 };
 
 let cache: SqliteFinykCache = { ...EMPTY_CACHE };
+let cacheOwner: string | null = null;
 
 /** Returns the current cached finyk state (sync, zero-cost). */
 export function getCachedFinykSqliteState(): SqliteFinykCache {
   return cache;
+}
+
+export function getCachedFinykSqliteOwner(): string | null {
+  return cacheOwner;
 }
 
 // -----------------------------------------------------------------------
@@ -213,6 +218,7 @@ function rowToBlob<T extends { id: string }>(row: BlobRow): T | null {
 export async function refreshFinykSqliteState(
   client: SqliteMigrationClient,
   userId: string,
+  canPublish: () => boolean = () => true,
 ): Promise<SqliteFinykCache> {
   const [
     hiddenAccountRows,
@@ -391,6 +397,7 @@ export async function refreshFinykSqliteState(
     ? safeStringArray(prefsRow.dismissed_recurring_json)
     : null;
 
+  if (!canPublish()) return cache;
   cache = {
     hiddenAccounts: hiddenAccountRows.map((r) => r.account_id),
     hiddenTransactions: hiddenTransactionRows.map((r) => r.transaction_id),
@@ -411,6 +418,7 @@ export async function refreshFinykSqliteState(
     dismissedRecurring,
     refreshedAt: new Date().toISOString(),
   };
+  cacheOwner = userId;
   return cache;
 }
 
@@ -427,4 +435,5 @@ function safeStringArray(raw: string | null | undefined): string[] {
 /** Reset cache — used by tests. */
 export function clearFinykSqliteCache(): void {
   cache = { ...EMPTY_CACHE };
+  cacheOwner = null;
 }

@@ -152,6 +152,85 @@ describe("getBearerToken", () => {
 });
 
 describe("legacy migration (H1 — користувачі, що логінились до фіксу)", () => {
+  it("після тимчасової помилки старого сховища повторює читання", async () => {
+    secureGet.mockResolvedValue(null);
+    prefsGet.mockRejectedValueOnce(new Error("Preferences unavailable"));
+    prefsGet.mockResolvedValueOnce({ value: "fixture-token" });
+    secureSet.mockResolvedValue(undefined);
+    const { getBearerToken } = await import("./auth-storage.js");
+
+    await expect(getBearerToken()).resolves.toBeNull();
+    await expect(getBearerToken()).resolves.toBe("fixture-token");
+    expect(secureSet).toHaveBeenCalledTimes(1);
+  });
+
+  it("тестовий ресет знову дозволяє налаштування і перенесення", async () => {
+    secureGet.mockResolvedValue(null);
+    prefsGet.mockResolvedValueOnce({ value: null });
+    prefsGet.mockResolvedValueOnce({ value: "fixture-token" });
+    secureSet.mockResolvedValue(undefined);
+    const { getBearerToken, _resetForTests } =
+      await import("./auth-storage.js");
+
+    await expect(getBearerToken()).resolves.toBeNull();
+    _resetForTests();
+    await expect(getBearerToken()).resolves.toBe("fixture-token");
+    expect(setSynchronize).toHaveBeenCalledTimes(2);
+  });
+
+  it("після виходу не повертає значення, перенесене під час першого читання", async () => {
+    let secureValue: string | null = null;
+    let legacyValue: string | null = "fixture-token";
+    secureGet.mockImplementation(async () => secureValue);
+    secureSet.mockImplementation(async (_, value) => {
+      secureValue = value;
+    });
+    secureRemove.mockImplementation(async () => {
+      secureValue = null;
+      return true;
+    });
+    prefsGet.mockImplementation(async () => ({ value: legacyValue }));
+    prefsRemove.mockImplementation(async () => {
+      legacyValue = null;
+    });
+    const { getBearerToken, clearBearerToken } =
+      await import("./auth-storage.js");
+
+    await expect(getBearerToken()).resolves.toBe("fixture-token");
+    await clearBearerToken();
+    await expect(getBearerToken()).resolves.toBeNull();
+  });
+
+  it("завершує перенесення до видалення, коли обидві операції перетинаються", async () => {
+    let secureValue: string | null = null;
+    let finishMigration: () => void = () => {};
+    secureGet.mockImplementation(async () => secureValue);
+    secureSet.mockImplementationOnce(
+      (_, value) =>
+        new Promise((resolve) => {
+          finishMigration = () => {
+            secureValue = value;
+            resolve();
+          };
+        }),
+    );
+    secureRemove.mockImplementation(async () => {
+      secureValue = null;
+      return true;
+    });
+    prefsGet.mockResolvedValue({ value: "fixture-token" });
+    const { getBearerToken, clearBearerToken } =
+      await import("./auth-storage.js");
+
+    const read = getBearerToken();
+    await vi.waitFor(() => expect(secureSet).toHaveBeenCalledTimes(1));
+    const clear = clearBearerToken();
+    await Promise.resolve();
+    finishMigration();
+    await Promise.all([read, clear]);
+    await expect(getBearerToken()).resolves.toBeNull();
+  });
+
   it("першим read-ом мігрує токен із @capacitor/preferences у secure-storage і чистить legacy", async () => {
     secureGet.mockResolvedValue(null); // у secure-storage нічого нема
     prefsGet.mockResolvedValue({ value: "legacy-jwt" });
@@ -233,6 +312,18 @@ describe("setBearerToken", () => {
 });
 
 describe("clearBearerToken", () => {
+  it("завершує вихід навіть після помилки очищення старого сховища", async () => {
+    secureRemove.mockResolvedValue(true);
+    secureGet.mockResolvedValue(null);
+    prefsRemove.mockRejectedValueOnce(new Error("Preferences unavailable"));
+    const { clearBearerToken, getBearerToken } =
+      await import("./auth-storage.js");
+
+    await clearBearerToken();
+    await expect(getBearerToken()).resolves.toBeNull();
+    expect(prefsGet).not.toHaveBeenCalled();
+  });
+
   it("видаляє з secure-storage і з legacy-prefs", async () => {
     secureRemove.mockResolvedValue(true);
     const { clearBearerToken } = await import("./auth-storage.js");

@@ -64,6 +64,10 @@ test("@critical locale: English pricing link renders the English conversion funn
   await expect(page.getByRole("button", { name: "Try Premium" })).toBeVisible();
   await expect(page).toHaveURL(/\/pricing\?lang=en$/);
   await expect(page).toHaveTitle(/.+/);
+
+  await page.goto("/pricing?source=paywall", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { name: "Plans" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try Premium" })).toBeVisible();
 });
 
 test("@critical pricing: without a payment provider Premium CTA offers the launch waitlist", async ({

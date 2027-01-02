@@ -70,7 +70,14 @@ export function buildAssetInflowSchedule(
   ) => {
     const uah = toUahMinor(asset, minor);
     const day = dayNumber(dayKey);
-    if (uah === null || day === null || day <= todayDay || minor <= 0) return;
+    if (
+      uah === null ||
+      !Number.isFinite(uah) ||
+      day === null ||
+      day <= todayDay ||
+      minor <= 0
+    )
+      return;
     out.push({
       id: `asset-${asset.id}-${kind}-${dayKey}`,
       name: asset.name || null,

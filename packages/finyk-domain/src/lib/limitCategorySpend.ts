@@ -40,15 +40,11 @@ import { netOfRefund, type RefundCredit } from "./refundNet.js";
 import {
   getTxStatAmount,
   sanitizeTxSplitList,
+  type SpendingSplit,
   type SpendingTxLike,
   type TxCategoriesLike,
   type TxSplitsLike,
 } from "./transactions.js";
-
-interface SplitLike {
-  categoryId?: string | undefined;
-  amount?: number | undefined;
-}
 
 /** Одна категорія ліміту або повний набір мульти-категорійного ліміту. */
 export type LimitCategoryInput = string | readonly string[];
@@ -85,7 +81,10 @@ function toCategoryIdList(category: LimitCategoryInput): string[] {
 
 // Через `sanitizeTxSplitList`, як `getTxStatAmount`: рядкова частка інакше
 // склеїлась би в рядок, а відʼємна зменшила б ліміт.
-function readSplits(txSplits: TxSplitsLike, id: string): readonly SplitLike[] {
+function readSplits(
+  txSplits: TxSplitsLike,
+  id: string,
+): readonly SpendingSplit[] {
   return sanitizeTxSplitList(txSplitsFor(txSplits, id));
 }
 
@@ -118,9 +117,7 @@ function accumulateByCategory(
     if (!tx || tx.amount >= 0) continue;
     const splits = readSplits(txSplits, tx.id);
     if (splits.length > 0) {
-      for (const split of splits) {
-        if (split.categoryId) add(split.categoryId, split.amount || 0);
-      }
+      for (const split of splits) add(split.categoryId, split.amount);
       continue;
     }
     const resolved = getExpenseCategoryForTransaction(
@@ -146,8 +143,10 @@ function accumulateByCategory(
         }
       }
     }
-    for (const [id, creditMinor] of creditByKey) {
-      const spentMinor = Math.round((totals.get(id) ?? 0) * 100);
+    for (const [id, spent] of totals) {
+      const creditMinor = creditByKey.get(id);
+      if (creditMinor === undefined) continue;
+      const spentMinor = Math.round(spent * 100);
       totals.set(id, netOfRefund(spentMinor, creditMinor).spentMinor / 100);
     }
   }

@@ -1,6 +1,6 @@
 # State write-paths — `apps/web`
 
-> **Last touched:** 2026-09-17 by @claude (шляхи chatActions узгоджено з деревом; «Sync v2 (`syncEngine`)» → Sync v2 / `syncEngine`). **Next review:** 2026-12-16.
+> **Last touched:** 2026-12-27 by @codex (відновлення KV після помилки перенесення резервного журналу). **Next review:** 2027-01-27.
 > **Status:** Active
 
 > Як, де і чому web-додаток мутить state. Дві writer-доріжки (`useMutation` vs HubChat tool-call), коли яку обирати, і де живуть инваріанти. Закриває §2.1 з [`docs/work/specs/audits/2026-05-03-web-deep-dive/02-architecture-and-state.md`](https://github.com/Skords-01/Sergeant/blob/d068c73a2f21881d5c1305544fe99f3ea8be81f4/docs/90-work/audits/archive/2026-05-03-web-deep-dive/02-architecture-and-state.md) (parallel-write paths require explicit doc).
@@ -99,6 +99,24 @@ LLM continues stream → final assistant message
 
 ## Інваріанти, які CI перевіряє
 
+Під час відновлення SQLite записи з журналу резервної сесії переносяться
+до партиції, яку відкрив поточний запуск. Перед очищенням localStorage
+бут перечитує журнал і переносить зміни, які надійшли під час запису.
+Якщо перенесення перервалось, успішна пізніша правка або видалення
+в тій самій базі прибирає лише відповідний старий запис журналу. Зміни
+резервної копії, що надійшли пізніше, лишаються для наступного перенесення.
+Якщо браузер блокує доступ до localStorage, SQLite запускається без
+перенесення. Якщо SQLite теж недоступна, KV-записи залишаються в памʼяті
+до завершення сесії.
+Модульний JSON читається й записується в активне KV-сховище.
+Повторний відкладений запис пропускається, якщо активне сховище вже має
+те саме значення.
+Підтримуваний параметр `?lang=` зберігає мову через активне KV-сховище
+та його дзеркало в localStorage. Без параметра `useLocale` читає
+збережене значення.
+Відкладена дія PWA зберігається в `sessionStorage` поточної вкладки.
+Після виконання модуль прибирає її зі сховища й параметра `action` в URL.
+
 1. **RQ-keys factory only** — Hard Rule #2 ([`docs/governance/governance/hard-rules.json`](../../governance/governance/hard-rules.json) + ESLint `sergeant-design/rq-keys-only-from-factory`). Жодного інлайнового `["finyk", "transactions"]` у `queryKey` / `setQueryData` / `invalidateQueries`. Усе йде через `<module>Keys` з [`queryKeys.ts`](../../../apps/web/src/shared/lib/api/queryKeys.ts).
 2. **`no-raw-local-storage`** — Hard Rule (`sergeant-design/no-raw-local-storage`). Production-allowlist у [`eslint.config.js`](../../../eslint.config.js) — порожній; усі write-и йдуть через `webKVStore` / `safeReadLS` / `safeWriteLS` з `@shared/lib/storage/storage`. Це робить **Канал 1 → API** єдиним шляхом до durable state — навіть якщо handler хоче кешувати, він робить це через KV-store з cross-tab `onChange`.
 3. **chatActions handlers повертають `string`** — статичний контракт у `hubChatActions.ts:dispatch`. Якщо handler потрібно повернути JSON, він серіалізує його в текст для LLM (`JSON.stringify(...)` обгорнутий у природне речення).
@@ -134,5 +152,9 @@ LLM continues stream → final assistant message
 **Q. Що з offline writes?**
 Sync v2 (`syncEngine`) op-log writer runtime (`getSyncEngineWriter()`) ловить writes, що не дійшли до серверу, у dead-letter queue → user бачить `OfflineBanner` pill з лічильником через `useSyncStatus()`. Канал 1 — той самий API endpoint — це і є вхід у sync engine; offline-кейс прозорий для writer-сайту.
 
+Схема пуша Sync v2 обмежує JSON кожного `row` до 256 КіБ у UTF-8. Межа діє однаково для ASCII, кирилиці та емодзі.
+
 **Q. Що з migration-writes (Stage 9 SQLite kv_store)?**
 Не writer-доріжка. One-shot, виконується у `bootstrapKvStore()` під час старту програми (`main.tsx`). Логи через `addSentryBreadcrumb`, фейли тихі, fallback ladder у `resolveStore()` — у `apps/web/src/shared/lib/storage/storage.ts`.
+
+На мобільному одночасні виклики `bootstrapMobileKvStore()` ділять один запуск. Значення з MMKV і маркер завершення записуються однією транзакцією SQLite. Якщо транзакція падає, застосунок продовжує читати й писати через MMKV. Наступний запуск може повторити імпорт.

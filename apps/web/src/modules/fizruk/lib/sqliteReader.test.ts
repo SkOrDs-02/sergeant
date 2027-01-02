@@ -44,6 +44,99 @@ describe("refreshFizrukSqliteState", () => {
     expect(cache.refreshedAt).not.toBeNull();
   });
 
+  it("пізня відповідь старого читання не підміняє щойно оновлене тренування", async () => {
+    await handle.client.run(
+      "INSERT INTO fizruk_workouts (id, user_id, started_at, note) VALUES (?, ?, ?, ?)",
+      ["w-edited", UID, TS, "До редагування"],
+    );
+    let releaseRead = () => {};
+    const waitForRelease = new Promise<void>((resolve) => {
+      releaseRead = resolve;
+    });
+    const slowClient = {
+      ...handle.client,
+      async all<R extends Record<string, unknown>>(
+        sql: string,
+        params?: readonly unknown[],
+      ): Promise<R[]> {
+        const rows = handle.client.all<R>(sql, params);
+        if (sql.includes("FROM fizruk_workouts")) await waitForRelease;
+        return rows;
+      },
+    };
+
+    const pending = refreshFizrukSqliteState(slowClient, UID);
+    try {
+      await handle.client.run(
+        "UPDATE fizruk_workouts SET note = ? WHERE id = ?",
+        ["Після редагування", "w-edited"],
+      );
+      await refreshFizrukSqliteState(handle.client, UID);
+    } finally {
+      releaseRead();
+    }
+    const late = await pending;
+
+    expect(late.workouts[0]?.note).toBe("Після редагування");
+    expect(getCachedFizrukSqliteState()).toBe(late);
+  });
+
+  it("читає тренування, коли старі JSON-колонки містять значення у формі, відмінній від списку", async () => {
+    await handle.client.run(
+      `INSERT INTO fizruk_workouts
+        (id, user_id, started_at, groups_json, warmup_json, cooldown_json, note)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ["w-legacy", UID, TS, "null", "{}", "null", "Збережена нотатка"],
+    );
+    await handle.client.run(
+      `INSERT INTO fizruk_workout_items
+        (id, workout_id, user_id, exercise_id, name_uk, muscles_primary, muscles_secondary)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        "i-legacy",
+        "w-legacy",
+        UID,
+        "bench-press",
+        "Жим лежачи",
+        '"chest"',
+        '["triceps", null]',
+      ],
+    );
+
+    const { workouts } = await refreshFizrukSqliteState(handle.client, UID);
+    expect(workouts).toMatchObject([
+      {
+        note: "Збережена нотатка",
+        groups: [],
+        warmup: [],
+        cooldown: null,
+        items: [{ musclesPrimary: [], musclesSecondary: ["triceps"] }],
+      },
+    ]);
+  });
+
+  it("читає старі шаблони зі зламаними списками, зберігаючи валідні ідентифікатори", async () => {
+    await handle.client.run(
+      `INSERT INTO fizruk_workout_templates
+        (id, user_id, name, exercise_ids_json, groups_json)
+       VALUES (?, ?, ?, ?, ?)`,
+      ["t-legacy", UID, "Силове", '["bench-press", 7, null]', "{}"],
+    );
+
+    const { workoutTemplates } = await refreshFizrukSqliteState(
+      handle.client,
+      UID,
+    );
+    expect(workoutTemplates).toMatchObject([
+      {
+        id: "t-legacy",
+        name: "Силове",
+        exerciseIds: ["bench-press"],
+        groups: [],
+      },
+    ]);
+  });
+
   it("hydrates workouts with items and sets in deterministic order", async () => {
     const ops: FizrukDualWriteOp[] = [
       {

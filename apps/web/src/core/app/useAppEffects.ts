@@ -10,9 +10,7 @@ import {
   REQUEST_PULL_EVENT,
   emitCloudPullComplete,
 } from "@shared/lib/modules/cloudPullRequest";
-import { safeWriteLS } from "@shared/lib/storage/storage";
 import { bootSyncEngineReader } from "../syncEngine/singleton";
-import { PWA_ACTION_KEY } from "./pwaAction";
 import type { PwaAction } from "../hooks/usePwaActions";
 import type { HubUIState } from "../hooks/useHubUIState";
 import type { HubNavigation } from "../hooks/useHubNavigation";
@@ -228,7 +226,6 @@ export function useAppEffects(deps: AppEffectsDeps): void {
         ).detail || {};
       const { module, hash, action, source } = detail;
       if (action && validActions.has(action)) {
-        safeWriteLS(PWA_ACTION_KEY, action);
         setPwaAction(action);
       }
       openModule(module, {

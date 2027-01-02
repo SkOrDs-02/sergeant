@@ -5,6 +5,11 @@ import {
   recordParityCheck,
   recordReadFallback,
 } from "../../../../lib/observability/dualWriteTelemetry";
+import { notifyFizrukSqliteCacheRefresh } from "../sqliteReadGate";
+import {
+  refreshFizrukSqliteState,
+  requireFizrukBackupReadback,
+} from "../sqliteReader";
 import {
   applyFizrukDualWriteOps,
   type ApplyDualWriteResult,
@@ -69,8 +74,13 @@ export function isFizrukDualWriteRegistered(): boolean {
 export async function dualWriteFizrukState(
   prev: FizrukDualWriteState,
   next: FizrukDualWriteState,
+  options?: { refreshAfterApply?: boolean },
 ): Promise<DualWriteOutcome> {
-  const outcome = await runDualWriteFizrukState(prev, next);
+  const outcome = await runDualWriteFizrukState(
+    prev,
+    next,
+    options?.refreshAfterApply === true,
+  );
   recordDualWriteOutcome("fizruk", outcome);
   return outcome;
 }
@@ -78,6 +88,7 @@ export async function dualWriteFizrukState(
 async function runDualWriteFizrukState(
   prev: FizrukDualWriteState,
   next: FizrukDualWriteState,
+  refreshAfterApply: boolean,
 ): Promise<DualWriteOutcome> {
   const ctx = registeredContext;
   if (!ctx) return { status: "skipped", reason: "context-unset" };
@@ -107,6 +118,17 @@ async function runDualWriteFizrukState(
     return { status: "skipped", reason: "sqlite-unavailable" };
   }
 
+  const isCurrentProfile = () =>
+    registeredContext === ctx && ctx.getUserId() === userId;
+  const requireBackupReadback = () =>
+    requireFizrukBackupReadback(
+      (snapshotUserId) => registeredContext?.getUserId() === snapshotUserId,
+    );
+  if (refreshAfterApply) {
+    requireBackupReadback();
+    if (!isCurrentProfile()) throw new Error("Профіль Фізрука змінився.");
+  }
+
   const result = await applyFizrukDualWriteOps(client, ops, {
     userId,
     clientTs: ctx.getNow(),
@@ -128,6 +150,18 @@ async function runDualWriteFizrukState(
         ? `parity-probe-failed: ${err.message}`
         : "parity-probe-failed",
     );
+  }
+
+  if (refreshAfterApply) {
+    // У частково виконаному батчі поновлюємо кеш теж лише з реальних рядків.
+    requireBackupReadback();
+    if (!isCurrentProfile()) throw new Error("Профіль Фізрука змінився.");
+    await refreshFizrukSqliteState(client, userId, isCurrentProfile);
+    if (!isCurrentProfile()) {
+      requireBackupReadback();
+      throw new Error("Профіль Фізрука змінився.");
+    }
+    notifyFizrukSqliteCacheRefresh();
   }
 
   return { status: "applied", result };

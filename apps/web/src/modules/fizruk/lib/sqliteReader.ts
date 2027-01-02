@@ -252,6 +252,23 @@ function safeParseJson<T>(raw: string | null | undefined, fallback: T): T {
   }
 }
 
+function parseList<T>(raw: string | null | undefined): T[] {
+  const parsed = safeParseJson<unknown>(raw, null);
+  return Array.isArray(parsed) ? parsed : [];
+}
+
+function parseStringList(raw: string | null | undefined): string[] {
+  return parseList<unknown>(raw).filter(
+    (item): item is string => typeof item === "string",
+  );
+}
+
+function parseChecklist(
+  raw: string | null | undefined,
+): ChecklistItem[] | null {
+  return raw && raw.trim() !== "null" ? parseList<ChecklistItem>(raw) : null;
+}
+
 function rowToWorkout(
   row: WorkoutRow,
   itemsByWorkout: Map<string, WorkoutItem[]>,
@@ -261,13 +278,9 @@ function rowToWorkout(
     startedAt: row.started_at,
     endedAt: row.ended_at ?? null,
     note: row.note ?? "",
-    groups: safeParseJson<WorkoutGroup[]>(row.groups_json, []),
-    warmup: row.warmup_json
-      ? safeParseJson<ChecklistItem[]>(row.warmup_json, [])
-      : null,
-    cooldown: row.cooldown_json
-      ? safeParseJson<ChecklistItem[]>(row.cooldown_json, [])
-      : null,
+    groups: parseList<WorkoutGroup>(row.groups_json),
+    warmup: parseChecklist(row.warmup_json),
+    cooldown: parseChecklist(row.cooldown_json),
     // AI-DANGER: `wellbeing_json` читалось у SELECT і писалось адаптером,
     // але сюди НЕ доїжджало — тобто «енергія 4 / настрій 4» з аркуша
     // фінішу зникали, щойно сторінка перечитувала тренування з SQLite, і
@@ -302,8 +315,8 @@ function rowToWorkoutItem(
     exerciseId: row.exercise_id ?? "",
     nameUk: row.name_uk ?? "",
     primaryGroup: row.primary_group ?? "",
-    musclesPrimary: safeParseJson<string[]>(row.muscles_primary, []),
-    musclesSecondary: safeParseJson<string[]>(row.muscles_secondary, []),
+    musclesPrimary: parseStringList(row.muscles_primary),
+    musclesSecondary: parseStringList(row.muscles_secondary),
     type,
   };
   const sets = setsByItem.get(row.id);
@@ -415,8 +428,8 @@ function rowToWorkoutTemplate(row: WorkoutTemplateRow): CachedWorkoutTemplate {
   return {
     id: row.id,
     name: row.name ?? "",
-    exerciseIds: safeParseJson<string[]>(row.exercise_ids_json, []),
-    groups: safeParseJson<unknown[]>(row.groups_json, []),
+    exerciseIds: parseStringList(row.exercise_ids_json),
+    groups: parseList<unknown>(row.groups_json),
     updatedAt: row.updated_at ?? "",
     lastUsedAt: row.last_used_at ?? null,
   };

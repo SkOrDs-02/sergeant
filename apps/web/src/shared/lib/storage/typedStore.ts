@@ -28,7 +28,7 @@ import type { ZodType } from "zod";
 import { logger } from "../log";
 import { getActiveSqliteKvStore } from "../../../core/db/kvStoreBoot";
 import { getStorageReadySnapshot } from "../../../core/db/storageReady";
-import { webKVStore } from "./storage";
+import { canUseWebKVStore, webKVStore } from "./storage";
 
 type Listener<T> = (value: T) => void;
 
@@ -67,15 +67,6 @@ export interface TypedStore<T> {
   subscribe(listener: Listener<T>): () => void;
   /** Повторне читання з LS (наприклад, після зовнішнього import). */
   reload(): T;
-}
-
-function hasLocalStorage(): boolean {
-  // typedStore reads/writes are routed through `webKVStore`, which falls
-  // back to a memory store on SSR / restricted environments. We still
-  // gate the storage path so callers in node-without-jsdom keep getting
-  // the in-memory `defaultValue` semantics they relied on.
-  const g = globalThis as { localStorage?: unknown };
-  return typeof g.localStorage !== "undefined" && g.localStorage !== null;
 }
 
 /**
@@ -200,7 +191,7 @@ export function createTypedStore<T>(
   }
 
   function currentRaw(): string | null {
-    return hasLocalStorage() ? webKVStore.getString(key) : null;
+    return canUseWebKVStore() ? webKVStore.getString(key) : null;
   }
 
   function parseRaw(raw: string | null): T {
@@ -285,7 +276,7 @@ export function createTypedStore<T>(
     cached = result.data;
     cachedLoaded = true;
     provisionalRaw = undefined;
-    if (!hasLocalStorage()) {
+    if (!canUseWebKVStore()) {
       notify(result.data);
       return true;
     }
@@ -311,7 +302,7 @@ export function createTypedStore<T>(
     cached = defaultValue;
     cachedLoaded = true;
     provisionalRaw = undefined;
-    if (hasLocalStorage()) webKVStore.remove(key);
+    if (canUseWebKVStore()) webKVStore.remove(key);
     notify(defaultValue);
   }
 

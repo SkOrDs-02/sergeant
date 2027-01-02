@@ -48,20 +48,17 @@ function buildHtml({ title, subtitle }: ExportReportOptions): string {
 export async function exportReport(
   options: ExportReportOptions,
 ): Promise<void> {
+  const cacheDirectory = FileSystem.cacheDirectory;
+  if (!cacheDirectory || !(await Sharing.isAvailableAsync())) {
+    throw new Error("Report sharing unavailable");
+  }
+
   const html = buildHtml(options);
-  const fileUri = `${FileSystem.cacheDirectory}sergeant-report.html`;
+  const fileUri = `${cacheDirectory}sergeant-report.html`;
 
   await FileSystem.writeAsStringAsync(fileUri, html, {
     encoding: FileSystem.EncodingType.UTF8,
   });
-
-  const sharingAvailable = await Sharing.isAvailableAsync();
-  if (!sharingAvailable) {
-    console.warn(
-      `[hub-reports] Sharing unavailable. Report written to ${fileUri}.`,
-    );
-    return;
-  }
 
   await Sharing.shareAsync(fileUri, {
     mimeType: "text/html",

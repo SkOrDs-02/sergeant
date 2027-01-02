@@ -1,3 +1,4 @@
+// Status: Active.
 import { describe, expect, it } from "vitest";
 
 import {
@@ -8,6 +9,39 @@ import {
 } from "./measureItem.js";
 
 describe("itemUsesSetRows — коли вправа показує рядки підходів", () => {
+  it("порожній запис не має рядків, а вимір відстані з підходом показує рядок", () => {
+    expect(itemUsesSetRows(null)).toBe(false);
+    expect(
+      itemUsesSetRows({
+        type: "distance",
+        measure: "distance_time",
+        distanceM: 400,
+        sets: [{ weightKg: 0, reps: 0, distanceM: 400 }],
+      }),
+    ).toBe(true);
+  });
+
+  it("переносить метри старої вправи в підхід і зберігає їх при зміні типу", () => {
+    const legacy = measureSwitchPatch("distance_time", {
+      type: "distance",
+      distanceM: 400,
+    });
+    expect(legacy).toMatchObject({
+      distanceM: 400,
+      sets: [{ distanceM: 400 }],
+    });
+    expect(
+      measureSwitchPatch("distance_time", {
+        type: "distance",
+        measure: "distance_time",
+        sets: [{ weightKg: 0, reps: 0, distanceM: 400, durationSec: 90 }],
+      }),
+    ).toMatchObject({
+      distanceM: 400,
+      durationSec: 90,
+      sets: [{ distanceM: 400, durationSec: 90 }],
+    });
+  });
   it("силова без типу (запис до фічі) — рядки", () => {
     expect(itemUsesSetRows({ type: "strength", sets: [] })).toBe(true);
   });

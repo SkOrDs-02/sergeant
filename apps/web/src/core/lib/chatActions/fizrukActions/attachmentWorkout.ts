@@ -27,6 +27,7 @@ import { currentExerciseMeasurePrefs } from "@fizruk/lib/exerciseMeasurePrefsCac
 import { getCachedFizrukSqliteState } from "../../../../modules/fizruk/lib/sqliteReader";
 import {
   buildWorkoutItemFromExercise,
+  CREATE_ATTACHMENT_EXERCISE,
   createChatExerciseResolver,
   type ChatExerciseResolver,
 } from "./exerciseResolve";
@@ -72,6 +73,9 @@ export function resolveExercise(
   pool: readonly RawExerciseDef[],
   resolver: ChatExerciseResolver,
 ): RawExerciseDef {
+  if (ex.catalogId === CREATE_ATTACHMENT_EXERCISE) {
+    return resolver.createCustom(ex.nameSource);
+  }
   const byId = ex.catalogId ? pool.find((d) => d.id === ex.catalogId) : null;
   return byId ?? resolver.resolve(ex.nameSource);
 }

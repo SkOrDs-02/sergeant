@@ -1,3 +1,4 @@
+// Status: Active.
 import { describe, it, expect } from "vitest";
 import {
   buildPantryInitialCheckpointId,
@@ -58,6 +59,43 @@ describe("isPantryEventKind / isPantryCheckpoint", () => {
 });
 
 describe("derivePantryQty — базова згортка", () => {
+  it("пропускає пошкоджене коригування без кількості, навіть коли воно має іншу одиницю", () => {
+    const initial = ev({
+      kind: "initial",
+      absQty: 1000,
+      unit: "г",
+      occurredAt: "2026-07-01T08:00:00Z",
+    });
+    const corrupt = ev({
+      kind: "adjust",
+      absQty: null,
+      unit: "л",
+      occurredAt: "2026-07-01T09:00:00Z",
+    });
+    const consume = ev({
+      kind: "consume",
+      deltaQty: -250,
+      unit: "г",
+      occurredAt: "2026-07-01T10:00:00Z",
+    });
+    expect(derivePantryQty([consume, corrupt, initial])).toBe(750);
+  });
+
+  it("позначає залишок невідомим, коли справжня дельта має порожню одиницю", () => {
+    const initial = ev({
+      kind: "initial",
+      absQty: 1000,
+      unit: "г",
+      occurredAt: "2026-07-01T08:00:00Z",
+    });
+    const consume = ev({
+      kind: "consume",
+      deltaQty: -250,
+      unit: " ",
+      occurredAt: "2026-07-01T10:00:00Z",
+    });
+    expect(derivePantryQty([initial, consume])).toBeNull();
+  });
   it("порожній журнал → null (а не 0)", () => {
     expect(derivePantryQty([])).toBeNull();
   });
@@ -357,6 +395,38 @@ describe("derivePantryQty — ретракції і детермінізм", () 
 });
 
 describe("sortPantryEvents", () => {
+  it("зберігає порядок копій тієї самої події з однаковим часом та id", () => {
+    const event = ev({ kind: "replenish", deltaQty: 200 });
+    const replayed = { ...event };
+    const source = Object.freeze([replayed, event]);
+    const sorted = sortPantryEvents(source);
+
+    expect(sorted).not.toBe(source);
+    expect(sorted[0]).toBe(replayed);
+    expect(sorted[1]).toBe(event);
+  });
+
+  it("сортує нечитані мітки після справжніх і не залежить від порядку імпорту", () => {
+    const valid = ev({ id: "valid", kind: "initial", absQty: 1000 });
+    const first = ev({
+      id: "invalid-first",
+      kind: "consume",
+      occurredAt: "a-invalid",
+    });
+    const last = ev({
+      id: "invalid-last",
+      kind: "consume",
+      occurredAt: "z-invalid",
+    });
+    const source = [last, valid, first];
+    expect(sortPantryEvents(source)).toEqual([valid, first, last]);
+    expect(sortPantryEvents([...source].reverse())).toEqual([
+      valid,
+      first,
+      last,
+    ]);
+    expect(source).toEqual([last, valid, first]);
+  });
   it("викидає ретраговані і сортує хронологічно", () => {
     const events = [
       ev({ id: "c", kind: "consume", deltaQty: -1, occurredAt: "2026-07-03" }),

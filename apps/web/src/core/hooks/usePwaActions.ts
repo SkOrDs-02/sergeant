@@ -1,6 +1,9 @@
 import { useCallback, useState } from "react";
-import { safeWriteLS } from "@shared/lib/storage/storage";
-import { PWA_ACTION_KEY, consumePwaAction } from "../app/pwaAction";
+import {
+  clearPendingPwaAction,
+  readPendingPwaAction,
+  rememberPwaAction,
+} from "../app/pwaAction";
 
 export type PwaAction =
   | "scan_receipt"
@@ -43,17 +46,34 @@ export interface PwaActions {
 }
 
 export function usePwaActions(searchParams: URLSearchParams): PwaActions {
-  const [pwaAction, setPwaAction] = useState<PwaAction | null>(() => {
+  const [pwaAction, setAction] = useState<PwaAction | null>(() => {
     const fromUrl = searchParams.get("action");
     if (isPwaAction(fromUrl)) {
-      safeWriteLS(PWA_ACTION_KEY, fromUrl);
+      rememberPwaAction(fromUrl);
       return fromUrl;
     }
-    const consumed = consumePwaAction();
-    return isPwaAction(consumed) ? consumed : null;
+    const pending = readPendingPwaAction();
+    return isPwaAction(pending) ? pending : null;
   });
 
-  const clearPwaAction = useCallback(() => setPwaAction(null), []);
+  const setPwaAction = useCallback((value: PwaAction | null) => {
+    if (value) rememberPwaAction(value);
+    else clearPendingPwaAction();
+    setAction(value);
+  }, []);
+
+  const clearPwaAction = useCallback(() => {
+    setPwaAction(null);
+    if (!pwaAction || typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("action") !== pwaAction) return;
+    url.searchParams.delete("action");
+    try {
+      window.history.replaceState(window.history.state, "", url);
+    } catch {
+      // Браузер може заблокувати зміну історії. Дію вже знято з черги.
+    }
+  }, [pwaAction, setPwaAction]);
 
   return {
     pwaAction,

@@ -407,3 +407,39 @@ describe("transferMatching: порядок видачі", () => {
     expect(ids([...a, ...z])).toEqual(["a-out>a-in", "z-out>z-in"]);
   });
 });
+
+describe("transferMatching: пошкоджені записи й межа валютного допуску", () => {
+  it("дві нескінченні суми не утворюють переказ попри однакові модулі", () => {
+    expect(
+      ids([tx("out", -Infinity, "card", T), tx("in", Infinity, "jar", T)]),
+    ).toEqual([]);
+  });
+
+  it("пошкоджена валютна сума не блокує справжню пару поруч", () => {
+    expect(
+      ids([
+        tx("bad", -Infinity, "foreign", T, "Переказ", {
+          amountUah: -Infinity,
+          fxRate: 41,
+        }),
+        tx("out", -100, "card", T),
+        tx("in", 100, "jar", T),
+      ]),
+    ).toEqual(["out>in"]);
+  });
+
+  it("операція не може бути обома ногами навіть із різними записами рахунку", () => {
+    expect(
+      ids([tx("same", -100, "card", T), tx("same", 100, "jar", T)]),
+    ).toEqual([]);
+  });
+
+  it("валютний допуск включає 3 %, але відкидає наступну копійку", () => {
+    const converted = tx("usd", -10_000, "foreign", T, "Переказ", {
+      amountUah: -10_000,
+      fxRate: 41,
+    });
+    expect(ids([converted, tx("uah", 9700, "card", T)])).toEqual(["usd>uah"]);
+    expect(ids([converted, tx("uah", 9699, "card", T)])).toEqual([]);
+  });
+});

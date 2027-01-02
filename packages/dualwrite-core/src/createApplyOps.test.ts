@@ -54,20 +54,38 @@ describe("createApplyOps — best-effort", () => {
     expect(result).toEqual({ applied: 2, errored: 0, skipped: 1 });
   });
 
-  it("continues after a throwing op and logs it", async () => {
-    const logger = vi.fn();
+  it("continues after an operation fails when the caller has no logger", async () => {
     const apply = createApplyOps<Op>({ handlers });
     const { client } = makeClient();
     const result = await apply(
       client,
       [{ kind: "boom" }, { kind: "add", n: 1 }],
-      { ...OPTS, logger },
+      OPTS,
     );
     expect(result).toEqual({ applied: 1, errored: 1, skipped: 0 });
-    expect(logger).toHaveBeenCalledWith(
-      "warn",
-      "dual-write op failed",
-      expect.objectContaining({ op: "boom", error: "boom" }),
-    );
   });
+
+  it.each([
+    { label: "an Error", failure: new Error("boom") },
+    { label: "a native string", failure: "boom" },
+  ])(
+    "logs $label and continues with the next operation",
+    async ({ failure }) => {
+      const logger = vi.fn();
+      handlers.boom.mockRejectedValueOnce(failure);
+      const apply = createApplyOps<Op>({ handlers });
+      const { client } = makeClient();
+      const result = await apply(
+        client,
+        [{ kind: "boom" }, { kind: "add", n: 1 }],
+        { ...OPTS, logger },
+      );
+      expect(result).toEqual({ applied: 1, errored: 1, skipped: 0 });
+      expect(logger).toHaveBeenCalledWith(
+        "warn",
+        "dual-write op failed",
+        expect.objectContaining({ op: "boom", error: "boom" }),
+      );
+    },
+  );
 });

@@ -113,6 +113,41 @@ describe("«Дублювати»: prefill форми додавання", () => 
     });
   });
 
+  it.each([
+    { initialAccount: null, cashOnHandExists: true, savedAccount: null },
+    { initialAccount: undefined, cashOnHandExists: true, savedAccount: "cash" },
+    { initialAccount: "cash", cashOnHandExists: false, savedAccount: null },
+  ] as const)(
+    "вибір рахунку $initialAccount за наявності готівки $cashOnHandExists зберігається як $savedAccount",
+    async ({ initialAccount, cashOnHandExists, savedAccount }) => {
+      const onSave = vi.fn();
+      render(
+        <ManualExpenseSheet
+          open
+          onClose={noop}
+          onSave={onSave}
+          initialDescription="Ринок"
+          initialAmount={90}
+          initialCategory="other"
+          initialAccount={initialAccount}
+          cashOnHandExists={cashOnHandExists}
+          defaultAccount="cash"
+          onCreateCashOnHand={noop}
+        />,
+      );
+
+      await waitFor(() => expect(amountField().value).toBe("90"));
+      fireEvent.click(screen.getByRole("button", { name: "Додати витрату" }));
+
+      await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+      expect(onSave.mock.calls[0]?.[0]).toMatchObject({
+        description: "Ринок",
+        amount: 90,
+        account: savedAccount,
+      });
+    },
+  );
+
   it("prefill-сесія не затирає справжню чернетку", async () => {
     const view = render(<ManualExpenseSheet open onClose={noop} />);
     fireEvent.change(amountField(), { target: { value: "250" } });

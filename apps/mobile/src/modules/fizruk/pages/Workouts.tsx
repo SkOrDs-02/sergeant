@@ -26,7 +26,7 @@ import {
 } from "@sergeant/fizruk-domain/domain";
 import { EXERCISES, PRIMARY_GROUPS_UK } from "@sergeant/fizruk-domain/data";
 import { useCallback, useMemo, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { router } from "expo-router";
@@ -93,7 +93,7 @@ export function Workouts({ testID = "fizruk-workouts" }: WorkoutsProps) {
   } = useWorkoutTemplates();
 
   const {
-    activeWorkoutId,
+    activeWorkoutId: persistedActiveWorkoutId,
     setActiveWorkoutId,
     clearActiveWorkout,
     restTimer,
@@ -130,14 +130,18 @@ export function Workouts({ testID = "fizruk-workouts" }: WorkoutsProps) {
     return out;
   }, [customExercises]);
 
-  const activeWorkout = useMemo<FizrukWorkout | null>(
-    () => workouts.find((w) => w.id === activeWorkoutId) ?? null,
-    [workouts, activeWorkoutId],
+  const pointedWorkout = useMemo<FizrukWorkout | null>(
+    () => workouts.find((w) => w.id === persistedActiveWorkoutId) ?? null,
+    [workouts, persistedActiveWorkoutId],
   );
+  // A missing row may still arrive from SQLite. Only a known completed row
+  // invalidates the pointer for this screen.
+  const activeWorkoutId = pointedWorkout?.endedAt
+    ? null
+    : persistedActiveWorkoutId;
+  const activeWorkout = activeWorkoutId ? pointedWorkout : null;
 
-  const elapsedSec = useElapsedSeconds(
-    activeWorkout?.endedAt ? null : (activeWorkout?.startedAt ?? null),
-  );
+  const elapsedSec = useElapsedSeconds(activeWorkout?.startedAt ?? null);
 
   const finishedCount = useMemo(
     () => workouts.filter((w) => w.endedAt).length,
@@ -173,10 +177,28 @@ export function Workouts({ testID = "fizruk-workouts" }: WorkoutsProps) {
 
   const handleApplyTemplate = useCallback(
     (tpl: WorkoutTemplate) => {
-      const w = createWorkout();
-      for (const exId of tpl.exerciseIds) {
+      if (activeWorkoutId) {
+        hapticWarning();
+        Alert.alert(
+          "Тренування вже триває",
+          "Заверши поточне тренування, щоб почати нове.",
+        );
+        return;
+      }
+      const availableExercises = tpl.exerciseIds.flatMap((exId) => {
         const ex = catalogExercises.find((e) => e.id === exId);
-        if (!ex?.id) continue;
+        return ex?.id ? [ex] : [];
+      });
+      if (availableExercises.length === 0) {
+        hapticWarning();
+        Alert.alert(
+          "У шаблоні немає доступних вправ",
+          "Відредагуй шаблон перед стартом.",
+        );
+        return;
+      }
+      const w = createWorkout();
+      for (const ex of availableExercises) {
         const isCardio = ex.primaryGroup === "cardio";
         addItem(w.id, {
           exerciseId: ex.id,
@@ -194,6 +216,7 @@ export function Workouts({ testID = "fizruk-workouts" }: WorkoutsProps) {
       setView("home");
     },
     [
+      activeWorkoutId,
       addItem,
       catalogExercises,
       createWorkout,
@@ -282,16 +305,21 @@ export function Workouts({ testID = "fizruk-workouts" }: WorkoutsProps) {
     (set: WorkoutSet) => {
       if (!setEditor) return;
       const workout = workouts.find((w) => w.id === setEditor.workoutId);
-      if (!workout) return;
+      if (!workout || workout.endedAt) return;
       const item = workout.items.find((it) => it.id === setEditor.itemId);
       if (!item) return;
       const existing: WorkoutSet[] = Array.isArray(item.sets)
-        ? (item.sets.slice() as WorkoutSet[])
+        ? item.sets.slice()
         : [];
       if (setEditor.setIndex === null) {
         existing.push(set);
       } else {
-        existing[setEditor.setIndex] = set;
+        const previous = existing[setEditor.setIndex];
+        if (!previous) return;
+        const updated = { ...previous, ...set };
+        // The editor owns RPE; an omitted value means the user cleared it.
+        if (typeof set["rpe"] !== "number") delete updated["rpe"];
+        existing[setEditor.setIndex] = updated;
       }
       updateItem(setEditor.workoutId, setEditor.itemId, { sets: existing });
       setSetEditor(null);
@@ -465,7 +493,7 @@ export function Workouts({ testID = "fizruk-workouts" }: WorkoutsProps) {
             <View className="gap-3" testID={`${testID}-recent`}>
               <View className="flex-row items-center justify-between px-1">
                 <Text className="text-sm font-semibold text-fg">
-                  О��танні тренування
+                  Останні тренування
                 </Text>
                 {workouts.length > 0 ? (
                   <Pressable
@@ -544,7 +572,7 @@ export function Workouts({ testID = "fizruk-workouts" }: WorkoutsProps) {
       />
 
       <ActiveSetEditor
-        open={!!setEditor}
+        open={setEditor !== null && setEditor.workoutId === activeWorkoutId}
         onClose={closeSetEditor}
         exerciseName={setEditor?.exerciseName ?? ""}
         setIndex={

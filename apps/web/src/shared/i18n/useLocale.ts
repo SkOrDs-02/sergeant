@@ -4,23 +4,26 @@ import {
   type Locale,
   type LocalizedMessages,
   parseLocale,
+  parseSupportedLocale,
   getMessages,
 } from "./index";
-import { safeReadStringLS, safeWriteLS } from "@shared/lib/storage/storage";
+import {
+  safeReadStringLSDurable,
+  safeWriteStringLSDurable,
+} from "@shared/lib/storage/storage";
 
 /**
  * `useLocale` — single source of truth for UI language selection.
  *
  * Resolution priority (highest wins):
- *   1. `?lang=` query parameter on current URL — explicit override (e.g.
+ *   1. Supported `?lang=` on the current URL — explicit override (e.g.
  *      Stripe redirect-back with locale, marketing-shared link).
  *   2. `localStorage["sergeant:locale"]` — user's last persisted choice.
  *   3. `DEFAULT_LOCALE` ("uk").
  *
- * The hook is **storage-write-on-URL-change**: коли user landed on
- * `?lang=en`, ми persist у localStorage щоб subsequent navigations без
- * query param лишались EN. Якщо user явно setLocale('uk') — записуємо
- * "uk" у localStorage І чистимо `?lang` із URL (history.replaceState).
+ * Під час монтування і `popstate` зберігаємо підтримувану мову з URL
+ * в активне KV та localStorage. `setLocale('uk')` зберігає вибір
+ * і прибирає `?lang` через `history.replaceState`.
  *
  * Чому НЕ react-router-dom `useSearchParams`: hook повинен бути доступним
  * з `<HubChatOverlay>`, `<PaywallModal>` тощо у contexts де router може
@@ -33,19 +36,19 @@ import { safeReadStringLS, safeWriteLS } from "@shared/lib/storage/storage";
 
 const LOCALE_STORAGE_KEY = "sergeant:locale";
 
+function readUrlLocale(): Locale | null {
+  return parseSupportedLocale(
+    new URLSearchParams(window.location.search).get("lang"),
+  );
+}
+
+function readStoredLocale(): Locale {
+  return parseLocale(safeReadStringLSDurable(LOCALE_STORAGE_KEY));
+}
+
 function readInitialLocale(): Locale {
   if (typeof window === "undefined") return DEFAULT_LOCALE;
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const urlLang = params.get("lang");
-    if (urlLang) return parseLocale(urlLang);
-    const stored = safeReadStringLS(LOCALE_STORAGE_KEY);
-    if (stored) return parseLocale(stored);
-  } catch {
-    // localStorage може кидати у Safari private-mode або quota errors;
-    // SecurityError у sandboxed iframes. Fall through до default.
-  }
-  return DEFAULT_LOCALE;
+  return readUrlLocale() ?? readStoredLocale();
 }
 
 export interface UseLocaleResult {
@@ -69,8 +72,16 @@ export function useLocale(): UseLocaleResult {
   // moves — not on pushState — which is exactly what we want.
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const persistUrlLocale = (): Locale | null => {
+      const next = readUrlLocale();
+      if (next && safeReadStringLSDurable(LOCALE_STORAGE_KEY) !== next) {
+        safeWriteStringLSDurable(LOCALE_STORAGE_KEY, next);
+      }
+      return next;
+    };
+    persistUrlLocale();
     const onPopState = () => {
-      const next = readInitialLocale();
+      const next = persistUrlLocale() ?? readStoredLocale();
       setLocaleState((prev) => (prev === next ? prev : next));
     };
     window.addEventListener("popstate", onPopState);
@@ -80,7 +91,7 @@ export function useLocale(): UseLocaleResult {
   const setLocale = useCallback((next: Locale) => {
     setLocaleState(next);
     if (typeof window === "undefined") return;
-    safeWriteLS(LOCALE_STORAGE_KEY, next);
+    safeWriteStringLSDurable(LOCALE_STORAGE_KEY, next);
     // Clean `?lang=` from URL if present — without it, subsequent loads
     // resolve from localStorage cleanly. `history.replaceState` keeps the
     // user on the same URL без додаткового pushState navigation.
@@ -88,7 +99,7 @@ export function useLocale(): UseLocaleResult {
       const url = new URL(window.location.href);
       if (url.searchParams.has("lang")) {
         url.searchParams.delete("lang");
-        window.history.replaceState({}, "", url.toString());
+        window.history.replaceState(window.history.state, "", url);
       }
     } catch {
       /* malformed URL or cross-origin — ignore */

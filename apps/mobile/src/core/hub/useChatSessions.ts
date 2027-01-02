@@ -7,17 +7,28 @@
  * adapter у `hubChatSessions.ts`, на unload реагуємо через
  * `AppState.change` замість `beforeunload`.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type SetStateAction,
+} from "react";
 import { AppState, type AppStateStatus } from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
 
-import { normalizeStoredMessages, type ChatMessage } from "./hubChatUtils";
+import {
+  CHAT_HISTORY_WRITE_DEBOUNCE_MS,
+  type ChatMessage,
+} from "./hubChatUtils";
 import {
   createSession,
   deleteSession as deleteSessionFn,
   deriveSessionTitle,
   ensureActiveSession,
+  findSession,
   loadActiveSessionId,
   loadSessions,
   saveActiveSessionId,
@@ -26,16 +37,16 @@ import {
   type HubChatSession,
 } from "./hubChatSessions";
 
-const HISTORY_WRITE_DEBOUNCE_MS = 600;
-
 export interface UseChatSessionsResult {
   sessions: HubChatSession[];
   activeId: string;
   messages: ChatMessage[];
-  setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>>;
+  updateSessionMessages: (
+    sessionId: string,
+    update: SetStateAction<ChatMessage[]>,
+  ) => void;
   historyOpen: boolean;
   setHistoryOpen: (open: boolean) => void;
-  persistCurrentMessages: () => void;
   handleCreateSession: () => void;
   handleSelectSession: (id: string) => void;
   handleDeleteSession: (id: string) => void;
@@ -44,67 +55,39 @@ export interface UseChatSessionsResult {
 export function useChatSessions(): UseChatSessionsResult {
   const toast = useToast();
 
-  const [boot] = useState(() =>
+  const [state, setState] = useState(() =>
     ensureActiveSession(loadSessions(), loadActiveSessionId()),
   );
-
-  const [sessions, setSessions] = useState<HubChatSession[]>(
-    () => boot.sessions,
-  );
-  const [activeId, setActiveId] = useState<string>(() => boot.activeId);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const { sessions, activeId } = state;
+  const messages = findSession(sessions, activeId)?.messages ?? [];
 
-  const [messages, setMessages] = useState<ChatMessage[]>(() => {
-    const found = boot.sessions.find((s) => s.id === boot.activeId);
-    return normalizeStoredMessages(found?.messages ?? null);
-  });
+  const latest = useRef(state);
+  useLayoutEffect(() => {
+    const previous = latest.current;
+    latest.current = state;
+    // Persist switches, creations and deletions before storing the new active
+    // ID. Stream deltas and other text edits use the debounce below.
+    if (
+      previous.activeId !== state.activeId ||
+      previous.sessions.length !== state.sessions.length
+    ) {
+      saveSessions(state.sessions);
+    }
+  }, [state]);
 
-  const lastMessagesRef = useRef(messages);
-  useEffect(() => {
-    lastMessagesRef.current = messages;
-  }, [messages]);
-
-  // Debounced session write. Title re-derives на кожному flush щоб
-  // перший user-message переіменував сесію без manual rename.
   useEffect(() => {
     const id = setTimeout(() => {
-      const current = lastMessagesRef.current;
-      setSessions((prev) => {
-        const target = prev.find((s) => s.id === activeId);
-        if (!target) return prev;
-        const nextSession: HubChatSession = {
-          ...target,
-          title:
-            target.title.startsWith("Бесіда ") || target.title === "Нова бесіда"
-              ? deriveSessionTitle(current, target.createdAt)
-              : target.title,
-          updatedAt: Date.now(),
-          messages: current,
-        };
-        const updated = upsertSession(prev, nextSession);
-        saveSessions(updated);
-        return updated;
-      });
-    }, HISTORY_WRITE_DEBOUNCE_MS);
+      saveSessions(latest.current.sessions);
+    }, CHAT_HISTORY_WRITE_DEBOUNCE_MS);
     return () => clearTimeout(id);
-  }, [messages, activeId]);
+  }, [sessions]);
 
   // Flush на app background / unmount — на mobile використовуємо
   // AppState замість window.beforeunload.
   useEffect(() => {
     const flush = () => {
-      setSessions((prev) => {
-        const target = prev.find((s) => s.id === activeId);
-        if (!target) return prev;
-        const nextSession: HubChatSession = {
-          ...target,
-          updatedAt: Date.now(),
-          messages: lastMessagesRef.current,
-        };
-        const updated = upsertSession(prev, nextSession);
-        saveSessions(updated);
-        return updated;
-      });
+      saveSessions(latest.current.sessions);
     };
     const sub = AppState.addEventListener("change", (state: AppStateStatus) => {
       if (state === "background" || state === "inactive") flush();
@@ -113,92 +96,81 @@ export function useChatSessions(): UseChatSessionsResult {
       flush();
       sub.remove();
     };
-  }, [activeId]);
+  }, []);
 
   useEffect(() => {
     saveActiveSessionId(activeId);
   }, [activeId]);
 
-  const persistCurrentMessages = useCallback(() => {
-    setSessions((prev) => {
-      const target = prev.find((s) => s.id === activeId);
-      if (!target) return prev;
-      const nextSession: HubChatSession = {
-        ...target,
-        updatedAt: Date.now(),
-        messages: lastMessagesRef.current,
-      };
-      const updated = upsertSession(prev, nextSession);
-      saveSessions(updated);
-      return updated;
-    });
-  }, [activeId]);
+  // Every update identifies its original conversation. A removed session
+  // ignores late updates even if a new conversation is now active.
+  const updateSessionMessages = useCallback(
+    (sessionId: string, update: SetStateAction<ChatMessage[]>) => {
+      setState((previous) => {
+        const target = findSession(previous.sessions, sessionId);
+        if (!target) return previous;
+        const next =
+          typeof update === "function" ? update(target.messages) : update;
+        const title =
+          target.title.startsWith("Бесіда ") || target.title === "Нова бесіда"
+            ? deriveSessionTitle(next, target.createdAt)
+            : target.title;
+        return {
+          ...previous,
+          sessions: upsertSession(previous.sessions, {
+            ...target,
+            title,
+            updatedAt: Date.now(),
+            messages: next,
+          }),
+        };
+      });
+    },
+    [],
+  );
 
   const handleCreateSession = useCallback(() => {
-    persistCurrentMessages();
     const fresh = createSession();
     fresh.title = "Нова бесіда";
-    setSessions((prev) => {
-      const updated = upsertSession(prev, fresh);
-      saveSessions(updated);
-      return updated;
-    });
-    setActiveId(fresh.id);
-    setMessages(fresh.messages);
+    setState((previous) => ({
+      sessions: upsertSession(previous.sessions, fresh),
+      activeId: fresh.id,
+    }));
     setHistoryOpen(false);
-  }, [persistCurrentMessages]);
+  }, []);
 
-  const handleSelectSession = useCallback(
-    (id: string) => {
-      if (id === activeId) {
-        setHistoryOpen(false);
-        return;
-      }
-      persistCurrentMessages();
-      const target = sessions.find((s) => s.id === id);
-      if (!target) return;
-      setActiveId(target.id);
-      setMessages(target.messages);
-      setHistoryOpen(false);
-    },
-    [activeId, sessions, persistCurrentMessages],
-  );
+  const handleSelectSession = useCallback((id: string) => {
+    if (!findSession(latest.current.sessions, id)) return;
+    setState((previous) =>
+      findSession(previous.sessions, id)
+        ? { ...previous, activeId: id }
+        : previous,
+    );
+    setHistoryOpen(false);
+  }, []);
 
   const handleDeleteSession = useCallback(
     (id: string) => {
-      const removed = sessions.find((s) => s.id === id);
+      const removed = findSession(latest.current.sessions, id);
       if (!removed) return;
-      const remaining = deleteSessionFn(sessions, id);
-      let nextActiveId = activeId;
-      let nextMessages: ChatMessage[] | null = null;
-      if (id === activeId) {
-        if (remaining.length > 0) {
-          nextActiveId = remaining[0]!.id;
-          nextMessages = remaining[0]!.messages;
-        } else {
-          const fresh = createSession();
-          remaining.unshift(fresh);
-          nextActiveId = fresh.id;
-          nextMessages = fresh.messages;
-        }
-      }
-      setSessions(remaining);
-      saveSessions(remaining);
-      if (nextActiveId !== activeId) setActiveId(nextActiveId);
-      if (nextMessages) setMessages(nextMessages);
+      setState((previous) =>
+        ensureActiveSession(
+          deleteSessionFn(previous.sessions, id),
+          previous.activeId,
+        ),
+      );
       toast.show(`Видалено бесіду «${removed.title}»`, "info");
     },
-    [sessions, activeId, toast],
+    [toast],
   );
 
   return {
     sessions,
     activeId,
     messages,
-    setMessages,
+    updateSessionMessages,
     historyOpen,
     setHistoryOpen,
-    persistCurrentMessages,
     handleCreateSession,
     handleSelectSession,
     handleDeleteSession,

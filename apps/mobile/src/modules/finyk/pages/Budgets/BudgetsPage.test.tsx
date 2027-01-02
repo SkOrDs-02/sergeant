@@ -219,6 +219,122 @@ describe("BudgetsPage — limits", () => {
   });
 });
 
+describe("BudgetsPage — adding a goal", () => {
+  it("rejects an impossible deadline and saves the goal after correction", async () => {
+    renderBudgets(
+      <BudgetsPage
+        now={FIXED_NOW}
+        seed={{ budgets: [], subscriptions: [], monthlyPlan: {} }}
+      />,
+    );
+    fireEvent.press(screen.getByTestId("finyk-budgets-add"));
+    fireEvent.press(
+      await screen.findByTestId("finyk-budgets-add-sheet-type-goal"),
+    );
+    fireEvent.changeText(
+      screen.getByTestId("finyk-budgets-add-sheet-name"),
+      "Резерв",
+    );
+    fireEvent.changeText(
+      screen.getByTestId("finyk-budgets-add-sheet-target"),
+      "5000",
+    );
+    fireEvent.changeText(
+      screen.getByPlaceholderText("2026-12-31"),
+      "2026-04-31",
+    );
+    fireEvent.press(screen.getByTestId("finyk-budgets-add-sheet-submit"));
+
+    expect(
+      screen.getByText("Вкажіть дійсну дату у форматі YYYY-MM-DD"),
+    ).toBeTruthy();
+    expect(
+      screen.getByTestId("finyk-budgets-goals-empty", {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy();
+
+    fireEvent.changeText(
+      screen.getByPlaceholderText("2026-12-31"),
+      "2026-04-30",
+    );
+    fireEvent.press(screen.getByTestId("finyk-budgets-add-sheet-submit"));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("finyk-budgets-goals-empty")).toBeNull();
+      expect(
+        screen.getByRole("button", { name: "Редагувати ціль Резерв" }),
+      ).toBeTruthy();
+    });
+  });
+});
+
+describe("BudgetsPage — editing a goal", () => {
+  function renderGoal() {
+    renderBudgets(
+      <BudgetsPage
+        now={FIXED_NOW}
+        seed={{
+          budgets: [
+            {
+              id: "reserve",
+              type: "goal",
+              name: "Резерв",
+              targetAmount: 5000,
+              savedAmount: 1200,
+              targetDate: "2026-12-31",
+              contributions: [],
+            },
+          ],
+          subscriptions: [],
+          monthlyPlan: {},
+        }}
+      />,
+    );
+  }
+
+  const openGoal = () =>
+    fireEvent.press(
+      screen.getByRole("button", { name: "Редагувати ціль Резерв" }),
+    );
+  const savedInput = "finyk-budgets-goal-sheet-saved";
+  const submit = "finyk-budgets-goal-sheet-submit";
+
+  it("лишає редактор відкритим після некоректної суми та зберігає виправлену", async () => {
+    renderGoal();
+    openGoal();
+    fireEvent.changeText(await screen.findByTestId(savedInput), "300,50");
+    fireEvent.press(screen.getByTestId(submit));
+
+    expect(screen.getByText("Вкажіть коректну відкладену суму")).toBeTruthy();
+    expect(screen.getByTestId(savedInput).props.value).toBe("300,50");
+
+    fireEvent.changeText(screen.getByTestId(savedInput), "300.50");
+    fireEvent.press(screen.getByTestId(submit));
+    await waitFor(() => expect(screen.queryByTestId(submit)).toBeNull());
+    openGoal();
+    expect((await screen.findByTestId(savedInput)).props.value).toBe("300.5");
+  });
+
+  it("відхиляє неіснуючий дедлайн і зберігає попередню дату після скасування", async () => {
+    renderGoal();
+    openGoal();
+    const deadline = await screen.findByPlaceholderText("2026-12-31");
+    fireEvent.changeText(deadline, "2026-04-31");
+    fireEvent.press(screen.getByTestId(submit));
+
+    expect(
+      screen.getByText("Вкажіть дійсну дату у форматі YYYY-MM-DD"),
+    ).toBeTruthy();
+    fireEvent.press(screen.getByTestId("finyk-budgets-goal-sheet-cancel"));
+    await waitFor(() => expect(screen.queryByTestId(submit)).toBeNull());
+    openGoal();
+    expect((await screen.findByPlaceholderText("2026-12-31")).props.value).toBe(
+      "2026-12-31",
+    );
+  });
+});
+
 describe("BudgetsPage — subscriptions", () => {
   it("renders seeded subscriptions with a billing badge", () => {
     renderBudgets(

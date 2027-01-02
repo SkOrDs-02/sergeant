@@ -1,3 +1,4 @@
+// Status: Active.
 import { describe, expect, it } from "vitest";
 
 import {
@@ -95,6 +96,45 @@ describe("buildSubscriptionFlows", () => {
 });
 
 describe("buildDebtOutFlows / buildReceivableInFlows", () => {
+  it("планує лише залишок частково погашеного боргу", () => {
+    const dueDate = "2025-05-18";
+    const flows = buildDebtOutFlows(
+      [
+        {
+          id: "partial",
+          amount: 1000,
+          totalAmount: 1000,
+          dueDate,
+          linkedTxIds: ["payment"],
+          txLinks: {
+            payment: { role: "payment", amount: 250 },
+          },
+        },
+        {
+          id: "paid",
+          amount: 1000,
+          totalAmount: 1000,
+          dueDate,
+          linkedTxIds: ["paid-in-full"],
+          txLinks: {
+            "paid-in-full": { role: "payment", amount: 1000 },
+          },
+        },
+      ],
+      [],
+      NOW,
+    );
+    expect(flows).toMatchObject([
+      {
+        id: "debt-partial",
+        title: "Борг",
+        amount: 750,
+        sign: "-",
+        daysLeft: 3,
+      },
+    ]);
+  });
+
   it("skips debts without dueDate", () => {
     const flows = buildDebtOutFlows(
       [{ id: "d1", amount: 500, totalAmount: 500, dueDate: null }],
@@ -184,9 +224,76 @@ describe("aggregateMonthFlows", () => {
     expect(res.unknownOutCount).toBe(1);
     expect(res.monthFlows.map((f) => f.id)).toEqual(["a", "b", "c"]);
   });
+
+  it("підсумовує новий київський місяць до останнього дня включно", () => {
+    // У UTC ще 30 квітня, а в Києві вже 1 травня.
+    const now = new Date("2025-04-30T21:01:00Z");
+    const flows = [
+      sample({
+        id: "overdue",
+        dueDate: new Date(2025, 3, 30),
+        daysLeft: -1,
+      }),
+      sample({ id: "today", dueDate: new Date(2025, 4, 1), daysLeft: 0 }),
+      sample({
+        id: "last-day",
+        sign: "+",
+        amount: 240.5,
+        dueDate: new Date(2025, 4, 31),
+        daysLeft: 30,
+      }),
+      sample({ id: "unknown-income", sign: "+", amount: null }),
+      sample({
+        id: "next-month",
+        dueDate: new Date(2025, 5, 1),
+        daysLeft: 31,
+      }),
+    ];
+
+    const res = aggregateMonthFlows(flows, now);
+
+    expect(res.monthFlows.map(({ id }) => id)).toEqual([
+      "today",
+      "last-day",
+      "unknown-income",
+    ]);
+    expect(res.recurringOutThisMonth).toBe(100);
+    expect(res.recurringInThisMonth).toBe(240.5);
+    expect(res.unknownOutCount).toBe(0);
+  });
 });
 
 describe("computePulseStyle", () => {
+  it.each([
+    { ratio: 0.5, statusText: "В межах плану", color: "text-success" },
+    {
+      ratio: 0.5001,
+      statusText: "Понад 50% запланованого",
+      color: "text-warning",
+    },
+    {
+      ratio: 0.75,
+      statusText: "Понад 50% запланованого",
+      color: "text-warning",
+    },
+    {
+      ratio: 0.7501,
+      statusText: "Понад 75% запланованого",
+      color: "text-danger",
+    },
+  ])(
+    "переходить до наступного рівня лише після порога $ratio",
+    ({ ratio, statusText, color }) => {
+      expect(
+        computePulseStyle({
+          hasExpensePlan: true,
+          spendPlanRatio: ratio,
+          dayBudget: 0,
+        }),
+      ).toMatchObject({ statusText, color });
+    },
+  );
+
   it("returns danger classes when spending is >75% of plan", () => {
     const s = computePulseStyle({
       hasExpensePlan: true,

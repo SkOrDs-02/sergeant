@@ -262,3 +262,77 @@ describe("calcFinykSpendingByDate", () => {
     expect(daily["2026-04-20"]).toBe(400);
   });
 });
+
+describe("звіти зі старими пошкодженими записами", () => {
+  it.each([
+    { refundCredits: [] },
+    {
+      refundCredits: [
+        {
+          txId: "refund",
+          categoryId: "food",
+          timeMs: monday + 60_000,
+          amountMinor: 5000,
+        },
+      ],
+    },
+  ])(
+    "не рахує операцію з нечисловою чи нескінченною сумою (повернення: %j)",
+    ({ refundCredits }) => {
+      const r = calcFinykPeriodAggregate(
+        [
+          tx({ id: "purchase", amount: -10_000 }),
+          tx({ id: "salary", amount: 35_000 }),
+          tx({ id: "invalid-income", amount: Infinity }),
+          tx({ id: "invalid-expense", amount: -Infinity }),
+          tx({ id: "unknown", amount: NaN }),
+        ],
+        {
+          start: monday,
+          end: sunday,
+          categoryKey: () => "food",
+          txSplits: { "invalid-expense": [{ categoryId: "food", amount: 50 }] },
+          refundCredits,
+        },
+      );
+      const totalSpent = refundCredits.length > 0 ? 50 : 100;
+      expect(r).toEqual({
+        totalSpent,
+        totalIncome: 350,
+        txCount: 2,
+        byCategory: { food: totalSpent },
+      });
+    },
+  );
+
+  it("пропускає непридатний час операції й повернення до формування ключа дня", () => {
+    const r = calcFinykSpendingByDate(
+      [
+        tx({ id: "valid", amount: -10_000, mcc: 5411 }),
+        tx({ id: "broken", amount: -30_000, time: NaN }),
+        tx({ id: "overflow", amount: -40_000, time: Number.MAX_VALUE }),
+        tx({ id: "bad-amount", amount: -Infinity, mcc: 5411 }),
+      ],
+      {
+        dateSet: new Set(["2026-04-20"]),
+        localDateKeyFn: (date) => date.toISOString().slice(0, 10),
+        txSplits: { "bad-amount": [{ categoryId: "food", amount: 25 }] },
+        refundCredits: [
+          {
+            txId: "refund",
+            categoryId: "food",
+            timeMs: monday + 60_000,
+            amountMinor: 5000,
+          },
+          {
+            txId: "broken-credit",
+            categoryId: "food",
+            timeMs: Number.MAX_VALUE,
+            amountMinor: 9000,
+          },
+        ],
+      },
+    );
+    expect(r).toEqual({ total: 50, daily: { "2026-04-20": 50 } });
+  });
+});

@@ -30,7 +30,12 @@ import {
   type FlowSubscriptionInput,
 } from "@sergeant/finyk-domain/domain/flowSchedule";
 import type { Debt } from "@sergeant/finyk-domain/domain/debtEngine";
-import { normalizeSubscriptionShape } from "@sergeant/finyk-domain/domain/subscriptionUtils";
+import {
+  normalizeSubscriptionPeriod,
+  normalizeSubscriptionShape,
+  SUBSCRIPTION_EARLY_CHARGE_DAYS,
+  SUBSCRIPTION_MAX_CYCLE_DAYS,
+} from "@sergeant/finyk-domain/domain/subscriptionUtils";
 
 import { nudgeAtHm } from "../../../lib/reminders/nudge.js";
 import { minuteToHm } from "../../../lib/reminders/time.js";
@@ -52,8 +57,9 @@ import { loadFinykTransactions } from "./spendData.js";
 import { buildFinykDuePush } from "./texts.js";
 
 /**
- * Скільки днів операцій читаємо для сум підписок і залишків боргів:
- * два цикли списання. Старші привʼязані операції підтягуються за id.
+ * Базове вікно для сум підписок і залишків боргів: два місячні цикли.
+ * Довші підписки розширюють вікно до тривалості циклу з допуском раннього
+ * списання. Старші привʼязані операції підтягуються за id.
  */
 const DUE_TX_LOOKBACK_DAYS = 62;
 
@@ -183,10 +189,19 @@ export async function runFinykDuePush(
     count("due", "nothing");
     return "nothing";
   }
+  const lookbackDays = subscriptions.reduce(
+    (days, { period }) =>
+      Math.max(
+        days,
+        SUBSCRIPTION_MAX_CYCLE_DAYS[normalizeSubscriptionPeriod(period)] +
+          SUBSCRIPTION_EARLY_CHARGE_DAYS,
+      ),
+    DUE_TX_LOOKBACK_DAYS,
+  );
   const transactions = await loadFinykTransactions(
     db,
     userId,
-    now.getTime() - DUE_TX_LOOKBACK_DAYS * 86_400_000,
+    now.getTime() - lookbackDays * 86_400_000,
     linkedTxIds(subscriptions, debts),
   );
   const dueDayKey = nextDayKey(clock.dayKey);

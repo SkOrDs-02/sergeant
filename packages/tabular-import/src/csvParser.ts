@@ -42,7 +42,7 @@ const BOM = String.fromCharCode(0xfeff);
  * embedded-роздільником/переносом рядка та подвоєні лапки (`""` -> `"`).
  * Лапка посеред незакавиченого поля читається як звичайний символ; лапка
  * після самих лише пробілів відкриває поле, а пробіли відкидаються.
- * CRLF і LF - обидва як межа рядка. `maxRows` обриває розбір, щойно
+ * CRLF, LF і CR позначають межу рядка. `maxRows` обриває розбір, щойно
  * стільки рядків набрано: решту файлу викликач однаково відкине.
  */
 export function tokenizeCsv(
@@ -55,6 +55,7 @@ export function tokenizeCsv(
   let field = "";
   let row: string[] = [];
   let inQuotes = false;
+  let rowHasQuotedField = false;
   let i = 0;
   const n = src.length;
 
@@ -84,6 +85,7 @@ export function tokenizeCsv(
     if (ch === '"' && field.trim() === "") {
       field = "";
       inQuotes = true;
+      rowHasQuotedField = true;
       i += 1;
       continue;
     }
@@ -93,23 +95,20 @@ export function tokenizeCsv(
       i += 1;
       continue;
     }
-    if (ch === "\r") {
-      i += 1;
-      continue;
-    }
-    if (ch === "\n") {
+    if (ch === "\r" || ch === "\n") {
       row.push(field);
       rows.push(row);
       if (rows.length >= maxRows) return rows;
       field = "";
       row = [];
-      i += 1;
+      rowHasQuotedField = false;
+      i += ch === "\r" && src[i + 1] === "\n" ? 2 : 1;
       continue;
     }
     field += ch;
     i += 1;
   }
-  if (field.length > 0 || row.length > 0) {
+  if (field.length > 0 || row.length > 0 || rowHasQuotedField) {
     row.push(field);
     rows.push(row);
   }

@@ -19,7 +19,10 @@ vi.mock("@shared/lib", () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }));
 
-import { useModuleReminder } from "./useModuleReminder";
+import {
+  showReminderNotification,
+  useModuleReminder,
+} from "./useModuleReminder";
 
 // ── Clock fixtures ──────────────────────────────────────────────────────────
 // 2026-06-04T19:30:00Z: Kyiv 22:30 (EEST), New York 15:30 (EDT), UTC 19:30.
@@ -184,5 +187,60 @@ describe("useModuleReminder — device-time invariant", () => {
     });
 
     expect(ticks.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("showReminderNotification", () => {
+  it.each([undefined, { active: null }])(
+    "показує сповіщення сторінки без активного service worker (%j)",
+    async (registration) => {
+      const notification = vi.fn(function () {});
+      vi.stubGlobal("Notification", notification);
+      vi.stubGlobal("navigator", {
+        serviceWorker: {
+          ready: new Promise(() => {}),
+          getRegistration: vi.fn().mockResolvedValue(registration),
+        },
+      });
+
+      void showReminderNotification(
+        "Відпочинок завершено",
+        "Наступний підхід",
+        "rest",
+      );
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(notification).toHaveBeenCalledWith("Відпочинок завершено", {
+        body: "Наступний підхід",
+        tag: "rest",
+        requireInteraction: false,
+      });
+    },
+  );
+
+  it("показує сповіщення сторінки після збою активного service worker", async () => {
+    const notification = vi.fn(function () {});
+    const showNotification = vi
+      .fn()
+      .mockRejectedValue(new Error("delivery failed"));
+    const registration = { active: {}, showNotification };
+    vi.stubGlobal("Notification", notification);
+    vi.stubGlobal("navigator", {
+      serviceWorker: {
+        ready: Promise.resolve(registration),
+        getRegistration: vi.fn().mockResolvedValue(registration),
+      },
+    });
+    await showReminderNotification(
+      "Відпочинок завершено",
+      "Наступний підхід",
+      "rest",
+    );
+
+    expect(showNotification).toHaveBeenCalledWith(
+      "Відпочинок завершено",
+      expect.objectContaining({ tag: "rest" }),
+    );
+    expect(notification).toHaveBeenCalledTimes(1);
   });
 });

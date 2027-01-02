@@ -89,9 +89,7 @@ function ItemRow({
   // Чек із фото без суми (рішення власника 2026-11-19): бейдж замість
   // «з фото», галочка неактивна, доки суму не введено в повному review.
   const needsTotal =
-    canEdit && item.draft && !unrecognized
-      ? receiptTotalMissing(item.draft)
-      : false;
+    canEdit && item.draft !== null && receiptTotalMissing(item.draft);
   const isError = item.status === "fetch-error" || item.status === "save-error";
   const expenseCategories = expenseCustomCategories(customCategories);
   const categoryDisplay: Readonly<Record<string, { label: string }>> = {

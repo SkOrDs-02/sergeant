@@ -68,7 +68,7 @@ export function useManualExpenseRate({
   const signedOut = !authLoading && !auth?.user;
   const [problem, setProblem] = useState<ManualRateProblem>(null);
   /** Валюта й день, для яких у формі стоїть (або вже спитаний) курс. */
-  const askedRef = useRef<string | null>(null);
+  const askedRef = useRef<{ key: string } | null>(null);
 
   useEffect(() => {
     if (!isManualFxCurrency(currency) || rateOn === OWN_RATE) {
@@ -77,28 +77,35 @@ export function useManualExpenseRate({
     }
     const day = date || toKyivISODate();
     const key = `${currency}:${day}`;
-    if (askedRef.current === key) return;
+    if (askedRef.current?.key === key) return;
+    const request = { key };
     // Курс прийшов разом із записом (редагування, чернетка): він і лишається,
     // доки не змінять валюту чи дату.
-    if (askedRef.current === null && rate !== "") {
-      askedRef.current = key;
+    if (askedRef.current === null && rate !== "" && rateOn !== "") {
+      askedRef.current = request;
       return;
     }
     if (authLoading) return;
-    askedRef.current = key;
+    askedRef.current = request;
+    // «Курс НБУ» скидає лише джерело. Якщо запит не вдасться, повернемо
+    // введене вручну значення. Курс НБУ з іншої дати не переносимо.
+    const fallback = rateOn === "" ? rate : "";
     if (rate !== "") {
       setValue("rate", "");
       setValue("rateOn", "");
     }
     const lookup = signedOut ? Promise.resolve(null) : loadRate(currency, day);
     void lookup.then((found) => {
-      // Валюту чи дату вже змінили: відповідь чужа.
-      if (askedRef.current !== key) return;
-      setProblem(found ? null : signedOut ? "signedOut" : "unavailable");
-      setValue("rate", found?.rate ?? "", { shouldValidate: found !== null });
+      // Навіть після повернення до тих самих валюти й дати чинний запит новий.
+      if (askedRef.current !== request) return;
+      setProblem(found || signedOut ? null : "unavailable");
+      setValue("rate", found?.rate ?? fallback, {
+        shouldValidate: found !== null,
+      });
       setValue("rateOn", found?.rateOn ?? OWN_RATE);
     });
   }, [currency, date, rate, rateOn, authLoading, signedOut, setValue]);
 
-  return rateOn === OWN_RATE ? problem : null;
+  if (rateOn !== OWN_RATE) return null;
+  return signedOut ? "signedOut" : problem;
 }

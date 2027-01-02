@@ -9,9 +9,13 @@ import { describe, expect, it } from "vitest";
 import {
   incomePayerModelKey,
   isIncomeMerchantModelKey,
+  isMerchantModelDecisionDue,
+  isWeakMerchantModelDecision,
   MERCHANT_MODEL_CATEGORY_IDS,
   MERCHANT_MODEL_INCOME_CATEGORY_IDS,
+  MERCHANT_MODEL_WEAK_REASK_MS,
   merchantKeyNeedingModel,
+  merchantModelKeyOfTransaction,
   merchantModelVerdict,
   type MerchantModelDecisions,
 } from "./merchantModelCategory";
@@ -19,6 +23,42 @@ import { withMerchantRuleOverrides } from "./merchantRuleOverrides";
 import { buildMerchantRuleIndex, type MerchantRule } from "./merchantRules";
 
 const opaque = { id: "t1", description: "ТОВ Вектор Плюс", amount: -50000 };
+
+describe("повторна категоризація", () => {
+  it("перепитує слабку відповідь рівно через 14 днів", () => {
+    const receivedAt = Date.parse("2026-12-01T12:00:00Z");
+    const weak = { categoryId: "food", confidence: 0.49, receivedAt };
+    const due = receivedAt + MERCHANT_MODEL_WEAK_REASK_MS;
+    expect(isMerchantModelDecisionDue(weak, due - 1)).toBe(false);
+    expect(isMerchantModelDecisionDue(weak, due)).toBe(true);
+    expect(isMerchantModelDecisionDue({ ...weak, confidence: 0.5 }, due)).toBe(
+      false,
+    );
+    expect(
+      isWeakMerchantModelDecision({ categoryId: "other", confidence: 0.99 }),
+    ).toBe(true);
+    expect(
+      isMerchantModelDecisionDue(
+        { categoryId: "other", confidence: 0.99 },
+        due,
+      ),
+    ).toBe(true);
+  });
+
+  it("пропускає нульову операцію й не підставляє рішення іншого мерчанта", () => {
+    const invalid = { ...opaque, amount: 0 };
+    expect(merchantModelKeyOfTransaction(invalid)).toBe("");
+    expect(merchantKeyNeedingModel(invalid, null, null)).toBe("");
+    expect(
+      merchantModelVerdict(
+        opaque,
+        { unrelated: { categoryId: "food", confidence: 1 } },
+        null,
+        null,
+      ),
+    ).toBeNull();
+  });
+});
 
 const decisions = (
   categoryId: string,

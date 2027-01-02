@@ -24,7 +24,12 @@ vi.mock("@shared/components/ui/VoiceMicButton", () => ({
     onResult: (transcript: string) => void;
   }) => (
     <>
-      <button type="button" onClick={() => onResult("омлет 250 ккал")}>
+      <button
+        type="button"
+        onClick={() =>
+          onResult("омлет тридцять грамів білка двісті пʼятдесят грамів")
+        }
+      >
         mic
       </button>
       <button type="button" onClick={() => onError("voice failed")}>
@@ -181,6 +186,26 @@ describe("NameTimeRow", () => {
       else expect(setters.protein_g).not.toHaveBeenCalled();
     },
   );
+
+  it("fills both the portion in the name and protein from a spoken meal", async () => {
+    const shared =
+      await vi.importActual<typeof import("@sergeant/shared")>(
+        "@sergeant/shared",
+      );
+    vi.mocked(parseMealSpeech).mockImplementationOnce(shared.parseMealSpeech);
+    const setName = vi.fn();
+    const setProtein = vi.fn();
+    const field = vi.fn((key: keyof MealFormState) =>
+      key === "name" ? setName : setProtein,
+    );
+    render(<NameTimeRow form={makeForm()} field={field} setForm={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "mic" }));
+
+    expect(setName).toHaveBeenCalledWith("Омлет 250 г");
+    expect(field).toHaveBeenCalledWith("protein_g");
+    expect(setProtein).toHaveBeenCalledExactlyOnceWith("30");
+  });
 
   it("ignores unparsed voice transcripts and records voice errors", () => {
     vi.mocked(parseMealSpeech).mockReturnValue(null);

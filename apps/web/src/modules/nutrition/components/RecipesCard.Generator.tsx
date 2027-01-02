@@ -125,6 +125,7 @@ function BoundedIntField({
 interface GeneratorProps {
   busy?: boolean | undefined;
   prefs: NutritionPrefs;
+  prefsWritable?: boolean;
   setPrefs: Dispatch<SetStateAction<NutritionPrefs>>;
   recommendRecipes: () => void | Promise<void>;
   recipes: RecipeLike[];
@@ -144,6 +145,7 @@ interface GeneratorProps {
 export function GeneratorCard({
   busy,
   prefs,
+  prefsWritable = true,
   setPrefs,
   recommendRecipes,
   recipes,
@@ -158,6 +160,7 @@ export function GeneratorCard({
   onAddToLog,
 }: GeneratorProps) {
   const recipesRunning = useAiRequestActive("recipes");
+  const prefsDisabled = busy || !prefsWritable;
   // Разовий вибір живе, поки відкритий екран рецептів: при розмонтуванні
   // (перехід на «План на день», вихід з модуля) скидається.
   const resetPreferred = useRef(onPreferredEquipmentChange);
@@ -344,7 +347,7 @@ export function GeneratorCard({
             label,
           }))}
           onChange={(goal) => setPrefs((p) => ({ ...p, goal }))}
-          disabled={busy}
+          disabled={prefsDisabled}
         />
         <DisclosureRow
           title={t.servingsAndTime}
@@ -366,7 +369,7 @@ export function GeneratorCard({
                 {...RECIPE_SERVINGS_RANGE}
                 aria-label={t.servings}
                 onCommit={(n) => setPrefs((p) => ({ ...p, servings: n }))}
-                disabled={busy}
+                disabled={prefsDisabled}
               />
             </div>
             <div>
@@ -378,7 +381,7 @@ export function GeneratorCard({
                 {...RECIPE_MINUTES_RANGE}
                 aria-label={t.minutes}
                 onCommit={(n) => setPrefs((p) => ({ ...p, timeMinutes: n }))}
-                disabled={busy}
+                disabled={prefsDisabled}
               />
             </div>
           </div>
@@ -398,7 +401,7 @@ export function GeneratorCard({
             }
             placeholder={t.excludePlaceholder}
             aria-label={t.exclude}
-            disabled={busy}
+            disabled={prefsDisabled}
           />
         </DisclosureRow>
         <SelectRow
@@ -411,14 +414,18 @@ export function GeneratorCard({
           onChange={(recipeMealType) =>
             setPrefs((p) => ({ ...p, recipeMealType }))
           }
-          disabled={busy}
+          disabled={prefsDisabled}
         />
         {/* Комора й техніка спільні з «Меню»: зміна діє в обох місцях. */}
-        <PantryModeSelect prefs={prefs} setPrefs={setPrefs} disabled={busy} />
+        <PantryModeSelect
+          prefs={prefs}
+          setPrefs={setPrefs}
+          disabled={prefsDisabled}
+        />
         <KitchenEquipmentSelect
           prefs={prefs}
           setPrefs={setPrefs}
-          disabled={busy}
+          disabled={prefsDisabled}
         />
         {onPreferredEquipmentChange && (
           <div className="pt-3 empty:hidden">

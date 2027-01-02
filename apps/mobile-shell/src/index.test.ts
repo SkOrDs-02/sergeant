@@ -108,6 +108,43 @@ describe("parseDeepLink", () => {
 });
 
 describe("initNativeShell — композиція плагінів", () => {
+  it("враховує темну тему пристрою до появи класу dark", async () => {
+    const mocks = installCapacitorMocks();
+    const matchMedia = vi.fn(() => ({ matches: true }));
+    vi.stubGlobal("matchMedia", matchMedia);
+    try {
+      const { initNativeShell } = await import("./index.js");
+      await initNativeShell();
+      expect(matchMedia).toHaveBeenCalledWith("(prefers-color-scheme: dark)");
+      expect(mocks.StatusBar.setStyle).toHaveBeenCalledWith({ style: "DARK" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("реєструє Android-навігацію навіть після збоїв Keyboard і appUrlOpen", async () => {
+    const mocks = installCapacitorMocks();
+    const failure = new Error("Plugin unavailable");
+    mocks.Keyboard.setResizeMode.mockRejectedValueOnce(failure);
+    mocks.App.addListener.mockRejectedValueOnce(failure);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { initNativeShell } = await import("./index.js");
+
+    await expect(initNativeShell()).resolves.toBeUndefined();
+    expect(mocks.App.addListener).toHaveBeenCalledWith(
+      "backButton",
+      expect.any(Function),
+    );
+    expect(warn).toHaveBeenCalledWith(
+      "[mobile-shell] Keyboard.setResizeMode failed",
+      failure,
+    );
+    expect(warn).toHaveBeenCalledWith(
+      "[mobile-shell] App.addListener('appUrlOpen') failed",
+      failure,
+    );
+  });
+
   it("викликає StatusBar + SplashScreen + Keyboard + App.addListener з правильними аргументами (light-тема)", async () => {
     const mocks = installCapacitorMocks();
     const { initNativeShell } = await import("./index.js");
@@ -279,6 +316,41 @@ describe("initNativeShell — backButton listener", () => {
       "backButton",
       expect.any(Function),
     );
+  });
+
+  it("без WebView ігнорує навігацію і не виходить після одного натискання", async () => {
+    const mocks = installCapacitorMocks();
+    const back = await captureBackButtonCallback(mocks);
+    const open = mocks.App.addListener.mock.calls.find(
+      ([event]) => event === "appUrlOpen",
+    )?.[1] as UrlOpenCallback;
+    vi.stubGlobal("window", undefined);
+    try {
+      open({ url: "com.sergeant.shell://profile" });
+      back({ canGoBack: true });
+      back({ canGoBack: false });
+      expect(mocks.App.exitApp).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("показує помилку падіння події підказки без виходу з застосунку", async () => {
+    const mocks = installCapacitorMocks();
+    const back = await captureBackButtonCallback(mocks);
+    const error = new Error("WebView event dispatcher unavailable");
+    vi.spyOn(window, "dispatchEvent").mockImplementationOnce(() => {
+      throw error;
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    back({ canGoBack: false });
+
+    expect(warn).toHaveBeenCalledWith(
+      "[mobile-shell] back-hint dispatch failed",
+      error,
+    );
+    expect(mocks.App.exitApp).not.toHaveBeenCalled();
   });
 
   it("коли canGoBack=true → window.history.back(), App.exitApp — НЕ викликається", async () => {

@@ -7,7 +7,7 @@
  * змігровану ОДНОРАЗОВУ базу через `SYNC_IT_DATABASE_URL` - тест не
  * труncate-ить таблиць, лише вставляє рядки під унікальними user id.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -191,6 +191,9 @@ async function snapshotPage(
     });
     await client.query("COMMIT");
     return page;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
   } finally {
     client.release();
   }
@@ -198,7 +201,7 @@ async function snapshotPage(
 
 async function walk(
   userId: string,
-  opts: { limit?: number; budget?: number },
+  opts: { limit?: number; budget?: number; tables?: readonly string[] },
 ): Promise<Page[]> {
   const pages: Page[] = [];
   let page = await snapshotPage(userId, opts);
@@ -263,6 +266,184 @@ describe("pull · нижня межа журналу (ADR-0105 §3.2)", () => {
 });
 
 describe("snapshot (ADR-0105 §3.3)", () => {
+  it("пропускає до обробника тільки коли маршрут знімка увімкнено", (ctx) => {
+    if (!ready) return ctx.skip();
+    const middleware = snapshotMod.requireSyncSnapshotEnabled();
+    try {
+      vi.stubEnv("SYNC_SNAPSHOT_ENABLED", undefined);
+      const disabled = vi.fn();
+      middleware({} as Request, {} as Response, disabled);
+      expect(disabled).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ status: 404 }),
+      );
+
+      vi.stubEnv("SYNC_SNAPSHOT_ENABLED", "true");
+      const enabled = vi.fn();
+      middleware({} as Request, {} as Response, enabled);
+      expect(enabled).toHaveBeenCalledExactlyOnceWith();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("GET продовжує знімок зі збереженим as_of_op_id після першої сторінки", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const userId = await newUser();
+    await testPool!.query(
+      `INSERT INTO routine_entries (id, user_id, name)
+       VALUES ('entry-a', $1, 'A'), ('entry-b', $1, 'B')`,
+      [userId],
+    );
+    await emitOp(userId, "before-snapshot");
+    const asOf = await maxOpId(userId);
+    const pages: Page[] = [];
+    const res = {
+      json(page: Page) {
+        pages.push(page);
+      },
+    } as unknown as Response;
+    const getPage = (query: Record<string, string>) =>
+      snapshotMod.syncV2Snapshot(
+        { query, user: { id: userId } } as unknown as Request,
+        res,
+      );
+
+    await getPage({ limit: "1" });
+    const first = pages[0]!;
+    expect(first.as_of_op_id).toBe(asOf);
+    expect(first.ops.map((op) => op.row["id"])).toEqual(["entry-a"]);
+    expect(first.next_cursor).toBeTypeOf("string");
+
+    // Ідентифікатор вставленого рядка перед курсором: його вже не побачать
+    // наступні сторінки, тому він має доїхати через звичайний pull.
+    await testPool!.query(
+      "INSERT INTO routine_entries (id, user_id, name) VALUES ('entry-0', $1, 'entry-0')",
+      [userId],
+    );
+    await emitOp(userId, "entry-0");
+    expect(await maxOpId(userId)).toBeGreaterThan(asOf);
+    await getPage({
+      limit: "1",
+      cursor: first.next_cursor!,
+      as_of_op_id: String(first.as_of_op_id),
+    });
+    const second = pages[1]!;
+    expect(second.as_of_op_id).toBe(asOf);
+    expect(second.ops.map((op) => op.row["id"])).toEqual(["entry-b"]);
+    expect(second.ops[0]?.id).toBe(asOf);
+
+    const changes = await pull(userId, first.as_of_op_id);
+    expect(changes.error).toBeUndefined();
+    expect(changes.body).toMatchObject({
+      ops: [{ table: "routine_entries", row: { id: "entry-0" } }],
+    });
+  });
+
+  it("проходить одноелементну таблицю, а потім обидва ключі складеного PK", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const userId = await newUser();
+    await testPool!.query(
+      `INSERT INTO finyk_prefs (user_id, prefs_json)
+       VALUES ($1, '{"showBalance":false,"_sync":{"floor":"2026-12-01T08:00:00Z"}}')`,
+      [userId],
+    );
+    await testPool!.query(
+      `INSERT INTO nutrition_plans (user_id, kind, plan_key, data)
+       VALUES ($1, 'week', '2026-12-14', '{"plan":{"meals":[]},"savedAt":1}'),
+              ($1, 'day', '2026-12-18', '{"plan":{"meals":[]},"savedAt":1}')`,
+      [userId],
+    );
+
+    const tables = ["finyk_prefs", "nutrition_plans"];
+    const pages = await walk(userId, { tables, limit: 1 });
+
+    expect(pages.at(-1)?.next_cursor).toBeNull();
+    expect(pages.every((page) => page.ops.length <= 1)).toBe(true);
+    expect(pages.flatMap((page) => page.ops)).toMatchObject([
+      { table: "finyk_prefs", row: { prefs_json: { showBalance: false } } },
+      {
+        table: "nutrition_plans",
+        row: { kind: "day", plan_key: "2026-12-18" },
+      },
+      {
+        table: "nutrition_plans",
+        row: { kind: "week", plan_key: "2026-12-14" },
+      },
+    ]);
+    expect(pages[0]?.ops[0]?.row["prefs_json"]).toEqual({
+      showBalance: false,
+    });
+  });
+
+  it("після відхиленого продовження приймає новий запит на першу сторінку", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const userId = await newUser();
+    await testPool!.query(
+      "INSERT INTO routine_entries (id, user_id, name) VALUES ('entry', $1, 'Entry')",
+      [userId],
+    );
+    const json = vi.fn();
+    const request = (query: Record<string, string>) =>
+      snapshotMod.syncV2Snapshot(
+        { query, user: { id: userId } } as unknown as Request,
+        { json } as unknown as Response,
+      );
+    const outdatedCursor = snapshotMod.encodeSnapshotCursor({
+      t: "routine_entries",
+      k: {},
+    });
+
+    await expect(
+      request({ cursor: outdatedCursor, as_of_op_id: "0" }),
+    ).rejects.toMatchObject({ name: "ValidationError" });
+    expect(json).not.toHaveBeenCalled();
+    await request({});
+    expect(json).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        ops: [expect.objectContaining({ table: "routine_entries" })],
+        next_cursor: null,
+      }),
+    );
+  });
+
+  it("звільняє клієнт і зберігає початкову помилку при збої ROLLBACK", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const { default: serverPool } = await import("../../db.js");
+    const original = new Error("snapshot read failed");
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(original)
+      .mockRejectedValueOnce(new Error("connection lost during rollback"));
+    const release = vi.fn();
+    const client = { query, release } as unknown as pg.PoolClient;
+    const connect = vi
+      .spyOn(serverPool, "connect")
+      .mockImplementationOnce(async () => client);
+    const json = vi.fn();
+
+    try {
+      await expect(
+        snapshotMod.syncV2Snapshot(
+          {
+            query: {},
+            user: { id: "snapshot-connection-test" },
+          } as unknown as Request,
+          { json } as unknown as Response,
+        ),
+      ).rejects.toBe(original);
+      expect(query).toHaveBeenNthCalledWith(
+        1,
+        "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY",
+      );
+      expect(query).toHaveBeenNthCalledWith(3, "ROLLBACK");
+      expect(release).toHaveBeenCalledOnce();
+      expect(json).not.toHaveBeenCalled();
+    } finally {
+      connect.mockRestore();
+    }
+  });
+
   it("лише рядки користувача, tombstone включно, у формі pull-опа", async (ctx) => {
     if (!ready) return ctx.skip();
     const u = await newUser();
@@ -347,6 +528,34 @@ describe("snapshot (ADR-0105 §3.3)", () => {
     }
   });
 
+  it("за вичерпаного бюджету переходить на початок наступної таблиці", async (ctx) => {
+    if (!ready) return ctx.skip();
+    const userId = await newUser();
+    await testPool!.query(
+      `INSERT INTO routine_entries (id, user_id, name)
+       VALUES ('one', $1, 'Єдиний запис')`,
+      [userId],
+    );
+    await testPool!.query(
+      "INSERT INTO finyk_budgets (id, user_id) VALUES ('budget', $1)",
+      [userId],
+    );
+    const tables = ["routine_entries", "finyk_budgets"];
+    const first = await snapshotPage(userId, { tables, budget: 1 });
+    expect(first.ops.map((op) => op.row["id"])).toEqual(["one"]);
+    expect(
+      snapshotMod.decodeSnapshotCursor(first.next_cursor!, tables),
+    ).toEqual({ t: "finyk_budgets", k: null });
+    const next = await snapshotPage(userId, {
+      tables,
+      budget: 1,
+      cursor: first.next_cursor,
+      asOfOpId: first.as_of_op_id,
+    });
+    expect(next.ops.map((op) => op.row["id"])).toEqual(["budget"]);
+    expect(next.next_cursor).toBeNull();
+  });
+
   it("nutrition_plans і nutrition_shopping_list: `data` віддається як `data_json` (клієнтська форма)", async (ctx) => {
     if (!ready) return ctx.skip();
     const u = await newUser();
@@ -420,5 +629,23 @@ describe("snapshot (ADR-0105 §3.3)", () => {
     await expect(
       snapshotPage(u, { cursor: bad, asOfOpId: 1 }),
     ).rejects.toMatchObject({ name: "ValidationError" });
+  });
+
+  it("відхиляє несумісну версію та формат курсора", (ctx) => {
+    if (!ready) return ctx.skip();
+    const incompatible = [
+      null,
+      { v: 0, t: "routine_entries", k: null },
+      { v: 1, t: "finyk_budgets", k: null },
+      { v: 1, t: "routine_entries", k: [] },
+      { v: 1, t: "routine_entries", k: { id: false } },
+    ];
+
+    for (const cursor of incompatible) {
+      const encoded = Buffer.from(JSON.stringify(cursor)).toString("base64url");
+      expect(() =>
+        snapshotMod.decodeSnapshotCursor(encoded, ["routine_entries"]),
+      ).toThrow("Некоректний курсор знімка");
+    }
   });
 });

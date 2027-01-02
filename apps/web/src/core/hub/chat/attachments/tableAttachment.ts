@@ -68,7 +68,7 @@ function toAttachmentWorkout(
       nameSource: item.strongName.slice(0, 200),
       ...match(item.strongName),
       sets: item.sets.map((s) => ({
-        weight: s.weightKg > 0 ? Math.round(s.weightKg * 100) / 100 : null,
+        weight: s.weightKg > 0 ? s.weightKg : null,
         reps: s.reps > 0 ? s.reps : null,
         durationSec: s.seconds > 0 ? Math.round(s.seconds) : null,
         distanceM: s.distanceM > 0 ? s.distanceM : null,
@@ -163,16 +163,17 @@ export function setTableExercise(
     workouts: table.workouts.map((w) => ({
       ...w,
       exercises: w.exercises.map((e) =>
-        e.nameSource === name ? { ...e, catalogId, matchConfidence: 1 } : e,
+        e.nameSource === name
+          ? { ...e, catalogId, matchConfidence: catalogId ? 1 : 0 }
+          : e,
       ),
     })),
   };
 }
 
-/** Перерахунок ваг при зміні одиниці таблиці (кг ↔ фунти). */
-export function rescaleTableWeights(
+function mapTableWeights(
   table: AttachmentWorkoutTable,
-  factor: number,
+  toWeight: (weight: number) => number,
 ): AttachmentWorkoutTable {
   return {
     ...table,
@@ -181,13 +182,19 @@ export function rescaleTableWeights(
       exercises: w.exercises.map((e) => ({
         ...e,
         sets: e.sets.map((s) =>
-          s.weight == null
-            ? s
-            : { ...s, weight: Math.round(s.weight * factor * 100) / 100 },
+          s.weight == null ? s : { ...s, weight: toWeight(s.weight) },
         ),
       })),
     })),
   };
+}
+
+/** Зміна одиниці в чернетці зі збереженням точності до запису. */
+export function rescaleTableWeights(
+  table: AttachmentWorkoutTable,
+  factor: number,
+): AttachmentWorkoutTable {
+  return mapTableWeights(table, (weight) => weight * factor);
 }
 
 export const TABLE_LB_FACTOR = LB_TO_KG;
@@ -229,6 +236,10 @@ export async function writeWorkoutTable(
 ): Promise<string> {
   const t = tableOf(card.record);
   if (!t) throw new Error("not a workout table");
-  const r = recordAttachmentWorkoutTable(t);
+  const weightsForWrite = mapTableWeights(
+    t,
+    (weight) => Math.round(weight * 100) / 100,
+  );
+  const r = recordAttachmentWorkoutTable(weightsForWrite);
   return COPY.tableSaved(r.written, r.duplicates);
 }

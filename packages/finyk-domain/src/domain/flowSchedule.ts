@@ -20,6 +20,8 @@
  */
 import { deviceDayKey, kyivDayStartMs, toKyivISODate } from "@sergeant/shared";
 import {
+  SUBSCRIPTION_EARLY_CHARGE_DAYS,
+  SUBSCRIPTION_MAX_CYCLE_DAYS,
   SUBSCRIPTION_PERIOD_MONTHS,
   getSubscriptionAmountMeta,
   getSubscriptionChargeUahMinor,
@@ -118,6 +120,29 @@ export function getSubscriptionNextBillingDate(
   return d;
 }
 
+function inferBillingMonth(billingDay: number, lastChargeSec: number): number {
+  const charge = new Date(lastChargeSec * 1000);
+  const { year, month, day } = kyivParts(charge.getTime());
+  const chargeDay = new Date(year, month - 1, day);
+  const scheduled = getSubscriptionNextBillingDate(billingDay, charge);
+  // Наприкінці місяця списання може закрити день 1 або 2 наступного.
+  // Дальші дати не дають підстав переносити якір в інший місяць.
+  return localCalendarDaysBetween(scheduled, chargeDay) <=
+    SUBSCRIPTION_EARLY_CHARGE_DAYS
+    ? scheduled.getMonth() + 1
+    : month;
+}
+
+function isValidLastChargeTime(
+  value: number | null | undefined,
+): value is number {
+  return (
+    typeof value === "number" &&
+    value > 0 &&
+    Number.isFinite(new Date(value * 1000).getTime())
+  );
+}
+
 /**
  * Наступна дата списання підписки для всіх поверхонь Фініка (картка
  * підписки, «Найближчі платежі», смуга статистики, push). Цикл вважається
@@ -127,8 +152,8 @@ export function getSubscriptionNextBillingDate(
  * циклу ні. `lastChargeSec` у секундах, як `Transaction.time`.
  *
  * `cadence` (необовʼязково) задає квартальну чи річну підписку. Без
- * `billingMonth` якірний місяць береться з місяця `lastChargeSec`; без обох
- * підписка рахується місячною.
+ * `billingMonth` якірний місяць виводиться з `lastChargeSec` і дня списання.
+ * Без обох підписка рахується місячною.
  */
 export function getSubscriptionDueDate(
   billingDay: number,
@@ -142,7 +167,7 @@ export function getSubscriptionDueDate(
     lastChargeSec,
     cadence,
   );
-  if (lastChargeSec == null) return due;
+  if (!isValidLastChargeTime(lastChargeSec)) return due;
   if (lastChargeSec * 1000 < closesFromMs) return due;
   // Наступний день календарно, полудень UTC: +24 год від опівночі пристрою
   // у день переходу з літнього часу чи на пристрої східніше Києва лишались
@@ -180,8 +205,8 @@ export function subscriptionCycle(
   if (period !== "monthly") {
     const billingMonth =
       normalizeBillingMonth(cadence?.billingMonth) ??
-      (lastChargeSec != null
-        ? kyivParts(lastChargeSec * 1000).month
+      (isValidLastChargeTime(lastChargeSec)
+        ? inferBillingMonth(billingDay, lastChargeSec)
         : undefined);
     if (billingMonth !== undefined) resolved = { period, billingMonth };
   }
@@ -189,7 +214,8 @@ export function subscriptionCycle(
   // Перша дата списання не раніше ніж за один період (31 день для місячної,
   // 92 для квартальної, 366 для річної) до `due` - це і є попередня: між
   // сусідніми датами завжди менше. Для місячної це 28-31 день.
-  const lookbackDays = !resolved ? 31 : period === "quarterly" ? 92 : 366;
+  const lookbackDays =
+    SUBSCRIPTION_MAX_CYCLE_DAYS[resolved ? period : "monthly"];
   // Відступ рахується календарно від полудня UTC київського дня `due`:
   // його опівніч на пристрої східніше Києва ще попередній київський день.
   const prevDue = getSubscriptionNextBillingDate(
@@ -323,10 +349,11 @@ export interface FinykFlowSchedule {
   debtInFlows: FinykFlow[];
 }
 
-const parseLocalDate = (isoDate: string | null | undefined): Date => {
-  const [y, m, d] = (isoDate || "").split("-").map(Number);
-  return new Date(y ?? 0, (m || 1) - 1, d || 1);
-};
+function parseLocalDate(isoDate: string | null | undefined): Date | null {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return null;
+  const date = new Date(`${isoDate}T00:00:00`);
+  return deviceDayKey(date) === isoDate ? date : null;
+}
 
 /**
  * Розклад потоків. Протерміновані лишаються з відʼємним `daysLeft`:
@@ -374,40 +401,44 @@ export function buildFinykFlowSchedule({
 
   const debtOutFlows = manualDebts
     .map((d) => ({ d, remaining: calcDebtRemaining(d, txs) }))
-    .filter(({ d, remaining }) => d.dueDate && remaining > 0)
-    .map(({ d, remaining }): FinykFlow => {
+    .flatMap(({ d, remaining }): FinykFlow[] => {
       const dueDate = parseLocalDate(d.dueDate);
-      return {
-        id: `debt-${d.id}`,
-        name: d.name || null,
-        amount: remaining,
-        amountUahMinor: Math.round(remaining * 100),
-        fxMissing: false,
-        sign: "-",
-        currency: "₴",
-        daysLeft: localCalendarDaysBetween(dueDate, today),
-        dueDate,
-        dueDayKey: dayKeyOf(dueDate),
-      };
+      if (!dueDate || !(remaining > 0)) return [];
+      return [
+        {
+          id: `debt-${d.id}`,
+          name: d.name || null,
+          amount: remaining,
+          amountUahMinor: Math.round(remaining * 100),
+          fxMissing: false,
+          sign: "-",
+          currency: "₴",
+          daysLeft: localCalendarDaysBetween(dueDate, today),
+          dueDate,
+          dueDayKey: dayKeyOf(dueDate),
+        },
+      ];
     });
 
   const debtInFlows = receivables
     .map((r) => ({ r, remaining: calcReceivableRemaining(r, txs) }))
-    .filter(({ r, remaining }) => r.dueDate && remaining > 0)
-    .map(({ r, remaining }): FinykFlow => {
+    .flatMap(({ r, remaining }): FinykFlow[] => {
       const dueDate = parseLocalDate(r.dueDate);
-      return {
-        id: `recv-${r.id}`,
-        name: r.name || null,
-        amount: remaining,
-        amountUahMinor: Math.round(remaining * 100),
-        fxMissing: false,
-        sign: "+",
-        currency: "₴",
-        daysLeft: localCalendarDaysBetween(dueDate, today),
-        dueDate,
-        dueDayKey: dayKeyOf(dueDate),
-      };
+      if (!dueDate || !(remaining > 0)) return [];
+      return [
+        {
+          id: `recv-${r.id}`,
+          name: r.name || null,
+          amount: remaining,
+          amountUahMinor: Math.round(remaining * 100),
+          fxMissing: false,
+          sign: "+",
+          currency: "₴",
+          daysLeft: localCalendarDaysBetween(dueDate, today),
+          dueDate,
+          dueDayKey: dayKeyOf(dueDate),
+        },
+      ];
     });
 
   return { subscriptionFlows, debtOutFlows, debtInFlows };

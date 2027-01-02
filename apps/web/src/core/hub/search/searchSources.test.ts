@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Habit } from "@sergeant/routine-domain";
 import {
   __setRoutineSqliteStateCacheForTests,
@@ -25,15 +25,10 @@ import {
 import { performSearch } from "./searchSources";
 import type { Hit } from "./searchTypes";
 
-// Each test seeds a *distinct* localStorage payload before calling
-// `performSearch`. Both the module-level `parseCache` and the `scoreLru`
-// (searchCache.ts) key on a snapshot built from the raw stored strings, so
-// different fixture content always produces a fresh snapshot → no cross-test
-// cache bleed even though those caches persist for the module's lifetime.
 beforeEach(() => {
   localStorage.clear();
-  // Routine / Fizruk / Nutrition are SQLite-cache-backed now — reset the warm
-  // caches so seeded fixtures never leak across specs.
+  // The search LRU persists across calls. Reset its backing stores before
+  // seeding new data, including sources that read SQLite warm caches.
   clearSqliteRoutineStateCache();
   clearSqliteCompletionsCache();
   clearFizrukSqliteCache();
@@ -54,6 +49,8 @@ function seedRoutine(
     name?: string;
     emoji?: string;
     recurrence?: string;
+    archived?: boolean;
+    weeklyTargetHistory?: Habit["weeklyTargetHistory"];
   }>,
 ): void {
   __setRoutineSqliteStateCacheForTests({
@@ -171,6 +168,54 @@ describe("searchSources.performSearch (audit 03 F22 — scoring)", () => {
       moduleId: "finyk",
       path: "/finyk/transactions?tx=tx-gift",
     });
+  });
+
+  it("finds a new transaction note even when the edit preserves its length", () => {
+    __setFinykMonoMirrorCacheForTests({
+      transactions: [
+        {
+          id: "tx-lru-note",
+          amount: -50000,
+          time: 1_700_000_000,
+          description: "Книгарня",
+        },
+      ] as never[],
+    });
+    const match = () =>
+      performSearch("тату").find((hit) => hit.id === "finyk_tx_tx-lru-note");
+    __setFinykSqliteStateCacheForTests({
+      txNotes: { "tx-lru-note": "Подарунок мамі" },
+    });
+    expect(match()).toBeUndefined();
+
+    __setFinykSqliteStateCacheForTests({
+      txNotes: { "tx-lru-note": "Подарунок тату" },
+    });
+    expect(match()).toMatchObject({ title: "Книгарня" });
+  });
+
+  it("updates the amount of a manual transaction without a description change", () => {
+    const seedAmount = (amount: number) =>
+      __setFinykSqliteStateCacheForTests({
+        manualExpenses: [
+          {
+            id: "m-lru-amount",
+            description: "Ремонт велосипеда",
+            amount,
+            category: "transport",
+            date: "2026-12-28T10:00:00.000Z",
+          },
+        ],
+      } as never);
+    const result = () =>
+      performSearch("велосипеда").find(
+        (hit) => hit.id === "finyk_tx_manual_m-lru-amount",
+      );
+    seedAmount(150);
+    expect(result()?.subtitle).toMatch(/150\s*₴/);
+
+    seedAmount(180);
+    expect(result()?.subtitle).toMatch(/180\s*₴/);
   });
 
   it("scores a title-prefix match above a subtitle-only match", () => {
@@ -400,5 +445,164 @@ describe("searchSources.performSearch (audit 03 F22 — scoring)", () => {
     const second = performSearch("маркер");
     // Same snapshot + query → identical array instance from the LRU.
     expect(second).toBe(first);
+  });
+
+  it("refreshes a matching meal after its calories change without changing the daily count", () => {
+    const day = "2026-12-27";
+    const seedMeal = (kcal: number) =>
+      seedNutrition({
+        [day]: {
+          meals: [
+            { id: "meal-lru-kcal", name: "Рис із сочевицею", macros: { kcal } },
+          ],
+        },
+      });
+    const query = "сочевицею";
+    seedMeal(250);
+    const initial = performSearch(query);
+    expect(
+      initial.find((hit) => hit.id === "nutrition_m_meal-lru-kcal"),
+    ).toMatchObject({
+      subtitle: `${day} · 250 ккал`,
+    });
+
+    seedMeal(360);
+    const updated = performSearch(query);
+    expect(
+      updated.find((hit) => hit.id === "nutrition_m_meal-lru-kcal"),
+    ).toMatchObject({
+      subtitle: `${day} · 360 ккал`,
+    });
+    expect(performSearch(query)).toBe(updated);
+  });
+
+  it("finds a renamed meal when the same query was previously cached without it", () => {
+    const day = "2026-12-28";
+    const seedMeal = (name: string) =>
+      seedNutrition({ [day]: { meals: [{ id: "meal-lru-name", name }] } });
+    const query = "амарант";
+    seedMeal("Вівсянка");
+    expect(
+      performSearch(query).some(
+        (hit) => hit.id === "nutrition_m_meal-lru-name",
+      ),
+    ).toBe(false);
+
+    seedMeal("Амарант");
+    expect(
+      performSearch(query).find(
+        (hit) => hit.id === "nutrition_m_meal-lru-name",
+      ),
+    ).toMatchObject({
+      title: "Амарант",
+    });
+  });
+
+  it("updates a workout's search title after editing its note", () => {
+    const seedWorkout = (note: string) =>
+      seedFizruk({
+        workouts: [
+          {
+            id: "w-lru-note",
+            startedAt: "2026-12-27T10:00:00.000Z",
+            items: [],
+            note,
+          },
+        ],
+      });
+    const result = () =>
+      performSearch("Розминка").find((hit) => hit.id === "fizruk_w_w-lru-note");
+    seedWorkout("Розминка коло");
+    expect(result()).toMatchObject({ title: "Розминка коло" });
+
+    seedWorkout("Розминка фінал");
+    expect(result()).toMatchObject({ title: "Розминка фінал" });
+  });
+
+  it("updates a habit's search subtitle after archiving it", () => {
+    const habit = {
+      id: "h-lru-archive",
+      name: "Прочитати роман",
+      recurrence: "daily",
+    };
+    seedRoutine([habit]);
+    const result = () =>
+      performSearch("роман").find(
+        (hit) => hit.id === "routine_h_h-lru-archive",
+      );
+    expect(result()).toMatchObject({ subtitle: "Щодня" });
+
+    seedRoutine([{ ...habit, archived: true }]);
+    expect(result()).toMatchObject({ subtitle: "Архівовано" });
+  });
+
+  it("shows the new canonical subscription amount without renaming the subscription", () => {
+    const seedSubscription = (expectedAmount: number) =>
+      __setFinykSqliteStateCacheForTests({
+        subscriptions: [
+          {
+            id: "sub-lru-price",
+            name: "Клуб кінокласики",
+            expectedAmount,
+            currency: "UAH",
+          },
+        ] as never[],
+      });
+    const result = () =>
+      performSearch("кінокласики").find(
+        (hit) => hit.id === "finyk_sub_sub-lru-price",
+      );
+
+    seedSubscription(14_500);
+    expect(result()?.subtitle).toMatch(/145\s*₴/);
+
+    seedSubscription(15_950);
+    expect(result()?.subtitle).toMatch(/159,5\s*₴/);
+  });
+
+  it("uses the subscription currency and honors a change to hidden balances", () => {
+    const subscriptions = [
+      {
+        id: "sub-search-fx",
+        name: "Студія фотографії",
+        expectedAmount: 749,
+        currency: "USD",
+      },
+    ] as never[];
+    const result = () =>
+      performSearch("фотографії").find(
+        (hit) => hit.id === "finyk_sub_sub-search-fx",
+      );
+    __setFinykSqliteStateCacheForTests({ subscriptions, showBalance: true });
+    expect(result()?.subtitle).toMatch(/7,49\s*\$/);
+
+    __setFinykSqliteStateCacheForTests({ subscriptions, showBalance: false });
+    expect(result()?.subtitle).toBe("Підписка · ••••");
+  });
+
+  it("uses the new weekly habit target after the device day rolls over", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      seedRoutine([
+        {
+          id: "h-lru-week",
+          name: "Гуляти біля озера",
+          recurrence: "flexible",
+          weeklyTargetHistory: [
+            { from: "2026-12-21", target: 3 },
+            { from: "2026-12-28", target: 5 },
+          ],
+        },
+      ]);
+      const result = () =>
+        performSearch("озера").find((hit) => hit.id === "routine_h_h-lru-week");
+      vi.setSystemTime(new Date(2026, 11, 27, 23, 59));
+      expect(result()?.subtitle).toContain("3 рази");
+
+      vi.setSystemTime(new Date(2026, 11, 28, 0, 1));
+      expect(result()?.subtitle).toContain("5 разів");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

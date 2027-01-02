@@ -9,13 +9,13 @@ import {
   DEFAULT_DEPOSIT_TAX_PCT,
   DEFAULT_OVDP_COUPONS_PER_YEAR,
   DEFAULT_OVDP_TAX_PCT,
-  dayNumber,
   valueAsset,
   type AssetEvent,
   type DepositCapitalization,
   type ManualAsset,
 } from "@sergeant/finyk-domain/domain/assets";
 import { parseAmountToMinor } from "@shared/lib/format/amount";
+import { classifyDateBound } from "@shared/lib/time/dateBounds";
 
 export type SavingsKind = "deposit" | "ovdp" | "fund";
 export type SavingsCurrency = "UAH" | "USD" | "EUR";
@@ -100,16 +100,18 @@ function fxRateOf(draft: SavingsAssetDraft): number | null | undefined {
 export function isSavingsDraftValid(draft: SavingsAssetDraft): boolean {
   if (!draft.name.trim()) return false;
   if (moneyMinor(draft.invested) === null) return false;
-  if (dayNumber(draft.date) === null) return false;
+  if (classifyDateBound(draft.date) === "invalid") return false;
   if (fxRateOf(draft) === null) return false;
   if (draft.kind === "deposit") {
     const rate = parseDecimal(draft.ratePct);
     if (rate === null || rate < 0) return false;
     if (percent(draft.taxPct) === null) return false;
-    if (draft.endDate) {
-      const end = dayNumber(draft.endDate);
-      if (end === null || end <= (dayNumber(draft.date) as number))
-        return false;
+    if (
+      draft.endDate &&
+      (classifyDateBound(draft.endDate) === "invalid" ||
+        draft.endDate <= draft.date)
+    ) {
+      return false;
     }
   }
   if (draft.kind === "ovdp") {
@@ -122,8 +124,10 @@ export function isSavingsDraftValid(draft: SavingsAssetDraft): boolean {
     if (!Number.isInteger(perYear) || perYear < 1 || 12 % perYear !== 0) {
       return false;
     }
-    const maturity = dayNumber(draft.maturityDate);
-    if (maturity === null || maturity <= (dayNumber(draft.date) as number)) {
+    if (
+      classifyDateBound(draft.maturityDate) === "invalid" ||
+      draft.maturityDate <= draft.date
+    ) {
       return false;
     }
     if (percent(draft.taxPct) === null) return false;

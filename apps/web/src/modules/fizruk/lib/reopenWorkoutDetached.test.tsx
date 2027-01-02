@@ -77,4 +77,41 @@ describe("reopenWorkoutDetached", () => {
     reopenWorkoutDetached(ACTIVE, "2026-11-18T19:00:00.000Z");
     expect(vi.mocked(triggerFizrukDualWrite)).not.toHaveBeenCalled();
   });
+
+  it("повертає самопочуття до завершення й зберігає пізнішу правку нотатки", () => {
+    const beforeFinish: Workout = {
+      ...ACTIVE,
+      wellbeing: { sleep: 7, soreness: null },
+    };
+    const endedAt = "2026-11-18T19:00:00.000Z";
+    __setFizrukSqliteCacheForTests({
+      workouts: [
+        {
+          ...beforeFinish,
+          endedAt,
+          note: "Нотатка з іншої вкладки",
+          wellbeing: { sleep: 7, soreness: null, mood: 4 },
+        },
+      ],
+    });
+
+    reopenWorkoutDetached(beforeFinish, endedAt);
+
+    const reopened = ops(0);
+    expect(reopened).toMatchObject([
+      {
+        kind: "workout-upsert",
+        workout: {
+          id: ACTIVE.id,
+          endedAt: null,
+          note: "Нотатка з іншої вкладки",
+          wellbeing: { sleep: 7, soreness: null },
+        },
+      },
+    ]);
+    expect(reopened[0]).toHaveProperty("workout.wellbeing", {
+      sleep: 7,
+      soreness: null,
+    });
+  });
 });

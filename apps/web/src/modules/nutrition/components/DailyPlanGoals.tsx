@@ -37,6 +37,7 @@ const GOAL_FIELD = {
 
 interface DailyPlanGoalsProps {
   prefs: NutritionPrefs;
+  prefsWritable: boolean;
   setPrefs: Dispatch<SetStateAction<NutritionPrefs>>;
   busy?: boolean | undefined;
   dayPlanBusy?: boolean | undefined;
@@ -44,6 +45,7 @@ interface DailyPlanGoalsProps {
 
 export function DailyPlanGoals({
   prefs,
+  prefsWritable,
   setPrefs,
   busy,
   dayPlanBusy,
@@ -53,6 +55,8 @@ export function DailyPlanGoals({
   // Холодний старт: поки перший pull іде, набране в полі цілі зітреться
   // приходом prefs з хмари, тож ввід не приймаємо (data-59/60).
   const firstPullLoading = useFirstCloudPullPhase() === "loading";
+  const waitingForPrefs = firstPullLoading || !prefsWritable;
+  const goalActionsBusy = busy || dayPlanBusy || waitingForPrefs;
 
   return (
     <DisclosureRow
@@ -61,7 +65,7 @@ export function DailyPlanGoals({
         <span className="font-normal text-muted">
           {prefs.dailyTargetKcal != null
             ? `${formatNumberUk(prefs.dailyTargetKcal)} ${t.kcal}`
-            : firstPullLoading
+            : waitingForPrefs
               ? "…"
               : t.goalEmpty}
         </span>
@@ -73,16 +77,17 @@ export function DailyPlanGoals({
         <DailyPlanGoalSelectors
           prefs={prefs}
           setPrefs={setPrefs}
-          busy={busy}
-          dayPlanBusy={dayPlanBusy}
+          busy={goalActionsBusy}
         />
       </div>
 
-      {firstPullLoading && (
+      {waitingForPrefs && (
         // Поля нижче заблоковані до кінця першого pull; без підпису вони
         // виглядали порожніми «назавжди» (prod-2026-11-30).
         <p role="status" className="text-style-caption text-muted">
-          {coreMessages.firstCloudPull.loadingTitle}
+          {firstPullLoading
+            ? coreMessages.firstCloudPull.loadingTitle
+            : coreMessages.status.loading}
         </p>
       )}
 
@@ -109,18 +114,30 @@ export function DailyPlanGoals({
               field={GOAL_FIELD[key]}
               onCommit={(v) => setPrefs((p) => applyGoalCommit(p, key, v))}
               aria-label={unit ? `${label} (${unit})` : label}
-              disabled={busy || dayPlanBusy || firstPullLoading}
+              disabled={goalActionsBusy}
             />
           </div>
         ))}
       </div>
       <MacroRatioBar prefs={prefs} />
 
-      <MissingMacrosHint prefs={prefs} setPrefs={setPrefs} busy={busy} />
+      <MissingMacrosHint
+        prefs={prefs}
+        setPrefs={setPrefs}
+        busy={goalActionsBusy}
+      />
 
-      <DailyPlanMacroSuggestion prefs={prefs} setPrefs={setPrefs} busy={busy} />
+      <DailyPlanMacroSuggestion
+        prefs={prefs}
+        setPrefs={setPrefs}
+        busy={goalActionsBusy}
+      />
 
-      <MacroKcalWarning prefs={prefs} setPrefs={setPrefs} busy={busy} />
+      <MacroKcalWarning
+        prefs={prefs}
+        setPrefs={setPrefs}
+        busy={goalActionsBusy}
+      />
 
       <GoalRangeWarning prefs={prefs} />
 
@@ -141,6 +158,7 @@ export function DailyPlanGoals({
         <div className="flex justify-end">
           <button
             type="button"
+            disabled={waitingForPrefs}
             className="touch-target ml-auto rounded-lg px-1 text-style-label font-semibold text-muted hover:text-text focus-ring"
             onClick={() =>
               setPrefs((p) => ({

@@ -84,9 +84,13 @@ export function getMessages(lang: Locale): LocalizedMessages {
  * - everything else → `DEFAULT_LOCALE`
  */
 export function parseLocale(raw: string | null | undefined): Locale {
-  if (!raw) return DEFAULT_LOCALE;
-  const normalized = raw.toLowerCase().split("-")[0];
-  if (normalized === "en") return "en";
-  if (normalized === "uk") return "uk";
-  return DEFAULT_LOCALE;
+  return parseSupportedLocale(raw) ?? DEFAULT_LOCALE;
+}
+
+/** Розрізняє явний вибір підтримуваної мови та відсутність вибору. */
+export function parseSupportedLocale(
+  raw: string | null | undefined,
+): Locale | null {
+  const normalized = raw?.toLowerCase().split("-")[0];
+  return SUPPORTED_LOCALES.find((locale) => locale === normalized) ?? null;
 }

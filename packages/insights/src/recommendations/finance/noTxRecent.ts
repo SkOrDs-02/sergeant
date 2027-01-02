@@ -10,7 +10,12 @@
 // Фініку, не просто модуль.
 
 import type { Rule } from "../types.js";
-import { txTimestamp, type FinanceContext } from "../financeContext.js";
+import {
+  financeExcludedTxIds,
+  isManualExpenseExcluded,
+  txTimeMs,
+  type FinanceContext,
+} from "../financeContext.js";
 import { pluralDays } from "@sergeant/shared";
 
 const MIN_HISTORY = 5;
@@ -20,20 +25,27 @@ export const noTxRecentRule: Rule<FinanceContext> = {
   id: "finyk.no_tx_recent",
   module: "finyk",
   evaluate(ctx) {
-    const times: number[] = [];
+    const now = ctx.now.getTime();
+    const excluded = financeExcludedTxIds(ctx);
+    let count = 0;
+    let latest = -Infinity;
+    const recordTime = (time: number) => {
+      if (Number.isFinite(time) && time <= now) {
+        count += 1;
+        latest = Math.max(latest, time);
+      }
+    };
     for (const tx of ctx.transactions) {
-      if (ctx.hiddenTxIds.has(tx.id) || ctx.transferIds.has(tx.id)) continue;
-      if ((tx.amount ?? 0) >= 0) continue;
-      times.push(txTimestamp(tx));
+      if (tx.amount < 0 && !excluded.has(tx.id)) recordTime(txTimeMs(tx));
     }
     for (const me of ctx.manualExpenses) {
-      const t = new Date(me.date).getTime();
-      if (Number.isFinite(t)) times.push(t);
+      if (!isManualExpenseExcluded(excluded, me)) {
+        recordTime(new Date(me.date).getTime());
+      }
     }
-    if (times.length < MIN_HISTORY) return [];
+    if (count < MIN_HISTORY) return [];
 
-    const latest = Math.max(...times);
-    const days = Math.floor((ctx.now.getTime() - latest) / 86_400_000);
+    const days = Math.floor((now - latest) / 86_400_000);
     if (days < MIN_DAYS_SILENT) return [];
 
     return [

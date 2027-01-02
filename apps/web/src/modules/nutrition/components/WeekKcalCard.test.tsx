@@ -201,6 +201,7 @@ describe("WeekKcalCard", () => {
         todayIso={TODAY}
       />,
     );
+    expect(screen.getByRole("heading", { level: 2 })).toBeInTheDocument();
     expect(screen.getByText("Ще немає записів цього тижня")).toBeTruthy();
     // Без даних і без цілі підписувати нічого — «макс 1» було б брехнею.
     expect(screen.queryByText(/макс/)).toBeNull();
@@ -214,6 +215,7 @@ describe("WeekKcalCard", () => {
         todayIso={TODAY}
       />,
     );
+    expect(screen.getByRole("heading", { level: 2 })).toBeInTheDocument();
     const days = screen.getByRole("group").querySelectorAll("button");
     expect(days).toHaveLength(7);
     for (const day of days) expect(day).not.toHaveAttribute("data-compact");

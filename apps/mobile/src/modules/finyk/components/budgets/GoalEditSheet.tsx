@@ -1,7 +1,11 @@
 import { useState } from "react";
 import { Text, View } from "react-native";
 
-import type { GoalBudget } from "@sergeant/finyk-domain/domain";
+import {
+  validateGoalBudgetForm,
+  type GoalBudget,
+} from "@sergeant/finyk-domain/domain";
+import { isCalendarDayKey } from "@sergeant/shared/schemas";
 
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -55,26 +59,26 @@ export function GoalEditSheet({
   if (!budget) return null;
 
   const handleSubmit = () => {
-    const t = Number(target);
-    const s = Number(saved || 0);
-    if (!name.trim()) {
-      setError("Вкажи назву цілі");
+    const res = validateGoalBudgetForm({
+      name,
+      targetAmount: target,
+      savedAmount: saved || 0,
+    });
+    if (res.error || !res.normalized) {
+      setError(res.error);
       return;
     }
-    if (!target || Number.isNaN(t) || t <= 0) {
-      setError("Вкажи суму цілі більше 0");
-      return;
-    }
-    if (s < 0) {
-      setError("Відкладена сума не може бути відʼємною");
+    const targetDate = date.trim();
+    if (targetDate && !isCalendarDayKey(targetDate)) {
+      setError("Вкажіть дійсну дату у форматі YYYY-MM-DD");
       return;
     }
     onSubmit({
       ...budget,
       name: name.trim(),
-      targetAmount: t,
-      savedAmount: s,
-      targetDate: date || undefined,
+      targetAmount: res.normalized.targetAmount,
+      savedAmount: res.normalized.savedAmount,
+      targetDate: targetDate || undefined,
     });
     onClose();
   };

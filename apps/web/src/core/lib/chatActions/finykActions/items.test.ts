@@ -111,6 +111,27 @@ describe("listFinykItems", () => {
 });
 
 describe("editSubscription", () => {
+  it.each([
+    [0.001, "Сума підписки після округлення має бути не меншою за 1 копійку."],
+    [1e308, "Сума підписки завелика для точного запису в копійках."],
+  ])(
+    "відхиляє суму %s, яку неможливо записати в додатних копійках",
+    (amount, error) => {
+      expect(sub({ sub_id: "s1", amount })).toBe(error);
+      expect(write).not.toHaveBeenCalled();
+
+      expect(sub({ sub_id: "s1", amount: 0.01 })).toMatchObject({
+        result: expect.stringContaining("0,01 грн"),
+      });
+      expect(write).toHaveBeenCalledTimes(1);
+      const subscriptions = write.mock.lastCall?.[1];
+      expect(subscriptions).toEqual([
+        { id: "s1", name: "Netflix", expectedAmount: 1, dayOfMonth: 5 },
+        { id: "s2", name: "Спортзал", expectedAmount: 80000, billingDay: 10 },
+      ]);
+    },
+  );
+
   it("суму пише в expectedAmount у копійках і знімає стару гривневу amount", () => {
     sub({ sub_id: "s1", amount: 300 });
     sub({ sub_id: "s2", amount: 900 });

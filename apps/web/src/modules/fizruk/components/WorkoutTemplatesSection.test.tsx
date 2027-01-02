@@ -14,6 +14,7 @@ const EXERCISES = [
   { id: "squat", name: { uk: "Присідання" } },
   { id: "row", name: { uk: "Тяга" } },
 ] as unknown as FizrukData.RawExerciseDef[];
+const PLANK = { id: "plank", name: { uk: "Планка" }, primaryGroup: "core" };
 
 function wrap(children: ReactNode) {
   return <ToastProvider>{children}</ToastProvider>;
@@ -226,6 +227,94 @@ describe("WorkoutTemplatesSection", () => {
       screen.getAllByRole("button", { name: "Розпустити групу" })[0]!,
     );
     expect(screen.queryByText("Коло")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { grouped: ["bench", "squat", "row"], remaining: ["squat", "row"] },
+    { grouped: ["bench", "squat"], remaining: [] },
+  ])(
+    "moves one exercise to a new group with $remaining left in the original circuit",
+    ({ grouped, remaining }) => {
+      const circuit = {
+        id: "circuit",
+        type: "circuit",
+        exerciseIds: grouped,
+        restSec: 90,
+      };
+      const props = baseProps([
+        {
+          id: "t1",
+          name: "Змішане тренування",
+          exerciseIds: ["bench", "squat", "row", "plank"],
+          groups: [circuit],
+        },
+      ]);
+      const exercises = [...EXERCISES, PLANK];
+      render(
+        wrap(<WorkoutTemplatesSection {...props} exercises={exercises} />),
+      );
+
+      fireEvent.click(
+        screen.getByRole("button", { name: /^Змішане тренування/ }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Змінити" }));
+      fireEvent.click(screen.getByRole("button", { name: "Суперсет" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Жим лежачи" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Планка" }));
+      fireEvent.click(screen.getByRole("button", { name: "Суперсет (2/3)" }));
+      fireEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+
+      expect(props.updateTemplate).toHaveBeenCalledWith("t1", {
+        name: "Змішане тренування",
+        exerciseIds: ["bench", "squat", "row", "plank"],
+        groups: [
+          ...(remaining.length ? [{ ...circuit, exerciseIds: remaining }] : []),
+          {
+            id: expect.any(String),
+            type: "superset",
+            restSec: 60,
+            exerciseIds: ["bench", "plank"],
+          },
+        ],
+      });
+    },
+  );
+
+  it("limits a group to three exercises and clears the selection when grouping is cancelled", () => {
+    const exercises = [...EXERCISES, PLANK];
+    const props = baseProps();
+    render(
+      wrap(
+        <WorkoutTemplatesSection
+          {...props}
+          exercises={exercises}
+          search={() => exercises}
+        />,
+      ),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Новий шаблон" }));
+    for (const exercise of exercises) {
+      fireEvent.click(screen.getByRole("button", { name: exercise.name.uk }));
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Суперсет" }));
+
+    const checkboxes = screen.getAllByRole("checkbox");
+    for (const checkbox of checkboxes) fireEvent.click(checkbox);
+    expect(
+      screen.getByRole("button", { name: "Суперсет (4/3)" }),
+    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Коло (4/3)" })).toBeDisabled();
+
+    fireEvent.click(checkboxes[0]!);
+    expect(screen.getByRole("button", { name: "Коло (3/3)" })).toBeEnabled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Скасувати групування" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Суперсет" }));
+
+    expect(screen.getAllByRole("checkbox", { checked: false })).toHaveLength(4);
+    expect(screen.getByRole("button", { name: "Коло (0/3)" })).toBeDisabled();
   });
 
   it("cancels the editor", () => {

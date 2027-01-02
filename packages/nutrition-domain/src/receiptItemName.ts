@@ -313,10 +313,15 @@ function genericFromTokens(source: string, cleaned: string): string {
   const lastBrand = isBrand.lastIndexOf(true);
   const firstBrand = isBrand.indexOf(true);
 
-  const kept = tokens.filter((_, i) => {
+  const kept = tokens.filter((token, i) => {
     if (isBrand[i]) return false;
-    // Слово між двома брендовими токенами — частина брендової фрази.
-    return !(i > firstBrand && i < lastBrand);
+    // Між брендовими словами зберігаємо токени, які описують сам продукт.
+    if (i > firstBrand && i < lastBrand) {
+      return GENERIC_NAME_STOP_TOKENS.has(
+        stripTrailingPunctuation(token).toLowerCase(),
+      );
+    }
+    return true;
   });
 
   const generic = kept.join(" ").trim();

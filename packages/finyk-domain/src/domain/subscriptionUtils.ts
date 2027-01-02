@@ -9,6 +9,14 @@ export const SUBSCRIPTION_PERIOD_MONTHS: Readonly<
   Record<SubscriptionPeriod, number>
 > = { monthly: 1, quarterly: 3, yearly: 12 };
 
+/** Максимальна календарна відстань між сусідніми датами списання. */
+export const SUBSCRIPTION_MAX_CYCLE_DAYS: Readonly<
+  Record<SubscriptionPeriod, number>
+> = { monthly: 31, quarterly: 92, yearly: 366 };
+
+/** Допуск для виведення місяця циклу зі списання напередодні. */
+export const SUBSCRIPTION_EARLY_CHARGE_DAYS = 2;
+
 /** Сире значення → період; усе незнайоме (і відсутнє) це `monthly`. */
 export function normalizeSubscriptionPeriod(
   value: unknown,
@@ -29,8 +37,8 @@ export interface Subscription {
   period?: SubscriptionPeriod | undefined;
   /**
    * Місяць (1-12) якірного списання для `quarterly` (списання в цей місяць і
-   * кожні 3 після нього) та `yearly`. Без нього якір береться з місяця
-   * останнього списання, а без нього теж підписка лишається місячною.
+   * кожні 3 після нього) та `yearly`. Без нього якір виводиться з останнього
+   * списання й дня платежу, а без списання підписка рахується як місячна.
    */
   billingMonth?: number | undefined;
   linkedTxId?: string | undefined;
@@ -74,11 +82,10 @@ export function normalizeSubscriptionShape<S extends object>(sub: S): S {
     const day = Number(legacy.dayOfMonth);
     if (Number.isInteger(day) && day >= 1 && day <= 31) patch.billingDay = day;
   }
-  if (!(Number(legacy.expectedAmount) > 0)) {
-    const uah = Number(legacy.amount);
-    if (Number.isFinite(uah) && uah > 0) {
-      patch.expectedAmount = Math.round(uah * 100);
-    }
+  const expected = Number(legacy.expectedAmount);
+  if (!Number.isFinite(expected) || expected <= 0) {
+    const minor = Math.round(Number(legacy.amount) * 100);
+    if (Number.isFinite(minor) && minor > 0) patch.expectedAmount = minor;
   }
   return Object.keys(patch).length === 0 ? sub : { ...sub, ...patch };
 }
@@ -92,6 +99,10 @@ interface Transaction {
   /** Сума в валюті ОПЕРАЦІЇ (Monobank); разом з `amount` видає валюту рахунку. */
   operationAmount?: number | undefined;
   accountCurrencyCode?: unknown;
+}
+
+function isValidSubscriptionCharge(tx: Transaction): boolean {
+  return Number.isFinite(tx.amount) && tx.amount < 0;
 }
 
 interface AmountMeta {
@@ -130,12 +141,14 @@ export function getLastTxForSubscription(
   let linked: Transaction | null = null;
   if (sub.linkedTxId) {
     const found = list.find((t) => t.id === sub.linkedTxId);
-    if (found && found.amount < 0) linked = found;
+    if (found && isValidSubscriptionCharge(found)) linked = found;
   }
   const kw = (sub.keyword || "").trim().toLowerCase();
   const byKeyword = kw
     ? list.find(
-        (t) => t.amount < 0 && (t.description || "").toLowerCase().includes(kw),
+        (t) =>
+          isValidSubscriptionCharge(t) &&
+          (t.description || "").toLowerCase().includes(kw),
       ) || null
     : null;
   if (linked && byKeyword) {
@@ -161,7 +174,7 @@ export function getSubscriptionAmountMeta(
   if (!lastTx) {
     const expected = Number(sub.expectedAmount);
     return {
-      amount: expected > 0 ? expected / 100 : null,
+      amount: Number.isFinite(expected) && expected > 0 ? expected / 100 : null,
       currency: subscriptionCurrencySymbol(sub.currency),
       lastTx: null,
     };
@@ -179,7 +192,7 @@ export function getSubscriptionAmountMeta(
 }
 
 function matchesSubscription(sub: Subscription, tx: Transaction): boolean {
-  if (tx.amount >= 0) return false;
+  if (!isValidSubscriptionCharge(tx)) return false;
   if (sub.linkedTxId && tx.id === sub.linkedTxId) return true;
   const kw = (sub.keyword || "").trim().toLowerCase();
   return kw !== "" && (tx.description || "").toLowerCase().includes(kw);
@@ -310,7 +323,9 @@ export function getSubscriptionChargeUahMinor(
   const minor = Math.round(meta.amount * 100);
   if (code === CURRENCY.UAH) return minor;
   const rate = usableFxRate(rates, code);
-  return rate === null ? null : Math.round(minor * rate);
+  if (rate === null) return null;
+  const converted = Math.round(minor * rate);
+  return Number.isFinite(converted) ? converted : null;
 }
 
 /**

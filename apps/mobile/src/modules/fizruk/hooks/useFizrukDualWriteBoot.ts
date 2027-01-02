@@ -14,6 +14,14 @@ import { useUser } from "@sergeant/api-client/react";
 
 import { bootFizrukDualWrite } from "../lib/dualWriteBoot";
 
+// Hub і вкладка можуть бути змонтовані одночасно. Для одного акаунта
+// вони тримають один writer, доки його використовує хоча б один екран.
+let activeBoot: {
+  userId: string;
+  mounts: number;
+  teardown: () => void;
+} | null = null;
+
 export function useFizrukDualWriteBoot(): void {
   const { data: user } = useUser({
     retry: false,
@@ -23,9 +31,20 @@ export function useFizrukDualWriteBoot(): void {
 
   useEffect(() => {
     if (!userId) return;
-    const teardown = bootFizrukDualWrite({
-      getUserId: () => userId,
-    });
-    return teardown;
+    if (activeBoot?.userId !== userId) {
+      activeBoot = {
+        userId,
+        mounts: 0,
+        teardown: bootFizrukDualWrite({ getUserId: () => userId }),
+      };
+    }
+    const boot = activeBoot;
+    boot.mounts += 1;
+    return () => {
+      boot.mounts -= 1;
+      if (boot.mounts > 0) return;
+      boot.teardown();
+      if (activeBoot === boot) activeBoot = null;
+    };
   }, [userId]);
 }

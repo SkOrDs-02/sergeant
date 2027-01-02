@@ -143,7 +143,7 @@ describe("useAppEffects — global event bridges", () => {
     });
   });
 
-  it("persists a valid PWA action from the open-module event", () => {
+  it("forwards a valid PWA action from the open-module event", () => {
     const setPwaAction = vi.fn();
     const openModule = vi.fn();
     renderHook(() =>
@@ -151,18 +151,18 @@ describe("useAppEffects — global event bridges", () => {
         makeDeps({
           openModule,
           setPwaAction,
-          validActions: new Set(["add-expense"]) as never,
+          validActions: new Set(["add_expense"]),
         }),
       ),
     );
     act(() => {
       window.dispatchEvent(
         new CustomEvent(HUB_OPEN_MODULE_EVENT, {
-          detail: { module: "finyk", action: "add-expense" },
+          detail: { module: "finyk", action: "add_expense" },
         }),
       );
     });
-    expect(setPwaAction).toHaveBeenCalledWith("add-expense");
+    expect(setPwaAction).toHaveBeenCalledWith("add_expense");
     expect(openModule).toHaveBeenCalled();
   });
 

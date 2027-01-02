@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { defaultNutritionPrefs } from "@sergeant/nutrition-domain";
+import * as nutritionStore from "../../lib/nutritionStore";
 
 import {
   __setNutritionSqliteCacheForTests,
@@ -204,6 +205,140 @@ describe("nutrition state hooks", () => {
     expect(
       result.current.pantries.some((pantry) => pantry.name === "Офіс"),
     ).toBe(true);
+  });
+
+  it("does not write a cold default or a warm SQLite snapshot back on read", () => {
+    const save = jest.spyOn(nutritionStore, "savePantries");
+    const { result } = renderHook(useNutritionPantries);
+    expect(result.current.pantryItems).toEqual([]);
+    expect(save).not.toHaveBeenCalled();
+
+    act(() => {
+      __setNutritionSqliteCacheForTests({
+        pantries: [
+          {
+            id: "shelf",
+            name: "Полиця",
+            text: "",
+            items: [
+              { id: "rice", name: "Рис", qty: 1, unit: "кг", notes: null },
+            ],
+          },
+        ],
+        activePantryId: "shelf",
+      });
+      notifyNutritionSqliteCacheRefresh();
+    });
+    expect(result.current.pantryItems).toEqual([
+      expect.objectContaining({ id: "rice", pantryId: "shelf" }),
+    ]);
+    act(() => result.current.refresh());
+    expect(save).not.toHaveBeenCalled();
+
+    act(() => result.current.addLine("Картопля 2 кг"));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.objectContaining({ id: "shelf" })]),
+      "shelf",
+    );
+  });
+
+  it("retains an incompatible parsed purchase as a separate row in the same place", () => {
+    __setNutritionSqliteCacheForTests({
+      pantries: [
+        {
+          id: "shelf",
+          name: "Полиця",
+          text: "",
+          items: [
+            {
+              id: "coffee-bags",
+              name: "Кава",
+              qty: 2,
+              unit: "уп",
+              notes: null,
+            },
+          ],
+        },
+      ],
+    });
+    const save = jest.spyOn(nutritionStore, "savePantries");
+    const { result } = renderHook(useNutritionPantries);
+    save.mockClear();
+    act(() =>
+      result.current.applyParsedItems([
+        { id: "coffee-grams", name: "Кава", qty: 200, unit: "г", notes: null },
+      ]),
+    );
+    expect(result.current.pantryItems).toEqual([
+      expect.objectContaining({
+        id: "coffee-bags",
+        qty: 2,
+        unit: "уп",
+        pantryId: "shelf",
+      }),
+      expect.objectContaining({
+        id: "coffee-grams",
+        qty: 200,
+        unit: "г",
+        pantryId: "shelf",
+      }),
+    ]);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("routes a queued import to the place chosen by an earlier move in the same batch", () => {
+    __setNutritionSqliteCacheForTests({
+      pantries: [
+        {
+          id: "home",
+          name: "Комора",
+          text: "",
+          items: [{ id: "rice", name: "Рис", qty: 1, unit: "кг", notes: null }],
+        },
+      ],
+    });
+    const { result } = renderHook(useNutritionPantries);
+    act(() => {
+      result.current.moveItemTo(0, "freezer");
+      result.current.applyParsedItems([
+        { name: "Рис", qty: 1, unit: "кг", notes: null },
+      ]);
+    });
+    expect(result.current.pantryItems).toEqual([
+      expect.objectContaining({
+        id: "rice",
+        qty: 2,
+        unit: "кг",
+        pantryId: "freezer",
+      }),
+    ]);
+  });
+
+  it("keeps the cached pantry unchanged after empty input or a move to a missing place", () => {
+    __setNutritionSqliteCacheForTests({
+      pantries: [
+        {
+          id: "home",
+          name: "Комора",
+          text: "",
+          items: [{ id: "rice", name: "Рис", qty: 1, unit: "кг", notes: null }],
+        },
+      ],
+    });
+    const save = jest.spyOn(nutritionStore, "savePantries");
+    const { result } = renderHook(useNutritionPantries);
+    const cacheRows = result.current.pantryItems;
+
+    act(() => {
+      result.current.addLine("  ");
+      result.current.applyParsedItems([]);
+      result.current.moveItemTo(0, "removed-place");
+      result.current.removeItemAt(99);
+    });
+
+    expect(result.current.pantryItems).toBe(cacheRows);
+    expect(save).not.toHaveBeenCalled();
   });
 
   it("updates prefs and water tracker state", () => {

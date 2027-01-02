@@ -61,9 +61,8 @@ export interface ResidualImportResult {
 }
 
 /**
- * Import any residual Finyk MMKV data into SQLite, then delete the
- * MMKV entries. Always returns successfully -- failures fall back to a
- * no-op so the boot path can keep going.
+ * Import residual Finyk MMKV data into SQLite. Keep the source keys if
+ * any write fails so the next boot can retry the import.
  */
 export async function importFinykResidualFromMmkv(
   client: SqliteMigrationClient,
@@ -79,12 +78,16 @@ export async function importFinykResidualFromMmkv(
 
   const ops = diffFinykDualWriteOps(EMPTY_FINYK_STATE, next);
 
+  let applied = 0;
   if (ops.length > 0) {
     try {
-      await applyFinykDualWriteOps(client, ops, {
+      const result = await applyFinykDualWriteOps(client, ops, {
         userId,
         clientTs: STALE_TIMESTAMP,
       });
+      applied = result.applied;
+      // The adapter reports individual write errors without rejecting the batch.
+      if (result.errored > 0) return { imported: applied > 0, cleaned: false };
     } catch (err) {
       console.warn(
         "[finyk.residualImport] apply failed; MMKV keys retained",
@@ -98,7 +101,7 @@ export async function importFinykResidualFromMmkv(
     safeRemoveLS(key);
   }
 
-  return { imported: ops.length > 0, cleaned: true };
+  return { imported: applied > 0, cleaned: true };
 }
 
 // -----------------------------------------------------------------------

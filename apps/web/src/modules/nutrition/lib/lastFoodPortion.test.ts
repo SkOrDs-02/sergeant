@@ -67,4 +67,50 @@ describe("lastFoodPortion", () => {
       date: "2026-11-12",
     });
   });
+
+  it("обирає новіший день, а за однакового часу останній рядок", () => {
+    const log: NutritionLog = {
+      "2026-11-17": { meals: [meal({ amount_g: 85, time: "23:59" })] },
+      "2026-11-18": {
+        meals: [
+          meal({ id: "a", amount_g: 120, time: "08:00" }),
+          meal({ id: "b", amount_g: 142.5, time: "08:00" }),
+          meal({ id: "c", amount_g: 290, time: "07:00" }),
+          meal({ id: "d", amount_g: Number.POSITIVE_INFINITY, time: "12:00" }),
+          meal({ id: "e", amount_g: -15, time: "12:01" }),
+        ],
+      },
+      "2026-11-16": { meals: [meal({ amount_g: 75, time: "23:59" })] },
+    };
+    expect(lastFoodPortion(log, " gen_banan ", TODAY)).toEqual({
+      grams: 142.5,
+      date: TODAY,
+    });
+  });
+
+  it("повертає null, коли журнал ще не завантажився", () => {
+    expect(lastFoodPortion(undefined, "gen_banan", TODAY)).toBeNull();
+  });
+
+  it("пропускає неповні рядки старого журналу і бере вагу запису без часу", () => {
+    const restoredLog = {
+      "": { meals: [meal({ amount_g: 300 })] },
+      "2026-11-16": null,
+      "2026-11-17": {},
+      "2026-11-18": {
+        meals: [
+          null,
+          meal({ time: "", amount_g: 125 }),
+          meal({ foodId: null, amount_g: 250 }),
+        ],
+      },
+    } as unknown as NutritionLog;
+    expect(lastFoodPortion(restoredLog, "gen_banan", TODAY)).toEqual({
+      grams: 125,
+      date: TODAY,
+    });
+    expect(
+      lastFoodPortion(restoredLog, null as unknown as string, TODAY),
+    ).toBeNull();
+  });
 });

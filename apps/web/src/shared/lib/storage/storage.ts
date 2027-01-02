@@ -108,6 +108,14 @@ function createWebMemoryFallback(): KVStore {
   };
 }
 
+function resolveRawLocalStorage(): StorageLike | null {
+  try {
+    return (globalThis as { localStorage?: StorageLike }).localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Build a {@link KVStore} bound to **raw `window.localStorage`** — i.e. it
  * deliberately bypasses the SQLite warm-cache overlay that {@link resolveStore}
@@ -124,13 +132,7 @@ function createWebMemoryFallback(): KVStore {
  * `sergeant-design/no-raw-local-storage` budget at 0).
  */
 export function resolveLsStore(): KVStore | null {
-  let storage: StorageLike | undefined;
-  try {
-    const candidate = (globalThis as { localStorage?: unknown }).localStorage;
-    storage = (candidate as StorageLike | undefined) ?? undefined;
-  } catch {
-    storage = undefined;
-  }
+  const storage = resolveRawLocalStorage();
   if (!storage) return null;
 
   let eventTarget: StorageEventTargetLike | undefined;
@@ -153,6 +155,34 @@ function resolveStore(): KVStore {
   const sqlite = getActiveSqliteKvStore();
   if (sqlite) return sqlite;
   return resolveLsStore() ?? memoryFallback;
+}
+
+/** Відрізняє обмежений браузер від середовища без вебсховища. */
+export function canUseWebKVStore(): boolean {
+  if (getActiveSqliteKvStore() !== null) return true;
+  try {
+    const storage = (globalThis as { localStorage?: unknown }).localStorage;
+    return storage !== undefined && storage !== null;
+  } catch {
+    // Доступ заблоковано, але браузер може працювати через KV у памʼяті.
+    return true;
+  }
+}
+
+/** Записує до активного KV і передає синхронну помилку запису викликачеві. */
+export function setWebKVStringChecked(key: string, value: string): void {
+  const sqlite = getActiveSqliteKvStore();
+  if (sqlite) {
+    sqlite.setString(key, value);
+    return;
+  }
+  const storage = resolveRawLocalStorage();
+  if (storage) {
+    storage.setItem(key, value);
+    noteLsFallbackWrite(key);
+  } else {
+    memoryFallback.setString(key, value);
+  }
 }
 
 export const webKVStore: KVStore = {

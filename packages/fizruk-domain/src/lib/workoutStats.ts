@@ -607,25 +607,26 @@ export function workoutDurationSec(
 export function personalRecordsExerciseCount(
   workouts: readonly StatsWorkout[] | null | undefined,
 ): number {
-  const by: Record<string, number> = {};
-  for (const w of workouts || []) {
-    for (const it of w.items || []) {
-      const exId = it.exerciseId;
-      if (!exId) continue;
-      if (itemHasMeasureRecord(it)) {
-        by[exId] = by[exId] || 1;
+  const exercises = new Set<string>();
+  for (const workout of workouts ?? []) {
+    for (const item of workout.items ?? []) {
+      const id = item.exerciseId;
+      if (!id || exercises.has(id)) continue;
+      if (itemHasMeasureRecord(item)) {
+        exercises.add(id);
         continue;
       }
-      if (!itemHasVolume(it)) continue;
-      for (const s of it.sets || []) {
-        if (!isWorkingSet(s)) continue;
-        const est = epley1rm(s.weightKg, s.reps);
-        if (!est) continue;
-        if (!by[exId] || est > by[exId]) by[exId] = est;
+      if (
+        itemHasVolume(item) &&
+        item.sets?.some(
+          (set) => isWorkingSet(set) && epley1rm(set.weightKg, set.reps) > 0,
+        )
+      ) {
+        exercises.add(id);
       }
     }
   }
-  return Object.keys(by).length;
+  return exercises.size;
 }
 
 /**

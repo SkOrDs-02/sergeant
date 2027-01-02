@@ -1,6 +1,7 @@
 import { act, fireEvent, render } from "@testing-library/react-native";
 import { createApiClient } from "@sergeant/api-client";
 import { ApiClientProvider } from "@sergeant/api-client/react";
+import type { Meal } from "@sergeant/nutrition-domain";
 
 import { ToastProvider } from "@/components/ui/Toast";
 
@@ -36,7 +37,7 @@ const actions = {
 
 const selectedDate = "2026-05-13";
 
-function mockLogWithMeals() {
+function mockLogWithMeals(overrides: Partial<Meal> = {}) {
   mockedLog.mockReturnValue({
     selectedDate,
     nutritionLog: {
@@ -65,6 +66,7 @@ function mockLogWithMeals() {
             macroSource: "manual",
             amount_g: null,
             foodId: null,
+            ...overrides,
           },
         ],
       },
@@ -170,6 +172,75 @@ describe("Log", () => {
       expect.objectContaining({
         id: "breakfast_early",
         name: "Омлет з сиром",
+      }),
+    );
+  });
+
+  it.each([
+    { macroSource: "photoAI", foodId: null },
+    { macroSource: "productDb", foodId: "gen_omelet" },
+    { macroSource: "recipe", foodId: null },
+  ] as const)(
+    "preserves $macroSource origin on a name-only edit",
+    async ({ macroSource, foodId }) => {
+      const macros = {
+        kcal: 330,
+        protein_g: 22.4,
+        fat_g: 20.25,
+        carbs_g: null,
+      };
+      mockLogWithMeals({
+        source: "photo",
+        macroSource,
+        amount_g: 173.5,
+        foodId,
+        macros,
+      });
+      const sheet = renderLog();
+
+      fireEvent(sheet.getByLabelText("Редагувати Омлет"), "longPress");
+      fireEvent.changeText(sheet.getByTestId("add-meal-name"), "Омлет з сиром");
+      await act(async () => {
+        fireEvent.press(sheet.getByTestId("add-meal-save"));
+      });
+
+      expect(actions.updateMeal).toHaveBeenCalledWith(
+        selectedDate,
+        expect.objectContaining({
+          id: "breakfast_early",
+          name: "Омлет з сиром",
+          source: "photo",
+          macroSource,
+          foodId,
+          amount_g: 173.5,
+          macros,
+        }),
+      );
+    },
+  );
+
+  it("marks edited macros as manual and unlinks the catalog while preserving photo capture and portion", async () => {
+    mockLogWithMeals({
+      source: "photo",
+      macroSource: "productDb",
+      amount_g: 173.5,
+      foodId: "gen_omelet",
+    });
+    const sheet = renderLog();
+    fireEvent(sheet.getByLabelText("Редагувати Омлет"), "longPress");
+    fireEvent.changeText(sheet.getByLabelText("Ккал"), "310,5");
+    await act(async () => {
+      fireEvent.press(sheet.getByTestId("add-meal-save"));
+    });
+
+    expect(actions.updateMeal).toHaveBeenCalledWith(
+      selectedDate,
+      expect.objectContaining({
+        source: "photo",
+        macroSource: "manual",
+        foodId: null,
+        amount_g: 173.5,
+        macros: { kcal: 310.5, protein_g: 22, fat_g: 20, carbs_g: 5 },
       }),
     );
   });

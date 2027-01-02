@@ -25,6 +25,26 @@ const buckwheatChicken: RecipeComponent[] = [
 ];
 
 describe("recipeComponents (контроль датасету «Гречка з філе»)", () => {
+  it("не видає нульові КБЖВ для чернетки рецепта без складників", () => {
+    const unknown = { kcal: null, protein_g: null, fat_g: null, carbs_g: null };
+    expect(computeRecipeTotal([])).toEqual(unknown);
+    expect(computeRecipePerServing([], 2)).toEqual(unknown);
+    expect(computeRecipePer100([], 200)).toEqual(unknown);
+    expect(computeRecipePerServing(buckwheatChicken, 0)).toEqual(unknown);
+  });
+
+  it("зберігає відомий нуль і не перетворює відсутні дані на нулі при масштабуванні", () => {
+    const component: RecipeComponent = {
+      name: "Продукт з неповною етикеткою",
+      grams: 200,
+      foodId: null,
+      per100: { kcal: null, protein_g: null, fat_g: 0, carbs_g: null },
+    };
+    const expected = { kcal: null, protein_g: null, fat_g: 0, carbs_g: null };
+    expect(computeRecipePerServing([component], 2)).toEqual(expected);
+    expect(computeRecipePer100([component], 400)).toEqual(expected);
+  });
+
   it("total", () => {
     const t = computeRecipeTotal(buckwheatChicken);
     expect(t.kcal).toBeCloseTo(610.9, 5);

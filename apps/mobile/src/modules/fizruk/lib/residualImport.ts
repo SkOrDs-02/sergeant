@@ -103,7 +103,7 @@ interface ResidualWorkoutTemplate {
 }
 
 export interface ResidualImportResult {
-  /** `true` when at least one MMKV key had data that produced ops. */
+  /** `true` when at least one legacy write completed. */
   readonly imported: boolean;
   /** `true` when MMKV keys were present and have been deleted. */
   readonly cleaned: boolean;
@@ -111,8 +111,8 @@ export interface ResidualImportResult {
 
 /**
  * Import any residual Fizruk MMKV data into SQLite, then delete the
- * MMKV entries. Always returns successfully — failures fall back to a
- * no-op so the boot path can keep going.
+ * MMKV entries. On a SQLite write failure, retain the legacy entries for
+ * the next boot and continue with the data already available in SQLite.
  */
 export async function importFizrukResidualFromMmkv(
   client: SqliteMigrationClient,
@@ -165,12 +165,16 @@ export async function importFizrukResidualFromMmkv(
 
   const ops = diffFizrukDualWriteOps(EMPTY_STATE, next);
 
+  let applied = 0;
   if (ops.length > 0) {
     try {
-      await applyFizrukDualWriteOps(client, ops, {
+      const result = await applyFizrukDualWriteOps(client, ops, {
         userId,
         clientTs: STALE_TIMESTAMP,
       });
+      applied = result.applied;
+      // The adapter reports individual write errors without rejecting the batch.
+      if (result.errored > 0) return { imported: applied > 0, cleaned: false };
     } catch (err) {
       console.warn(
         "[fizruk.residualImport] apply failed; MMKV keys retained",
@@ -195,7 +199,7 @@ export async function importFizrukResidualFromMmkv(
   safeRemoveLS(STORAGE_KEYS.FIZRUK_PLAN_TEMPLATE);
   safeRemoveLS(STORAGE_KEYS.FIZRUK_WELLBEING);
 
-  return { imported: ops.length > 0, cleaned: true };
+  return { imported: applied > 0, cleaned: true };
 }
 
 // -----------------------------------------------------------------------

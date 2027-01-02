@@ -6,7 +6,7 @@
  * `https://github.com/Skords-01/Sergeant/blob/d068c73a2f21881d5c1305544fe99f3ea8be81f4/docs/90-work/planning/archive/storage-roadmap.md`).
  *
  * **Stage 10 mobile mirror** extends the reader from completions-only
- * (routine_entries) to all 7 new tables introduced in PR #070r-schema:
+ * (routine_entries) to the full-state tables introduced in PR #070r-schema:
  *
  *   - `routine_habits` → `Habit[]`
  *   - `routine_tags` → `Tag[]`
@@ -14,23 +14,25 @@
  *   - `routine_prefs` → `RoutinePrefs`
  *   - `routine_habit_order` → `string[]`
  *   - `routine_completion_notes` → `Record<string, string>`
+ *   - `routine_habit_skips` → пропуски за звичкою й днем
  *
- * The reader is synchronous-looking but wraps the lazy expo-sqlite
- * client. Cache is populated by `refreshSqliteRoutineState()`, which
- * is called once at boot (after migration) and after every dual-write
- * cycle. MMKV remains the source-of-truth for the mobile read path
- * until the Stage 10 mobile MMKV-write drop follow-up; this cache
- * exists today so parity probes have a canonical SQLite snapshot to
- * compare LS against.
+ * Readers expose a synchronous cache over expo-sqlite. Boot, write-through
+ * updates and sync pulls refresh the data consumed by Routine and Hub Reports.
  */
 
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
-import type {
-  Habit,
-  Tag,
-  Category,
-  RoutinePrefs,
-  WeeklyTargetInterval,
+import {
+  defaultRoutineState,
+  type RoutineState,
+  parseHabitSkipKey,
+  SKIP_REASONS,
+  type Habit,
+  type HabitSkip,
+  type PauseInterval,
+  type Tag,
+  type Category,
+  type RoutinePrefs,
+  type WeeklyTargetInterval,
 } from "@sergeant/routine-domain";
 
 // -----------------------------------------------------------------------
@@ -49,14 +51,37 @@ const EMPTY_CACHE: SqliteCompletionsCache = {
 
 let cache: SqliteCompletionsCache = { ...EMPTY_CACHE };
 
+let requiredBackupReadback: {
+  completionsUserId?: string;
+  stateUserId?: string;
+} | null = null;
+
+/** Після локального імпорту старі кеші не є джерелом резервної копії. */
+export function requireRoutineBackupReadback(): void {
+  requiredBackupReadback = {};
+}
+
+export function assertRoutineBackupSnapshotReady(): void {
+  if (
+    requiredBackupReadback &&
+    (!requiredBackupReadback.completionsUserId ||
+      requiredBackupReadback.stateUserId !==
+        requiredBackupReadback.completionsUserId)
+  ) {
+    throw new Error(
+      "Не вдалося підтвердити локальні дані Рутини для експорту.",
+    );
+  }
+}
+
 export function getCachedSqliteCompletions(): SqliteCompletionsCache {
   return cache;
 }
 
-export async function refreshSqliteCompletions(
+async function readSqliteCompletions(
   client: SqliteMigrationClient,
   userId: string,
-): Promise<SqliteCompletionsCache> {
+): Promise<SqliteCompletionsCache["completions"]> {
   const rows = await client.all<{ id: string }>(
     `SELECT id FROM routine_entries
       WHERE user_id = ? AND deleted_at IS NULL`,
@@ -79,7 +104,17 @@ export async function refreshSqliteCompletions(
     list.sort();
   }
 
+  return completions;
+}
+
+export async function refreshSqliteCompletions(
+  client: SqliteMigrationClient,
+  userId: string,
+): Promise<SqliteCompletionsCache> {
+  const readback = requiredBackupReadback;
+  const completions = await readSqliteCompletions(client, userId);
   cache = { completions, refreshedAt: new Date().toISOString() };
+  if (readback) readback.completionsUserId = userId;
   return cache;
 }
 
@@ -98,6 +133,7 @@ export interface SqliteRoutineStateCache {
   prefs: RoutinePrefs;
   habitOrder: string[];
   completionNotes: Record<string, string>;
+  skips: Record<string, Record<string, HabitSkip>>;
   refreshedAt: string | null;
 }
 
@@ -108,6 +144,7 @@ const EMPTY_STATE_CACHE: SqliteRoutineStateCache = {
   prefs: {},
   habitOrder: [],
   completionNotes: {},
+  skips: {},
   refreshedAt: null,
 };
 
@@ -118,6 +155,50 @@ export function getCachedSqliteRoutineState(): SqliteRoutineStateCache {
   return stateCache;
 }
 
+async function readSqliteRoutineState(
+  client: SqliteMigrationClient,
+  userId: string,
+): Promise<Omit<SqliteRoutineStateCache, "refreshedAt">> {
+  const [habits, tags, categories, prefs, order, notes, skips] =
+    await Promise.all([
+      readHabits(client, userId),
+      readTags(client, userId),
+      readCategories(client, userId),
+      readPrefs(client, userId),
+      readHabitOrder(client, userId),
+      readCompletionNotes(client, userId),
+      readHabitSkips(client, userId),
+    ]);
+
+  return {
+    habits,
+    tags,
+    categories,
+    prefs,
+    habitOrder: order,
+    completionNotes: notes,
+    skips,
+  };
+}
+
+/** Знімок поточного SQLite-профілю для імпорту без зміни кешу. */
+export async function readRoutineStateForRestore(
+  client: SqliteMigrationClient,
+  userId: string,
+): Promise<RoutineState> {
+  const [stored, completions] = await Promise.all([
+    readSqliteRoutineState(client, userId),
+    readSqliteCompletions(client, userId),
+  ]);
+  const defaults = defaultRoutineState();
+  return {
+    ...defaults,
+    ...stored,
+    prefs: { ...defaults.prefs, ...stored.prefs },
+    completions,
+  };
+}
+
 /**
  * Refresh the full-state cache from all Stage 10 SQLite tables.
  * Call after boot migration, after dual-write, and after sync pull.
@@ -126,24 +207,10 @@ export async function refreshSqliteRoutineState(
   client: SqliteMigrationClient,
   userId: string,
 ): Promise<SqliteRoutineStateCache> {
-  const [habits, tags, categories, prefs, order, notes] = await Promise.all([
-    readHabits(client, userId),
-    readTags(client, userId),
-    readCategories(client, userId),
-    readPrefs(client, userId),
-    readHabitOrder(client, userId),
-    readCompletionNotes(client, userId),
-  ]);
-
-  stateCache = {
-    habits,
-    tags,
-    categories,
-    prefs,
-    habitOrder: order,
-    completionNotes: notes,
-    refreshedAt: new Date().toISOString(),
-  };
+  const readback = requiredBackupReadback;
+  const stored = await readSqliteRoutineState(client, userId);
+  stateCache = { ...stored, refreshedAt: new Date().toISOString() };
+  if (readback) readback.stateUserId = userId;
   return stateCache;
 }
 
@@ -174,6 +241,7 @@ export function setCachedSqliteRoutineState(
   >,
 ): void {
   stateCache = {
+    ...stateCache,
     habits: state.habits,
     tags: state.tags,
     categories: state.categories,
@@ -193,6 +261,13 @@ export function setCachedSqliteCompletions(
   completions: Record<string, string[]>,
 ): void {
   cache = { completions, refreshedAt: new Date().toISOString() };
+}
+
+export function publishRoutineRestoreSnapshot(state: RoutineState): void {
+  setCachedSqliteRoutineState(state);
+  stateCache = { ...stateCache, skips: state.skips ?? {} };
+  setCachedSqliteCompletions(state.completions);
+  requiredBackupReadback = null;
 }
 
 /**
@@ -240,6 +315,7 @@ interface HabitRow extends Record<string, unknown> {
   time_of_day: string;
   reminder_times_json: string;
   weekdays_json: string;
+  pause_intervals_json: string;
   weekly_target_history_json: string;
   created_at: string;
 }
@@ -252,7 +328,7 @@ async function readHabits(
     `SELECT id, name, emoji, tag_ids_json, category_id,
             archived, paused, recurrence, start_date, end_date,
             time_of_day, reminder_times_json, weekdays_json,
-            weekly_target_history_json, created_at
+            pause_intervals_json, weekly_target_history_json, created_at
        FROM routine_habits
       WHERE user_id = ? AND deleted_at IS NULL
       ORDER BY id ASC`,
@@ -272,12 +348,42 @@ async function readHabits(
     timeOfDay: r.time_of_day || undefined,
     reminderTimes: safeJsonParse<string[]>(r.reminder_times_json, []),
     weekdays: safeJsonParse<number[]>(r.weekdays_json, []),
+    pauseIntervals: safeJsonParse<PauseInterval[]>(r.pause_intervals_json, []),
     weeklyTargetHistory: safeJsonParse<WeeklyTargetInterval[]>(
       r.weekly_target_history_json,
       [],
     ),
     createdAt: r.created_at,
   }));
+}
+
+async function readHabitSkips(
+  client: SqliteMigrationClient,
+  userId: string,
+): Promise<SqliteRoutineStateCache["skips"]> {
+  const rows = await client.all<{
+    skip_key: string;
+    reason: string;
+    note: string;
+    at: string;
+  }>(
+    `SELECT skip_key, reason, note, at FROM routine_habit_skips
+      WHERE user_id = ? AND deleted_at IS NULL`,
+    [userId],
+  );
+  const skips = new Map<string, Record<string, HabitSkip>>();
+  for (const row of rows) {
+    const key = parseHabitSkipKey(row.skip_key);
+    if (!key) continue;
+    const byDay = skips.get(key.habitId) ?? {};
+    byDay[key.dateKey] = {
+      reason: SKIP_REASONS.find((reason) => reason === row.reason) ?? "other",
+      at: row.at,
+      ...(row.note ? { note: row.note } : {}),
+    };
+    skips.set(key.habitId, byDay);
+  }
+  return Object.fromEntries(skips);
 }
 
 interface TagRow extends Record<string, unknown> {

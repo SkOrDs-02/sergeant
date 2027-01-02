@@ -428,16 +428,25 @@ export function mergeItemsDetailed(
           : null;
       const curUnit = cur?.unit ? normalizeUnit(cur.unit) : null;
 
-      // Якщо існуючий без qty/unit — замінюємо на новий (з qty/unit має пріоритет)
+      // Перший вимір доповнює наявний рядок. Для чека треба зберегти
+      // джерело покупки, інакше повторний імпорт не впізнає її.
       if (curQty == null && !curUnit && (incomingQty != null || incomingUnit)) {
-        merged[sameNameIdx] = {
+        const measured = {
           ...cur,
           name: winningName,
           qty: incomingQty,
           unit: incomingUnit,
           notes: cur.notes ?? it?.notes ?? null,
         };
-      } else if (winningName !== cur.name) {
+        const updated =
+          incomingSources.length > 0
+            ? withSources(measured, incomingSources)
+            : measured;
+        merged[sameNameIdx] = updated;
+        record("merged", cur.id ?? null, updated.qty, updated.unit);
+        continue;
+      }
+      if (winningName !== cur.name) {
         // Точний дубль / несумісні одиниці — кількість не чіпаємо, але
         // «гоєння» регістру пропускати немає причин.
         merged[sameNameIdx] = { ...cur, name: winningName };
@@ -445,8 +454,7 @@ export function mergeItemsDetailed(
       // Кількість в усіх інших випадках лишаємо як є. Якщо вхідна кількість
       // так і не потрапила в позицію (несумісні одиниці) — віддаємо її
       // викликачу, а не губимо мовчки.
-      const landed = curQty == null && !curUnit;
-      if (!landed && incomingQty != null) {
+      if (incomingQty != null) {
         dropped.push({
           ...it,
           name: display,
@@ -454,9 +462,6 @@ export function mergeItemsDetailed(
           unit: incomingUnit,
         });
         record("dropped", it?.id ?? null, incomingQty, incomingUnit);
-      } else if (landed && (incomingQty != null || incomingUnit)) {
-        // Наявна гола позиція «апґрейдиться» першою явною кількістю.
-        record("merged", cur.id ?? null, incomingQty, incomingUnit);
       } else {
         record("noop", cur.id ?? null, null, null);
       }

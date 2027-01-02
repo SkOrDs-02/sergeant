@@ -27,6 +27,7 @@ const testUser = {
 function renderSheet(
   props: {
     onSave?: (meal: MealSavePayload) => void;
+    onClose?: () => void;
     initialMeal?: ComponentProps<typeof AddMealSheet>["initialMeal"];
     open?: boolean;
   } = {},
@@ -45,7 +46,7 @@ function renderSheet(
       <QueryClientProvider client={queryClient}>
         <AddMealSheet
           open={props.open ?? true}
-          onClose={jest.fn()}
+          onClose={props.onClose ?? jest.fn()}
           onSave={props.onSave ?? jest.fn()}
           initialMeal={props.initialMeal}
         />
@@ -108,21 +109,42 @@ describe("AddMealSheet manual flow", () => {
     );
   });
 
-  it("rejects negative or non-finite macro values", async () => {
+  it.each(["-1", "Infinity", "12,3,1"])(
+    "rejects invalid macro input %s",
+    async (amount) => {
+      const onSave = jest.fn();
+      const { getByTestId, getByLabelText, findByTestId } = renderSheet({
+        onSave,
+      });
+
+      fireEvent.press(getByTestId("add-meal-source-manual"));
+      fireEvent.changeText(getByTestId("add-meal-name"), "Каша");
+      fireEvent.changeText(getByLabelText("Ккал"), amount);
+      fireEvent.press(getByTestId("add-meal-save"));
+
+      expect((await findByTestId("add-meal-fill-err")).props.children).toBe(
+        "Некоректне значення КБЖВ.",
+      );
+      expect(onSave).not.toHaveBeenCalled();
+    },
+  );
+
+  it("saves decimal-comma macros and leaves unfilled macros unknown", () => {
     const onSave = jest.fn();
-    const { getByTestId, getByLabelText, findByTestId } = renderSheet({
-      onSave,
-    });
+    const { getByTestId, getByLabelText } = renderSheet({ onSave });
 
     fireEvent.press(getByTestId("add-meal-source-manual"));
-    fireEvent.changeText(getByTestId("add-meal-name"), "Каша");
-    fireEvent.changeText(getByLabelText("Ккал"), "-1");
+    fireEvent.changeText(getByTestId("add-meal-name"), "Борщ");
+    fireEvent.changeText(getByLabelText("Білки г"), " 12,5 ");
+    fireEvent.changeText(getByLabelText("Жири г"), " ");
+    fireEvent.changeText(getByLabelText("Вугл г"), "0");
     fireEvent.press(getByTestId("add-meal-save"));
 
-    expect((await findByTestId("add-meal-fill-err")).props.children).toBe(
-      "Некоректне значення КБЖВ.",
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        macros: { kcal: null, protein_g: 12.5, fat_g: null, carbs_g: 0 },
+      }),
     );
-    expect(onSave).not.toHaveBeenCalled();
   });
 
   it("prefills scanned product data while the sheet is open", async () => {
@@ -148,14 +170,55 @@ describe("AddMealSheet manual flow", () => {
     );
   });
 
-  it("opens an existing meal directly on the fill step and preserves its id", () => {
+  it("saves complete scanned data with the catalog as its macro source", async () => {
+    const onSave = jest.fn();
+    const sheet = renderSheet({ onSave });
+    await act(async () => {
+      emitNutritionScanPrefill({
+        barcode: "4820000000000",
+        partial: false,
+        name: "Кефір",
+        kcal: "52",
+        protein_g: "3.2",
+        fat_g: "2.5",
+        carbs_g: "4",
+        err: "",
+      });
+    });
+
+    expect(sheet.queryByTestId("add-meal-fill-err")).toBeNull();
+    fireEvent.press(sheet.getByTestId("add-meal-save"));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "Кефір",
+        macroSource: "productDb",
+        macros: { kcal: 52, protein_g: 3.2, fat_g: 2.5, carbs_g: 4 },
+      }),
+    );
+  });
+
+  it("returns to the source picker and cancels without saving a draft", () => {
+    const onClose = jest.fn();
+    const onSave = jest.fn();
+    const sheet = renderSheet({ onClose, onSave });
+    fireEvent.press(sheet.getByTestId("add-meal-source-manual"));
+    fireEvent.changeText(sheet.getByTestId("add-meal-name"), "Салат");
+    fireEvent.press(sheet.getByLabelText("Назад до вибору джерела"));
+    expect(sheet.queryByTestId("add-meal-save")).toBeNull();
+    fireEvent.press(sheet.getByTestId("add-meal-source-manual"));
+    fireEvent.press(sheet.getByRole("button", { name: "Скасувати" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("opens an existing meal directly and preserves fractional macros when editing its name", () => {
     const onSave = jest.fn();
     const initialMeal = {
       id: "meal_existing",
       name: "Омлет",
       mealType: "dinner" as const,
       time: "19:30",
-      macros: { kcal: 330, protein_g: 22, fat_g: 20, carbs_g: 5 },
+      macros: { kcal: 330, protein_g: 22.4, fat_g: 20.25, carbs_g: null },
     };
     const { getByDisplayValue, getByTestId, queryByTestId, rerender } =
       renderSheet({
@@ -189,6 +252,7 @@ describe("AddMealSheet manual flow", () => {
     expect(getByDisplayValue("Омлет")).toBeTruthy();
     expect(getByDisplayValue("330")).toBeTruthy();
 
+    fireEvent.changeText(getByTestId("add-meal-name"), "Омлет із сиром");
     fireEvent.press(getByTestId("add-meal-save"));
 
     expect(onSave).toHaveBeenCalledWith(
@@ -196,7 +260,8 @@ describe("AddMealSheet manual flow", () => {
         id: "meal_existing",
         mealType: "dinner",
         label: "Вечеря",
-        name: "Омлет",
+        name: "Омлет із сиром",
+        macros: initialMeal.macros,
       }),
     );
   });

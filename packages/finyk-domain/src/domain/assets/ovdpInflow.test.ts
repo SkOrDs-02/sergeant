@@ -187,4 +187,78 @@ describe("buildAssetInflowSchedule", () => {
     ).toEqual([]);
     expect(buildAssetInflowSchedule(null, today)).toEqual([]);
   });
+
+  it("залишає погашення, якщо в старому записі немає ставки купона", () => {
+    const incomplete = ovdp([buy], {
+      name: "",
+      ovdp: {
+        nominalMinor: 100_000,
+        couponsPerYear: 2,
+        maturityDate: "2027-01-01",
+        taxPct: 0,
+      } as NonNullable<ManualAsset["ovdp"]>,
+    });
+
+    const flows = buildAssetInflowSchedule([incomplete], today);
+
+    expect(flows).toHaveLength(1);
+    expect(flows[0]).toMatchObject({
+      kind: "ovdp_principal",
+      dueDayKey: "2027-01-01",
+      name: null,
+      amount: 10_000,
+      sourceAmountMinor: 1_000_000,
+    });
+  });
+
+  it("відкидає потоки, сума яких переповнюється після конвертації", () => {
+    const overflow = ovdp([buy], {
+      currency: "USD",
+      fxRate: { uahPerUnit: Number.MAX_VALUE, asOf: "2026-02-01" },
+    });
+
+    expect(buildAssetInflowSchedule([overflow], today)).toEqual([]);
+  });
+
+  it("показує лише майбутній депозит із реальною сумою й датою", () => {
+    const deposit = (
+      id: string,
+      endDate: string | undefined,
+      events: ManualAsset["events"] = [buy],
+    ): ManualAsset => ({
+      id,
+      name: "Депозит",
+      amount: 0,
+      currency: "UAH",
+      kind: "deposit",
+      deposit: {
+        ratePct: 12,
+        startDate: "2026-01-01",
+        endDate,
+        capitalization: "payout",
+        taxPct: 0,
+      },
+      events,
+    });
+
+    const flows = buildAssetInflowSchedule(
+      [
+        deposit("undated", undefined),
+        deposit("impossible", "2026-04-31"),
+        deposit("today", "2026-03-01"),
+        deposit("empty", "2026-03-02", []),
+        deposit("future", "2026-03-02"),
+      ],
+      today,
+    );
+
+    expect(flows).toHaveLength(1);
+    expect(flows[0]).toMatchObject({
+      kind: "deposit_end",
+      assetId: "future",
+      amount: 10_000,
+      dueDayKey: "2026-03-02",
+      daysLeft: 1,
+    });
+  });
 });

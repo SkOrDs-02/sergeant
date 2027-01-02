@@ -127,6 +127,27 @@ describe("Р-3 (а): «не зміг» поза знаменником усюд�
     ]);
     expect(bestRoutineMonth([h], {}, { todayKey: "2026-01-03" })).toBeNull();
   });
+
+  it("не створює місяці з невалідних або майбутніх відміток", () => {
+    const h = habit("a");
+    const completions = {
+      a: ["2026-00-10", "2026-01", "2026-02-30", "2026-03-01", "2026-04-01"],
+    };
+    expect(
+      routineMonthCompletions([h], completions, { todayKey: "2026-03-02" }),
+    ).toEqual([{ monthKey: "2026-03", completed: 1, scheduled: 2, pct: 50 }]);
+  });
+
+  it("за рівного відсотка обирає раніший місяць із запланованими днями", () => {
+    const h = habit("a", { startDate: "2026-02-28" });
+    expect(
+      bestRoutineMonth(
+        [h],
+        { a: ["2026-03-01", "2026-02-28", "2026-01-01"] },
+        { todayKey: "2026-03-01" },
+      ),
+    ).toEqual({ monthKey: "2026-02", completed: 1, scheduled: 1, pct: 100 });
+  });
 });
 
 describe("Р-2 (а): звички для «Зараз» (П-15 (А))", () => {
@@ -324,6 +345,14 @@ describe("Р-1 (а): лічильник (П-12 (А), «4 з 3»)", () => {
     expect(
       normalizeHabitCounts({ a: { "2026-01-01": 0, "2026-01-02": 2 }, b: 3 }),
     ).toEqual({ a: { "2026-01-02": 2 } });
+  });
+
+  it("залишає дійсну ціль лічильника без порожньої одиниці", () => {
+    const normalized = normalizeHabitCounterFields(
+      habit("water", { countTarget: 3, countUnit: "  " }),
+    );
+    expect(normalized.countTarget).toBe(3);
+    expect(normalized).not.toHaveProperty("countUnit");
   });
 });
 

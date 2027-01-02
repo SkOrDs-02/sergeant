@@ -65,7 +65,7 @@ const EMPTY_STATE: NutritionDualWriteState = {
 };
 
 export interface ResidualImportResult {
-  /** `true` when at least one MMKV key had data that was imported. */
+  /** `true` when at least one legacy write completed. */
   readonly imported: boolean;
   /** `true` when MMKV keys were present and have been deleted. */
   readonly cleaned: boolean;
@@ -73,8 +73,7 @@ export interface ResidualImportResult {
 
 /**
  * Import any residual Nutrition MMKV data into SQLite, then delete the
- * MMKV entries. Always returns successfully — failures fall back to a
- * no-op so the boot path can keep going.
+ * MMKV entries. Failed writes leave the source available for the next boot.
  */
 export async function importNutritionResidualFromMmkv(
   client: SqliteMigrationClient,
@@ -138,12 +137,16 @@ export async function importNutritionResidualFromMmkv(
 
   const ops = diffNutritionDualWriteOps(EMPTY_STATE, next);
 
+  let applied = 0;
   if (ops.length > 0) {
     try {
-      await applyNutritionDualWriteOps(client, ops, {
+      const result = await applyNutritionDualWriteOps(client, ops, {
         userId,
         clientTs: STALE_TIMESTAMP,
       });
+      applied = result.applied;
+      // The adapter reports individual write errors without rejecting the batch.
+      if (result.errored > 0) return { imported: applied > 0, cleaned: false };
     } catch (err) {
       console.warn(
         "[nutrition.residualImport] apply failed; MMKV keys retained",
@@ -165,7 +168,7 @@ export async function importNutritionResidualFromMmkv(
   safeRemoveLS(SHOPPING_LIST_KEY);
   safeRemoveLS(STORAGE_KEYS.NUTRITION_SAVED_RECIPES);
 
-  return { imported: ops.length > 0, cleaned: true };
+  return { imported: applied > 0, cleaned: true };
 }
 
 // -----------------------------------------------------------------------

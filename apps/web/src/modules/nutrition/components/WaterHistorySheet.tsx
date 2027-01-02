@@ -60,12 +60,16 @@ export interface WaterHistorySheetProps {
   onClose: () => void;
   log: WaterLog;
   goalMl?: number;
-  /** Виправити обсяг за день; `false` — значення поза межами. Без нього історія лише для читання. */
-  onSetDay?: (dayKey: string, ml: number) => boolean;
+  /** Виправити обсяг за день; `false` — запис відхилено. Без нього історія лише для читання. */
+  onSetDay?: ((dayKey: string, ml: number) => boolean) | undefined;
+  storageErr?: string;
 }
 
 const t = messages.nutrition.waterHistory;
 const te = messages.nutrition.waterDayEdit;
+const invalidAmount = te.invalid
+  .replace("{min}", String(WATER_DAY_MIN_ML))
+  .replace("{max}", String(WATER_DAY_MAX_ML));
 
 export function WaterHistorySheet({
   open,
@@ -73,11 +77,12 @@ export function WaterHistorySheet({
   log,
   goalMl = 0,
   onSetDay,
+  storageErr = "",
 }: WaterHistorySheetProps) {
   const [editing, setEditing] = useState<{
     dayKey: string;
     value: string;
-    err: string;
+    err: "" | "invalid" | "rejected";
   } | null>(null);
   const label = (dayKey: string) =>
     dayListLabel(
@@ -91,14 +96,14 @@ export function WaterHistorySheet({
     if (
       editing.value.trim() === "" ||
       !Number.isFinite(n) ||
-      !onSetDay(editing.dayKey, n)
+      Math.round(n) < WATER_DAY_MIN_ML ||
+      Math.round(n) > WATER_DAY_MAX_ML
     ) {
-      setEditing({
-        ...editing,
-        err: te.invalid
-          .replace("{min}", String(WATER_DAY_MIN_ML))
-          .replace("{max}", String(WATER_DAY_MAX_ML)),
-      });
+      setEditing({ ...editing, err: "invalid" });
+      return;
+    }
+    if (!onSetDay(editing.dayKey, n)) {
+      setEditing({ ...editing, err: "rejected" });
       return;
     }
     setEditing(null);
@@ -163,7 +168,9 @@ export function WaterHistorySheet({
               role="alert"
               className="mt-1 text-style-caption text-danger-strong"
             >
-              {editing.err}
+              {editing.err === "rejected" && storageErr
+                ? storageErr
+                : invalidAmount}
             </div>
           )}
         </li>

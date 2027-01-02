@@ -126,6 +126,52 @@ describe("workoutDurationSec", () => {
 });
 
 describe("personalRecordsExerciseCount", () => {
+  it("враховує старі підходи на час і нові на дистанцію, окрім розминки та чернеток", () => {
+    const plank = {
+      exerciseId: "plank",
+      type: "time",
+      sets: [{ durationSec: 60 }],
+    };
+    expect(
+      personalRecordsExerciseCount([
+        {},
+        { items: [plank] },
+        {
+          items: [
+            plank,
+            {
+              exerciseId: "carry",
+              measure: "weight_distance",
+              sets: [{ weightKg: 20, distanceM: 40, done: true }],
+            },
+            {
+              exerciseId: "row",
+              type: "distance",
+              sets: [
+                { distanceM: 100, done: false },
+                { distanceM: 50, setType: "warmup", done: true },
+              ],
+            },
+          ],
+        },
+      ]),
+    ).toBe(2);
+    expect(personalRecordsExerciseCount(undefined)).toBe(0);
+  });
+
+  it("рахує вправу один раз незалежно від її збереженого ідентифікатора", () => {
+    const sets = [
+      { weightKg: 50, reps: 8 },
+      { weightKg: 40, reps: 9 },
+    ];
+    expect(
+      personalRecordsExerciseCount([
+        { items: [{ exerciseId: "toString", type: "strength", sets }] },
+        { items: [{ exerciseId: "toString", type: "strength", sets }] },
+      ]),
+    ).toBe(1);
+  });
+
   it("counts distinct exercises with strength sets", () => {
     const workouts = [
       {
@@ -966,5 +1012,52 @@ describe("suggestNextSet: округлення зниження в режимі 
     expect(s?.weightKg).toBe(52.5);
     const tiny = suggestNextSet({ weightKg: 2, reps: 8 }, { aging: soft(40) });
     expect(tiny?.weightKg).toBe(2);
+  });
+});
+
+describe("suggestNextSet: межа 1ПМ у режимі повернення", () => {
+  const options = {
+    targetReps: { min: 6, max: 8 },
+    aging: {
+      returnMode: true,
+      returnReason: "injury",
+      reductionPct: 0,
+      weightStepAllowed: true,
+    },
+  };
+
+  it.each([
+    { reference1rm: 92.9, weightKg: 75, easedWeightKg: 72.5 },
+    { reference1rm: 93, weightKg: 77.5, easedWeightKg: 75 },
+  ])(
+    "крок зі стелі й варіант полегшення за орієнтира $reference1rm кг",
+    ({ reference1rm, weightKg, easedWeightKg }) => {
+      const suggestion = suggestNextSet(
+        { weightKg: 75, reps: 8 },
+        {
+          ...options,
+          aging: { ...options.aging, reference1rm },
+          readiness: { sleep: 2, soreness: 4 },
+        },
+      );
+      expect(suggestion).toMatchObject({
+        weightKg,
+        reps: 6,
+        softMode: true,
+        returnReason: "injury",
+        secondOption: "easier",
+        easedWeightKg,
+        easedReps: 6,
+      });
+    },
+  );
+
+  it("тримає попередні повтори, коли ще один повтор перевищить орієнтир", () => {
+    expect(
+      suggestNextSet(
+        { weightKg: 75, reps: 7 },
+        { ...options, aging: { ...options.aging, reference1rm: 94.9 } },
+      ),
+    ).toMatchObject({ weightKg: 75, reps: 7, softMode: true });
   });
 });

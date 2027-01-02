@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { dateKeyMinusDays } from "./dateKeys.js";
 import {
   STREAK_AT_RISK_MIN_DAYS,
+  isStreakAtRiskAlertActive,
   isStreakAtRiskAlertEnabled,
   selectStreaksAtRisk,
   type StreakAtRiskState,
@@ -150,6 +151,22 @@ describe("isStreakAtRiskAlertEnabled", () => {
     expect(isStreakAtRiskAlertEnabled({})).toBe(true);
     expect(
       isStreakAtRiskAlertEnabled({ routineStreakAtRiskEnabled: false }),
+    ).toBe(false);
+  });
+
+  it("попередження діє лише під головним дозволом на нагадування", () => {
+    expect(isStreakAtRiskAlertActive(undefined)).toBe(false);
+    expect(
+      isStreakAtRiskAlertActive({ routineStreakAtRiskEnabled: true }),
+    ).toBe(false);
+    expect(isStreakAtRiskAlertActive({ routineRemindersEnabled: true })).toBe(
+      true,
+    );
+    expect(
+      isStreakAtRiskAlertActive({
+        routineRemindersEnabled: true,
+        routineStreakAtRiskEnabled: false,
+      }),
     ).toBe(false);
   });
 });

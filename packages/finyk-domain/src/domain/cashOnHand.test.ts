@@ -5,7 +5,9 @@ import { CASH_ACCOUNT_ID } from "../constants.js";
 import {
   computeCashBalanceMinor,
   createCashOnHand,
+  findCashDepositTxIds,
   findCashTransferTxIds,
+  isCashWithdrawalCandidate,
   sanitizeCashOnHand,
   toggleCashCountAsExpense,
   uniqueCashCreatedAt,
@@ -32,6 +34,19 @@ const withdrawal = (id: string, ms: number, amount = -50_000) => ({
   mcc: 6011,
 });
 
+it("показує підказку про зняття лише від дати створення рахунку готівки", () => {
+  const cash = createCashOnHand(0, CREATED);
+  expect(isCashWithdrawalCandidate(withdrawal("new", CREATED), cash)).toBe(
+    true,
+  );
+  expect(
+    isCashWithdrawalCandidate(withdrawal("old", CREATED - 1000), cash),
+  ).toBe(false);
+  expect(isCashWithdrawalCandidate(withdrawal("new", CREATED), null)).toBe(
+    false,
+  );
+});
+
 describe("cashOnHand — унікальність createdAt (ідентичність рахунку)", () => {
   it("збіг зі штампом наявного/видаленого рахунку зсувається на 1 мс до унікального", () => {
     expect(createCashOnHand(0, CREATED, [CREATED]).createdAt).toBe(CREATED + 1);
@@ -45,6 +60,32 @@ describe("cashOnHand — унікальність createdAt (ідентичні�
 });
 
 describe("cashOnHand — баланс", () => {
+  it("не враховує банкоматні операції з непридатною сумою в залишку готівки", () => {
+    const cash = createCashOnHand(100_000, CREATED);
+    const at = CREATED + 60_000;
+    const bankTxs = [
+      withdrawal("withdrawal", at, -20_000),
+      { ...withdrawal("deposit", at, 5_000), description: "Внесення готівки" },
+      withdrawal("unknown-amount", at, NaN),
+      withdrawal("invalid-withdrawal", at, -Infinity),
+      withdrawal("invalid-deposit", at, Infinity),
+    ];
+
+    expect
+      .soft(findCashTransferTxIds(bankTxs, cash))
+      .toEqual(new Set(["withdrawal"]));
+    expect
+      .soft(findCashDepositTxIds(bankTxs, cash))
+      .toEqual(new Set(["deposit"]));
+    expect(
+      computeCashBalanceMinor({
+        cash,
+        bankTxs,
+        options: { countDeposits: true },
+      }),
+    ).toBe(115_000);
+  });
+
   it("1 000 ₴ + зняття 500 ₴ - готівкова витрата 200 ₴ + поправка -50 ₴ = 1 250 ₴", () => {
     const base = createCashOnHand(100_000, CREATED);
     const bankTxs = [withdrawal("w1", CREATED + 3_600_000)];

@@ -21,6 +21,9 @@ describe("decodeXmlEntities", () => {
 
   it("лишає невідому сутність як є, не зʼїдаючи текст", () => {
     expect(decodeXmlEntities("&невідомо;")).toBe("&невідомо;");
+    expect(decodeXmlEntities("Опис &unknown; операції")).toBe(
+      "Опис &unknown; операції",
+    );
     expect(decodeXmlEntities("&#x110000;")).toBe("&#x110000;");
   });
 
@@ -84,7 +87,7 @@ describe("canonicalNumberString", () => {
  * `makeXlsx` не вміє (formula-string, boolean, error, ISO-дата). */
 function xlsxWithSheet(
   sheetInner: string,
-  extra?: { styles?: string },
+  extra?: { styles?: string; sharedStrings?: string; worksheetXml?: string },
 ): Buffer {
   const parts = [
     {
@@ -104,7 +107,8 @@ function xlsxWithSheet(
     {
       name: "xl/worksheets/sheet1.xml",
       data: Buffer.from(
-        `<worksheet><sheetData>${sheetInner}</sheetData></worksheet>`,
+        extra?.worksheetXml ??
+          `<worksheet><sheetData>${sheetInner}</sheetData></worksheet>`,
         "utf8",
       ),
     },
@@ -115,10 +119,73 @@ function xlsxWithSheet(
       data: Buffer.from(extra.styles, "utf8"),
     });
   }
+  if (extra?.sharedStrings) {
+    parts.push({
+      name: "xl/sharedStrings.xml",
+      data: Buffer.from(extra.sharedStrings, "utf8"),
+    });
+  }
   return makeZip(parts);
 }
 
 describe("xlsxToGrid — типи клітинок", () => {
+  it("зберігає Unicode в описі операції зі спільного форматованого рядка", () => {
+    const grid = xlsxToGrid(
+      xlsxWithSheet(
+        `<row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1"><v>-42.5</v></c></row>`,
+        {
+          sharedStrings:
+            `<sst count="1" uniqueCount="1"><si>` +
+            `<r><t>Магазин</t></r><r><t/></r>` +
+            `<r><t xml:space="preserve"> &amp; кава &#x2615;</t></r>` +
+            `</si></sst>`,
+        },
+      ),
+    );
+
+    expect(grid).toEqual([["Магазин & кава ☕", "", "-42.5"]]);
+  });
+
+  it("зберігає індекси спільних рядків, коли перший запис порожній", () => {
+    const grid = xlsxToGrid(
+      xlsxWithSheet(
+        `<row r="1"><c r="A1" t="s"><v>1</v></c>` +
+          `<c t="str"><f>UPPER("кава")</f><v>КАВА</v></c>` +
+          `<c r="C1" t="s"><v>0</v></c></row>`,
+        {
+          sharedStrings: `<sst count="2" uniqueCount="2"><si/><si><t>АТБ</t></si></sst>`,
+        },
+      ),
+    );
+
+    expect(grid).toEqual([["АТБ", "КАВА", ""]]);
+  });
+
+  it("повертає лише дозволену кількість рядків, включно з пропущеними клітинками", () => {
+    const workbook = xlsxWithSheet(
+      `<row r='1'><c r='B1'><v>42</v></c></row>` +
+        `<row r='2'><c r='A2'><v>43</v></c></row>`,
+    );
+    expect(xlsxToGrid(workbook, 1)).toEqual([["", "42"]]);
+    expect(xlsxToGrid(workbook)).toEqual([["", "42"], ["43"]]);
+  });
+
+  it("лишає числовими формати з кольором і літеральними символами дати", () => {
+    const styles = `<styleSheet><numFmts>
+      <numFmt numFmtId="164" formatCode="[Red]0.00&quot; days&quot;"/>
+      <numFmt numFmtId="165" formatCode="0.00\\d"/>
+    </numFmts><cellXfs>
+      <xf numFmtId="164"/><xf numFmtId="165"/>
+    </cellXfs></styleSheet>`;
+    const grid = xlsxToGrid(
+      xlsxWithSheet(
+        `<row r="1"><c r="A1" s="0"><v>46250</v></c><c r="B1" s="1"><v>46251</v></c></row>`,
+        { styles },
+      ),
+    );
+    expect(grid).toEqual([["46250", "46251"]]);
+  });
+
   it("читає inline-рядок, формульний рядок, булеве й помилку", () => {
     const grid = xlsxToGrid(
       xlsxWithSheet(
@@ -189,6 +256,33 @@ describe("xlsxToGrid — типи клітинок", () => {
     expect(grid[0]).toEqual(["", "Сільпо", "", "формула"]);
   });
 
+  it.each([
+    { scope: "простором імен за замовчуванням", prefix: "", mixed: false },
+    { scope: "префіксом x", prefix: "x:", mixed: false },
+    { scope: "змішаними тегами", prefix: "x:", mixed: true },
+  ])("зберігає колонки аркуша з $scope", ({ prefix, mixed }) => {
+    const namespace =
+      "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    const declaration = prefix
+      ? `xmlns:x="${namespace}"`
+      : `xmlns="${namespace}"`;
+    const defaultDeclaration = mixed ? ` xmlns="${namespace}"` : "";
+    const cellPrefix = mixed ? "" : prefix;
+    const worksheetXml =
+      `<${prefix}worksheet ${declaration}${defaultDeclaration}>` +
+      `<${prefix}sheetData>` +
+      `<${prefix}row r="1"><${prefix}c r="B1" t="inlineStr">` +
+      `<${prefix}is><${cellPrefix}t>Комісія &amp; послуги</${cellPrefix}t></${prefix}is></${prefix}c>` +
+      `<${prefix}c r="C1"/><${cellPrefix}c r="E1"><${prefix}v>-42.5</${prefix}v></${cellPrefix}c></${prefix}row>` +
+      `<${cellPrefix}row r="2"><${cellPrefix}c r="A2"><${cellPrefix}v>7</${cellPrefix}v></${cellPrefix}c></${cellPrefix}row>` +
+      `</${prefix}sheetData></${prefix}worksheet>`;
+
+    expect(xlsxToGrid(xlsxWithSheet("", { worksheetXml }))).toEqual([
+      ["", "Комісія & послуги", "", "", "-42.5"],
+      ["7"],
+    ]);
+  });
+
   it("клітинки без атрибута `r` йдуть по порядку", () => {
     const grid = xlsxToGrid(
       xlsxWithSheet(`<row r="1"><c><v>1</v></c><c><v>2</v></c></row>`),
@@ -212,6 +306,22 @@ describe("xlsxToGrid — типи клітинок", () => {
     expect(grid[0]).toEqual([""]);
   });
 
+  it("лишає сусідні значення на місці після пошкоджених індексів спільних рядків", () => {
+    const grid = xlsxToGrid(
+      xlsxWithSheet(
+        `<row r="1"><c r="A1" t="s"><v>42</v></c>` +
+          `<c r="B1" t="s"><v>0</v></c>` +
+          `<c r="C1" t="s"><v>0.5</v></c>` +
+          `<c r="D1"><v>-75.50</v></c></row>`,
+        {
+          sharedStrings: `<sst count="1" uniqueCount="1"><si><t>Кава</t></si></sst>`,
+        },
+      ),
+    );
+
+    expect(grid).toEqual([["", "Кава", "", "-75.5"]]);
+  });
+
   it("самозакривний `<row/>` дає порожній рядок, а не падіння", () => {
     const grid = xlsxToGrid(xlsxWithSheet(`<row r="1"/>`));
     expect(grid).toEqual([[]]);
@@ -219,6 +329,45 @@ describe("xlsxToGrid — типи клітинок", () => {
 });
 
 describe("xlsxToGrid — датові стилі", () => {
+  it("зберігає нуль у форматованій клітинці й читає сусідню дату", () => {
+    const grid = xlsxToGrid(
+      xlsxWithSheet(
+        `<row><c r="A1" s="0"><v>0</v></c><c r="B1" s="0"><v>46250</v></c></row>`,
+        {
+          styles: `<styleSheet><cellXfs><xf numFmtId="14"/></cellXfs></styleSheet>`,
+        },
+      ),
+    );
+
+    expect(grid).toEqual([["0", "2026-08-16"]]);
+  });
+
+  it("не застосовує невикористаний формат дати, коли у стилях немає cellXfs", () => {
+    const grid = xlsxToGrid(
+      xlsxWithSheet(`<row><c><v>46250</v></c></row>`, {
+        styles:
+          `<styleSheet><numFmts count="1">` +
+          `<numFmt numFmtId="164" formatCode="yyyy-mm-dd"/>` +
+          `</numFmts></styleSheet>`,
+      }),
+    );
+
+    expect(grid).toEqual([["46250"]]);
+  });
+
+  it("залишає суму числом за загального формату без numFmtId поруч із датою", () => {
+    const grid = xlsxToGrid(
+      xlsxWithSheet(
+        `<row><c r="A1" s="1"><v>46250</v></c><c r="C1" s="0"><v>46250</v></c></row>`,
+        {
+          styles: `<styleSheet><cellXfs count="2"><xf/><xf numFmtId="14"/></cellXfs></styleSheet>`,
+        },
+      ),
+    );
+
+    expect(grid).toEqual([["2026-08-16", "", "46250"]]);
+  });
+
   const DATE_ROW = `<row r="1"><c r="A1" s="1"><v>46250</v></c></row>`;
 
   it("вбудований датовий numFmtId (14) конвертує серіал", () => {
@@ -274,6 +423,132 @@ describe("xlsxToGrid — датові стилі", () => {
 });
 
 describe("xlsxToGrid — вибір аркуша й помилки", () => {
+  it.each([
+    { variant: "самозакривні", paired: false, target: "worksheets/sheet2.xml" },
+    { variant: "парні", paired: true, target: "worksheets/sheet2.xml" },
+    {
+      variant: "з абсолютним шляхом до аркуша",
+      paired: false,
+      target: "/xl/worksheets/sheet2.xml",
+    },
+    {
+      variant: "з явним префіксом x:sheet",
+      paired: false,
+      target: "worksheets/sheet2.xml",
+      sheetPrefix: "x:",
+    },
+    {
+      variant: "з явним префіксом pkg:Relationship",
+      paired: false,
+      target: "worksheets/sheet2.xml",
+      relationshipPrefix: "pkg:",
+    },
+    {
+      variant: "парні з явними префіксами",
+      paired: true,
+      target: "worksheets/sheet2.xml",
+      sheetPrefix: "x:",
+      relationshipPrefix: "pkg:",
+    },
+    {
+      variant: "із rel:id, оголошеним у книзі",
+      paired: false,
+      target: "worksheets/sheet2.xml",
+      aliasScope: "workbook",
+    },
+    {
+      variant: "із rel:id, оголошеним у контейнері вкладок",
+      paired: false,
+      target: "worksheets/sheet2.xml",
+      aliasScope: "sheets",
+    },
+    {
+      variant: "із rel:id, повторно оголошеним на першій вкладці",
+      paired: false,
+      target: "worksheets/sheet2.xml",
+      sheetPrefix: "x:",
+      aliasScope: "sheet",
+    },
+    {
+      variant: "зі старим r:id без оголошення простору імен",
+      paired: false,
+      target: "worksheets/sheet2.xml",
+      legacyRelationship: true,
+    },
+    {
+      variant: "з оголошенням і rel:id в одинарних лапках",
+      paired: false,
+      target: "worksheets/sheet2.xml",
+      aliasScope: "sheet",
+      aliasQuote: "'",
+    },
+  ])(
+    "зберігає порядок вкладок, коли елементи книги $variant",
+    ({
+      paired,
+      target,
+      sheetPrefix = "",
+      relationshipPrefix = "",
+      aliasScope,
+      legacyRelationship,
+      aliasQuote = '"',
+    }) => {
+      const workbookTag = `${sheetPrefix}workbook`;
+      const sheetsTag = `${sheetPrefix}sheets`;
+      const sheetTag = `${sheetPrefix}sheet`;
+      const relationshipTag = `${relationshipPrefix}Relationship`;
+      const sheetSuffix = paired ? `></${sheetTag}>` : "/>";
+      const relSuffix = paired ? `></${relationshipTag}>` : "/>";
+      const officeRelationships =
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+      const worksheetType = `${officeRelationships}/worksheet`;
+      const relationshipBindings = legacyRelationship
+        ? ""
+        : ` xmlns:r="${officeRelationships}"`;
+      const aliasDeclaration = ` xmlns:rel=${aliasQuote}${officeRelationships}${aliasQuote}`;
+      const workbookAlias =
+        aliasScope === "workbook"
+          ? aliasDeclaration
+          : aliasScope === "sheet"
+            ? ` xmlns:rel="urn:example:foreign"`
+            : "";
+      const containerAlias = aliasScope === "sheets" ? aliasDeclaration : "";
+      const sheetAlias = aliasScope === "sheet" ? aliasDeclaration : "";
+      const reference = aliasScope
+        ? `other:id="rId1" rel:id=${aliasQuote}rId2${aliasQuote}`
+        : `r:id="rId2"`;
+      const sheetData = (value: number) =>
+        Buffer.from(
+          `<worksheet><sheetData><row><c><v>${value}</v></c></row></sheetData></worksheet>`,
+        );
+      const workbook = makeZip([
+        {
+          name: "xl/workbook.xml",
+          data: Buffer.from(
+            `<${workbookTag} xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"` +
+              ` xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main"` +
+              ` xmlns:other="urn:example:foreign"${relationshipBindings}${workbookAlias}><${sheetsTag}${containerAlias}>` +
+              `<${sheetTag} name="Виписка" sheetId="2" ${reference}${sheetAlias}${sheetSuffix}` +
+              `<${sheetTag} name="Баланс" sheetId="1" r:id="rId1"${sheetSuffix}` +
+              `</${sheetsTag}></${workbookTag}>`,
+          ),
+        },
+        {
+          name: "xl/_rels/workbook.xml.rels",
+          data: Buffer.from(
+            `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"` +
+              ` xmlns:pkg="http://schemas.openxmlformats.org/package/2006/relationships">` +
+              `<${relationshipTag} Id="rId1" Type="${worksheetType}" Target="worksheets/sheet1.xml"${relSuffix}` +
+              `<${relationshipTag} Id="rId2" Type="${worksheetType}" TargetMode="Internal" Target="${target}"${relSuffix}</Relationships>`,
+          ),
+        },
+        { name: "xl/worksheets/sheet1.xml", data: sheetData(17) },
+        { name: "xl/worksheets/sheet2.xml", data: sheetData(42) },
+      ]);
+      expect(xlsxToGrid(workbook)).toEqual([["42"]]);
+    },
+  );
+
   it("падає на sheet1.xml, коли workbook.xml відсутній", () => {
     const grid = xlsxToGrid(
       makeZip([
@@ -287,6 +562,33 @@ describe("xlsxToGrid — вибір аркуша й помилки", () => {
       ]),
     );
     expect(grid[0]).toEqual(["7"]);
+  });
+
+  it("читає вцілілий аркуш, коли звʼязок у книзі втратив шлях", () => {
+    const workbook = makeZip([
+      {
+        name: "xl/workbook.xml",
+        data: Buffer.from(
+          `<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>` +
+            `<sheet name="Виписка" sheetId="1" r:id="rId1"/>` +
+            `</sheets></workbook>`,
+        ),
+      },
+      {
+        name: "xl/_rels/workbook.xml.rels",
+        data: Buffer.from(
+          `<Relationships><Relationship Id="rId1"/></Relationships>`,
+        ),
+      },
+      {
+        name: "xl/worksheets/sheet1.xml",
+        data: Buffer.from(
+          `<worksheet><sheetData><row><c><v>42</v></c></row></sheetData></worksheet>`,
+        ),
+      },
+    ]);
+
+    expect(xlsxToGrid(workbook)).toEqual([["42"]]);
   });
 
   it("бере ПЕРШИЙ аркуш за числовим порядком, не за алфавітним", () => {

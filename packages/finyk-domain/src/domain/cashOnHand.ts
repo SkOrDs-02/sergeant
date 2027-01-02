@@ -200,7 +200,7 @@ function isBankCashWithdrawal(
   tx: CashBankTxLike,
   cash: CashOnHandState,
 ): boolean {
-  if (tx.manual || tx.amount >= 0) return false;
+  if (tx.manual || !Number.isFinite(tx.amount) || tx.amount >= 0) return false;
   if (!CASH_WITHDRAWAL_MCCS.has(Number(tx.mcc))) return false;
   // Рахунок не в гривні й без гривневого еквівалента: `amount` там у центах,
   // а готівка на руках гривнева. Додати їх як копійки означало б прибрехати
@@ -285,7 +285,7 @@ const REVERSAL_CLOCK_SKEW_MS = 300_000;
 
 /** Банківська операція, яка за правилом є внесенням готівки на картку. */
 function isBankCashDeposit(tx: CashBankTxLike, cash: CashOnHandState): boolean {
-  if (tx.manual || tx.amount <= 0) return false;
+  if (tx.manual || !Number.isFinite(tx.amount) || tx.amount <= 0) return false;
   if (!CASH_WITHDRAWAL_MCCS.has(Number(tx.mcc))) return false;
   // «Скасування. Банкомат …» з тим самим MCC це повернення знятого, не внесення.
   if (cancelledMerchantOf(tx.description) !== null) return false;

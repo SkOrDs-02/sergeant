@@ -365,8 +365,11 @@ function homeNote(
     return `вдома є: ${summary.displayName} ${stockList(totals)}`;
   }
   const rep = summary.representative;
-  const have = rep ? ` ${formatQty(rep.value, rep.unit)}` : "";
-  return `вдома є: ${summary.displayName}${have}`;
+  if (!rep) return `вдома є: ${summary.displayName}`;
+  const dimension = unitDimension(rep.unit);
+  const total = dimension == null ? undefined : totals[dimension];
+  const value = total == null ? rep.value : fromBaseToUnit(total, rep.unit);
+  return `вдома є: ${summary.displayName} ${formatQty(value, rep.unit)}`;
 }
 
 function resolveItem(
@@ -480,6 +483,9 @@ function resolveWithSummary(
   // (в) кількість позиції непарсибельна («за смаком», «щіпка») — скільки
   // треба, невідомо, але продукт удома є: «Вже вдома» з приміткою звірити.
   if (!needed) {
+    if (!verify.calcNote && !summary.unquantified) {
+      return { item: base, covered: false };
+    }
     return {
       item: verify.calcNote
         ? verify

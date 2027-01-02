@@ -52,7 +52,7 @@ function prefsFrom(plan: MonthlyPlanInput): FinykPrefsSnapshot {
   const cache = readPrefsArraysFromCache();
   return {
     monthlyPlanJson,
-    showBalance: readShowBalance(),
+    showBalance: readWarmCache()?.showBalance ?? readShowBalance(),
     excludedStatTxIdsJson: cache.excludedStatTxIdsJson,
     dismissedRecurringJson: cache.dismissedRecurringJson,
   };
@@ -118,6 +118,11 @@ function read<T>(key: string, fallback: T): T {
   return v == null ? fallback : v;
 }
 
+function readWarmCache() {
+  const cache = getCachedFinykSqliteState();
+  return cache.refreshedAt === null ? null : cache;
+}
+
 export interface FinykBudgetsSeed {
   budgets?: Budget[];
   monthlyPlan?: MonthlyPlanInput | MonthlyPlan;
@@ -141,16 +146,22 @@ export function useFinykBudgetsStore(
   seed?: FinykBudgetsSeed,
 ): UseFinykBudgetsStoreReturn {
   const [budgets, setBudgetsState] = useState<Budget[]>(
-    () => seed?.budgets ?? read<Budget[]>(KEY_BUDGETS, []),
-  );
-  const [monthlyPlan, setMonthlyPlanState] = useState<MonthlyPlanInput>(
     () =>
-      (seed?.monthlyPlan as MonthlyPlanInput | undefined) ??
-      read<MonthlyPlanInput>(KEY_MONTHLY_PLAN, DEFAULT_PLAN),
+      seed?.budgets ??
+      readWarmCache()?.budgets ??
+      read<Budget[]>(KEY_BUDGETS, []),
   );
+  const [monthlyPlan, setMonthlyPlanState] = useState<MonthlyPlanInput>(() => {
+    if (seed?.monthlyPlan) return seed.monthlyPlan;
+    const cache = readWarmCache();
+    return cache
+      ? (cache.monthlyPlan ?? DEFAULT_PLAN)
+      : read(KEY_MONTHLY_PLAN, DEFAULT_PLAN);
+  });
   const [subscriptions, setSubscriptionsState] = useState<Subscription[]>(
     () =>
       seed?.subscriptions ??
+      readWarmCache()?.subscriptions ??
       read<Subscription[]>(KEY_SUBS, DEFAULT_SUBSCRIPTIONS as Subscription[]),
   );
 
@@ -162,17 +173,11 @@ export function useFinykBudgetsStore(
   const [prevTick, setPrevTick] = useState(sqliteCacheTick);
   if (sqliteCacheTick !== prevTick) {
     setPrevTick(sqliteCacheTick);
-    const cache = getCachedFinykSqliteState();
-    if (cache.refreshedAt !== null) {
+    const cache = readWarmCache();
+    if (cache) {
       setBudgetsState(cache.budgets);
       setSubscriptionsState(cache.subscriptions);
-      if (cache.monthlyPlan !== null) {
-        // `MonthlyPlan` (cache) is the canonical numeric/string-typed
-        // shape; mobile's `MonthlyPlanInput` accepts both — every field
-        // is `string | number | undefined`, so the assignment is a
-        // structural widening, not a downcast.
-        setMonthlyPlanState(cache.monthlyPlan);
-      }
+      setMonthlyPlanState(cache.monthlyPlan ?? DEFAULT_PLAN);
     }
   }
 

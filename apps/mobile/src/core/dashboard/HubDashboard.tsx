@@ -227,9 +227,12 @@ export function HubDashboard() {
     [activeModules],
   );
 
-  const runDigest = useCallback(() => {
-    void generate();
-  }, [generate]);
+  const runDigest = useCallback(
+    (weekKey: string) => {
+      void generate({ autoWeekKey: weekKey });
+    },
+    [generate],
+  );
 
   useMondayAutoDigest({ generate: runDigest, enabled: signedIn });
 

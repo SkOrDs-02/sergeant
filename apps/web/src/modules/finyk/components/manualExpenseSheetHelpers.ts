@@ -298,7 +298,7 @@ export function initNewEntry(args: {
     args.initialAmount != null ||
     !!args.initialDate ||
     !!args.initialKind ||
-    !!args.initialAccount ||
+    args.initialAccount !== undefined ||
     !!args.initialTags?.length;
   if (args.lockDraftPending) {
     // Чернетка замку перекриє форму. Чернетку сесії НЕ знімаємо, а лише
@@ -345,8 +345,8 @@ export function initNewEntry(args: {
   const kind: ManualExpenseKind =
     args.initialKind === "income" ? "income" : "expense";
   const account: ManualAccount =
-    args.initialAccount === "cash" && args.cashOnHandExists
-      ? "cash"
+    args.initialAccount !== undefined && args.cashOnHandExists
+      ? args.initialAccount
       : fresh.account;
   const values: ExpenseFormValues = {
     description:

@@ -125,7 +125,7 @@ test("@routine routine: «Не зміг» виводить день зі зна�
   await report.getByRole("button", { name: "Не зміг", exact: true }).click();
   await report.getByRole("button", { name: "Хворів", exact: true }).click();
   await report.getByRole("button", { name: "Закрити" }).click();
-  await expectHero(page, 1, 1);
+  await expectHero(page, 1, 1, 1);
 
   // 4-го: серія Бігу не обірвана і заморозка не витрачена.
   await openDay(page, kyivMorning(4), "Біг");
@@ -134,7 +134,11 @@ test("@routine routine: «Не зміг» виводить день зі зна�
   await expectHero(page, 2, 2);
   const details = await openDetails(page, "Біг");
   await expect(details.getByText("2 дні поспіль")).toBeVisible();
-  await expect(details.getByText(/Заморозок у запасі: 1 з 4/)).toBeVisible();
+  await expect(
+    details
+      .getByRole("region", { name: "Серія" })
+      .getByText(/^1 заморозка з 4/),
+  ).toBeVisible();
 
   expect(errors, "Uncaught page errors").toEqual([]);
 });
@@ -219,6 +223,7 @@ test("@routine routine: пауза з датою «По» ховає звичк�
 
   // Сьогодні не відмічено: «З» за замовчуванням сьогодні.
   let details = await openDetails(page, "Опора");
+  await details.getByRole("button", { name: /^Пауза/ }).click();
   await expect(details.getByLabel("З", { exact: true })).toHaveValue(
     "2026-11-03",
   );
@@ -227,6 +232,7 @@ test("@routine routine: пауза з датою «По» ховає звичк�
   // Сьогодні вже відмічено: «З» за замовчуванням завтра.
   await markDone(page, "Читати");
   details = await openDetails(page, "Читати");
+  await details.getByRole("button", { name: /^Пауза/ }).click();
   const from = details.getByLabel("З", { exact: true });
   await expect(from).toHaveValue("2026-11-04");
   await details.getByLabel("По (необовʼязково)").fill("2026-11-05");
@@ -259,7 +265,12 @@ test.describe("перехід через північ", () => {
     await addHabit(page, "Медитація", { recurrence: "Щодня" });
     await markDone(page, "Зарядка");
     await expectHero(page, 1, 2);
-    await expect(page.getByText("вівторок, 3 листопада")).toBeVisible();
+    await expect(
+      page.getByRole("button", {
+        name: /вівторок, 3 листопада \(сьогодні\)/i,
+        pressed: true,
+      }),
+    ).toBeVisible();
 
     // 00:05 4 листопада без reload; вкладка повертається в фокус.
     await page.clock.setSystemTime(new Date("2026-11-04T00:05:00-08:00"));
@@ -268,7 +279,12 @@ test.describe("перехід через північ", () => {
       window.dispatchEvent(new Event("focus"));
     });
 
-    await expect(page.getByText("середа, 4 листопада")).toBeVisible();
+    await expect(
+      page.getByRole("button", {
+        name: /середа, 4 листопада \(сьогодні\)/i,
+        pressed: true,
+      }),
+    ).toBeVisible();
     await expectHero(page, 0, 2);
     await expect(habitToggle(page, "Зарядка")).toHaveAttribute(
       "aria-pressed",

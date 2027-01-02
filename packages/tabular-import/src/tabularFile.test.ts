@@ -54,6 +54,10 @@ describe("detectDelimiterByStructure", () => {
     const text = "Date\tDescription\tAmount\n16.08.2026\tA\t-123.45\n";
     expect(detectDelimiterByStructure(text)).toBe("\t");
   });
+
+  it("розпізнає крапку з комою у виписці, де є лише шапка", () => {
+    expect(detectDelimiterByStructure("Date;Description;Amount\r\n")).toBe(";");
+  });
 });
 
 describe("locateHeaderRow", () => {
@@ -75,6 +79,22 @@ describe("locateHeaderRow", () => {
 });
 
 describe("gridFromTabularFile", () => {
+  it("класифікує файл лише з пробілами як порожній", () => {
+    expectTabularCode(
+      () => gridFromTabularFile(Buffer.from(" \r\n\t "), HEADER_HINTS),
+      "empty_file",
+    );
+  });
+
+  it("повертає порожню сітку для Excel без жодної заповненої клітинки", () => {
+    expect(
+      gridFromTabularFile(
+        makeXlsx({ sharedStrings: [], rows: [[]] }),
+        HEADER_HINTS,
+      ),
+    ).toEqual({ rows: [[]], sourceKind: "sheet", headerRowIndex: 0 });
+  });
+
   it("читає XLSX і повертає sheet-grid", () => {
     const xlsx = makeXlsx({
       sharedStrings: ["Export", "Date", "Description", "Amount", "A"],
@@ -99,6 +119,30 @@ describe("gridFromTabularFile", () => {
     expect(grid.rows[2]).toEqual(["2026-08-16", "A", "-123.45"]);
   });
 
+  it("зберігає опис і суму, коли у виписці XLSX пропущена середня клітинка", () => {
+    const xlsx = makeXlsx({
+      sharedStrings: ["Date", "Description", "Category", "Amount"],
+      rows: [
+        [0, 1, 2, 3].map((index) => ({ kind: "shared", index })),
+        [
+          { kind: "date", serial: SERIAL_2026_08_16 },
+          { kind: "inline", text: "Кава ☕" },
+          { kind: "empty" },
+          { kind: "number", value: -123.45 },
+        ],
+      ],
+    });
+
+    expect(gridFromTabularFile(xlsx, HEADER_HINTS)).toEqual({
+      rows: [
+        ["Date", "Description", "Category", "Amount"],
+        ["2026-08-16", "Кава ☕", "", "-123.45"],
+      ],
+      sourceKind: "sheet",
+      headerRowIndex: 0,
+    });
+  });
+
   it("читає HTML-таблицю як csv-grid", () => {
     const html = `<html><body><table>
       <tr><th>Date</th><th>Description</th><th>Amount</th></tr>
@@ -110,6 +154,22 @@ describe("gridFromTabularFile", () => {
     expect(grid.rows[1]).toEqual(["16.08.2026", "A B", "-1 234,56"]);
   });
 
+  it("повертає завершені рядки HTML-виписки, обірваної перед наступною операцією", () => {
+    const html = Buffer.from(
+      `<table><tr><th>Date</th><th>Amount</th></tr>` +
+        `<tr><td>16.08.2026</td><td>-123,45</td></tr><tr`,
+    );
+
+    expect(gridFromTabularFile(html, HEADER_HINTS)).toEqual({
+      rows: [
+        ["Date", "Amount"],
+        ["16.08.2026", "-123,45"],
+      ],
+      sourceKind: "csv",
+      headerRowIndex: 0,
+    });
+  });
+
   it("читає текстовий CSV", () => {
     const grid = gridFromTabularFile(
       Buffer.from("Date,Amount,Description\n2026-08-16,-10.00,A\n", "utf8"),
@@ -118,6 +178,78 @@ describe("gridFromTabularFile", () => {
     expect(grid).toMatchObject({ sourceKind: "csv", headerRowIndex: 0 });
     expect(grid.rows).toHaveLength(2);
   });
+
+  it("читає заголовки й операцію з виписки windows-1251", () => {
+    const bytes = Buffer.from(
+      // «Дата;Сума;Опис» і «Кава» в windows-1251.
+      "Report 01.08 - 25.08\r\n" +
+        "\xc4\xe0\xf2\xe0;\xd1\xf3\xec\xe0;\xce\xef\xe8\xf1\r\n" +
+        "16.08.2026;-85,25;\xca\xe0\xe2\xe0",
+      "latin1",
+    );
+    expect(
+      gridFromTabularFile(bytes, ["дата", "сума", "опис"], 10_000),
+    ).toEqual({
+      rows: [
+        ["Report 01.08 - 25.08"],
+        ["Дата", "Сума", "Опис"],
+        ["16.08.2026", "-85,25", "Кава"],
+      ],
+      sourceKind: "csv",
+      headerRowIndex: 1,
+    });
+  });
+
+  it("відокремлює рядки виписки з CR та визначає розділювач під преамбулою", () => {
+    const grid = gridFromTabularFile(
+      Buffer.from(
+        "Bank export\rDate;Amount;Description\r2026-08-16;-10,50;A\r2026-08-17;-9,75;B",
+        "utf8",
+      ),
+      HEADER_HINTS,
+    );
+    expect(grid.headerRowIndex).toBe(1);
+    expect(grid.rows.slice(2)).toEqual([
+      ["2026-08-16", "-10,50", "A"],
+      ["2026-08-17", "-9,75", "B"],
+    ]);
+  });
+
+  it.each([
+    ["CSV із крапкою з комою", ";", ",", "-340,50"],
+    ["TSV", "\t", ",", "-340,50"],
+    ["CSV із комою", ",", ";", "-340.50"],
+  ])(
+    "читає коротку виписку %s із пунктуацією в описі",
+    (_name, separator, punctuation, amount) => {
+      const headers = ["Date", "Amount", "Description"];
+      const groceries = [
+        "молоко",
+        "хліб",
+        "яблука",
+        "сир",
+        "олія",
+        "яйця",
+        "чай",
+      ];
+      const transaction = [
+        "2026-08-16",
+        amount,
+        `Продукти: ${groceries.join(`${punctuation} `)}`,
+      ];
+      const text = [headers, transaction]
+        .map((row) => row.join(separator))
+        .join("\r\n");
+
+      expect(
+        gridFromTabularFile(Buffer.from(text), HEADER_HINTS, 10_000),
+      ).toEqual({
+        rows: [headers, transaction],
+        sourceKind: "csv",
+        headerRowIndex: 0,
+      });
+    },
+  );
 
   it("повертає коди помилок для меж і форматів", () => {
     expectTabularCode(
@@ -162,6 +294,48 @@ describe("gridFromTabularFile", () => {
       "unreadable_workbook",
     );
   });
+
+  const worksheet = {
+    name: "xl/worksheets/sheet1.xml",
+    data: Buffer.from(
+      `<worksheet><sheetData><row><c><v>42</v></c></row></sheetData></worksheet>`,
+    ),
+  };
+
+  it.each([
+    [worksheet.name, [worksheet]],
+    [
+      "xl/styles.xml",
+      [
+        { name: "xl/styles.xml", data: Buffer.from(`<styleSheet/>`) },
+        worksheet,
+      ],
+    ],
+    [
+      "xl/sharedStrings.xml",
+      [
+        {
+          name: "xl/sharedStrings.xml",
+          data: Buffer.from(`<sst><si><t>Кава</t></si></sst>`),
+        },
+        worksheet,
+      ],
+    ],
+  ])(
+    "розпізнає нечитабельну XLSX-книгу з обірваною частиною %s",
+    (_, parts) => {
+      const xlsx = makeZip(parts);
+      const endOfCentralDirectory = xlsx.length - 22;
+      const centralDirectory = xlsx.readUInt32LE(endOfCentralDirectory + 16);
+      // У кожному архіві першу частину записано не до кінця.
+      xlsx.writeUInt32LE(1, centralDirectory + 20);
+
+      expectTabularCode(
+        () => gridFromTabularFile(xlsx, HEADER_HINTS),
+        "unreadable_workbook",
+      );
+    },
+  );
 
   it("повертає код для нечитабельної HTML-таблиці", () => {
     const html =

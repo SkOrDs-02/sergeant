@@ -11,6 +11,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -186,6 +187,70 @@ describe("ReceiptScanSheet — підсумку на фото не видно (�
 });
 
 describe("ReceiptScanSheet — підсумку на фото не видно (пачка)", () => {
+  it("виключає чек зі стертою сумою й повертає його після відновлення суми", async () => {
+    analyzeReceiptMock
+      .mockResolvedValueOnce({ draft: visionDraft({ totalKopiykas: 3200 }) })
+      .mockResolvedValueOnce({
+        draft: visionDraft({ store: "АТБ", totalKopiykas: 5000 }),
+      });
+    renderSheet();
+    selectFiles(2);
+    await screen.findByRole("button", { name: "Зберегти вибрані (2)" });
+
+    const receipt = () =>
+      within(
+        screen
+          .getAllByRole("listitem")
+          .find((item) => within(item).queryByText("Сільпо"))!,
+      );
+    fireEvent.click(receipt().getByRole("button", { name: "Редагувати" }));
+    fireEvent.change(screen.getByLabelText("Сума чека"), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Готово" }));
+
+    expect(
+      screen.getByRole("button", { name: "Зберегти вибрані (1)" }),
+    ).toBeEnabled();
+    expect(
+      receipt().getByRole("button", { name: "Включити чек" }),
+    ).toBeDisabled();
+
+    fireEvent.click(receipt().getByRole("button", { name: "Редагувати" }));
+    fireEvent.change(screen.getByLabelText("Сума чека"), {
+      target: { value: "32.10" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Готово" }));
+
+    const save = screen.getByRole("button", { name: "Зберегти вибрані (2)" });
+    saveReceiptMock.mockResolvedValue(savedReceipt(3210));
+    fireEvent.click(save);
+    await waitFor(() => expect(saveReceiptMock).toHaveBeenCalledTimes(2));
+    expect(
+      saveReceiptMock.mock.calls.map(([body]) => body.totalKopiykas),
+    ).toEqual([3210, 5000]);
+  });
+
+  it("показує попередження і блокує вибір повністю порожнього фото-чека", async () => {
+    analyzeReceiptMock.mockResolvedValue({
+      draft: visionDraft({ store: "", items: [], confidence: 0 }),
+    });
+    renderSheet();
+    selectFiles(2);
+    await waitFor(() =>
+      expect(screen.getAllByText("схоже, не чек")).toHaveLength(2),
+    );
+
+    for (const include of screen.getAllByRole("button", {
+      name: "Включити чек",
+    })) {
+      expect(include).toBeDisabled();
+    }
+    expect(
+      screen.getByRole("button", { name: "Зберегти вибрані (0)" }),
+    ).toBeDisabled();
+  });
+
   it("рядок із сумою 0 має бейдж «потрібна сума» і не зберігається; решта пачки зберігається", async () => {
     analyzeReceiptMock
       .mockResolvedValueOnce({ draft: visionDraft({ store: "Сільпо" }) })

@@ -112,15 +112,20 @@ function createTestApiClient(
 
 function renderPage(
   client: ReturnType<typeof createApiClient>,
-): ReturnType<typeof render> {
+  auth: "signed-in" | "pending" | "fetch" = "signed-in",
+) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false, staleTime: Infinity, gcTime: Infinity },
-      mutations: { retry: false },
+      mutations: { retry: false, gcTime: Infinity },
     },
   });
-  queryClient.setQueryData(apiQueryKeys.me.current(), testUser);
-  return render(
+  if (auth === "pending") {
+    queryClient.setQueryDefaults(apiQueryKeys.me.current(), { enabled: false });
+  } else if (auth === "signed-in") {
+    queryClient.setQueryData(apiQueryKeys.me.current(), testUser);
+  }
+  const page = render(
     <ApiClientProvider client={client}>
       <QueryClientProvider client={queryClient}>
         <ToastProvider>
@@ -129,6 +134,7 @@ function renderPage(
       </QueryClientProvider>
     </ApiClientProvider>,
   );
+  return { ...page, queryClient };
 }
 
 const SAMPLE_RESPONSE = {
@@ -228,6 +234,94 @@ describe("RecipeRecommender", () => {
     expect(body.preferences?.locale).toBe("uk-UA");
 
     expect(await findByText("Омлет з овочами")).toBeTruthy();
+  });
+
+  it("shows recently generated recipes when reopening with the same pantry and preferences", async () => {
+    const { client, calls } = createTestApiClient(() => ({
+      ok: true,
+      status: 200,
+      body: SAMPLE_RESPONSE,
+    }));
+    const initial = renderPage(client);
+    await act(async () => {
+      fireEvent.press(initial.getByTestId("recipe-recommend"));
+    });
+    await initial.findByText("Омлет з овочами");
+    initial.unmount();
+
+    const reopened = renderPage(client);
+    expect(reopened.getByText("Омлет з овочами")).toBeTruthy();
+    expect(reopened.getByText(/Показано кеш сеансу/)).toBeTruthy();
+    expect(
+      calls.filter((call) => call.url.includes("nutrition/recommend-recipes")),
+    ).toHaveLength(1);
+  });
+
+  it("keeps the recipe results with their account when the resolved user changes", async () => {
+    const { client } = createTestApiClient(() => ({
+      ok: true,
+      status: 200,
+      body: SAMPLE_RESPONSE,
+    }));
+    const { getByTestId, findByText, queryByText, queryClient } =
+      renderPage(client);
+    await act(async () => {
+      fireEvent.press(getByTestId("recipe-recommend"));
+    });
+    await findByText("Омлет з овочами");
+
+    await act(async () => {
+      queryClient.setQueryData(apiQueryKeys.me.current(), {
+        user: { ...testUser.user, id: "second-test-user" },
+      });
+    });
+    await waitFor(() => {
+      expect(queryByText("Омлет з овочами")).toBeNull();
+    });
+
+    await act(async () => {
+      queryClient.setQueryData(apiQueryKeys.me.current(), { user: null });
+    });
+    expect(queryByText("Омлет з овочами")).toBeNull();
+
+    await act(async () => {
+      queryClient.setQueryData(apiQueryKeys.me.current(), testUser);
+    });
+    expect(await findByText("Омлет з овочами")).toBeTruthy();
+    expect(await findByText(/Показано кеш сеансу/)).toBeTruthy();
+  });
+
+  it("waits for the session before offering generation", async () => {
+    const { client, calls } = createTestApiClient(() => ({
+      ok: true,
+      status: 200,
+      body: SAMPLE_RESPONSE,
+    }));
+    const { queryByTestId, findByTestId, queryClient } = renderPage(
+      client,
+      "pending",
+    );
+    expect(queryByTestId("recipe-recommend")).toBeNull();
+    expect(calls).toEqual([]);
+
+    await act(async () => {
+      queryClient.setQueryData(apiQueryKeys.me.current(), testUser);
+    });
+    expect(await findByTestId("recipe-recommend")).toBeEnabled();
+  });
+
+  it("opens the guest form after /me returns 401", async () => {
+    const { client, calls } = createTestApiClient(() => ({
+      ok: false,
+      status: 401,
+      body: { message: "Unauthorized" },
+    }));
+    const { findByTestId } = renderPage(client, "fetch");
+
+    expect(await findByTestId("recipe-recommend")).toBeEnabled();
+    expect(calls.map((call) => new URL(call.url).pathname)).toEqual([
+      "/api/v1/me",
+    ]);
   });
 
   it("saves a recipe via upsertSavedRecipe with a stable id", async () => {

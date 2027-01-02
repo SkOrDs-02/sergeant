@@ -264,6 +264,37 @@ describe("foldCompletionEvents", () => {
     expect(foldCompletionEvents([b, a])).toEqual(expected);
   });
 
+  it("у ту саму мілісекунду різні часові зміщення не змінюють переможця за id", () => {
+    const done = {
+      ...ev("hab_1", "2026-07-20", "done", "2026-07-20T09:00:00.000+03:00"),
+      id: "event-a",
+    };
+    const undone = {
+      ...ev("hab_1", "2026-07-20", "undone", "2026-07-20T06:00:00.000Z"),
+      id: "event-b",
+    };
+    expect(foldCompletionEvents([done, undone])).toEqual({});
+    expect(foldCompletionEvents([undone, done])).toEqual({});
+  });
+
+  it("записи з некоректним часом мають детермінований порядок", () => {
+    const done = {
+      ...ev("hab_1", "2026-07-20", "done", "invalid-a"),
+      id: "event-b",
+    };
+    const undone = {
+      ...ev("hab_1", "2026-07-20", "undone", "invalid-b"),
+      id: "event-a",
+    };
+    expect(foldCompletionEvents([done, undone])).toEqual({});
+    expect(foldCompletionEvents([undone, done])).toEqual({});
+
+    const valid = { ...done, occurredAt: "2026-07-20T06:00:00.000Z" };
+    expect(foldCompletionEvents([done, undone, valid])).toEqual({
+      hab_1: ["2026-07-20"],
+    });
+  });
+
   it("розводить різні звички і різні дні, dateKey відсортовані", () => {
     expect(
       foldCompletionEvents([

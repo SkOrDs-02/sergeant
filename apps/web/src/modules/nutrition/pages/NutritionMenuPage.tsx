@@ -20,6 +20,7 @@ import type { PlanMeal } from "../components/DailyPlanMealRow";
 import { RecipesCard } from "../components/RecipesCard";
 import { SubTabs } from "../components/SubTabs";
 import type { useNutritionPantries } from "../hooks/useNutritionPantries";
+import { useNutritionPrefsWritable } from "../hooks/useNutritionPrefsHydration";
 import type {
   NutritionDayPlan,
   NutritionRecipe,
@@ -100,6 +101,7 @@ export function NutritionMenuPage({
   wrappedSaveMeal,
   selectedDate,
 }: NutritionMenuPageProps) {
+  const prefsWritable = useNutritionPrefsWritable();
   // Перший запуск одноразовий: людина вже на сторінці плану, підказки немає.
   useEffect(() => {
     if (firstRunHint) onDismissFirstRunHint();
@@ -149,6 +151,7 @@ export function NutritionMenuPage({
             {() => (
               <DailyPlanCard
                 prefs={prefs}
+                prefsWritable={prefsWritable}
                 setPrefs={setPrefs}
                 pantryItems={pantry.effectiveItems}
                 busy={busy}
@@ -172,6 +175,7 @@ export function NutritionMenuPage({
           <RecipesCard
             busy={busy}
             prefs={prefs}
+            prefsWritable={prefsWritable}
             setPrefs={setPrefs}
             recommendRecipes={recommendRecipes}
             recipes={recipes}

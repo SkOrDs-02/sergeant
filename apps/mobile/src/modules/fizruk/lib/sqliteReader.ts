@@ -29,6 +29,7 @@ import type {
   WorkoutGroup,
 } from "@sergeant/fizruk-domain/domain";
 import type { FizrukData } from "@sergeant/fizruk-domain";
+import { isExerciseMeasure, isWorkoutSetType } from "@sergeant/shared";
 
 type RawExerciseDef = FizrukData.RawExerciseDef;
 
@@ -142,6 +143,23 @@ const EMPTY_CACHE: SqliteFizrukCache = {
 };
 
 let cache: SqliteFizrukCache = { ...EMPTY_CACHE };
+let requiredBackupReadback: { isCurrentUser(userId: string): boolean } | null =
+  null;
+
+/** Оптимістичний кеш не є знімком для експорту, доки SQLite не перечитано. */
+export function requireFizrukBackupReadback(
+  isCurrentUser: (userId: string) => boolean,
+): void {
+  requiredBackupReadback = { isCurrentUser };
+}
+
+export function assertFizrukBackupSnapshotReady(): void {
+  if (requiredBackupReadback !== null) {
+    throw new Error(
+      "Не вдалося підтвердити локальні дані Фізрука для експорту.",
+    );
+  }
+}
 
 export function getCachedFizrukSqliteState(): SqliteFizrukCache {
   return cache;
@@ -170,6 +188,7 @@ interface WorkoutItemRow {
   type: string | null;
   duration_sec: number | null;
   distance_m: number | null;
+  measure: string | null;
   sort_order: number | null;
   [key: string]: unknown;
 }
@@ -180,6 +199,10 @@ interface WorkoutSetRow {
   weight_kg: number | null;
   reps: number | null;
   rpe: number | null;
+  duration_sec: number | null;
+  distance_m: number | null;
+  done: number | boolean | null;
+  set_type: string | null;
   sort_order: number | null;
   [key: string]: unknown;
 }
@@ -198,6 +221,16 @@ interface MeasurementRow {
   chest_cm: number | null;
   hips_cm: number | null;
   bicep_cm: number | null;
+  body_fat_pct: number | null;
+  neck_cm: number | null;
+  bicep_l_cm: number | null;
+  bicep_r_cm: number | null;
+  forearm_l_cm: number | null;
+  forearm_r_cm: number | null;
+  thigh_l_cm: number | null;
+  thigh_r_cm: number | null;
+  calf_l_cm: number | null;
+  calf_r_cm: number | null;
   sleep_hours: number | null;
   energy_level: number | null;
   mood: number | null;
@@ -278,6 +311,7 @@ function rowToWorkout(
     cooldown: row.cooldown_json
       ? safeParseJson<ChecklistItem[]>(row.cooldown_json, [])
       : null,
+    wellbeing: safeParseJson<Workout["wellbeing"]>(row.wellbeing_json, null),
     items: itemsByWorkout.get(row.id) ?? [],
   };
 }
@@ -303,7 +337,14 @@ function rowToWorkoutItem(
   if (sets && sets.length > 0) item.sets = sets;
   if (row.duration_sec != null) item.durationSec = row.duration_sec;
   if (row.distance_m != null) item.distanceM = row.distance_m;
+  if (isExerciseMeasure(row.measure)) item.measure = row.measure;
   return item;
+}
+
+function doneFromColumn(done: WorkoutSetRow["done"]): boolean | undefined {
+  if (done === 1 || done === true) return true;
+  if (done === 0 || done === false) return false;
+  return undefined;
 }
 
 function rowToCustomExercise(row: CustomExerciseRow): RawExerciseDef | null {
@@ -319,10 +360,19 @@ function rowToMeasurement(row: MeasurementRow): FizrukMeasurementEntry {
   if (row.waist_cm != null) entry.waistCm = row.waist_cm;
   if (row.chest_cm != null) entry.chestCm = row.chest_cm;
   if (row.hips_cm != null) entry.hipsCm = row.hips_cm;
-  if (row.bicep_cm != null) {
-    entry.bicepLCm = row.bicep_cm;
-    entry.bicepRCm = row.bicep_cm;
-  }
+  // Keep the legacy value separate from measured sides. They are distinct
+  // in the database, even when the mobile form shows only one bicep field.
+  if (row.bicep_cm != null) entry.bicepCm = row.bicep_cm;
+  if (row.body_fat_pct != null) entry.bodyFatPct = row.body_fat_pct;
+  if (row.neck_cm != null) entry.neckCm = row.neck_cm;
+  if (row.bicep_l_cm != null) entry.bicepLCm = row.bicep_l_cm;
+  if (row.bicep_r_cm != null) entry.bicepRCm = row.bicep_r_cm;
+  if (row.forearm_l_cm != null) entry.forearmLCm = row.forearm_l_cm;
+  if (row.forearm_r_cm != null) entry.forearmRCm = row.forearm_r_cm;
+  if (row.thigh_l_cm != null) entry.thighLCm = row.thigh_l_cm;
+  if (row.thigh_r_cm != null) entry.thighRCm = row.thigh_r_cm;
+  if (row.calf_l_cm != null) entry.calfLCm = row.calf_l_cm;
+  if (row.calf_r_cm != null) entry.calfRCm = row.calf_r_cm;
   if (row.sleep_hours != null) entry.sleepHours = row.sleep_hours;
   if (row.energy_level != null) entry.energyLevel = row.energy_level;
   if (row.mood != null) entry.mood = row.mood;
@@ -424,7 +474,9 @@ function rowToMonthlyPlan(
 export async function refreshFizrukSqliteState(
   client: SqliteMigrationClient,
   userId: string,
+  canPublish?: () => boolean,
 ): Promise<SqliteFizrukCache> {
+  const readback = requiredBackupReadback;
   const [
     workoutRows,
     itemRows,
@@ -449,14 +501,15 @@ export async function refreshFizrukSqliteState(
     client.all<WorkoutItemRow>(
       `SELECT id, workout_id, exercise_id, name_uk, primary_group,
                 muscles_primary, muscles_secondary, type,
-                duration_sec, distance_m, sort_order
+                duration_sec, distance_m, measure, sort_order
            FROM fizruk_workout_items
           WHERE user_id = ? AND deleted_at IS NULL
           ORDER BY workout_id ASC, sort_order ASC, id ASC`,
       [userId],
     ),
     client.all<WorkoutSetRow>(
-      `SELECT id, workout_item_id, weight_kg, reps, rpe, sort_order
+      `SELECT id, workout_item_id, weight_kg, reps, rpe,
+                duration_sec, distance_m, done, set_type, sort_order
            FROM fizruk_workout_sets
           WHERE user_id = ? AND deleted_at IS NULL
           ORDER BY workout_item_id ASC, sort_order ASC, id ASC`,
@@ -470,7 +523,9 @@ export async function refreshFizrukSqliteState(
     ),
     client.all<MeasurementRow>(
       `SELECT id, measured_at, weight_kg, waist_cm, chest_cm, hips_cm,
-                bicep_cm, sleep_hours, energy_level, mood
+                bicep_cm, body_fat_pct, neck_cm, bicep_l_cm, bicep_r_cm,
+                forearm_l_cm, forearm_r_cm, thigh_l_cm, thigh_r_cm,
+                calf_l_cm, calf_r_cm, sleep_hours, energy_level, mood
            FROM fizruk_measurements
           WHERE user_id = ? AND deleted_at IS NULL
           ORDER BY measured_at DESC`,
@@ -516,10 +571,15 @@ export async function refreshFizrukSqliteState(
   const setsByItem = new Map<string, WorkoutItem["sets"]>();
   for (const row of setRows) {
     const arr = setsByItem.get(row.workout_item_id) ?? [];
+    const done = doneFromColumn(row.done);
     arr.push({
       weightKg: row.weight_kg ?? 0,
       reps: row.reps ?? 0,
       ...(row.rpe != null ? { rpe: row.rpe } : {}),
+      ...(row.duration_sec != null ? { durationSec: row.duration_sec } : {}),
+      ...(row.distance_m != null ? { distanceM: row.distance_m } : {}),
+      ...(done !== undefined ? { done } : {}),
+      ...(isWorkoutSetType(row.set_type) ? { setType: row.set_type } : {}),
     });
     setsByItem.set(row.workout_item_id, arr);
   }
@@ -543,6 +603,9 @@ export async function refreshFizrukSqliteState(
   const planTemplate = rowToPlanTemplate(planTemplateRows[0]);
   const wellbeing = wellbeingRows.map(rowToWellbeing);
 
+  if (canPublish && !canPublish()) {
+    throw new Error("Профіль Фізрука змінився.");
+  }
   cache = {
     workouts,
     customExercises,
@@ -555,6 +618,9 @@ export async function refreshFizrukSqliteState(
     wellbeing,
     refreshedAt: new Date().toISOString(),
   };
+  if (readback === requiredBackupReadback && readback?.isCurrentUser(userId)) {
+    requiredBackupReadback = null;
+  }
   return cache;
 }
 

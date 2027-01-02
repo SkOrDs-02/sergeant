@@ -76,6 +76,32 @@ describe("Overview screen (mobile)", () => {
     expect(onNavigate).toHaveBeenCalledWith("transactions");
   });
 
+  it("показує план накопичень, коли це єдина заповнена частина фінплану", () => {
+    const data = {
+      ...emptyData(),
+      monthlyPlan: { income: 0, expense: 0, savings: 2500 },
+    };
+    const onNavigate = jest.fn();
+    render(<Overview data={data} now={fixedNow} onNavigate={onNavigate} />);
+
+    expect(screen.getByText(/2\s500 ₴ план накопичень/)).toBeTruthy();
+    expect(screen.queryByText("+0 ₴ план доходу")).toBeNull();
+    fireEvent.press(
+      screen.getByRole("button", { name: "Відкрити Планування" }),
+    );
+    expect(onNavigate).toHaveBeenCalledWith("budgets");
+  });
+
+  it("зберігає підсумок доходу, якщо налаштовані дохід і накопичення", () => {
+    const data = {
+      ...emptyData(),
+      monthlyPlan: { income: 12000, expense: 0, savings: 2500 },
+    };
+    render(<Overview data={data} now={fixedNow} />);
+
+    expect(screen.getByText(/\+12\s000 ₴ план доходу/)).toBeTruthy();
+  });
+
   it("renders the loading skeleton when loadingTx && realTx is empty", () => {
     const data = { ...emptyData(), loadingTx: true };
     render(<Overview data={data} now={fixedNow} />);

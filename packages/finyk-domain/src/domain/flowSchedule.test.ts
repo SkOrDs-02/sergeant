@@ -2,9 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   buildFinykFlowSchedule,
   finykDueDedupKey,
+  flowUahMinor,
+  getSubscriptionDueDate,
   nextDayKey,
   selectFinykChargesDueOn,
   selectPlannedOutflows,
+  subscriptionCycle,
+  summarizeFlowsUahMinor,
 } from "./flowSchedule";
 
 // 29 липня 2026, полудень за Києвом.
@@ -46,6 +50,73 @@ const receivables = [
 ];
 
 describe("buildFinykFlowSchedule", () => {
+  it("пропускає пошкоджені строки боргів, зберігаючи чинний прострочений строк", () => {
+    const nowMs = Date.parse("2026-03-01T12:00:00+02:00");
+    const debt = { id: "debt", name: "Борг", amount: 0, totalAmount: 100 };
+    const schedule = buildFinykFlowSchedule({
+      nowMs,
+      transactions: [],
+      subscriptions: [],
+      manualDebts: [
+        { ...debt, id: "invalid", dueDate: "2026-02-29" },
+        { ...debt, id: "blank", dueDate: " " },
+        { ...debt, id: "settled", dueDate: "2026-03-01", totalAmount: 0 },
+        { ...debt, id: "overdue", dueDate: "2026-02-28" },
+      ],
+      receivables: [
+        {
+          id: "bad-month",
+          name: "Повернення",
+          amount: 150,
+          dueDate: "2026-13-01",
+        },
+        { id: "returned", name: "Повернуто", amount: 0, dueDate: "2026-03-01" },
+        { id: "good", name: "Повернення", amount: 150, dueDate: "2026-03-01" },
+      ],
+    });
+
+    expect(
+      schedule.debtOutFlows.map(({ id, daysLeft }) => [id, daysLeft]),
+    ).toEqual([["debt-overdue", -1]]);
+    expect(
+      schedule.debtInFlows.map(({ id, daysLeft }) => [id, daysLeft]),
+    ).toEqual([["recv-good", 0]]);
+    expect(selectPlannedOutflows(schedule)).toEqual([]);
+  });
+
+  it("запланована гривнева сума й оплата у валюті зберігають свої одиниці", () => {
+    const input = {
+      subscriptions: [
+        { id: "usd", currency: "USD", billingDay: 30, expectedAmount: 1_001 },
+        { id: "eur", currency: "EUR", billingDay: 30, expectedAmount: 200 },
+      ],
+      manualDebts: [],
+      transactions: [],
+      nowMs: NOW,
+      fxRates: { 840: 41.5 },
+    };
+    const { subscriptionFlows } = buildFinykFlowSchedule(input);
+    expect(summarizeFlowsUahMinor(subscriptionFlows)).toEqual({
+      totalMinor: 41_542,
+      unconverted: [
+        expect.objectContaining({ id: "sub-eur", fxMissing: true }),
+      ],
+    });
+    expect(
+      selectFinykChargesDueOn({ ...input, dueDayKey: "2026-07-30" }).map(
+        ({ flowId, amountMinor, currency }) => ({
+          flowId,
+          amountMinor,
+          currency,
+        }),
+      ),
+    ).toEqual([
+      { flowId: "sub-usd", amountMinor: 1001, currency: "$" },
+      { flowId: "sub-eur", amountMinor: 200, currency: "€" },
+    ]);
+    expect(flowUahMinor({ amount: 10.235, currency: "₴" })).toBe(1024);
+    expect(flowUahMinor({ amount: 10.235, currency: "$" })).toBe(0);
+  });
   it("підписки, борги й «мені винні» з київським daysLeft і dueDayKey", () => {
     const s = buildFinykFlowSchedule({
       subscriptions,
@@ -73,6 +144,26 @@ describe("buildFinykFlowSchedule", () => {
 });
 
 describe("цикл підписки, закритий раннім списанням", () => {
+  it.each([NaN, Infinity, -Infinity, 0, Number.MAX_SAFE_INTEGER])(
+    "некоректний час останнього списання %s не закриває цикл",
+    (charge) => {
+      const now = new Date("2024-02-29T12:00:00+02:00");
+      const due = getSubscriptionDueDate(31, now, charge, { period: "yearly" });
+      expect(due).toEqual(new Date(2024, 1, 29));
+    },
+  );
+
+  it("на межі лютневого циклу остання секунда запізнілого списання ще не закриває його", () => {
+    const now = new Date("2024-02-29T12:00:00+02:00");
+    const { closesFromMs } = subscriptionCycle(31, now);
+    const lastBefore = closesFromMs / 1000 - 1;
+    expect(getSubscriptionDueDate(31, now, lastBefore)).toEqual(
+      new Date(2024, 1, 29),
+    );
+    expect(getSubscriptionDueDate(31, now, lastBefore + 1)).toEqual(
+      new Date(2024, 2, 31),
+    );
+  });
   it("списання за день до дати закриває цикл: наступна дата — через місяць", () => {
     const s = buildFinykFlowSchedule({
       subscriptions: [

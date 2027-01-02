@@ -30,6 +30,8 @@ export const nutritionPageMessages = {
   shoppingPantryBar: {
     syncing: "Підтягую список із хмари. Додавати можна за кілька секунд.",
     addCta: "Покласти {count} у комору",
+    transferUnavailable:
+      "Не вдалося покласти покупки в комору. Спробуй ще раз після синхронізації.",
     ambiguousHint: "Не знаю одиницю: скажи, шт чи г, і я покладу в комору.",
   },
   // Правка води за день в історії (`WaterHistorySheet`).

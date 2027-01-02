@@ -20,7 +20,7 @@
  */
 import { useCallback, useMemo, useState } from "react";
 import { useStorageReady } from "../../../../core/db/storageReady";
-import { safeReadLS, safeWriteLS } from "@shared/lib/storage/storage";
+import { safeWriteLS } from "@shared/lib/storage/storage";
 import {
   assetLinkByTxId,
   contributionMerchantIndex,
@@ -39,6 +39,7 @@ import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 import type { ManualAsset } from "../../hooks/useStorage";
 import { fromDomainAsset, toDomainAsset } from "../../lib/manualAssetAdapter";
 import { withCachedAmount } from "../../lib/savingsAssetDraft";
+import { readRejectedSuggestionIds } from "./suggestionPreferences";
 
 export interface AssetLinkSuggestion {
   tx: Transaction;
@@ -155,10 +156,7 @@ export function useAssetLinks({
 }) {
   const kvReady = useStorageReady();
   const readRejected = () =>
-    new Set(
-      safeReadLS<string[]>(FINYK_ASSET_LINK_SUGGESTION_REJECTED_TX_KEY, []) ??
-        [],
-    );
+    readRejectedSuggestionIds(FINYK_ASSET_LINK_SUGGESTION_REJECTED_TX_KEY);
   const [rejected, setRejected] = useState<Set<string>>(readRejected);
   const [readWithKv, setReadWithKv] = useState(kvReady);
   if (kvReady && !readWithKv) {

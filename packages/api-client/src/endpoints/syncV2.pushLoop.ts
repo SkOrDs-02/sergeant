@@ -803,20 +803,13 @@ export function mapDrainedRowToSyncV2PushOp(
  */
 export function describePushError(err: unknown): string {
   if (err instanceof ApiError) {
-    if (err.kind === "aborted") {
-      return "aborted";
-    }
-    if (err.kind === "network") {
-      return "network";
-    }
-    if (err.kind === "parse") {
-      return "parse";
-    }
-    if (err.kind === "http") {
-      if (err.status >= 100) {
-        return `http_${err.status}`;
-      }
-      return "http_5xx";
+    switch (err.kind) {
+      case "aborted":
+      case "network":
+      case "parse":
+        return err.kind;
+      case "http":
+        return err.status >= 100 ? `http_${err.status}` : "http_5xx";
     }
   }
   return "unknown";

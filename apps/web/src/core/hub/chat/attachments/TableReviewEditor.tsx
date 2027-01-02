@@ -15,6 +15,7 @@ import {
   attachmentExercisePool,
   needsExerciseReview,
 } from "../../../lib/chatActions/fizrukActions/attachmentWorkout";
+import { CREATE_ATTACHMENT_EXERCISE } from "../../../lib/chatActions/fizrukActions/exerciseResolve";
 import type { AttachmentReviewEditorProps } from "./attachmentKinds";
 import {
   TABLE_LB_FACTOR,
@@ -23,7 +24,6 @@ import {
   tableExerciseNames,
 } from "./tableAttachment";
 
-const NEW_EXERCISE = "__new__";
 const CANDIDATES = 6;
 
 function exerciseName(d: FizrukData.RawExerciseDef): string {
@@ -95,17 +95,13 @@ export default function TableReviewEditor({
           )}
           <Select
             aria-label={COPY.exerciseLabel(name)}
-            value={exercise.catalogId ?? NEW_EXERCISE}
+            value={exercise.catalogId ?? ""}
             onChange={(e) => {
               const v = e.target.value;
               onChange({
                 record: {
                   ...record,
-                  data: setTableExercise(
-                    table,
-                    name,
-                    v === NEW_EXERCISE ? null : v,
-                  ),
+                  data: setTableExercise(table, name, v || null),
                 },
               });
             }}
@@ -115,7 +111,10 @@ export default function TableReviewEditor({
                 {exerciseName(d)}
               </option>
             ))}
-            <option value={NEW_EXERCISE}>{COPY.createExercise(name)}</option>
+            <option value="">{COPY.matchExerciseByName}</option>
+            <option value={CREATE_ATTACHMENT_EXERCISE}>
+              {COPY.createExercise(name)}
+            </option>
           </Select>
         </section>
       ))}

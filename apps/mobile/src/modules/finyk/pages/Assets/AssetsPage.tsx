@@ -173,7 +173,17 @@ export function AssetsPage({ seed, testID }: AssetsPageProps) {
         store.setManualAssets([...store.manualAssets, next]);
       } else {
         store.setManualAssets(
-          store.manualAssets.map((a) => (a.id === next.id ? next : a)),
+          store.manualAssets.map((asset) => {
+            if (asset.id !== next.id) return asset;
+            return {
+              ...asset,
+              ...next,
+              // A rate for the previous currency cannot value the new one.
+              ...(asset.currency !== next.currency && asset.fxRate
+                ? { fxRate: null }
+                : {}),
+            };
+          }),
         );
       }
     },

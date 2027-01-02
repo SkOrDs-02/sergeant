@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { mergeItems } from "./mergeItems.js";
 import { normalizePantries } from "./nutritionPantries.js";
@@ -93,6 +93,38 @@ describe("resolvePantryItemIds (data-40)", () => {
 });
 
 describe("id позицій у mergeItems / normalizePantries (data-40)", () => {
+  it("без randomUUID видає різні стабільні id двом новим позиціям", () => {
+    vi.stubGlobal("crypto", {});
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
+    const random = vi
+      .spyOn(Math, "random")
+      .mockReturnValueOnce(0.25)
+      .mockReturnValueOnce(0.5);
+    try {
+      const created = mergeItems(
+        [],
+        [
+          { name: "хліб", qty: 1, unit: "шт", notes: null },
+          { name: "сир", qty: 200, unit: "г", notes: null },
+        ],
+      );
+      const ids = created.map((item) => item.id);
+
+      expect(ids).toEqual([
+        expect.stringMatching(/^pi_/),
+        expect.stringMatching(/^pi_/),
+      ]);
+      expect(new Set(ids).size).toBe(2);
+      expect(resolvePantryItemIds("home", [...created].reverse())).toEqual(
+        [...ids].reverse(),
+      );
+    } finally {
+      random.mockRestore();
+      now.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("нова позиція дістає id, наявна його зберігає", () => {
     const merged = mergeItems(
       [{ id: "pi_old", name: "молоко", qty: 1, unit: "л", notes: null }],

@@ -151,4 +151,48 @@ describe("importRoutineResidualFromMmkv", () => {
     // row-level «did anything actually update».
     expect(_getMMKVInstance().contains(ROUTINE_STORAGE_KEY)).toBe(false);
   });
+
+  it("keeps the old snapshot when a habit write fails and retries missing rows", async () => {
+    seedMmkv({
+      ...defaultRoutineState(),
+      habits: [makeHabit(), makeHabit({ id: "h2", name: "Пройтися" })],
+      habitOrder: ["h1", "h2"],
+    });
+    const failingClient: SqliteMigrationClient = {
+      ...client,
+      run(sql, params) {
+        if (
+          sql.startsWith("INSERT INTO routine_habits") &&
+          params?.[0] === "h2"
+        ) {
+          throw new Error("SQLite write interrupted");
+        }
+        return client.run(sql, params);
+      },
+    };
+    const habitRows = db.prepare(
+      "SELECT id, name FROM routine_habits ORDER BY id",
+    );
+
+    await expect(
+      importRoutineResidualFromMmkv(failingClient, USER_ID),
+    ).resolves.toEqual({
+      imported: true,
+      cleaned: false,
+    });
+    expect(_getMMKVInstance().contains(ROUTINE_STORAGE_KEY)).toBe(true);
+    expect(habitRows.all()).toEqual([{ id: "h1", name: "Випити воду" }]);
+
+    await expect(
+      importRoutineResidualFromMmkv(client, USER_ID),
+    ).resolves.toEqual({
+      imported: true,
+      cleaned: true,
+    });
+    expect(habitRows.all()).toEqual([
+      { id: "h1", name: "Випити воду" },
+      { id: "h2", name: "Пройтися" },
+    ]);
+    expect(_getMMKVInstance().contains(ROUTINE_STORAGE_KEY)).toBe(false);
+  });
 });

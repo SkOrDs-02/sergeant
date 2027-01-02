@@ -452,15 +452,6 @@ function buildLeadingResult(m: RegExpMatchArray): PantryItem | null {
   const rest = displayFoodName(isUnit ? tail.slice(w![0].length) : tail);
   if (!rest) return null;
 
-  // «2 десятки яєць» — це 20 штук, а не «2 десятки».
-  if (isUnit && normalizeUnit(unitRaw) === "десяток") {
-    return {
-      name: rest,
-      qty: qty != null ? qty * 10 : null,
-      unit: qty != null ? "шт" : null,
-      notes: null,
-    };
-  }
   // «N <назва>» без одиниці рахує предмети («2 яйця» = дві штуки), тож
   // неоднозначності немає навіть за великих значень — `ambiguousQty` не
   // ставимо.
@@ -494,6 +485,13 @@ function resolveQtyUnit(
   if (unitRaw.includes("%")) return { qty: null, unit: null };
   if (qty == null) return { qty: null, unit: null };
   const unit = unitRaw ? normalizeUnit(unitRaw) : null;
+  // Перевіряємо межу вже після розгортання десятків у штуки.
+  if (unit === "десяток") {
+    const pieces = qty * 10;
+    return pieces <= MAX_QTY
+      ? { qty: pieces, unit: "шт" }
+      : { qty: null, unit: null };
+  }
   const isBareQty = unit == null;
   return {
     qty,
@@ -510,14 +508,6 @@ function buildTrailingResult(tm: RegExpMatchArray): PantryItem | null {
   const name = displayFoodName(tm[1]);
   if (!name) return null;
   const qty = sanitizeQty(tm[2]);
-  if (unitRaw && normalizeUnit(unitRaw) === "десяток") {
-    return {
-      name,
-      qty: qty != null ? qty * 10 : null,
-      unit: qty != null ? "шт" : null,
-      notes: null,
-    };
-  }
   // Число розібрано, але воно негодяще («-5», «1e9»): лишаємо саму назву
   // без кількості. Повертати назву разом із хвостом не можна — тоді в
   // коморі осідає позиція «Молоко -5 г», якої ніколи не знайде пошук.

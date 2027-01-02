@@ -1,4 +1,4 @@
-import type { RoutineState } from "@sergeant/routine-domain";
+import { ensureHabitOrder, type RoutineState } from "@sergeant/routine-domain";
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 
 import {
@@ -6,6 +6,12 @@ import {
   recordParityCheck,
   recordReadFallback,
 } from "../../../../lib/observability/dualWriteTelemetry";
+import { notifyRoutineSqliteCacheRefresh } from "../sqliteReadGate";
+import {
+  publishRoutineRestoreSnapshot,
+  readRoutineStateForRestore,
+  requireRoutineBackupReadback,
+} from "../sqliteReader";
 import {
   applyRoutineDualWriteOps,
   type ApplyDualWriteResult,
@@ -64,6 +70,43 @@ export function __clearRoutineDualWriteContextForTests(): void {
 
 export function isRoutineDualWriteRegistered(): boolean {
   return registeredContext !== null;
+}
+
+/** Відновлення з диска у поточний профіль із підтвердженням локальних записів. */
+export async function restoreRoutineSqliteState(
+  next: RoutineState,
+): Promise<void> {
+  const ctx = registeredContext;
+  const userId = ctx?.getUserId();
+  if (!ctx || !userId) throw new Error("Профіль Рутини ще не готовий.");
+
+  const client = await ctx.getMigrationClient();
+  if (!client) throw new Error("Локальне сховище Рутини недоступне.");
+
+  const prev = await readRoutineStateForRestore(client, userId);
+  const isCurrentProfile = () =>
+    registeredContext === ctx && ctx.getUserId() === userId;
+  if (!isCurrentProfile()) throw new Error("Профіль Рутини змінився.");
+
+  const ops = diffRoutineDualWriteOps(prev, next);
+  const result = await applyRoutineDualWriteOps(client, ops, {
+    userId,
+    clientTs: ctx.getNow(),
+    logger: ctx.logger,
+  }).finally(async () => {
+    // SQLite може зберегти частину батчу до помилки. Для наступної копії
+    // джерелом є рядки після запису, навіть якщо імпорт повертає помилку.
+    requireRoutineBackupReadback();
+    if (!isCurrentProfile()) throw new Error("Профіль Рутини змінився.");
+    const persisted = await readRoutineStateForRestore(client, userId);
+    if (!isCurrentProfile()) throw new Error("Профіль Рутини змінився.");
+    publishRoutineRestoreSnapshot(ensureHabitOrder(persisted).state);
+    notifyRoutineSqliteCacheRefresh();
+  });
+  recordDualWriteOutcome("routine", { status: "applied", result });
+  if (result.errored > 0 || result.skipped > 0) {
+    throw new Error("Локальне відновлення Рутини не завершилося.");
+  }
 }
 
 /**

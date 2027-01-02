@@ -140,9 +140,11 @@ export {
 
 export {
   createChatEndpoints,
+  consumeChatSynthesisSse,
   parseChatStreamFrame,
   ChatStreamError,
   CHAT_STREAM_INTERRUPTED,
+  CHAT_RESPONSE_TOO_LONG_TEXT,
   type ChatFirstTurnOpts,
   type ChatFirstTurnResponse,
   type ChatStreamFrame,

@@ -176,6 +176,44 @@ describe("applySetHabitSkip / applyClearHabitSkip", () => {
 });
 
 describe("applyPauseHabitBetween / applyResumeHabitFrom", () => {
+  it("не створює й не завершує паузу для вже видаленої звички", () => {
+    const state = stateWith();
+    expect(applyPauseHabitBetween(state, "deleted", "2026-07-10", null)).toBe(
+      state,
+    );
+    expect(applyResumeHabitFrom(state, "deleted", "2026-07-15")).toBe(state);
+  });
+
+  it("повторне відновлення незупиненої легасі-звички не змінює стан", () => {
+    const state = stateWith({ paused: false });
+    expect(applyResumeHabitFrom(state, "h1", "2026-07-15")).toBe(state);
+  });
+
+  it("відновлює легасі-паузу без датованих інтервалів", () => {
+    const state = stateWith({ paused: true });
+    const resumed = applyResumeHabitFrom(state, "h1", "2026-07-15");
+    expect(resumed.habits[0]).toMatchObject({
+      paused: false,
+      pauseIntervals: [],
+    });
+    expect(habitScheduledOnDate(resumed.habits[0]!, "2026-07-15")).toBe(true);
+  });
+
+  it("закриває лише активну паузу, зберігаючи минулу й майбутню", () => {
+    const state = stateWith({
+      pauseIntervals: [
+        { from: "2026-02-01", to: "2026-02-05" },
+        { from: "2026-03-29", to: "2026-04-10" },
+        { from: "2026-05-01", to: null },
+      ],
+    });
+    const resumed = applyResumeHabitFrom(state, "h1", "2026-04-01");
+    expect(resumed.habits[0]?.pauseIntervals).toEqual([
+      { from: "2026-02-01", to: "2026-02-05" },
+      { from: "2026-03-29", to: "2026-03-31" },
+      { from: "2026-05-01", to: null },
+    ]);
+  });
   it("заявляє датовану паузу й ідемпотентна на повторі", () => {
     let s = stateWith();
     s = applyPauseHabitBetween(s, "h1", "2026-07-10", "2026-07-20");

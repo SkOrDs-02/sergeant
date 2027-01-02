@@ -19,12 +19,6 @@ function makeApp(limiter = vi.fn(passLimiter)) {
   const app = express();
   const guard = createPreParseAuthGuard(limiter);
   applyPreParseAuthGuard(app, guard);
-  // Спостерігач «тіло прочитано»: якщо парсер відпрацював, req.body заповнений.
-  app.use((req, _res, next) => {
-    (req as { sawStreamBeforeParser?: boolean }).sawStreamBeforeParser =
-      !req.readableEnded && !req.complete;
-    next();
-  });
   applyBodySizePolicy(app);
   app.all(/.*/, (req, res) => {
     res.status(200).json({
@@ -61,14 +55,18 @@ describe("preParseAuthGuard (B28)", () => {
     }
   });
 
-  it("5MB POST без облікових даних -> 401 до читання тіла", async () => {
+  it.each([
+    ["/api/nutrition/analyze-photo", "application/json"],
+    ["/api/transcribe", "audio/webm"],
+  ])("відповідає 401 на %s до надсилання тіла", async (path, contentType) => {
     const { app, limiter } = makeApp();
+    // Оголошуємо розмір у заголовку й чекаємо відповіді. Парсер тіла
+    // чекав би на байти, а ранній guard може віддати 401 одразу.
     const res = await request(app)
-      .post("/api/nutrition/analyze-photo")
-      .set("Content-Type", "application/json")
-      .send(fiveMb);
-    // supertest може отримати EPIPE/reset, якщо сервер відповів до кінця
-    // аплоаду; 401 з ранньою відповіддю — це і є очікувана поведінка.
+      .post(path)
+      .set("Content-Type", contentType)
+      .set("Content-Length", String(5 * 1024 * 1024))
+      .timeout({ response: 4000 });
     expect(res.status).toBe(401);
     expect(res.body).toEqual({
       error: "Потрібна автентифікація",
@@ -76,20 +74,6 @@ describe("preParseAuthGuard (B28)", () => {
       code: "UNAUTHORIZED",
     });
     expect(limiter).not.toHaveBeenCalled();
-  });
-
-  it("парсер не викликається для анонімного запиту", async () => {
-    const { app } = makeApp();
-    let parserReached = false;
-    app.use((_req, _res, next) => {
-      parserReached = true;
-      next();
-    });
-    await request(app)
-      .post("/api/transcribe")
-      .set("Content-Type", "audio/webm")
-      .send(Buffer.alloc(5 * 1024 * 1024));
-    expect(parserReached).toBe(false);
   });
 
   it("з cookie сесії -> проходить, ліміт викликано, тіло розпарсено", async () => {

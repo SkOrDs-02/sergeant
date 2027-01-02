@@ -22,6 +22,15 @@ const txs = [
 ];
 
 describe("теги операцій (Р6)", () => {
+  it("сортує теги за частотою, а рівні за нею за українською абеткою", () => {
+    expect(
+      listTags({ t1: ["Їжа", "Ґанок", "Подорож"], t2: ["Подорож"] }),
+    ).toEqual([
+      { key: "подорож", label: "Подорож", count: 2 },
+      { key: "ґанок", label: "Ґанок", count: 1 },
+      { key: "їжа", label: "Їжа", count: 1 },
+    ]);
+  });
   it("операція з тегами «а» і «б» рахується в обох", () => {
     const map: TxTagsMap = { t1: ["а", "б"], t2: ["б"], inc: ["а"] };
     expect(aggregateSpendingByTag(txs, map)).toEqual([

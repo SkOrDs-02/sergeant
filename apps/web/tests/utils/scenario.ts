@@ -5,7 +5,12 @@
  */
 import { expect, test, type Page, type Request } from "@playwright/test";
 import type { MonoBackfillProgress } from "@sergeant/api-client";
-import type { BillingProvidersResponse } from "@sergeant/shared";
+import {
+  UserPreferencesPatchSchema,
+  UserPreferencesSchema,
+  type BillingProvidersResponse,
+  type UserPreferences,
+} from "@sergeant/shared";
 
 import type { ScenarioBridge } from "../../src/e2e/installScenarioBridge";
 import {
@@ -27,6 +32,7 @@ import { waitForServiceWorkerActivated } from "./serviceWorker";
 export type WorldEndpoint =
   | "/auth/get-session"
   | "/me"
+  | "/me/preferences"
   | "/mono/sync-state"
   | "/mono/accounts"
   | "/mono/jars"
@@ -60,6 +66,10 @@ interface Reply {
   readonly body: unknown;
 }
 
+interface ScenarioState {
+  preferences: UserPreferences;
+}
+
 const DEFAULT_CHECKOUT_URL = "https://checkout.stripe.com/c/pay/cs_test_e2e";
 
 function isApiPath(url: URL): boolean {
@@ -76,6 +86,7 @@ function reply(
   endpoint: string,
   request: Request,
   options: InstallWorldOptions,
+  state: ScenarioState,
 ): Reply | null {
   const url = new URL(request.url());
   switch (endpoint) {
@@ -85,6 +96,25 @@ function reply(
       return world.user
         ? { status: 200, body: meResponse(world.user) }
         : { status: 401, body: { ok: false, code: "UNAUTHENTICATED" } };
+    case "/me/preferences": {
+      if (!world.user) {
+        return { status: 401, body: { ok: false, code: "UNAUTHENTICATED" } };
+      }
+      if (request.method() === "PATCH") {
+        const patch = UserPreferencesPatchSchema.safeParse(
+          request.postDataJSON(),
+        );
+        if (!patch.success) {
+          return { status: 400, body: { ok: false, code: "INVALID_INPUT" } };
+        }
+        state.preferences = UserPreferencesSchema.parse({
+          ...state.preferences,
+          ...patch.data,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+      return { status: 200, body: state.preferences };
+    }
     case "/mono/sync-state":
       return { status: 200, body: monoSyncState(world) };
     case "/mono/accounts":
@@ -159,6 +189,14 @@ export async function installWorld(
   options: InstallWorldOptions = {},
 ): Promise<void> {
   const only = options.only ? new Set<string>(options.only) : null;
+  const state: ScenarioState = {
+    preferences: UserPreferencesSchema.parse({
+      analytics: false,
+      aiMemory: false,
+      pushNotifications: false,
+      updatedAt: null,
+    }),
+  };
   // Роут на контексті, а не на сторінці: після `reload` сторінку контролює
   // service worker, і запити, які він пересилає, `page.route` уже не бачить.
   await page.context().route(isApiPath, async (route) => {
@@ -173,7 +211,7 @@ export async function installWorld(
       await route.fulfill({ status: 204, headers });
       return;
     }
-    const known = reply(world, endpoint, request, options);
+    const known = reply(world, endpoint, request, options, state);
     if (known) {
       await route.fulfill({
         status: known.status,

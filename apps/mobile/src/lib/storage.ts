@@ -284,9 +284,16 @@ export type UseLocalStorageReturn<T> = [
   UseLocalStorageRemove,
 ];
 
+function readLocalStorageValue<T>(key: string, fallback: T): T {
+  if (typeof fallback === "string") {
+    return (safeReadStringLS(key) ?? fallback) as T;
+  }
+  return safeReadLS<T>(key) ?? fallback;
+}
+
 /**
- * React hook backed by MMKV. Stores JSON-serialized values. Mirrors
- * `useLocalStorage` from the web adapter.
+ * React hook backed by MMKV. A string fallback selects raw text storage.
+ * Other preferences are stored as JSON.
  *
  * - Reads the initial value synchronously (MMKV is sync) so there is no
  *   flash of fallback.
@@ -312,23 +319,19 @@ export function useLocalStorage<T>(
   // filter, so we simulate it with this ref.
   const selfWriteRef = useRef(false);
 
-  const [value, setValue] = useState<T>(
-    () => (safeReadLS<T>(key, fallback) as T) ?? fallback,
+  const [value, setValue] = useState<T>(() =>
+    readLocalStorageValue(key, fallback),
   );
 
   useEffect(() => {
-    setValue(
-      (safeReadLS<T>(key, fallbackRef.current) as T) ?? fallbackRef.current,
-    );
+    setValue(readLocalStorageValue(key, fallbackRef.current));
   }, [key]);
 
   useEffect(() => {
     const sub = activeMmkv.addOnValueChangedListener((changedKey) => {
       if (changedKey !== key) return;
       if (selfWriteRef.current) return;
-      setValue(
-        (safeReadLS<T>(key, fallbackRef.current) as T) ?? fallbackRef.current,
-      );
+      setValue(readLocalStorageValue(key, fallbackRef.current));
     });
     return () => sub.remove();
   }, [key]);
@@ -431,8 +434,7 @@ export function createModuleStorage({
     const raw = readString(k);
     if (raw === null) return fallback;
     try {
-      const parsed = JSON.parse(raw) as T;
-      return parsed === undefined ? fallback : parsed;
+      return JSON.parse(raw) as T;
     } catch (error) {
       reportError(`JSON.parse("${k}")`, error);
       return fallback;
@@ -494,11 +496,8 @@ export function createModuleStorage({
     if (!pendingValues.has(k)) return;
     const value = pendingValues.get(k);
     pendingValues.delete(k);
-    const timer = pendingTimers.get(k);
-    if (timer) {
-      clearTimeout(timer);
-      pendingTimers.delete(k);
-    }
+    clearTimeout(pendingTimers.get(k));
+    pendingTimers.delete(k);
     writeJSON(k, value);
   }
 

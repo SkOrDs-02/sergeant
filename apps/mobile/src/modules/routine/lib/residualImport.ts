@@ -34,7 +34,7 @@ import { diffRoutineDualWriteOps } from "./sqliteWriter/diff";
 const STALE_TIMESTAMP = "1970-01-01T00:00:00.000Z";
 
 export interface ResidualImportResult {
-  /** `true` when the MMKV key held data that produced ops. */
+  /** `true` when at least one legacy write completed. */
   readonly imported: boolean;
   /** `true` when the MMKV key was present and has been deleted. */
   readonly cleaned: boolean;
@@ -42,8 +42,8 @@ export interface ResidualImportResult {
 
 /**
  * Import any residual Routine MMKV data into SQLite, then delete the
- * MMKV entry. Always returns successfully — failures fall back to a
- * no-op so the boot path can keep going.
+ * MMKV entry. On a SQLite write failure, retain the legacy entry for
+ * the next boot and continue with the data already available in SQLite.
  */
 export async function importRoutineResidualFromMmkv(
   client: SqliteMigrationClient,
@@ -60,12 +60,16 @@ export async function importRoutineResidualFromMmkv(
   // stale MMKV snapshot.
   const ops = diffRoutineDualWriteOps(defaultRoutineState(), mmkvState);
 
+  let applied = 0;
   if (ops.length > 0) {
     try {
-      await applyRoutineDualWriteOps(client, ops, {
+      const result = await applyRoutineDualWriteOps(client, ops, {
         userId,
         clientTs: STALE_TIMESTAMP,
       });
+      applied = result.applied;
+      // The adapter reports individual write errors without rejecting the batch.
+      if (result.errored > 0) return { imported: applied > 0, cleaned: false };
     } catch (err) {
       console.warn(
         "[routine.residualImport] apply failed; MMKV key retained",
@@ -80,7 +84,7 @@ export async function importRoutineResidualFromMmkv(
   // every boot.
   safeRemoveLS(ROUTINE_STORAGE_KEY);
 
-  return { imported: ops.length > 0, cleaned: true };
+  return { imported: applied > 0, cleaned: true };
 }
 
 // -----------------------------------------------------------------------

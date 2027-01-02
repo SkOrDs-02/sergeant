@@ -1313,6 +1313,37 @@ describe("custom categories", () => {
     expect(state["budgets"]).toEqual(initial.budgets);
   });
 
+  it("скасування видалення категорії відновлює її повернення й зберігає новішу мітку", () => {
+    const category = { id: "c1", label: "Хобі" };
+    const { slots, state } = makeSlots({
+      customCategories: [category],
+      txCategories: {
+        refundKept: "refund:c1|prev:salary",
+        refundEdited: "refund:c1",
+        unrelated: "refund:food|prev:cashback",
+      },
+    });
+    const { result } = renderMutations(slots);
+
+    const removal = result.current.removeCustomCategory("c1");
+    expect(removal).not.toBeNull();
+    expect(state["customCategories"]).toEqual([]);
+    expect(state["txCategories"]).toEqual({
+      refundKept: "refund:other|prev:salary",
+      refundEdited: "refund:other",
+      unrelated: "refund:food|prev:cashback",
+    });
+
+    result.current.overrideCategory("refundEdited", "refund:transport");
+    result.current.restoreCustomCategory(removal!);
+    expect(state["customCategories"]).toEqual([category]);
+    expect(state["txCategories"]).toEqual({
+      refundKept: "refund:c1|prev:salary",
+      refundEdited: "refund:transport",
+      unrelated: "refund:food|prev:cashback",
+    });
+  });
+
   it("removeCustomCategory для невідомого id нічого не чіпає і повертає null", () => {
     const { slots, state } = makeSlots({
       customCategories: [{ id: "c1", label: "Хобі" }],
@@ -1320,5 +1351,88 @@ describe("custom categories", () => {
     const { result } = renderMutations(slots);
     expect(result.current.removeCustomCategory("nope")).toBeNull();
     expect(state["customCategories"]).toHaveLength(1);
+  });
+
+  it("видалення категорії не переписує сторонню розбивку операції", () => {
+    const unrelated = [{ categoryId: "food", amount: 50 }];
+    const { slots, state } = makeSlots({
+      customCategories: [{ id: "c1", label: "Хобі" }],
+      txSplits: { legacy: unrelated },
+    });
+    const { result } = renderMutations(slots);
+
+    expect(result.current.removeCustomCategory("c1")).not.toBeNull();
+    expect(state["txSplits"]).toEqual({ legacy: unrelated });
+  });
+
+  it("скасування видалення категорії не перезаписує новішу розбивку", () => {
+    const original = [
+      { categoryId: "c1", amount: 5 },
+      { categoryId: "food", amount: 5 },
+    ];
+    const updated = [
+      { categoryId: "other", amount: 4 },
+      { categoryId: "food", amount: 6 },
+    ];
+    const { slots, state } = makeSlots({
+      customCategories: [{ id: "c1", label: "Хобі" }],
+      txSplits: { edited: original, untouched: original },
+    });
+    const { result } = renderMutations(slots);
+    const removal = result.current.removeCustomCategory("c1");
+    expect(removal).not.toBeNull();
+    result.current.setSplitTx("edited", updated);
+    result.current.restoreCustomCategory(removal!);
+
+    expect(state["customCategories"]).toEqual([{ id: "c1", label: "Хобі" }]);
+    expect(state["txSplits"]).toEqual({ edited: updated, untouched: original });
+  });
+
+  it("скасування видалення категорії зберігає новішу правку й видалення лімітів", () => {
+    const combined = {
+      type: "limit" as const,
+      limit: 1000,
+      categoryId: "c1",
+      categoryIds: ["c1", "food"],
+    };
+    const single = {
+      id: "single",
+      type: "limit" as const,
+      limit: 500,
+      categoryId: "c1",
+    };
+    const { slots, state } = makeSlots({
+      customCategories: [{ id: "c1", label: "Хобі" }],
+      budgets: [
+        { id: "edited", ...combined },
+        { id: "deleted", ...combined },
+        { id: "untouched", ...combined },
+        single,
+      ],
+    });
+    const { result } = renderMutations(slots);
+    const removal = result.current.removeCustomCategory("c1");
+    expect(removal).not.toBeNull();
+    slots.setBudgets((current) =>
+      current
+        .filter((budget) => budget.id !== "deleted")
+        .map((budget) =>
+          budget.id === "edited" ? { ...budget, limit: 1500 } : budget,
+        ),
+    );
+    result.current.restoreCustomCategory(removal!);
+
+    expect(state["budgets"]).toEqual([
+      {
+        id: "edited",
+        type: "limit",
+        limit: 1500,
+        period: "month",
+        categoryId: "food",
+        categoryIds: ["food"],
+      },
+      { id: "untouched", ...combined },
+      single,
+    ]);
   });
 });

@@ -348,6 +348,19 @@ describe("flexibleMaxActiveStreak", () => {
 });
 
 describe("flexibleMaxStreakAllTime (finding 1.22)", () => {
+  it("пропускає неіснуючий день, навіть коли його форма відповідає ключу дати", () => {
+    expect(
+      flexibleMaxStreakAllTime(daily(), ["2026-02-28", "2026-02-29"]),
+    ).toBe(1);
+  });
+
+  it("повертає нуль для відсутньої історії або історії лише з нечитаних ключів", () => {
+    expect(flexibleMaxStreakAllTime(daily(), undefined)).toBe(0);
+    expect(flexibleMaxStreakAllTime(daily(), ["invalid", "2026-04-31"])).toBe(
+      0,
+    );
+  });
+
   it("current streak never exceeds the flexible all-time max on the same data", () => {
     // 7 виконаних, один прощений мовчазний пропуск, ще 5 виконаних —
     // сама ситуація з фіндингу: жорсткий `maxStreakAllTime` бачив би тут

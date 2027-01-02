@@ -74,41 +74,66 @@ function oldWeeklyMax(habit: Habit, completions: string[]): number {
 }
 
 describe("еквівалентність нових проходів старим реалізаціям", () => {
-  it("денна найдовша серія: 400 рандомних історій (паузи, пропуски, розклад)", () => {
-    const rnd = prng(20261129);
-    for (let c = 0; c < 400; c++) {
-      const span = 20 + Math.floor(rnd() * 140);
-      const density = 0.3 + rnd() * 0.65;
-      const done: string[] = [];
-      const skips: Record<string, HabitSkip> = {};
-      for (let i = 0; i < span; i++) {
-        const r = rnd();
-        if (r < density) done.push(key(i));
-        else if (r < density + 0.08) skips[key(i)] = SKIP;
-      }
-      const recurrences = ["daily", "weekdays", "weekly"] as const;
-      const habit: Habit = {
-        id: "h",
-        name: "x",
-        recurrence: recurrences[Math.floor(rnd() * 3)] ?? "daily",
-        startDate: key(Math.floor(rnd() * 10) - 5),
-        ...(rnd() < 0.5 ? { weekdays: [0, 2, 4] } : {}),
-        ...(rnd() < 0.5
-          ? {
-              pauseIntervals: [
-                {
-                  from: key(Math.floor(rnd() * span)),
-                  to: key(Math.floor(rnd() * span)),
-                },
-              ],
-            }
-          : {}),
-      };
-      const opts = { skipsForHabit: skips };
-      expect(flexibleMaxStreakAllTime(habit, done, opts), `case ${c}`).toBe(
-        oldFlexibleMax(habit, done, skips),
-      );
+  const dailyRnd = prng(20261129);
+  const dailyCases = Array.from({ length: 400 }, () => {
+    const rnd = dailyRnd;
+    const span = 20 + Math.floor(rnd() * 140);
+    const density = 0.3 + rnd() * 0.65;
+    const done: string[] = [];
+    const skips: Record<string, HabitSkip> = {};
+    for (let i = 0; i < span; i++) {
+      const r = rnd();
+      if (r < density) done.push(key(i));
+      else if (r < density + 0.08) skips[key(i)] = SKIP;
     }
+    const recurrences = ["daily", "weekdays", "weekly"] as const;
+    const habit: Habit = {
+      id: "h",
+      name: "x",
+      recurrence: recurrences[Math.floor(rnd() * 3)] ?? "daily",
+      startDate: key(Math.floor(rnd() * 10) - 5),
+      ...(rnd() < 0.5 ? { weekdays: [0, 2, 4] } : {}),
+      ...(rnd() < 0.5
+        ? {
+            pauseIntervals: [
+              {
+                from: key(Math.floor(rnd() * span)),
+                to: key(Math.floor(rnd() * span)),
+              },
+            ],
+          }
+        : {}),
+    };
+    return { habit, done, skips };
+  });
+
+  // Оракул знаходить максимум повторним проходом для кожної відмітки.
+  // Кожна частина отримує окремий бюджет часу й зберігає спільний seed.
+  for (let start = 0; start < dailyCases.length; start += 100) {
+    const batch = dailyCases.slice(start, start + 100);
+    it(`денна найдовша серія: історії ${start + 1}–${start + batch.length} (паузи, пропуски, розклад)`, () => {
+      for (const [index, { habit, done, skips }] of batch.entries()) {
+        expect(
+          flexibleMaxStreakAllTime(habit, done, { skipsForHabit: skips }),
+          `case ${start + index}`,
+        ).toBe(oldFlexibleMax(habit, done, skips));
+      }
+    });
+  }
+
+  it("денний максимум узгоджується з еталоном для неповної гнучкої цілі", () => {
+    const habit: Habit = {
+      id: "partial",
+      name: "Ходьба",
+      recurrence: "flexible",
+      startDate: "2026-01-05",
+      weeklyTargetHistory: [{ from: "2026-01-05", target: 3 }],
+    };
+    const done = ["2026-01-05", "2026-01-07", "2026-01-12", "2026-01-14"];
+    const skips = { "2026-01-06": SKIP };
+    expect(
+      flexibleMaxStreakAllTime(habit, done, { skipsForHabit: skips }),
+    ).toBe(oldFlexibleMax(habit, done, skips));
   });
 
   it("гнучка найдовша серія й поточна: 60 рандомних історій без пауз", () => {

@@ -213,7 +213,6 @@ async function readIteration(
 
   const blocks = new Map<number, BlockEntry>();
   let separatorPending = false;
-  let sawEvent = false;
   const pushText = (raw: string): void => {
     if (!raw) return;
     let delta = replaceLongDash(raw);
@@ -283,7 +282,9 @@ async function readIteration(
       return;
     }
     if (ev.type === "message_delta") {
-      if (ev.delta?.stop_reason) result.stopReason = ev.delta.stop_reason;
+      if (typeof ev.delta?.stop_reason === "string") {
+        result.stopReason = ev.delta.stop_reason;
+      }
       if (ev.usage) result.usage = mergeStreamUsage(result.usage, ev.usage);
       return;
     }
@@ -312,33 +313,43 @@ async function readIteration(
         if (nl === -1) break;
         const line = buf.slice(0, nl).replace(/\r$/, "");
         buf = buf.slice(nl + 1);
-        if (!line.startsWith("data: ")) continue;
-        const raw = line.slice(6).trim();
+        if (!line.startsWith("data:")) continue;
+        const raw = line.slice(5).trimStart();
         if (raw === "[DONE]") continue;
-        let ev: StreamEvent;
+        let ev: unknown;
         try {
-          ev = JSON.parse(raw) as StreamEvent;
+          ev = JSON.parse(raw);
         } catch {
           continue;
         }
-        sawEvent = true;
-        handle(ev);
+        if (
+          ev === null ||
+          typeof ev !== "object" ||
+          !("type" in ev) ||
+          typeof ev.type !== "string"
+        ) {
+          continue;
+        }
+        handle(ev as StreamEvent);
         // `handle` міняє `outcome` у замиканні, звуження TS цього не бачить.
         if ((result.outcome as IterationResult["outcome"]) === "error") break;
         if (result.escalate) break;
       }
     }
-    if (result.escalate) void reader.cancel().catch(() => undefined);
   } catch (e: unknown) {
     result.outcome = "error";
     result.reason = safeProviderErrorText(
       e instanceof Error ? e.name || e.message : e,
     );
+  } finally {
+    if (result.escalate || result.outcome === "error") {
+      void reader.cancel().catch(() => undefined);
+    }
+    reader.releaseLock();
   }
-  if (result.outcome === "ok" && !sawEvent) {
-    // Тіло закрилось, не давши жодної події: це збій, а не порожня відповідь.
+  if (result.outcome === "ok" && !result.escalate && !result.stopReason) {
     result.outcome = "error";
-    result.reason = "empty_stream";
+    result.reason = "missing_stop_reason";
   }
   return result;
 }
@@ -542,6 +553,12 @@ export async function streamFirstTurnToSse(
 
   // AI-DANGER: continuation на `max_tokens` для текстової відповіді — той самий
   // запобіжник, що `callAnthropicWithContinuation` у нестрімовому шляху.
+  const closeAfterContinuationFailure = (): FirstTurnStreamResult => {
+    // Видимий префікс лишається в клієнта. Закритий хід не потрапляє в кеш.
+    if (!signal.aborted) sse.frame({ err: SSE_GENERIC_ERROR });
+    sse.close();
+    return { outcome: "closed" };
+  };
   let iter = first.iter;
   for (let left = MAX_TEXT_CONTINUATIONS; left > 0; left--) {
     const hasToolUse = state.nonText.some((b) => b.type === "tool_use");
@@ -575,11 +592,11 @@ export async function streamFirstTurnToSse(
         },
       );
     } catch {
-      break;
+      return closeAfterContinuationFailure();
     }
     if (!next.response.ok) {
       next.recordStreamEnd("error");
-      break;
+      return closeAfterContinuationFailure();
     }
     iter = await readIteration(
       next.response,
@@ -590,7 +607,7 @@ export async function streamFirstTurnToSse(
     );
     next.recordStreamEnd(iter.outcome);
     recordIteration("chat-cont", iter, next);
-    if (iter.outcome !== "ok") break;
+    if (iter.outcome !== "ok") return closeAfterContinuationFailure();
   }
 
   if (signal.aborted) {

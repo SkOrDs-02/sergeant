@@ -55,7 +55,12 @@ function installGrantedNotification(): void {
   Object.defineProperty(navigator, "serviceWorker", {
     configurable: true,
     value: {
-      ready: Promise.resolve({ showNotification: showNotificationMock }),
+      getRegistration: vi
+        .fn()
+        .mockResolvedValue({
+          active: {},
+          showNotification: showNotificationMock,
+        }),
       controller: null,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),

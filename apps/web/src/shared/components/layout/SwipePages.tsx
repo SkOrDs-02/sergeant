@@ -182,8 +182,7 @@ export function SwipePages<Id extends string>({
             style={{
               width: `${Math.min(100, (Math.abs(swipe.dragDx) / SWIPE_THRESHOLD_PX) * 100)}%`,
               marginLeft: swipe.dragDx < 0 ? "auto" : 0,
-              // Колір узято з інлайну, а не з класу `bg-[rgb(var(…))]`,
-              // рівно заради ФОЛБЕКА. `--module-accent-rgb` публікує
+              // Інлайн-стиль задає запасний колір. `--module-accent-rgb` публікує
               // `ModuleAccentProvider`, а він монтується тільки в модульних
               // шеллах — поза ними змінна не визначена, `rgb(var(…))` стає
               // невалідним кольором, і смуга прогресу просто не малюється.

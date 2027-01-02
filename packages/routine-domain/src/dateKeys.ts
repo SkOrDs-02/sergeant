@@ -19,12 +19,11 @@
  */
 
 import { deviceDayKey } from "@sergeant/shared";
+import { isDateKey } from "./dayNumbers.js";
 
 export function dateKeyFromDate(d: Date): string {
   return deviceDayKey(d);
 }
-
-const DATE_KEY_SHAPE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * Чи це ІСНУЮЧИЙ календарний день у форматі `YYYY-MM-DD`. Формату мало:
@@ -32,15 +31,7 @@ const DATE_KEY_SHAPE = /^\d{4}-\d{2}-\d{2}$/;
  * переносить їх на наступний місяць.
  */
 export function isValidDateKey(key: unknown): boolean {
-  if (typeof key !== "string" || !DATE_KEY_SHAPE.test(key)) return false;
-  const y = Number(key.slice(0, 4));
-  const m = Number(key.slice(5, 7));
-  const day = Number(key.slice(8, 10));
-  if (m < 1 || m > 12 || day < 1) return false;
-  // Рік 0000..0099 `Date` трактує як 1900+; ключі такої давнини не валідні.
-  if (y < 100) return false;
-  const d = new Date(y, m - 1, day);
-  return d.getFullYear() === y && d.getMonth() === m - 1 && d.getDate() === day;
+  return isDateKey(key);
 }
 
 /**

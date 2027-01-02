@@ -73,11 +73,10 @@ export function evaluateDailyPace(ctx: FinanceContext): DailyPaceSignal | null {
   const todaySpend = paceWindowSpend(ctx, excludedTxIds, todayMs, tomorrowMs);
   const prev7Spend = paceWindowSpend(ctx, excludedTxIds, weekAgoMs, todayMs);
 
-  if (prev7Spend < MIN_PREV7_SUM) return null;
-  if (todaySpend < MIN_TODAY_SUM) return null;
+  if (!(prev7Spend >= MIN_PREV7_SUM)) return null;
+  if (!(todaySpend >= MIN_TODAY_SUM)) return null;
 
   const avgDaily = prev7Spend / 7;
-  if (avgDaily <= 0) return null;
   const ratio = todaySpend / avgDaily;
   if (ratio < PACE_RATIO) return null;
 

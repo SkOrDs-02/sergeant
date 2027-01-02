@@ -13,6 +13,7 @@ import {
 import {
   buildPlacedItems,
   mergeItemsIntoPlaces,
+  mergeItemsIntoPlacesDetailed,
   movePantryItem,
   planRedistribution,
   redistributePantries,
@@ -201,9 +202,53 @@ describe("mergeItemsIntoPlaces", () => {
     );
     expect(out.find((p) => p.id === DEFAULT_PLACE_ID)?.items).toHaveLength(1);
   });
+
+  it("зберігає позиції імпорту, коли в старому знімку є лише власне місце", () => {
+    const existing = pantry("balcony", ["Морква"]);
+    const imports = [
+      { id: "rice", name: "Рис", qty: 500, unit: "г", notes: null },
+      { id: "carrots", name: "Морква", qty: 2, unit: "шт", notes: null },
+      { id: "milk", name: "Молоко", qty: 1, unit: "л", notes: null },
+    ];
+    const result = mergeItemsIntoPlacesDetailed([existing], imports, (name) =>
+      name === "Морква" ? "balcony" : placeForFood(name),
+    );
+
+    expect(result.pantries.map((p) => p.id)).toEqual([
+      "balcony",
+      DEFAULT_PLACE_ID,
+    ]);
+    expect(result.pantries[0]?.items).toEqual([
+      expect.objectContaining({ name: "Морква", qty: 3, unit: "шт" }),
+    ]);
+    expect(result.pantries[1]?.items).toEqual([
+      expect.objectContaining(imports[0]!),
+      expect.objectContaining(imports[2]!),
+    ]);
+    expect(
+      result.results.map(({ inputIndex, pantryId }) => [inputIndex, pantryId]),
+    ).toEqual([
+      [0, DEFAULT_PLACE_ID],
+      [1, "balcony"],
+      [2, DEFAULT_PLACE_ID],
+    ]);
+    expect(result.dropped).toEqual([]);
+  });
 });
 
 describe("movePantryItem", () => {
+  it.each([-1, Number.NaN, 0.5])(
+    "не переносить іншу позицію за недійсним індексом %s",
+    (localIdx) => {
+      const before = [pantry("home", ["Гречка", "Рис"]), pantry("freezer", [])];
+      expect(
+        movePantryItem(before, { pantryId: "home", localIdx }, "freezer"),
+      ).toEqual({
+        pantries: before,
+        moved: null,
+      });
+    },
+  );
   it("переносить позицію в інше місце", () => {
     const before = [pantry("home", ["Пельмені"]), pantry("freezer", [])];
     const { pantries, moved } = movePantryItem(
@@ -234,6 +279,50 @@ describe("movePantryItem", () => {
     );
     expect(moved).toBeNull();
     expect(pantries.find((p) => p.id === "home")?.items).toHaveLength(1);
+  });
+
+  it("перенесення позиції без кількості не додає одиницю до запасу в цілі", () => {
+    const unmeasured = { name: "Огірок", qty: null, unit: null, notes: null };
+    const from = { ...pantry("home", []), items: [unmeasured] };
+    const to = pantry("fridge", ["Огірок"]);
+    const { pantries, moved } = movePantryItem(
+      [from, to],
+      { pantryId: "home", localIdx: 0 },
+      "fridge",
+    );
+
+    expect(moved).toEqual(unmeasured);
+    expect(pantries).toEqual([{ ...from, items: [] }, to]);
+  });
+
+  it("переносить несумісну одиницю окремим рядком зі своїм ідентифікатором", () => {
+    const beans = {
+      id: "coffee-grams",
+      name: "Кава",
+      qty: 200,
+      unit: "г",
+      notes: null,
+    };
+    const bags = {
+      id: "coffee-bags",
+      name: "Кава",
+      qty: 2,
+      unit: "уп",
+      notes: null,
+    };
+    const from = { ...pantry("home", []), items: [beans] };
+    const to = { ...pantry("cupboard", []), items: [bags] };
+    const { pantries, moved } = movePantryItem(
+      [from, to],
+      { pantryId: "home", localIdx: 0 },
+      "cupboard",
+    );
+
+    expect(moved).toEqual(beans);
+    expect(pantries).toEqual([
+      { ...from, items: [] },
+      { ...to, items: [bags, beans] },
+    ]);
   });
 });
 
@@ -268,6 +357,37 @@ describe("розкласти по місцях", () => {
     ).toEqual(["Гречка"]);
     // Ідемпотентність: другий прогін уже нічого не пропонує.
     expect(planRedistribution(after)).toEqual([]);
+  });
+
+  it("масовий переїзд зберігає окремо запаси з несумісними одиницями", () => {
+    const grams = {
+      id: "coffee-grams",
+      name: "Кава",
+      qty: 200,
+      unit: "г",
+      notes: null,
+    };
+    const bags = {
+      id: "coffee-bags",
+      name: "Кава",
+      qty: 2,
+      unit: "уп",
+      notes: null,
+    };
+    const state = [
+      { ...pantry("home", []), items: [bags] },
+      { ...pantry("fridge", []), items: [grams] },
+    ];
+    expect(planRedistribution(state)).toEqual([
+      { name: "Кава", fromId: "fridge", toId: "home" },
+    ]);
+
+    const after = redistributePantries(state);
+    expect(after).toEqual([
+      { ...state[0], items: [bags, grams] },
+      { ...state[1], items: [] },
+    ]);
+    expect(redistributePantries(after)).toEqual(after);
   });
 
   it("ручне розміщення переїздом не чіпається без дії людини", () => {

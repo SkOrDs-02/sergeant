@@ -249,6 +249,14 @@ export function Analytics({
     () => creditsOf(periodCredits, prevTx),
     [periodCredits, prevTx],
   );
+  const accountBarsCredits = useMemo(
+    () => creditsOf(periodCredits, tagOnlyTx),
+    [periodCredits, tagOnlyTx],
+  );
+  const accountBarsPrevCredits = useMemo(
+    () => creditsOf(periodCredits, tagOnlyPrevTx),
+    [periodCredits, tagOnlyPrevTx],
+  );
 
   const analyticsMono = useMemo(
     () => ({ ...mono, realTx: activeTx, loadingTx: mono.loadingTx || loading }),
@@ -263,14 +271,21 @@ export function Analytics({
       ...storage,
       refundCredits,
       txCategories: withMerchantRuleOverrides(
-        prevLoaded ? [...activeTx, ...prevTx] : activeTx,
+        prevLoaded ? [...tagOnlyTx, ...tagOnlyPrevTx] : tagOnlyTx,
         storage.txCategories ?? {},
         storage.merchantRuleIndex,
         storage.customCategories ?? [],
         modelDecisions,
       ),
     }),
-    [storage, activeTx, prevTx, prevLoaded, refundCredits, modelDecisions],
+    [
+      storage,
+      tagOnlyTx,
+      tagOnlyPrevTx,
+      prevLoaded,
+      refundCredits,
+      modelDecisions,
+    ],
   );
 
   const comparison = useMemo(() => {
@@ -539,6 +554,10 @@ export function Analytics({
               }
               excludedTxIds={storage.excludedTxIds}
               txSplits={storage.txSplits}
+              txCategories={analyticsStorage.txCategories}
+              customCategories={storage.customCategories}
+              refundCredits={accountBarsCredits}
+              previousRefundCredits={accountBarsPrevCredits}
               accounts={mono.accounts ?? []}
               selected={accountFilter}
               onSelect={setAccountFilter}

@@ -62,6 +62,7 @@ type RawTxInput = {
 } & Record<string, unknown>;
 
 const UAH_CODE = CURRENCY.UAH as number;
+const MAX_DATE_SECONDS = 8_640_000_000_000;
 
 // Внутрішні category ids, які трактуються як переказ між власними рахунками.
 const TRANSFER_CATEGORY_IDS = new Set([INTERNAL_TRANSFER_ID, "transfer"]);
@@ -112,6 +113,17 @@ function parseTimestampSeconds(input: unknown): number | null {
     }
     return Math.floor(ms / 1000);
   }
+  // Перевіряємо записаний день окремо: часовий пояс може змінити день UTC.
+  if (/^\d{4}-\d{2}-\d{2}(?:[Tt ]|$)/.test(str)) {
+    const day = str.slice(0, 10);
+    const midnight = new Date(`${day}T00:00:00Z`);
+    if (
+      !Number.isFinite(midnight.getTime()) ||
+      midnight.toISOString().slice(0, 10) !== day
+    ) {
+      return null;
+    }
+  }
   const parsed = new Date(str).getTime();
   return Number.isFinite(parsed) ? Math.floor(parsed / 1000) : null;
 }
@@ -126,7 +138,10 @@ function toSafeTimestampSeconds(input: unknown): number {
   if (input === undefined || input === null || input === "") {
     return Math.floor(Date.now() / 1000);
   }
-  return parseTimestampSeconds(input) ?? 0;
+  const seconds = parseTimestampSeconds(input);
+  return seconds !== null && Math.abs(seconds) <= MAX_DATE_SECONDS
+    ? seconds
+    : 0;
 }
 
 // Мінімум до копійок; число → round; інше → 0. Уникаємо -0.
@@ -445,6 +460,12 @@ export function resolveManualExpenseKind(
   return "expense";
 }
 
+export function manualExpenseTransactionId(
+  id: ManualExpenseEntry["id"],
+): string {
+  return `manual_${id}`;
+}
+
 export function manualExpenseToTransaction(
   entry: ManualExpenseEntry | null | undefined,
 ): Transaction {
@@ -456,7 +477,7 @@ export function manualExpenseToTransaction(
   const fx = readManualFx(e.fx);
   return normalizeTransaction(
     {
-      id: `manual_${e.id}`,
+      id: manualExpenseTransactionId(e.id),
       manual: true,
       manualId: e.id,
       time,

@@ -1019,24 +1019,9 @@ export const RefinePhotoSchema = z.object({
   // схеми), тому тип лишається `unknown`, а межа — за розміром (B25).
   prior_result: z
     .unknown()
-    .refine(
-      (v) => {
-        try {
-          const json = JSON.stringify(v);
-          // `undefined`/функція → json === undefined → нема що вкладати.
-          return (
-            json === undefined ||
-            new TextEncoder().encode(json).byteLength <=
-              REFINE_PRIOR_RESULT_MAX_BYTES
-          );
-        } catch {
-          return false;
-        }
-      },
-      {
-        message: `prior_result must be at most ${REFINE_PRIOR_RESULT_MAX_BYTES} bytes`,
-      },
-    )
+    .refine((v) => jsonByteSize(v) <= REFINE_PRIOR_RESULT_MAX_BYTES, {
+      message: `prior_result must be at most ${REFINE_PRIOR_RESULT_MAX_BYTES} bytes`,
+    })
     .optional(),
   portion_grams: z
     .number()
@@ -1642,19 +1627,11 @@ const SyncV2OpKindEnum = z.enum(["insert", "update", "delete", "increment"]);
 const SyncV2OpSchema = z.object({
   table: z.string().trim().min(1).max(SYNC_V2_MAX_TABLE_NAME_LEN),
   op: SyncV2OpKindEnum,
-  row: z.record(z.string(), z.unknown()).refine(
-    (v) => {
-      // Обмежуємо розмір per-row payload-а на серверному boundary.
-      // 256 KB — щедро для UI-row-у і захищає від PG `data too large`
-      // помилок усередині транзакції.
-      try {
-        return JSON.stringify(v).length <= SYNC_V2_MAX_ROW_BYTES;
-      } catch {
-        return false;
-      }
-    },
-    { message: "row_too_large" },
-  ),
+  row: z
+    .record(z.string(), z.unknown())
+    .refine((v) => jsonByteSize(v) <= SYNC_V2_MAX_ROW_BYTES, {
+      message: "row_too_large",
+    }),
   client_ts: z.string().datetime({ offset: true }),
   idempotency_key: z
     .string()

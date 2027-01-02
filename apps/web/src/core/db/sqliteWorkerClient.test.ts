@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   openSqliteInWorker,
   openSqliteMemoryInWorker,
+  SqliteWorkerStartupError,
   SqliteWorkerError,
 } from "./sqliteWorkerClient";
 import type {
@@ -30,7 +31,8 @@ type Responder = (request: SqliteWorkerRequest) => SqliteWorkerResponse | null;
 
 interface FakeWorker {
   onmessage: ((event: { data: SqliteWorkerResponse }) => void) | null;
-  onerror: ((event: { message: string }) => void) | null;
+  onerror:
+    ((event: { message: string; preventDefault?: () => void }) => void) | null;
   onmessageerror: (() => void) | null;
   postMessage: (data: SqliteWorkerRequest) => void;
   terminate: () => void;
@@ -247,6 +249,29 @@ describe("openSqliteInWorker", () => {
     expect(live?.seen.map((r) => r.kind)).toEqual(["open", "run", "run"]);
   });
 
+  it("воркер з підтримкою batch отримує весь пакет одним повідомленням", async () => {
+    const reply = happyResponder();
+    installWorker((request) => {
+      const response = reply(request);
+      return response?.ok && response.kind === "open"
+        ? { ...response, result: { ...response.result, batch: true } }
+        : response;
+    });
+    const conn = await openSqliteInWorker("db", OPEN_OPTS);
+    const statements = [
+      { sql: "INSERT INTO t VALUES (?)", bind: [1] },
+      { sql: "INSERT INTO t VALUES (?)", bind: [2] },
+    ];
+
+    await conn.batch(statements);
+
+    expect(live?.seen.map((request) => request.kind)).toEqual([
+      "open",
+      "batch",
+    ]);
+    expect(live?.seen.at(-1)).toMatchObject({ kind: "batch", statements });
+  });
+
   it("«невідомий kind» на batch: виклик не висить, запис іде покроково, batch вимкнено", async () => {
     installWorker((request) => {
       if (request.kind === "batch") {
@@ -321,6 +346,71 @@ describe("openSqliteInWorker", () => {
     expect(live?.terminate).toHaveBeenCalled();
   });
 
+  it("позначає порожню помилку запуску для повтору і завершує воркер", async () => {
+    installWorker(() => null);
+    const open = openSqliteInWorker("db", OPEN_OPTS);
+    const preventDefault = vi.fn();
+    live?.onerror?.({ message: "", preventDefault });
+
+    await expect(open).rejects.toBeInstanceOf(SqliteWorkerStartupError);
+    expect(preventDefault).toHaveBeenCalledOnce();
+    expect(live?.terminate).toHaveBeenCalledOnce();
+  });
+
+  it("відкриває резервну базу новим воркером після тимчасового збою запуску", async () => {
+    installWorker(() => null);
+    const open = openSqliteMemoryInWorker();
+    const opened = expect(open).resolves.toMatchObject({ dbName: ":memory:" });
+    const failed = live;
+    const preventDefault = vi.fn();
+    failed?.onerror?.({ message: "", preventDefault });
+    installWorker(happyResponder());
+
+    await opened;
+    expect(preventDefault).toHaveBeenCalledOnce();
+    expect(failed?.terminate).toHaveBeenCalledOnce();
+    expect(live).not.toBe(failed);
+    expect(live?.seen.map((r) => r.kind)).toEqual(["openMemory"]);
+    await (await open).close();
+  });
+
+  it("відхиляє відкриття резервної бази після другого збою запуску", async () => {
+    const attempts: FakeWorker[] = [];
+    installWorker(() => {
+      if (!live) throw new Error("Воркер не створено");
+      const worker = live;
+      attempts.push(worker);
+      queueMicrotask(() => worker.onerror?.(new ErrorEvent("error")));
+      return null;
+    });
+
+    await expect(openSqliteMemoryInWorker()).rejects.toBeInstanceOf(
+      SqliteWorkerStartupError,
+    );
+    expect(attempts).toHaveLength(2);
+    for (const worker of attempts)
+      expect(worker.terminate).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["UnknownError", "The operation failed for an unknown transient reason"],
+    ["SecurityError", "Storage access denied"],
+  ])(
+    "зберігає причину відмови файлового сховища %s (%s)",
+    async (name, message) => {
+      installWorker((request) => ({
+        id: request.id,
+        ok: false,
+        error: { name, message, resultCode: null },
+      }));
+      await expect(openSqliteInWorker("db", OPEN_OPTS)).rejects.toMatchObject({
+        name,
+        message,
+      });
+      expect(live?.terminate).toHaveBeenCalledOnce();
+    },
+  );
+
   it("відхиляє незавершені виклики, коли воркер помер", async () => {
     installWorker((request) =>
       request.kind === "open" ? happyResponder()(request) : null,
@@ -335,13 +425,89 @@ describe("openSqliteInWorker", () => {
     // Без цього виклик висів би вічно, а застосунок виглядав би просто
     // задумливим — найгірший спосіб відмовити.
     expect(await inFlight).toBeInstanceOf(Error);
+    expect(await inFlight).not.toBeInstanceOf(SqliteWorkerStartupError);
     expect(String(await inFlight)).toContain("worker crashed");
+    expect(live?.terminate).toHaveBeenCalledOnce();
+  });
+
+  it("звільняє воркер, якщо відповідь не вдалося десеріалізувати", async () => {
+    installWorker((request) =>
+      request.kind === "open" ? happyResponder()(request) : null,
+    );
+
+    const conn = await openSqliteInWorker("db", OPEN_OPTS);
+    const pending = conn.exec("SELECT 1");
+    const rejected = expect(pending).rejects.toThrow(
+      "sqlite-worker: message could not be deserialized",
+    );
+    live?.onmessageerror?.();
+    await rejected;
+
+    await expect(conn.exec("SELECT 2")).rejects.toThrow(
+      "sqlite-worker: message could not be deserialized",
+    );
+    await conn.close();
+    expect(live?.seen.map((request) => request.kind)).toEqual(["open", "exec"]);
+    expect(live?.terminate).toHaveBeenCalledOnce();
   });
 
   it("кидає там, де Worker недоступний узагалі", async () => {
     await expect(openSqliteInWorker("db", OPEN_OPTS)).rejects.toThrow(
       /Worker is unavailable/,
     );
+  });
+
+  it("повертає заповненість пулу і доносить до воркера правила прибирання", async () => {
+    installWorker(happyResponder());
+    const conn = await openSqliteInWorker("db", OPEN_OPTS);
+
+    await expect(conn.diagnostics()).resolves.toEqual({
+      capacity: 24,
+      fileCount: 3,
+    });
+    await expect(conn.prune(["db"], ["orphan.db"], false)).resolves.toEqual({
+      removed: [],
+      kept: [],
+    });
+    expect(live?.seen.at(-1)).toMatchObject({
+      kind: "prune",
+      keep: ["db"],
+      force: ["orphan.db"],
+      sweep: false,
+    });
+  });
+
+  it("збій діагностики залишає зʼєднання придатним до запитів", async () => {
+    const reply = happyResponder([[1]]);
+    installWorker((request) =>
+      request.kind === "diagnostics"
+        ? {
+            id: request.id,
+            ok: false,
+            error: {
+              name: "SQLite3Error",
+              message: "Diagnostics unavailable",
+              resultCode: null,
+            },
+          }
+        : reply(request),
+    );
+    const conn = await openSqliteInWorker("db", OPEN_OPTS);
+
+    await expect(conn.diagnostics()).resolves.toBeNull();
+    await expect(conn.all("SELECT 1", [], "array")).resolves.toEqual([[1]]);
+    expect(live?.terminate).not.toHaveBeenCalled();
+  });
+
+  it("звільняє воркер після wipe і повторно не закриває його", async () => {
+    installWorker(happyResponder());
+    const conn = await openSqliteInWorker("db", OPEN_OPTS);
+
+    await conn.wipe();
+    await conn.close();
+
+    expect(live?.seen.map((request) => request.kind)).toEqual(["open", "wipe"]);
+    expect(live?.terminate).toHaveBeenCalledOnce();
   });
 
   it("закриття гасить воркер", async () => {
@@ -351,5 +517,135 @@ describe("openSqliteInWorker", () => {
     await conn.close();
 
     expect(live?.terminate).toHaveBeenCalled();
+  });
+
+  it("завершує воркер, який не відповів на close", async () => {
+    vi.useFakeTimers();
+    const reply = happyResponder();
+    installWorker((request) =>
+      request.kind === "close" ? null : reply(request),
+    );
+    const conn = await openSqliteInWorker("db", OPEN_OPTS);
+    const finished = vi.fn();
+    const closing = conn.close().catch(finished);
+
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(finished).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: "sqlite-worker: close timed out",
+      }),
+    );
+    expect(live?.terminate).toHaveBeenCalledOnce();
+    await closing;
+    await expect(conn.exec("SELECT 1")).rejects.toThrow("connection closed");
+  });
+
+  it("завершує воркер, який не відповів на wipe", async () => {
+    vi.useFakeTimers();
+    const reply = happyResponder();
+    installWorker((request) =>
+      request.kind === "wipe" ? null : reply(request),
+    );
+    const conn = await openSqliteInWorker("db", OPEN_OPTS);
+    const failed = vi.fn();
+    const wiping = conn.wipe().catch(failed);
+
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(failed).not.toHaveBeenCalled();
+    expect(live?.terminate).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(failed).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: "sqlite-worker: wipe timed out",
+      }),
+    );
+    expect(live?.terminate).toHaveBeenCalledOnce();
+    await wiping;
+    await conn.close();
+    expect(live?.seen.map(({ kind }) => kind)).toEqual(["open", "wipe"]);
+  });
+
+  it("прибирає запит із черги після синхронної відмови postMessage", async () => {
+    const failure = new DOMException(
+      "Cannot clone a function",
+      "DataCloneError",
+    );
+    const reply = happyResponder();
+    installWorker((request) => {
+      if (request.kind === "run") throw failure;
+      return reply(request);
+    });
+    const conn = await openSqliteInWorker("db", OPEN_OPTS);
+    const deletePending = vi.spyOn(Map.prototype, "delete");
+    try {
+      const write = conn.run("INSERT INTO t VALUES (?)", [() => {}]);
+      const id = live?.seen.at(-1)?.id;
+      expect(id).toBeDefined();
+      await expect(write).rejects.toBe(failure);
+      expect(deletePending).toHaveBeenCalledWith(id);
+      await expect(conn.exec("SELECT 1")).resolves.toBeUndefined();
+      expect(live?.terminate).not.toHaveBeenCalled();
+    } finally {
+      deletePending.mockRestore();
+    }
+  });
+
+  it("ігнорує спізнілу відповідь на вже завершений запит", async () => {
+    const reply = happyResponder();
+    installWorker((request) =>
+      request.kind === "all" ? null : reply(request),
+    );
+    const conn = await openSqliteInWorker("db", OPEN_OPTS);
+    const firstRequest = live?.seen[0];
+    if (!firstRequest) throw new Error("Missing SQLite open request");
+    const opened = reply(firstRequest);
+    if (!opened) throw new Error("Missing SQLite open response");
+
+    const finished = vi.fn();
+    const query = conn.all("SELECT 1", [], "array").then(finished);
+    const current = live?.seen.at(-1);
+    if (!current) throw new Error("Missing SQLite query request");
+    live?.onmessage?.({ data: opened });
+    await Promise.resolve();
+    expect(finished).not.toHaveBeenCalled();
+
+    live?.onmessage?.({
+      data: { id: current.id, kind: "all", ok: true, rows: [[1]] },
+    });
+    await query;
+    expect(finished).toHaveBeenCalledExactlyOnceWith([[1]]);
+  });
+
+  it.each([
+    openSqliteMemoryInWorker,
+    () => openSqliteInWorker("db", OPEN_OPTS),
+  ])(
+    "відхиляє підтвердження чужої операції під час відкриття (%#)",
+    async (open) => {
+      installWorker(({ id }) => ({ id, ok: true, kind: "run" }));
+
+      await expect(open()).rejects.toThrow("expected open reply, received run");
+      expect(live?.terminate).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("відхиляє відповідь іншого типу замість вигадувати порожній результат", async () => {
+    const reply = happyResponder();
+    installWorker((request) =>
+      request.kind === "open"
+        ? reply(request)
+        : { id: request.id, ok: true, kind: "run" },
+    );
+    const conn = await openSqliteInWorker("db", OPEN_OPTS);
+
+    await expect(conn.all("SELECT 1", [], "array")).rejects.toThrow(
+      "expected all reply, received run",
+    );
+    await expect(conn.prune([], [], false)).rejects.toThrow(
+      "expected prune reply, received run",
+    );
+    await expect(conn.diagnostics()).resolves.toBeNull();
   });
 });

@@ -96,6 +96,8 @@ export interface MealDeleteOp {
 export interface PantryUpsertOp {
   readonly kind: "pantry-upsert";
   readonly pantry: NutritionPantrySnapshot;
+  /** Keep these rows alive until their destination pantry upsert moves them. */
+  readonly movedOutItemIds?: readonly string[];
 }
 
 export interface PantryDeleteOp {
@@ -194,14 +196,7 @@ export function diffNutritionDualWriteOps(
     (id) => ops.push({ kind: "meal-delete", mealId: id }),
   );
 
-  diffArray(
-    prev.pantries,
-    next.pantries,
-    (p) => p.id,
-    pantryChanged,
-    (p) => ops.push({ kind: "pantry-upsert", pantry: p }),
-    (id) => ops.push({ kind: "pantry-delete", pantryId: id }),
-  );
+  diffPantryOps(prev.pantries, next.pantries, ops);
 
   if (prefsChanged(prev.prefs, next.prefs) && next.prefs) {
     ops.push({ kind: "prefs-upsert", prefs: next.prefs });
@@ -223,6 +218,40 @@ export function diffNutritionDualWriteOps(
   diffShoppingListOps(prev, next, ops);
 
   return ops;
+}
+
+function diffPantryOps(
+  prev: readonly NutritionPantrySnapshot[],
+  next: readonly NutritionPantrySnapshot[],
+  ops: NutritionDualWriteOp[],
+): void {
+  const previousPantries = new Map(prev.map((pantry) => [pantry.id, pantry]));
+  const nextPantryByItem = new Map(
+    next.flatMap((pantry) =>
+      pantry.items.map((item) => [item.id, pantry.id] as const),
+    ),
+  );
+  diffArray(
+    prev,
+    next,
+    (pantry) => pantry.id,
+    pantryChanged,
+    (pantry) => {
+      const movedOutItemIds = previousPantries
+        .get(pantry.id)
+        ?.items.filter((item) => {
+          const destination = nextPantryByItem.get(item.id);
+          return destination !== undefined && destination !== pantry.id;
+        })
+        .map((item) => item.id);
+      ops.push({
+        kind: "pantry-upsert",
+        pantry,
+        ...(movedOutItemIds?.length ? { movedOutItemIds } : {}),
+      });
+    },
+    (id) => ops.push({ kind: "pantry-delete", pantryId: id }),
+  );
 }
 
 // -----------------------------------------------------------------------

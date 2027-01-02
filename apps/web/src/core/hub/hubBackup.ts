@@ -3,6 +3,7 @@ import {
   BACKUP_NEWER_VERSION_MESSAGE,
   BACKUP_RESTORE_NOT_READY_MESSAGE,
   BACKUP_RESTORE_READ_FAILED_MESSAGE,
+  BACKUP_RESTORE_STORAGE_UNAVAILABLE_MESSAGE,
   BACKUP_RESTORE_SYNC_PENDING_MESSAGE,
   type BackupRestoreMode,
 } from "@shared/lib/backup/restoreMode";
@@ -14,6 +15,7 @@ import {
 } from "@sergeant/finyk-domain/backup";
 import { chatLegacyHistorySlot } from "../security/aiAtRest";
 import { isDualWriteOutcomeClean } from "../durability/dualWriteJournal";
+import { readActiveSqliteVfs } from "../db/storageBackendState";
 import {
   getHubRestoreModuleBlock,
   type HubRestoreModule,
@@ -244,7 +246,9 @@ function assertModuleReady(module: HubRestoreModule): void {
       ? BACKUP_RESTORE_SYNC_PENDING_MESSAGE
       : block === "failed"
         ? BACKUP_RESTORE_READ_FAILED_MESSAGE
-        : BACKUP_RESTORE_NOT_READY_MESSAGE,
+        : block === "storage"
+          ? BACKUP_RESTORE_STORAGE_UNAVAILABLE_MESSAGE
+          : BACKUP_RESTORE_NOT_READY_MESSAGE,
   );
 }
 
@@ -314,6 +318,9 @@ export async function applyHubBackupPayload(
   { mode = "merge" }: ApplyHubBackupOptions = {},
 ): Promise<ApplyHubBackupResult> {
   assertHubBackupPayload(parsed);
+  if (readActiveSqliteVfs() === "memory") {
+    throw new Error(BACKUP_RESTORE_STORAGE_UNAVAILABLE_MESSAGE);
+  }
   // Фаза 1 «validate all»: кожна присутня секція нормалізується й
   // перевіряється БЕЗ запису. Інакше Фінік уже був би записаний (і поставлений
   // у синк), коли пізніший модуль відхиляє свою секцію: стан «наполовину» не

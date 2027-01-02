@@ -6,6 +6,42 @@ import {
 import { ApiError } from "../ApiError";
 import { createHttpClient, type HttpClient } from "../httpClient";
 import { createSyncV2Endpoints, SYNC_V2_REQUEST_TIMEOUT_MS } from "./syncV2";
+import { isSyncCursorExpiredError } from "./syncV2.snapshot";
+
+it("forwards the origin device ID on pull", async () => {
+  const fetchImpl = vi.fn<typeof fetch>(async () => Response.json({ ops: [] }));
+  await createSyncV2Endpoints(createHttpClient({ fetchImpl })).pullV2(12, {
+    originDeviceId: "device-1",
+    limit: 50,
+  });
+  const [url, request] = fetchImpl.mock.calls[0] ?? [];
+  expect(String(url)).toContain("since=12");
+  expect(String(url)).toContain("limit=50");
+  expect(new Headers(request?.headers).get("X-Origin-Device-Id")).toBe(
+    "device-1",
+  );
+});
+
+it.each([undefined, null, "expired", { code: "route_retired" }])(
+  "does not trigger snapshot recovery for an unrelated 410 response (%j)",
+  (body) => {
+    expect(
+      isSyncCursorExpiredError(
+        new ApiError({
+          kind: "http",
+          status: 410,
+          message: "Gone",
+          url: "/api/v2/sync/pull",
+          body,
+        }),
+      ),
+    ).toBe(false);
+  },
+);
+
+it("does not treat a local exception as an expired sync cursor", () => {
+  expect(isSyncCursorExpiredError(new Error("Client offline"))).toBe(false);
+});
 
 describe("pushV2 · версія протоколу (data-48)", () => {
   it("шле версію query-параметром (не заголовком - CORS старого бекенду)", async () => {

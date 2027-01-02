@@ -113,8 +113,9 @@ export async function showReminderNotification(
   data?: { module?: string; url?: string },
 ): Promise<void> {
   try {
-    if ("serviceWorker" in navigator) {
-      const reg = await navigator.serviceWorker.ready;
+    // `ready` can wait indefinitely if this page has no active worker.
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg?.active) {
       await reg.showNotification(title, {
         body,
         tag,

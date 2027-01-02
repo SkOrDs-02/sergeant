@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { useState } from "react";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderSettingsSection } from "../../test/helpers/collapsibleSection";
 
@@ -104,6 +104,7 @@ import { setActiveModules } from "@sergeant/shared";
 import { webKVStore } from "@shared/lib/storage/storage";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NotificationsSection } from "./NotificationsSection";
+import { registerNutritionDualWriteContext } from "../../modules/nutrition/lib/sqliteWriter";
 
 function WithQuery() {
   const [client] = useState(() => new QueryClient());
@@ -148,6 +149,16 @@ function stubNotification(permission: NotificationPermission) {
 }
 
 describe("NotificationsSection", () => {
+  let releaseNutritionWriter: () => void;
+
+  function startNutritionWriter() {
+    return registerNutritionDualWriteContext({
+      getUserId: () => "local-anon",
+      getMigrationClient: async () => null,
+      getNow: () => "2026-12-27T12:00:00.000Z",
+    });
+  }
+
   beforeEach(() => {
     vi.clearAllMocks();
     routineState.routine = { prefs: { routineRemindersEnabled: false } };
@@ -155,8 +166,10 @@ describe("NotificationsSection", () => {
     loadNutritionPrefsMock.mockReturnValue({ reminderEnabled: false });
     nutritionHydration.value = true;
     pushState.subscribed = false;
+    releaseNutritionWriter = startNutritionWriter();
   });
   afterEach(() => {
+    releaseNutritionWriter();
     vi.unstubAllGlobals();
   });
 
@@ -307,6 +320,28 @@ describe("NotificationsSection", () => {
         reminderEnabled: true,
       }),
     );
+  });
+
+  it("вмикає редагування нагадування після реєстрації запису без повторного читання", () => {
+    stubNotification("granted");
+    releaseNutritionWriter();
+    loadNutritionPrefsMock.mockReturnValue({
+      reminderEnabled: true,
+      reminderHour: 7,
+    });
+    renderSettingsSection(<WithQuery />);
+    const toggle = screen.getByRole("switch", { name: SWITCH_LABEL.nutrition });
+    const hour = screen.getByRole("spinbutton", { name: "Година" });
+    expect(toggle).toBeDisabled();
+    expect(hour).toBeDisabled();
+    expect(hour).toHaveValue(7);
+    act(() => {
+      releaseNutritionWriter = startNutritionWriter();
+    });
+    expect(toggle).toBeEnabled();
+    expect(hour).toBeEnabled();
+    fireEvent.change(hour, { target: { value: "8" } });
+    expect(patchNutritionPrefsMock).toHaveBeenCalledWith({ reminderHour: 8 });
   });
 
   it("data-04: до гідратації тумблер нагадування заблокований і нічого не пише", async () => {

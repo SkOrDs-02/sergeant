@@ -7,7 +7,7 @@
  * @see apps/web/src/shared/components/ui/EmptyState.tsx — canonical source
  *
  * Features:
- * - Staggered fade-in animation for visual polish
+ * - Optional icon entrance animation
  * - Icon container with subtle background
  * - Optional action button
  * - Compact variant for inline/nested usage
@@ -56,20 +56,30 @@ function cx(...classes: Array<string | false | null | undefined>): string {
   return classes.filter(Boolean).join(" ");
 }
 
-function useReduceMotion(): boolean {
-  const [reduceMotion, setReduceMotion] = useState(false);
+function useReduceMotion(): boolean | null {
+  const [reduceMotion, setReduceMotion] = useState<boolean | null>(null);
 
   useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then(setReduceMotion)
-      .catch(() => {});
-
+    let active = true;
+    let preferenceChanged = false;
     const sub = AccessibilityInfo.addEventListener(
       "reduceMotionChanged",
-      setReduceMotion,
+      (enabled) => {
+        preferenceChanged = true;
+        setReduceMotion(enabled);
+      },
     );
 
-    return () => sub.remove();
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (active && !preferenceChanged) setReduceMotion(enabled);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+      sub.remove();
+    };
   }, []);
 
   return reduceMotion;
@@ -86,94 +96,36 @@ export function EmptyState({
   iconColor, // uses the muted text colour by default
 }: EmptyStateProps) {
   const reduceMotion = useReduceMotion();
-  const shouldAnimate = !disableAnimation && !reduceMotion;
+  const shouldAnimate =
+    Boolean(IconComponent) && !disableAnimation && reduceMotion === false;
   // `MobileColor` exposes `textMuted`, not `subtle` — see
   // `packages/design-tokens/mobile.d.ts`.
   const resolvedIconColor = iconColor ?? colors.textMuted;
 
-  // No persistent pulse loop — static icon reads as more mature/trustworthy.
-  // The entrance animation below already provides the "alive" signal on mount.
-
-  // Animation values for staggered entrance
-  const [containerOpacity] = useState(
-    () => new Animated.Value(shouldAnimate ? 0 : 1),
-  );
-  const [containerScale] = useState(
-    () => new Animated.Value(shouldAnimate ? 0.95 : 1),
-  );
-  const [iconOpacity] = useState(
-    () => new Animated.Value(shouldAnimate ? 0 : 1),
-  );
-  const [iconScale] = useState(
-    () => new Animated.Value(shouldAnimate ? 0.9 : 1),
-  );
-  const [actionOpacity] = useState(
-    () => new Animated.Value(shouldAnimate ? 0 : 1),
-  );
-  const [actionTranslateY] = useState(
-    () => new Animated.Value(shouldAnimate ? 8 : 0),
-  );
+  const [iconScale] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
     if (!shouldAnimate) return;
 
-    // Staggered entrance animation
-    Animated.sequence([
-      // Container fade in
-      Animated.parallel([
-        Animated.spring(containerOpacity, {
-          toValue: 1,
-          useNativeDriver: true,
-          damping: 20,
-          stiffness: 100,
-        }),
-        Animated.spring(containerScale, {
-          toValue: 1,
-          useNativeDriver: true,
-          damping: 20,
-          stiffness: 100,
-        }),
-      ]),
-      // Icon entrance (slight delay)
-      Animated.parallel([
-        Animated.spring(iconOpacity, {
-          toValue: 1,
-          useNativeDriver: true,
-          damping: 15,
-          stiffness: 120,
-        }),
-        Animated.spring(iconScale, {
-          toValue: 1,
-          useNativeDriver: true,
-          damping: 15,
-          stiffness: 120,
-        }),
-      ]),
-      // Action button entrance
-      Animated.parallel([
-        Animated.spring(actionOpacity, {
-          toValue: 1,
-          useNativeDriver: true,
-          damping: 15,
-          stiffness: 100,
-        }),
-        Animated.spring(actionTranslateY, {
-          toValue: 0,
-          useNativeDriver: true,
-          damping: 15,
-          stiffness: 100,
-        }),
-      ]),
-    ]).start();
-  }, [
-    shouldAnimate,
-    containerOpacity,
-    containerScale,
-    iconOpacity,
-    iconScale,
-    actionOpacity,
-    actionTranslateY,
-  ]);
+    // Text and actions already render at full opacity.
+    iconScale.setValue(1);
+    const animation = Animated.sequence([
+      Animated.spring(iconScale, {
+        toValue: 1.06,
+        useNativeDriver: true,
+        damping: 20,
+        stiffness: 120,
+      }),
+      Animated.spring(iconScale, {
+        toValue: 1,
+        useNativeDriver: true,
+        damping: 20,
+        stiffness: 120,
+      }),
+    ]);
+    animation.start();
+    return () => animation.stop();
+  }, [shouldAnimate, iconScale]);
 
   const handleActionPress = () => {
     if (action?.onPress) {
@@ -183,11 +135,7 @@ export function EmptyState({
   };
 
   return (
-    <Animated.View
-      style={{
-        opacity: containerOpacity,
-        transform: [{ scale: containerScale }],
-      }}
+    <View
       className={cx(
         "flex items-center justify-center",
         compact ? "py-6 px-4 gap-2" : "py-12 px-6 gap-3",
@@ -196,10 +144,9 @@ export function EmptyState({
     >
       {IconComponent && (
         <Animated.View
-          style={{
-            opacity: iconOpacity,
-            transform: [{ scale: iconScale }],
-          }}
+          style={
+            shouldAnimate ? { transform: [{ scale: iconScale }] } : undefined
+          }
         >
           <View
             className={cx(
@@ -239,13 +186,7 @@ export function EmptyState({
       )}
 
       {action && (
-        <Animated.View
-          style={{
-            opacity: actionOpacity,
-            transform: [{ translateY: actionTranslateY }],
-          }}
-          className="mt-2"
-        >
+        <View className="mt-2">
           <Pressable
             onPress={handleActionPress}
             accessibilityRole="button"
@@ -266,9 +207,9 @@ export function EmptyState({
               {action.label}
             </Text>
           </Pressable>
-        </Animated.View>
+        </View>
       )}
-    </Animated.View>
+    </View>
   );
 }
 

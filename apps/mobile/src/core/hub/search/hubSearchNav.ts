@@ -11,12 +11,16 @@ import type { Href } from "expo-router";
 
 import type { Hit, HubModuleId } from "./searchTypes";
 
-const MODULE_ROUTES: Record<HubModuleId, string> = {
+const MODULE_ROUTES: Record<HubModuleId, Href> = {
   finyk: "/(tabs)/finyk",
   fizruk: "/(tabs)/fizruk",
   routine: "/(tabs)/routine",
   nutrition: "/(tabs)/nutrition",
 };
+
+export function hrefForModule(moduleId: HubModuleId): Href {
+  return MODULE_ROUTES[moduleId];
+}
 
 /**
  * Resolve a hit's target to a typed Expo Router `Href` so the caller can
@@ -31,9 +35,8 @@ const MODULE_ROUTES: Record<HubModuleId, string> = {
 export function hrefForHit(hit: Hit): Href | null {
   switch (hit.target.kind) {
     case "module":
-      return MODULE_ROUTES[hit.target.moduleId] as Href;
     case "action":
-      return MODULE_ROUTES[hit.target.moduleId] as Href;
+      return hrefForModule(hit.target.moduleId);
     case "settings":
       return "/settings" as Href;
     case "assistant":

@@ -9,6 +9,7 @@
 
 import { dateKeyFromDate, isValidDateKey } from "./dateKeys.js";
 import { DEFAULT_ROUTINE_GLYPH, resolveHabitGlyph } from "./glyphs.js";
+import { isReminderTime, minutesOfDay } from "./reminderTime.js";
 import type {
   Habit,
   HabitDraft,
@@ -63,15 +64,6 @@ export const REMINDER_PRESETS: readonly ReminderPreset[] = [
 ];
 
 /** `"HH:MM"` → хвилини від опівночі; `null` для нерозбірного вводу. */
-function minutesOfDay(time: string): number | null {
-  const m = /^(\d{2}):(\d{2})$/.exec(time);
-  if (!m) return null;
-  const h = Number(m[1]);
-  const min = Number(m[2]);
-  if (h > 23 || min > 59) return null;
-  return h * 60 + min;
-}
-
 /** Відстань між двома моментами доби по колу — 23:30 і 00:30 різнить година. */
 function circularDistance(a: number, b: number): number {
   const raw = Math.abs(a - b);
@@ -156,12 +148,10 @@ export function normalizeReminderTimes(
   habit: Pick<Habit, "reminderTimes" | "timeOfDay">,
 ): string[] {
   if (Array.isArray(habit.reminderTimes) && habit.reminderTimes.length > 0) {
-    return habit.reminderTimes.filter(
-      (t) => typeof t === "string" && /^\d{2}:\d{2}$/.test(t),
-    );
+    return habit.reminderTimes.filter(isReminderTime);
   }
   const legacy = habit.timeOfDay && String(habit.timeOfDay).trim();
-  if (legacy && /^\d{2}:\d{2}$/.test(legacy)) return [legacy];
+  if (isReminderTime(legacy)) return [legacy];
   return [];
 }
 
@@ -301,13 +291,13 @@ export function habitDraftToPatch(
         .trim()
         .slice(0, 5),
     )
-    .filter((t) => /^\d{2}:\d{2}$/.test(t));
+    .filter(isReminderTime);
 
+  const legacyTime = String(draft.timeOfDay ?? "")
+    .trim()
+    .slice(0, 5);
   const timeOfDay =
-    reminderTimes[0] ||
-    (draft.timeOfDay && String(draft.timeOfDay).trim()
-      ? String(draft.timeOfDay).trim().slice(0, 5)
-      : "");
+    reminderTimes[0] ?? (isReminderTime(legacyTime) ? legacyTime : "");
 
   const recurrence = draft.recurrence || "daily";
   const startDate = draft.startDate || dateKeyFromDate(routineTodayDate());

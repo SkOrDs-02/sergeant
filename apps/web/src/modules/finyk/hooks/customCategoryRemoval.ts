@@ -13,7 +13,11 @@
  */
 import { parseRefundCategory } from "@sergeant/finyk-domain/lib/refundCredits";
 import type { Budget } from "@sergeant/finyk-domain/domain/types";
-import { limitBudgetCategoryIds } from "@sergeant/finyk-domain/domain/budget";
+import {
+  limitBudgetCategoryIds,
+  normalizeLimitBudget,
+} from "@sergeant/finyk-domain/domain/budget";
+import { stableStringify } from "@sergeant/finyk-domain/domain/prefsDelta";
 import type {
   CustomCategory,
   ManualExpense,
@@ -43,6 +47,45 @@ export interface CustomCategoryRemoval {
 /** «Інше» відповідного напряму (рішення 2026-10-23). */
 export function defaultCategoryFor(category: CustomCategory): string {
   return category.kind === "income" ? "other-income" : "other";
+}
+
+export function reassignCategorySplit(
+  splits: TxSplit[],
+  removedId: string,
+  target: string,
+): TxSplit[] | undefined {
+  const next = splits.map((part) =>
+    part.categoryId === removedId ? { ...part, categoryId: target } : part,
+  );
+  return next.filter((part) => part.categoryId && part.amount > 0).length >= 2
+    ? next
+    : undefined;
+}
+
+export function restoreCategorySplits(
+  current: TxSplitsMap,
+  removal: CustomCategoryRemoval,
+): TxSplitsMap {
+  const restored = { ...current };
+  for (const [txId, original] of Object.entries(removal.splits)) {
+    const expected = reassignCategorySplit(
+      original,
+      removal.category.id,
+      removal.reassignedTo,
+    );
+    const live = current[txId];
+    const unchanged =
+      expected === undefined
+        ? live === undefined
+        : live?.length === expected.length &&
+          live.every(
+            (part, i) =>
+              part.categoryId === expected[i]?.categoryId &&
+              part.amount === expected[i]?.amount,
+          );
+    if (unchanged) restored[txId] = original;
+  }
+  return restored;
 }
 
 export function planCustomCategoryRemoval(input: {
@@ -102,14 +145,38 @@ export function restoreCategoryList(
   return next;
 }
 
-/** Ліміти: оригінал замінює поточну версію за id або повертається, якщо ліміт зник. */
+/** Комбінований ліміт лишається, поки в ньому є інші категорії. */
+export function removeCategoryFromBudget(
+  budget: Budget,
+  categoryId: string,
+): Budget | undefined {
+  if (budget.type !== "limit") return budget;
+  const currentIds = limitBudgetCategoryIds(budget);
+  if (!currentIds.includes(categoryId)) return budget;
+  const categoryIds = currentIds.filter((id) => id !== categoryId);
+  if (categoryIds.length === 0) return undefined;
+  return normalizeLimitBudget({ ...budget, categoryIds });
+}
+
+/** Повернути стан ліміту, якщо його не змінили після видалення категорії. */
 export function restoreBudgetList(
   prev: Budget[],
   r: CustomCategoryRemoval,
 ): Budget[] {
-  const byId = new Map(r.budgets.map((b) => [b.id, b]));
-  const out = prev.map((b) => byId.get(b.id) ?? b);
-  const present = new Set(prev.map((b) => b.id));
-  for (const b of r.budgets) if (!present.has(b.id)) out.push(b);
+  const originalById = new Map(r.budgets.map((budget) => [budget.id, budget]));
+  const out = prev.map((current) => {
+    const original = originalById.get(current.id);
+    if (!original) return current;
+    originalById.delete(current.id);
+    const expected = removeCategoryFromBudget(original, r.category.id);
+    return expected && stableStringify(current) === stableStringify(expected)
+      ? original
+      : current;
+  });
+  for (const original of originalById.values()) {
+    if (removeCategoryFromBudget(original, r.category.id) === undefined) {
+      out.push(original);
+    }
+  }
   return out;
 }

@@ -4,9 +4,8 @@
  * Stage 13 PR #071 of `https://github.com/Skords-01/Sergeant/blob/d068c73a2f21881d5c1305544fe99f3ea8be81f4/docs/90-work/planning/archive/storage-roadmap.md` — mirror of
  * `apps/web/src/modules/nutrition/domain/nutritionBackup.ts`. Reads
  * via the SQLite warm cache (`loadNutritionLog` / `loadNutritionPrefs` /
- * `loadActivePantryId` / `loadPantries`); writes via the dual-write
- * triggers (`saveNutritionLog` / `saveNutritionPrefs` /
- * `saveActivePantryId` / `savePantries`). After Stage 8 PR
+ * `loadActivePantryId` / `loadPantries`); restores via one awaited
+ * dual-write batch. After Stage 8 PR
  * #057n-tombstone-mobile the MMKV slots are empty, so the prior
  * direct-MMKV pass-through in `hubBackup.ts` was a no-op on import and
  * a stale read on export. Mirroring web's pattern restores parity.
@@ -19,6 +18,7 @@ import {
   type NutritionPrefs,
   type Pantry,
   type PantryItem,
+  type PantryItemSource,
 } from "@sergeant/nutrition-domain";
 
 import {
@@ -26,11 +26,14 @@ import {
   loadNutritionLog,
   loadNutritionPrefs,
   loadPantries,
-  saveActivePantryId,
-  saveNutritionLog,
-  saveNutritionPrefs,
-  savePantries,
 } from "./nutritionStore";
+import {
+  extractMealSnapshots,
+  extractPantrySnapshots,
+  peekNutritionDualWriteState,
+} from "./dualWriteState";
+import { getCachedNutritionSqliteState } from "./sqliteReader";
+import { dualWriteNutritionState } from "./sqliteWriter";
 
 export const NUTRITION_BACKUP_KIND = "hub-nutrition-backup";
 export const NUTRITION_BACKUP_SCHEMA_VERSION = 1;
@@ -59,6 +62,52 @@ function safeNumber(x: unknown, fallback: number | null = null): number | null {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function normalizePantryItemSources(
+  raw: unknown,
+): PantryItemSource[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const sources: PantryItemSource[] = [];
+  // A partial list would no longer account for the saved item quantity.
+  for (const source of raw as unknown[]) {
+    if (!source || typeof source !== "object") return undefined;
+    const rec = source as Record<string, unknown>;
+    const name = typeof rec.name === "string" ? rec.name.trim() : "";
+    const unit = typeof rec.unit === "string" ? rec.unit.trim() : "";
+    const qty = rec.qty;
+    const addedAt = rec.addedAt;
+    if (
+      !name ||
+      !unit ||
+      typeof qty !== "number" ||
+      !Number.isFinite(qty) ||
+      qty <= 0
+    ) {
+      return undefined;
+    }
+    if (addedAt != null && typeof addedAt !== "string") return undefined;
+
+    const item: PantryItemSource = {
+      name,
+      qty,
+      unit,
+      addedAt: addedAt ?? null,
+    };
+    for (const key of ["packCount", "packGrams", "originalQty"] as const) {
+      const value = rec[key];
+      if (value === undefined) continue;
+      if (
+        value !== null &&
+        (typeof value !== "number" || !Number.isFinite(value))
+      ) {
+        return undefined;
+      }
+      item[key] = value;
+    }
+    sources.push(item);
+  }
+  return sources;
+}
+
 function normalizePantryItem(x: unknown): PantryItem | null {
   if (!x || typeof x !== "object") return null;
   const rec = x as Record<string, unknown>;
@@ -74,7 +123,16 @@ function normalizePantryItem(x: unknown): PantryItem | null {
     rec.notes == null || rec.notes === ""
       ? null
       : safeString(rec.notes, "").trim();
-  return { name, qty, unit, notes };
+  const id = typeof rec.id === "string" ? rec.id.trim() : "";
+  const sources = normalizePantryItemSources(rec.sources);
+  return {
+    ...(id ? { id } : {}),
+    name,
+    qty,
+    unit,
+    notes,
+    ...(sources ? { sources } : {}),
+  };
 }
 
 function normalizePantry(x: unknown): Pantry | null {
@@ -128,11 +186,13 @@ export function buildNutritionBackupPayload(): NutritionBackupPayload {
 }
 
 /**
- * Apply a Nutrition backup payload. Routes each slice through the
- * mobile dual-write pipeline so the SQLite tables become source of
- * truth and the hooks pick up the restored state on next overlay tick.
+ * Restore the slices supplied by the file in one dual-write batch.
+ * An absent slice keeps the current value, and a present empty slice
+ * replaces the previous value with an empty one.
  */
-export function applyNutritionBackupPayload(payload: unknown): void {
+export async function applyNutritionBackupPayload(
+  payload: unknown,
+): Promise<void> {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     throw new Error("Некоректний бекап харчування.");
   }
@@ -148,18 +208,46 @@ export function applyNutritionBackupPayload(payload: unknown): void {
     throw new Error("Некоректні дані бекапу харчування.");
   }
 
-  const normalizedPantries = Array.isArray(data.pantries)
-    ? data.pantries.map(normalizePantry).filter((v): v is Pantry => v != null)
-    : [];
-  const activePantryId = safeString(data.activePantryId, "home") || "home";
-  const prefs = normalizePrefs(data.prefs);
+  if (getCachedNutritionSqliteState().refreshedAt === null) {
+    throw new Error("Дані харчування ще завантажуються. Спробуй ще раз.");
+  }
+  const prev = peekNutritionDualWriteState();
+  if (!prev) {
+    throw new Error("Сховище харчування недоступне. Спробуй ще раз.");
+  }
 
-  // Pantries write piggy-backs the active-pantry id in the same op so
-  // the dual-write trigger sees both fields move together.
-  savePantries(normalizedPantries, activePantryId);
-  saveActivePantryId(activePantryId);
-  saveNutritionPrefs(prefs);
-  if (data.log && typeof data.log === "object" && !Array.isArray(data.log)) {
-    saveNutritionLog(normalizeNutritionLog(data.log));
+  const { pantries, log, prefs, activePantryId } = data;
+  const outcome = await dualWriteNutritionState(prev, {
+    ...prev,
+    pantries: Array.isArray(pantries)
+      ? extractPantrySnapshots(
+          pantries.map(normalizePantry).filter((p): p is Pantry => p !== null),
+        )
+      : prev.pantries,
+    meals:
+      log && typeof log === "object" && !Array.isArray(log)
+        ? extractMealSnapshots(normalizeNutritionLog(log))
+        : prev.meals,
+    prefs:
+      prefs !== undefined || activePantryId !== undefined
+        ? {
+            prefsJson:
+              prefs === undefined && prev.prefs
+                ? prev.prefs.prefsJson
+                : JSON.stringify(normalizePrefs(prefs)),
+            activePantryId:
+              activePantryId === undefined
+                ? (prev.prefs?.activePantryId ?? null)
+                : safeString(activePantryId, "home") || "home",
+          }
+        : prev.prefs,
+  });
+
+  if (outcome.status === "skipped") {
+    if (outcome.reason === "no-ops") return;
+    throw new Error("Сховище харчування недоступне. Спробуй ще раз.");
+  }
+  if (outcome.result.errored > 0 || outcome.result.skipped > 0) {
+    throw new Error("Не вдалося відновити всі дані харчування.");
   }
 }

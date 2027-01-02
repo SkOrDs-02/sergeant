@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// Status: Active.
 import { describe, it, expect } from "vitest";
 import {
   normalizeTransaction,
@@ -40,6 +41,64 @@ describe("normalizeTransaction — канонічні поля", () => {
     expect(tx.time).toBe(
       Math.floor(Date.parse("2024-01-15T10:30:00.000Z") / 1000),
     );
+  });
+
+  it("підтримує Date, а також старі поля merchantName і comment", () => {
+    const date = new Date("2024-01-15T10:30:00.123Z");
+    expect(
+      normalizeTransaction({
+        id: "legacy",
+        date,
+        merchantName: "  Сільпо ",
+        comment: "  Покупки на тиждень ",
+      }),
+    ).toMatchObject({
+      date: "2024-01-15T10:30:00.000Z",
+      merchant: "Сільпо",
+      note: "Покупки на тиждень",
+    });
+  });
+
+  it.each([
+    new Date(Number.NaN),
+    "  ",
+    "31.02.2024",
+    1e20,
+    "100000000000000000000",
+  ])("використовує епоху для заданої, але нечитаної дати %#", (date) => {
+    expect(normalizeTransaction({ id: "bad-date", date })).toMatchObject({
+      time: 0,
+      date: "1970-01-01T00:00:00.000Z",
+    });
+  });
+
+  it.each(["2025-02-29", "2026-04-31T08:00:00+03:00"])(
+    "ставить резервний час для неіснуючої дати %s і зберігає операцію",
+    (date) => {
+      expect(
+        normalizeTransaction({ id: "bad-calendar-date", date, amount: -1234 }),
+      ).toMatchObject({
+        id: "bad-calendar-date",
+        amount: -1234,
+        time: 0,
+        date: "1970-01-01T00:00:00.000Z",
+      });
+    },
+  );
+
+  it("приймає дійсне 29 лютого з часовим поясом", () => {
+    expect(
+      normalizeTransaction({
+        id: "leap-date",
+        date: "2024-02-29T00:30:00+03:00",
+        amount: -1234,
+      }),
+    ).toMatchObject({
+      id: "leap-date",
+      amount: -1234,
+      date: "2024-02-28T21:30:00.000Z",
+      time: Date.UTC(2024, 1, 28, 21, 30) / 1000,
+    });
   });
 
   it("гарантує amount як number навіть зі string-входу", () => {

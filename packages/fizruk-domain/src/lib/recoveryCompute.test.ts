@@ -1,3 +1,4 @@
+// Status: Active.
 import { afterEach, describe, it, expect } from "vitest";
 import {
   loadPointsForItem,
@@ -17,6 +18,25 @@ import {
 const WB_NOW = Date.parse("2026-01-01T12:00:00Z");
 
 describe("fizruk/recoveryCompute", () => {
+  it("порожній ідентифікатор мʼяза зі старого запису не отримує навантаження", () => {
+    const now = Date.parse("2026-01-10T12:00:00Z");
+    const work = [
+      {
+        startedAt: new Date(now).toISOString(),
+        items: [
+          {
+            type: "strength",
+            sets: [{ weightKg: 20, reps: 10 }],
+            musclesPrimary: ["", "biceps"],
+          } as never,
+        ],
+      },
+    ];
+    const by = computeRecoveryBy(work, { biceps: "Біцепс" }, now);
+    expect(by["biceps"]).toMatchObject({ lastAt: now, status: "red" });
+    expect(by[""]?.lastAt ?? null).toBeNull();
+    expect(by[""]?.load14d ?? 0).toBe(0);
+  });
   it("loadPointsForItem supports strength/time/distance", () => {
     expect(
       loadPointsForItem({
@@ -166,6 +186,45 @@ describe("fizruk/recoveryCompute", () => {
     expect(by["chest"]!.load7d).toBe(0);
     expect(by["chest"]!.load14d).toBe(0);
   });
+
+  it.each([
+    { days: 7, extraMs: 0, load7d: 1, load14d: 1 },
+    { days: 7, extraMs: 1, load7d: 0, load14d: 1 },
+    { days: 14, extraMs: 0, load7d: 0, load14d: 1 },
+    { days: 14, extraMs: 1, load7d: 0, load14d: 0 },
+  ])(
+    "враховує старий запис без назви м’яза на межі $days діб + $extraMs мс",
+    ({ days, extraMs, load7d, load14d }) => {
+      const now = Date.parse("2026-01-15T12:00:00Z");
+      const at = now - days * 86_400_000 - extraMs;
+      const workouts = [
+        {
+          startedAt: new Date(at).toISOString(),
+          items: [
+            {
+              id: "item-1",
+              exerciseId: "legacy-time-exercise",
+              nameUk: "Вправа на час",
+              primaryGroup: "back",
+              type: "time" as const,
+              durationSec: 240,
+              musclesPrimary: ["legacy-muscle"],
+              musclesSecondary: [],
+            },
+          ],
+        },
+      ];
+
+      expect(
+        computeRecoveryBy(workouts, {}, now)["legacy-muscle"],
+      ).toMatchObject({
+        label: "legacy-muscle",
+        lastAt: at,
+        load7d,
+        load14d,
+      });
+    },
+  );
 
   it("counts no load for a workout dated in the future", () => {
     const nowMs = Date.parse("2026-01-15T12:00:00Z");

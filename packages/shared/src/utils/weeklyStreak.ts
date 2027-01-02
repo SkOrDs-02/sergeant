@@ -24,8 +24,8 @@ export interface WeeklyStreakBreakdown {
   readonly brokenOnWeekStart: string | null;
 }
 
-function normalizeTarget(value: number | undefined): number {
-  return Math.max(1, Math.floor(value ?? 1));
+function normalizeTarget(value: number, fallback = 1): number {
+  return Number.isFinite(value) ? Math.max(1, Math.floor(value)) : fallback;
 }
 
 export function kyivWeekStartKey(ms: number): string {
@@ -50,6 +50,10 @@ export function computeWeeklyStreakBreakdownFromInstants(
       ? deviceDayKey(new Date(deviceMondayStart(ms)))
       : kyivWeekStartKey(ms);
   const defaultTarget = normalizeTarget(targetPerWeek);
+  // Некоректна ціль з історії не має зараховувати порожній тиждень.
+  const targetForKey = targetForWeek
+    ? (key: string) => normalizeTarget(targetForWeek(key), defaultTarget)
+    : () => defaultTarget;
   const list = Array.isArray(instants) ? instants : [];
 
   const perWeek = new Map<string, number>();
@@ -67,9 +71,7 @@ export function computeWeeklyStreakBreakdownFromInstants(
   const currentWeekStart = mondayStartMs(now.getTime());
   const currentKey = weekKey(currentWeekStart);
   const currentWeekWorkouts = perWeek.get(currentKey) ?? 0;
-  const currentTarget = normalizeTarget(
-    targetForWeek ? targetForWeek(currentKey) : defaultTarget,
-  );
+  const currentTarget = targetForKey(currentKey);
 
   const empty: WeeklyStreakBreakdown = {
     weeks: 0,
@@ -92,9 +94,7 @@ export function computeWeeklyStreakBreakdownFromInstants(
   for (let i = 0; i < MAX_WEEKS_LOOKBACK; i++) {
     if (cursor < earliestWeekStart) break;
     const key = weekKey(cursor);
-    const target = normalizeTarget(
-      targetForWeek ? targetForWeek(key) : defaultTarget,
-    );
+    const target = targetForKey(key);
     if ((perWeek.get(key) ?? 0) < target) {
       brokenOnWeekStart = key;
       break;

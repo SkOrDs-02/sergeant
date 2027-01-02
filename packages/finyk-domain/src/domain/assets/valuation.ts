@@ -39,11 +39,13 @@ const KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** `YYYY-MM-DD` → номер дня від епохи; `null` для некоректного ключа. */
 export function dayNumber(key: string | null | undefined): number | null {
-  if (!key) return null;
-  const m = KEY_RE.exec(key);
-  if (!m) return null;
-  const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  return Number.isFinite(ms) ? Math.round(ms / DAY_MS) : null;
+  if (!key || !KEY_RE.test(key)) return null;
+  const day = new Date(`${key}T00:00:00Z`);
+  const ms = day.getTime();
+  // Date може тихо перенести неіснуючий день на наступний місяць.
+  if (!Number.isFinite(ms) || day.toISOString().slice(0, 10) !== key)
+    return null;
+  return ms / DAY_MS;
 }
 
 /** Номер дня → `YYYY-MM-DD`. */
@@ -69,13 +71,16 @@ export function addMonthsKey(
   anchorDay?: number,
 ): string | null {
   const m = KEY_RE.exec(key);
-  if (!m) return null;
+  if (!m || dayNumber(key) === null) return null;
   const total = Number(m[1]) * 12 + (Number(m[2]) - 1) + months;
   const year = Math.floor(total / 12);
   const month = total - year * 12;
-  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  if (year < 0 || year > 9999) return null;
+  const monthEnd = new Date(0);
+  monthEnd.setUTCFullYear(year, month + 1, 0);
+  const lastDay = monthEnd.getUTCDate();
   const day = Math.min(anchorDay ?? Number(m[3]), lastDay);
-  return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  return `${String(year).padStart(4, "0")}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 // ── Журнал ──────────────────────────────────────────────────────────────
@@ -91,9 +96,17 @@ export function sortedAssetEvents(
     .map((x) => x.e);
 }
 
+function nonNegativeEventAmount(e: AssetEvent): number | null {
+  const raw: unknown = e.amountMinor;
+  if (typeof raw !== "number" && (typeof raw !== "string" || !raw.trim())) {
+    return null;
+  }
+  const amount = Number(raw);
+  return Number.isFinite(amount) && amount >= 0 ? amount : null;
+}
+
 function amountOf(e: AssetEvent): number {
-  const v = Number(e.amountMinor);
-  return Number.isFinite(v) && v > 0 ? v : 0;
+  return nonNegativeEventAmount(e) ?? 0;
 }
 
 /** Вкладено на дату: Σ внесків − Σ повернень (у валюті активу). */
@@ -125,7 +138,7 @@ export function fundValueMinor(
   let value = 0;
   for (const e of sortedAssetEvents(asset)) {
     if ((dayNumber(e.date) as number) > todayDay) break;
-    if (e.type === "valuation") value = amountOf(e);
+    if (e.type === "valuation") value = nonNegativeEventAmount(e) ?? value;
     else if (e.type === "contribution") value += amountOf(e);
     else if (e.type === "withdrawal") value = Math.max(0, value - amountOf(e));
   }
@@ -210,8 +223,11 @@ export function depositValueMinor(
     if (e.type === "contribution") body += amountOf(e);
     else if (e.type === "withdrawal") body = Math.max(0, body - amountOf(e));
     else if (e.type === "valuation") {
-      body = amountOf(e);
-      accrued = 0;
+      const valuation = nonNegativeEventAmount(e);
+      if (valuation !== null) {
+        body = valuation;
+        accrued = 0;
+      }
     }
   }
   accrue(todayDay);
@@ -356,7 +372,7 @@ function estimateOvdpWithdrawalCount(
 
 function explicitCount(e: AssetEvent): number {
   const c = Math.floor(Number(e.count));
-  return c > 0 ? c : 0;
+  return Number.isFinite(c) && c > 0 ? c : 0;
 }
 
 /** Лоти на день `todayDay`; зупиняється перед `stopAt` (для ознаки неоднозначності). */
@@ -374,11 +390,8 @@ function buildOvdpLots(
     if (e.type === "contribution") {
       const cost = amountOf(e);
       const count =
-        Number(e.count) > 0
-          ? Math.floor(Number(e.count))
-          : nominal > 0
-            ? Math.max(1, Math.round(cost / nominal))
-            : 0;
+        explicitCount(e) ||
+        (nominal > 0 && cost > 0 ? Math.max(1, Math.round(cost / nominal)) : 0);
       if (count > 0) lots.push({ day, count, cost });
     } else if (e.type === "withdrawal") {
       // Повернення без `count` (привʼязане до банківської операції): кількість

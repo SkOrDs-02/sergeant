@@ -29,6 +29,7 @@ const wasm = vi.hoisted(() => {
     outbox: new Map<string, number | "broken">(),
     openHandles: 0,
     unlinkThrows: false,
+    unlinkRefused: new Set<string>(),
   };
   const norm = (name: string) => (name.startsWith("/") ? name : `/${name}`);
   return { state, norm };
@@ -67,6 +68,7 @@ vi.mock("@sqlite.org/sqlite-wasm", () => {
     importDb: async () => {},
     unlink(name: string) {
       if (wasm.state.unlinkThrows) throw new Error("unlink failed");
+      if (wasm.state.unlinkRefused.has(name)) return false;
       // Як справжній пул: `unlink` НЕ нормалізує ім'я (`deletePath`), тож
       // голе ім'я без скісної не знаходить файл. Нормалізує лише відкриття.
       return wasm.state.files.delete(name);
@@ -131,6 +133,7 @@ beforeEach(() => {
   wasm.state.outbox.clear();
   wasm.state.openHandles = 0;
   wasm.state.unlinkThrows = false;
+  wasm.state.unlinkRefused.clear();
   window.localStorage.clear();
   Object.defineProperty(globalThis.navigator, "storage", {
     value: undefined,
@@ -172,6 +175,64 @@ async function cleanupSettled(): Promise<void> {
 }
 
 describe("priv-05: після виходу файлу немає", () => {
+  it("читає лише рядки із маркера та ігнорує пошкоджений запис", () => {
+    const db = "sergeant-waiting.db";
+    window.localStorage.setItem(PENDING_SQLITE_WIPE_KEY, "{");
+    expect(readPendingSqliteWipes()).toEqual([]);
+    window.localStorage.setItem(
+      PENDING_SQLITE_WIPE_KEY,
+      JSON.stringify({ db }),
+    );
+    expect(readPendingSqliteWipes()).toEqual([]);
+    window.localStorage.setItem(
+      PENDING_SQLITE_WIPE_KEY,
+      JSON.stringify([null, 5, db]),
+    );
+    expect(readPendingSqliteWipes()).toEqual([db]);
+  });
+
+  it("зберігає маркер, якщо unlink не видалив файл, і завершує стирання пізніше", async () => {
+    const name = "sergeant-waiting.db";
+    wasm.state.files.add(`/${name}`);
+    wasm.state.unlinkRefused.add(`/${name}`);
+    window.localStorage.setItem(
+      PENDING_SQLITE_WIPE_KEY,
+      JSON.stringify([name]),
+    );
+
+    await getSqliteDb();
+    await cleanupSettled();
+    expect(wasm.state.files.has(`/${name}`)).toBe(true);
+    expect(readPendingSqliteWipes()).toEqual([name]);
+
+    wasm.state.unlinkRefused.clear();
+    __resetSqliteDbForTests();
+    await getSqliteDb();
+    await cleanupSettled();
+    expect(wasm.state.files.has(`/${name}`)).toBe(false);
+    expect(readPendingSqliteWipes()).toEqual([]);
+  });
+
+  it("прибирає бічні файли з маркера, якщо основний файл уже зник", async () => {
+    const name = "sergeant-interrupted.db";
+    wasm.state.files.add(`/${name}-journal`);
+    wasm.state.files.add(`/${name}-wal`);
+    wasm.state.files.add("/sergeant-anon.db-journal");
+    window.localStorage.setItem(
+      PENDING_SQLITE_WIPE_KEY,
+      JSON.stringify([name]),
+    );
+
+    await getSqliteDb();
+    await cleanupSettled();
+
+    expect([...wasm.state.files].sort()).toEqual([
+      "/sergeant-anon.db",
+      "/sergeant-anon.db-journal",
+    ]);
+    expect(readPendingSqliteWipes()).toEqual([]);
+  });
+
   it("успішний вихід: файл партиції зник з пулу, маркер знімає відкриття анонімної партиції", async () => {
     setSqliteUser("dave");
     await getSqliteDb();

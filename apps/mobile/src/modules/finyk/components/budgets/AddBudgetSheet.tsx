@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { isCalendarDayKey } from "@sergeant/shared/schemas";
 
 import type {
   Budget,
@@ -116,6 +117,11 @@ export function AddBudgetSheet({
         setError(res.error);
         return;
       }
+      const targetDate = form.targetDate.trim();
+      if (targetDate && !isCalendarDayKey(targetDate)) {
+        setError("Вкажіть дійсну дату у форматі YYYY-MM-DD");
+        return;
+      }
       const goalBudget: GoalBudget = {
         id: makeId(),
         type: "goal",
@@ -124,7 +130,7 @@ export function AddBudgetSheet({
         savedAmount: res.normalized.savedAmount,
         contributions: [],
         ...(form.emoji ? { emoji: form.emoji } : {}),
-        ...(form.targetDate ? { targetDate: form.targetDate } : {}),
+        ...(targetDate ? { targetDate } : {}),
       };
       onAdd(goalBudget);
     }

@@ -64,6 +64,13 @@ describe("selectModulePreview — finyk", () => {
     expect(preview.sub).toBeNull();
   });
 
+  it("показує перевитрату місячного плану в день без витрат", () => {
+    const raw = JSON.stringify({ todaySpent: 0, budgetLeft: -125 });
+    const preview = selectModulePreview("finyk", raw);
+    expect(preview.main).toBe("0 ₴");
+    expect(preview.sub).toMatch(/^Залишок плану: [−-]125 ₴$/);
+  });
+
   it("coerces non-number values to null", () => {
     const raw = JSON.stringify({ todaySpent: "200", budgetLeft: null });
     expect(selectModulePreview("finyk", raw)).toEqual({
@@ -133,6 +140,14 @@ describe("selectModulePreview — fizruk", () => {
 });
 
 describe("selectModulePreview — routine", () => {
+  it("обмежує шкалу прогресу й залишає показані лічильники точними", () => {
+    expect(
+      selectModulePreview("routine", '{"todayDone":3,"todayTotal":2}'),
+    ).toMatchObject({ main: "3/2", progress: 100 });
+    expect(
+      selectModulePreview("routine", '{"todayDone":-1,"todayTotal":2}'),
+    ).toMatchObject({ progress: 0 });
+  });
   it("renders todayDone/todayTotal + streak and computes progress", () => {
     const raw = JSON.stringify({ todayDone: 3, todayTotal: 6, streak: 4 });
     expect(selectModulePreview("routine", raw)).toEqual({
@@ -175,6 +190,15 @@ describe("selectModulePreview — routine", () => {
 });
 
 describe("selectModulePreview — nutrition", () => {
+  it("показує фактичні калорії понад ціллю на заповненій шкалі", () => {
+    expect(
+      selectModulePreview("nutrition", '{"todayCal":2500,"calGoal":2000}'),
+    ).toMatchObject({
+      main: "2500 ккал",
+      sub: "Ціль: 2000 ккал",
+      progress: 100,
+    });
+  });
   it("formats todayCal + calGoal and computes progress", () => {
     const raw = JSON.stringify({ todayCal: 1500, calGoal: 2000 });
     expect(selectModulePreview("nutrition", raw)).toEqual({

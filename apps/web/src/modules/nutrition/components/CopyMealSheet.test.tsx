@@ -57,4 +57,23 @@ describe("CopyMealSheet", () => {
     });
     expect(screen.getByRole("button", { name: "Скопіювати" })).toBeDisabled();
   });
+
+  it("копіює прийом після виправлення дати за допустимою межею", () => {
+    const onCopy = vi.fn();
+    render(
+      <CopyMealSheet mealType="lunch" onClose={vi.fn()} onCopy={onCopy} />,
+    );
+    const date = screen.getByLabelText("Дата копії");
+    const submit = screen.getByRole("button", { name: "Скопіювати" });
+
+    fireEvent.change(date, { target: { value: "2100-01-02" } });
+    expect(screen.getByText("Дата поза допустимим діапазоном.")).toBeVisible();
+    fireEvent.click(submit);
+    expect(onCopy).not.toHaveBeenCalled();
+    expect(submit).toBeDisabled();
+
+    fireEvent.change(date, { target: { value: "2100-01-01" } });
+    fireEvent.click(submit);
+    expect(onCopy).toHaveBeenCalledExactlyOnceWith("2100-01-01", "lunch");
+  });
 });

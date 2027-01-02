@@ -14,7 +14,7 @@
  */
 import { mergeItemsDetailed, type MergeItemResult } from "./mergeItems.js";
 import { placeForFood } from "./foodCategories.js";
-import { DEFAULT_PLACE_ID } from "./nutritionPantries.js";
+import { DEFAULT_PLACE_ID, makeDefaultPantry } from "./nutritionPantries.js";
 import {
   canonicalFoodKey,
   matchFoodName,
@@ -147,15 +147,16 @@ export function mergeItemsIntoPlacesDetailed(
   const orphans = [...byPlace.values()].flat();
   if (orphans.length === 0) return { pantries: out, dropped, results };
   const fallbackIdx = out.findIndex((p) => p.id === DEFAULT_PLACE_ID);
-  if (fallbackIdx < 0) return { pantries: out, dropped, results };
-  const fallback = out[fallbackIdx]!;
+  const fallback = out[fallbackIdx] ?? makeDefaultPantry();
   const res = mergeItemsDetailed(
     fallback.items,
     orphans.map((x) => x.item),
   );
   dropped.push(...res.dropped);
   collect(fallback.id, orphans, res);
-  out[fallbackIdx] = withItems(fallback, res.items);
+  const updated = withItems(fallback, res.items);
+  if (fallbackIdx < 0) out.push(updated);
+  else out[fallbackIdx] = updated;
   return { pantries: out, dropped, results };
 }
 
@@ -165,7 +166,11 @@ export function movePantryItem(
   from: { pantryId: string; localIdx: number },
   targetId: string,
 ): { pantries: Pantry[]; moved: PantryItem | null } {
-  if (from.pantryId === targetId)
+  if (
+    from.pantryId === targetId ||
+    !Number.isInteger(from.localIdx) ||
+    from.localIdx < 0
+  )
     return { pantries: [...pantries], moved: null };
   let moved: PantryItem | null = null;
   const stripped = pantries.map((p) => {
@@ -250,9 +255,24 @@ export function redistributePantries(pantries: readonly Pantry[]): Pantry[] {
   }
 
   const stripped = pantries.map((p) => withItems(p, staying.get(p.id) ?? []));
-  return mergeItemsIntoPlaces(
+  const detail = mergeItemsIntoPlacesDetailed(
     stripped,
     moving,
     (name) => target.get(matchFoodName(name)) ?? placeForFood(name),
   );
+  if (detail.dropped.length === 0) return detail.pantries;
+
+  // Несумісні одиниці не зливаються, але мають переїхати окремим рядком.
+  const separate = new Map<string, PantryItem[]>();
+  for (const result of detail.results) {
+    if (result.outcome !== "dropped" || result.pantryId == null) continue;
+    const item = moving[result.inputIndex]!;
+    const rows = separate.get(result.pantryId);
+    if (rows) rows.push(item);
+    else separate.set(result.pantryId, [item]);
+  }
+  return detail.pantries.map((p) => {
+    const rows = separate.get(p.id);
+    return rows ? withItems(p, [...p.items, ...rows]) : p;
+  });
 }

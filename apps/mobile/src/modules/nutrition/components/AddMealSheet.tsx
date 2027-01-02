@@ -92,6 +92,11 @@ interface AddMealSheetProps {
   initialMeal?: InitialMeal | null;
 }
 
+function parseMacroInput(input: string): number | null {
+  const value = input.trim();
+  return value === "" ? null : Number(value.replace(",", "."));
+}
+
 export function AddMealSheet({
   open,
   onClose,
@@ -128,11 +133,10 @@ export function AddMealSheet({
           name: String(initialMeal.name || ""),
           mealType: initialMeal.mealType || "breakfast",
           time: initialMeal.time || currentTime(),
-          kcal: mac.kcal != null ? String(Math.round(mac.kcal)) : "",
-          protein_g:
-            mac.protein_g != null ? String(Math.round(mac.protein_g)) : "",
-          fat_g: mac.fat_g != null ? String(Math.round(mac.fat_g)) : "",
-          carbs_g: mac.carbs_g != null ? String(Math.round(mac.carbs_g)) : "",
+          kcal: String(mac.kcal ?? ""),
+          protein_g: String(mac.protein_g ?? ""),
+          fat_g: String(mac.fat_g ?? ""),
+          carbs_g: String(mac.carbs_g ?? ""),
           err: "",
         });
         setMacroSource("manual");
@@ -183,10 +187,10 @@ export function AddMealSheet({
       setForm((s) => ({ ...s, err: "Введи назву страви." }));
       return;
     }
-    const kcal = form.kcal === "" ? null : Number(form.kcal);
-    const protein_g = form.protein_g === "" ? null : Number(form.protein_g);
-    const fat_g = form.fat_g === "" ? null : Number(form.fat_g);
-    const carbs_g = form.carbs_g === "" ? null : Number(form.carbs_g);
+    const kcal = parseMacroInput(form.kcal);
+    const protein_g = parseMacroInput(form.protein_g);
+    const fat_g = parseMacroInput(form.fat_g);
+    const carbs_g = parseMacroInput(form.carbs_g);
     if (
       [kcal, protein_g, fat_g, carbs_g].some(
         (n) => n != null && (!Number.isFinite(n) || n < 0),
@@ -321,7 +325,11 @@ export function AddMealSheet({
         }));
         return;
       }
-      setForm((s) => ({ ...s, ...mapPhotoResultToMealForm(r) }));
+      setForm((s) => ({
+        ...mapPhotoResultToMealForm(r),
+        mealType: s.mealType,
+        time: s.time,
+      }));
       setPhotoSession((ps) => (ps ? { ...ps, prior: r } : null));
       const g2 = r.portion?.gramsApprox;
       if (g2 != null && g2 > 0) {

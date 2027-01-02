@@ -11,6 +11,7 @@ import { Input } from "@shared/components/ui/Input";
 import { MoneyInput } from "@shared/components/ui/MoneyInput";
 import { Label } from "@shared/components/ui/FormField";
 import { DateField } from "@shared/components/ui/DateField";
+import { classifyDateBound } from "@shared/lib/time/dateBounds";
 import { MorphChevron } from "@shared/components/ui/MorphChevron";
 import { GoalContributionHistory } from "./GoalContributionHistory";
 import { webKVStore } from "@shared/lib/storage/storage";
@@ -182,12 +183,16 @@ function GoalBudgetCardComponent({
     draftTarget > 0 &&
     !draftTargetFractional;
   const draftNameValid = draft.name.trim() !== "";
+  const draftDateValid =
+    draft.targetDate === "" ||
+    classifyDateBound(draft.targetDate) !== "invalid";
   const draftChanged =
     draft.name.trim() !== (budget.name ?? "") ||
     draftTarget !== budget.targetAmount ||
     draft.targetDate !== (budget.targetDate ?? "") ||
     draft.linkedJarId !== (linkedJarId ?? "");
-  const canSave = draftNameValid && draftTargetValid && draftChanged;
+  const canSave =
+    draftNameValid && draftTargetValid && draftDateValid && draftChanged;
 
   const handleSave = () => {
     if (!canSave || draftTarget === null) return;

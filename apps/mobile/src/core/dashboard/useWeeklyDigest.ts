@@ -46,10 +46,18 @@ export function useWeeklyDigest(selectedWeekKey?: string) {
   });
 
   const mutation = useMutation({
-    mutationFn: async (key: string) => {
-      const json = (await api.weeklyDigest.generate(
-        buildWeeklyDigestPayload(key),
-      )) as { report?: unknown; generatedAt?: string };
+    mutationFn: async ({
+      weekKey: key,
+      ifAbsent,
+    }: {
+      weekKey: string;
+      ifAbsent?: boolean;
+    }) => {
+      const json = (await api.weeklyDigest.generate({
+        ...buildWeeklyDigestPayload(key),
+        weekKey: key,
+        ...(ifAbsent ? { ifAbsent: true } : {}),
+      })) as { report?: unknown; generatedAt?: string };
 
       if (!json.generatedAt) {
         throw new Error("Сервер не повернув generatedAt");
@@ -97,20 +105,26 @@ export function useWeeklyDigest(selectedWeekKey?: string) {
 
   const { mutateAsync } = mutation;
 
-  const generate = useCallback(async () => {
-    if (!isCurrentWeek) return null;
-    try {
-      const result = await mutateAsync(weekKey);
-      return {
-        ...(result.report as object),
-        generatedAt: result.generatedAt,
-        weekKey: result.weekKey,
-        weekRange: result.weekRange,
-      };
-    } catch {
-      return null;
-    }
-  }, [weekKey, isCurrentWeek, mutateAsync]);
+  const generate = useCallback(
+    async ({ autoWeekKey }: { autoWeekKey?: string } = {}) => {
+      if (!autoWeekKey && !isCurrentWeek) return null;
+      try {
+        const result = await mutateAsync({
+          weekKey: autoWeekKey ?? weekKey,
+          ifAbsent: Boolean(autoWeekKey),
+        });
+        return {
+          ...(result.report as object),
+          generatedAt: result.generatedAt,
+          weekKey: result.weekKey,
+          weekRange: result.weekRange,
+        };
+      } catch {
+        return null;
+      }
+    },
+    [weekKey, isCurrentWeek, mutateAsync],
+  );
 
   return {
     digest: query.data ?? null,

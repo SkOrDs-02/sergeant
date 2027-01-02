@@ -943,6 +943,30 @@ describe("AddMealSheet — source step (with templates)", () => {
       expect(onSave.mock.calls[0]![2]).toBeUndefined();
     });
 
+    it("переносить запис після виправлення дати за допустимою межею", () => {
+      const onSave = vi.fn();
+      renderSheet({ ...editProps, onSave });
+      const date = screen.getByLabelText("Дата запису");
+      const submit = screen.getByRole("button", { name: "Зберегти зміни" });
+
+      fireEvent.change(date, { target: { value: "1969-12-31" } });
+      expect(
+        screen.getByText("Дата поза допустимим діапазоном."),
+      ).toBeVisible();
+      fireEvent.click(submit);
+      expect(onSave).not.toHaveBeenCalled();
+      expect(submit).toBeDisabled();
+
+      fireEvent.change(date, { target: { value: "1970-01-01" } });
+      fireEvent.click(submit);
+      expect(onSave).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ id: "m1" }),
+        null,
+        "1970-01-01",
+        { multiRow: false, pantryTicket: null },
+      );
+    });
+
     it("поля дати немає при створенні запису", () => {
       renderSheet();
       expect(screen.queryByLabelText("Дата запису")).toBeNull();

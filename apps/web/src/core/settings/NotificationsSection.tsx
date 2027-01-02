@@ -140,7 +140,7 @@ export function NotificationsSection() {
   // читались один раз у `useState` (слухач `storage` був мертвий — LS
   // tombstoned), і запис ЦІЛОГО застарілого об'єкта стирав на сервері шаблони
   // страв, ціль і воду.
-  const { prefs: nutritionPrefs, hydrated: nutritionHydrated } =
+  const { prefs: nutritionPrefs, writable: nutritionWritable } =
     useNutritionPrefsSnapshot();
   // Кеш оновлюється асинхронно після запису, а контрольований number-інпут
   // мусить відповідати на введення одразу: чернетка живе до blur.
@@ -392,7 +392,7 @@ export function NotificationsSection() {
           label="Нагадування про їжу"
           description="Щоденне нагадування записати прийоми їжі."
           checked={Boolean(nutritionPrefs.reminderEnabled)}
-          disabled={!nutritionHydrated}
+          disabled={!nutritionWritable}
           onChange={handleNutritionToggle}
         />
         {installHint === "nutrition" && <IosInstallPushHint className="mt-2" />}
@@ -411,7 +411,7 @@ export function NotificationsSection() {
                 step={1}
                 className="px-2"
                 value={reminderHourDraft ?? nutritionPrefs.reminderHour ?? 12}
-                disabled={!nutritionHydrated}
+                disabled={!nutritionWritable}
                 onBlur={() => setReminderHourDraft(null)}
                 onChange={(e) => {
                   const reminderHour = Math.min(

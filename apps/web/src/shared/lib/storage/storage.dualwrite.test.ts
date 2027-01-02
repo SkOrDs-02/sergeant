@@ -39,7 +39,8 @@ vi.mock("../../../core/db/kvStoreBoot", () => ({
 }));
 
 // Importing *after* `vi.mock` so the mock factory is registered.
-import { webKVStore } from "./storage";
+import { canUseWebKVStore, webKVStore } from "./storage";
+import { createModuleStorage } from "./createModuleStorage";
 
 interface FakeKvStore extends KVStore {
   readonly getString: Mock<(key: string) => string | null>;
@@ -118,6 +119,7 @@ describe("webKVStore resolve ladder (post-dual-write)", () => {
     it("reads / writes via localStorage when SQLite adapter is null", () => {
       installFakeLocalStorage();
 
+      expect(canUseWebKVStore()).toBe(true);
       webKVStore.setString("alpha", "1");
       expect(webKVStore.getString("alpha")).toBe("1");
       expect(localStorage.getItem("alpha")).toBe("1");
@@ -136,10 +138,33 @@ describe("webKVStore resolve ladder (post-dual-write)", () => {
   });
 
   describe("rung 3 — memory fallback (no SQLite, no LS)", () => {
+    it("дозволяє KV у браузері, який блокує доступ до localStorage", () => {
+      Object.defineProperty(globalThis, "localStorage", {
+        configurable: true,
+        get() {
+          throw new DOMException("Storage access denied", "SecurityError");
+        },
+      });
+      expect(canUseWebKVStore()).toBe(true);
+      webKVStore.setString("restricted", "kept");
+      expect(webKVStore.getString("restricted")).toBe("kept");
+      webKVStore.remove("restricted");
+
+      const moduleStorage = createModuleStorage();
+      expect(moduleStorage.writeJSON("module-pref-memory", { unit: "г" })).toBe(
+        true,
+      );
+      expect(moduleStorage.readJSON("module-pref-memory")).toEqual({
+        unit: "г",
+      });
+      moduleStorage.removeItem("module-pref-memory");
+    });
+
     it("survives across calls within the same process", () => {
       uninstallFakeLocalStorage();
       getActiveSqliteKvStoreMock.mockReturnValue(null);
 
+      expect(canUseWebKVStore()).toBe(false);
       webKVStore.setString("ephemeral", "kept");
       expect(webKVStore.getString("ephemeral")).toBe("kept");
 
@@ -149,6 +174,22 @@ describe("webKVStore resolve ladder (post-dual-write)", () => {
   });
 
   describe("rung 1 — SQLite (no LS mirror)", () => {
+    it("читає щойно записаний JSON із SQLite", () => {
+      const { store } = installFakeLocalStorage();
+      const sqlite = makeFakeKvStore();
+      const rows = new Map<string, string>();
+      sqlite.getString.mockImplementation((key) => rows.get(key) ?? null);
+      sqlite.setString.mockImplementation((key, value) => {
+        rows.set(key, value);
+      });
+      getActiveSqliteKvStoreMock.mockReturnValue(sqlite);
+      const moduleStorage = createModuleStorage();
+
+      expect(moduleStorage.writeJSON("module-pref", { unit: "г" })).toBe(true);
+      expect(moduleStorage.readJSON("module-pref")).toEqual({ unit: "г" });
+      expect(store.has("module-pref")).toBe(false);
+    });
+
     it("reads from SQLite primary only", () => {
       installFakeLocalStorage();
       const sqlite = makeFakeKvStore();

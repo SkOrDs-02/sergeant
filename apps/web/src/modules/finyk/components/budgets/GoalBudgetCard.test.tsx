@@ -255,6 +255,36 @@ describe("GoalBudgetCard", () => {
     );
   });
 
+  it("allows clearing a goal date after rejecting an out-of-range edit", () => {
+    const onSave = vi.fn();
+    render(
+      <GoalBudgetCard
+        budget={{ ...baseBudget, targetDate: "2026-12-31" }}
+        saved={4000}
+        pct={40}
+        daysLeft={120}
+        isEditing
+        onBeginEdit={vi.fn()}
+        onSave={onSave}
+        onCancel={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    const date = screen.getByLabelText("Дата завершення");
+    const save = screen.getByRole("button", { name: "Зберегти" });
+
+    fireEvent.change(date, { target: { value: "1969-12-31" } });
+    expect(save).toBeDisabled();
+    expect(onSave).not.toHaveBeenCalled();
+
+    fireEvent.change(date, { target: { value: "" } });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ targetDate: "" }),
+    );
+  });
+
   it("shows a jar dropdown in edit mode only when jars are available", () => {
     const onSave = vi.fn();
     render(

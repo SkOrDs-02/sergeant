@@ -55,9 +55,9 @@
 // `apps/server/src/modules/sync/*.test.ts`. See
 // `docs/engineering/architecture/api-contracts.md § Extending coverage`.
 //
-// The 9 new receipt-scan/bulk-import routes are likewise `it.todo`
+// The 8 remaining receipt-scan/bulk-import routes are likewise `it.todo`
 // gap-marked below (§ "Finyk receipt-scan + bulk-import — explicit gap
-// markers"): 5 of the 9 handlers run multi-statement Postgres
+// markers"): 5 of those handlers run multi-statement Postgres
 // transactions (some with `SAVEPOINT`) and/or call an external service
 // (DPS `chkAll`, the vision LLM) — replaying them here would duplicate
 // the mock chains already exercised, against the SAME real handlers and
@@ -72,6 +72,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
 import request from "supertest";
+import type { ImportCommitResponse } from "@sergeant/shared";
+import { makeXlsx } from "@sergeant/tabular-import/__fixtures__/makeXlsx";
 
 // ── Mocks (must be hoisted ABOVE `import { createApp }`) ─────────────────────
 
@@ -1226,8 +1228,8 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
 
   // ── Finyk receipt-scan + bulk-import — explicit gap markers ────────────────
   //
-  // 9 new routes (14 interactions) added by the receipt-scan v1 +
-  // "Масове ведення" consumer expansion. Each handler either calls an
+  // 8 remaining routes added by the receipt-scan v1 +
+  // "Масове ведення" consumer expansion. Some handlers call an
   // external service (DPS `chkAll` XML lookup, the vision LLM) or runs a
   // multi-statement Postgres transaction (some with `SAVEPOINT` — the
   // mono-vs-manual-expense link decision in `save.ts`, the mono/dedup
@@ -1244,7 +1246,6 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
   //   - `apps/server/src/modules/finyk/receipts/save.test.ts`
   //   - `apps/server/src/modules/finyk/receipts/get.test.ts`
   //   - `apps/server/src/modules/finyk/import/screenshotAnalyze.test.ts`
-  //   - `apps/server/src/modules/finyk/import/statementPreview.test.ts`
   //   - `apps/server/src/modules/finyk/import/commit.test.ts`
   //   - `apps/server/src/modules/finyk/import/batches.test.ts`
   //   - `apps/server/src/routes/finyk.route.test.ts` (auth-guard + wiring)
@@ -1257,22 +1258,357 @@ describe("Pact provider replay — consumer=sergeant-api-client, provider=sergea
   it.todo(
     "POST /api/v1/finyk/receipts — replay against real handler (transactional save + mono matcher)",
   );
-  it.todo(
-    "GET /api/v1/finyk/receipts/{id} — replay against real handler (multi-query SELECT)",
-  );
+  it("GET /api/v1/finyk/receipts/{id} replays against the real receipt handler", async () => {
+    const interaction = findInteraction(
+      pact,
+      "GET",
+      "/api/v1/finyk/receipts/501",
+    );
+    const userId = "user-pact-001";
+    const storedAt = new Date("2026-01-15T12:35:00.000Z");
+    getSessionUserMock.mockResolvedValue({ id: userId });
+    queryMock
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: "501",
+            user_id: userId,
+            source: "dps",
+            fiscal_num: "4000123456",
+            store_name: "Сільпо",
+            store_tax_id: "30363252",
+            purchased_at: new Date("2026-01-15T12:32:10.000Z"),
+            total_kopiykas: "15000",
+            created_at: storedAt,
+            updated_at: storedAt,
+            pantry_applied_at: null,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: "9001",
+            receipt_id: "501",
+            position: 1,
+            name: "Молоко",
+            qty: "1.000",
+            price_kopiykas: "3200",
+            sum_kopiykas: "3200",
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [{ tx_kind: "mono", tx_ref: "mono-tx-777" }],
+      });
+
+    const res = await request(createApp())
+      .get(interaction.request.path)
+      .set(interaction.request.headers ?? {});
+
+    expect(res.status).toBe(interaction.response.status);
+    expect(res.type).toBe(interaction.response.headers?.["content-type"]);
+    expect(res.body).toMatchObject(interaction.response.body as object);
+    expect(res.body.receipt).toHaveProperty("pantryAppliedAt", null);
+    expect(queryMock).toHaveBeenCalledWith(
+      expect.stringContaining("FROM receipts"),
+      [501, userId],
+    );
+    expect(queryMock).toHaveBeenCalledWith(
+      expect.stringContaining("FROM receipt_items"),
+      [501],
+    );
+    expect(queryMock).toHaveBeenCalledWith(
+      expect.stringContaining("FROM finyk_tx_receipt_links"),
+      [501],
+    );
+  });
   it.todo(
     "POST /api/v1/finyk/import/screenshot/analyze — replay against real handler (requires vision LLM stub)",
   );
-  it.todo(
-    "POST /api/v1/finyk/import/statement/preview — replay against real handler (CSV parsing + «сітка 2» duplicateLikely-запит у БД, duplicateDetect.ts)",
+  it.each([
+    "mono autoprofile",
+    "unrecognised format",
+    "debit/credit mapping",
+    "raw XLSX file",
+  ])(
+    "POST /api/v1/finyk/import/statement/preview replays %s against the real handler",
+    async (variant) => {
+      const interaction = findInteractionByDescription(
+        pact,
+        "POST",
+        "/api/v1/finyk/import/statement/preview",
+        `(${variant})`,
+      );
+      const body = { ...(interaction.request.body as Record<string, unknown>) };
+      getSessionUserMock.mockResolvedValue({ id: "user-pact-001" });
+      queryMock.mockResolvedValue({ rows: [] });
+      if (variant === "mono autoprofile") {
+        queryMock.mockResolvedValueOnce({
+          rows: [
+            {
+              date: "2026-01-17",
+              amount: "120.00",
+              kind: "expense",
+              count: "1",
+            },
+          ],
+        });
+      }
+      if (variant === "raw XLSX file") {
+        // Pact uses placeholder bytes. Replace them with a real synthetic workbook.
+        const cell = (text: string) => ({ kind: "inline" as const, text });
+        const workbook = makeXlsx({
+          sharedStrings: [],
+          rows: [
+            [cell("Виписка з рахунку")],
+            [cell("Період 01.08.2026 — 25.08.2026")],
+            [],
+            [
+              "Дата",
+              "Категорія",
+              "Опис операції",
+              "Сума в валюті рахунку",
+              "Валюта рахунку",
+            ].map(cell),
+            [
+              { kind: "date", serial: 46250 },
+              cell("Продукти"),
+              cell("АТБ-Маркет"),
+              { kind: "number", value: -123.45 },
+              cell("UAH"),
+            ],
+            [
+              { kind: "date", serial: 46252 },
+              cell("Подорожі"),
+              cell("Оплата бронювання"),
+              { kind: "number", value: -50 },
+              cell("EUR"),
+            ],
+          ],
+        });
+        body["file_base64"] = workbook.toString("base64");
+      }
+
+      const res = await request(createApp())
+        .post(interaction.request.path)
+        .set(interaction.request.headers ?? {})
+        .set("Authorization", "Bearer pact-replay")
+        .set("X-Requested-With", "XMLHttpRequest")
+        .send(body);
+
+      expect(res.status).toBe(interaction.response.status);
+      expect(res.type).toBe(interaction.response.headers?.["content-type"]);
+      expect(res.body).toMatchObject(interaction.response.body as object);
+    },
   );
-  it.todo(
-    "POST /api/v1/finyk/import/commit — replay against real handler (transactional commit + dedup tiers)",
-  );
-  it.todo(
-    "GET /api/v1/finyk/import/batches/{id} — replay against real handler (single SELECT)",
-  );
-  it.todo(
-    "DELETE /api/v1/finyk/import/batches/{id} — replay against real handler (transactional undo/tombstone)",
-  );
+  it("POST /api/v1/finyk/import/commit replays against the real commit handler", async () => {
+    const interaction = findInteraction(
+      pact,
+      "POST",
+      "/api/v1/finyk/import/commit",
+    );
+    const userId = "user-pact-001";
+    const storedAt = new Date("2026-01-16T10:00:00.000Z");
+    const client = {
+      query: vi
+        .fn<
+          (
+            sql: string,
+            params?: unknown[],
+          ) => Promise<{ rows: unknown[]; rowCount?: number }>
+        >()
+        .mockResolvedValueOnce({ rows: [] }) // BEGIN
+        .mockResolvedValueOnce({ rows: [] }) // sync op-log lock
+        .mockResolvedValueOnce({
+          rows: [{ ord: "1", mono_tx_id: "pact-tx-1", day_diff: 0 }],
+        })
+        .mockImplementationOnce(async (_sql, params) => {
+          const [ids, , blobs] = params as [string[], string, string[]];
+          return {
+            rows: ids.map((id, i) => ({
+              id,
+              data_json: JSON.parse(blobs[i]!),
+              created_at: storedAt,
+              updated_at: storedAt,
+              deleted_at: null,
+              inserted: true,
+            })),
+          };
+        })
+        .mockImplementationOnce(async (_sql, params) => {
+          const [owner, source, total, created, skipped, rowIds] = params as [
+            string,
+            string,
+            number,
+            number,
+            number,
+            string,
+          ];
+          return {
+            rows: [
+              {
+                id: "88",
+                user_id: owner,
+                source,
+                status: "completed",
+                rows_total: total,
+                rows_created: created,
+                rows_linked: 0,
+                rows_skipped: skipped,
+                created_row_ids: JSON.parse(rowIds),
+                created_at: storedAt,
+                updated_at: storedAt,
+              },
+            ],
+          };
+        })
+        .mockResolvedValueOnce({ rows: [], rowCount: 2 }) // emitted ops
+        .mockResolvedValueOnce({ rows: [] }), // COMMIT
+      release: vi.fn(),
+    };
+    getSessionUserMock.mockResolvedValue({ id: userId });
+    mockPool.connect.mockResolvedValueOnce(client);
+
+    const res = await request(createApp())
+      .post(interaction.request.path)
+      .set(interaction.request.headers ?? {})
+      .set("Authorization", "Bearer pact-replay")
+      .set("X-Requested-With", "XMLHttpRequest")
+      .send(interaction.request.body as Record<string, unknown>);
+
+    expect(res.status).toBe(interaction.response.status);
+    expect(res.type).toBe(interaction.response.headers?.["content-type"]);
+    const actual = res.body as ImportCommitResponse;
+    const expected = interaction.response.body as ImportCommitResponse;
+    // Pact uses illustrative row IDs. The provider allocates the real IDs.
+    expect({
+      ...actual,
+      rows: actual.rows.map(({ id: _id, ...row }) => row),
+    }).toEqual({
+      ...expected,
+      rows: expected.rows.map(({ id: _id, ...row }) => row),
+    });
+    const rowIds = actual.rows.map(({ id }) => id);
+    expect(rowIds).toEqual(
+      expected.rows.map(() => expect.stringMatching(/^imp1:.+$/)),
+    );
+    expect(new Set(rowIds).size).toBe(rowIds.length);
+    const createdIds = actual.rows
+      .filter(({ status }) => status === "created")
+      .map(({ id }) => id);
+    expect(client.query).toHaveBeenNthCalledWith(
+      4,
+      expect.stringContaining("INSERT INTO finyk_manual_expenses"),
+      [createdIds, userId, expect.any(Array)],
+    );
+    expect(client.query).toHaveBeenNthCalledWith(
+      5,
+      expect.stringContaining("INSERT INTO import_batches"),
+      [userId, "bank_statement", 3, 2, 1, JSON.stringify(createdIds)],
+    );
+    expect(client.query).toHaveBeenNthCalledWith(7, "COMMIT");
+    expect(client.release).toHaveBeenCalledOnce();
+  });
+  it("GET /api/v1/finyk/import/batches/{id} replays against the real handler", async () => {
+    const interaction = findInteraction(
+      pact,
+      "GET",
+      "/api/v1/finyk/import/batches/88",
+    );
+    const userId = "user-pact-001";
+    const storedAt = new Date("2026-01-16T10:00:00.000Z");
+    getSessionUserMock.mockResolvedValue({ id: userId });
+    queryMock.mockResolvedValueOnce({
+      rows: [
+        {
+          id: "88",
+          user_id: userId,
+          source: "bank_statement",
+          status: "completed",
+          rows_total: 3,
+          rows_created: 2,
+          rows_linked: 0,
+          rows_skipped: 1,
+          created_row_ids: ["imp88:abc", "imp88:def"],
+          created_at: storedAt,
+          updated_at: storedAt,
+        },
+      ],
+    });
+
+    const res = await request(createApp())
+      .get(interaction.request.path)
+      .set(interaction.request.headers ?? {});
+
+    expect(res.status).toBe(interaction.response.status);
+    expect(res.type).toBe(interaction.response.headers?.["content-type"]);
+    expect(res.body).toMatchObject(interaction.response.body as object);
+    expect(queryMock).toHaveBeenCalledWith(expect.any(String), [88, userId]);
+  });
+  it("DELETE /api/v1/finyk/import/batches/{id} replays against the real undo handler", async () => {
+    const interaction = findInteraction(
+      pact,
+      "DELETE",
+      "/api/v1/finyk/import/batches/88",
+    );
+    const userId = "user-pact-001";
+    const createdAt = new Date("2026-01-16T10:00:00.000Z");
+    const undoneAt = new Date("2026-01-16T10:05:00.000Z");
+    const rowIds = ["imp88:abc", "imp88:def"];
+    const batch = {
+      id: "88",
+      user_id: userId,
+      source: "bank_statement",
+      status: "completed",
+      rows_total: 3,
+      rows_created: 2,
+      rows_linked: 0,
+      rows_skipped: 1,
+      created_row_ids: rowIds,
+      created_at: createdAt,
+      updated_at: createdAt,
+    };
+    const client = {
+      query: vi
+        .fn()
+        .mockResolvedValueOnce({ rows: [] }) // BEGIN
+        .mockResolvedValueOnce({ rows: [] }) // sync op-log lock
+        .mockResolvedValueOnce({ rows: [batch] })
+        .mockResolvedValueOnce({
+          rows: rowIds.map((id) => ({ id, deleted_at: undoneAt })),
+          rowCount: rowIds.length,
+        })
+        .mockResolvedValueOnce({ rows: [], rowCount: rowIds.length }) // emitted delete ops
+        .mockResolvedValueOnce({
+          rows: [{ ...batch, status: "undone", updated_at: undoneAt }],
+        })
+        .mockResolvedValueOnce({ rows: [] }), // COMMIT
+      release: vi.fn(),
+    };
+    getSessionUserMock.mockResolvedValue({ id: userId });
+    mockPool.connect.mockResolvedValueOnce(client);
+
+    const res = await request(createApp())
+      .delete(interaction.request.path)
+      .set(interaction.request.headers ?? {})
+      .set("Authorization", "Bearer pact-replay")
+      .set("X-Requested-With", "XMLHttpRequest");
+
+    expect(res.status).toBe(interaction.response.status);
+    expect(res.type).toBe(interaction.response.headers?.["content-type"]);
+    expect(res.body).toEqual(interaction.response.body);
+    expect(client.query).toHaveBeenNthCalledWith(
+      3,
+      expect.stringContaining("FOR UPDATE"),
+      [88, userId],
+    );
+    expect(client.query).toHaveBeenNthCalledWith(
+      4,
+      expect.stringContaining("UPDATE finyk_manual_expenses"),
+      [userId, rowIds],
+    );
+    expect(client.query).toHaveBeenNthCalledWith(7, "COMMIT");
+    expect(client.release).toHaveBeenCalledOnce();
+  });
 });

@@ -337,6 +337,13 @@ function isPantrySnapshotWritable(): boolean {
   return isInitialSyncSettled();
 }
 
+// A second edit can restore the cached quantity while the first edit is
+// still queued. Diff against the queued snapshot until SQLite catches up.
+let pendingPantrySnapshot: {
+  userId: string | null;
+  pantries: NutritionDualWriteState["pantries"];
+} | null = null;
+
 export function persistPantries(
   _key: string = NUTRITION_PANTRIES_KEY,
   _activeKey: string = NUTRITION_ACTIVE_PANTRY_KEY,
@@ -344,8 +351,13 @@ export function persistPantries(
   activeId?: string | null,
 ): boolean {
   if (!isPantrySnapshotWritable()) return false;
-  const prev = peekNutritionDualWriteState();
-  if (prev === null) return true;
+  const cached = peekNutritionDualWriteState();
+  if (cached === null) return true;
+  const userId = getNutritionDualWriteUserId();
+  const prev =
+    pendingPantrySnapshot?.userId === userId
+      ? { ...cached, pantries: pendingPantrySnapshot.pantries }
+      : cached;
   const nextPantries: Pantry[] = Array.isArray(pantries) ? pantries : [];
   const nextActive: string | null = activeId ? String(activeId) : null;
   const next: NutritionDualWriteState = {
@@ -357,7 +369,11 @@ export function persistPantries(
       activePantryId: nextActive ?? prev.prefs?.activePantryId ?? null,
     },
   };
-  triggerNutritionDualWrite(prev, next);
+  const queued = { userId, pantries: next.pantries };
+  pendingPantrySnapshot = queued;
+  triggerNutritionDualWrite(prev, next, () => {
+    if (pendingPantrySnapshot === queued) pendingPantrySnapshot = null;
+  });
   return true;
 }
 
@@ -423,9 +439,9 @@ export function isNutritionSingletonWritable(hasLocalRow: boolean): boolean {
 
 /**
  * Підказки наміру «додав / відняв N мл» між діями людини і наступним
- * `persistNutritionWaterLog` (його викликає ефект хука після рендера, тож кілька
- * швидких дій можуть злитись в один запис). Накопичуються сумою за днем і
- * споживаються (скидаються) одним записом. Без підказки зміна дня їде як
+ * `persistNutritionWaterLog`. До цього виклику підказки підсумовуються за
+ * днем. Один прийнятий запис споживає їх і очищає буфер.
+ * Без підказки зміна дня їде як
  * абсолютний `set` (скидання, «Змінити» в історії, відновлення з бекапу).
  */
 let pendingWaterDeltas: Record<string, number> = {};
@@ -494,9 +510,9 @@ export function persistNutritionWaterLog(
     return false;
   }
   // Підказки споживаються лише записом, який пройшов гейт. Відкинута гейтом
-  // склянка лишає підказку: хук тримає абсолютний підсумок з нею, і наступний
-  // запис несе обидві дії, тож підказка (сума) збігається з диффом кешу. Якщо
-  // не збігається, diff шле звичайний `set` без `delta_ml`.
+  // склянка лишає підказку викликачу. Якщо він відкидає зміну в інтерфейсі,
+  // він знімає свою підказку протилежною дельтою. Якщо підказка не збігається
+  // зі зміною відносно кешу, diff шле звичайний `set` без `delta_ml`.
   const waterDeltas = takePendingWaterDeltas();
   const peeked = peekNutritionDualWriteState();
   if (peeked === null) return true;
@@ -562,6 +578,22 @@ export function removeNutritionRecipe(recipeId: string): boolean {
   );
 }
 
+function isShoppingListWritable(): boolean {
+  return isNutritionSingletonWritable(
+    getCachedNutritionSqliteState().shoppingList != null,
+  );
+}
+
+/** Перенесення змінює одразу комору й список покупок. */
+export function canTransferShoppingToPantry(): boolean {
+  return isPantrySnapshotWritable() && isShoppingListWritable();
+}
+
+let pendingShoppingSnapshot: {
+  userId: string | null;
+  shoppingList: NonNullable<NutritionDualWriteState["shoppingList"]>;
+} | null = null;
+
 /**
  * Persist the shopping-list singleton. The whole document is sent as
  * one `shopping-list-set` op carrying `dataJson` for `data_json`.
@@ -575,21 +607,26 @@ export function persistNutritionShoppingList(
   // прогріву свідомо відкидається, а не буферизується.
   // data-04: прогрітий кеш без власного рядка списку (новий пристрій) теж не
   // годиться — чекаємо початкового pull.
-  if (
-    !isNutritionSingletonWritable(
-      getCachedNutritionSqliteState().shoppingList != null,
-    )
-  ) {
-    return false;
-  }
-  const prev = peekNutritionDualWriteState();
-  if (prev === null) return true;
+  if (!isShoppingListWritable()) return false;
+  const cached = peekNutritionDualWriteState();
+  if (cached === null) return true;
+  const userId = getNutritionDualWriteUserId();
+  const prev =
+    pendingShoppingSnapshot?.userId === userId
+      ? { ...cached, shoppingList: pendingShoppingSnapshot.shoppingList }
+      : cached;
   const normalized = normalizeShoppingList(shoppingList ?? null);
+  const snapshot = { dataJson: JSON.stringify(normalized) };
   const next: NutritionDualWriteState = {
     ...prev,
-    shoppingList: { dataJson: JSON.stringify(normalized) },
+    shoppingList: snapshot,
   };
-  triggerNutritionDualWrite(prev, next);
+  const queued = { userId, shoppingList: snapshot };
+  pendingShoppingSnapshot = queued;
+  triggerNutritionDualWrite(prev, next, () => {
+    // Пізніша правка може бути ще в черзі, коли завершується цей запис.
+    if (pendingShoppingSnapshot === queued) pendingShoppingSnapshot = null;
+  });
   return true;
 }
 

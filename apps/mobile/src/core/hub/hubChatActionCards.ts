@@ -108,37 +108,36 @@ function iconFor(name: string): string | undefined {
   }
 }
 
-function titleFor(name: string, status: ChatActionCardStatus): string {
-  const failedSuffix = status === "failed" ? ", не вийшло" : "";
+function titleFor(name: string): string {
   switch (name) {
     case "create_transaction":
-      return `Операцію записано${failedSuffix}`;
+      return "Операцію записано";
     case "find_transaction":
-      return `Операції знайдено${failedSuffix}`;
+      return "Операції знайдено";
     case "batch_categorize":
-      return `Категорії оновлено${failedSuffix}`;
+      return "Категорії оновлено";
     case "log_meal":
-      return `Прийом їжі залоговано${failedSuffix}`;
+      return "Прийом їжі залоговано";
     case "log_water":
-      return `Воду залоговано${failedSuffix}`;
+      return "Воду залоговано";
     case "start_workout":
-      return `Тренування стартувало${failedSuffix}`;
+      return "Тренування стартувало";
     case "log_set":
-      return `Підхід записано${failedSuffix}`;
+      return "Підхід записано";
     case "mark_habit_done":
-      return `Звичка виконана${failedSuffix}`;
+      return "Звичка виконана";
     case "create_habit":
-      return `Звичку створено${failedSuffix}`;
+      return "Звичку створено";
     case "set_habit_schedule":
-      return `Розклад звички оновлено${failedSuffix}`;
+      return "Розклад звички оновлено";
     case "pause_habit":
-      return `Стан паузи звички оновлено${failedSuffix}`;
+      return "Стан паузи звички оновлено";
     case "morning_briefing":
-      return `Ранковий брифінг${failedSuffix}`;
+      return "Ранковий брифінг";
     case "weekly_summary":
-      return `Тижневий підсумок${failedSuffix}`;
+      return "Тижневий підсумок";
     case "compare_weeks":
-      return `Порівняння тижнів${failedSuffix}`;
+      return "Порівняння тижнів";
     default:
       return name;
   }
@@ -184,12 +183,16 @@ function newCardId(): string {
 export function buildActionCard(input: CardInput): ChatActionCard | null {
   if (!KNOWN_TOOLS.has(input.name)) return null;
   const status = deriveStatus(input.result, input.failed);
+  const summary = summaryFor(input.name, input.input);
   const card: ChatActionCard = {
     id: newCardId(),
     toolName: input.name,
     status,
-    title: titleFor(input.name, status),
-    summary: summaryFor(input.name, input.input) || input.result,
+    title: status === "failed" ? "Дію не виконано" : titleFor(input.name),
+    summary:
+      status === "failed"
+        ? [summary, input.result].filter(Boolean).join(" · ")
+        : summary || input.result,
     module: moduleFor(input.name),
   };
   const icon = iconFor(input.name);

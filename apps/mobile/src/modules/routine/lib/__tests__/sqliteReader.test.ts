@@ -1,4 +1,5 @@
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
+import { habitSkipKey } from "@sergeant/routine-domain";
 
 import {
   __setRoutineSqliteCompletionsCacheForTests,
@@ -84,6 +85,7 @@ describe("sqliteReader (mobile routine)", () => {
               time_of_day: "",
               reminder_times_json: "not-json",
               weekdays_json: "[1,3,5]",
+              pause_intervals_json: '[{"from":"2026-05-05","to":"2026-05-08"}]',
               created_at: "2026-05-01T00:00:00.000Z",
             },
           ];
@@ -102,6 +104,28 @@ describe("sqliteReader (mobile routine)", () => {
         }
         if (sql.includes("FROM routine_completion_notes")) {
           return [{ note_key: "habit-1:2026-05-04", note: "Легко" }];
+        }
+        if (sql.includes("FROM routine_habit_skips")) {
+          return [
+            {
+              skip_key: habitSkipKey("habit-1", "2026-05-04"),
+              reason: "travel",
+              at: "2026-05-04T08:00:00Z",
+              note: "Дорога",
+            },
+            {
+              skip_key: habitSkipKey("habit-1", "2026-05-05"),
+              reason: "future-reason",
+              at: "2026-05-05T08:00:00Z",
+              note: "",
+            },
+            {
+              skip_key: "bad",
+              reason: "rest",
+              at: "2026-05-05T08:00:00Z",
+              note: "",
+            },
+          ];
         }
         throw new Error(`Unexpected SQL: ${sql}`);
       },
@@ -126,6 +150,7 @@ describe("sqliteReader (mobile routine)", () => {
         timeOfDay: undefined,
         reminderTimes: [],
         weekdays: [1, 3, 5],
+        pauseIntervals: [{ from: "2026-05-05", to: "2026-05-08" }],
         weeklyTargetHistory: [],
         createdAt: "2026-05-01T00:00:00.000Z",
       },
@@ -139,6 +164,16 @@ describe("sqliteReader (mobile routine)", () => {
     expect(cache.prefs).toEqual({ showFizrukInCalendar: false });
     expect(cache.habitOrder).toEqual(["habit-1"]);
     expect(cache.completionNotes).toEqual({ "habit-1:2026-05-04": "Легко" });
+    expect(cache.skips).toEqual({
+      "habit-1": {
+        "2026-05-04": {
+          reason: "travel",
+          at: "2026-05-04T08:00:00Z",
+          note: "Дорога",
+        },
+        "2026-05-05": { reason: "other", at: "2026-05-05T08:00:00Z" },
+      },
+    });
     expect(getCachedSqliteRoutineState()).toBe(cache);
   });
 
@@ -153,6 +188,7 @@ describe("sqliteReader (mobile routine)", () => {
           return [{ order_json: "not-json" }];
         }
         if (sql.includes("FROM routine_completion_notes")) return [];
+        if (sql.includes("FROM routine_habit_skips")) return [];
         throw new Error(`Unexpected SQL: ${sql}`);
       },
     );

@@ -43,8 +43,8 @@ const { mockPool, queryMock } = vi.hoisted(() => {
     query: queryMock,
     connect: vi.fn(),
     on: vi.fn(),
-    totalCount: 0,
-    idleCount: 0,
+    totalCount: 2,
+    idleCount: 1,
     waitingCount: 0,
   };
   return { mockPool, queryMock };
@@ -55,6 +55,12 @@ vi.mock("../db.js", () => ({
   pool: mockPool,
   query: queryMock,
   ensureSchema: vi.fn().mockResolvedValue(undefined),
+  getPoolStats: () => ({
+    totalCount: mockPool.totalCount,
+    idleCount: mockPool.idleCount,
+    waitingCount: mockPool.waitingCount,
+    routedThrough: "direct",
+  }),
 }));
 
 vi.mock("../auth.js", () => ({
@@ -164,9 +170,7 @@ describe("L7: /healthz JSON body excludes build identifiers", () => {
   it("does not surface commit / sha / version / build keys at any depth", async () => {
     const app = createApp();
     const res = await request(app).get("/healthz");
-    // Status may be 200 or 503 depending on subsystem reachability under
-    // the test harness — only the body shape matters for the audit.
-    expect([200, 503]).toContain(res.status);
+    expect(res.status).toBe(200);
     expect(res.headers["content-type"]).toMatch(/application\/json/);
     const seen = new Set<string>();
     collectKeysDeep(res.body, seen);
@@ -181,10 +185,22 @@ describe("L7: /healthz JSON body excludes build identifiers", () => {
   it("preserves the documented top-level shape for monitoring callers", async () => {
     const app = createApp();
     const res = await request(app).get("/healthz");
+    expect(res.status).toBe(200);
     expect(res.body).toMatchObject({
-      status: expect.stringMatching(/^(healthy|unhealthy)$/),
+      status: "healthy",
       timestamp: expect.any(String),
-      checks: expect.any(Object),
+      checks: {
+        database: {
+          status: "healthy",
+          details: {
+            latencyMs: expect.any(Number),
+            totalCount: 2,
+            idleCount: 1,
+            waitingCount: 0,
+            routedThrough: "direct",
+          },
+        },
+      },
     });
     // Top-level keys are exactly {status, timestamp, checks} — anything
     // else is a regression and must be reviewed on the L7 audit thread
@@ -198,7 +214,7 @@ describe("L7: /healthz JSON body excludes build identifiers", () => {
     const app = createApp();
     const res = await request(app).get("/healthz");
     // METRICS_TOKEN не задано в тестовому env → без 401/403 і без сесії.
-    expect([200, 503]).toContain(res.status);
+    expect(res.status).toBe(200);
   });
 });
 
@@ -218,7 +234,8 @@ describe("L7: health responses carry no raw subsystem error text", () => {
     const app = createApp();
     const res = await request(app).get("/healthz");
 
-    expect([200, 503]).toContain(res.status);
+    expect(res.status).toBe(503);
+    expect(res.body?.checks?.database?.status).toBe("unhealthy");
     const raw = JSON.stringify(res.body);
     expect(raw).not.toContain("sergeant_app");
     expect(raw).not.toContain("10.0.0.12");

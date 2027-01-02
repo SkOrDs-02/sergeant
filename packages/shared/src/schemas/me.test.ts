@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   MeResponseSchema,
+  UserPreferencesPatchSchema,
   UserSchema,
   UserProfilePayloadSchema,
   UserProfilePutBodySchema,
@@ -8,6 +9,30 @@ import {
   USER_PROFILE_MAX_BYTES,
   USER_PROFILE_MAX_DEPTH,
 } from "./api";
+
+describe("UserPreferencesPatchSchema", () => {
+  it("зберігає порядок активних модулів після видалення дублів", () => {
+    expect(
+      UserPreferencesPatchSchema.parse({
+        activeModules: ["routine", "finyk", "routine"],
+      }),
+    ).toEqual({ activeModules: ["routine", "finyk"] });
+  });
+
+  it("приймає 32 ключі hubPrefs і відхиляє 33", () => {
+    const hubPrefs = Object.fromEntries(
+      Array.from({ length: 32 }, (_, index) => [`pref-${index}`, true]),
+    );
+    expect(UserPreferencesPatchSchema.parse({ hubPrefs })).toEqual({
+      hubPrefs,
+    });
+    expect(
+      UserPreferencesPatchSchema.safeParse({
+        hubPrefs: { ...hubPrefs, extra: false },
+      }).success,
+    ).toBe(false);
+  });
+});
 
 describe("UserSchema", () => {
   it("парсить мінімально валідного користувача", () => {

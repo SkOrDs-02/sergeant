@@ -18,6 +18,7 @@ import { useMeasurements } from "../hooks/useMeasurements";
 import { useWorkouts } from "../hooks/useWorkouts";
 import {
   buildBodyWeightSeries,
+  compareIsoDesc,
   epley1rm,
   epley1rmClamped,
   isWorkingSet,
@@ -140,9 +141,10 @@ export function Progress({ onNavigate }: ProgressProps) {
             };
           const at = w.startedAt || "";
           const prevLatest = latest[exId];
-          if (!prevLatest || at > prevLatest.at) {
+          const order = compareIsoDesc(at, prevLatest?.at);
+          if (order < 0) {
             latest[exId] = { at, best1rm: est };
-          } else if (at === prevLatest.at && est > prevLatest.best1rm) {
+          } else if (prevLatest && order === 0 && est > prevLatest.best1rm) {
             prevLatest.best1rm = est;
           }
         }
@@ -152,7 +154,7 @@ export function Progress({ onNavigate }: ProgressProps) {
             best1rm: sessionBest,
           });
           const prevAt = lastStrengthAtByEx[exId];
-          if (prevAt === undefined || w.startedAt > prevAt) {
+          if (compareIsoDesc(w.startedAt, prevAt) < 0) {
             lastStrengthAtByEx[exId] = w.startedAt;
           }
         }

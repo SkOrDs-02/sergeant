@@ -864,6 +864,30 @@ describe("runSyncEnginePushOnce — mixed batch", () => {
 });
 
 describe("runSyncEnginePushOnce — server retry status (data-18)", () => {
+  it("plans a retry when the server omits its reason", async () => {
+    const { deps, drain, push, planRetry, markRetry, markRejected } =
+      makeDeps();
+    drain.mockResolvedValueOnce([makeRow({ id: 1, idempotencyKey: IDEM_A })]);
+    push.mockResolvedValueOnce({
+      accepted: 0,
+      last_op_id: 0,
+      results: [{ idempotency_key: IDEM_A, status: "retry" }],
+    });
+
+    const result = await runSyncEnginePushOnce(deps, { limit: 100 });
+
+    expect(result).toMatchObject({ retried: 1, rejected: 0 });
+    expect(planRetry).toHaveBeenCalledWith(0, NOW, "server_retry:unspecified");
+    expect(markRetry).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({
+        attempts: 1,
+        lastError: "server_retry:unspecified",
+      }),
+    );
+    expect(markRejected).not.toHaveBeenCalled();
+  });
+
   it("status=retry піднімає звичайний retry без rejected, з причиною в last_error", async () => {
     const { deps, drain, push, planRetry, markRetry, markRejected } =
       makeDeps();

@@ -249,21 +249,40 @@ describe("consumeHubChatSse", () => {
     expect(deltas).toEqual(["Hello", " world"]);
   });
 
-  it("returns immediately when no body", async () => {
+  it("rejects a stream without a body", async () => {
     const r = new Response(null);
     Object.defineProperty(r, "body", { value: null });
     const deltas: string[] = [];
-    await consumeHubChatSse(r, (d) => deltas.push(d));
+    await expect(consumeHubChatSse(r, (d) => deltas.push(d))).rejects.toThrow(
+      "Відповідь обірвалась",
+    );
     expect(deltas).toEqual([]);
   });
 
   it("skips non-data lines and malformed JSON", async () => {
     const deltas: string[] = [];
     await consumeHubChatSse(
-      sseResponse([": comment\n", "data: not-json\n", 'data: {"t":"ok"}\n']),
+      sseResponse([
+        ": comment\n",
+        "data: not-json\n",
+        "data: null\n",
+        'data: {"t":5}\n',
+        'data:{"t":"ok"}\n',
+        "data: [DONE]\n",
+      ]),
       (d) => deltas.push(d),
     );
     expect(deltas).toEqual(["ok"]);
+  });
+
+  it("reports unexpected EOF after publishing complete deltas", async () => {
+    const response = sseResponse(['data: {"t":"уривок"}\n', 'data: {"t":"не']);
+    const deltas: string[] = [];
+    await expect(
+      consumeHubChatSse(response, (d) => deltas.push(d)),
+    ).rejects.toThrow("Відповідь обірвалась");
+    expect(response.body?.locked).toBe(false);
+    expect(deltas).toEqual(["уривок"]);
   });
 
   it("throws on server err payload", async () => {

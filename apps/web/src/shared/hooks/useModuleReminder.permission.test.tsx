@@ -8,7 +8,7 @@
  * targets the permission/SW-show branches it doesn't exercise.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 
 vi.mock("@shared/lib", () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
@@ -71,6 +71,45 @@ describe("useNotificationPermission", () => {
     const { result } = renderHook(() => useNotificationPermission());
     await waitFor(() => expect(result.current).toBe("denied"));
   });
+
+  it("оновлює дозвіл після змін у браузері та знімає слухач при демонтажі", async () => {
+    const status = new EventTarget();
+    const listen = vi.spyOn(status, "addEventListener");
+    const unlisten = vi.spyOn(status, "removeEventListener");
+    vi.mocked(navigator.permissions.query).mockResolvedValue(
+      status as PermissionStatus,
+    );
+    stubNotification("granted");
+
+    const { result, unmount } = renderHook(useNotificationPermission);
+    await waitFor(() =>
+      expect(listen).toHaveBeenCalledWith("change", expect.any(Function)),
+    );
+
+    act(() => {
+      stubNotification("denied");
+      status.dispatchEvent(new Event("change"));
+    });
+    expect(result.current).toBe("denied");
+
+    unmount();
+    expect(unlisten).toHaveBeenCalledWith("change", listen.mock.calls[0]?.[1]);
+  });
+
+  it("оновлює дозвіл після повернення у вкладку, коли Permissions API відхилив запит", async () => {
+    vi.mocked(navigator.permissions.query).mockRejectedValue(
+      new Error("Permissions API unavailable"),
+    );
+    stubNotification("default");
+    const { result } = renderHook(useNotificationPermission);
+    expect(result.current).toBe("default");
+
+    act(() => {
+      stubNotification("granted");
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(result.current).toBe("granted");
+  });
 });
 
 describe("requestNotificationPermission", () => {
@@ -110,7 +149,11 @@ describe("showReminderNotification", () => {
     const showNotification = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "serviceWorker", {
       configurable: true,
-      value: { ready: Promise.resolve({ showNotification }) },
+      value: {
+        getRegistration: vi
+          .fn()
+          .mockResolvedValue({ active: {}, showNotification }),
+      },
     });
     await showReminderNotification("Title", "Body", "tag-1");
     expect(showNotification).toHaveBeenCalledWith(
@@ -123,7 +166,11 @@ describe("showReminderNotification", () => {
     const showNotification = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "serviceWorker", {
       configurable: true,
-      value: { ready: Promise.resolve({ showNotification }) },
+      value: {
+        getRegistration: vi
+          .fn()
+          .mockResolvedValue({ active: {}, showNotification }),
+      },
     });
     await showReminderNotification("T", "B", "tag", {
       module: "routine",

@@ -8,6 +8,12 @@ import type { ReceiptDraft } from "@sergeant/api-client";
 const lookupReceiptMock = vi.fn();
 const analyzeReceiptMock = vi.fn();
 const saveReceiptMock = vi.fn();
+const qrGate = vi.hoisted(() => ({ enabled: false }));
+vi.mock("../components/receiptScan/dpsQrGate", () => ({
+  get DPS_QR_SCAN_ENABLED() {
+    return qrGate.enabled;
+  },
+}));
 vi.mock("@shared/api", async () => {
   const actual =
     await vi.importActual<typeof import("@shared/api")>("@shared/api");
@@ -35,7 +41,6 @@ import {
   BATCH_RECEIPTS_MAX_FILES,
   useBulkReceiptsImport,
 } from "./useBulkReceiptsImport";
-import { DPS_QR_SCAN_ENABLED } from "../components/receiptScan/dpsQrGate";
 import type { ManualExpenseWriteThroughStorage } from "./manualExpenseWriteThrough";
 
 function makeWrapper() {
@@ -81,6 +86,7 @@ function makeStorage(): ManualExpenseWriteThroughStorage & {
 }
 
 beforeEach(() => {
+  qrGate.enabled = false;
   lookupReceiptMock.mockReset();
   analyzeReceiptMock.mockReset();
   saveReceiptMock.mockReset();
@@ -88,66 +94,102 @@ beforeEach(() => {
 });
 
 describe("useBulkReceiptsImport — startFiles (drafting)", () => {
-  // QR-шлях за гейтом `dpsQrGate.ts` (реєстр ДПС закритий на воєнний
-  // стан) — оживе фліпом DPS_QR_SCAN_ENABLED, як skipIf-тести
-  // `ReceiptScanSheet.test.tsx`.
-  it.skipIf(!DPS_QR_SCAN_ENABLED)(
-    "uses the QR lookup path when a QR is found in the photo and parses as a DPS receipt",
-    async () => {
-      decodeQrFromImageFileMock.mockResolvedValue(
-        "https://cabinet.tax.gov.ua/cashregs/check?id=1&date=17082026&time=1000&fn=2&sm=3",
-      );
-      lookupReceiptMock.mockResolvedValue({
-        draft: draft({ source: "dps", fiscalNum: "2" }),
-      });
-
+  it.each(["reset", "unmount"] as const)(
+    "після %s не надсилає наступне фото, навіть коли перша відповідь надійшла",
+    async (action) => {
+      let finishFirst: ((value: { draft: ReceiptDraft }) => void) | undefined;
+      analyzeReceiptMock
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              finishFirst = resolve;
+            }),
+        )
+        .mockResolvedValue({ draft: draft() });
       const storage = makeStorage();
-      const { result } = renderHook(
+      const { result, unmount } = renderHook(
         () => useBulkReceiptsImport({ storage, onReceiptLinked: vi.fn() }),
         { wrapper: makeWrapper() },
       );
+      let pending: Promise<void> | undefined;
+      act(() => {
+        pending = result.current.startFiles([
+          makeFile("first.jpg"),
+          makeFile("second.jpg"),
+        ]);
+      });
+      await waitFor(() => expect(analyzeReceiptMock).toHaveBeenCalledOnce());
+      const signal = analyzeReceiptMock.mock.calls[0]?.[1]
+        ?.signal as AbortSignal;
 
       await act(async () => {
-        await result.current.startFiles([makeFile("a.jpg")]);
+        if (action === "reset") result.current.reset();
+        else unmount();
+        finishFirst?.({ draft: draft() });
+        await pending;
       });
 
-      expect(lookupReceiptMock).toHaveBeenCalledWith({
+      expect(signal.aborted).toBe(true);
+      expect(analyzeReceiptMock).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("uses the QR lookup path when a QR is found in the photo and parses as a DPS receipt", async () => {
+    qrGate.enabled = true;
+    decodeQrFromImageFileMock.mockResolvedValue(
+      "https://cabinet.tax.gov.ua/cashregs/check?id=1&date=17082026&time=1000&fn=2&sm=3",
+    );
+    lookupReceiptMock.mockResolvedValue({
+      draft: draft({ source: "dps", fiscalNum: "2" }),
+    });
+
+    const storage = makeStorage();
+    const { result } = renderHook(
+      () => useBulkReceiptsImport({ storage, onReceiptLinked: vi.fn() }),
+      { wrapper: makeWrapper() },
+    );
+
+    await act(async () => {
+      await result.current.startFiles([makeFile("a.jpg")]);
+    });
+
+    expect(lookupReceiptMock).toHaveBeenCalledWith(
+      {
         fn: "2",
         id: "1",
         date: "17082026",
         time: "1000",
         sm: "3",
-      });
-      expect(analyzeReceiptMock).not.toHaveBeenCalled();
-      expect(result.current.items[0]).toMatchObject({ status: "drafted" });
-    },
-  );
+      },
+      { signal: expect.any(AbortSignal) },
+    );
+    expect(analyzeReceiptMock).not.toHaveBeenCalled();
+    expect(result.current.items[0]).toMatchObject({ status: "drafted" });
+  });
 
-  it.skipIf(DPS_QR_SCAN_ENABLED)(
-    "з вимкненим ДПС-гейтом батч іде одразу у vision — QR-декод не викликається",
-    async () => {
-      analyzeReceiptMock.mockResolvedValue({ draft: draft() });
+  it("з вимкненим ДПС-гейтом батч іде одразу у vision — QR-декод не викликається", async () => {
+    analyzeReceiptMock.mockResolvedValue({ draft: draft() });
 
-      const storage = makeStorage();
-      const { result } = renderHook(
-        () => useBulkReceiptsImport({ storage, onReceiptLinked: vi.fn() }),
-        { wrapper: makeWrapper() },
-      );
+    const storage = makeStorage();
+    const { result } = renderHook(
+      () => useBulkReceiptsImport({ storage, onReceiptLinked: vi.fn() }),
+      { wrapper: makeWrapper() },
+    );
 
-      await act(async () => {
-        await result.current.startFiles([makeFile("a.jpg")]);
-      });
+    await act(async () => {
+      await result.current.startFiles([makeFile("a.jpg")]);
+    });
 
-      expect(decodeQrFromImageFileMock).not.toHaveBeenCalled();
-      expect(lookupReceiptMock).not.toHaveBeenCalled();
-      expect(result.current.items[0]).toMatchObject({
-        status: "drafted",
-        included: true,
-      });
-    },
-  );
+    expect(decodeQrFromImageFileMock).not.toHaveBeenCalled();
+    expect(lookupReceiptMock).not.toHaveBeenCalled();
+    expect(result.current.items[0]).toMatchObject({
+      status: "drafted",
+      included: true,
+    });
+  });
 
   it("falls back to vision analyze when no QR is found in the photo", async () => {
+    qrGate.enabled = true;
     decodeQrFromImageFileMock.mockResolvedValue(null);
     analyzeReceiptMock.mockResolvedValue({ draft: draft() });
 
@@ -167,6 +209,7 @@ describe("useBulkReceiptsImport — startFiles (drafting)", () => {
   });
 
   it("falls back to vision when a QR is found but the DPS lookup itself fails", async () => {
+    qrGate.enabled = true;
     decodeQrFromImageFileMock.mockResolvedValue(
       "https://cabinet.tax.gov.ua/cashregs/check?id=1&date=17082026&time=1000&fn=2&sm=3",
     );
@@ -183,8 +226,68 @@ describe("useBulkReceiptsImport — startFiles (drafting)", () => {
       await result.current.startFiles([makeFile("c.jpg")]);
     });
 
-    expect(analyzeReceiptMock).toHaveBeenCalled();
+    expect(lookupReceiptMock).toHaveBeenCalledOnce();
+    expect(analyzeReceiptMock).toHaveBeenCalledOnce();
     expect(result.current.items[0]?.status).toBe("drafted");
+  });
+
+  it("пізня відповідь зі старої пачки не перезаписує новий рядок із тим самим файлом", async () => {
+    let finishOld: ((value: { draft: ReceiptDraft }) => void) | undefined;
+    analyzeReceiptMock
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishOld = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({ draft: draft({ store: "Нова чернетка" }) });
+    const storage = makeStorage();
+    const { result } = renderHook(
+      () => useBulkReceiptsImport({ storage, onReceiptLinked: vi.fn() }),
+      { wrapper: makeWrapper() },
+    );
+    const file = makeFile("same.jpg");
+    let pending: Promise<void> | undefined;
+    act(() => {
+      pending = result.current.startFiles([file, makeFile("old-queued.jpg")]);
+    });
+    await waitFor(() => expect(analyzeReceiptMock).toHaveBeenCalledOnce());
+
+    await act(async () => {
+      await result.current.startFiles([file]);
+      finishOld?.({ draft: draft({ store: "Стара чернетка" }) });
+      await pending;
+    });
+
+    expect(analyzeReceiptMock).toHaveBeenCalledTimes(2);
+    expect(result.current.items).toEqual([
+      expect.objectContaining({
+        draft: expect.objectContaining({ store: "Нова чернетка" }),
+      }),
+    ]);
+    expect(result.current.isProcessing).toBe(false);
+  });
+
+  it("відхиляє невідповідний файл і продовжує розпізнавання пачки", async () => {
+    analyzeReceiptMock.mockResolvedValue({ draft: draft() });
+    const storage = makeStorage();
+    const { result } = renderHook(
+      () => useBulkReceiptsImport({ storage, onReceiptLinked: vi.fn() }),
+      { wrapper: makeWrapper() },
+    );
+
+    await act(async () => {
+      await result.current.startFiles([
+        new File(["text"], "invalid.txt", { type: "text/plain" }),
+        makeFile("valid.jpg"),
+      ]);
+    });
+
+    expect(analyzeReceiptMock).toHaveBeenCalledOnce();
+    expect(result.current.items.map(({ status }) => status)).toEqual([
+      "fetch-error",
+      "drafted",
+    ]);
   });
 
   it("marks a file as fetch-error (and excludes it) when analyze fails", async () => {

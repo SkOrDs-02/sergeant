@@ -149,7 +149,15 @@ function TxListItemImpl({
               : "Проведи вліво, щоб приховати"
           }
         >
-          <div className="flex items-center">
+          <div
+            className={cn(
+              "flex items-center",
+              repeatId &&
+                onRepeatExpense &&
+                canSwipeLeft &&
+                "pointer-fine:pr-12",
+            )}
+          >
             <div className="min-w-0 flex-1">
               <TxRow
                 tx={tx}

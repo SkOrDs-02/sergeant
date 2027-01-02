@@ -76,9 +76,10 @@ export function ManualAssetSheet({
 
   function handleSubmit() {
     const name = draft.name.trim();
-    const amountNum = Number(draft.amount);
+    const amount = draft.amount.trim();
+    const amountNum = Number(amount);
     const invalidName = !name;
-    const invalidAmount = !Number.isFinite(amountNum);
+    const invalidAmount = amount === "" || !Number.isFinite(amountNum);
     if (invalidName || invalidAmount) {
       setNameError(invalidName);
       setAmountError(invalidAmount);
@@ -176,6 +177,7 @@ export function ManualAssetSheet({
               value={draft.amount}
               onChangeText={(t) => setDraft((d) => ({ ...d, amount: t }))}
               error={amountError}
+              helperText={amountError ? "Вкажи коректну суму активу" : ""}
               testID={testID ? `${testID}-amount` : undefined}
             />
           </View>

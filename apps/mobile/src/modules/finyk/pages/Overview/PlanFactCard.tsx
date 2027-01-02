@@ -47,7 +47,9 @@ const PlanFactCardImpl = function PlanFactCard({
     ? `−${fmt(overBy)} ₴ понад план`
     : planExpense > 0
       ? `${pctExpense}% · залишок ${fmt(remaining)} ₴`
-      : `+${fmt(planIncome)} ₴ план доходу`;
+      : planIncome > 0
+        ? `+${fmt(planIncome)} ₴ план доходу`
+        : `${fmt(planSavings)} ₴ план накопичень`;
 
   const body = (
     <Card radius="lg" padding="lg">

@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { habitScheduledOnDate } from "./schedule.js";
-import type { Habit } from "./types.js";
+import {
+  dateKeyInPauseInterval,
+  habitScheduledOnDate,
+  startFromCreatedAt,
+} from "./schedule.js";
+import type { Habit, PauseInterval } from "./types.js";
 
 function habit(partial: Partial<Habit>): Habit {
   return {
@@ -16,6 +20,29 @@ function habit(partial: Partial<Habit>): Habit {
 }
 
 describe("routine-domain/schedule", () => {
+  it("зберігає дату без часу і підтримує легасі-рядок з нечитаним часом", () => {
+    expect(startFromCreatedAt(" 2026-07-05 ", "2026-01-01")).toBe("2026-07-05");
+    expect(startFromCreatedAt("2026-07-05Tlegacy", "2026-01-01")).toBe(
+      "2026-07-05",
+    );
+  });
+
+  it("ігнорує пошкоджений інтервал і знаходить наступну коректну паузу", () => {
+    const intervals = JSON.parse(
+      '[null,{"from":123,"to":null},{"from":"2026-07-10","to":"2026-07-12"}]',
+    ) as PauseInterval[];
+    expect(dateKeyInPauseInterval(intervals, "2026-07-09")).toBe(false);
+    expect(dateKeyInPauseInterval(intervals, "2026-07-10")).toBe(true);
+    expect(dateKeyInPauseInterval(intervals, "2026-07-13")).toBe(false);
+  });
+
+  it("показує гнучку звичку, коли кількість виконань ще не підраховано", () => {
+    const flexible = habit({ recurrence: "flexible" });
+    expect(habitScheduledOnDate(flexible, "2026-07-07")).toBe(true);
+    expect(
+      habitScheduledOnDate(flexible, "2026-07-07", { weekDoneCount: 3 }),
+    ).toBe(false);
+  });
   it("respects archived flag", () => {
     const h = habit({ archived: true });
     expect(habitScheduledOnDate(h, "2026-01-05")).toBe(false);

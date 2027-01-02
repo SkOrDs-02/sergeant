@@ -76,6 +76,11 @@ function asFiniteNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+function goalProgress(value: number | null, goal: number | null): number {
+  if (value === null || goal === null || goal <= 0) return 0;
+  return Math.min(100, Math.max(0, (value / goal) * 100));
+}
+
 /**
  * Select the preview shape for a given module from a raw JSON payload:
  *
@@ -124,38 +129,26 @@ export function selectModulePreview(
       };
     }
     case "routine": {
-      const todayDoneRaw = stats["todayDone"];
+      const todayDone = asFiniteNumber(stats["todayDone"]);
       const todayTotal = asFiniteNumber(stats["todayTotal"]);
       const streak = asFiniteNumber(stats["streak"]);
-      const todayDone =
-        typeof todayDoneRaw === "number" && Number.isFinite(todayDoneRaw)
-          ? todayDoneRaw
-          : null;
       const main =
         todayDone !== null && todayTotal !== null
           ? `${todayDone}/${todayTotal}`
           : null;
-      const progress =
-        todayDone !== null && todayTotal && todayTotal > 0
-          ? (todayDone / todayTotal) * 100
-          : 0;
       return {
         main,
         sub: streak ? `Серія: ${streak} ${pluralDays(streak)}` : null,
-        progress,
+        progress: goalProgress(todayDone, todayTotal),
       };
     }
     case "nutrition": {
       const todayCal = asFiniteNumber(stats["todayCal"]);
       const calGoal = asFiniteNumber(stats["calGoal"]);
-      const progress =
-        todayCal !== null && calGoal && calGoal > 0
-          ? (todayCal / calGoal) * 100
-          : 0;
       return {
         main: todayCal ? `${todayCal} ккал` : null,
         sub: calGoal ? `Ціль: ${calGoal} ккал` : null,
-        progress,
+        progress: goalProgress(todayCal, calGoal),
       };
     }
     default: {

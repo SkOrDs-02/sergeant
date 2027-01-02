@@ -4,7 +4,7 @@
  * Status: Active
  * Unit tests for `WaterTrackerCard` rendering + interactions.
  */
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import {
   markFirstPullPending,
   markFirstPullSettled,
@@ -45,9 +45,9 @@ function openWaterSheet() {
 beforeEach(() => {
   todayMl = 0;
   log = {};
-  add.mockReset();
-  subtract.mockReset();
-  reset.mockReset();
+  add.mockReset().mockReturnValue(true);
+  subtract.mockReset().mockReturnValue(true);
+  reset.mockReset().mockReturnValue(true);
   setDay.mockClear();
   syncing = false;
   storageErr = "";
@@ -63,6 +63,9 @@ describe("WaterTrackerCard", () => {
   it("renders the goal progress text", () => {
     todayMl = 500;
     render(<WaterTrackerCard goalMl={2000} />);
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Вода" }),
+    ).toBeInTheDocument();
     expect(screen.getByText(/500 мл/)).toBeInTheDocument();
     expect(screen.getByText(/2 л/)).toBeInTheDocument();
   });
@@ -105,6 +108,34 @@ describe("WaterTrackerCard", () => {
     fireEvent.change(input, { target: { value: "250" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(add).toHaveBeenCalledWith(250);
+  });
+
+  it("залишає введений обсяг у відкритому аркуші, якщо запис відхилено", () => {
+    add.mockReturnValueOnce(false);
+    storageErr = "Воду не збережено";
+    render(<WaterTrackerCard goalMl={2000} />);
+    openWaterSheet();
+    const input = screen.getByLabelText("Свій обʼєм у мл");
+    fireEvent.change(input, { target: { value: "350" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(input).toHaveValue("350");
+    expect(screen.getByRole("alert")).toHaveTextContent("Воду не збережено");
+    expect(screen.getAllByText("Воду не збережено")).toHaveLength(1);
+    expect(screen.queryByLabelText(/Відмінити останнє додавання/)).toBeNull();
+  });
+
+  it("після закриття аркуша показує помилку на картці без повторного запису", () => {
+    storageErr = "Воду не збережено";
+    render(<WaterTrackerCard goalMl={2000} />);
+    openWaterSheet();
+    const dialog = screen.getByRole("dialog", { name: "Вода" });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Закрити" }));
+
+    expect(screen.queryByRole("dialog", { name: "Вода" })).toBeNull();
+    expect(screen.getByText("Воду не збережено")).toBeInTheDocument();
+    expect(add).not.toHaveBeenCalled();
   });
 
   it("undoes the last addition", () => {

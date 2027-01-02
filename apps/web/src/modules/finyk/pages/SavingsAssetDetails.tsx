@@ -13,6 +13,7 @@ import { Input } from "@shared/components/ui/Input";
 import { MoneyInput } from "@shared/components/ui/MoneyInput";
 import { Icon } from "@shared/components/ui/Icon";
 import { parseAmountToMinor } from "@shared/lib/format/amount";
+import { classifyDateBound } from "@shared/lib/time/dateBounds";
 import { formatNumberUk } from "@sergeant/shared";
 import {
   assetKindOf,
@@ -113,7 +114,7 @@ export function SavingsAssetDetails({
         commitFromPrev((prev) => ({
           ...prev,
           status: "closed",
-          closedAt: today,
+          closedAt: a.closedAt,
         })),
     });
   };
@@ -315,12 +316,17 @@ function AssetJournal({
   const withdrawalNeedsCount = isOvdpMove && type === "withdrawal";
   const available = ovdpLots(asset, date).reduce((s, l) => s + l.count, 0);
   const countNum = Number(count);
-  const countOk = !isOvdpMove
-    ? true
-    : withdrawalNeedsCount
-      ? /^\d+$/.test(count.trim()) && countNum >= 1 && countNum <= available
-      : !count || Number.isInteger(countNum);
-  const canAdd = minor.ok && !!date && countOk;
+  const validCount =
+    /^\d+$/.test(count.trim()) &&
+    Number.isSafeInteger(countNum) &&
+    countNum > 0;
+  const countOk =
+    !isOvdpMove ||
+    (withdrawalNeedsCount
+      ? validCount && countNum <= available
+      : !count.trim() || validCount);
+  const canAdd =
+    minor.ok && !!date && classifyDateBound(date) !== "invalid" && countOk;
 
   return (
     <div className="space-y-2 rounded-panel border border-line px-3 py-2">
@@ -403,6 +409,16 @@ function AssetJournal({
               : t.eventCount
           }
           required={withdrawalNeedsCount}
+          helperText={
+            count.trim() && !countOk
+              ? withdrawalNeedsCount
+                ? finykOpsMessages.ovdp.countInvalid.replace(
+                    "{max}",
+                    String(available),
+                  )
+                : t.positiveCount
+              : undefined
+          }
           inputMode="numeric"
           value={count}
           onChange={(e) => setCount(e.target.value)}
@@ -413,7 +429,7 @@ function AssetJournal({
         variant="outline"
         disabled={!canAdd}
         onClick={() => {
-          if (!minor.ok) return;
+          if (!canAdd) return;
           const event: AssetEvent = {
             id: crypto.randomUUID(),
             type,

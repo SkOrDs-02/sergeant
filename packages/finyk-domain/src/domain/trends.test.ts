@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { INTERNAL_TRANSFER_ID } from "../constants";
 import {
   buildMonthlyTrend,
   getAverageMonthlySpendMinor,
@@ -199,4 +200,75 @@ describe("getTopMerchantsWithDelta", () => {
       pct: null,
     });
   });
+
+  it("минулий місяць лише з переказами не дає бази для порівняння отримувачів", () => {
+    const rows = getTopMerchantsWithDelta(
+      [tx("cafe", -30_000, sep, "Кава")],
+      [tx("transfer", -25_000, aug, "Спільний рахунок")],
+      {
+        txSplits: {
+          transfer: [{ amount: 250, categoryId: INTERNAL_TRANSFER_ID }],
+        },
+      },
+    );
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.delta).toBeNull();
+  });
+
+  it("бере за базу тільки власну частку минулої покупки", () => {
+    const rows = getTopMerchantsWithDelta(
+      [tx("current", -30_000, sep, "Кава")],
+      [tx("previous", -25_000, aug, "Кава")],
+      {
+        txSplits: {
+          previous: [
+            { amount: 50, categoryId: "restaurant" },
+            { amount: 200, categoryId: INTERNAL_TRANSFER_ID },
+          ],
+        },
+      },
+    );
+
+    expect(rows[0]?.delta).toEqual({ diffMinor: 25_000, pct: 500 });
+  });
+});
+
+it("показує нуль після повного повернення лише в місяці повернення", () => {
+  const september = new Date("2026-09-05T09:00:00Z");
+  const october = new Date("2026-10-05T09:00:00Z");
+  const refund = {
+    txId: "refund",
+    // 30 вересня за UTC, але 1 жовтня за Києвом.
+    timeMs: Date.parse("2026-09-30T21:00:00Z"),
+    amountMinor: 7_000,
+    categoryId: "food",
+  };
+
+  const points = buildMonthlyTrend(
+    [
+      tx("sep", -10_000, september),
+      tx("oct", -7_000, october),
+      tx("future", -12_000, new Date("2026-11-01T10:00:00Z")),
+      { ...tx("broken", -9_000, october), time: NaN },
+    ],
+    {
+      now: october,
+      categoryId: "food",
+      excludedTxIds: new Set(["refund"]),
+      refundCredits: [refund],
+    },
+  );
+
+  expect(points).toEqual([
+    { month: "2026-09", spentMinor: 10_000, txCount: 1, isCurrent: false },
+    { month: "2026-10", spentMinor: 0, txCount: 1, isCurrent: true },
+  ]);
+  expect(
+    getCategoryDeltas(
+      [tx("oct", -7_000, october)],
+      [tx("sep", -10_000, september)],
+      { refundCredits: [refund] },
+    ),
+  ).toMatchObject([{ categoryId: "food", currentMinor: 0, prevMinor: 10_000 }]);
 });

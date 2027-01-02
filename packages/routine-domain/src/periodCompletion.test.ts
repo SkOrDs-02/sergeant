@@ -84,12 +84,14 @@ describe("calcRoutinePeriodCompletion", () => {
     expect(r.daily["2026-05-05"]).toBe(100);
     // Ср: заплановані обидві, виконана жодна → 0%.
     expect(r.daily["2026-05-06"]).toBe(0);
+    expect(r.dailyScheduled["2026-05-06"]).toBe(2);
   });
 
   it("день без запланованого дає 0% і порожній знаменник", () => {
     const r = calcRoutinePeriodCompletion([MWF], {}, WEEK);
     // Вт на Пн/Ср/Пт не планується — знаменник порожній.
     expect(r.daily["2026-05-05"]).toBe(0);
+    expect(r.dailyScheduled["2026-05-05"]).toBe(0);
     expect(r.scheduled).toBe(3);
   });
 

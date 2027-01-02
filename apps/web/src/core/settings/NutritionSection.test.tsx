@@ -14,6 +14,7 @@ const patchNutritionPrefs = vi.fn((_p: unknown): boolean => true);
 const loadNutritionPrefs = vi.fn();
 // data-04: гідратацію prefs керує тест (за замовчуванням гідратовано).
 const hydration = { value: true };
+const writerReady = { value: true };
 
 const DEFAULT_PREFS = {
   dailyTargetKcal: 2000,
@@ -32,7 +33,7 @@ vi.mock("../../modules/nutrition/lib/nutritionStorage", () => ({
 vi.mock("../../modules/nutrition/hooks/useNutritionPrefsHydration", () => ({
   useNutritionPrefsSnapshot: () => ({
     prefs: loadNutritionPrefs(),
-    hydrated: hydration.value,
+    writable: hydration.value && writerReady.value,
   }),
 }));
 
@@ -51,6 +52,7 @@ describe("NutritionSection", () => {
     vi.clearAllMocks();
     localStorage.clear();
     hydration.value = true;
+    writerReady.value = true;
     loadNutritionPrefs.mockReturnValue({ ...DEFAULT_PREFS });
     patchNutritionPrefs.mockReturnValue(true);
   });
@@ -72,6 +74,55 @@ describe("NutritionSection", () => {
     fireEvent.blur(waterInput);
     // Лише змінене поле: решту prefs бере з кешу `patchNutritionPrefs`.
     expect(patchNutritionPrefs).toHaveBeenLastCalledWith({ waterGoalMl: 2500 });
+  });
+
+  it.each(["", "0", "-100"])(
+    "restores the default water goal for an empty or nonpositive input (%j)",
+    (value) => {
+      loadNutritionPrefs.mockReturnValue({
+        ...DEFAULT_PREFS,
+        waterGoalMl: 2750,
+      });
+      renderSection();
+      const water = screen.getByRole("spinbutton", { name: /Вода на день/ });
+      fireEvent.change(water, { target: { value } });
+      fireEvent.blur(water);
+      expect(patchNutritionPrefs).toHaveBeenCalledExactlyOnceWith({
+        waterGoalMl: DEFAULT_PREFS.waterGoalMl,
+      });
+    },
+  );
+
+  it("does not rewrite the draft when sync confirms the number being typed", () => {
+    const view = renderSection();
+    const water = screen.getByRole("spinbutton", {
+      name: /Вода на день/,
+    }) as HTMLInputElement;
+    fireEvent.change(water, { target: { value: "2750.0" } });
+    loadNutritionPrefs.mockReturnValue({ ...DEFAULT_PREFS, waterGoalMl: 2750 });
+    view.rerender(
+      <MemoryRouter>
+        <NutritionSection />
+      </MemoryRouter>,
+    );
+    expect(water.value).toBe("2750.0");
+    expect(patchNutritionPrefs).not.toHaveBeenCalled();
+  });
+
+  it("does not commit a pending water edit once the writer becomes unavailable", () => {
+    const view = renderSection();
+    const water = screen.getByRole("spinbutton", { name: /Вода на день/ });
+    fireEvent.focus(water);
+    fireEvent.change(water, { target: { value: "2750" } });
+    writerReady.value = false;
+    view.rerender(
+      <MemoryRouter>
+        <NutritionSection />
+      </MemoryRouter>,
+    );
+    expect(water).toBeDisabled();
+    fireEvent.blur(water);
+    expect(patchNutritionPrefs).not.toHaveBeenCalled();
   });
 
   it("shows a storage error banner when persisting fails", async () => {
@@ -136,6 +187,31 @@ describe("NutritionSection", () => {
     expect(screen.queryByText(/ще завантажуються/i)).not.toBeInTheDocument();
   });
 
+  it("показує зчитану ціль води, але блокує правки до готовності запису", () => {
+    writerReady.value = false;
+    loadNutritionPrefs.mockReturnValue({ ...DEFAULT_PREFS, waterGoalMl: 2750 });
+    const view = renderSection();
+    const water = screen.getByRole("spinbutton", { name: /Вода на день/ });
+    const toggle = screen.getByRole("switch", {
+      name: "Коригувати норму за вагою",
+    });
+    expect(water).toHaveValue(2750);
+    expect(water).toBeDisabled();
+    expect(toggle).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: /^Комора і місця зберігання/ }),
+    ).toBeEnabled();
+
+    writerReady.value = true;
+    view.rerender(
+      <MemoryRouter>
+        <NutritionSection />
+      </MemoryRouter>,
+    );
+    expect(water).toBeEnabled();
+    expect(toggle).toBeEnabled();
+  });
+
   // Редактор КБЖВ живе тільки в модулі Їжі (`DailyPlanCard`). Ні полів, ні
   // посилання на них у налаштуваннях більше немає.
   it("does not surface the macro editor at all", () => {
@@ -162,6 +238,22 @@ describe("NutritionSection", () => {
     // Шаблони страв, вода, нагадування у патч не потрапляють.
     expect(lastCall).not.toHaveProperty("mealTemplates");
     expect(lastCall).not.toHaveProperty("reminderEnabled");
+  });
+
+  it("turns off the training-day protein bonus with a single-field patch", () => {
+    loadNutritionPrefs.mockReturnValue({
+      ...DEFAULT_PREFS,
+      trainingDayProteinEnabled: true,
+    });
+    renderSection();
+    const toggle = screen.getByRole("switch", {
+      name: "Більше білка в день тренування",
+    });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    expect(patchNutritionPrefs).toHaveBeenCalledExactlyOnceWith({
+      trainingDayProteinEnabled: false,
+    });
   });
 
   // PR-N3 (аудит 2026-09-13, хвиля 7): «активної комори» немає, аркуш

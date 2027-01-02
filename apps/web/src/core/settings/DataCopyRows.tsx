@@ -98,11 +98,13 @@ export function DataCopyRows() {
           withYear: true,
         })
       : undefined;
+  const [restoring, setRestoring] = useState(false);
   const archive = useDataArchive(() => {
     const now = Date.now();
     safeWriteLSDurable(key, now);
     setLast(now);
-  });
+  }, restoring);
+  const archiveActions = { ...archive, busy: archive.busy || restoring };
   const [sheet, setSheet] = useState<"contents" | "part" | null>(null);
   const [serverExportBusy, setServerExportBusy] = useState(false);
   const [serverMessage, setServerMessage] = useState<string | null>(null);
@@ -137,13 +139,17 @@ export function DataCopyRows() {
 
   return (
     <SettingsRows title={t.title}>
-      <HubBackupPanel lastLabel={lastLabel}>
+      <HubBackupPanel
+        lastLabel={lastLabel}
+        exportBusy={archive.busy}
+        onRestoreBusyChange={setRestoring}
+      >
         <p className="mb-1 text-style-body text-muted">{t.intro}</p>
         <Button
           type="button"
           variant="solid"
           className="w-full"
-          disabled={archive.busy}
+          disabled={archiveActions.busy}
           onClick={() => void archive.saveArchive("all")}
         >
           {archive.busy ? t.saving : t.saveAll}
@@ -163,13 +169,13 @@ export function DataCopyRows() {
       <ArchiveContentsSheet
         open={sheet === "contents"}
         onClose={() => setSheet(null)}
-        archive={archive}
+        archive={archiveActions}
         signedOut={signedIn === false}
       />
       <ArchivePartSheet
         open={sheet === "part"}
         onClose={() => setSheet(null)}
-        archive={archive}
+        archive={archiveActions}
       >
         <h3 className="text-style-body font-semibold text-text">
           {m.rows.accountTitle}

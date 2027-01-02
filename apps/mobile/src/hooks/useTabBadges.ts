@@ -3,7 +3,7 @@
  *
  * Each module can contribute a count:
  *   - routine: habits due today that are not yet checked off
- *   - finyk:   over-budget categories or unreviewed transactions
+ *   - finyk:   exceeded spending limits
  *   - fizruk:  missed workouts this week
  *   - nutrition: unlogged meals today
  *
@@ -12,9 +12,8 @@
  * Expo Router / React Navigation renders `tabBarBadge` as a red pill when
  * the value is a non-empty string or a positive number.
  *
- * Data is read directly from MMKV (synchronous) to avoid a flicker on
- * initial render. The hook subscribes to storage-change events so badges
- * update within the same frame as the write.
+ * Each badge reads its SQLite cache and reacts to refreshes.
+ * A timer keeps the device day current while the tab layout stays mounted.
  */
 
 import { useEffect, useState, useMemo } from "react";
@@ -23,16 +22,30 @@ import {
   deviceMondayStart,
   toKyivISODate,
 } from "@sergeant/shared";
-import { safeReadLS } from "@/lib/storage";
-
-// Storage keys for each module
-const ROUTINE_HABITS_KEY = "routine_habits_v1";
-const ROUTINE_LOG_KEY = "routine_daily_log_v1";
-const FINYK_BUDGETS_KEY = "finyk_budgets_v1";
-const FINYK_TRANSACTIONS_KEY = "finyk_transactions_v1";
-const FIZRUK_WORKOUTS_KEY = "fizruk_workouts_v1";
-const FIZRUK_SCHEDULE_KEY = "fizruk_schedule_v1";
-const NUTRITION_MEALS_KEY = "nutrition_meals_v1";
+import {
+  normalizeMonthlyPlanState,
+  parseDateKey,
+} from "@sergeant/fizruk-domain/domain/plan/index";
+import { workoutDateKey } from "@sergeant/fizruk-domain/domain/workouts/journal";
+import { assetTransferTxIds } from "@sergeant/finyk-domain/domain/assets";
+import { calcLimitUsages } from "@sergeant/finyk-domain/domain/budget";
+import { buildFinykSpendingUniverse } from "@sergeant/finyk-domain/lib/metrics";
+import { collectRefundCredits } from "@sergeant/finyk-domain/lib/refundCredits";
+import { MEAL_ORDER } from "@sergeant/nutrition-domain";
+import { selectHabitsForNow } from "@sergeant/routine-domain";
+import { useFinykMonoMirrorTick } from "@/modules/finyk/lib/monoMirrorGate";
+import { getCachedFinykMonoMirrorState } from "@/modules/finyk/lib/monoMirrorReader";
+import { useFinykSqliteReadTick } from "@/modules/finyk/lib/sqliteReadGate";
+import { getCachedFinykSqliteState } from "@/modules/finyk/lib/sqliteReader";
+import { useFizrukSqliteReadTick } from "@/modules/fizruk/lib/sqliteReadGate";
+import { getCachedFizrukSqliteState } from "@/modules/fizruk/lib/sqliteReader";
+import { useNutritionSqliteReadTick } from "@/modules/nutrition/lib/sqliteReadGate";
+import { getCachedNutritionSqliteState } from "@/modules/nutrition/lib/sqliteReader";
+import { useRoutineSqliteReadTick } from "@/modules/routine/lib/sqliteReadGate";
+import {
+  getCachedSqliteCompletions,
+  getCachedSqliteRoutineState,
+} from "@/modules/routine/lib/sqliteReader";
 
 /**
  * День-ключ за годинником ПРИСТРОЮ (ADR-0078): звички, страви й тренування —
@@ -59,151 +72,6 @@ export function getBudgetMonthKey(now: Date = new Date()): string {
   return toKyivISODate(now).slice(0, 7);
 }
 
-/**
- * Count habits that are active today but not yet completed.
- */
-function countPendingHabits(): number {
-  try {
-    const habitsRaw = safeReadLS<unknown>(ROUTINE_HABITS_KEY, null);
-    const logRaw = safeReadLS<unknown>(ROUTINE_LOG_KEY, null);
-
-    if (!Array.isArray(habitsRaw)) return 0;
-
-    const todayKey = getTodayKey();
-    const log: Record<string, boolean> =
-      logRaw && typeof logRaw === "object" && !Array.isArray(logRaw)
-        ? (logRaw as Record<string, boolean>)
-        : {};
-
-    return habitsRaw.filter((h) => {
-      if (!h || typeof h !== "object") return false;
-      const habit = h as { id?: string; active?: boolean };
-      if (!habit.id || habit.active === false) return false;
-      return !log[`${habit.id}:${todayKey}`];
-    }).length;
-  } catch {
-    return 0;
-  }
-}
-
-/**
- * Count budget categories that are over their limit this month.
- */
-function countOverBudgetCategories(): number {
-  try {
-    const budgetsRaw = safeReadLS<unknown>(FINYK_BUDGETS_KEY, null);
-    const transactionsRaw = safeReadLS<unknown>(FINYK_TRANSACTIONS_KEY, null);
-
-    if (!Array.isArray(budgetsRaw) || !Array.isArray(transactionsRaw)) return 0;
-
-    const thisMonth = getBudgetMonthKey(); // "YYYY-MM", київська доба
-
-    // Calculate spending per category for this month
-    const categorySpending: Record<string, number> = {};
-    for (const tx of transactionsRaw) {
-      if (!tx || typeof tx !== "object") continue;
-      const transaction = tx as {
-        date?: string;
-        categoryId?: string;
-        amount?: number;
-      };
-      if (!transaction.date?.startsWith(thisMonth)) continue;
-      if (!transaction.categoryId) continue;
-      categorySpending[transaction.categoryId] =
-        (categorySpending[transaction.categoryId] || 0) +
-        Math.abs(transaction.amount || 0);
-    }
-
-    // Count categories over budget
-    return budgetsRaw.filter((b) => {
-      if (!b || typeof b !== "object") return false;
-      const budget = b as { id?: string; limit?: number };
-      if (!budget.id || !budget.limit) return false;
-      const spent = categorySpending[budget.id] || 0;
-      return spent > budget.limit;
-    }).length;
-  } catch {
-    return 0;
-  }
-}
-
-/**
- * Count workouts missed this week based on schedule.
- */
-function countMissedWorkouts(): number {
-  try {
-    const workoutsRaw = safeReadLS<unknown>(FIZRUK_WORKOUTS_KEY, null);
-    const scheduleRaw = safeReadLS<unknown>(FIZRUK_SCHEDULE_KEY, null);
-
-    if (!scheduleRaw || typeof scheduleRaw !== "object") return 0;
-    const schedule = scheduleRaw as { daysPerWeek?: number };
-    const targetDays = schedule.daysPerWeek || 3;
-
-    const weekStart = getWeekStart();
-    const today = getTodayKey();
-
-    // Count completed workouts this week
-    let completedThisWeek = 0;
-    if (Array.isArray(workoutsRaw)) {
-      for (const w of workoutsRaw) {
-        if (!w || typeof w !== "object") continue;
-        const workout = w as { date?: string; completed?: boolean };
-        if (
-          workout.date &&
-          workout.date >= weekStart &&
-          workout.date <= today &&
-          workout.completed
-        ) {
-          completedThisWeek++;
-        }
-      }
-    }
-
-    // Calculate days passed in this week
-    const weekStartDate = new Date(weekStart);
-    const todayDate = new Date(today);
-    const daysPassed =
-      Math.floor(
-        (todayDate.getTime() - weekStartDate.getTime()) / (1000 * 60 * 60 * 24),
-      ) + 1;
-
-    // Expected workouts by now (proportional to days passed)
-    const expectedByNow = Math.floor((targetDays / 7) * daysPassed);
-    const missed = Math.max(0, expectedByNow - completedThisWeek);
-
-    return missed;
-  } catch {
-    return 0;
-  }
-}
-
-/**
- * Count unlogged meals today (expected 3 meals: breakfast, lunch, dinner).
- */
-function countUnloggedMeals(): number {
-  try {
-    const mealsRaw = safeReadLS<unknown>(NUTRITION_MEALS_KEY, null);
-    const todayKey = getTodayKey();
-
-    let loggedToday = 0;
-    if (Array.isArray(mealsRaw)) {
-      for (const m of mealsRaw) {
-        if (!m || typeof m !== "object") continue;
-        const meal = m as { date?: string };
-        if (meal.date?.startsWith(todayKey)) {
-          loggedToday++;
-        }
-      }
-    }
-
-    // Expect 3 main meals per day
-    const expectedMeals = 3;
-    return Math.max(0, expectedMeals - loggedToday);
-  } catch {
-    return 0;
-  }
-}
-
 function formatBadge(count: number): string | undefined {
   if (count <= 0) return undefined;
   return count > 99 ? "99+" : String(count);
@@ -212,7 +80,7 @@ function formatBadge(count: number): string | undefined {
 export interface TabBadges {
   /** Badge for the Routine tab — pending habits today. */
   routine: string | undefined;
-  /** Badge for the Finyk tab — over-budget categories. */
+  /** Badge for the Finyk tab — exceeded spending limits. */
   finyk: string | undefined;
   /** Badge for the Fizruk tab — missed workouts this week. */
   fizruk: string | undefined;
@@ -221,28 +89,104 @@ export interface TabBadges {
 }
 
 export function useTabBadges(): TabBadges {
-  const [routineCount, setRoutineCount] = useState(() => countPendingHabits());
-  const [finykCount, setFinykCount] = useState(() =>
-    countOverBudgetCategories(),
-  );
-  const [fizrukCount, setFizrukCount] = useState(() => countMissedWorkouts());
-  const [nutritionCount, setNutritionCount] = useState(() =>
-    countUnloggedMeals(),
-  );
+  const [now, setNow] = useState(() => new Date());
+  const todayKey = getTodayKey(now);
+  const weekStart = getWeekStart(now);
+
+  useFinykSqliteReadTick();
+  useFinykMonoMirrorTick();
+  useFizrukSqliteReadTick();
+  useRoutineSqliteReadTick();
+  useNutritionSqliteReadTick();
+  const finyk = getCachedFinykSqliteState();
+  const mono = getCachedFinykMonoMirrorState();
+  const fizruk = getCachedFizrukSqliteState();
+  const routine = getCachedSqliteRoutineState();
+  const completions = getCachedSqliteCompletions();
+  const nutrition = getCachedNutritionSqliteState();
+
+  const finykCount = useMemo(() => {
+    if (finyk.refreshedAt === null || finyk.budgets.length === 0) return 0;
+    const { transactions, excludedTxIds } = buildFinykSpendingUniverse({
+      bankTxs: mono.transactions,
+      manualExpenses: finyk.manualExpenses,
+      hiddenTxIds: finyk.hiddenTransactions,
+      excludedStatTxIds: finyk.excludedStatTxIds,
+      txCategories: finyk.txCategories,
+      receivables: finyk.receivables,
+      assetTransferTxIds: assetTransferTxIds(finyk.manualAssets),
+    });
+    const refundCredits = collectRefundCredits({
+      transactions,
+      txCategories: finyk.txCategories,
+      excludedStatTxIds: finyk.excludedStatTxIds,
+      hiddenTxIds: finyk.hiddenTransactions,
+    });
+    return calcLimitUsages(
+      finyk.budgets,
+      transactions.filter((tx) => !excludedTxIds.has(tx.id)),
+      {
+        now,
+        txCategories: finyk.txCategories,
+        txSplits: finyk.txSplits,
+        customCategories: finyk.customCategories,
+        refundCredits,
+      },
+    ).filter((usage) => usage.overLimit).length;
+  }, [finyk, mono, now]);
+
+  const fizrukCount = useMemo(() => {
+    const days = normalizeMonthlyPlanState(fizruk.monthlyPlan).days;
+    const missedDays = new Set<string>();
+    const date = parseDateKey(weekStart);
+    for (let day = weekStart; day < todayKey; day = getTodayKey(date)) {
+      if (days[day]) missedDays.add(day);
+      date.setDate(date.getDate() + 1);
+    }
+    if (missedDays.size === 0) return 0;
+    for (const workout of fizruk.workouts) {
+      if (!workout.endedAt) continue;
+      const day = workoutDateKey(workout);
+      if (day) missedDays.delete(day);
+      if (missedDays.size === 0) break;
+    }
+    return missedDays.size;
+  }, [fizruk, todayKey, weekStart]);
+
+  const routineCount = useMemo(() => {
+    if (routine.refreshedAt === null || completions.refreshedAt === null) {
+      return 0;
+    }
+    return selectHabitsForNow(
+      {
+        habits: routine.habits,
+        habitOrder: routine.habitOrder,
+        completions: completions.completions,
+      },
+      todayKey,
+      0,
+    ).totalOpen;
+  }, [routine, completions, todayKey]);
+
+  const nutritionCount = useMemo(() => {
+    if (nutrition.refreshedAt === null) return 0;
+    const logged = new Set(
+      nutrition.log[todayKey]?.meals.map((m) => m.mealType),
+    );
+    return MEAL_ORDER.filter((type) => type !== "snack" && !logged.has(type))
+      .length;
+  }, [nutrition, todayKey]);
 
   useEffect(() => {
-    // Re-evaluate on every focus / visibility change so the badge is
-    // up-to-date when the user switches back to the hub tab.
-    const refresh = () => {
-      setRoutineCount(countPendingHabits());
-      setFinykCount(countOverBudgetCategories());
-      setFizrukCount(countMissedWorkouts());
-      setNutritionCount(countUnloggedMeals());
-    };
-
-    // React Native doesn't have a universal storage-change event, but
-    // a simple interval is cheap enough for this low-frequency update.
-    const id = setInterval(refresh, 30_000); // every 30s
+    const id = setInterval(() => {
+      const current = new Date();
+      setNow((previous) =>
+        getTodayKey(previous) !== getTodayKey(current) ||
+        toKyivISODate(previous) !== toKyivISODate(current)
+          ? current
+          : previous,
+      );
+    }, 30_000);
     return () => clearInterval(id);
   }, []);
 

@@ -1,6 +1,9 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import Database from "better-sqlite3";
 import type { Database as BetterSqliteDatabase } from "better-sqlite3";
+import { and, eq, isNull } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { getTableConfig } from "drizzle-orm/sqlite-core";
 import { runMigrations } from "../migrate/runner.js";
 import {
   createSqliteAdapter,
@@ -10,6 +13,7 @@ import {
   ROUTINE_CLIENT_MIGRATIONS,
   ROUTINE_MIGRATIONS_TABLE,
 } from "../sqlite/migrations/index.js";
+import { routineHabitSkips } from "../sqlite/routine.js";
 
 /**
  * Schema-roundtrip smoke for the Stage 3 SPIKE bundled migrations
@@ -223,6 +227,70 @@ describe("ROUTINE_CLIENT_MIGRATIONS", () => {
       )
       .all() as { name: string }[];
     expect(notesPk.map((r) => r.name)).toEqual(["user_id", "note_key"]);
+  });
+
+  it("upgrades a pre-009 routine and keeps active skips scoped to the profile", async () => {
+    const adapter = createSqliteAdapter(client);
+    const priorMigrations = ROUTINE_CLIENT_MIGRATIONS.slice(0, 8);
+    await runMigrations({ adapter, files: priorMigrations });
+    db.prepare(
+      "INSERT INTO routine_habits (id, user_id, name, paused) VALUES (?, ?, ?, ?)",
+    ).run("walk", "profile-a", "Прогулянка", 1);
+
+    const files = ROUTINE_CLIENT_MIGRATIONS.slice(0, 9);
+    const result = await runMigrations({ adapter, files });
+    expect(result.applied).toEqual(["009_routine_habit_skips.sql"]);
+    expect(result.skipped).toEqual(priorMigrations.map(({ name }) => name));
+    expect(
+      db
+        .prepare(
+          "SELECT name, paused, pause_intervals_json FROM routine_habits WHERE id = ?",
+        )
+        .get("walk"),
+    ).toEqual({ name: "Прогулянка", paused: 1, pause_intervals_json: "[]" });
+
+    const orm = drizzle(db);
+    const skipKey = "walk__2026-02-02";
+    orm
+      .insert(routineHabitSkips)
+      .values([
+        { userId: "profile-a", skipKey, reason: "sick" },
+        { userId: "profile-b", skipKey, reason: "other" },
+        {
+          userId: "profile-a",
+          skipKey: "walk__2026-02-01",
+          deletedAt: "2026-02-03T08:00:00Z",
+        },
+      ])
+      .run();
+    expect(
+      orm
+        .select({
+          skipKey: routineHabitSkips.skipKey,
+          reason: routineHabitSkips.reason,
+        })
+        .from(routineHabitSkips)
+        .where(
+          and(
+            eq(routineHabitSkips.userId, "profile-a"),
+            isNull(routineHabitSkips.deletedAt),
+          ),
+        )
+        .all(),
+    ).toEqual([{ skipKey, reason: "sick" }]);
+
+    const { indexes } = getTableConfig(routineHabitSkips);
+    const indexName = "routine_habit_skips_user_active_idx_lite";
+    expect(
+      indexes.find(({ config }) => config.name === indexName)?.config.where,
+    ).toBeDefined();
+    expect(
+      db
+        .prepare(
+          "SELECT partial FROM pragma_index_list('routine_habit_skips') WHERE name = ?",
+        )
+        .get(indexName),
+    ).toEqual({ partial: 1 });
   });
 
   it("re-running is a no-op (idempotent migrations ledger)", async () => {

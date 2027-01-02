@@ -1,6 +1,5 @@
 import {
   expect,
-  test,
   type BrowserContext,
   type Page,
   type Request,
@@ -11,6 +10,7 @@ import { waitForServiceWorkerActivated } from "../utils/serviceWorker";
 import { waitForSqliteRefreshAfter } from "../utils/sqliteRefresh";
 import { HUB_USER_AUTH_STATE } from "./authState";
 import { completeSignUp } from "./smokeEmailVerification";
+import { createStorageContext, test } from "./storageContext";
 import {
   collectPageErrors,
   settleToasts,
@@ -292,15 +292,16 @@ test("@critical anonymous: інший браузер отримує перене
     .toBe(1);
   // Cookies only: the second device has no source OPFS, localStorage or cache.
   const baseURL = new URL(page.url()).origin;
-  const owner = await browser.newContext({
+  const owner = await createStorageContext(browser, {
     baseURL,
     storageState: { cookies: await page.context().cookies(), origins: [] },
   });
-  const other = await browser.newContext({
-    baseURL,
-    storageState: HUB_USER_AUTH_STATE,
-  });
+  let other: BrowserContext | undefined;
   try {
+    other = await createStorageContext(browser, {
+      baseURL,
+      storageState: HUB_USER_AUTH_STATE,
+    });
     const second = await owner.newPage();
     await seedFTUX(second, "post-ftux", {
       extra: { finyk_manual_only_v1: "1" },
@@ -321,7 +322,6 @@ test("@critical anonymous: інший браузер отримує перене
     await expect(foreign.getByText(title, { exact: true })).toHaveCount(0);
     expect(await remoteExpenseOps(other, title)).toEqual([]);
   } finally {
-    await owner.close();
-    await other.close();
+    await Promise.all([owner.close(), other?.close()]);
   }
 });

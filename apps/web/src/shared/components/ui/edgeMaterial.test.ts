@@ -19,8 +19,9 @@
  *   box-shadow + mask (контроль)   → 255 / 255 (тіні немає)
  *   filter на батьку               → 125 під зубцем, 225 під проміжком
  */
-import { describe, it, expect } from "vitest";
-import { readdirSync, readFileSync } from "node:fs";
+import { beforeAll, describe, it, expect } from "vitest";
+import { readdirSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join, relative } from "node:path";
 
@@ -101,19 +102,48 @@ const RECEIPT_FILES = [
 ];
 
 describe("край і зріз — маска й підйом не живуть на одному вузлі", () => {
-  const files = walk(SRC);
+  const sources: {
+    path: string;
+    groups: { literal: string; tokens: string[] }[];
+    hasLift: boolean;
+    hasWaiver: boolean;
+    isReceipt: boolean;
+  }[] = [];
+
+  beforeAll(async () => {
+    for (const source of await Promise.all(
+      walk(SRC).map(async (file) => {
+        const text = await readFile(file, "utf8");
+        const hasRawEdge = RAW_EDGE_CLASSES.some((c) => text.includes(c));
+        const isReceipt = text.includes('prominence="receipt"');
+        if (!hasRawEdge && !isReceipt) return null;
+        return {
+          path: relative(SRC, file),
+          groups: hasRawEdge
+            ? classGroups(text).map((literal) => ({
+                literal,
+                tokens: literal.split(/\s+/),
+              }))
+            : [],
+          hasLift: LIFT.some((c) => text.includes(c)),
+          hasWaiver: text.includes("edge-no-lift"),
+          isReceipt,
+        };
+      }),
+    )) {
+      if (source) sources.push(source);
+    }
+  });
 
   it("жоден className не поєднує масковий край із підйомом", () => {
     const offenders: string[] = [];
-    for (const file of files) {
-      const src = readFileSync(file, "utf8");
-      if (!LIFT.some((c) => src.includes(c))) continue;
-      for (const literal of classGroups(src)) {
-        const tokens = literal.split(/\s+/);
+    for (const source of sources) {
+      if (!source.hasLift) continue;
+      for (const { literal, tokens } of source.groups) {
         const hasMask = MASKED.some((c) => tokens.includes(c));
         const hasLift = LIFT.some((c) => tokens.includes(c));
         if (hasMask && hasLift) {
-          offenders.push(`${relative(SRC, file)}: "${literal}"`);
+          offenders.push(`${source.path}: "${literal}"`);
         }
       }
     }
@@ -125,15 +155,12 @@ describe("край і зріз — маска й підйом не живуть 
     // сидить на папері й тіні не потребує. Тест лише вимагає, щоб файл, який
     // ставить масковий край, або згадував `edge-lift`, або пояснював чому ні.
     const missing: string[] = [];
-    for (const file of files) {
-      const src = readFileSync(file, "utf8");
-      const usesMask = MASKED.some((c) =>
-        classGroups(src).some((l) => l.split(/\s+/).includes(c)),
+    for (const source of sources) {
+      const usesMask = source.groups.some(({ tokens }) =>
+        MASKED.some((c) => tokens.includes(c)),
       );
-      if (!usesMask) continue;
-      const hasLift = LIFT.some((c) => src.includes(c));
-      const hasWaiver = src.includes("edge-no-lift");
-      if (!hasLift && !hasWaiver) missing.push(relative(SRC, file));
+      if (usesMask && !source.hasLift && !source.hasWaiver)
+        missing.push(source.path);
     }
     expect(missing).toEqual([]);
   });
@@ -143,22 +170,21 @@ describe("край і зріз — маска й підйом не живуть 
     // виключений із перевірки, а не тому що йому дозволено «сире».
     const CARD_SOURCE = join("shared", "components", "ui", "Card.tsx");
     const offenders: string[] = [];
-    for (const file of files) {
-      const rel = relative(SRC, file);
-      if (rel === CARD_SOURCE) continue;
-      const src = readFileSync(file, "utf8");
-      const usesRaw = RAW_EDGE_CLASSES.some((c) =>
-        classGroups(src).some((l) => l.split(/\s+/).includes(c)),
+    for (const source of sources) {
+      if (source.path === CARD_SOURCE) continue;
+      const usesRaw = source.groups.some(({ tokens }) =>
+        RAW_EDGE_CLASSES.some((c) => tokens.includes(c)),
       );
-      if (usesRaw && !RAW_EDGE_ALLOWLIST.includes(rel)) offenders.push(rel);
+      if (usesRaw && !RAW_EDGE_ALLOWLIST.includes(source.path))
+        offenders.push(source.path);
     }
     expect(offenders).toEqual([]);
   });
 
   it('`prominence="receipt"` стоїть лише на чеку', () => {
-    const offenders = files
-      .filter((f) => readFileSync(f, "utf8").includes('prominence="receipt"'))
-      .map((f) => relative(SRC, f))
+    const offenders = sources
+      .filter((source) => source.isReceipt)
+      .map((source) => source.path)
       .filter(
         (rel) =>
           !RECEIPT_FILES.includes(rel) &&

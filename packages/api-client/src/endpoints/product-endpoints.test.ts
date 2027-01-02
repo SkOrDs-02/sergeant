@@ -9,6 +9,23 @@ function httpClient(post = vi.fn()): HttpClient {
 }
 
 describe("nutrition endpoints", () => {
+  it("uses an empty JSON body for missing planner inputs with or without a signal", async () => {
+    const post = vi.fn(async () => ({}));
+    const endpoints = createNutritionEndpoints(httpClient(post));
+    const signal = new AbortController().signal;
+
+    await endpoints.dayPlan(undefined);
+    await endpoints.weekPlan(null, { signal });
+
+    expect(post).toHaveBeenNthCalledWith(1, "/api/nutrition/day-plan", {});
+    expect(post).toHaveBeenNthCalledWith(
+      2,
+      "/api/nutrition/week-plan",
+      {},
+      { signal },
+    );
+  });
+
   it("routes every product helper through the canonical API path", async () => {
     const post = vi.fn(async (path: string, _body?: unknown) => ({
       ok: true,

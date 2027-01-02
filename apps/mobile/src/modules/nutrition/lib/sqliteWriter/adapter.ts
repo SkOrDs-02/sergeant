@@ -76,7 +76,7 @@ const applyOps = createApplyOps<NutritionDualWriteOp>({
       return "applied";
     },
     "pantry-upsert": async (client, op, rt) => {
-      await upsertPantry(client, op.pantry, rt);
+      await upsertPantry(client, op.pantry, rt, op.movedOutItemIds);
       return "applied";
     },
     "pantry-delete": async (client, op, rt) => {
@@ -381,6 +381,7 @@ async function upsertPantry(
   client: SqliteMigrationClient,
   p: NutritionPantrySnapshot,
   { userId, clientTs }: DualWriteRuntime,
+  movedOutItemIds: readonly string[] = [],
 ): Promise<void> {
   await client.run(PANTRY_UPSERT_SQL, [
     p.id,
@@ -436,9 +437,10 @@ async function upsertPantry(
     }).catch(() => {});
   }
 
-  // Soft-delete items removed from the pantry
-  const itemIds = items.map((it) => it.id);
-  await softDeleteRemovedChildren(client, p.id, userId, clientTs, itemIds);
+  // A move reuses the row id and batch timestamp. A tombstone here would
+  // prevent the destination upsert from winning the strict LWW check.
+  const keepIds = [...items.map((item) => item.id), ...movedOutItemIds];
+  await softDeleteRemovedChildren(client, p.id, userId, clientTs, keepIds);
 }
 
 async function softDeletePantry(

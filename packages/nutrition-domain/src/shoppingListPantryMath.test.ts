@@ -1,3 +1,4 @@
+// Status: Active.
 import { describe, expect, it } from "vitest";
 import {
   UNQUANTIFIED_CALC_NOTE,
@@ -82,6 +83,25 @@ describe("parseQuantity", () => {
 });
 
 describe("applyPantryToShoppingList", () => {
+  it("does not match a unit-only or qualifier-only name against food in the pantry", () => {
+    const list = listOf([
+      {
+        name: "Різне",
+        items: [item("u", "500 грам", ""), item("q", "Домашнє", "500 г")],
+      },
+    ]);
+    const result = applyPantryToShoppingList(list, [
+      { name: "Домашній сир", qty: 1000, unit: "г" },
+      { name: "500 г цукру", qty: 1000, unit: "г" },
+    ]);
+
+    expect(result.categories[0]?.items).toMatchObject([
+      { id: "u", name: "500 грам", quantity: "", calcNote: "" },
+      { id: "q", name: "Домашнє", quantity: "500 г", calcNote: "" },
+    ]);
+    expect(result.athome).toEqual([]);
+  });
+
   it("(б) leaves a partial-coverage item with reduced quantity and a calcNote — same unit", () => {
     const list = listOf([
       { name: "Молочні продукти", items: [item("i1", "Молоко", "700 г")] },
@@ -274,6 +294,25 @@ describe("applyPantryToShoppingList", () => {
 });
 
 describe("mergeLowStockIntoList", () => {
+  it("повертає повʼязану категорію для поповнення, навіть якщо інші її рядки вже вдома", () => {
+    const base = applyPantryToShoppingList(
+      listOf([{ name: "Молочне", items: [item("milk", "Молоко", "500 мл")] }]),
+      [{ name: "молоко", qty: 500, unit: "мл" }],
+    );
+    const result = mergeLowStockIntoList(
+      base,
+      [{ name: "сир", qty: 30, unit: "г" }],
+      () => ({ id: "dairy" }),
+    );
+    expect(result.athome).toEqual(base.athome);
+    expect(result.categories).toMatchObject([
+      {
+        name: "Молочне",
+        items: [{ name: "сир", calcSource: "pantry-low-stock" }],
+      },
+    ]);
+  });
+
   function calc(): CalculatedShoppingList {
     return {
       categories: [
@@ -513,6 +552,58 @@ describe("applyPantryToShoppingList: межа округлення і нотат
     })),
   });
 
+  it("залишає в покупках рядок без точної кількості, якщо весь відомий запас уже враховано", () => {
+    const r = applyPantryToShoppingList(
+      mk([
+        ["Сніданок", "яйця", "12 шт"],
+        ["Вечеря", "яйця", "декілька"],
+      ]),
+      [{ name: "Яйця", qty: 12, unit: "шт" }],
+    );
+    expect(r.athome.map((entry) => entry.id)).toEqual(["i0"]);
+    expect(r.categories).toMatchObject([
+      {
+        name: "Вечеря",
+        items: [{ id: "i1", quantity: "декілька", calcNote: "" }],
+      },
+    ]);
+  });
+
+  it("пропонує звірити другий рядок, якщо лишається позиція без заміру запасу", () => {
+    const r = applyPantryToShoppingList(
+      mk([
+        ["A", "яйця", "12 шт"],
+        ["B", "яйця", "декілька"],
+      ]),
+      [
+        { name: "Яйця", qty: 12, unit: "шт" },
+        { name: "яйця", qty: null, unit: null },
+      ],
+    );
+    expect(r.athome).toMatchObject([
+      { id: "i0" },
+      { id: "i1", calcNote: UNQUANTIFIED_CALC_NOTE },
+    ]);
+  });
+
+  it("після використання штучного запасу показує лише залишок маси", () => {
+    const r = applyPantryToShoppingList(
+      mk([
+        ["A", "помідори", "4 шт"],
+        ["B", "помідори", "за смаком"],
+      ]),
+      [
+        { name: "помідори", qty: 4, unit: "шт" },
+        { name: "помідори", qty: 500, unit: "г" },
+      ],
+    );
+    expect(r.categories).toEqual([]);
+    expect(r.athome).toMatchObject([
+      { id: "i0" },
+      { id: "i1", calcNote: "в коморі є 500 г — звір сам" },
+    ]);
+  });
+
   it("1 кг проти 995 г покрито (залишок рівно півкроку показу)", () => {
     const r = applyPantryToShoppingList(mk([["A", "Борошно", "1 кг"]]), [
       { name: "Борошно", qty: 995, unit: "г" },
@@ -607,6 +698,9 @@ describe("L2: запасне нечітке зіставлення назв", ()
   });
 
   it("matchPantryItemName: «Сир 9%» → наявний «сир»; хибна пара → null", () => {
+    expect(
+      matchPantryItemName("Яйця", [{ name: "яйця", qty: 6, unit: "шт" }]),
+    ).toBe("яйця");
     expect(
       matchPantryItemName("Сир 9%", [{ name: "сир", qty: 500, unit: "г" }]),
     ).toBe("сир");

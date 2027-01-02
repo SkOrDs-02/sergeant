@@ -60,7 +60,12 @@ function installGrantedNotification(): void {
   Object.defineProperty(navigator, "serviceWorker", {
     configurable: true,
     value: {
-      ready: Promise.resolve({ showNotification: showNotificationMock }),
+      getRegistration: vi
+        .fn()
+        .mockResolvedValue({
+          active: {},
+          showNotification: showNotificationMock,
+        }),
       controller: null,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
@@ -268,12 +273,9 @@ describe("useNutritionReminders — Kyiv-time bug fix", () => {
     storage.markStorageReady();
   });
 
-  it("serviceWorker.ready, що не завершується, не вішає ключ: після таймауту наступний тік пробує знову", async () => {
+  it("незавершена доставка сповіщення не вішає ключ: після таймауту наступний тік пробує знову", async () => {
     installGrantedNotification();
-    Object.defineProperty(navigator, "serviceWorker", {
-      configurable: true,
-      value: { ready: new Promise(() => {}), controller: null },
-    });
+    showNotificationMock.mockImplementation(() => new Promise(() => {}));
     renderHook(() =>
       useNutritionReminders({ reminderEnabled: true, reminderHour: 12 }),
     );

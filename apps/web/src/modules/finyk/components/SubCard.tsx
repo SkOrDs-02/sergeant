@@ -3,7 +3,12 @@
  * Status: Active
  */
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { kyivCalendarDaysBetween, pluralDays } from "@sergeant/shared";
+import {
+  deviceDayKey,
+  kyivCalendarDaysBetween,
+  kyivDayStartMs,
+  pluralDays,
+} from "@sergeant/shared";
 import { Money } from "@shared/components/ui/Money";
 import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
 import { fmtDate } from "../utils";
@@ -141,7 +146,9 @@ function SubCardComponent({
     lastTx?.time,
     cadence,
   );
-  const days = kyivCalendarDaysBetween(dueDate.getTime(), now);
+  // Розклад повертає київський день у локальних полях Date.
+  const dueMs = kyivDayStartMs(deviceDayKey(dueDate));
+  const days = kyivCalendarDaysBetween(dueMs, now);
   const priceChange = useMemo(
     () => detectSubscriptionPriceChange(sub, [...transactions]),
     [sub, transactions],

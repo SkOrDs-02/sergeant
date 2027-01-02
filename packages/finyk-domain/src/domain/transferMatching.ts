@@ -187,7 +187,7 @@ export function findInternalTransferSuggestions(
   // Усі умови ребра симетричні, тож порядок ніг у парі нічого не міняє.
   const timed = list
     .flatMap((tx, index) => {
-      if (!tx || tx.amount === 0) return [];
+      if (!tx || !Number.isFinite(tx.amount) || tx.amount === 0) return [];
       const time = timeSecondsOf(tx);
       return time === null ? [] : [{ tx, time, index }];
     })
@@ -202,6 +202,7 @@ export function findInternalTransferSuggestions(
       if (!rightEntry) continue;
       if (rightEntry.time - leftEntry.time > maxTimeDeltaSeconds) break;
       const right = rightEntry.tx;
+      if (left.id === right.id) continue;
       if (Math.sign(left.amount) === Math.sign(right.amount)) continue;
       if (!amountsMatch(left, right)) continue;
 

@@ -55,6 +55,7 @@ import { GeneratorCard } from "./RecipesCard.Generator";
 interface RecipesCardProps {
   busy?: boolean;
   prefs: NutritionPrefs;
+  prefsWritable?: boolean;
   setPrefs: Dispatch<SetStateAction<NutritionPrefs>>;
   recommendRecipes: () => void | Promise<void>;
   recipes: RecipeLike[];
@@ -73,6 +74,7 @@ interface RecipesCardProps {
 export function RecipesCard({
   busy,
   prefs,
+  prefsWritable = true,
   setPrefs,
   recommendRecipes,
   recipes,
@@ -235,6 +237,7 @@ export function RecipesCard({
       <GeneratorCard
         busy={busy}
         prefs={prefs}
+        prefsWritable={prefsWritable}
         setPrefs={setPrefs}
         recommendRecipes={recommendRecipes}
         recipes={recipes}

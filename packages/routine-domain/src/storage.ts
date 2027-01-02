@@ -24,6 +24,7 @@ import {
 } from "./dateKeys.js";
 import { DEFAULT_ROUTINE_GLYPH, upgradeHabitGlyph } from "./glyphs.js";
 import { reconcileHabitOrder } from "./habitOrder.js";
+import { isReminderTime } from "./reminderTime.js";
 import {
   SKIP_REASONS,
   type Category,
@@ -70,9 +71,7 @@ export function routineUid(prefix: string): string {
  */
 export function normalizeReminderTimesStorage(rt: unknown): string[] {
   if (!Array.isArray(rt)) return [];
-  return rt.filter(
-    (t): t is string => typeof t === "string" && /^\d{2}:\d{2}$/.test(t),
-  );
+  return rt.filter(isReminderTime);
 }
 
 /** Prune duplicates and invalid date keys from a single habit's completion list. */
@@ -91,12 +90,17 @@ export function normalizeCompletionList(list: unknown): string[] {
  * учорашню дату. Не парситься → день за самим рядком чи сьогодні.
  */
 function fallbackStartDate(createdAt: unknown): string {
-  if (typeof createdAt === "string" || typeof createdAt === "number") {
-    // Дата без часу вже є ключем: `new Date("2026-07-20")` це UTC-північ, і
-    // на захід від UTC дав би день раніше.
-    if (typeof createdAt === "string" && isValidDateKey(createdAt.trim())) {
-      return createdAt.trim();
+  if (typeof createdAt === "string") {
+    const value = createdAt.trim();
+    if (/^\d{4}-\d{2}-\d{2}(?:$|[Tt ])/.test(value)) {
+      const day = value.slice(0, 10);
+      // Date може перенести неіснуючий день на наступний місяць.
+      if (!isValidDateKey(day)) return dateKeyFromDate(new Date());
+      // Дата без часу вже є ключем: UTC-північ на захід від UTC дала б день раніше.
+      if (value === day) return day;
     }
+  }
+  if (typeof createdAt === "string" || typeof createdAt === "number") {
     const d = new Date(createdAt);
     if (!Number.isNaN(d.getTime())) return dateKeyFromDate(d);
     const head = normalizeDateKey(String(createdAt));
@@ -119,19 +123,20 @@ function normalizeWeekdays(raw: unknown): number[] {
 }
 
 /**
- * Сирі елементи `habits` → читабельні записи. Відкидаємо лише не-обʼєкти й
- * записи без id; числовий id приводиться до рядка, а звичка без `name`
- * лишається (порожнє імʼя): її відмітки й місце в порядку інакше стали б
- * сиротами.
+ * Відновлюємо записи з id. Числові legacy-id приводимо до рядків,
+ * щоб посилання між звичками, тегами й категоріями залишались чинними.
  */
-function usableRawHabits(raw: unknown[]): unknown[] {
-  const out: unknown[] = [];
+function recordsWithId(
+  raw: unknown,
+): Array<Record<string, unknown> & { id: string }> {
+  if (!Array.isArray(raw)) return [];
+  const out: Array<Record<string, unknown> & { id: string }> = [];
   for (const h of raw) {
     if (!h || typeof h !== "object" || Array.isArray(h)) continue;
     const src = h as Record<string, unknown>;
     const id = src["id"];
     if (typeof id === "string" && id) {
-      out.push(src);
+      out.push({ ...src, id });
     } else if (typeof id === "number" && Number.isFinite(id)) {
       out.push({ ...src, id: String(id) });
     }
@@ -149,6 +154,16 @@ export function normalizeCompletionsMap(
     out[k] = normalizeCompletionList(v);
   }
   return out;
+}
+
+function normalizeCompletionNotes(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const entries = Object.entries(raw as Record<string, unknown>);
+  return Object.fromEntries(
+    entries.filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string",
+    ),
+  );
 }
 
 /**
@@ -344,25 +359,18 @@ export function normalizeRoutineState(raw: unknown): RoutineState {
     ...base,
     ...p,
     prefs: { ...base.prefs, ...((p.prefs as RoutineState["prefs"]) || {}) },
-    tags: Array.isArray(p.tags)
-      ? p.tags.filter((t) => t && typeof t === "object")
-      : [],
-    categories: Array.isArray(p.categories)
-      ? p.categories
-          .filter((c) => c && typeof c === "object")
-          .map(normalizeCategory)
-      : [],
-    habits: Array.isArray(p.habits)
-      ? usableRawHabits(p.habits).map(normalizeHabit)
-      : [],
+    tags: recordsWithId(p.tags).map(({ id, name, scope }) => ({
+      id,
+      name: typeof name === "string" ? name : "",
+      ...(typeof scope === "string" ? { scope } : {}),
+    })),
+    categories: recordsWithId(p.categories).map(normalizeCategory),
+    habits: recordsWithId(p.habits).map(normalizeHabit),
     completions: normalizeCompletionsMap(p.completions),
     skips: normalizeSkipsMap(p.skips),
     counts: normalizeHabitCounts(p.counts),
     habitOrder: Array.isArray(p.habitOrder) ? (p.habitOrder as string[]) : [],
-    completionNotes:
-      typeof p.completionNotes === "object" && p.completionNotes
-        ? (p.completionNotes as Record<string, string>)
-        : {},
+    completionNotes: normalizeCompletionNotes(p.completionNotes),
   };
 }
 

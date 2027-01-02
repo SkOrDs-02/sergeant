@@ -36,19 +36,19 @@ describe("hub reports aggregation helpers", () => {
     expect(localDateKey(previousMonth.end)).toBe("2026-06-30");
   });
 
-  it("counts completed workouts from both supported persisted shapes", () => {
+  it("counts completed SQLite workouts and imported epoch timestamps by local start date", () => {
     const dates = ["2026-07-20", "2026-07-21", "2026-07-22"];
 
     expect(
       aggregateWorkouts(
-        JSON.stringify([
+        [
           {
             startedAt: "2026-07-20T10:00:00Z",
             endedAt: "2026-07-20T11:00:00Z",
           },
           {
-            startedAt: new Date("2026-07-21T10:00:00Z").getTime(),
-            endedAt: new Date("2026-07-21T11:00:00Z").getTime(),
+            startedAt: String(new Date("2026-07-21T10:00:00Z").getTime()),
+            endedAt: "2026-07-21T11:00:00Z",
           },
           {
             startedAt: "2026-07-21T12:00:00Z",
@@ -62,7 +62,7 @@ describe("hub reports aggregation helpers", () => {
             startedAt: "not-a-date",
             endedAt: "2026-07-22T11:00:00Z",
           },
-        ]),
+        ],
         dates,
       ),
     ).toEqual({
@@ -72,43 +72,16 @@ describe("hub reports aggregation helpers", () => {
         "2026-07-21": 1,
       },
     });
-
-    expect(
-      aggregateWorkouts(
-        JSON.stringify({
-          workouts: [
-            {
-              startedAt: "2026-07-22T10:00:00Z",
-              endedAt: "2026-07-22T11:00:00Z",
-            },
-          ],
-        }),
-        dates,
-      ),
-    ).toEqual({
-      count: 1,
-      daily: { "2026-07-22": 1 },
-    });
   });
 
-  it("treats absent or malformed workout shards as empty", () => {
-    expect(aggregateWorkouts(null, ["2026-07-20"])).toEqual({
-      count: 0,
-      daily: {},
-    });
-    expect(aggregateWorkouts("{", ["2026-07-20"])).toEqual({
-      count: 0,
-      daily: {},
-    });
-    expect(
-      aggregateWorkouts(JSON.stringify({ nope: [] }), ["2026-07-20"]),
-    ).toEqual({
+  it("returns zero workouts before the SQLite cache warms", () => {
+    expect(aggregateWorkouts([], ["2026-07-20"])).toEqual({
       count: 0,
       daily: {},
     });
   });
 
-  it("sums outgoing finyk spending while excluding hidden and transfer ids", () => {
+  it("groups minor-unit spending in Kyiv and excludes hidden transactions", () => {
     expect(
       aggregateSpending(
         {
@@ -116,7 +89,7 @@ describe("hub reports aggregation helpers", () => {
             {
               id: "coffee",
               amount: -5_000,
-              time: new Date("2026-07-20T10:00:00Z").getTime(),
+              time: new Date("2026-07-19T21:00:00Z").getTime(),
             },
             {
               id: "groceries",
@@ -146,10 +119,10 @@ describe("hub reports aggregation helpers", () => {
         ["2026-07-20", "2026-07-21"],
       ),
     ).toEqual({
-      total: 25_000,
+      total: 250,
       daily: {
-        "2026-07-20": 5_000,
-        "2026-07-21": 20_000,
+        "2026-07-20": 50,
+        "2026-07-21": 200,
       },
     });
   });
@@ -159,9 +132,9 @@ describe("hub reports aggregation helpers", () => {
       aggregateHabits(
         {
           habits: [
-            { id: "water" },
-            { id: "sleep" },
-            { id: "archived", archived: true },
+            { id: "water", name: "Вода" },
+            { id: "sleep", name: "Сон" },
+            { id: "archived", name: "Архів", archived: true },
           ],
           completions: {
             water: ["2026-07-20", "2026-07-21"],
@@ -173,29 +146,107 @@ describe("hub reports aggregation helpers", () => {
       ),
     ).toEqual({
       pct: 75,
+      scheduled: 4,
       daily: {
         "2026-07-20": 100,
         "2026-07-21": 50,
       },
+      dailyScheduled: { "2026-07-20": 2, "2026-07-21": 2 },
     });
+  });
+
+  it("only counts scheduled days for a Monday, Wednesday and Friday habit", () => {
+    const week = Array.from({ length: 7 }, (_, day) => `2026-07-${20 + day}`);
+    const habit = {
+      id: "training",
+      name: "Розтяжка",
+      recurrence: "weekly",
+      weekdays: [0, 2, 4],
+    };
+    expect(
+      aggregateHabits(
+        {
+          habits: [habit],
+          completions: { training: ["2026-07-20", "2026-07-22", "2026-07-24"] },
+        },
+        week,
+      ),
+    ).toMatchObject({ pct: 100, scheduled: 3 });
   });
 
   it("returns empty habit aggregates for missing or inactive state", () => {
     expect(aggregateHabits(null, ["2026-07-20"])).toEqual({
       pct: 0,
       daily: {},
+      dailyScheduled: {},
+      scheduled: 0,
     });
     expect(
-      aggregateHabits({ habits: [{ id: "archived", archived: true }] }, [
-        "2026-07-20",
-      ]),
+      aggregateHabits(
+        {
+          habits: [
+            { id: "archived", name: "Архів", archived: true },
+            {
+              id: "once",
+              name: "Разова",
+              recurrence: "once",
+              startDate: "2026-07-20",
+            },
+          ],
+          completions: {},
+        },
+        ["2026-07-20"],
+      ),
     ).toEqual({
       pct: 0,
       daily: {},
+      dailyScheduled: {},
+      scheduled: 0,
     });
   });
 
-  it("sums and averages kcal over days with meals", () => {
+  it("excludes dated pauses and neutral skips without erasing completed history", () => {
+    const result = aggregateHabits(
+      {
+        habits: [
+          {
+            id: "walk",
+            name: "Ходьба",
+            paused: true,
+            pauseIntervals: [{ from: "2026-07-21", to: "2026-07-21" }],
+          },
+        ],
+        completions: { walk: ["2026-07-20"] },
+        skips: {
+          walk: {
+            "2026-07-22": { reason: "rest", at: "2026-07-22T12:00:00Z" },
+          },
+        },
+      },
+      ["2026-07-20", "2026-07-21", "2026-07-22", "2026-07-23"],
+      {
+        pausedFrom: "2026-07-23",
+      },
+    );
+    expect(result).toEqual({
+      pct: 100,
+      scheduled: 1,
+      dailyScheduled: {
+        "2026-07-20": 1,
+        "2026-07-21": 0,
+        "2026-07-22": 0,
+        "2026-07-23": 0,
+      },
+      daily: {
+        "2026-07-20": 100,
+        "2026-07-21": 0,
+        "2026-07-22": 0,
+        "2026-07-23": 0,
+      },
+    });
+  });
+
+  it("averages kcal over days with logged calories, with empty days retained on the chart", () => {
     expect(
       aggregateKcal(
         {
@@ -206,19 +257,21 @@ describe("hub reports aggregation helpers", () => {
             meals: [{ macros: { kcal: 1000 } }, {}],
           },
           "2026-07-22": { meals: [] },
+          "2026-07-23": { meals: [{ macros: { kcal: 0 } }] },
           "2026-07-28": {
             meals: [{ macros: { kcal: 9999 } }],
           },
         },
-        ["2026-07-20", "2026-07-21", "2026-07-22"],
+        ["2026-07-20", "2026-07-21", "2026-07-22", "2026-07-23"],
       ),
     ).toEqual({
       total: 2400,
-      avg: 800,
+      avg: 1200,
       daily: {
         "2026-07-20": 1400,
         "2026-07-21": 1000,
         "2026-07-22": 0,
+        "2026-07-23": 0,
       },
     });
   });

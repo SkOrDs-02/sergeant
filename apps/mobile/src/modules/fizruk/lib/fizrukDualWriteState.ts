@@ -10,7 +10,12 @@
  * fast-path gate so we never enqueue SQLite ops pre-auth.
  */
 
-import type { FizrukData, WorkoutWellbeing } from "@sergeant/fizruk-domain";
+import type {
+  FizrukData,
+  WorkoutGroup,
+  WorkoutWellbeing,
+} from "@sergeant/fizruk-domain";
+import { isWorkoutSetType, type WorkoutSetType } from "@sergeant/shared";
 
 /**
  * Loose structural type accepted by `extractWorkoutSnapshots`. Both
@@ -28,6 +33,8 @@ export type ExtractableWorkoutLike = {
   readonly groups: readonly {
     readonly id: string;
     readonly itemIds: readonly string[];
+    readonly type?: WorkoutGroup["type"];
+    readonly restSec?: number | undefined;
   }[];
   readonly warmup: readonly ExtractableChecklistLike[] | null;
   readonly cooldown: readonly ExtractableChecklistLike[] | null;
@@ -43,10 +50,15 @@ export type ExtractableWorkoutItemLike = {
   readonly musclesPrimary?: readonly string[];
   readonly musclesSecondary?: readonly string[];
   readonly type?: string;
+  readonly measure?: string;
   readonly sets?: readonly {
     weightKg: number;
     reps: number;
     rpe?: number | null;
+    durationSec?: number | undefined;
+    distanceM?: number | undefined;
+    done?: boolean | null | undefined;
+    setType?: WorkoutSetType | null | undefined;
   }[];
   readonly durationSec?: number;
   readonly distanceM?: number;
@@ -231,6 +243,9 @@ export function extractCustomExerciseSnapshots(
 export type ExtractableMeasurementLike = {
   readonly id: string;
   readonly at: string;
+  readonly bicepCm?: number | string;
+  readonly bicepLCm?: number | string;
+  readonly bicepRCm?: number | string;
 };
 
 export function extractMeasurementSnapshots(
@@ -239,7 +254,16 @@ export function extractMeasurementSnapshots(
   const out: FizrukMeasurementSnapshot[] = [];
   for (const m of entries) {
     if (!m || typeof m !== "object" || !m.id || !m.at) continue;
-    out.push({ ...m, id: String(m.id), at: String(m.at) });
+    const snapshot = { ...m, id: String(m.id), at: String(m.at) };
+    // Give old clients a single value without replacing the measured sides.
+    if (snapshot.bicepCm === undefined) {
+      const fallback =
+        typeof snapshot.bicepLCm === "number"
+          ? snapshot.bicepLCm
+          : snapshot.bicepRCm;
+      if (typeof fallback === "number") snapshot.bicepCm = fallback;
+    }
+    out.push(snapshot);
   }
   return out;
 }
@@ -494,6 +518,7 @@ function toItemSnapshot(item: ExtractableWorkoutItemLike): FizrukItemSnapshot {
     musclesPrimary: string[];
     musclesSecondary: string[];
     type: string;
+    measure?: string;
     sets?: FizrukSetSnapshot[];
     durationSec?: number;
     distanceM?: number;
@@ -515,20 +540,30 @@ function toItemSnapshot(item: ExtractableWorkoutItemLike): FizrukItemSnapshot {
       weightKg: typeof s.weightKg === "number" ? s.weightKg : 0,
       reps: typeof s.reps === "number" ? s.reps : 0,
       ...(typeof s.rpe === "number" ? { rpe: s.rpe } : {}),
+      ...(typeof s.durationSec === "number"
+        ? { durationSec: s.durationSec }
+        : {}),
+      ...(typeof s.distanceM === "number" ? { distanceM: s.distanceM } : {}),
+      ...(typeof s.done === "boolean" ? { done: s.done } : {}),
+      ...(isWorkoutSetType(s.setType) ? { setType: s.setType } : {}),
     }));
   }
   if (typeof item.durationSec === "number") out.durationSec = item.durationSec;
   if (typeof item.distanceM === "number") out.distanceM = item.distanceM;
+  if (typeof item.measure === "string") out.measure = item.measure;
   return out as FizrukItemSnapshot;
 }
 
-function toGroupSnapshot(group: {
-  readonly id: string;
-  readonly itemIds: readonly string[];
-}): { id: string; itemIds: string[] } {
+function toGroupSnapshot(
+  group: ExtractableWorkoutLike["groups"][number],
+): WorkoutGroup {
   return {
     id: String(group.id),
     itemIds: Array.isArray(group.itemIds) ? group.itemIds.map(String) : [],
+    ...(group.type === "circuit" || group.type === "superset"
+      ? { type: group.type }
+      : {}),
+    ...(typeof group.restSec === "number" ? { restSec: group.restSec } : {}),
   };
 }
 
@@ -544,12 +579,11 @@ function toChecklistSnapshot(item: ExtractableChecklistLike): {
   };
 }
 
-function toWellbeingSnapshot(w: WorkoutWellbeing): {
-  energy?: number | null;
-  mood?: number | null;
-} {
-  const out: { energy?: number | null; mood?: number | null } = {};
-  if (w.energy !== undefined) out.energy = w.energy;
-  if (w.mood !== undefined) out.mood = w.mood;
-  return out;
+function toWellbeingSnapshot(w: WorkoutWellbeing) {
+  return {
+    ...(w.energy !== undefined ? { energy: w.energy } : {}),
+    ...(w.mood !== undefined ? { mood: w.mood } : {}),
+    ...(w.sleep !== undefined ? { sleep: w.sleep } : {}),
+    ...(w.soreness !== undefined ? { soreness: w.soreness } : {}),
+  };
 }

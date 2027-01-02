@@ -2,7 +2,7 @@
  * Last validated: 2026-07-05
  * Status: Active
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useSqliteTickOverlay } from "@shared/hooks/useSqliteTickOverlay";
 import {
   loadShoppingList,
@@ -39,8 +39,10 @@ export interface UseShoppingListResult {
   previewGeneratedList: (
     categories: ShoppingCategory[] | null | undefined,
   ) => void;
-  setGeneratedList: (categories: ShoppingCategory[] | null | undefined) => void;
-  addItem: (input: AddShoppingItemInput) => void;
+  setGeneratedList: (
+    categories: ShoppingCategory[] | null | undefined,
+  ) => boolean;
+  addItem: (input: AddShoppingItemInput) => boolean;
   checkedItems: ShoppingItem[];
   /** Прибирає позиції за id (ті, що справді лягли в комору). */
   removeItems: (ids: readonly string[]) => void;
@@ -65,42 +67,50 @@ export function useShoppingList(): UseShoppingListResult {
     () => loadShoppingList(),
   );
 
-  // Те саме, що у воді: запис, відкинутий гейтом «до першого pull», не
-  // зникає мовчки. Помилка лише після дії людини, не після монтування.
-  const editedRef = useRef(false);
   const [storageErr, setStorageErr] = useState("");
-  useEffect(() => {
-    const ok = persistShoppingList(shoppingList);
-    if (editedRef.current) setStorageErr(ok ? "" : SHOPPING_NOT_SAVED);
+  const currentList = useRef(shoppingList);
+  useLayoutEffect(() => {
+    currentList.current = shoppingList;
   }, [shoppingList]);
+  const updateList = useCallback(
+    (update: (list: ShoppingList) => ShoppingList): boolean => {
+      // Дві швидкі дії й відповідь генерації працюють з останнім прийнятим списком.
+      const next = update(currentList.current);
+      if (!persistShoppingList(next)) {
+        setStorageErr(SHOPPING_NOT_SAVED);
+        return false;
+      }
+      currentList.current = next;
+      setStorageErr("");
+      setShoppingList(next);
+      return true;
+    },
+    [setShoppingList],
+  );
 
   const firstPullPending = usePantryFirstPullPending();
   const syncing = firstPullPending && shoppingList.categories.length === 0;
 
   const toggle = useCallback(
     (categoryName: string, itemId: string) => {
-      editedRef.current = true;
-      setShoppingList((list) => toggleShoppingItem(list, categoryName, itemId));
+      updateList((list) => toggleShoppingItem(list, categoryName, itemId));
     },
-    [setShoppingList],
+    [updateList],
   );
 
   const clearChecked = useCallback(() => {
-    editedRef.current = true;
-    setShoppingList((list) => removeCheckedItems(list));
-  }, [setShoppingList]);
+    updateList(removeCheckedItems);
+  }, [updateList]);
 
   const clearAll = useCallback(() => {
-    editedRef.current = true;
-    setShoppingList({ categories: [] });
-  }, [setShoppingList]);
+    updateList(() => ({ categories: [] }));
+  }, [updateList]);
 
   const removeItems = useCallback(
     (ids: readonly string[]) => {
       if (ids.length === 0) return;
-      editedRef.current = true;
       const drop = new Set(ids);
-      setShoppingList((list) => ({
+      updateList((list) => ({
         ...list,
         categories: list.categories
           .map((cat) => ({
@@ -110,15 +120,14 @@ export function useShoppingList(): UseShoppingListResult {
           .filter((cat) => cat.items.length > 0),
       }));
     },
-    [setShoppingList],
+    [updateList],
   );
 
   const restoreItems = useCallback(
     (entries: readonly RemovedShoppingEntry[]) => {
-      editedRef.current = true;
-      setShoppingList((list) => restoreShoppingEntries(list, entries));
+      updateList((list) => restoreShoppingEntries(list, entries));
     },
-    [setShoppingList],
+    [updateList],
   );
 
   const [preview, setPreview] = useState<ShoppingCategory[] | null>(null);
@@ -129,20 +138,17 @@ export function useShoppingList(): UseShoppingListResult {
   const setGeneratedList = useCallback(
     // Merge, не replace: ручні позиції (`source: "manual"`) переживають
     // регенерацію AI-списку — див. `mergeGeneratedShoppingList`.
-    (categories: ShoppingCategory[] | null | undefined) => {
-      editedRef.current = true;
-      setShoppingList((list) => mergeGeneratedShoppingList(list, categories));
-    },
-    [setShoppingList],
+    (categories: ShoppingCategory[] | null | undefined) =>
+      updateList((list) => mergeGeneratedShoppingList(list, categories)),
+    [updateList],
   );
 
   const addItem = useCallback(
     (input: AddShoppingItemInput) => {
-      if (syncing) return;
-      editedRef.current = true;
-      setShoppingList((list) => addManualShoppingItem(list, input));
+      if (syncing) return false;
+      return updateList((list) => addManualShoppingItem(list, input));
     },
-    [setShoppingList, syncing],
+    [syncing, updateList],
   );
 
   const checkedItems = getCheckedItems(shoppingList);

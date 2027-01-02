@@ -164,39 +164,33 @@ export async function subscribeNativePush(): Promise<NativePushSubscription> {
       void cleanup().finally(fn);
     };
 
-    void PushNotifications.addListener("registration", (t: Token) => {
-      settle(() => {
-        if (typeof t.value === "string" && t.value.length > 0) {
-          resolve(t.value);
-        } else {
-          reject(new Error("push-registration-empty-token"));
-        }
-      });
-    })
-      .then((h) => {
-        registrationHandle = h;
-      })
-      .catch((err) => {
-        settle(() => reject(err as Error));
-      });
+    let started = false;
+    void (async () => {
+      registrationHandle = await PushNotifications.addListener(
+        "registration",
+        (t: Token) => {
+          if (!started) return;
+          settle(() => {
+            if (typeof t.value === "string" && t.value.length > 0) {
+              resolve(t.value);
+            } else {
+              reject(new Error("push-registration-empty-token"));
+            }
+          });
+        },
+      );
+      errorHandle = await PushNotifications.addListener(
+        "registrationError",
+        (e: RegistrationError) => {
+          if (!started) return;
+          settle(() => reject(new Error(e.error || "push-registration-error")));
+        },
+      );
 
-    void PushNotifications.addListener(
-      "registrationError",
-      (e: RegistrationError) => {
-        settle(() => reject(new Error(e.error || "push-registration-error")));
-      },
-    )
-      .then((h) => {
-        errorHandle = h;
-      })
-      .catch((err) => {
-        settle(() => reject(err as Error));
-      });
-
-    // `register()` повертає одразу; реальний результат приходить через
-    // listener вище. Якщо саме цей виклик провалився синхронно —
-    // мапимо це у reject Promise-а.
-    void PushNotifications.register().catch((err: unknown) => {
+      // Плагін може надіслати результат одразу після запуску реєстрації.
+      started = true;
+      await PushNotifications.register();
+    })().catch((err: unknown) => {
       settle(() =>
         reject(err instanceof Error ? err : new Error("push-register-failed")),
       );

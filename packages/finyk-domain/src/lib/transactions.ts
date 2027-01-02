@@ -26,6 +26,11 @@ export interface SpendingSplitLike {
   amount?: number;
 }
 
+export interface SpendingSplit {
+  categoryId: string;
+  amount: number;
+}
+
 export type TxCategoriesLike = Record<string, string | undefined>;
 /**
  * Спліт-мапа транзакцій. Значення — довільне `unknown`; функції, що
@@ -61,9 +66,9 @@ export function isUnsafeMapKey(key: string): boolean {
  * Рядки, NaN, ±Infinity, нуль і відʼємні частки відкидаються: інакше
  * `reduce` склеював би їх у рядок (`"0150150"`) чи отруював підсумок NaN.
  */
-export function sanitizeTxSplitList(raw: unknown): SpendingSplitLike[] {
+export function sanitizeTxSplitList(raw: unknown): SpendingSplit[] {
   if (!Array.isArray(raw)) return [];
-  const out: SpendingSplitLike[] = [];
+  const out: SpendingSplit[] = [];
   for (const item of raw) {
     if (!item || typeof item !== "object" || Array.isArray(item)) continue;
     const r = item as Record<string, unknown>;

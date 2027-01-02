@@ -6,7 +6,7 @@
  * Тест мокає тригер dual-write і рахує різницю `prev → next`, яку той отримав:
  * це саме те, що пішло б у SQLite і в outbox.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const triggerSpy = vi.fn();
 
@@ -77,6 +77,12 @@ beforeEach(() => {
     activePantryId: "home",
     log: { "2026-09-01": { meals: [meal("m-now", "Поточний")] } } as never,
   });
+});
+
+afterEach(() => {
+  for (const [, , onSettled] of triggerSpy.mock.calls) {
+    if (typeof onSettled === "function") onSettled();
+  }
 });
 
 const FILE = payload({

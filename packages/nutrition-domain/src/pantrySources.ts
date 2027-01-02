@@ -18,6 +18,7 @@ import {
   type PantryItem,
   type PantryItemSource,
 } from "./pantryTextParser.js";
+import { isValidDayKey } from "./nutritionLog.js";
 import { baseUnitFor, massToVolumeIfKnown, toBase } from "./units.js";
 
 /** Гасить float-похибку (0.1+0.2=0.30000000000000004) до кухонної точності. */
@@ -112,8 +113,8 @@ export function capSources(
 /**
  * Зливає варіанти наявної позиції з новими, тримаючи інваріант суми.
  *
- * Порядок — хронологічний: наявні спершу, нові в кінець. Саме на нього
- * спирається списання (`consumeFromSources`), яке починає з найстарішого.
+ * Нові варіанти додаються в кінець. Списання враховує дату покупки окремо:
+ * чек може потрапити у комору пізніше за новішу покупку.
  */
 export function mergeSources(
   existing: readonly PantryItemSource[] | null | undefined,
@@ -179,8 +180,7 @@ export function isSamePurchaseSource(
  * `packGrams` є лише в покупках, довезених через чек Сільпо
  * (`useSilpoPantryReplenish.ts`): ручний ввід і синтетичний варіант
  * наявного залишку (`syntheticSource`) його не несуть. `addedAt: null`
- * рахується як найстаріший запис — так само, як порядок варіантів у
- * `mergeSources` (наявні спершу, нові в кінець).
+ * рахується як найстаріший запис.
  */
 export function latestPackGrams(
   sources: readonly PantryItemSource[] | null | undefined,
@@ -210,13 +210,27 @@ export function consumeFromSources(
   return consumeFromSourcesDetailed(sources, deductBase, preferredName).sources;
 }
 
+function purchaseTime(addedAt: string | null): number {
+  if (
+    typeof addedAt !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))?$/.test(
+      addedAt,
+    ) ||
+    !isValidDayKey(addedAt.slice(0, 10))
+  ) {
+    return -Infinity;
+  }
+  const time = Date.parse(addedAt);
+  return Number.isFinite(time) ? time : -Infinity;
+}
+
 /**
  * Те саме, що {@link consumeFromSources}, але з недобором: скільки (у базовій
  * одиниці) не вистачило, коли списували більше, ніж лежить у варіантах.
  *
- * Варіант з нескінченною/нечисловою кількістю (`NaN` зі зіпсованого
- * сховища) пропускається: раніше він отруював лічильник і блокував
- * списання решти. З результату такий варіант зникає, як і вичерпаний.
+ * Варіант без додатної скінченної кількості пропускається: пошкоджений
+ * залишок не має змінювати списання з придатних варіантів. Із результату
+ * такий варіант зникає, як і вичерпаний.
  */
 export function consumeFromSourcesDetailed(
   sources: readonly PantryItemSource[] | null | undefined,
@@ -229,28 +243,27 @@ export function consumeFromSourcesDetailed(
   }
 
   const preferredKey = preferredName ? matchFoodName(preferredName) : "";
-  const order = list.map((_, i) => i);
+  // Сортуємо чергу списання, залишаючи порядок відображення варіантів.
+  const order = list
+    .map((source) => ({ source, time: purchaseTime(source.addedAt) }))
+    .sort((a, b) => (a.time === b.time ? 0 : a.time - b.time));
   if (preferredKey) {
-    const idx = list.findIndex((s) => matchFoodName(s.name) === preferredKey);
-    if (idx >= 0) {
-      order.splice(order.indexOf(idx), 1);
-      order.unshift(idx);
-    }
+    const idx = order.findIndex(
+      ({ source }) => matchFoodName(source.name) === preferredKey,
+    );
+    if (idx > 0) order.unshift(order.splice(idx, 1)[0]!);
   }
 
   let left = deductBase;
-  for (const i of order) {
+  for (const { source: cur } of order) {
     if (left <= 0) break;
-    const cur = list[i]!;
-    if (!Number.isFinite(cur.qty)) continue;
+    if (!Number.isFinite(cur.qty) || cur.qty <= 0) continue;
     const take = Math.min(cur.qty, left);
-    if (take > 0) {
-      // Початкова кількість покупки лишається ключем дедупу (`sourceKey`).
-      if (cur.originalQty == null) cur.originalQty = cur.qty;
-      cur.qty = roundBase(cur.qty - take);
-      // Надпочата покупка більше не «2 × 250 мл»: фасування ціле, залишок ні.
-      cur.packCount = null;
-    }
+    // Початкова кількість покупки лишається ключем дедупу (`sourceKey`).
+    if (cur.originalQty == null) cur.originalQty = cur.qty;
+    cur.qty = roundBase(cur.qty - take);
+    // Надпочата покупка більше не «2 × 250 мл»: фасування ціле, залишок ні.
+    cur.packCount = null;
     left = roundBase(left - take);
   }
 

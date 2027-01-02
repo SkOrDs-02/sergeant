@@ -167,4 +167,60 @@ describe("useDataArchive", () => {
     expect(onSaved).toHaveBeenCalledTimes(1);
     expect(await readSaved("Фінік/Операції.csv")).toContain("чай");
   });
+
+  it("старий тост повтору не запускає збірку під час відновлення", async () => {
+    buildPayload.mockImplementationOnce(() => {
+      throw new Error("boom");
+    });
+    const onSaved = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ restoring }) => useDataArchive(onSaved, restoring),
+      { wrapper, initialProps: { restoring: false } },
+    );
+    await act(() => result.current.saveArchive("all"));
+    const retry = screen.getByRole("button", { name: "Повторити" });
+
+    rerender({ restoring: true });
+    await act(async () => fireEvent.click(retry));
+    expect(buildPayload).toHaveBeenCalledTimes(1);
+    expect(saveFile).not.toHaveBeenCalled();
+
+    rerender({ restoring: false });
+    await act(() => result.current.saveArchive("all"));
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it("старий тост повтору не розблоковує ще активне збереження архіву", async () => {
+    buildPayload.mockImplementationOnce(() => {
+      throw new Error("boom");
+    });
+    const { result, onSaved } = setup();
+    await act(() => result.current.saveArchive("all"));
+    const retry = screen.getByRole("button", { name: "Повторити" });
+
+    let finishSaving!: (outcome: "downloaded") => void;
+    const pending = new Promise<"downloaded">((resolve) => {
+      finishSaving = resolve;
+    });
+    saveFile.mockReturnValueOnce(pending);
+    let activeSave!: Promise<void>;
+    await act(async () => {
+      activeSave = result.current.saveArchive("all");
+    });
+
+    try {
+      await act(async () => fireEvent.click(retry));
+      expect.soft(result.current.busy).toBe(true);
+      expect.soft(buildPayload).toHaveBeenCalledTimes(2);
+      expect.soft(saveFile).toHaveBeenCalledTimes(1);
+      expect.soft(onSaved).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => {
+        finishSaving("downloaded");
+        await activeSave;
+      });
+    }
+    expect(result.current.busy).toBe(false);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
 });

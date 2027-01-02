@@ -1,3 +1,4 @@
+// Status: Active.
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -12,6 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { SYNC_OP_LOG_OPS, SYNC_OP_LOG_STATUSES } from "../shared/index.js";
+import { user } from "./auth.js";
 
 /** Postgres `xid8` (64-бітний номер транзакції); драйвер `pg` віддає рядком. */
 const xid8 = customType<{ data: string; driverData: string }>({
@@ -34,7 +36,9 @@ export const syncOpLog = pgTable(
   {
     /** BIGSERIAL у БД; serializer-и завжди coerce-ять у `number` (rule #1). */
     id: bigserial({ mode: "number" }).primaryKey(),
-    userId: text("user_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
     /** ULID/UUID-shaped, ≤64 chars (enforced на API-шарі). */
     idempotencyKey: text("idempotency_key").notNull(),
     /** Whitelisted на API-шарі: routine_entries, routine_streaks (initial). */
@@ -83,7 +87,9 @@ export const syncOpLog = pgTable(
  * видаляв).
  */
 export const syncOpLogFloor = pgTable("sync_op_log_floor", {
-  userId: text("user_id").primaryKey(),
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
   /** BIGINT у БД; серіалізатори приводять до `number` (rule #1). */
   floorId: bigint("floor_id", { mode: "number" }).notNull().default(0),
   updatedAt: timestamp("updated_at", { withTimezone: true })

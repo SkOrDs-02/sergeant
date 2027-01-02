@@ -62,6 +62,17 @@ describe("exerciseAliasKey", () => {
 });
 
 describe("withExerciseAliases", () => {
+  it("скидає отриманий від розпізнавання маркер ручного створення", () => {
+    const w = workout(["Жим лежа"]);
+    w.exercises[0]!.catalogId = "__new__";
+    w.exercises[0]!.matchConfidence = 1;
+    const out = withExerciseAliases(w, new Set());
+    expect(out.exercises[0]).toMatchObject({
+      catalogId: null,
+      matchConfidence: 0,
+    });
+  });
+
   it("підставляє вправу з памʼяті, якщо вона є в каталозі", () => {
     state.aliases = { "тяга верхнего блока": "lat-pulldown-wide" };
     const out = withExerciseAliases(

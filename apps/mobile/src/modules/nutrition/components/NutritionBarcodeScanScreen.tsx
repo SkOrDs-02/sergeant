@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { isApiError, type BarcodeProduct } from "@sergeant/api-client";
 import { hapticSuccess } from "@sergeant/shared";
 
@@ -33,35 +33,65 @@ export function NutritionBarcodeScanScreen() {
     code: string;
   } | null>(null);
   const lastDataRef = useRef<string | null>(null);
-  const handledRef = useRef<string | null>(null);
+  const handledRef = useRef<{ code: string } | null>(null);
+  const focusSessionRef = useRef<symbol | null>(null);
+  // Камера може передати кілька кодів до оновлення стану busy.
+  const lookupPendingRef = useRef(false);
   const isAddMeal = returnTo === "addMeal";
+
+  useFocusEffect(
+    useCallback(() => {
+      focusSessionRef.current = Symbol();
+      setBusy(false);
+      return () => {
+        focusSessionRef.current = null;
+        lookupPendingRef.current = false;
+        handledRef.current = null;
+        lastDataRef.current = null;
+      };
+    }, []),
+  );
+
+  const goBack = useCallback(() => {
+    focusSessionRef.current = null;
+    router.back();
+  }, [router]);
 
   const runPipeline = useCallback(
     async (raw: string) => {
+      const session = focusSessionRef.current;
+      if (session === null) return;
+
       const code = normalizeBarcodeRaw(raw);
       if (!code) {
         setIdleHint("Очікування EAN/UPC (8–14 цифр).");
         return;
       }
-      if (handledRef.current === code) return;
-      handledRef.current = code;
+      if (handledRef.current?.code === code) return;
+      const attempt = { code };
+      handledRef.current = attempt;
+      lookupPendingRef.current = true;
+      const allowRetryAfterCooldown = () => {
+        setTimeout(() => {
+          if (handledRef.current !== attempt) return;
+          handledRef.current = null;
+          lastDataRef.current = null;
+        }, 2000);
+      };
       setBusy(true);
       setError(null);
       setIdleHint(null);
       try {
         const p = await lookup(code);
+        if (focusSessionRef.current !== session) return;
         if (!p) {
           setError("Продукт не знайдено. Спробуй інший кут або введи вручну.");
-          setTimeout(() => {
-            handledRef.current = null;
-          }, 2000);
+          allowRetryAfterCooldown();
           return;
         }
         if (!p.name?.trim()) {
           setError("Продукт знайдено, але дані неповні. Введи КБЖВ вручну.");
-          setTimeout(() => {
-            handledRef.current = null;
-          }, 2000);
+          allowRetryAfterCooldown();
           return;
         }
         hapticSuccess();
@@ -77,12 +107,13 @@ export function NutritionBarcodeScanScreen() {
             partial: Boolean(p.partial),
             barcode: code,
           });
-          router.back();
+          goBack();
           return;
         }
         setProductPreview({ p, code });
         setScanDone(true);
       } catch (e) {
+        if (focusSessionRef.current !== session) return;
         if (isApiError(e) && e.kind === "network") {
           setError(
             e.message || "Немає мережі. Перевір зʼєднання і спробуй знову.",
@@ -94,19 +125,26 @@ export function NutritionBarcodeScanScreen() {
         } else {
           setError("Помилка пошуку. Спробуй пізніше.");
         }
-        setTimeout(() => {
-          handledRef.current = null;
-        }, 2000);
+        allowRetryAfterCooldown();
       } finally {
-        setBusy(false);
+        if (focusSessionRef.current === session) {
+          lookupPendingRef.current = false;
+          setBusy(false);
+        }
       }
     },
-    [isAddMeal, lookup, router],
+    [goBack, isAddMeal, lookup],
   );
 
   const onBarcodeScanned = useCallback(
     (event: { data: string }) => {
-      if (busy || scanDone) return;
+      if (
+        focusSessionRef.current === null ||
+        lookupPendingRef.current ||
+        busy ||
+        scanDone
+      )
+        return;
       const data = String(event.data ?? "");
       if (data === lastDataRef.current) return;
       lastDataRef.current = data;
@@ -157,7 +195,7 @@ export function NutritionBarcodeScanScreen() {
             Відкрити налаштування
           </Button>
         )}
-        <Button variant="ghost" onPress={() => router.back()}>
+        <Button variant="ghost" onPress={goBack}>
           Назад
         </Button>
       </View>
@@ -253,7 +291,7 @@ export function NutritionBarcodeScanScreen() {
         </Pressable>
         <Button
           variant="secondary"
-          onPress={() => router.back()}
+          onPress={goBack}
           accessibilityLabel="Повернутися до Харчування"
         >
           Назад

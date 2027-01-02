@@ -12,11 +12,31 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { __resetSqliteDbForTests, getSqliteDb } from "../sqlite";
-import { __resetDbOwnershipForTests } from "../dbOwnership";
+import {
+  __resetSqliteDbForTests,
+  getSqliteDb,
+  switchSqliteUser,
+  wipeSqliteDb,
+} from "../sqlite";
+import { readPendingSqliteWipes } from "../sqliteOrphanCleanup";
+import { __resetDbOwnershipForTests, claimDbOwnership } from "../dbOwnership";
 import { sqlite3InitModuleMock } from "./sqlite-wasm-fake";
 
 vi.mock("@sqlite.org/sqlite-wasm", () => import("./sqlite-wasm-fake"));
+const handoff = vi.hoisted(() => ({
+  close: null as (() => Promise<void>) | null,
+}));
+vi.mock("../dbOwnership.js", async (importOriginal) => {
+  const ownership = await importOriginal<typeof import("../dbOwnership.js")>();
+  return {
+    ...ownership,
+    claimDbOwnership: vi.fn(ownership.claimDbOwnership),
+    onYieldRequested(handler: () => Promise<void>) {
+      handoff.close = handler;
+      ownership.onYieldRequested(handler);
+    },
+  };
+});
 vi.mock("../../observability/sentry.js", () => ({
   addSentryBreadcrumb: vi.fn(),
   captureExceptionWhenReady: vi.fn(),
@@ -83,6 +103,7 @@ function fakeWorkerConnection(dbName = "sergeant-anon.db") {
 beforeEach(() => {
   __resetSqliteDbForTests();
   __resetDbOwnershipForTests();
+  vi.mocked(claimDbOwnership).mockReset();
   __resetActiveSqliteVfsForTests();
   vi.mocked(openSqliteInWorker).mockReset();
   vi.mocked(openSqliteMemoryInWorker).mockReset();
@@ -107,6 +128,224 @@ afterEach(() => {
 });
 
 describe("бекенд бази у воркері", () => {
+  it("очищення чекає на відкриття SQLite і прибирає саме попередній хендл", async () => {
+    await switchSqliteUser("wipe-during-open");
+    const previous = fakeWorkerConnection("sergeant-wipe-during-open.db");
+    const next = fakeWorkerConnection();
+    let finishOpening = () => {};
+    let finishWiping = () => {};
+    const opening = new Promise<typeof previous>((resolve) => {
+      finishOpening = () => resolve(previous);
+    });
+    previous.wipe.mockReturnValue(
+      new Promise<void>((resolve) => {
+        finishWiping = resolve;
+      }),
+    );
+    vi.mocked(claimDbOwnership).mockResolvedValue("leader");
+    vi.mocked(openSqliteInWorker)
+      .mockReturnValueOnce(opening)
+      .mockResolvedValue(next);
+
+    const boot = getSqliteDb();
+    await vi.waitFor(() => expect(openSqliteInWorker).toHaveBeenCalledOnce());
+    const wiped = vi.fn();
+    const teardown = wipeSqliteDb().then(wiped);
+    const fresh = getSqliteDb();
+    const switchToAnon = switchSqliteUser(null);
+    try {
+      expect(claimDbOwnership).toHaveBeenCalledOnce();
+      expect(wiped).not.toHaveBeenCalled();
+      finishOpening();
+      await vi.waitFor(() => expect(previous.wipe).toHaveBeenCalledOnce());
+      expect(readPendingSqliteWipes()).toContain(
+        "sergeant-wipe-during-open.db",
+      );
+      expect(previous.close).not.toHaveBeenCalled();
+      expect(claimDbOwnership).toHaveBeenCalledOnce();
+      expect(wiped).not.toHaveBeenCalled();
+    } finally {
+      finishOpening();
+      finishWiping();
+      await Promise.allSettled([boot, teardown, fresh, switchToAnon]);
+    }
+
+    expect(previous.wipe).toHaveBeenCalledOnce();
+    expect(previous.wipe).toHaveBeenCalledBefore(previous.close);
+    expect(next.wipe).not.toHaveBeenCalled();
+    expect(await boot).not.toBe(await fresh);
+    expect(await getSqliteDb()).toBe(await fresh);
+    expect(openSqliteInWorker).toHaveBeenLastCalledWith(
+      "sergeant-anon.db",
+      expect.any(Object),
+    );
+  });
+
+  it("перемикання партиції чекає на відкриття й закриття попередньої бази", async () => {
+    const previous = fakeWorkerConnection();
+    const next = fakeWorkerConnection("sergeant-next.db");
+    let finishOpening = () => {};
+    let finishClosing = () => {};
+    const opening = new Promise<typeof previous>((resolve) => {
+      finishOpening = () => resolve(previous);
+    });
+    const closing = new Promise<void>((resolve) => {
+      finishClosing = resolve;
+    });
+    previous.close.mockReturnValue(closing);
+    vi.mocked(claimDbOwnership).mockResolvedValue("leader");
+    vi.mocked(openSqliteInWorker)
+      .mockReturnValueOnce(opening)
+      .mockResolvedValue(next);
+
+    const oldRequest = getSqliteDb();
+    await vi.waitFor(() => expect(openSqliteInWorker).toHaveBeenCalledOnce());
+    const switched = vi.fn();
+    const switching = switchSqliteUser("next").then(switched);
+    const duplicateDone = vi.fn();
+    const duplicate = switchSqliteUser("next").then(duplicateDone);
+    const newRequest = getSqliteDb();
+    try {
+      expect(claimDbOwnership).toHaveBeenCalledOnce();
+      finishOpening();
+      await vi.waitFor(() => expect(previous.close).toHaveBeenCalledOnce());
+      expect(claimDbOwnership).toHaveBeenCalledOnce();
+      expect(switched).not.toHaveBeenCalled();
+      expect(duplicateDone).not.toHaveBeenCalled();
+    } finally {
+      finishOpening();
+      finishClosing();
+      await Promise.allSettled([oldRequest, newRequest, switching, duplicate]);
+    }
+
+    expect(await oldRequest).not.toBe(await newRequest);
+    expect(openSqliteInWorker).toHaveBeenCalledTimes(2);
+    expect(openSqliteInWorker).toHaveBeenLastCalledWith(
+      "sergeant-next.db",
+      expect.any(Object),
+    );
+    expect(switched).toHaveBeenCalledOnce();
+    expect(duplicateDone).toHaveBeenCalledOnce();
+  });
+
+  it("під час двох швидких перемикань відкриває лише останню партицію", async () => {
+    const previous = fakeWorkerConnection();
+    let finishClosing = () => {};
+    previous.close.mockReturnValue(
+      new Promise<void>((resolve) => {
+        finishClosing = resolve;
+      }),
+    );
+    vi.mocked(openSqliteInWorker)
+      .mockResolvedValueOnce(previous)
+      .mockResolvedValue(fakeWorkerConnection("sergeant-final.db"));
+    await getSqliteDb();
+
+    const first = switchSqliteUser("intermediate");
+    const read = getSqliteDb();
+    const second = switchSqliteUser("final");
+    try {
+      await vi.waitFor(() => expect(previous.close).toHaveBeenCalledOnce());
+      expect(openSqliteInWorker).toHaveBeenCalledOnce();
+    } finally {
+      finishClosing();
+      await Promise.allSettled([first, second, read]);
+    }
+
+    await expect(read).resolves.toBe(await getSqliteDb());
+    expect(openSqliteInWorker).toHaveBeenCalledTimes(2);
+    expect(openSqliteInWorker).toHaveBeenLastCalledWith(
+      "sergeant-final.db",
+      expect.any(Object),
+    );
+  });
+
+  it("помилка закриття старої партиції не залишає чергу відкриття заблокованою", async () => {
+    const previous = fakeWorkerConnection();
+    previous.close.mockRejectedValue(new Error("SQLite close failed"));
+    const next = fakeWorkerConnection("sergeant-next.db");
+    vi.mocked(openSqliteInWorker)
+      .mockResolvedValueOnce(previous)
+      .mockResolvedValue(next);
+    await getSqliteDb();
+
+    const switching = switchSqliteUser("next");
+    const queued = getSqliteDb();
+
+    await expect(switching).rejects.toThrow("SQLite close failed");
+    await expect(queued).resolves.toMatchObject({ vfs: "opfs-sahpool" });
+    expect(openSqliteInWorker).toHaveBeenLastCalledWith(
+      "sergeant-next.db",
+      expect.any(Object),
+    );
+  });
+
+  it("передача дочікується закриття, а старі запити отримують базу послідовника", async () => {
+    const conn = fakeWorkerConnection();
+    let finishOpening = () => {};
+    let finishClosing = () => {};
+    const opening = new Promise<typeof conn>((resolve) => {
+      finishOpening = () => resolve(conn);
+    });
+    const closing = new Promise<void>((resolve) => {
+      finishClosing = resolve;
+    });
+    conn.close.mockReturnValue(closing);
+    vi.mocked(claimDbOwnership)
+      .mockResolvedValueOnce("leader")
+      .mockResolvedValue("follower");
+    vi.mocked(openSqliteInWorker).mockReturnValue(opening);
+    if (!handoff.close) throw new Error("SQLite has no handoff handler");
+
+    const boot = getSqliteDb();
+    await vi.waitFor(() => expect(openSqliteInWorker).toHaveBeenCalledOnce());
+    const handedOff = vi.fn();
+    const release = handoff.close().then(handedOff);
+    try {
+      const follower = await getSqliteDb();
+      expect(follower.vfs).toBe("memory");
+      expect(handedOff).not.toHaveBeenCalled();
+      finishOpening();
+
+      await expect(boot).resolves.toBe(follower);
+      expect(conn.close).toHaveBeenCalledOnce();
+      expect(handedOff).not.toHaveBeenCalled();
+      await expect(getSqliteDb()).resolves.toBe(follower);
+      expect(openSqliteMemoryInWorker).toHaveBeenCalledOnce();
+    } finally {
+      finishOpening();
+      finishClosing();
+      await release;
+    }
+    expect(handedOff).toHaveBeenCalledOnce();
+  });
+
+  it("дозволяє завершити передачу, якщо хендл так і не відкрився", async () => {
+    let failOpening = () => {};
+    const opening = new Promise<never>((_resolve, reject) => {
+      failOpening = () => reject(new Error("OPFS unavailable"));
+    });
+    vi.mocked(claimDbOwnership)
+      .mockResolvedValueOnce("leader")
+      .mockResolvedValue("follower");
+    vi.mocked(openSqliteInWorker).mockReturnValue(opening);
+    vi.mocked(openSqliteMemoryInWorker).mockRejectedValueOnce(
+      new Error("Memory worker unavailable"),
+    );
+    if (!handoff.close) throw new Error("SQLite has no handoff handler");
+
+    const boot = expect(getSqliteDb()).rejects.toThrow(
+      "Memory worker unavailable",
+    );
+    await vi.waitFor(() => expect(openSqliteInWorker).toHaveBeenCalledOnce());
+    const release = handoff.close();
+    failOpening();
+
+    await boot;
+    await expect(release).resolves.toBeUndefined();
+    await expect(getSqliteDb()).resolves.toMatchObject({ vfs: "memory" });
+  });
+
   it("запити йдуть у воркер без жодного прапорця (стадія 3)", async () => {
     const conn = fakeWorkerConnection();
     vi.mocked(openSqliteInWorker).mockResolvedValue(conn);

@@ -72,6 +72,20 @@ export interface NutritionDualWriteContext {
 let registeredContext: NutritionDualWriteContext | null = null;
 /** Усі живі реєстрації в порядку появи — див. AI-DANGER нижче. */
 const liveContexts: NutritionDualWriteContext[] = [];
+const contextListeners = new Set<() => void>();
+
+export function subscribeNutritionDualWriteContext(
+  listener: () => void,
+): () => void {
+  contextListeners.add(listener);
+  return () => {
+    contextListeners.delete(listener);
+  };
+}
+
+function notifyNutritionDualWriteContext(): void {
+  for (const listener of contextListeners) listener();
+}
 
 /**
  * AI-DANGER: реєстрантів БІЛЬШЕ НІЖ ОДИН, і це навмисно — тому teardown
@@ -112,11 +126,13 @@ export function registerNutritionDualWriteContext(
   registeredContext = ctx;
   replayNutritionJournal(ctx);
   flushPendingBeforeRegistration();
+  notifyNutritionDualWriteContext();
   return () => {
     const at = liveContexts.lastIndexOf(ctx);
     if (at === -1) return;
     liveContexts.splice(at, 1);
     registeredContext = liveContexts[liveContexts.length - 1] ?? null;
+    notifyNutritionDualWriteContext();
   };
 }
 
@@ -275,6 +291,7 @@ let dualWriteQueue: Promise<unknown> = Promise.resolve();
 let pendingBeforeRegistration: {
   prev: NutritionDualWriteState;
   next: NutritionDualWriteState;
+  onSettled: (() => void) | undefined;
 }[] = [];
 
 /** Записи, що вже в черзі, але ще не пройшли apply → refresh кешу. */
@@ -318,12 +335,16 @@ function flushPendingBeforeRegistration(): void {
   if (pendingBeforeRegistration.length === 0) return;
   const queued = pendingBeforeRegistration;
   pendingBeforeRegistration = [];
-  for (const { prev, next } of queued) triggerNutritionDualWrite(prev, next);
+  for (const { prev, next, onSettled } of queued) {
+    triggerNutritionDualWrite(prev, next, onSettled);
+  }
 }
 
+/** `onSettled` runs after this specific write and its cache refresh finish. */
 export function triggerNutritionDualWrite(
   prev: NutritionDualWriteState,
   next: NutritionDualWriteState,
+  onSettled?: () => void,
 ): void {
   const ctx = registeredContext;
   if (!ctx) {
@@ -338,7 +359,7 @@ export function triggerNutritionDualWrite(
     // сторінки. ponytail: перезавантаження ДО реєстрації буфер не
     // переживе (userId ще невідомий, журналювати нема під чим) — вужче
     // вікно, ніж поточний гарантований дроп на кожному ранньому записі.
-    pendingBeforeRegistration.push({ prev, next });
+    pendingBeforeRegistration.push({ prev, next, onSettled });
     bufferedRuns += 1;
     return;
   }
@@ -354,7 +375,7 @@ export function triggerNutritionDualWrite(
           clientTs,
         })
       : null;
-  enqueueNutritionRun(ctx, ops, clientTs, next, journalId);
+  enqueueNutritionRun(ctx, ops, clientTs, next, journalId, onSettled);
 }
 
 /**
@@ -427,6 +448,7 @@ function enqueueNutritionRun(
   clientTs: string,
   next: NutritionDualWriteState | null,
   journalId: string | null,
+  onSettled?: () => void,
 ): void {
   __openNutritionSqliteMutationWindow();
   inFlightRuns += 1;
@@ -455,6 +477,7 @@ function enqueueNutritionRun(
     .then(() => {
       inFlightRuns = Math.max(0, inFlightRuns - 1);
       __closeNutritionSqliteMutationWindow();
+      onSettled?.();
       // No-op while later writes are still queued (their windows are
       // open); the last write of a burst delivers the visible refresh.
       notifyNutritionSqliteCacheRefresh();

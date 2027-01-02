@@ -1,15 +1,14 @@
 /**
  * Lazy-loaded fizruk/workout report card for the mobile Hub-Reports
- * surface. Mirrors `apps/web/src/core/hub/FitnessCard.tsx`: reads the
- * `fizruk_workouts_v1` MMKV shard and aggregates cur/prev independently
- * so the page can render this card without blocking on other modules.
+ * surface. Reads the SQLite cache and updates when workouts change.
  */
 
 import { useMemo } from "react";
 import { Text, View } from "react-native";
 
-import { safeReadStringLS } from "@/lib/storage";
-import { formatNumberUk, STORAGE_KEYS } from "@sergeant/shared";
+import { getCachedFizrukSqliteState } from "@/modules/fizruk/lib/sqliteReader";
+import { useFizrukSqliteReadTick } from "@/modules/fizruk/lib/sqliteReadGate";
+import { formatNumberUk } from "@sergeant/shared";
 
 import {
   aggregateWorkouts,
@@ -26,19 +25,19 @@ export interface FitnessCardProps {
 }
 
 export default function FitnessCard({ period, offset }: FitnessCardProps) {
+  useFizrukSqliteReadTick();
+  const { workouts } = getCachedFizrukSqliteState();
   const { cur, prev, dates } = useMemo(() => {
-    // eslint-disable-next-line no-restricted-syntax -- intentional LS-shard read (storage-roadmap migration tracked separately)
-    const raw = safeReadStringLS(STORAGE_KEYS.FIZRUK_WORKOUTS);
     const curRange = getPeriodRange(period, offset);
     const prevRange = getPeriodRange(period, offset - 1);
     const curDates = datesInRange(curRange.start, curRange.end);
     const prevDates = datesInRange(prevRange.start, prevRange.end);
     return {
-      cur: aggregateWorkouts(raw, curDates),
-      prev: aggregateWorkouts(raw, prevDates),
+      cur: aggregateWorkouts(workouts, curDates),
+      prev: aggregateWorkouts(workouts, prevDates),
       dates: curDates,
     };
-  }, [period, offset]);
+  }, [period, offset, workouts]);
 
   const formattedCurrent = formatNumberUk(cur.count);
   const formattedPrev = formatNumberUk(prev.count);

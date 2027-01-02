@@ -32,6 +32,22 @@ function tx(
 }
 
 describe("matchReceiptsToTransactions", () => {
+  it("лишає чек неоднозначним, якщо дві транзакції мають той самий номер", () => {
+    const result = matchReceiptsToTransactions(
+      [receipt()],
+      [
+        tx({ receiptId: "r-1" }),
+        tx({ id: "tx-2", receiptId: " r-1 ", amountKop: -20_000 }),
+        tx({ id: "weak-match", receiptId: null }),
+      ],
+    );
+    expect(result).toEqual({
+      matches: [],
+      unmatchedReceiptIds: [],
+      ambiguousReceiptIds: ["r-1"],
+    });
+  });
+
   it("матчить точну суму й дату з confidence amount_date", () => {
     const result = matchReceiptsToTransactions([receipt()], [tx()]);
     expect(result.matches).toEqual([

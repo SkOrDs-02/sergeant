@@ -10,7 +10,7 @@
  * і `swReload`; мокається тільки `location.reload` (тригер).
  */
 import { useState } from "react";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { RouterProvider, createMemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -156,12 +156,15 @@ describe("chunk-recovery і незбережений ввід: де форма �
       ],
       { initialEntries: ["/finyk"] },
     );
-    render(<RouterProvider router={router} />);
-    await screen.findByRole("alert");
-
-    expect(reloadSpy).toHaveBeenCalledTimes(1);
-    expect(deferred).toEqual([]);
-    release();
+    try {
+      render(<RouterProvider router={router} />);
+      await screen.findByRole("alert");
+      // The alert can commit before RouteErrorElement's passive reload effect.
+      await waitFor(() => expect(reloadSpy).toHaveBeenCalledTimes(1));
+      expect(deferred).toEqual([]);
+    } finally {
+      release();
+    }
   });
 
   it("ChunkErrorBoundary: піддерево з формою лишається, reload відкладено тостом", async () => {

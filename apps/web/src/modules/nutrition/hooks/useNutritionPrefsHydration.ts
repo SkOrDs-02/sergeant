@@ -4,10 +4,9 @@
  *
  * React-обгортки над `isNutritionPrefsHydrated()` (data-04).
  *
- * Гідратація змінюється двома незалежними подіями: кеш Їжі отримав рядок prefs
- * (тік `useNutritionSqliteReadTick`) і завершився початковий pull
- * (`subscribeInitialPull`). Хук підписаний на обидві, тож Settings-секції й
- * хуки Їжі перерендерюються без поллінгу.
+ * Читаємо гідратацію після оновлення кешу Їжі, завершення першого pull
+ * або зміни контексту запису. Для гостьового кешу без рядка prefs
+ * саме контекст запису визначає, що першого pull не буде.
  */
 import { useSyncExternalStore } from "react";
 import type { NutritionPrefs } from "@sergeant/nutrition-domain";
@@ -20,32 +19,46 @@ import {
   loadLatestNutritionPrefs,
 } from "../lib/nutritionStorage";
 import { useNutritionSqliteReadTick } from "../lib/sqliteReadGate";
+import {
+  getNutritionDualWriteUserId,
+  subscribeNutritionDualWriteContext,
+} from "../lib/sqliteWriter";
 
-/** `true`, коли prefs гідратовано і їх можна показувати/писати. */
-export function useNutritionPrefsHydrated(): boolean {
-  // Обидва виклики — лише підписки: значення читається з модульного стану.
+function useNutritionPrefsReadiness() {
   useNutritionSqliteReadTick();
   useSyncExternalStore(
     subscribeInitialPull,
     getInitialPullVersion,
     getInitialPullVersion,
   );
-  return isNutritionPrefsHydrated();
+  const userId = useSyncExternalStore(
+    subscribeNutritionDualWriteContext,
+    getNutritionDualWriteUserId,
+    () => null,
+  );
+  const hydrated = isNutritionPrefsHydrated();
+  return { hydrated, writable: hydrated && userId !== null };
+}
+
+export function useNutritionPrefsHydrated(): boolean {
+  return useNutritionPrefsReadiness().hydrated;
+}
+
+/** Редагування вимагає прогрітого кешу та контексту запису. */
+export function useNutritionPrefsWritable(): boolean {
+  return useNutritionPrefsReadiness().writable;
 }
 
 export interface NutritionPrefsSnapshot {
   readonly prefs: NutritionPrefs;
-  readonly hydrated: boolean;
+  readonly writable: boolean;
 }
 
 /**
- * Живі prefs (а не одноразове `useState(loadNutritionPrefs)`) разом із
- * прапором гідратації. Читає ОСТАННІЙ запис, поки кеш його не наздогнав, тож
- * рендер між записом і refresh кешу не показує застаріле значення. Для
- * Settings-секцій: до `hydrated` контроли блокуються, бо `prefs` там —
- * дефолти, а не дані акаунта.
+ * Живі prefs разом із готовністю редактора. Поки SQLite-кеш не наздогнав
+ * запис, показуємо останнє збережене значення через оверлей.
  */
 export function useNutritionPrefsSnapshot(): NutritionPrefsSnapshot {
-  const hydrated = useNutritionPrefsHydrated();
-  return { prefs: loadLatestNutritionPrefs(), hydrated };
+  const writable = useNutritionPrefsWritable();
+  return { prefs: loadLatestNutritionPrefs(), writable };
 }

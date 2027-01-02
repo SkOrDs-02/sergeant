@@ -5,12 +5,12 @@
  * Політика повторів відкриття бази у воркері. Винесена з `sqlite.ts`, щоб
  * порядок «спроба → пауза → спроба → фолбек» тестувався без WASM.
  *
- * Два незалежні види повтору:
+ * Два бюджети повтору:
  *
  * 1. Конкуренція за OPFS-пул (`isLockContention`) - до
  *    {@link OPFS_LOCK_RETRY_DELAYS_MS}.length пауз.
- * 2. Таймаут відкриття (`SqliteWorkerOpenTimeoutError`) - РІВНО одна
- *    повторна спроба з новим воркером і коротшим таймаутом.
+ * 2. Таймаут або тимчасовий збій запуску - РІВНО одна повторна спроба
+ *    з новим воркером і коротшим таймаутом.
  *
  * AI-CONTEXT: бюджет холодного старту в найгіршому випадку -
  * `OPEN_TIMEOUT_MS` (30 с, перша спроба) + {@link OPEN_TIMEOUT_RETRY_PAUSE_MS}
@@ -28,10 +28,11 @@
  * Розпізнаємо за `name`, а не `instanceof`: клас живе в лінивому чанку
  * клієнта воркера, який цей файл навмисно не імпортує.
  */
-const OPEN_TIMEOUT_ERROR_NAME = "SqliteWorkerOpenTimeoutError";
-
-function isOpenTimeout(err: unknown): boolean {
-  return err instanceof Error && err.name === OPEN_TIMEOUT_ERROR_NAME;
+function freshWorkerReason(err: unknown): "timeout" | "startup" | null {
+  if (!(err instanceof Error)) return null;
+  if (err.name === "SqliteWorkerOpenTimeoutError") return "timeout";
+  if (err.name === "SqliteWorkerStartupError") return "startup";
+  return null;
 }
 
 /**
@@ -60,14 +61,14 @@ export const OPEN_TIMEOUT_RETRY_PAUSE_MS = 200;
 export const OPEN_TIMEOUT_RETRY_TIMEOUT_MS = 10_000;
 
 export interface WorkerOpenAttemptOptions {
-  /** Лише для повторної спроби після таймауту. */
+  /** Лише для повторної спроби з новим воркером. */
   readonly openTimeoutMs?: number;
 }
 
 export interface WorkerOpenRetryHooks {
   isLockContention(err: unknown): boolean;
   onRetry(info: {
-    reason: "lock" | "timeout";
+    reason: "lock" | "timeout" | "startup";
     attempt: number;
     delayMs: number;
   }): void;
@@ -85,7 +86,7 @@ export async function openWithRetry<T>(
 ): Promise<T | null> {
   const sleep = hooks.sleep ?? defaultSleep;
   let lockRetries = 0;
-  let timeoutRetried = false;
+  let freshWorkerRetried = false;
   let options: WorkerOpenAttemptOptions = {};
   for (let n = 1; ; n++) {
     try {
@@ -98,11 +99,12 @@ export async function openWithRetry<T>(
         await sleep(lockDelay);
         continue;
       }
-      if (isOpenTimeout(err) && !timeoutRetried) {
-        timeoutRetried = true;
+      const reason = freshWorkerReason(err);
+      if (reason && !freshWorkerRetried) {
+        freshWorkerRetried = true;
         options = { openTimeoutMs: OPEN_TIMEOUT_RETRY_TIMEOUT_MS };
         hooks.onRetry({
-          reason: "timeout",
+          reason,
           attempt: n,
           delayMs: OPEN_TIMEOUT_RETRY_PAUSE_MS,
         });

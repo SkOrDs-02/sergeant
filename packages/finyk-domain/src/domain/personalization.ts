@@ -20,7 +20,10 @@ import {
 import { MANUAL_EXPENSE_TAXONOMY } from "../lib/manualTaxonomy.js";
 import { INTERNAL_TRANSFER_ID } from "../constants";
 import { foldApostrophes } from "@sergeant/shared";
-import { resolveManualExpenseKind } from "./transactions.js";
+import {
+  manualExpenseTransactionId,
+  resolveManualExpenseKind,
+} from "./transactions.js";
 import type { Category, Transaction } from "./types";
 
 /** Manual-витрата як зберігається у localStorage (`finyk_manual_expenses_v1`). */
@@ -202,6 +205,19 @@ function toManualTs(me: ManualExpense): number {
   return Number.isFinite(ts) ? ts : 0;
 }
 
+function getManualExpenseAmount(
+  entry: ManualExpense,
+  excluded: ReadonlySet<string>,
+): number | undefined {
+  if (
+    excluded.has(manualExpenseTransactionId(entry.id)) ||
+    resolveManualExpenseKind(entry) === "income"
+  )
+    return undefined;
+  const amount = Math.abs(Number(entry.amount));
+  return Number.isFinite(amount) ? amount : undefined;
+}
+
 function buildWindowFilter(
   now: Date,
   windowDays: number | undefined,
@@ -220,17 +236,15 @@ function toExcludedSet(
 
 function resolveCategoryLabel(
   id: string,
-  customCategories: Category[] = [],
-  manualLabel?: string,
+  customCategories: Category[],
+  fallback: string,
 ): string {
   // Канонічні MCC-категорії: повертаємо їх label (з емодзі).
   // Ми не імпортуємо MCC_CATEGORIES безпосередньо — resolveExpenseCategoryMeta
   // робить те саме, але вже тягне shared/utils. Щоб не ускладнювати типізацію,
   // викликаємо getCategory з "порожнім" описом і overrideId.
   const meta = getCategory("", 0, id, customCategories);
-  if (meta && meta.id === id) return meta.label;
-  if (manualLabel) return manualLabel;
-  return id;
+  return meta?.id === id ? meta.label : fallback;
 }
 
 /**
@@ -285,7 +299,7 @@ export function getFrequentCategories(
   for (const tx of txList) {
     if (!tx || excluded.has(tx.id)) continue;
     // Враховуємо лише витрати — для цілей «quick add» та рекомендацій.
-    if (typeof tx.amount !== "number" || tx.amount >= 0) continue;
+    if (!Number.isFinite(tx.amount) || tx.amount >= 0) continue;
     const ts = toTimestampMs(tx);
     if (!inWindow(ts)) continue;
     const overrideId = txCategories[tx.id];
@@ -301,9 +315,8 @@ export function getFrequentCategories(
   const manualList = Array.isArray(manualExpenses) ? manualExpenses : [];
   for (const me of manualList) {
     if (!me) continue;
-    // Ручне надходження («Зарплата 50 000») не витрата: частих категорій
-    // і мерчантів для швидкого додавання воно не формує.
-    if (resolveManualExpenseKind(me) === "income") continue;
+    const amount = getManualExpenseAmount(me, excluded);
+    if (amount === undefined) continue;
     const ts = toManualTs(me);
     if (!inWindow(ts)) continue;
     const canonicalId = manualCategoryToCanonicalId(me.category, me.date);
@@ -311,9 +324,9 @@ export function getFrequentCategories(
     const label = resolveCategoryLabel(
       canonicalId,
       customCategories,
-      me.category,
+      me.category || canonicalId,
     );
-    add(canonicalId, label, Math.abs(Number(me.amount) || 0), ts, me.category);
+    add(canonicalId, label, amount, ts, me.category);
   }
 
   const arr = Array.from(byId.values());
@@ -366,7 +379,6 @@ export function getFrequentMerchants(
     const name = rawName.trim();
     if (!name) return;
     const key = merchantKey(name);
-    if (!key) return;
     let bucket = byKey.get(key);
     if (!bucket) {
       bucket = {
@@ -395,7 +407,7 @@ export function getFrequentMerchants(
   const txList = Array.isArray(transactions) ? transactions : [];
   for (const tx of txList) {
     if (!tx || excluded.has(tx.id)) continue;
-    if (typeof tx.amount !== "number" || tx.amount >= 0) continue;
+    if (!Number.isFinite(tx.amount) || tx.amount >= 0) continue;
     const ts = toTimestampMs(tx);
     if (!inWindow(ts)) continue;
     const overrideId = txCategories[tx.id];
@@ -416,20 +428,13 @@ export function getFrequentMerchants(
   const manualList = Array.isArray(manualExpenses) ? manualExpenses : [];
   for (const me of manualList) {
     if (!me) continue;
-    // Ручне надходження («Зарплата 50 000») не витрата: частих категорій
-    // і мерчантів для швидкого додавання воно не формує.
-    if (resolveManualExpenseKind(me) === "income") continue;
+    const amount = getManualExpenseAmount(me, excluded);
+    if (amount === undefined) continue;
     const ts = toManualTs(me);
     if (!inWindow(ts)) continue;
     const canonicalId = manualCategoryToCanonicalId(me.category, me.date);
     if (canonicalId === INTERNAL_TRANSFER_ID) continue;
-    addHit(
-      me.description || "",
-      Math.abs(Number(me.amount) || 0),
-      ts,
-      canonicalId,
-      me.category,
-    );
+    addHit(me.description || "", amount, ts, canonicalId, me.category);
   }
 
   const arr: FrequentMerchant[] = Array.from(byKey.values()).map((bucket) => {

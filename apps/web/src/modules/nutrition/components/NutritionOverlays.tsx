@@ -91,7 +91,7 @@ interface NutritionOverlaysProps {
   /** «Списати … із комори?» після швидких записів (OD-27 Х-4 а). */
   pantryOffer?: MealPantryOffer | undefined;
   /** Продукт закінчився: назва йде в список покупок. */
-  onAddToShopping?: ((name: string) => void) | undefined;
+  onAddToShopping?: ((name: string) => boolean | void) | undefined;
 }
 
 export function NutritionOverlays({
@@ -257,8 +257,11 @@ export function NutritionOverlays({
         onAddToShopping={
           onAddToShopping &&
           ((name) => {
-            onAddToShopping(name);
-            toast.success(t.inShopping.replace("{name}", name));
+            const accepted = onAddToShopping(name);
+            if (accepted !== false) {
+              toast.success(t.inShopping.replace("{name}", name));
+            }
+            return accepted;
           })
         }
         places={pantry.pantries}

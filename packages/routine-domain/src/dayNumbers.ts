@@ -11,9 +11,18 @@
 
 const DAY_MS = 86_400_000;
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MONTH_LENGTHS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 export function isDateKey(value: unknown): value is string {
-  return typeof value === "string" && DATE_KEY_RE.test(value);
+  if (typeof value !== "string" || !DATE_KEY_RE.test(value)) return false;
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(5, 7));
+  const day = Number(value.slice(8, 10));
+  if (year < 100 || day < 1) return false;
+  if (month !== 2) return day <= (MONTH_LENGTHS[month - 1] ?? 0);
+
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  return day <= (leap ? 29 : 28);
 }
 
 /** `YYYY-MM-DD` → цілий номер дня (UTC-північ календарної дати). */

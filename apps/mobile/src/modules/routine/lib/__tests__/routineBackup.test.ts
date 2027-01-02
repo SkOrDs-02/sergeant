@@ -3,11 +3,15 @@
  */
 
 const mockLoadRoutineState = jest.fn();
-const mockSaveRoutineState = jest.fn();
+const mockRestoreRoutineSqliteState = jest.fn();
 
 jest.mock("../routineStore", () => ({
   loadRoutineState: () => mockLoadRoutineState(),
-  saveRoutineState: (state: unknown) => mockSaveRoutineState(state),
+}));
+
+jest.mock("../sqliteWriter", () => ({
+  restoreRoutineSqliteState: (state: unknown) =>
+    mockRestoreRoutineSqliteState(state),
 }));
 
 import {
@@ -23,7 +27,7 @@ import {
 
 beforeEach(() => {
   mockLoadRoutineState.mockReset();
-  mockSaveRoutineState.mockReset();
+  mockRestoreRoutineSqliteState.mockReset().mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -45,8 +49,7 @@ describe("routineBackup", () => {
     });
   });
 
-  it("normalizes and saves a valid backup payload", () => {
-    mockSaveRoutineState.mockReturnValue(true);
+  it("normalizes and saves a valid backup payload", async () => {
     const state = {
       ...defaultRoutineState(),
       habits: [
@@ -65,35 +68,35 @@ describe("routineBackup", () => {
       habitOrder: [],
     };
 
-    applyRoutineBackupPayload({
+    await applyRoutineBackupPayload({
       kind: ROUTINE_BACKUP_KIND,
       schemaVersion: ROUTINE_SCHEMA_VERSION,
       exportedAt: "2026-05-04T12:13:14.000Z",
       data: state,
     });
 
-    expect(mockSaveRoutineState).toHaveBeenCalledTimes(1);
-    expect(mockSaveRoutineState.mock.calls[0]![0]).toMatchObject({
+    expect(mockRestoreRoutineSqliteState).toHaveBeenCalledTimes(1);
+    expect(mockRestoreRoutineSqliteState.mock.calls[0]![0]).toMatchObject({
       habits: [{ id: "h-water" }],
       habitOrder: ["h-water"],
     });
   });
 
-  it("rejects malformed backup wrappers before saving", () => {
-    expect(() =>
+  it("rejects malformed backup wrappers before saving", async () => {
+    await expect(
       applyRoutineBackupPayload({ kind: "wrong", data: {} }),
-    ).toThrow("Некоректний файл резервної копії Рутини.");
-    expect(mockSaveRoutineState).not.toHaveBeenCalled();
+    ).rejects.toThrow("Некоректний файл резервної копії Рутини.");
+    expect(mockRestoreRoutineSqliteState).not.toHaveBeenCalled();
   });
 
-  it("surfaces save failures from the routine store", () => {
-    mockSaveRoutineState.mockReturnValue(false);
+  it("surfaces failure to restore local storage", async () => {
+    mockRestoreRoutineSqliteState.mockRejectedValueOnce(new Error("SQLite"));
 
-    expect(() =>
+    await expect(
       applyRoutineBackupPayload({
         kind: ROUTINE_BACKUP_KIND,
         data: defaultRoutineState(),
       }),
-    ).toThrow("Не вдалося записати дані після імпорту");
+    ).rejects.toThrow("Не вдалося записати дані після імпорту");
   });
 });

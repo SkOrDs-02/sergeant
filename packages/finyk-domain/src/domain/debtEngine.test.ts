@@ -16,7 +16,18 @@ import {
   getReceivableOriginated,
   getReceivablePaid,
   getReceivableTxRole,
+  isDebtArchived,
 } from "./debtEngine.js";
+
+it.each([
+  { value: null, expected: false },
+  { value: {}, expected: false },
+  { value: { archivedAt: "" }, expected: false },
+  { value: { archivedAt: 1_760_000_000 }, expected: false },
+  { value: { archivedAt: "2026-10-01T08:00:00Z" }, expected: true },
+])("розпізнає позначку архіву в $value", ({ value, expected }) => {
+  expect(isDebtArchived(value)).toBe(expected);
+});
 
 describe("debtEngine — борг (я винен)", () => {
   it("calcDebtRemaining: база + збільшення − сплати", () => {

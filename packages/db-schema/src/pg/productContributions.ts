@@ -1,3 +1,4 @@
+// Status: Active.
 import {
   check,
   index,
@@ -65,6 +66,31 @@ export const productContributions = pgTable(
       "product_contributions_name_check",
       sql`char_length(btrim(${table.name})) BETWEEN 1 AND 200`,
     ),
+    check(
+      "product_contributions_version_check",
+      sql`char_length(${table.versionKey}) BETWEEN 1 AND 100`,
+    ),
+    check(
+      "product_contributions_kcal_check",
+      sql`${table.kcal100g} IS NULL OR (${table.kcal100g} >= 0 AND ${table.kcal100g} <= 1000)`,
+    ),
+    check(
+      "product_contributions_macros_check",
+      sql.join(
+        [
+          table.protein100g,
+          table.fat100g,
+          table.carbs100g,
+          table.fiber100g,
+          table.sugars100g,
+          table.saturatedFat100g,
+          table.salt100g,
+        ].map(
+          (column) => sql`(${column} IS NULL OR ${column} BETWEEN 0 AND 100)`,
+        ),
+        sql` AND `,
+      ),
+    ),
   ],
 );
 
@@ -86,5 +112,9 @@ export const productContributionReports = pgTable(
       columns: [table.barcode, table.versionKey, table.userId],
     }),
     index("product_contribution_reports_user_idx").on(table.userId),
+    check(
+      "product_contribution_reports_barcode_check",
+      sql`${table.barcode} ~ '^[0-9]{8,14}$'`,
+    ),
   ],
 );

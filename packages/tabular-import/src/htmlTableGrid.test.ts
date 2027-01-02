@@ -6,6 +6,18 @@ import {
 } from "./htmlTableGrid.js";
 
 describe("htmlTableToGrid", () => {
+  it("зберігає позиції колонок після об’єднаної шапки і дотримується межі рядків", () => {
+    const html = `<table>
+      <tr><th colspan='2'><strong>Операція</strong></th><th>Сума</th></tr>
+      <tr><td>Дата</td><td>Опис</td><td>123,45</td></tr>
+    </table>`;
+    expect(htmlTableToGrid(html, 1)).toEqual([["Операція", "", "Сума"]]);
+    expect(htmlTableToGrid(html)).toEqual([
+      ["Операція", "", "Сума"],
+      ["Дата", "Опис", "123,45"],
+    ]);
+  });
+
   it("читає звичайну HTML-таблицю", () => {
     const html = `<table>
       <tr><th>Дата</th><th>Опис</th><th>Сума</th></tr>
@@ -27,6 +39,19 @@ describe("htmlTableToGrid", () => {
     expect(htmlTableToGrid(html)).toEqual([
       ["перша", "1"],
       ["друга", "2"],
+    ]);
+  });
+
+  it("пропускає рядок без комірок і зберігає порожню комірку в рядку даних", () => {
+    const html = `<table>
+      <tr><th>Дата</th><th>Опис</th><th>Сума</th></tr>
+      <tr></tr>
+      <tr><td>2026-08-16</td><td></td><td>123,45</td></tr>
+    </table>`;
+
+    expect(htmlTableToGrid(html)).toEqual([
+      ["Дата", "Опис", "Сума"],
+      ["2026-08-16", "", "123,45"],
     ]);
   });
 

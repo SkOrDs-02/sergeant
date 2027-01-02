@@ -5,7 +5,11 @@
 // (копійок), округлює лише показ (Р7), а відсоток дельти рахує той самий
 // `compareAmounts`, що й порівняння місяців (Р4).
 import { toKyivISODate } from "@sergeant/shared";
-import { resolveExpenseCategoryMeta, txTimeMs } from "../utils";
+import {
+  getTxStatAmount,
+  resolveExpenseCategoryMeta,
+  txTimeMs,
+} from "../utils";
 import {
   compareAmounts,
   computeCategorySpendIndex,
@@ -218,7 +222,7 @@ export function getCategoryDeltas(
 /**
  * Топ мерчантів місяця з дельтою до минулого (Р17). Дельта за ключем
  * мерчанта і правилом Р4; `null`, коли в минулому місяці немає жодної
- * витрати: місяць із самою зарплатою не робить кожного продавця «новим».
+ * власної витрати: дохід і перекази без власної частки не дають бази.
  */
 export function getTopMerchantsWithDelta(
   currentMonthTx: readonly Transaction[] | null | undefined,
@@ -232,7 +236,11 @@ export function getTopMerchantsWithDelta(
       ? opts.excludedTxIds
       : new Set(opts.excludedTxIds ?? []);
   const hasPrev = (previousMonthTx ?? []).some(
-    (tx) => tx && tx.amount < 0 && !excluded.has(tx.id),
+    (tx) =>
+      tx &&
+      tx.amount < 0 &&
+      !excluded.has(tx.id) &&
+      getTxStatAmount(tx, opts.txSplits) > 0,
   );
   if (!hasPrev) return top.map((m) => ({ ...m, delta: null }));
   const prev = new Map(

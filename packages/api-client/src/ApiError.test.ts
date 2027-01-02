@@ -27,6 +27,26 @@ describe("ApiError", () => {
     expect(err.serverMessage).toBeUndefined();
   });
 
+  it.each([
+    { header: " header-id ", bodyId: "body-id", expected: "header-id" },
+    { header: " \t ", bodyId: " body-id ", expected: "body-id" },
+    { header: "", bodyId: 123, expected: undefined },
+    { header: undefined, bodyId: "  ", expected: undefined },
+  ])(
+    "нормалізує requestId із заголовка $header і тіла $bodyId",
+    ({ header, bodyId, expected }) => {
+      const err = new ApiError({
+        kind: "http",
+        message: "HTTP 500",
+        status: 500,
+        body: { requestId: bodyId },
+        url: "/api/x",
+        requestId: header,
+      });
+      expect(err.requestId).toBe(expected);
+    },
+  );
+
   it("isAuth=true для 401/403", () => {
     const e401 = new ApiError({
       kind: "http",
@@ -104,8 +124,8 @@ describe("ApiError", () => {
     expect(err.retryAfterMs).toBe(45_000);
   });
 
-  it("retryAfterMs=0/негативне/нечислове → undefined", () => {
-    const cases: Array<number | undefined> = [0, -1, Number.NaN, undefined];
+  it("відкидає нульові, від'ємні та нескінченні затримки повтору", () => {
+    const cases = [0, -1, Number.NaN, Number.POSITIVE_INFINITY, undefined];
     for (const v of cases) {
       const err = new ApiError({
         kind: "http",

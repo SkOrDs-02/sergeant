@@ -11,6 +11,32 @@ const row = (id: string, name: string, qty: number, unit: string) => ({
 });
 
 describe("mergeItemsDetailed: результат по кожній вхідній позиції", () => {
+  it("пропускає позицію без назви й зберігає індекс наступної покупки", () => {
+    const existing = row("rice", "Рис", 500, "г");
+    const result = mergeItemsDetailed(
+      [existing],
+      [row("blank", "  ", 200, "г"), row("rice-receipt", "Рис", 100, "г")],
+    );
+
+    expect(result.items).toEqual([{ ...existing, qty: 600 }]);
+    expect(result.results).toEqual([
+      {
+        inputIndex: 0,
+        outcome: "noop",
+        rowId: null,
+        addedInRowUnit: null,
+        rowUnit: null,
+      },
+      {
+        inputIndex: 1,
+        outcome: "merged",
+        rowId: "rice",
+        addedInRowUnit: 100,
+        rowUnit: "г",
+      },
+    ]);
+  });
+
   it("пакет «2 шт» + «300 г» при X шт і Y г: кожна лягає у свій рядок", () => {
     const r = mergeItemsDetailed(
       [row("X", "помідор", 4, "шт"), row("Y", "помідор", 500, "г")],
@@ -69,6 +95,43 @@ describe("mergeItemsDetailed: результат по кожній вхідні�
     ]);
   });
 
+  it("зберігає чек в окремій позиції обʼєму поруч із масою й не дублює покупку", () => {
+    const weighed = row("kvass-weight", "Квас", 900, "г");
+    const source = {
+      name: "Квас 900 мл",
+      qty: 900,
+      unit: "мл",
+      addedAt: "2026-12-28",
+    };
+    const receipt = {
+      ...row("kvass-volume", "Квас", 0.9, "л"),
+      sources: [source],
+    };
+
+    const first = mergeItemsDetailed([weighed], [receipt]);
+    const repeated = mergeItemsDetailed(first.items, [receipt]);
+
+    expect(first.dropped).toEqual([]);
+    expect(first.items).toEqual([
+      weighed,
+      { ...receipt, qty: 900, unit: "мл" },
+    ]);
+    expect(first.results).toEqual([
+      {
+        inputIndex: 0,
+        outcome: "separate",
+        rowId: "kvass-volume",
+        addedInRowUnit: 900,
+        rowUnit: "мл",
+      },
+    ]);
+    expect(repeated.items).toEqual(first.items);
+    expect(repeated.results[0]).toMatchObject({
+      outcome: "noop",
+      rowId: "kvass-volume",
+    });
+  });
+
   it("дубль покупки з чека (dedupe) — noop; гола назва поверх наявної — noop", () => {
     const src = {
       id: "r1",
@@ -89,6 +152,58 @@ describe("mergeItemsDetailed: результат по кожній вхідні�
     expect(again.results.map((x) => x.outcome)).toEqual(["noop", "noop"]);
     expect(again.items[0]!.qty).toBe(500);
   });
+
+  it.each([
+    [900, "мл"],
+    [0.9, "л"],
+  ])(
+    "зберігає перший чек для позиції без кількості (%s %s) і не додає його вдруге",
+    (qty, unit) => {
+      const source = {
+        name: "Молоко Яготинське 900 мл",
+        qty: 900,
+        unit: "мл",
+        addedAt: "2026-12-27",
+        packGrams: 927,
+      };
+      const old = {
+        id: "M",
+        name: "Молоко",
+        qty: null,
+        unit: null,
+        notes: "Для кави",
+      };
+      const receipt = {
+        id: "R",
+        name: "Молоко",
+        qty,
+        unit,
+        notes: null,
+        sources: [source],
+      };
+
+      const first = mergeItemsDetailed([old], [receipt]);
+      const repeated = mergeItemsDetailed(first.items, [receipt]);
+
+      expect(repeated.items.map((item) => item.qty)).toEqual([900]);
+      expect(first.items).toEqual([
+        { ...old, qty: 900, unit: "мл", sources: [source] },
+      ]);
+      expect(first.results).toEqual([
+        {
+          inputIndex: 0,
+          outcome: "merged",
+          rowId: "M",
+          addedInRowUnit: 900,
+          rowUnit: "мл",
+        },
+      ]);
+      expect(repeated.items).toEqual(first.items);
+      expect(repeated.results).toMatchObject([
+        { outcome: "noop", rowId: "M", addedInRowUnit: null },
+      ]);
+    },
+  );
 
   it("dropped: кількість не злилась (уп проти г)", () => {
     const r = mergeItemsDetailed(

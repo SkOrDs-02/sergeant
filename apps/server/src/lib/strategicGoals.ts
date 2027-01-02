@@ -184,8 +184,8 @@ function rowToGoal(row: StrategicGoalRow): StrategicGoal {
  * Validation:
  *   * `persona` — runtime assert проти `STRATEGIC_GOAL_PERSONAS`.
  *   * `goalText` — кепиться до `MAX_GOAL_TEXT_BYTES` (2 KB). Більший
- *     текст ріжеться, але INSERT все одно проходить — каллер бачить
- *     trim-нутий goal_text у result.
+ *     текст обрізається на межі символу UTF-8, і INSERT повертає
+ *     збережений goal_text.
  *   * `weekStart` — конверт-ить у `YYYY-MM-DD` Kyiv-local.
  *   * `status` (опційно) — runtime assert; дефолт DB робить `'active'`.
  */
@@ -199,19 +199,17 @@ export async function createGoal(
 
     const weekStart = toKyivDateString(input.weekStart);
     let goalText = input.goalText;
-    if (Buffer.byteLength(goalText, "utf8") > MAX_GOAL_TEXT_BYTES) {
-      // Простий byte-truncate; може обірвати multi-byte char, але це не
-      // критично для UI-render-у (replacement-char достатньо рідкий).
-      const buf = Buffer.from(goalText, "utf8").subarray(
-        0,
-        MAX_GOAL_TEXT_BYTES,
-      );
-      goalText = buf.toString("utf8");
+    const originalBytes = Buffer.byteLength(goalText, "utf8");
+    if (originalBytes > MAX_GOAL_TEXT_BYTES) {
+      const buffer = Buffer.alloc(MAX_GOAL_TEXT_BYTES);
+      // Buffer.write записує лише цілі символи, що поміщаються.
+      const written = buffer.write(goalText, "utf8");
+      goalText = buffer.toString("utf8", 0, written);
       logger.warn({
         msg: "strategic_goals_goal_text_truncated",
         persona: input.persona,
         founderUserId: input.founderUserId,
-        originalBytes: Buffer.byteLength(input.goalText, "utf8"),
+        originalBytes,
         limit: MAX_GOAL_TEXT_BYTES,
       });
     }
@@ -241,8 +239,7 @@ export async function createGoal(
             ],
           );
     const row = result.rows[0];
-    if (!row) return null;
-    return rowToGoal(row);
+    return row ? rowToGoal(row) : null;
   } catch (err) {
     logger.error({
       msg: "strategic_goals_create_failed",

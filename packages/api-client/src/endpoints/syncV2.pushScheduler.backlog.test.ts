@@ -27,6 +27,7 @@ function queued(id: number): DrainedOutboxRowShape {
 function setup(
   count = 5,
   options: Partial<SyncEnginePushSchedulerOptions> = {},
+  onTickError?: (error: unknown) => void,
 ) {
   const rows = Array.from({ length: count }, (_, i) => queued(i));
   const deps: SyncEnginePushDeps = {
@@ -56,12 +57,10 @@ function setup(
   const scheduler = createSyncEnginePushScheduler(
     {
       push: deps,
+      ...(onTickError ? { onTickError } : {}),
       setInterval: (fn, ms) => setInterval(fn, ms),
       clearInterval: (handle) =>
         clearInterval(handle as ReturnType<typeof setInterval>),
-      setTimeout: (fn, ms) => setTimeout(fn, ms),
-      clearTimeout: (handle) =>
-        clearTimeout(handle as ReturnType<typeof setTimeout>),
     },
     { intervalMs: 30_000, limit: 2, catchUpDelayMs: 2_000, ...options },
   );
@@ -72,6 +71,36 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("push scheduler — bounded backlog catch-up", () => {
+  it("reports a failed catch-up read and continues on the next normal tick", async () => {
+    const onTickError = vi.fn();
+    const { scheduler, deps } = setup(5, {}, onTickError);
+    scheduler.start();
+    try {
+      await scheduler.flushNow();
+      const failure = new Error("Outbox temporarily unavailable");
+      vi.mocked(deps.drain).mockRejectedValueOnce(failure);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(onTickError).toHaveBeenCalledExactlyOnceWith(failure);
+      expect(deps.push).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(28_000);
+      expect(deps.push).toHaveBeenCalledTimes(2);
+      expect(deps.markSuccess).toHaveBeenCalledTimes(4);
+    } finally {
+      scheduler.stop();
+    }
+  });
+
+  it.each([0, -1, NaN, Infinity])(
+    "rejects an invalid catch-up delay before arming timers (%s)",
+    (catchUpDelayMs) => {
+      expect(() => setup(5, { catchUpDelayMs })).toThrow(
+        "catchUpDelayMs must be positive and finite",
+      );
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
+
   it("continues a byte-limited partial batch and eventually sends every retained suffix row", async () => {
     const { scheduler, deps } = setup(5, { maxBodyBytes: 180 });
     scheduler.start();

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readdirSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -36,15 +37,16 @@ const LONG_WEEKDAY = /weekday\s*:\s*"long"/;
 const DATE_FIELD = /\b(?:day|month|year|dateStyle)\s*:/;
 
 function collectSourceFiles(dir: string, out: string[] = []): string[] {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) {
-      if (entry === "node_modules" || entry === "__tests__") continue;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === "node_modules" || entry.name === "__tests__") continue;
       collectSourceFiles(full, out);
       continue;
     }
-    if (!/\.tsx?$/.test(entry)) continue;
-    if (entry.includes(".test.") || entry.includes(".stories.")) continue;
+    if (!/\.tsx?$/.test(entry.name)) continue;
+    if (entry.name.includes(".test.") || entry.name.includes(".stories."))
+      continue;
     out.push(full);
   }
   return out;
@@ -67,17 +69,28 @@ describe("називний відмінок дня тижня (AI-DANGER у uaWe
     expect(files.length).toBeGreaterThan(500);
   });
 
-  it("ніхто не просить weekday: long одним викликом разом із датою", () => {
+  it("ніхто не просить weekday: long одним викликом разом із датою", async () => {
     const offenders: string[] = [];
-    for (const file of files) {
-      const clean = stripComments(readFileSync(file, "utf8"));
-      for (const match of clean.matchAll(FORMAT_CALL)) {
-        const options = match[1] ?? "";
-        if (!LONG_WEEKDAY.test(options)) continue;
-        if (!DATE_FIELD.test(options)) continue;
-        offenders.push(
-          `${relative(WEB_SRC, file)}:${clean.slice(0, match.index).split("\n").length} — {${options.split(/\s+/).join(" ").trim()}}`,
-        );
+    const batchSize = 32;
+    for (let index = 0; index < files.length; index += batchSize) {
+      const batch = files.slice(index, index + batchSize);
+      const sources = await Promise.all(
+        batch.map(async (file) => ({
+          file,
+          source: await readFile(file, "utf8"),
+        })),
+      );
+      for (const { file, source } of sources) {
+        if (!source.includes("weekday")) continue;
+        const clean = stripComments(source);
+        for (const match of clean.matchAll(FORMAT_CALL)) {
+          const options = match[1] ?? "";
+          if (!LONG_WEEKDAY.test(options)) continue;
+          if (!DATE_FIELD.test(options)) continue;
+          offenders.push(
+            `${relative(WEB_SRC, file)}:${clean.slice(0, match.index).split("\n").length} — {${options.split(/\s+/).join(" ").trim()}}`,
+          );
+        }
       }
     }
     expect(offenders).toEqual([]);

@@ -639,6 +639,51 @@ describe("DailyPlanCard — dayPlan meals section", () => {
 });
 
 describe("DailyPlanCard — холодний старт (data-59/60)", () => {
+  it.each([
+    {
+      name: "режим комори",
+      control: () => screen.getByRole("combobox", { name: "Комора" }),
+    },
+    {
+      name: "кухонна техніка",
+      control: () => screen.getByRole("button", { name: "Мікрохвильовка" }),
+    },
+  ])("$name чекає на готовність локального запису", ({ control }) => {
+    const { rerender } = render(
+      <DailyPlanCard
+        prefs={EMPTY_PREFS}
+        prefsWritable={false}
+        {...defaultHandlers}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Кухонна техніка/ }));
+    expect(control()).toBeDisabled();
+
+    rerender(
+      <DailyPlanCard prefs={EMPTY_PREFS} prefsWritable {...defaultHandlers} />,
+    );
+    expect(control()).toBeEnabled();
+  });
+
+  it("гостьові поля цілей стають доступними лише після готовності локального запису", () => {
+    const { rerender } = render(
+      <DailyPlanCard
+        prefs={EMPTY_PREFS}
+        prefsWritable={false}
+        {...defaultHandlers}
+      />,
+    );
+    const calories = screen.getByLabelText("Ккал/день");
+    expect(calories).toBeDisabled();
+    expect(screen.getByText("Завантаження…")).toHaveAttribute("role", "status");
+
+    rerender(
+      <DailyPlanCard prefs={EMPTY_PREFS} prefsWritable {...defaultHandlers} />,
+    );
+    expect(calories).toBeEnabled();
+    expect(screen.queryByText("Завантаження…")).toBeNull();
+  });
+
   it("поки перший pull іде, поля цілей не приймають ввід", async () => {
     const { markFirstPullPending, markFirstPullSettled } =
       await import("../../../core/syncEngine/initialPullState");

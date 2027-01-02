@@ -1,3 +1,4 @@
+// Status: Active.
 import { describe, expect, it } from "vitest";
 
 import {
@@ -52,6 +53,12 @@ describe("snapWeightKg", () => {
 });
 
 describe("snapReps", () => {
+  it("нормалізує нечислові повтори, а валідація позначає перевищення", () => {
+    expect(snapReps(Number.NaN)).toBe(0);
+    expect(
+      validateSetDraft({ weightKg: 5, reps: MAX_REPS + 1, rpe: null }),
+    ).toEqual({ reps: `0…${MAX_REPS}` });
+  });
   it("rounds to integer and clamps to [0, MAX_REPS]", () => {
     expect(snapReps(5.4)).toBe(5);
     expect(snapReps(5.6)).toBe(6);

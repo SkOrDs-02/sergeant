@@ -4,6 +4,7 @@ import { apiMutationKeys, apiQueryKeys } from "./queryKeys";
 describe("api-client react query keys", () => {
   it("exposes stable query keys for shared hooks", () => {
     expect(apiQueryKeys.me.current()).toEqual(["me", "current"]);
+    expect(apiQueryKeys.me.deletionStatus()).toEqual(["me", "deletion-status"]);
     expect(apiQueryKeys.coach.all).toEqual(["coach"]);
     expect(apiQueryKeys.coach.memory()).toEqual(["coach", "memory"]);
     expect(apiQueryKeys.coach.insight("2026-07-21")).toEqual([

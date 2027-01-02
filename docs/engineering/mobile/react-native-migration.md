@@ -392,6 +392,9 @@ Per module — які файли `apps/web` переносяться і в що 
 | `core/observability/webVitals.ts`                        | — (викидаємо на мобілці)                                         | На native — Sentry Performance + expo-perf.                                                                                                                                                                                                                    |
 | `core/auth/authClient.ts`                                | `apps/mobile/src/auth/authClient.ts`                             | Done.                                                                                                                                                                                                                                                          |
 
+У мобільному `HubSearch` кнопка під повною групою результатів замінює маршрут
+пошуку маршрутом модуля.
+
 ### 5.2 `modules/finyk` — ✅ Усі 5 сторінок портовано
 
 - `FinykApp.tsx` — RN-root екран модуля у

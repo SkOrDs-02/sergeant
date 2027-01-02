@@ -4,9 +4,18 @@ import {
   getMonoOwnFunds,
   getMonoTotals,
   isMonoDebt,
+  isUahAccount,
   monoHoldingFxRates,
   type MonoAccount,
 } from "./accounts.js";
+
+it.each([
+  { code: 980, expected: true },
+  { code: 840, expected: false },
+  { code: 978, expected: false },
+])("розпізнає гривневий рахунок за кодом $code", ({ code, expected }) => {
+  expect(isUahAccount({ currencyCode: code })).toBe(expected);
+});
 
 describe("accounts: monoHoldingFxRates", () => {
   it("бере курс із валютного рахунку чи банки, запис без курсу нічого не дає", () => {

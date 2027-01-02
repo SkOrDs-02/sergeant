@@ -1,3 +1,4 @@
+// Status: Active.
 import { describe, it, expect } from "vitest";
 import {
   BUDGET_OVER_THRESHOLD,
@@ -20,6 +21,7 @@ import {
   getLimitBudgets,
   getMonthlyPlanUsage,
   isBudgetAlert,
+  isGoalArchived,
   migrateGoalSavedAmountToContribution,
   selectAtRiskForecasts,
   shouldShowProactiveAdvice,
@@ -339,9 +341,10 @@ describe("budget: limit usage", () => {
       ).toBeNull();
     });
 
-    it("з кількох лімітів бере найближчий до межі", () => {
-      const p = previewLimitWithDraft(
-        [
+    it.each([false, true])(
+      "бере найближчий до межі ліміт незалежно від порядку (%#)",
+      (reversed) => {
+        const budgets = [
           {
             ...cafe,
             id: "wide",
@@ -349,13 +352,16 @@ describe("budget: limit usage", () => {
             categoryIds: ["restaurant", "food"],
           },
           cafe,
-        ] as never,
-        history,
-        tx("draft", -1_000, "restaurant"),
-        { now },
-      );
-      expect(p?.usage.budget.id).toBe("c");
-    });
+        ];
+        const p = previewLimitWithDraft(
+          (reversed ? [...budgets].reverse() : budgets) as never,
+          history,
+          tx("draft", -1_000, "restaurant"),
+          { now },
+        );
+        expect(p?.usage.budget.id).toBe("c");
+      },
+    );
   });
 
   // Р5 спеки аналітики v2: один прохід для картки ліміту, хаб-картки і
@@ -476,6 +482,36 @@ describe("budget: rules", () => {
 });
 
 describe("budget: goal progress", () => {
+  it("відображає суму щомісячного внеску й стан простроченої цілі", () => {
+    const now = new Date("2026-11-15T12:00:00+02:00");
+    const goal = { targetAmount: 2500, savedAmount: 500 };
+    const upcoming = calculateGoalProgress(
+      { ...goal, targetDate: "2027-01-15" },
+      now,
+    );
+    expect(upcoming.monthly).toMatchObject({
+      monthlyNeeded: 1000,
+      monthsLeft: 2,
+    });
+    expect(getGoalMonthlyLabel(upcoming)).toMatch(
+      /^Потрібно відкладати: 1\s000 ₴\/міс\.$/,
+    );
+    const overdue = calculateGoalProgress(
+      { ...goal, targetDate: "2026-11-14" },
+      now,
+    );
+    expect(getGoalMonthlyLabel(overdue)).toBe("Термін минув");
+    expect(getGoalMonthlyLabel(null)).toBeNull();
+  });
+
+  it("розпізнає архівні цілі й залишає старі записи без позначки активними", () => {
+    expect(isGoalArchived({ archivedAt: "2026-11-15T00:00:00Z" })).toBe(true);
+    expect(isGoalArchived({ archivedAt: "" })).toBe(false);
+    expect(isGoalArchived({ archivedAt: 1 })).toBe(false);
+    expect(isGoalArchived({})).toBe(false);
+    expect(isGoalArchived(null)).toBe(false);
+  });
+
   it("calculates pct, daysLeft and monthly label", () => {
     const progress = calculateGoalProgress(
       { targetAmount: 10000, savedAmount: 5000 },
@@ -780,6 +816,9 @@ describe("budget: multi-category limits", () => {
     const resolve = (id: string) =>
       ({ food: "Продукти", restaurant: "Кафе", transport: "Транспорт" })[id];
     expect(
+      formatLimitBudgetLabel({ categoryId: "", categoryIds: [] }, resolve),
+    ).toBe("");
+    expect(
       formatLimitBudgetLabel(
         {
           label: "Їжа",
@@ -829,6 +868,7 @@ describe("budget: multi-category limits", () => {
       ["food", "restaurant"],
       existing,
     );
+    expect(findLimitCategoryOverlaps([], existing)).toEqual([]);
     expect(overlaps).toHaveLength(2);
     expect(overlaps[0]?.budget.id).toBe("b1");
     expect(overlaps[0]?.categoryIds).toEqual(["restaurant"]);
@@ -890,5 +930,87 @@ describe("budget: limit percent wording", () => {
     const u = calculateLimitUsage({ limit: 500 }, 1107.5);
     expect(u.pctRounded).toBe(222);
     expect(formatLimitUsedLabel(u.pctRaw)).toBe("222% використано");
+  });
+});
+
+describe("budget: finite monetary inputs", () => {
+  it("rejects a pasted amount that overflows a limit", () => {
+    expect(
+      validateLimitBudgetForm({ categoryId: "food", limit: "1e309" }),
+    ).toEqual({ error: "Вкажіть ліміт більше 0", normalized: null });
+  });
+
+  it("rejects a pasted amount that overflows a goal target", () => {
+    expect(
+      validateGoalBudgetForm({ name: "Резерв", targetAmount: "1e309" }),
+    ).toEqual({ error: "Вкажіть суму цілі більше 0", normalized: null });
+  });
+
+  it.each(["текст", "1e309", NaN])(
+    "rejects a malformed starting balance (%s)",
+    (savedAmount) => {
+      expect(
+        validateGoalBudgetForm({
+          name: "Резерв",
+          targetAmount: 5000,
+          savedAmount,
+        }),
+      ).toEqual({
+        error: "Вкажіть коректну відкладену суму",
+        normalized: null,
+      });
+    },
+  );
+});
+
+describe("budget: legacy records", () => {
+  it.each([{}, { createdAt: "запис без дати" }])(
+    "limits an undated one-time budget to the current Kyiv day (%j)",
+    (record) => {
+      const now = new Date("2026-07-15T21:01:00Z");
+      const transactions = [
+        { id: "previous", date: "2026-07-15T20:59:59.999Z" },
+        { id: "start", date: "2026-07-15T21:00:00Z" },
+        { id: "end", date: "2026-07-16T20:59:59.999Z" },
+        { id: "tomorrow", date: "2026-07-16T21:00:00Z" },
+        { id: "undated" },
+        { id: "invalid", date: "невідома" },
+      ];
+
+      const matched = filterTransactionsForLimitPeriod(
+        transactions,
+        { ...record, period: "one_time" },
+        now,
+      );
+
+      expect(matched.map((tx) => tx.id)).toEqual(["start", "end"]);
+    },
+  );
+
+  it("returns a neutral spending plan without saved amounts", () => {
+    expect(
+      getMonthlyPlanUsage(undefined, new Date("2026-07-31T12:00:00Z")),
+    ).toEqual({
+      planIncome: 0,
+      planExpense: 0,
+      totalFact: 0,
+      remaining: 0,
+      pctExpense: 0,
+      isOver: false,
+      safePerDay: 0,
+      daysLeft: 0,
+    });
+  });
+
+  it("reads a deadline saved as an instant on the corresponding Kyiv date", () => {
+    const progress = calculateGoalProgress(
+      {
+        targetAmount: "2000",
+        savedAmount: "1000",
+        targetDate: "2026-07-15T21:00:00Z",
+      },
+      new Date("2026-07-15T16:00:00Z"),
+    );
+    expect(progress).toMatchObject({ daysLeft: 1, pct: 50, saved: 1000 });
   });
 });

@@ -20,6 +20,7 @@ import { messages } from "@shared/i18n";
 import { cn } from "@shared/lib/ui/cn";
 import { keepFieldFocusProps } from "@shared/lib/ui/keepFieldFocus";
 import { NAME_MAX_LEN } from "@shared/lib/text/limits";
+import { classifyDateBound } from "@shared/lib/time/dateBounds";
 import { HIDDEN_AMOUNT_MASK } from "../lib/balanceVisibility";
 
 const t = messages.finyk.debtAssets;
@@ -102,12 +103,15 @@ function PaymentForm({
   const [note, setNote] = useState("");
 
   const invalid = touched && (amount === null || amount <= 0);
+  const dateInRange = day !== "" && classifyDateBound(day) !== "invalid";
+  const futureDate = dateInRange && day > today;
+  const canSaveDate = dateInRange && !futureDate;
   const over =
     amount !== null && amount > 0 && amount > Math.round(remaining * 100) / 100;
 
   const submit = () => {
     setTouched(true);
-    if (amount === null || amount <= 0 || !day || day > today) return;
+    if (amount === null || amount <= 0 || !canSaveDate) return;
     onSubmit({ amount, dayKey: day, account, note: note.trim() });
   };
 
@@ -142,6 +146,10 @@ function PaymentForm({
         label={t.dateLabel}
         value={day}
         max={today}
+        error={futureDate || undefined}
+        helperText={
+          futureDate ? messages.finyk.manualExpenseSheet.dateFuture : undefined
+        }
         onChange={(e) => setDay(e.target.value)}
       />
       {cashExists && (
@@ -176,6 +184,7 @@ function PaymentForm({
           variant="solid"
           tone="ink"
           size="sm"
+          disabled={!canSaveDate}
           onClick={submit}
           {...keepFieldFocusProps}
         >

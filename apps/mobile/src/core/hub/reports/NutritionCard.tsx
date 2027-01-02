@@ -1,21 +1,19 @@
 /**
  * Lazy-loaded nutrition/kcal report card for the mobile Hub-Reports
- * surface. Mirrors `apps/web/src/core/hub/NutritionCard.tsx`: reads the
- * nutrition meal-log shard and sums kcal per day, with the average taken
- * over days that have at least one logged meal.
+ * surface. Recalculates the kcal series from the SQLite meal log.
  */
 
 import { useMemo } from "react";
 import { Text, View } from "react-native";
 
-import { safeReadLS } from "@/lib/storage";
-import { formatNumberUk, STORAGE_KEYS } from "@sergeant/shared";
+import { useNutritionSqliteReadTick } from "@/modules/nutrition/lib/sqliteReadGate";
+import { getCachedNutritionSqliteState } from "@/modules/nutrition/lib/sqliteReader";
+import { formatNumberUk } from "@sergeant/shared";
 
 import {
   aggregateKcal,
   datesInRange,
   getPeriodRange,
-  type NutritionLog,
   type Period,
 } from "./hubReports.aggregation";
 import { ReportBarChart, ReportDelta } from "./ReportChart";
@@ -27,9 +25,9 @@ export interface NutritionCardProps {
 }
 
 export default function NutritionCard({ period, offset }: NutritionCardProps) {
+  useNutritionSqliteReadTick();
+  const { log } = getCachedNutritionSqliteState();
   const { cur, prev, dates } = useMemo(() => {
-    // eslint-disable-next-line no-restricted-syntax -- intentional LS-shard read (storage-roadmap migration tracked separately)
-    const log = safeReadLS<NutritionLog>(STORAGE_KEYS.NUTRITION_LOG, {});
     const curRange = getPeriodRange(period, offset);
     const prevRange = getPeriodRange(period, offset - 1);
     const curDates = datesInRange(curRange.start, curRange.end);
@@ -39,7 +37,7 @@ export default function NutritionCard({ period, offset }: NutritionCardProps) {
       prev: aggregateKcal(log, prevDates),
       dates: curDates,
     };
-  }, [period, offset]);
+  }, [period, offset, log]);
 
   const formattedAvg = formatNumberUk(cur.avg);
   const formattedPrevAvg = formatNumberUk(prev.avg);

@@ -178,6 +178,53 @@ describe("push batch isolation", () => {
     expect(markRetry).toHaveBeenCalledTimes(508);
   });
 
+  it("preserves attempts for siblings after a network error during isolation", async () => {
+    const push = vi.fn(async (ops: SyncV2PushOp[]) => {
+      if (ops.length === 3) throw httpError(400);
+      throw new ApiError({
+        kind: "network",
+        message: "Offline",
+        url: "/api/v2/sync/push",
+      });
+    });
+    const markRetry = vi.fn(async (_id: number, _plan: unknown) => {});
+    const markRejected = vi.fn(async () => {});
+    const nextRetryAt = new Date(now.getTime() + 1_000).toISOString();
+    const deps: SyncEnginePushDeps = {
+      drain: async () => rows,
+      push,
+      markSuccess: vi.fn(async () => {}),
+      markRetry,
+      markRejected,
+      planRetry: (attempts, _now, lastError) => ({
+        attempts: attempts + 1,
+        status: "pending",
+        nextRetryAt,
+        lastError,
+      }),
+      now: () => now,
+    };
+
+    const result = await runSyncEnginePushOnce(deps, { limit: 200 });
+
+    expect(result).toMatchObject({ retried: 3, rejected: 0 });
+    expect(
+      push.mock.calls.map(([ops]) => ops.map((op) => op.idempotency_key)),
+    ).toEqual([["isolation-1", "isolation-2", "isolation-3"], ["isolation-1"]]);
+    expect(markRetry.mock.calls).toEqual(
+      [1, 2, 3].map((id) => [
+        id,
+        {
+          attempts: id === 1 ? 1 : 0,
+          status: "pending",
+          nextRetryAt,
+          lastError: "network",
+        },
+      ]),
+    );
+    expect(markRejected).not.toHaveBeenCalled();
+  });
+
   it("stops splitting on 429 and honours Retry-After for unsent siblings", async () => {
     const push = vi.fn(async (ops: SyncV2PushOp[]) => {
       if (ops.length === 3) throw httpError(400);

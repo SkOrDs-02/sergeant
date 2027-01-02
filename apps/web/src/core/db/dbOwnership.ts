@@ -50,6 +50,7 @@ let releaseLock: (() => void) | null = null;
 let channel: BroadcastChannel | null = null;
 let claimPromise: Promise<DbOwnership> | null = null;
 let waiting = false;
+let yielding = false;
 let yieldHandler: (() => Promise<void>) | null = null;
 let stopWaitingForReturn: () => void = () => {};
 const listeners = new Set<() => void>();
@@ -191,6 +192,9 @@ function installChannelListener(): void {
 
 /** Закрити базу й віддати лок. Після цього вкладка - послідовник. */
 async function yieldOwnership(): Promise<void> {
+  // Поки перший запит закриває SQLite, другий не має віддати лок раніше.
+  if (yielding) return;
+  yielding = true;
   // Закриття скидає SQLite-синглтон ще до звільнення лока. Нові запити
   // не мають повторно відкрити OPFS за кешованою відповіддю «leader».
   // Наступне лідерство починається з reload у waitForOwnership.
@@ -210,6 +214,7 @@ async function yieldOwnership(): Promise<void> {
   setOwnership("follower");
   releaseLock?.();
   releaseLock = null;
+  yielding = false;
   // Одразу в чергу назад НЕ стаємо, і це навмисно. Людина щойно свідомо
   // перенесла роботу в іншу вкладку; забрати базу назад при першій нагоді
   // означало б скасувати її рішення. Технічно це ще й знімає зайве
@@ -273,6 +278,7 @@ export function __resetDbOwnershipForTests(): void {
   ownership = "unknown";
   releaseLock = null;
   waiting = false;
+  yielding = false;
   claimPromise = null;
   yieldHandler = null;
   beforeYieldHandlers.clear();

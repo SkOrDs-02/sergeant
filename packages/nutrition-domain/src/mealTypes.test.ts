@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { mealTypeByHour } from "./mealTypes.js";
+import { describe, expect, it, vi } from "vitest";
+import { mealTypeByHour, mealTypeByNow } from "./mealTypes.js";
 
 describe("mealTypeByHour", () => {
   it("maps 5–10 to breakfast", () => {
@@ -20,6 +20,28 @@ describe("mealTypeByHour", () => {
   it("maps late-night and pre-dawn hours to snack", () => {
     for (const h of [22, 23, 0, 1, 2, 3, 4]) {
       expect(mealTypeByHour(h)).toBe("snack");
+    }
+  });
+});
+
+describe("mealTypeByNow", () => {
+  it("uses the local hour when the UTC hour belongs to another meal", () => {
+    const date = new Date("2026-12-27T12:00:00.000Z");
+    const localHour = vi.spyOn(date, "getHours").mockReturnValue(16);
+    try {
+      expect(mealTypeByNow(date)).toBe("dinner");
+    } finally {
+      localHour.mockRestore();
+    }
+  });
+
+  it("uses the current local clock when no date is supplied", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 11, 27, 22));
+      expect(mealTypeByNow()).toBe("snack");
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

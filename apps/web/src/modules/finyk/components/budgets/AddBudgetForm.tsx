@@ -17,6 +17,10 @@ import { Input } from "@shared/components/ui/Input";
 import { Select } from "@shared/components/ui/Select";
 import { Label } from "@shared/components/ui/FormField";
 import { DateField } from "@shared/components/ui/DateField";
+import {
+  classifyDateBound,
+  DATE_INVALID_MESSAGE,
+} from "@shared/lib/time/dateBounds";
 import { useApiForm } from "@shared/forms";
 import type { Budget } from "@sergeant/finyk-domain/domain/types";
 import { formatLimitBudgetLabel } from "@sergeant/finyk-domain/domain/budget";
@@ -171,6 +175,9 @@ type GoalFormValues = {
   linkedJarId: string;
 };
 
+const isGoalDateValid = (date: string) =>
+  date === "" || classifyDateBound(date) !== "invalid";
+
 const goalFormSchema = z.object({
   type: z.literal("goal"),
   name: z
@@ -180,7 +187,7 @@ const goalFormSchema = z.object({
     .max(NAME_MAX_LEN),
   emoji: z.string(),
   targetAmount: positiveNumberString(messages.validation.goalAmountRequired),
-  targetDate: z.string(),
+  targetDate: z.string().refine(isGoalDateValid, DATE_INVALID_MESSAGE),
   linkedJarId: z.string(),
 });
 
@@ -612,7 +619,11 @@ function AddBudgetFormComponent({
               type="submit"
               className="flex-1"
               size="sm"
-              disabled={isSubmitting || !goalDraftValid}
+              disabled={
+                isSubmitting ||
+                !goalDraftValid ||
+                !isGoalDateValid(goalTargetDate)
+              }
               tone="ink"
               variant="solid"
             >

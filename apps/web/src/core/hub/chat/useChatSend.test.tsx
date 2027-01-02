@@ -192,6 +192,46 @@ describe("useChatSend (audit 03 F22 — SSE + tool-calls)", () => {
     expect(streamMock).toHaveBeenCalledTimes(1);
   });
 
+  it("retains streamed text and reports interruption when synthesis closes early", async () => {
+    const { consumeHubChatSse } = await vi.importActual<
+      typeof import("../../lib/hubChatUtils")
+    >("../../lib/hubChatUtils");
+    consumeSseMock.mockImplementationOnce(consumeHubChatSse);
+    sendMock.mockResolvedValue({
+      tool_calls: [{ id: "tc1", name: "log_water", input: { amount_ml: 250 } }],
+      tool_calls_raw: [{ id: "tc1" }],
+    });
+    executeActionsMock.mockResolvedValue([
+      { name: "log_water", result: "Записав 250 мл води" },
+    ]);
+    streamMock.mockResolvedValue(
+      new Response('data: {"t":"Вже отриманий текст."}\n\n', {
+        headers: { "content-type": "text/event-stream" },
+      }),
+    );
+
+    let messages: ChatMessage[] = [];
+    const setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>> = (
+      update,
+    ) => {
+      messages = typeof update === "function" ? update(messages) : update;
+    };
+    const { result } = renderHook(
+      () => useChatSend({ messages, setMessages }),
+      {
+        wrapper: makeWrapper(),
+      },
+    );
+    await act(async () => {
+      await result.current.send("випив 250 мл води");
+    });
+
+    const reply = messages.at(-1);
+    expect(reply?.text).toContain("Вже отриманий текст.");
+    expect(reply?.text).toContain("Відповідь обірвалась");
+    expect(reply?.error).toBe(true);
+  });
+
   // AI-5 рішення 1: хід з інструментом коштує ОДНУ одиницю квоти лише тоді,
   // коли тур синтезу повертає квиток першого туру. Без нього сервер списує
   // другу одиницю (`aiQuota.ts::tryConsumeRoundTripTicket`), а трейс ходу в

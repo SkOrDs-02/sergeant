@@ -51,6 +51,7 @@ import { readDbOwnership } from "./dbOwnership.js";
 import {
   KV_LS_FALLBACK_JOURNAL_KEY,
   readLsFallbackJournal,
+  retireLsFallbackWrite,
   setLsFallbackSession,
 } from "./kvLsFallbackJournal.js";
 
@@ -190,31 +191,24 @@ let bootInFlight: Promise<unknown> = Promise.resolve();
 let bootSource: BootstrapKvStoreOptions = {};
 
 /**
- * Переносить записи фолбек-сесії в SQLite (фолбек новіший, тож перемагає) і
- * лише після успішного запису прибирає їх з LS разом із журналом. Інакше
- * правка губилась під старшим значенням SQLite, а видалений ключ воскресав.
+ * Вибирає значення, які ще не збережено в SQLite. Коли всі значення
+ * журналу збігаються зі збереженими, прибирає їх і журнал з LS.
  */
-async function applyLsFallbackJournal(
-  ls: Storage | null,
-  client: SqliteKVStoreClient,
-  cache: Map<string, string>,
-  now: () => number,
-): Promise<void> {
-  if (ls === null) return;
+function nextLsFallbackWrites(
+  ls: Storage,
+  saved: ReadonlyMap<string, string | null>,
+): Map<string, string | null> {
   const keys = readLsFallbackJournal(ls);
-  if (keys.length === 0) return;
+  const writes = new Map<string, string | null>();
   for (const key of keys) {
     const value = ls.getItem(key);
-    if (value === null) {
-      cache.delete(key);
-      await client.remove(key);
-    } else {
-      cache.set(key, value);
-      await client.upsert({ key, value, updatedAt: now() });
-    }
+    if (saved.get(key) !== value) writes.set(key, value);
   }
-  for (const key of keys) ls.removeItem(key);
-  ls.removeItem(KV_LS_FALLBACK_JOURNAL_KEY);
+  if (keys.length > 0 && writes.size === 0) {
+    for (const key of keys) ls.removeItem(key);
+    ls.removeItem(KV_LS_FALLBACK_JOURNAL_KEY);
+  }
+  return writes;
 }
 
 function noteKvWrite(key: string): void {
@@ -359,9 +353,12 @@ function reportKvStoreError(stage: string, err: unknown): void {
 function resolveSeedStorage(
   override: Storage | null | undefined,
 ): Storage | null {
-  return override !== undefined
-    ? override
-    : ((globalThis as { localStorage?: Storage }).localStorage ?? null);
+  if (override !== undefined) return override;
+  try {
+    return (globalThis as { localStorage?: Storage }).localStorage ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function seedFromLocalStorage(
@@ -438,6 +435,7 @@ export function getActiveSqliteKvStore(): KVStore | null {
 export function makeSqliteKvStoreClient(
   handle: SqliteDbHandle,
   getDb?: () => Promise<SqliteDbHandle>,
+  onPersisted?: (key: string, db: SqliteDbHandle) => void,
 ): SqliteKVStoreClient {
   let current = handle;
   // The boot-time handle already ran KV migrations inside bootstrapKvStore.
@@ -477,6 +475,7 @@ export function makeSqliteKvStoreClient(
           target: kvStore.key,
           set: { value: row.value, updatedAt },
         });
+      onPersisted?.(row.key, db);
     },
     async remove(key) {
       noteKvWrite(key);
@@ -484,6 +483,7 @@ export function makeSqliteKvStoreClient(
       const { kvStore, eq } = deps;
       const db = await resolveHandle(deps);
       await db.drizzle.delete(kvStore).where(eq(kvStore.key, key));
+      onPersisted?.(key, db);
     },
   };
 }
@@ -664,23 +664,52 @@ async function runBootstrap(
     };
   }
 
-  const sqliteClient = makeSqliteKvStoreClient(handle, getDb);
   const seedStorage = resolveSeedStorage(opts.localStorage);
+  let pendingFallbackWrites: Map<string, string | null> | undefined;
 
   // База в памʼяті (послідовник, браузер без OPFS) нічого не збереже, тож
   // журнал лишається в LS до буту з базою на диску.
-  if (handle.vfs !== "memory") {
+  if (handle.vfs !== "memory" && seedStorage) {
+    const saved = new Map<string, string | null>();
+    let writes = new Map<string, string | null>();
     try {
-      await applyLsFallbackJournal(
-        seedStorage,
-        sqliteClient,
-        kvStoreBoot.warmCache,
-        opts.now ?? Date.now,
-      );
+      // Перенесення належить партиції, з якої прочитано початковий кеш.
+      const replayClient = makeSqliteKvStoreClient(handle, async () => handle);
+      const now = opts.now ?? Date.now;
+      writes = nextLsFallbackWrites(seedStorage, saved);
+      while (writes.size > 0) {
+        for (const [key, value] of writes) {
+          if (value === null) {
+            kvStoreBoot.warmCache.delete(key);
+            await replayClient.remove(key);
+          } else {
+            kvStoreBoot.warmCache.set(key, value);
+            await replayClient.upsert({ key, value, updatedAt: now() });
+          }
+          if (initialReset !== resetGeneration) return cancelled();
+          saved.set(key, value);
+        }
+        // Під час запису у воркер інша дія могла змінити ключ або журнал.
+        writes = nextLsFallbackWrites(seedStorage, saved);
+      }
     } catch (err) {
+      pendingFallbackWrites = new Map([...saved, ...writes]);
       onError("kv-store-ls-fallback", err);
     }
   }
+
+  const sqliteClient = makeSqliteKvStoreClient(handle, getDb, (key, db) => {
+    const expected = pendingFallbackWrites?.get(key);
+    if (
+      expected === undefined ||
+      !seedStorage ||
+      db !== handle ||
+      initialReset !== resetGeneration
+    )
+      return;
+    retireLsFallbackWrite(seedStorage, key, expected);
+    pendingFallbackWrites?.delete(key);
+  });
 
   // Seed warm cache from localStorage for any keys absent from SQLite.
   // This covers two scenarios without re-introducing the full LS→SQLite

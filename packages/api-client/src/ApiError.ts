@@ -21,8 +21,7 @@ export interface ApiErrorInit {
    * Мілісекунди до найраніше безпечної повторної спроби, коли сервер повернув
    * `429`/`503` разом із заголовком `Retry-After`. Парсимо обидві форми:
    * `<seconds>` → `seconds * 1000`, `<HTTP-date>` → `date - now`.
-   * Значення `0` і негативні нормалізуємо у `undefined`, щоб `instanceof`-чек
-   * викликача міг робити просте `if (err.retryAfterMs)`.
+   * Нормалізуємо у `undefined` усе, крім скінченних додатних значень.
    */
   retryAfterMs?: number | undefined;
 }
@@ -57,11 +56,11 @@ export class ApiError extends Error {
       init.body && typeof init.body === "object"
         ? (init.body as { requestId?: unknown }).requestId
         : undefined;
-    this.requestId =
-      (typeof init.requestId === "string" && init.requestId.trim()) ||
-      (typeof maybeBodyRequestId === "string" && maybeBodyRequestId.trim())
-        ? String(init.requestId || maybeBodyRequestId).trim()
-        : undefined;
+    const headerRequestId =
+      typeof init.requestId === "string" ? init.requestId.trim() : "";
+    const bodyRequestId =
+      typeof maybeBodyRequestId === "string" ? maybeBodyRequestId.trim() : "";
+    this.requestId = headerRequestId || bodyRequestId || undefined;
     const maybeServerMessage =
       init.body && typeof init.body === "object"
         ? (init.body as { error?: unknown }).error
@@ -69,7 +68,9 @@ export class ApiError extends Error {
     this.serverMessage =
       typeof maybeServerMessage === "string" ? maybeServerMessage : undefined;
     this.retryAfterMs =
-      typeof init.retryAfterMs === "number" && init.retryAfterMs > 0
+      typeof init.retryAfterMs === "number" &&
+      Number.isFinite(init.retryAfterMs) &&
+      init.retryAfterMs > 0
         ? init.retryAfterMs
         : undefined;
   }

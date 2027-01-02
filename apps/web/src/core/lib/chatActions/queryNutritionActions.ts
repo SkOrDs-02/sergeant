@@ -23,8 +23,12 @@ import {
 } from "@nutrition/lib/nutritionStorage";
 import { loadShoppingList } from "@nutrition/lib/shoppingListStorage";
 import { loadWaterLog } from "@nutrition/lib/waterStorage";
-import { buildPlacedItems, matchFoodName } from "@sergeant/nutrition-domain";
-import { formatNumberUk } from "@sergeant/shared";
+import {
+  addDeviceDays,
+  buildPlacedItems,
+  matchFoodName,
+} from "@sergeant/nutrition-domain";
+import { formatNumberUk, isCalendarDayKey } from "@sergeant/shared";
 import type {
   ChatAction,
   ChatActionResult,
@@ -40,8 +44,8 @@ import type {
  *
  * Реєструється у `hubChatActions.ts` dispatch-chain окремою гілкою, не
  * чіпаючи мутаційний `handleNutritionAction`. Діапазон визначається або
- * парою `date_from`/`date_to`, або `period_days` (days-ago cutoff). Day-key —
- * Europe/Kyiv через `getKyivDayKey`.
+ * парою `date_from`/`date_to`, або `period_days` до кінцевої дати включно.
+ * Типова кінцева дата — сьогодні за Києвом.
  */
 
 interface QueryNutritionAction {
@@ -64,28 +68,36 @@ interface NutritionAveragesAction {
   };
 }
 
-const DAY_MS = 86_400_000;
-
 interface DatedMeal extends NutritionMeal {
   day: string;
 }
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
+const INVALID_CALENDAR_DATE =
+  "Некоректна дата. Укажи дійсну дату у форматі YYYY-MM-DD.";
+
 /**
- * Resolve the inclusive `[from, to]` day-key window. Explicit dates win; else
- * `period_days` back from today (Kyiv).
+ * Resolve the inclusive `[from, to]` day-key window. Without a start date,
+ * count `period_days` backwards from the resolved end date.
  */
 function resolveRange(
   dateFrom: unknown,
   dateTo: unknown,
   periodDays: unknown,
-): { from: string; to: string } {
-  const to = isoOrUndef(dateTo) ?? getKyivDayKey();
+): { from: string; to: string } | null {
   const explicitFrom = isoOrUndef(dateFrom);
+  const explicitTo = isoOrUndef(dateTo);
+  if (
+    (explicitFrom && !isCalendarDayKey(explicitFrom)) ||
+    (explicitTo && !isCalendarDayKey(explicitTo))
+  ) {
+    return null;
+  }
+  const to = explicitTo ?? getKyivDayKey();
   if (explicitFrom) return { from: explicitFrom, to };
   const days = clampDays(periodDays, 7);
-  const from = getKyivDayKey(Date.now() - (days - 1) * DAY_MS);
+  const from = addDeviceDays(to, 1 - days);
   return { from, to };
 }
 
@@ -150,11 +162,9 @@ function waterNote(from: string, to: string): string {
 export function queryNutrition(action: QueryNutritionAction): ChatActionResult {
   const input = action.input;
   const query = normalizeText(input.query);
-  const { from, to } = resolveRange(
-    input.date_from,
-    input.date_to,
-    input.period_days,
-  );
+  const dates = resolveRange(input.date_from, input.date_to, input.period_days);
+  if (!dates) return INVALID_CALENDAR_DATE;
+  const { from, to } = dates;
   const limit = clamp(input.limit, 20, 100);
 
   const matched = mealsInRange(from, to).filter((m) => {
@@ -201,11 +211,9 @@ export function nutritionAverages(
   action: NutritionAveragesAction,
 ): ChatActionResult {
   const input = action.input;
-  const { from, to } = resolveRange(
-    input.date_from,
-    input.date_to,
-    input.period_days,
-  );
+  const dates = resolveRange(input.date_from, input.date_to, input.period_days);
+  if (!dates) return INVALID_CALENDAR_DATE;
+  const { from, to } = dates;
 
   // Aggregate per day, then average across days that actually have meals.
   const log = readLog();

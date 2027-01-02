@@ -313,19 +313,8 @@ export function computeRecoveryBy(
 
       const apply = (m: string | undefined, wgt: number) => {
         if (!m) return;
-        if (!by[m]) {
-          by[m] = {
-            id: m,
-            label: musclesUk?.[m] || m,
-            lastAt: null,
-            daysSince: null,
-            load7d: 0,
-            load14d: 0,
-            fatigue: 0,
-            status: "green",
-          };
-        }
         const row = by[m];
+        if (!row) return;
         row.lastAt = row.lastAt == null ? t : Math.max(row.lastAt, t);
         if (in7d) row.load7d += ptsBase * wgt;
         if (in14d) row.load14d = (row.load14d ?? 0) + ptsBase * wgt;

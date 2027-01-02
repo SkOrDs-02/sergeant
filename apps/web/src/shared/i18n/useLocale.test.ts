@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { renderHook, act, cleanup } from "@testing-library/react";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 import { useLocale } from "./useLocale";
 
 afterEach(() => {
@@ -41,6 +43,17 @@ describe("useLocale", () => {
     );
   });
 
+  it("keeps a supported URL locale on the next page without a language parameter", () => {
+    window.history.replaceState({}, "", "/pricing?lang=en-US");
+    const { unmount } = renderHook(() => useLocale());
+    unmount();
+    window.history.replaceState({}, "", "/pricing");
+
+    const { result } = renderHook(() => useLocale());
+    expect(result.current.locale).toBe("en");
+    expect(window.localStorage.getItem("sergeant:locale")).toBe("en");
+  });
+
   it("reads localStorage when URL has no ?lang=", () => {
     window.localStorage.setItem("sergeant:locale", "en");
     const { result } = renderHook(() => useLocale());
@@ -62,11 +75,17 @@ describe("useLocale", () => {
   });
 
   it("setLocale strips ?lang= from URL when present", () => {
-    window.history.replaceState({}, "", "/pricing?lang=en&source=paywall");
+    const historyState = { idx: 3, key: "pricing", usr: { from: "insights" } };
+    window.history.replaceState(
+      historyState,
+      "",
+      "/pricing?lang=en&source=paywall",
+    );
     const { result } = renderHook(() => useLocale());
     act(() => result.current.setLocale("uk"));
     // ?lang= gone; other params preserved
     expect(window.location.search).toBe("?source=paywall");
+    expect(window.history.state).toEqual(historyState);
     expect(window.localStorage.getItem("sergeant:locale")).toBe("uk");
   });
 
@@ -74,6 +93,14 @@ describe("useLocale", () => {
     window.history.replaceState({}, "", "/?lang=fr");
     const { result } = renderHook(() => useLocale());
     expect(result.current.locale).toBe("uk");
+  });
+
+  it("preserves the saved language when the URL locale is unsupported", () => {
+    window.localStorage.setItem("sergeant:locale", "en");
+    window.history.replaceState({}, "", "/?lang=fr");
+    const { result } = renderHook(() => useLocale());
+    expect(result.current.locale).toBe("en");
+    expect(window.localStorage.getItem("sergeant:locale")).toBe("en");
   });
 
   it("accepts BCP-47 prefix (en-US → en)", () => {
@@ -90,6 +117,7 @@ describe("useLocale", () => {
     act(() => window.dispatchEvent(new PopStateEvent("popstate")));
 
     expect(result.current.locale).toBe("en");
+    expect(window.localStorage.getItem("sergeant:locale")).toBe("en");
   });
 
   it("keeps the current locale when popstate resolves to the same locale", () => {
@@ -102,17 +130,58 @@ describe("useLocale", () => {
     expect(result.current.locale).toBe("en");
   });
 
+  it("uses the most recent explicit choice when popstate removes the parameter", () => {
+    window.history.replaceState({}, "", "/?lang=en");
+    const { result } = renderHook(() => useLocale());
+
+    window.history.pushState({}, "", "/");
+    act(() => window.dispatchEvent(new PopStateEvent("popstate")));
+
+    expect(result.current.locale).toBe("en");
+  });
+
   it("falls back to uk when localStorage throws while resolving the initial locale", () => {
-    const getItem = window.localStorage.getItem;
-    window.localStorage.getItem = () => {
+    const local = vi.spyOn(globalThis, "localStorage", "get");
+    local.mockImplementation(() => {
       throw new DOMException("blocked", "SecurityError");
-    };
+    });
 
     try {
       const { result } = renderHook(() => useLocale());
       expect(result.current.locale).toBe("uk");
     } finally {
-      window.localStorage.getItem = getItem;
+      local.mockRestore();
+    }
+  });
+
+  it("saves the explicit choice even if history replacement is blocked", () => {
+    window.history.replaceState({}, "", "/?lang=en");
+    const { result } = renderHook(() => useLocale());
+    const replace = vi.spyOn(window.history, "replaceState");
+    replace.mockImplementationOnce(() => {
+      throw new DOMException("blocked", "SecurityError");
+    });
+
+    try {
+      act(() => result.current.setLocale("uk"));
+      expect(result.current.locale).toBe("uk");
+      expect(window.localStorage.getItem("sergeant:locale")).toBe("uk");
+      expect(window.location.search).toBe("?lang=en");
+    } finally {
+      replace.mockRestore();
+    }
+  });
+
+  it("renders the default locale on the server", () => {
+    function LocaleProbe() {
+      return useLocale().locale;
+    }
+    window.localStorage.setItem("sergeant:locale", "en");
+    vi.stubGlobal("window", undefined);
+    try {
+      expect(renderToString(createElement(LocaleProbe))).toBe("uk");
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

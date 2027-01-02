@@ -17,6 +17,7 @@
  */
 
 import { enumerateDateKeys } from "./dateKeys.js";
+import { isDateKey } from "./dayNumbers.js";
 import { calcRoutinePeriodCompletion } from "./periodCompletion.js";
 import type { Habit, HabitSkip } from "./types.js";
 
@@ -53,7 +54,7 @@ export function routineMonthCompletions(
   const months = new Set<string>();
   for (const list of Object.values(completions ?? {})) {
     for (const dk of list ?? []) {
-      if (typeof dk === "string" && dk.length >= 7 && dk <= opts.todayKey) {
+      if (isDateKey(dk) && dk <= opts.todayKey) {
         months.add(dk.slice(0, 7));
       }
     }

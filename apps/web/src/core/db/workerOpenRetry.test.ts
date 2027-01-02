@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { SqliteWorkerOpenTimeoutError } from "./sqliteWorkerClient";
+import {
+  SqliteWorkerOpenTimeoutError,
+  SqliteWorkerStartupError,
+} from "./sqliteWorkerClient";
 import {
   OPEN_TIMEOUT_RETRY_TIMEOUT_MS,
+  OPEN_TIMEOUT_RETRY_PAUSE_MS,
   openWithRetry,
   type WorkerOpenAttemptOptions,
 } from "./workerOpenRetry";
@@ -46,6 +50,56 @@ describe("openWithRetry", () => {
     expect(h.onGiveUp).toHaveBeenCalledTimes(1);
   });
 
+  it("після тимчасового збою запуску відкриває новий воркер", async () => {
+    const h = hooks();
+    const attempt = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(new SqliteWorkerStartupError("worker error"))
+      .mockResolvedValueOnce("opfs");
+    await expect(openWithRetry(attempt, h)).resolves.toBe("opfs");
+    expect(attempt).toHaveBeenNthCalledWith(2, {
+      openTimeoutMs: OPEN_TIMEOUT_RETRY_TIMEOUT_MS,
+    });
+    expect(h.onRetry).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: "startup" }),
+    );
+    expect(h.onGiveUp).not.toHaveBeenCalled();
+  });
+
+  it("за замовчуванням дає першому воркеру час завершитись", async () => {
+    vi.useFakeTimers();
+    try {
+      const { onRetry, onGiveUp, isLockContention } = hooks();
+      const attempt = vi
+        .fn<() => Promise<string>>()
+        .mockRejectedValueOnce(new SqliteWorkerStartupError("worker error"))
+        .mockResolvedValueOnce("opfs");
+      const opening = openWithRetry(attempt, {
+        onRetry,
+        onGiveUp,
+        isLockContention,
+      });
+      await vi.advanceTimersByTimeAsync(OPEN_TIMEOUT_RETRY_PAUSE_MS - 1);
+      expect(attempt).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(opening).resolves.toBe("opfs");
+      expect(attempt).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("таймаут після збою запуску використав той самий бюджет повтору", async () => {
+    const h = hooks();
+    const attempt = vi
+      .fn<() => Promise<never>>()
+      .mockRejectedValueOnce(new SqliteWorkerStartupError("worker error"))
+      .mockRejectedValueOnce(new SqliteWorkerOpenTimeoutError());
+    await expect(openWithRetry(attempt, h)).resolves.toBeNull();
+    expect(attempt).toHaveBeenCalledTimes(2);
+    expect(h.onGiveUp).toHaveBeenCalledTimes(1);
+  });
+
   it("не-таймаут (немає OPFS) - одразу фолбек без повтору", async () => {
     const h = hooks();
     const attempt = vi.fn(async () => {
@@ -54,6 +108,16 @@ describe("openWithRetry", () => {
     expect(await openWithRetry(attempt, h)).toBeNull();
     expect(attempt).toHaveBeenCalledTimes(1);
     expect(h.onGiveUp).toHaveBeenCalledTimes(1);
+  });
+
+  it("передає необгорнуту причину фолбеку без повторної спроби", async () => {
+    const h = hooks();
+    const reason = { name: "SqliteWorkerStartupError" };
+    const attempt = vi.fn<() => Promise<never>>().mockRejectedValue(reason);
+    await expect(openWithRetry(attempt, h)).resolves.toBeNull();
+    expect(attempt).toHaveBeenCalledTimes(1);
+    expect(h.onRetry).not.toHaveBeenCalled();
+    expect(h.onGiveUp).toHaveBeenCalledWith(reason);
   });
 
   it("конкуренція за пул повторюється не більше чотирьох разів", async () => {

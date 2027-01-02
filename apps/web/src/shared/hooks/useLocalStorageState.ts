@@ -31,17 +31,11 @@ import {
   type SetStateAction,
 } from "react";
 
-import { safeReadLS, webKVStore } from "@shared/lib/storage/storage";
-
-function hasLocalStorage(): boolean {
-  // Reads/writes are routed through `webKVStore`, which falls back to a
-  // memory store on SSR / restricted environments. We still gate on
-  // global `localStorage` existence so non-browser callers retain the
-  // historical "use the seeded initial value, do not write" semantics
-  // instead of silently round-tripping through the memory fallback.
-  const g = globalThis as { localStorage?: unknown };
-  return typeof g.localStorage !== "undefined" && g.localStorage !== null;
-}
+import {
+  canUseWebKVStore,
+  safeReadLS,
+  webKVStore,
+} from "@shared/lib/storage/storage";
 
 export interface UseLocalStorageStateOptions<T> {
   /**
@@ -114,7 +108,7 @@ export function useLocalStorageState<T>(
 
   const [value, setValue] = useState<T>(() => {
     const fallback = resolveInitial(initialValue);
-    if (!hasLocalStorage()) return fallback;
+    if (!canUseWebKVStore()) return fallback;
     const storedRaw = webKVStore.getString(key);
     if (storedRaw === null) return fallback;
     try {
@@ -137,7 +131,7 @@ export function useLocalStorageState<T>(
   const [prevKey, setPrevKey] = useState(key);
   if (key !== prevKey) {
     setPrevKey(key);
-    if (!hasLocalStorage()) {
+    if (!canUseWebKVStore()) {
       setValue(resolveInitial(initialValue));
     } else {
       const raw = webKVStore.getString(key);
@@ -166,7 +160,7 @@ export function useLocalStorageState<T>(
   // back is either a no-op or an unwanted side-effect on first paint.
   // Subsequent `setValue` calls go through this effect normally.
   useEffect(() => {
-    if (!hasLocalStorage()) return undefined;
+    if (!canUseWebKVStore()) return undefined;
     if (skipInitialWriteRef.current) {
       skipInitialWriteRef.current = false;
       lastPersistedGateRef.current = persistGate;

@@ -14,12 +14,14 @@
  * `useSearchEngine` (query state + routing).
  */
 
+import { useRouter } from "expo-router";
 import { View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { InlineAiRail } from "./InlineAiRail";
 import { SearchInput } from "./SearchInput";
 import { SearchResults } from "./SearchResults";
+import { hrefForModule } from "./hubSearchNav";
 import { useSearchEngine } from "./useSearchEngine";
 
 export interface HubSearchProps {
@@ -34,6 +36,7 @@ export interface HubSearchProps {
 }
 
 export function HubSearch({ onClose, onOpenModule }: HubSearchProps) {
+  const router = useRouter();
   const {
     inputRef,
     query,
@@ -83,9 +86,13 @@ export function HubSearch({ onClose, onOpenModule }: HubSearchProps) {
           onClearRecents={clearRecents}
           onCommitQuery={commitQuery}
           onOpenModule={(moduleId) => {
-            if (onOpenModule) onOpenModule(moduleId);
+            if (onOpenModule) {
+              onClose();
+              onOpenModule(moduleId);
+              return;
+            }
+            router.replace(hrefForModule(moduleId));
           }}
-          onClose={onClose}
         />
       </View>
     </SafeAreaView>

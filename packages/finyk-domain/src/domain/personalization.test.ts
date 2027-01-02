@@ -3,7 +3,9 @@ import {
   getFrequentCategories,
   getFrequentMerchants,
   manualCategoryToCanonicalId,
+  type ManualExpense,
 } from "./personalization.js";
+import { normalizeTransaction } from "./transactions.js";
 
 // Зручний helper: робить банківську транзакцію-витрату у canonical-формі
 // finyk (amount у копійках, time у секундах).
@@ -76,6 +78,16 @@ describe("manualCategoryToCanonicalId", () => {
 
 describe("getFrequentCategories", () => {
   const now = new Date("2025-03-15T12:00:00Z");
+
+  it("за рівних частоти й суми показує спочатку нещодавню категорію", () => {
+    const expenses = [
+      manual({ id: "old", date: "2025-03-10", category: "food" }),
+      manual({ id: "new", date: "2025-03-14", category: "transport" }),
+    ];
+    expect(
+      getFrequentCategories([], expenses, { now, limit: 1 }),
+    ).toMatchObject([{ id: "transport", count: 1, total: 100 }]);
+  });
 
   it("порожні входи → порожній масив", () => {
     expect(getFrequentCategories([], [], { now })).toEqual([]);
@@ -283,6 +295,80 @@ describe("getFrequentMerchants", () => {
     }
     const res = getFrequentMerchants(txs as never, [], { now, limit: 3 });
     expect(res).toHaveLength(3);
+  });
+});
+
+describe("джерела підказок швидкого додавання", () => {
+  const now = new Date("2026-12-21T12:00:00.000Z");
+  const date = "2026-12-21";
+
+  it("за необмеженого вікна включає старі покупки, але пропускає перекази та порожні назви продавців", () => {
+    const expenses = [
+      manual({
+        id: "old",
+        date: "2024-11-01",
+        description: "Пекарня",
+        amount: 32,
+      }),
+      manual({ id: "current", date, description: "  пекарня  ", amount: 28 }),
+      manual({ id: "anonymous", date, description: "  ", amount: 5 }),
+      manual({
+        id: "transfer",
+        date,
+        category: "internal_transfer",
+        description: "Пекарня",
+        amount: 200,
+      }),
+    ];
+
+    expect(getFrequentMerchants([], expenses, { now })).toEqual([]);
+    expect(
+      getFrequentCategories([], expenses, { now, windowDays: 0 }),
+    ).toMatchObject([{ id: "food", count: 3, total: 65 }]);
+    expect(
+      getFrequentMerchants([], expenses, { now, windowDays: 0 }),
+    ).toMatchObject([{ name: "Пекарня", key: "пекарня", count: 2, total: 60 }]);
+  });
+
+  it("не рахує виключені ручні операції в категоріях і підказках продавців", () => {
+    const expenses = [
+      manual({ id: "one", date, description: "Пекарня", amount: 42.5 }),
+      manual({ id: "two", date, description: "Пекарня", amount: 300 }),
+      manual({ id: "three", date, description: "Пекарня", amount: 400 }),
+    ];
+    const opts = { now, excludedTxIds: ["manual_two", "manual_three"] };
+
+    expect(getFrequentCategories([], expenses, opts)).toMatchObject([
+      { id: "food", count: 1, total: 42.5 },
+    ]);
+    expect(getFrequentMerchants([], expenses, opts)).toEqual([]);
+  });
+
+  it("ігнорує нечислові суми, а числовий рядок зі старого запису лишається валідним", () => {
+    const bank = normalizeTransaction(
+      bankTx({ dateMs: +now, mcc: 5411, description: "Пекарня" }),
+    );
+    const txs = [
+      { ...bank, id: "bank", amount: NaN },
+      { ...bank, id: "bank-infinite", amount: -Infinity },
+    ];
+    const expenses = [
+      manual({ id: "invalid", date, description: "Пекарня", amount: Infinity }),
+      manual({
+        id: "legacy",
+        date,
+        description: "Пекарня",
+        amount: "42.50",
+      }) as unknown as ManualExpense,
+      manual({ id: "ok", date, description: "Пекарня", amount: 51.5 }),
+    ];
+
+    expect(getFrequentCategories(txs, expenses, { now })).toMatchObject([
+      { id: "food", count: 2, total: 94 },
+    ]);
+    expect(getFrequentMerchants(txs, expenses, { now })).toMatchObject([
+      { name: "Пекарня", count: 2, total: 94 },
+    ]);
   });
 });
 

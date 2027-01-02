@@ -252,6 +252,33 @@ describe("Progress page", () => {
     expect(screen.queryByText("squat")).not.toBeInTheDocument();
   });
 
+  it("порівнює останній результат із піком за моментом тренування", () => {
+    const squat = (id: string, startedAt: string, weightKg: number) => ({
+      id,
+      startedAt,
+      endedAt: startedAt,
+      items: [
+        {
+          id: `${id}-set`,
+          exerciseId: "squat",
+          nameUk: "Присідання",
+          type: "strength",
+          musclesPrimary: ["quadriceps"],
+          musclesSecondary: [],
+          sets: [{ weightKg, reps: 5 }],
+        },
+      ],
+    });
+    setHooks({
+      workouts: [
+        squat("recent", "2026-11-01T23:00:00Z", 80),
+        squat("peak", "2026-11-02T00:30:00+03:00", 100),
+      ],
+    });
+    render(<Progress onNavigate={onNavigate} />);
+    expect(screen.getByText(/зараз -20%/)).toBeInTheDocument();
+  });
+
   // logic-04: легка сесія повернення на 12-15 повторів (e1RM = 0) не повертає
   // борд до піка і не вдає, що давність 150 днів — «свіжа» лише на сторінці
   // вправи: борд і Exercise.tsx мають однаково бачити паузу.

@@ -3,9 +3,9 @@
  * Last validated: 2026-07-10
  * Status: Active
  */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { NutritionLog } from "@sergeant/nutrition-domain";
+import type { Meal, NutritionLog } from "@sergeant/nutrition-domain";
 import { LogCardWeeklyTable } from "./LogCardWeeklyTable";
 
 const LOG = {
@@ -81,5 +81,52 @@ describe("LogCardWeeklyTable", () => {
     expect(rows[2]!.textContent).toContain("немає записів");
     expect(rows[4]!.textContent).toMatch(/^пт, 10 лип\.?$/);
     vi.useRealTimers();
+  });
+
+  it("на межі року відрізняє виміряний нуль від відсутнього значення", () => {
+    const meal: Meal = {
+      id: "year-end-meal",
+      name: "Овочі",
+      mealType: "lunch",
+      label: "Обід",
+      time: "12:30",
+      macros: { kcal: 0, protein_g: null, fat_g: 2.6, carbs_g: null },
+      source: "manual",
+      macroSource: "manual",
+      amount_g: null,
+      foodId: null,
+    };
+    const onPickDay = vi.fn();
+    const fridayMeal: Meal = {
+      ...meal,
+      id: "new-year-meal",
+      macros: { kcal: null, protein_g: 0, fat_g: null, carbs_g: 0 },
+    };
+    render(
+      <LogCardWeeklyTable
+        log={{
+          "2026-12-31": { meals: [meal] },
+          "2027-01-01": { meals: [fridayMeal] },
+        }}
+        selectedDate="2027-01-01"
+        onPickDay={onPickDay}
+      />,
+    );
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(7);
+    expect(rows[0]).toHaveTextContent(/^пн, 28 груд/);
+    expect(rows[6]).toHaveTextContent(/^нд, 3 січ/);
+
+    const thursday = within(screen.getByRole("row", { name: /^чт, 31 груд/ }));
+    const friday = within(screen.getByRole("row", { name: /^пт, 1 січ/ }));
+    const values = (row: typeof thursday) =>
+      row
+        .getAllByRole("cell")
+        .slice(1)
+        .map((cell) => cell.textContent);
+    expect(values(thursday)).toEqual(["0", "—", "3", "—"]);
+    expect(values(friday)).toEqual(["—", "0", "—", "0"]);
+    fireEvent.click(thursday.getByRole("button"));
+    expect(onPickDay).toHaveBeenCalledExactlyOnceWith("2026-12-31");
   });
 });

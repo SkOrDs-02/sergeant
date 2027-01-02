@@ -17,10 +17,11 @@
 // component-mock echoes.
 import "fake-indexeddb/auto";
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
+import type { SetStateAction } from "react";
 import type { NutritionPrefs } from "@sergeant/nutrition-domain";
 import type { DataStateQueryLike } from "@shared/components/ui/DataState";
 import { ToastProvider } from "@shared/hooks/useToast";
@@ -31,6 +32,13 @@ import type {
   NutritionRecipe,
 } from "../hooks/useNutritionUiState";
 import type { PlanMeal } from "../components/DailyPlanMealRow";
+import { LOCAL_ANON_USER_ID } from "../../../core/auth/localIdentity";
+import { notifyNutritionSqliteCacheRefresh } from "../lib/sqliteReadGate";
+import {
+  __setNutritionSqliteCacheForTests,
+  clearNutritionSqliteCache,
+} from "../lib/sqliteReader";
+import { registerNutritionDualWriteContext } from "../lib/sqliteWriter";
 import { NutritionMenuPage } from "./NutritionMenuPage";
 
 // ---------------------------------------------------------------------------
@@ -142,6 +150,7 @@ interface RenderMenuPageOptions {
   addMealFromPlan?: (meal: PlanMeal) => void | Promise<void>;
   firstRunHint?: boolean;
   recipes?: NutritionRecipe[];
+  setPrefs?: (action: SetStateAction<NutritionPrefs>) => void;
 }
 
 function renderMenuPage(overrides: RenderMenuPageOptions = {}) {
@@ -166,7 +175,7 @@ function renderMenuPage(overrides: RenderMenuPageOptions = {}) {
             setMenuSubTab={setMenuSubTab}
             pantry={makePantry()}
             prefs={EMPTY_PREFS}
-            setPrefs={vi.fn()}
+            setPrefs={overrides.setPrefs ?? vi.fn()}
             busy={false}
             err=""
             dayPlan={dayPlan}
@@ -223,6 +232,47 @@ describe("NutritionMenuPage", () => {
     // RecipesCard's SavedSection renders the "Мої рецепти" collapsible.
     expect(await screen.findByText("Мої рецепти")).toBeInTheDocument();
     expect(screen.queryByLabelText("Меню на день")).not.toBeInTheDocument();
+  });
+
+  it("waits for the cache and writer before accepting a recipe preference", async () => {
+    const setPrefs = vi.fn<(action: SetStateAction<NutritionPrefs>) => void>();
+    const user = userEvent.setup();
+    clearNutritionSqliteCache();
+    let unregister: (() => void) | undefined;
+    try {
+      renderMenuPage({ menuSubTab: "recipes", setPrefs });
+      const goal = screen.getByRole("combobox", { name: "Ціль" });
+      expect(goal).toBeDisabled();
+      await user.click(screen.getByRole("button", { name: /Порції й час/ }));
+      expect(screen.getByRole("textbox", { name: "Порції" })).toBeDisabled();
+
+      act(() => {
+        __setNutritionSqliteCacheForTests({});
+        notifyNutritionSqliteCacheRefresh();
+      });
+      await user.selectOptions(goal, "high_protein");
+      expect(goal).toBeDisabled();
+      expect(setPrefs).not.toHaveBeenCalled();
+
+      act(() => {
+        unregister = registerNutritionDualWriteContext({
+          getUserId: () => LOCAL_ANON_USER_ID,
+          getMigrationClient: async () => null,
+          getNow: () => "2026-12-01T00:00:00.000Z",
+        });
+      });
+      expect(goal).toBeEnabled();
+      await user.selectOptions(goal, "high_protein");
+      expect(setPrefs).toHaveBeenCalledOnce();
+      const action = setPrefs.mock.calls[0]?.[0];
+      expect(
+        typeof action === "function" ? action(EMPTY_PREFS) : action,
+      ).toEqual({ goal: "high_protein" });
+    } finally {
+      cleanup();
+      unregister?.();
+      clearNutritionSqliteCache();
+    }
   });
 
   it("clicking 'Рецепти' tab calls setMenuSubTab('recipes')", async () => {

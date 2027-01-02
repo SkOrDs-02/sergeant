@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { dateKeyFromDate } from "./dateKeys.js";
+import { isRoutineGlyph, upgradeHabitGlyph } from "./glyphs.js";
 import {
   ROUTINE_SCHEMA_VERSION,
   defaultRoutineState,
@@ -7,8 +9,10 @@ import {
   normalizeCompletionList,
   normalizeCompletionsMap,
   normalizeHabit,
+  normalizePauseIntervals,
   normalizeReminderTimesStorage,
   normalizeRoutineState,
+  normalizeSkipMap,
   parseRoutineState,
   routineUid,
   serializeRoutineState,
@@ -47,8 +51,15 @@ describe("routine-domain/storage", () => {
 
   it("normalizes reminder times and completion maps", () => {
     expect(
-      normalizeReminderTimesStorage(["08:00", "bad", 12, "20:30"]),
-    ).toEqual(["08:00", "20:30"]);
+      normalizeReminderTimesStorage([
+        "00:00",
+        "bad",
+        12,
+        "24:00",
+        "09:60",
+        "23:59",
+      ]),
+    ).toEqual(["00:00", "23:59"]);
     expect(normalizeReminderTimesStorage("08:00")).toEqual([]);
     expect(
       normalizeCompletionList([
@@ -102,6 +113,64 @@ describe("routine-domain/storage", () => {
       timeOfDay: "930",
       weekdays: [0, 2],
     });
+  });
+
+  it("зберігає дату початку з legacy-мітки з пошкодженим часом", () => {
+    expect(
+      normalizeHabit({
+        id: "legacy",
+        name: "Ходьба",
+        createdAt: "2026-02-03T??",
+      }),
+    ).toMatchObject({ startDate: "2026-02-03" });
+  });
+
+  it("не створює дату початку з неіснуючого дня у старій копії", () => {
+    vi.useFakeTimers();
+    const now = new Date(2026, 5, 15, 12);
+    vi.setSystemTime(now);
+    try {
+      const restored = parseRoutineState(
+        JSON.stringify({
+          habits: [
+            { id: "bad-date", createdAt: "2026-02-29" },
+            { id: "bad-iso", createdAt: "2026-02-29T10:00:00.000Z" },
+            { id: "old-valid", createdAt: "2024-02-29" },
+            { id: "old-offset", createdAt: "2024-02-29T22:00:00-08:00" },
+          ],
+        }),
+      );
+      expect(restored.habits.map(({ startDate }) => startDate)).toEqual([
+        dateKeyFromDate(now),
+        dateKeyFromDate(now),
+        "2024-02-29",
+        dateKeyFromDate(new Date("2024-03-01T06:00:00.000Z")),
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("відкидає перевернуті паузи й записи пропусків без даних", () => {
+    const pause = { from: "2026-02-04", to: "2026-02-05" };
+    expect(
+      normalizePauseIntervals([
+        { from: "2026-02-08", to: "2026-02-01" },
+        pause,
+      ]),
+    ).toEqual([pause]);
+    const skip = { reason: "sick", at: "2026-02-03T14:00:00Z" };
+    expect(
+      normalizeSkipMap({ "2026-02-02": null, "2026-02-03": skip }),
+    ).toEqual({ "2026-02-03": skip });
+  });
+
+  it("мігрує складене emoji в канонічний гліф звички", () => {
+    expect(isRoutineGlyph("run")).toBe(true);
+    expect(isRoutineGlyph("🏃‍♂️")).toBe(false);
+    expect(isRoutineGlyph(null)).toBe(false);
+    expect(upgradeHabitGlyph("🏃‍♂️")).toBe("run");
+    expect(normalizeHabit(habit({ emoji: "🏃‍♂️" })).emoji).toBe("run");
   });
 
   it("returns fresh default state objects", () => {
@@ -171,6 +240,28 @@ describe("routine-domain/storage", () => {
     expect(normalized.completionNotes).toEqual({ "h1__2026-01-06": "Good" });
   });
 
+  it("відкидає записи тегів і категорій без id, зберігаючи числові legacy-id", () => {
+    const restored = normalizeRoutineState({
+      tags: [
+        [],
+        {},
+        { id: "", name: "Порожній" },
+        { id: 6, name: "Ранок", scope: "personal" },
+      ],
+      categories: [[], { name: "Без ідентифікатора" }, { id: 7, name: "Дім" }],
+      habits: [{ id: "habit", tagIds: ["6"], categoryId: "7" }],
+    });
+
+    expect(restored.tags).toEqual([
+      { id: "6", name: "Ранок", scope: "personal" },
+    ]);
+    expect(restored.categories).toEqual([{ id: "7", name: "Дім" }]);
+    expect(restored.habits[0]).toMatchObject({
+      tagIds: ["6"],
+      categoryId: "7",
+    });
+  });
+
   it("parses and serializes routine state safely", () => {
     const parsed = parseRoutineState(
       JSON.stringify({
@@ -186,5 +277,24 @@ describe("routine-domain/storage", () => {
     expect(parseRoutineState("{")).toEqual(defaultRoutineState());
     expect(parseRoutineState("[]")).toEqual(defaultRoutineState());
     expect(serializeRoutineState(parsed)).toBe(JSON.stringify(parsed));
+  });
+
+  it("відновлює лише текстові нотатки зі старого стану", () => {
+    expect(
+      normalizeRoutineState({
+        completionNotes: {
+          "h1__2026-01-06": "Зроблено",
+          "h1__2026-01-07": { invalid: true },
+          "h1__2026-01-08": "",
+          "h1__2026-01-09": 7,
+        },
+      }).completionNotes,
+    ).toEqual({
+      "h1__2026-01-06": "Зроблено",
+      "h1__2026-01-08": "",
+    });
+    expect(
+      normalizeRoutineState({ completionNotes: ["не мапа"] }).completionNotes,
+    ).toEqual({});
   });
 });

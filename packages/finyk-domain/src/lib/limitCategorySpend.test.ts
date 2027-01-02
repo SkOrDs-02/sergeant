@@ -78,3 +78,55 @@ describe("ліміт «Покупки» і ручна «Техніка»", () =>
     expect(shopping + tech).toBe(12_500);
   });
 });
+
+describe("розбивка комбінованого ліміту", () => {
+  it("рахує кожну частку один раз та застосовує лише відповідні повернення", () => {
+    const txs = [
+      { id: "purchase", amount: -100_000 },
+      { id: "income", amount: 30_000, categoryId: "food" },
+    ];
+    const splits = {
+      purchase: [
+        { categoryId: "groceries", amount: 400 },
+        { categoryId: "restaurant", amount: 500 },
+        { categoryId: "internal_transfer", amount: 100 },
+        { categoryId: "groceries", amount: -10 },
+        { categoryId: "food", amount: "12" },
+      ],
+    };
+    const credits = [
+      { txId: "food-1", categoryId: "food", amountMinor: 4_000, timeMs: 1 },
+      {
+        txId: "food-2",
+        categoryId: "groceries",
+        amountMinor: 6_000,
+        timeMs: 2,
+      },
+      { txId: "cafe", categoryId: "cafe", amountMinor: 60_000, timeMs: 3 },
+      {
+        txId: "travel",
+        categoryId: "transport",
+        amountMinor: 50_000,
+        timeMs: 4,
+      },
+    ];
+    const categories = ["groceries", "food", "restaurant"];
+
+    expect(
+      calcLimitCategoryBreakdown(txs, categories, {}, splits, [], credits),
+    ).toEqual([
+      { categoryId: "groceries", spent: 300 },
+      { categoryId: "food", spent: 0 },
+      { categoryId: "restaurant", spent: 0 },
+    ]);
+    expect(
+      calcLimitCategorySpent(txs, categories, {}, splits, [], credits),
+    ).toBe(300);
+  });
+
+  it("повертає нуль і порожню розбивку для ліміту без категорій", () => {
+    const txs = [manual("food", 400, "food")];
+    expect(calcLimitCategorySpent(txs, [])).toBe(0);
+    expect(calcLimitCategoryBreakdown(txs, [])).toEqual([]);
+  });
+});

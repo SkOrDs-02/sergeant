@@ -21,7 +21,7 @@ import { SectionHeading } from "@/components/ui/SectionHeading";
 import { colors } from "@/theme";
 
 import { SearchResultItem } from "./SearchResultItem";
-import type { Hit } from "./searchTypes";
+import type { Hit, HubModuleId } from "./searchTypes";
 
 export interface SearchResultsProps {
   query: string;
@@ -33,8 +33,7 @@ export interface SearchResultsProps {
   onPickRecent: (q: string) => void;
   onClearRecents: () => void;
   onCommitQuery: (q: string) => void;
-  onOpenModule: (moduleId: string) => void;
-  onClose: () => void;
+  onOpenModule: (moduleId: HubModuleId) => void;
 }
 
 type Row =
@@ -43,12 +42,21 @@ type Row =
   | {
       kind: "footer";
       key: string;
-      moduleId: string;
+      moduleId: HubModuleId;
       label: string;
       count: number;
     };
 
-const FOOTER_MODULES = new Set(["finyk", "fizruk", "routine", "nutrition"]);
+const FOOTER_MODULES: ReadonlySet<string> = new Set<HubModuleId>([
+  "finyk",
+  "fizruk",
+  "routine",
+  "nutrition",
+]);
+
+function hasModuleFooter(moduleId: Hit["module"]): moduleId is HubModuleId {
+  return FOOTER_MODULES.has(moduleId);
+}
 
 export function SearchResults({
   query,
@@ -61,11 +69,10 @@ export function SearchResults({
   onClearRecents,
   onCommitQuery,
   onOpenModule,
-  onClose,
 }: SearchResultsProps) {
   const rows = useMemo<Row[]>(() => {
     const acc: Row[] = [];
-    const grouped = new Map<string, { label: string; items: Hit[] }>();
+    const grouped = new Map<Hit["module"], { label: string; items: Hit[] }>();
     for (const r of results) {
       const g = grouped.get(r.module);
       if (g) {
@@ -89,7 +96,7 @@ export function SearchResults({
           flatIdx: flat.indexOf(hit),
         });
       }
-      if (group.items.length >= 10 && FOOTER_MODULES.has(moduleId)) {
+      if (group.items.length >= 10 && hasModuleFooter(moduleId)) {
         acc.push({
           kind: "footer",
           key: `f-${moduleId}`,
@@ -173,7 +180,6 @@ export function SearchResults({
                 hapticTap();
                 onCommitQuery(query);
                 onOpenModule(item.moduleId);
-                onClose();
               }}
               accessibilityRole="button"
               accessibilityLabel={`Відкрити ${item.label}`}

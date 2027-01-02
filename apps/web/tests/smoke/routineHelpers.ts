@@ -62,9 +62,11 @@ export async function expectHero(
   page: Page,
   done: number,
   total: number,
+  skipped = 0,
 ): Promise<void> {
+  const suffix = skipped > 0 ? `, ${skipped} ` : "\\.";
   await expect(heroButton(page)).toHaveAccessibleName(
-    new RegExp(`^Прогрес дня: ${done} з ${total}\\.`),
+    new RegExp(`^Прогрес дня: ${done} з ${total}${suffix}`),
   );
 }
 

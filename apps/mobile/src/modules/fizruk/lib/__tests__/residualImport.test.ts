@@ -28,6 +28,7 @@ import { migrateFizruk } from "../clientMigrate";
 import { applyFizrukDualWriteOps } from "../sqliteWriter/adapter";
 import { diffFizrukDualWriteOps } from "../sqliteWriter/diff";
 import { importFizrukResidualFromMmkv } from "../residualImport";
+import { refreshFizrukSqliteState } from "../sqliteReader";
 
 function syncClient(db: ReturnType<typeof Database>): SqliteMigrationClient {
   return {
@@ -77,6 +78,175 @@ describe("importFizrukResidualFromMmkv — Stage 12 keys", () => {
     expect(_getMMKVInstance().contains(STORAGE_KEYS.FIZRUK_TEMPLATES)).toBe(
       false,
     );
+  });
+
+  it("keeps legacy data after a partial write and completes the import on retry", async () => {
+    safeWriteLS(STORAGE_KEYS.FIZRUK_WORKOUTS, [
+      {
+        id: "old-workout",
+        startedAt: "2026-05-09T08:00:00.000Z",
+        items: [{ id: "lift", sets: [{ weightKg: 40, reps: 8, rpe: 7 }] }],
+      },
+    ]);
+    safeWriteLS(STORAGE_KEYS.FIZRUK_MEASUREMENTS, [
+      { id: "old-measurement", at: "2026-05-09T08:00:00.000Z", weightKg: 80 },
+    ]);
+    const failingClient: SqliteMigrationClient = {
+      ...client,
+      run(sql, params) {
+        if (sql.startsWith("INSERT INTO fizruk_workout_sets")) {
+          throw new Error("SQLite write interrupted");
+        }
+        return client.run(sql, params);
+      },
+    };
+
+    const partial = await importFizrukResidualFromMmkv(failingClient, USER_ID);
+    expect(partial).toEqual({ imported: true, cleaned: false });
+    expect(_getMMKVInstance().contains(STORAGE_KEYS.FIZRUK_WORKOUTS)).toBe(
+      true,
+    );
+    expect(_getMMKVInstance().contains(STORAGE_KEYS.FIZRUK_MEASUREMENTS)).toBe(
+      true,
+    );
+    expect(db.prepare("SELECT id FROM fizruk_workouts").all()).toEqual([
+      { id: "old-workout" },
+    ]);
+    expect(db.prepare("SELECT id FROM fizruk_workout_sets").all()).toEqual([]);
+    expect(
+      db.prepare("SELECT weight_kg FROM fizruk_measurements").all(),
+    ).toEqual([{ weight_kg: 80 }]);
+
+    await expect(
+      importFizrukResidualFromMmkv(client, USER_ID),
+    ).resolves.toEqual({
+      imported: true,
+      cleaned: true,
+    });
+    expect(db.prepare("SELECT id FROM fizruk_workouts").all()).toEqual([
+      { id: "old-workout" },
+    ]);
+    expect(
+      db
+        .prepare("SELECT id, weight_kg, reps, rpe FROM fizruk_workout_sets")
+        .all(),
+    ).toEqual([{ id: "lift:s0", weight_kg: 40, reps: 8, rpe: 7 }]);
+    expect(_getMMKVInstance().contains(STORAGE_KEYS.FIZRUK_WORKOUTS)).toBe(
+      false,
+    );
+    await expect(
+      importFizrukResidualFromMmkv(client, USER_ID),
+    ).resolves.toEqual({
+      imported: false,
+      cleaned: false,
+    });
+  });
+
+  it.each(["array", "envelope"] as const)(
+    "imports custom exercises from the legacy %s format",
+    async (shape) => {
+      const exercise = {
+        id: "custom-squat",
+        name: { uk: "Присідання з паузою", en: "Pause squat" },
+        aliases: ["pause squat"],
+        muscles: { primary: ["quads"], secondary: ["glutes"] },
+      };
+      const items = [null, {}, exercise];
+      safeWriteLS(
+        STORAGE_KEYS.FIZRUK_CUSTOM_EXERCISES,
+        shape === "envelope" ? { schemaVersion: 1, items } : items,
+      );
+
+      await expect(
+        importFizrukResidualFromMmkv(client, USER_ID),
+      ).resolves.toEqual({
+        imported: true,
+        cleaned: true,
+      });
+      const rows = db
+        .prepare("SELECT id, data_json FROM fizruk_custom_exercises")
+        .all();
+      expect(rows).toEqual([
+        { id: exercise.id, data_json: expect.any(String) },
+      ]);
+      expect(
+        rows.map((row) => JSON.parse((row as { data_json: string }).data_json)),
+      ).toEqual([exercise]);
+      expect(
+        _getMMKVInstance().contains(STORAGE_KEYS.FIZRUK_CUSTOM_EXERCISES),
+      ).toBe(false);
+    },
+  );
+
+  it("clears empty retired keys without inserting workout records", async () => {
+    safeWriteLS(STORAGE_KEYS.FIZRUK_WORKOUTS, []);
+    safeWriteLS(STORAGE_KEYS.FIZRUK_CUSTOM_EXERCISES, { items: [] });
+    safeWriteLS(STORAGE_KEYS.FIZRUK_MEASUREMENTS, []);
+
+    await expect(
+      importFizrukResidualFromMmkv(client, USER_ID),
+    ).resolves.toEqual({
+      imported: false,
+      cleaned: true,
+    });
+    expect(db.prepare("SELECT id FROM fizruk_workouts").all()).toEqual([]);
+    expect(_getMMKVInstance().contains(STORAGE_KEYS.FIZRUK_WORKOUTS)).toBe(
+      false,
+    );
+    expect(
+      _getMMKVInstance().contains(STORAGE_KEYS.FIZRUK_CUSTOM_EXERCISES),
+    ).toBe(false);
+    expect(_getMMKVInstance().contains(STORAGE_KEYS.FIZRUK_MEASUREMENTS)).toBe(
+      false,
+    );
+  });
+
+  it("restores strength, cardio and session details from a legacy workout", async () => {
+    const workout = {
+      id: "mixed-workout",
+      startedAt: "2026-05-09T08:00:00.000Z",
+      endedAt: "2026-05-09T09:00:00.000Z",
+      note: "Вранці",
+      groups: [{ id: "pair", itemIds: ["squat", "row"] }],
+      warmup: [{ id: "warmup", label: "Розминка", done: true }],
+      cooldown: [{ id: "rest", label: "Заминка", done: false }],
+      wellbeing: { energy: 3, mood: 4 },
+      items: [
+        {
+          id: "squat",
+          exerciseId: "pause-squat",
+          nameUk: "Присідання",
+          primaryGroup: "legs",
+          musclesPrimary: ["quads"],
+          musclesSecondary: ["glutes"],
+          type: "strength",
+          sets: [
+            { weightKg: 40, reps: 8 },
+            { weightKg: 45, reps: 6, rpe: 8 },
+          ],
+        },
+        {
+          id: "row",
+          exerciseId: "rower",
+          nameUk: "Веслування",
+          type: "distance",
+          durationSec: 600,
+          distanceM: 1800,
+        },
+      ],
+    };
+    safeWriteLS(STORAGE_KEYS.FIZRUK_WORKOUTS, [false, {}, workout]);
+
+    await expect(
+      importFizrukResidualFromMmkv(client, USER_ID),
+    ).resolves.toEqual({
+      imported: true,
+      cleaned: true,
+    });
+    const state = await refreshFizrukSqliteState(client, USER_ID);
+
+    expect(state.workouts).toHaveLength(1);
+    expect(state.workouts[0]).toMatchObject(workout);
   });
 
   it("imports a daily-log MMKV blob into SQLite and deletes the MMKV key", async () => {

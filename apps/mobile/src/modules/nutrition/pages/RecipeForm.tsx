@@ -17,7 +17,9 @@ function numOrNull(s: string): number | null {
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
-function linesFromText(s: string): string[] {
+function linesFromText(s: string, original?: string[]): string[] {
+  // Імпортований запис може містити перенесення рядків у межах одного елемента.
+  if (original && s === textFromLines(original)) return original;
   return s
     .split("\n")
     .map((x) => x.trim())
@@ -76,9 +78,9 @@ export function RecipeFormPage({ testID }: { testID?: string }) {
 
   // Seed form fields when the `existing` record (or route params) change.
   // Render-time update avoids `react-hooks/set-state-in-effect` (init 0021).
-  const [prevExisting, setPrevExisting] = useState(existing);
-  const [prevPresetId, setPrevPresetId] = useState(paramId.presetId);
-  const [prevEditId, setPrevEditId] = useState(paramId.editId);
+  const [prevExisting, setPrevExisting] = useState<typeof existing>();
+  const [prevPresetId, setPrevPresetId] = useState<typeof paramId.presetId>();
+  const [prevEditId, setPrevEditId] = useState<typeof paramId.editId>();
 
   if (
     existing !== prevExisting ||
@@ -94,9 +96,7 @@ export function RecipeFormPage({ testID }: { testID?: string }) {
         existing.timeMinutes != null ? String(existing.timeMinutes) : "",
       );
       setServingsStr(
-        existing.servings != null && existing.servings > 0
-          ? String(existing.servings)
-          : "",
+        existing.servings != null ? String(existing.servings) : "",
       );
       setIngText(textFromLines(existing.ingredients));
       setStepsText(textFromLines(existing.steps));
@@ -145,6 +145,13 @@ export function RecipeFormPage({ testID }: { testID?: string }) {
     };
 
     const manualId = idDraft.trim() || undefined;
+    if (!existing && manualId && getRecipeById(manualId)) {
+      Alert.alert(
+        "Рецепт із цим ID уже є",
+        "Зміни ID, щоб зберегти чернетку окремо.",
+      );
+      return;
+    }
     const idForPayload = existing?.id ?? manualId;
 
     const next = upsertSavedRecipe({
@@ -152,10 +159,12 @@ export function RecipeFormPage({ testID }: { testID?: string }) {
       title: t,
       timeMinutes,
       servings,
-      ingredients: linesFromText(ingText),
-      steps: linesFromText(stepsText),
-      tips: linesFromText(tipsText),
+      ingredients: linesFromText(ingText, existing?.ingredients),
+      steps: linesFromText(stepsText, existing?.steps),
+      tips: linesFromText(tipsText, existing?.tips),
       macros,
+      components: existing?.components,
+      cookedWeightG: existing?.cookedWeightG,
       createdAt: existing?.createdAt,
     });
 

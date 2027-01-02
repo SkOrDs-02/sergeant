@@ -1,4 +1,4 @@
-import { formatNumberUk, getWeekKey } from "@sergeant/shared";
+import { formatNumberUk, getWeekKey, isCalendarDayKey } from "@sergeant/shared";
 import { formatDayRangeUk } from "@shared/lib/time/dayKeyLabel";
 
 /**
@@ -24,13 +24,14 @@ import {
   collectRefundCredits,
   type RefundCredit,
 } from "@sergeant/finyk-domain/lib/refundCredits";
+import { getCategory } from "@sergeant/finyk-domain/lib/categories";
 import { sanitizeTxSplitList } from "@sergeant/finyk-domain/lib/transactions";
 import { txSplitsFor } from "@sergeant/finyk-domain/domain/debtLinkKeys";
 import { INTERNAL_TRANSFER_ID } from "@sergeant/finyk-domain/constants";
 import { assetTransferTxIds } from "@sergeant/finyk-domain/domain/assets";
 import { stripRefundMarker } from "@sergeant/finyk-domain/lib/refundCredits";
 import { getKyivDateParts, getKyivDayKey } from "@shared/lib/time/kyivTime";
-import { clamp, isoOrUndef, normalizeText, round } from "./queryArgs";
+import { clamp, normalizeText, round } from "./queryArgs";
 import { getCachedFinykSqliteState } from "../../../modules/finyk/lib/sqliteReader";
 import { getVisibleFinykMonoMirrorState } from "../../../modules/finyk/lib/monoMirrorReader";
 import {
@@ -385,6 +386,27 @@ function readRefundCreditsInRange(from: string, to: string): RefundCredit[] {
   });
 }
 
+function expenseCategoryAmounts(
+  tx: FinykSearchTx,
+  txSplits: TxSplitsLike,
+  categoryId: string,
+): ReadonlyMap<string, number> {
+  const parts =
+    txSource(tx) === "bank"
+      ? sanitizeTxSplitList(txSplitsFor(txSplits, tx.id))
+      : [];
+  if (parts.length === 0) {
+    return new Map([[categoryId, txAmountGrn(tx, txSplits)]]);
+  }
+  const amounts = new Map<string, number>();
+  for (const part of parts) {
+    const id = part.categoryId;
+    if (!id || id === INTERNAL_TRANSFER_ID) continue;
+    amounts.set(id, (amounts.get(id) ?? 0) + (part.amount ?? 0));
+  }
+  return amounts;
+}
+
 /**
  * Скільки повернення реально знімає з витрат `rows` (канонічне правило:
  * по категорії, не нижче нуля), розкладено по id категорій, копійки.
@@ -396,23 +418,21 @@ function refundAppliedFor(
   customCats: unknown[],
 ): { appliedMinor: number; byCategory: Record<string, number> } {
   if (credits.length === 0) return { appliedMinor: 0, byCategory: {} };
-  const buckets: Record<string, number> = {};
+  const buckets = new Map<string, number>();
   for (const tx of rows) {
-    const parts =
-      txSource(tx) === "bank"
-        ? sanitizeTxSplitList(txSplitsFor(txSplits, tx.id))
-        : [];
-    if (parts.length > 0) {
-      for (const p of parts) {
-        if (!p.categoryId || p.categoryId === INTERNAL_TRANSFER_ID) continue;
-        buckets[p.categoryId] = (buckets[p.categoryId] ?? 0) + (p.amount ?? 0);
-      }
-      continue;
+    const category = resolveTxCategory(tx, customCats);
+    for (const [id, amount] of expenseCategoryAmounts(
+      tx,
+      txSplits,
+      category.id,
+    )) {
+      buckets.set(id, (buckets.get(id) ?? 0) + amount);
     }
-    const id = resolveTxCategory(tx, customCats).id;
-    buckets[id] = (buckets[id] ?? 0) + txAmountGrn(tx, txSplits);
   }
-  const net = applyRefundCreditsToUahBuckets(buckets, credits);
+  const net = applyRefundCreditsToUahBuckets(
+    Object.fromEntries(buckets),
+    credits,
+  );
   return { appliedMinor: net.appliedMinor, byCategory: net.appliedMinorByKey };
 }
 
@@ -450,9 +470,13 @@ export function queryTransactions(
   const typeFilter = normalizeType(input.type);
   const amount = parseNum(input.amount);
   const tolerance = Math.abs(parseNum(input.amount_tolerance) ?? 0.01);
-  const from = isoOrUndef(input.date_from);
-  const to = isoOrUndef(input.date_to);
+  const from = String(input.date_from ?? "").trim();
+  const to = String(input.date_to ?? "").trim();
   const limit = clamp(input.limit, 20, 100);
+
+  if ((from && !isCalendarDayKey(from)) || (to && !isCalendarDayKey(to))) {
+    return "Вкажи дійсні дати періоду у форматі YYYY-MM-DD.";
+  }
 
   if (
     !query &&
@@ -519,9 +543,12 @@ export function aggregateSpending(
   const now = new Date();
   const { year, month } = getKyivDateParts(now);
   const from =
-    isoOrUndef(input.date_from) ??
+    String(input.date_from ?? "").trim() ||
     `${year}-${String(month).padStart(2, "0")}-01`;
-  const to = isoOrUndef(input.date_to) ?? getKyivDayKey(now);
+  const to = String(input.date_to ?? "").trim() || getKyivDayKey(now);
+  if (!isCalendarDayKey(from) || !isCalendarDayKey(to)) {
+    return "Вкажи дійсні дати періоду у форматі YYYY-MM-DD.";
+  }
   const top = clamp(input.top, 10, 30);
 
   const customCats = readCustomCats();
@@ -536,15 +563,31 @@ export function aggregateSpending(
   }
 
   const groups = new Map<string, { sum: number; count: number }>();
+  const byExpenseCategory = groupBy === "category" && direction === "expense";
+  const labelsByCategoryId = new Map<string, string>();
+  const addToGroup = (key: string, amount: number) => {
+    const group = groups.get(key) ?? { sum: 0, count: 0 };
+    group.sum += amount;
+    group.count += 1;
+    groups.set(key, group);
+  };
   let total = 0;
   for (const tx of rows) {
     const amount = txAmountGrn(tx, txSplits);
     total += amount;
-    const key = groupKeyFor(tx, groupBy, customCats);
-    const acc = groups.get(key) ?? { sum: 0, count: 0 };
-    acc.sum += amount;
-    acc.count += 1;
-    groups.set(key, acc);
+    if (byExpenseCategory) {
+      const category = resolveTxCategory(tx, customCats);
+      labelsByCategoryId.set(category.id, category.label || category.id);
+      for (const [id, part] of expenseCategoryAmounts(
+        tx,
+        txSplits,
+        category.id,
+      )) {
+        addToGroup(id, part);
+      }
+    } else {
+      addToGroup(groupKeyFor(tx, groupBy, customCats), amount);
+    }
   }
 
   const groupLabel: Record<GroupBy, string> = {
@@ -560,16 +603,9 @@ export function aggregateSpending(
     const applied = refundAppliedFor(rows, credits, txSplits, customCats);
     if (applied.appliedMinor > 0) {
       total -= applied.appliedMinor / 100;
-      if (groupBy === "category") {
-        const idToLabel = new Map<string, string>();
-        for (const tx of rows) {
-          idToLabel.set(
-            resolveTxCategory(tx, customCats).id,
-            categoryLabel(tx, customCats),
-          );
-        }
+      if (byExpenseCategory) {
         for (const [id, minor] of Object.entries(applied.byCategory)) {
-          const g = groups.get(idToLabel.get(id) ?? id);
+          const g = groups.get(id);
           if (g) g.sum = Math.max(0, g.sum - minor / 100);
         }
       } else {
@@ -596,10 +632,13 @@ export function aggregateSpending(
   const sorted = [...groups.entries()]
     .sort((a, b) => b[1].sum - a[1].sum)
     .slice(0, top)
-    .map(
-      ([key, v]) =>
-        `${key}: ${formatNumberUk(roundGrn(v.sum))} грн (${v.count})`,
-    );
+    .map(([key, v]) => {
+      const label = byExpenseCategory
+        ? (labelsByCategoryId.get(key) ??
+          getCategory("", 0, key, customCats).label)
+        : key;
+      return `${label}: ${formatNumberUk(roundGrn(v.sum))} грн (${v.count})`;
+    });
 
   const dirTitle = direction === "income" ? "Дохід" : "Витрати";
   const more = groups.size > sorted.length ? ` з ${groups.size} груп` : "";
@@ -608,11 +647,16 @@ export function aggregateSpending(
 
 export function comparePeriods(action: ComparePeriodsAction): ChatActionResult {
   const input = action.input;
-  const aFrom = isoOrUndef(input.period_a_from);
-  const aTo = isoOrUndef(input.period_a_to);
-  const bFrom = isoOrUndef(input.period_b_from);
-  const bTo = isoOrUndef(input.period_b_to);
-  if (!aFrom || !aTo || !bFrom || !bTo) {
+  const aFrom = String(input.period_a_from ?? "").trim();
+  const aTo = String(input.period_a_to ?? "").trim();
+  const bFrom = String(input.period_b_from ?? "").trim();
+  const bTo = String(input.period_b_to ?? "").trim();
+  if (
+    !isCalendarDayKey(aFrom) ||
+    !isCalendarDayKey(aTo) ||
+    !isCalendarDayKey(bFrom) ||
+    !isCalendarDayKey(bTo)
+  ) {
     return "Потрібні обидва періоди у форматі YYYY-MM-DD: period_a_from/to і period_b_from/to.";
   }
   const metric = normalizeMetric(input.metric);

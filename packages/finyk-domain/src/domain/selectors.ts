@@ -32,32 +32,31 @@ import type {
 } from "./types";
 import { getCatColor } from "./categories";
 import { txSplitsFor } from "./debtLinkKeys";
-import { formatNumberUk } from "@sergeant/shared";
+import { formatNumberUk, toKyivISODate } from "@sergeant/shared";
+import { periodOf, periodWindow } from "./analyticsPeriod";
 
 type MonthPredicate = (tx: Transaction | null | undefined) => boolean;
 
-// Turn a "YYYY-MM" string or a {year, month} object into a predicate
-// that matches a tx's local calendar month. Returns null when no month
-// filter is requested — callers should treat null as "include all".
+// Фінансовий місяць починається опівночі за Києвом. Вікно обчислюється
+// один раз для всього списку. Без фільтра місяця беруться всі операції.
 function buildMonthPredicate(month: MonthFilter): MonthPredicate | null {
-  if (!month) return null;
-  let y: number;
-  let m: number;
-  if (typeof month === "string") {
-    const [ys, ms] = month.split("-");
-    y = Number(ys);
-    m = Number(ms);
-  } else if (typeof month === "object") {
-    y = Number(month.year);
-    m = Number(month.month);
-  } else {
-    return null;
+  const parsed = parseMonthFilter(month);
+  if (!parsed) return null;
+  const { year, month: monthNumber } = parsed;
+  if (
+    !Number.isInteger(year) ||
+    !Number.isInteger(monthNumber) ||
+    monthNumber < 1 ||
+    monthNumber > 12
+  ) {
+    return () => false;
   }
-  if (!Number.isFinite(y) || !Number.isFinite(m)) return null;
+  const key = `${formatMonthKey(year, monthNumber)}-01`;
+  const { startMs, endMs } = periodWindow(periodOf("month", key));
   return (tx) => {
     if (!tx || !tx.time) return false;
-    const d = new Date(txTimeMs(tx.time));
-    return d.getFullYear() === y && d.getMonth() + 1 === m;
+    const timeMs = txTimeMs(tx.time);
+    return timeMs >= startMs && timeMs < endMs;
   };
 }
 
@@ -475,9 +474,10 @@ export function getCurrentVsPreviousComparison(
     txSplits = {} as TxSplitsMap,
   } = opts;
 
+  const today = toKyivISODate(now);
   const currentParsed = parseMonthFilter(currentMonth) ?? {
-    year: now.getFullYear(),
-    month: now.getMonth() + 1,
+    year: Number(today.slice(0, 4)),
+    month: Number(today.slice(5, 7)),
   };
   const previousParsed =
     parseMonthFilter(previousMonth) ??

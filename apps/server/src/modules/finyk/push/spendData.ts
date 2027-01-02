@@ -23,6 +23,10 @@ import type {
 } from "@sergeant/finyk-domain/domain/types";
 import { sanitizeCashOnHand } from "@sergeant/finyk-domain/domain/cashOnHand";
 import {
+  MANUAL_TX_KEY_PREFIX,
+  rawManualId,
+} from "@sergeant/finyk-domain/domain/debtLinkKeys";
+import {
   buildFinykExcludedTxIds,
   type FinykReceivableLike,
 } from "@sergeant/finyk-domain/lib/metrics";
@@ -79,7 +83,7 @@ function manualFromDayKey(fromMs: number): string {
 }
 
 /**
- * Банк + ручні записи від `fromMs`, плюс банківські операції з `extraIds`
+ * Банк + ручні записи від `fromMs`, плюс операції з `extraIds`
  * (привʼязані до боргів і підписок, старші за вікно). Операції
  * не-гривневих рахунків ідуть гривневою сумою за курсом НБУ (`amount_uah`,
  * спека finyk-fx-nbu.md). Добирає `amount_uah` читання
@@ -136,13 +140,16 @@ export async function loadFinykTransactions(
        FROM finyk_manual_expenses m
       WHERE m.user_id = $1
         AND m.deleted_at IS NULL
-        AND (m.data_json->>'date') >= $4`,
+        AND ((m.data_json->>'date') >= $4 OR m.id = ANY($6::text[]))`,
     [
       userId,
       new Date(fromMs).toISOString(),
       [...extraIds],
       manualFromDayKey(fromMs),
       [...TWO_DECIMAL_ACCOUNT_CURRENCIES],
+      extraIds
+        .filter((id) => id.startsWith(MANUAL_TX_KEY_PREFIX))
+        .map(rawManualId),
     ],
     "finyk_push_transactions",
   );

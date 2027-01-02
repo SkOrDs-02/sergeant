@@ -184,4 +184,24 @@ describe("computeWeekKcalChart", () => {
     expect(model.bars[0]?.ratio).toBe(0);
     expect(model.totalKcal).toBe(0);
   });
+
+  it("лишає майбутній план видимим, коли фактичних записів ще немає", () => {
+    const model = computeWeekKcalChart(
+      [row("2026-08-21", 1550), row("2026-08-22", 2100)],
+      undefined,
+      "2026-08-20",
+    );
+
+    expect(model).toMatchObject({
+      ceiling: 2100,
+      totalKcal: 0,
+      avgKcal: 0,
+      daysLogged: 0,
+      goalKcal: 0,
+    });
+    expect(model.bars.map(({ kcal, goalRatio }) => [kcal, goalRatio])).toEqual([
+      [1550, null],
+      [2100, null],
+    ]);
+  });
 });

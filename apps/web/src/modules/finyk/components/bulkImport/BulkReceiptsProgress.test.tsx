@@ -144,6 +144,52 @@ describe("BulkReceiptsProgress", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows queued and in-progress rows without offering another save", () => {
+    const onSaveAll = vi.fn();
+    render(
+      <BulkReceiptsProgress
+        items={[
+          item({ id: "pending", status: "pending", draft: null }),
+          item({ id: "saving", status: "saving" }),
+          item({ id: "drafted" }),
+        ]}
+        isProcessing={false}
+        isSaving
+        onSetCategory={vi.fn()}
+        onToggleIncluded={vi.fn()}
+        onSaveAll={onSaveAll}
+      />,
+    );
+
+    expect(screen.getByText("У черзі…")).toBeVisible();
+    expect(screen.getByText("Зберігаю…")).toBeVisible();
+    const saving = screen.getByRole("button", { name: "Завантаження…" });
+    expect(saving).toBeDisabled();
+    expect(saving).toHaveAttribute("aria-busy", "true");
+    fireEvent.click(saving);
+    expect(onSaveAll).not.toHaveBeenCalled();
+  });
+
+  it("counts previously saved receipts and labels a recognition failure without details", () => {
+    render(
+      <BulkReceiptsProgress
+        items={[
+          item({ id: "duplicate", status: "already-exists" }),
+          item({ id: "failed", status: "fetch-error", draft: null }),
+        ]}
+        isProcessing={false}
+        isSaving={false}
+        onSetCategory={vi.fn()}
+        onToggleIncluded={vi.fn()}
+        onSaveAll={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Уже було збережено")).toBeVisible();
+    expect(screen.getByText("Не розпізнано")).toBeVisible();
+    expect(screen.getByText("Збережено 1 з 2.")).toBeVisible();
+  });
+
   it("shows a busy label while processing (drafting) is still in flight", () => {
     render(
       <BulkReceiptsProgress
@@ -159,12 +205,13 @@ describe("BulkReceiptsProgress", () => {
   });
 
   it("offers only expense custom categories for receipt drafts", () => {
+    const onSetCategory = vi.fn();
     render(
       <BulkReceiptsProgress
         items={[item()]}
         isProcessing={false}
         isSaving={false}
-        onSetCategory={vi.fn()}
+        onSetCategory={onSetCategory}
         onToggleIncluded={vi.fn()}
         onSaveAll={vi.fn()}
         customCategories={[
@@ -179,6 +226,8 @@ describe("BulkReceiptsProgress", () => {
     );
     expect(labels).toContain("Хобі");
     expect(labels).not.toContain("Оренда");
+    fireEvent.change(picker, { target: { value: "custom-hobby" } });
+    expect(onSetCategory).toHaveBeenCalledWith(item().id, "custom-hobby");
   });
 
   it("ховає суму чека, коли суми приховано", () => {

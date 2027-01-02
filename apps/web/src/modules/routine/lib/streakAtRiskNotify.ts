@@ -82,8 +82,9 @@ async function alreadyPending(tag: string): Promise<boolean> {
     if (typeof navigator === "undefined" || !navigator.serviceWorker) {
       return false;
     }
-    const reg = await navigator.serviceWorker.ready;
-    if (typeof reg.getNotifications !== "function") return false;
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg?.active || typeof reg.getNotifications !== "function")
+      return false;
     return (await reg.getNotifications({ tag })).length > 0;
   } catch {
     return false;

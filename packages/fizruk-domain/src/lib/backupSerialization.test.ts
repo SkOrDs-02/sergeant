@@ -59,6 +59,13 @@ describe("parseCustomExercisesFromStorage", () => {
     const raw = JSON.stringify({ schemaVersion: 1, exercises: [{ id: "y" }] });
     expect(parseCustomExercisesFromStorage(raw)).toEqual([{ id: "y" }]);
   });
+
+  it.each(["null", '{"exercises":{"id":"not-an-array"}}'])(
+    "ignores valid JSON without an exercise list (%s)",
+    (raw) => {
+      expect(parseCustomExercisesFromStorage(raw)).toEqual([]);
+    },
+  );
 });
 
 describe("serializeCustomExercisesToStorage", () => {
@@ -69,6 +76,13 @@ describe("serializeCustomExercisesToStorage", () => {
     expect(out).toEqual({
       schemaVersion: 1,
       exercises: [{ id: "x", name: { uk: "A" } }],
+    });
+  });
+
+  it("serializes an absent exercise list as an empty backup", () => {
+    expect(JSON.parse(serializeCustomExercisesToStorage(undefined))).toEqual({
+      schemaVersion: 1,
+      exercises: [],
     });
   });
 });
@@ -111,6 +125,18 @@ describe("mergeWorkoutsById", () => {
     );
     expect(merged.map((x) => x.id)).toEqual(["1", "2"]);
   });
+
+  it("puts a dated imported workout ahead of an undated existing workout", () => {
+    expect(
+      mergeWorkoutsById(
+        [{ id: "legacy" }],
+        [
+          { startedAt: "2025-01-01T10:00:00Z" },
+          { id: "dated", startedAt: "2025-01-01T10:00:00Z" },
+        ],
+      ).map((workout) => workout.id),
+    ).toEqual(["dated", "legacy"]);
+  });
 });
 
 describe("mergeCustomById", () => {
@@ -131,5 +157,12 @@ describe("mergeCustomById", () => {
       { id: "a" },
     ]);
     expect(mergeCustomById(undefined, undefined)).toEqual([]);
+  });
+
+  it("preserves existing exercises when the imported entries have no id", () => {
+    const existing = { id: "keep", name: { uk: "Планка" } };
+    expect(
+      mergeCustomById([existing], [null, { name: { uk: "Інша" } }]),
+    ).toEqual([existing]);
   });
 });

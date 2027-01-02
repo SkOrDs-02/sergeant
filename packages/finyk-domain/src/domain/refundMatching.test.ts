@@ -267,6 +267,29 @@ describe("findCancellationPairs — кілька однакових списан
     ]);
   });
 
+  it("одне скасування з двох копій не приховує другу покупку", () => {
+    const older = tx("out-1", -18_900, BASE, "Uklon");
+    const newer = tx("out-2", -18_900, BASE + DAY, "Uklon");
+    const cancellation = tx(
+      "in",
+      18_900,
+      BASE + DAY + 600,
+      "Скасування. Uklon",
+    );
+    const list = [older, newer, cancellation, { ...cancellation }];
+
+    expect(findCancelledTxIds(list)).toEqual(new Set(["out-2", "in"]));
+  });
+
+  it("повторний запис тієї самої покупки не створює неоднозначної пари", () => {
+    const debit = tx("out", -18_900, BASE, "Uklon");
+    const cancellation = tx("in", 18_900, BASE + 600, "Скасування. Uklon");
+
+    expect(findCancelledTxIds([debit, { ...debit }, cancellation])).toEqual(
+      new Set(["out", "in"]),
+    );
+  });
+
   it("одне списання не парується з двома скасуваннями", () => {
     const pairs = findCancellationPairs([
       tx("out", -18_900, BASE, "Uklon"),

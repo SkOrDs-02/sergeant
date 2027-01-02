@@ -10,6 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  applyClearHabitSkip,
   applyCreateCategory,
   applyCreateHabit,
   applyCreateTag,
@@ -63,6 +64,42 @@ function stateWithHabits(habits: Habit[]): RoutineState {
 // тож ці тести перевіряють рівно те, що й перевіряли. Сам гейт
 // закритий окремими кейсами нижче.
 const BOUNDS = { todayKey: "2099-12-31" };
+
+describe("видалення окремого пропуску", () => {
+  it("після видалення однієї дати зберігає іншу дату та іншу звичку", () => {
+    const base = stateWithHabits([
+      makeHabit({ id: "a" }),
+      makeHabit({ id: "b" }),
+    ]);
+    const withSkips = applySetHabitSkip(
+      applySetHabitSkip(
+        applySetHabitSkip(base, "a", "2026-06-01", "other"),
+        "a",
+        "2026-06-02",
+        "other",
+      ),
+      "b",
+      "2026-06-01",
+      "other",
+    );
+    const updated = applyClearHabitSkip(withSkips, "a", "2026-06-01");
+    expect(updated.skips?.["a"]).toEqual({
+      "2026-06-02": withSkips.skips?.["a"]?.["2026-06-02"],
+    });
+    expect(updated.skips?.["a"]?.["2026-06-02"]?.reason).toBe("other");
+    expect(updated.skips?.["b"]).toBe(withSkips.skips?.["b"]);
+    expect(withSkips.skips?.["a"]?.["2026-06-01"]).toBeDefined();
+  });
+
+  it("не створює пропуск для вже видаленої звички, навіть через undo", () => {
+    const state = baseState();
+    expect(
+      applySetHabitSkip(state, "deleted", "2026-06-01", "other", undefined, {
+        restore: true,
+      }),
+    ).toBe(state);
+  });
+});
 
 describe("routine-domain/reducers — теги і категорії", () => {
   describe("applyCreateTag", () => {

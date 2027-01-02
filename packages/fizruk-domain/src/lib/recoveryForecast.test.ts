@@ -1,7 +1,30 @@
+// Status: Active.
 import { describe, expect, it } from "vitest";
 import { forecastFullRecoveryByDate } from "./recoveryForecast";
 
 describe("forecastFullRecoveryByDate", () => {
+  it("показує сьогодні для відновленого мʼяза й пропускає мʼяз без тренувань", () => {
+    const now = new Date(2026, 10, 25, 12);
+    const workouts = [
+      {
+        startedAt: new Date(2026, 10, 15, 12).toISOString(),
+        items: [
+          {
+            type: "strength",
+            musclesPrimary: ["biceps"],
+            sets: [{ weightKg: 20, reps: 10 }],
+          },
+        ],
+      },
+    ];
+    expect(
+      forecastFullRecoveryByDate(
+        workouts as never,
+        { biceps: "Біцепс", triceps: "Трицепс" },
+        now.getTime(),
+      ),
+    ).toEqual({ biceps: "2026-11-25" });
+  });
   it("повертає дату для мʼяза після навантаження", () => {
     const musclesUk = { biceps: "Біцепс" };
     const workouts = [

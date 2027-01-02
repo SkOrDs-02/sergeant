@@ -35,6 +35,28 @@ export function readLsFallbackJournal(ls: Storage): string[] {
   }
 }
 
+/** Прибирає тільки відому копію після новішого запису на диск. */
+export function retireLsFallbackWrite(
+  ls: Storage,
+  key: string,
+  expected: string | null,
+): void {
+  try {
+    if (ls.getItem(key) !== expected) return;
+    const keys = readLsFallbackJournal(ls);
+    if (!keys.includes(key)) return;
+    const remaining = keys.filter((entry) => entry !== key);
+    if (remaining.length > 0) {
+      ls.setItem(KV_LS_FALLBACK_JOURNAL_KEY, JSON.stringify(remaining));
+    } else {
+      ls.removeItem(KV_LS_FALLBACK_JOURNAL_KEY);
+    }
+    ls.removeItem(key);
+  } catch {
+    /* Сховище могло стати недоступним після буту. */
+  }
+}
+
 /**
  * Кличе `webKVStore`, коли запис пішов у LS. Журналить ключ лише в сесії,
  * де бут уже впав: запис до кінця буту читав порожній LS і не мусить
@@ -42,9 +64,9 @@ export function readLsFallbackJournal(ls: Storage): string[] {
  */
 export function noteLsFallbackWrite(key: string): void {
   if (!lsFallbackSession || key === KV_LS_FALLBACK_JOURNAL_KEY) return;
-  const ls = (globalThis as { localStorage?: Storage }).localStorage;
-  if (!ls) return;
   try {
+    const ls = (globalThis as { localStorage?: Storage }).localStorage;
+    if (!ls) return;
     const keys = readLsFallbackJournal(ls);
     if (keys.includes(key)) return;
     keys.push(key);

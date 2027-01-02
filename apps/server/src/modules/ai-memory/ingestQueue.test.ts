@@ -791,6 +791,39 @@ describe("memory ingest BullMQ lifecycle and stats", () => {
     });
   });
 
+  it("uses a new BullMQ job ID for a regenerated digest of the same week", async () => {
+    const fresh = await loadFreshMemoryIngestModule();
+    fresh.createBullConnectionMock.mockReturnValue({
+      quit: vi.fn(),
+      disconnect: vi.fn(),
+    });
+    bullmqMocks.queueAdd.mockResolvedValue({ id: "job-1" });
+    const initial: MemoryIngestPayload = {
+      userId: "u1",
+      source: "digest",
+      sourceRef: "2026-W51",
+      content: "Тижневий звіт: 2 тренування.",
+      dedupeSalt: "2026-12-20T16:00:00.000Z",
+    };
+    const updated: MemoryIngestPayload = {
+      ...initial,
+      content: "Тижневий звіт: 3 тренування.",
+      dedupeSalt: "2026-12-20T18:00:00.000Z",
+    };
+
+    await fresh.mod.enqueueMemoryIngest(initial);
+    await fresh.mod.enqueueMemoryIngest(updated);
+    await fresh.mod.enqueueMemoryIngest(updated);
+
+    const initialJobId = "u1__digest__2026-W51__2026-12-20T16:00:00.000Z";
+    const updatedJobId = "u1__digest__2026-W51__2026-12-20T18:00:00.000Z";
+    expect(bullmqMocks.queueAdd.mock.calls).toEqual([
+      ["digest", initial, { jobId: initialJobId }],
+      ["digest", updated, { jobId: updatedJobId }],
+      ["digest", updated, { jobId: updatedJobId }],
+    ]);
+  });
+
   it("queues payloads without sourceRef without a jobId override", async () => {
     const fresh = await loadFreshMemoryIngestModule();
     fresh.createBullConnectionMock.mockReturnValue({
@@ -805,23 +838,117 @@ describe("memory ingest BullMQ lifecycle and stats", () => {
     expect(bullmqMocks.queueAdd).toHaveBeenCalledWith("cofounder", payload, {});
   });
 
-  it("records enqueue_error when BullMQ add fails", async () => {
+  it("reports a BullMQ add failure to strict replay and handles it in best-effort mode", async () => {
     const fresh = await loadFreshMemoryIngestModule();
     fresh.createBullConnectionMock.mockReturnValue({
       quit: vi.fn(),
       disconnect: vi.fn(),
     });
-    bullmqMocks.queueAdd.mockRejectedValue(new Error("redis write failed"));
+    const error = new Error("redis write failed");
+    bullmqMocks.queueAdd.mockRejectedValue(error);
 
     await expect(
       fresh.mod.enqueueMemoryIngest(samplePayload),
     ).resolves.toBeUndefined();
+    await expect(
+      fresh.mod.enqueueMemoryIngestStrict(samplePayload),
+    ).rejects.toBe(error);
 
-    expect(fresh.enqueuedInc).toHaveBeenCalledWith({
-      mode: "enqueue_error",
-      source: "cofounder",
-    });
+    expect(bullmqMocks.queueAdd).toHaveBeenCalledTimes(2);
+    expect(fresh.enqueuedInc.mock.calls).toEqual([
+      [{ mode: "enqueue_error", source: "cofounder" }],
+      [{ mode: "enqueue_error", source: "cofounder" }],
+    ]);
   });
+
+  it.each([
+    {
+      consent: "AI memory",
+      check: hasAiMemoryConsentMock,
+      payload: samplePayload,
+    },
+    {
+      consent: "health data",
+      check: hasHealthDataConsentMock,
+      payload: { ...samplePayload, healthData: true },
+    },
+  ])(
+    "keeps the queue untouched when the $consent consent lookup fails",
+    async ({ check, payload }) => {
+      const fresh = await loadFreshMemoryIngestModule();
+      fresh.createBullConnectionMock.mockReturnValue({
+        quit: vi.fn(),
+        disconnect: vi.fn(),
+      });
+      const error = new Error("consent lookup timed out");
+      check.mockRejectedValue(error);
+
+      await expect(
+        fresh.mod.enqueueMemoryIngest(payload),
+      ).resolves.toBeUndefined();
+      await expect(fresh.mod.enqueueMemoryIngestStrict(payload)).rejects.toBe(
+        error,
+      );
+
+      expect(check).toHaveBeenCalledTimes(2);
+      expect(fresh.createBullConnectionMock).not.toHaveBeenCalled();
+      expect(bullmqMocks.queueAdd).not.toHaveBeenCalled();
+      expect(fresh.enqueuedInc.mock.calls).toEqual([
+        [{ mode: "consent_check_error", source: payload.source }],
+        [{ mode: "consent_check_error", source: payload.source }],
+      ]);
+    },
+  );
+
+  it.each([
+    { options: { attempts: 0 }, lastAttempt: 1 },
+    { options: { attempts: 2 }, lastAttempt: 2 },
+    { options: { attempts: 7 }, lastAttempt: 7 },
+  ])(
+    "records the retryable failure in DLQ only on job attempt $lastAttempt",
+    async ({ options, lastAttempt }) => {
+      vi.stubEnv("AI_MEMORY_INGEST_ATTEMPTS", "5");
+      try {
+        const fresh = await loadFreshMemoryIngestModule();
+        fresh.createBullConnectionMock.mockReturnValue({
+          quit: vi.fn().mockResolvedValue(undefined),
+          disconnect: vi.fn(),
+        });
+        const worker = fresh.mod.startMemoryIngestWorker();
+        try {
+          const failed = bullmqMocks.workerInstances[0]?.handlers["failed"];
+          expect(failed).toBeTypeOf("function");
+          const retryable = new Error("embedding request timed out");
+          const job = { data: samplePayload, opts: options };
+
+          for (
+            let attemptsMade = 1;
+            attemptsMade < lastAttempt;
+            attemptsMade++
+          ) {
+            failed?.({ ...job, attemptsMade }, retryable);
+          }
+          expect(recordIngestDlqMock).not.toHaveBeenCalled();
+          expect(processedInc).not.toHaveBeenCalled();
+
+          failed?.({ ...job, attemptsMade: lastAttempt }, retryable);
+          expect(recordIngestDlqMock).toHaveBeenCalledExactlyOnceWith({
+            payload: samplePayload,
+            errorMsg: retryable.message,
+            attempts: lastAttempt,
+          });
+          expect(processedInc).toHaveBeenCalledExactlyOnceWith({
+            outcome: "dlq",
+            source: samplePayload.source,
+          });
+        } finally {
+          await worker?.close();
+        }
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
 
   it("reports queue counts and gracefully degrades when count sampling fails", async () => {
     const fresh = await loadFreshMemoryIngestModule();
@@ -863,6 +990,51 @@ describe("memory ingest BullMQ lifecycle and stats", () => {
     expect(JSON.stringify(failed)).not.toContain("10.0.0.12");
   });
 
+  it("reports unavailable counts before the first job and starts polling after enqueue", async () => {
+    const fresh = await loadFreshMemoryIngestModule();
+    fresh.createBullConnectionMock.mockReturnValue({
+      quit: vi.fn().mockResolvedValue(undefined),
+      disconnect: vi.fn(),
+    });
+    vi.useFakeTimers();
+    const worker = fresh.mod.startMemoryIngestWorker();
+    try {
+      await expect(
+        fresh.mod.getMemoryIngestWorkerStats(),
+      ).resolves.toMatchObject({
+        enabled: true,
+        started: true,
+        fallbackMode: false,
+        jobCounts: null,
+      });
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(bullmqMocks.queueInstances).toHaveLength(0);
+      expect(bullmqMocks.queueGetJobCounts).not.toHaveBeenCalled();
+
+      bullmqMocks.queueAdd.mockResolvedValue({ id: "job-1" });
+      const jobCounts = { waiting: 1, active: 0, delayed: 0, failed: 0 };
+      bullmqMocks.queueGetJobCounts.mockResolvedValue(jobCounts);
+      await fresh.mod.enqueueMemoryIngest(samplePayload);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(bullmqMocks.queueGetJobCounts).toHaveBeenCalledExactlyOnceWith(
+        "waiting",
+        "active",
+        "delayed",
+        "failed",
+      );
+      await expect(
+        fresh.mod.getMemoryIngestWorkerStats(),
+      ).resolves.toMatchObject({
+        started: true,
+        fallbackMode: false,
+        jobCounts,
+      });
+    } finally {
+      await worker?.close();
+      vi.useRealTimers();
+    }
+  });
+
   it("starts, reuses, and closes the worker without leaking connections", async () => {
     const fresh = await loadFreshMemoryIngestModule();
     const connection = { quit: vi.fn(), disconnect: vi.fn() };
@@ -881,6 +1053,38 @@ describe("memory ingest BullMQ lifecycle and stats", () => {
 
     expect(bullmqMocks.workerClose).toHaveBeenCalledOnce();
     expect(connection.quit).toHaveBeenCalledOnce();
+  });
+
+  it("samples only once per interval after closing a reused worker handle and restarting", async () => {
+    const fresh = await loadFreshMemoryIngestModule();
+    fresh.createBullConnectionMock.mockReturnValue({
+      quit: vi.fn().mockResolvedValue(undefined),
+      disconnect: vi.fn(),
+    });
+    bullmqMocks.queueAdd.mockResolvedValue({ id: "job-1" });
+    bullmqMocks.queueGetJobCounts.mockResolvedValue({ waiting: 1 });
+    vi.useFakeTimers();
+    try {
+      expect(fresh.mod.startMemoryIngestWorker()).not.toBeNull();
+      const reused = fresh.mod.startMemoryIngestWorker();
+      await fresh.mod.enqueueMemoryIngest(samplePayload);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(bullmqMocks.queueGetJobCounts).toHaveBeenCalledTimes(1);
+
+      await reused?.close();
+      const restarted = fresh.mod.startMemoryIngestWorker();
+      expect(bullmqMocks.workerInstances).toHaveLength(2);
+      await fresh.mod.enqueueMemoryIngest(samplePayload);
+      bullmqMocks.queueGetJobCounts.mockClear();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(bullmqMocks.queueGetJobCounts).toHaveBeenCalledTimes(1);
+
+      await restarted?.close();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
   });
 
   it("skips worker startup when disabled or Redis is unavailable", async () => {

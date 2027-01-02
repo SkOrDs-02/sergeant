@@ -1,6 +1,7 @@
 /**
  * Привʼязані операції й «Відкладено за місяць» (спека
  * `docs/work/specs/finyk-savings-assets.md`).
+ * Status: Active.
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -11,6 +12,7 @@ import {
   assetLinkByTxId,
   assetTransferTxIds,
   computeMonthlySaved,
+  contributionMerchantIndex,
   fxRateFromAmounts,
   jarNetMinor,
 } from "./savings.js";
@@ -91,8 +93,68 @@ describe("привʼязані операції", () => {
   });
 });
 
+describe("підказки про внески за отримувачем", () => {
+  function assetWithContribution(id: string, date: string): ManualAsset {
+    return {
+      ...deposit,
+      id,
+      events: [
+        {
+          id: `event-${id}`,
+          type: "contribution",
+          date,
+          amountMinor: 100,
+          merchantKey: "broker",
+        },
+      ],
+    };
+  }
+
+  it("вибирає найсвіжіший внесок незалежно від порядку активів", () => {
+    const previous = assetWithContribution("previous", "2026-03-03");
+    const newest = assetWithContribution("newest", "2026-03-13");
+    const closed = {
+      ...assetWithContribution("closed", "2026-03-23"),
+      status: "closed" as const,
+    };
+    expect([
+      ...contributionMerchantIndex([newest, closed, deposit, previous]),
+    ]).toEqual([["broker", "newest"]]);
+    expect([...contributionMerchantIndex([previous, newest])]).toEqual([
+      ["broker", "newest"],
+    ]);
+  });
+
+  it("пропускає пошкоджені події зі старих знімків", () => {
+    const corrupt = {
+      ...deposit,
+      events: [null, {}, { id: "t", date: "2026-03-23", type: "pending" }],
+    };
+    const stored = [null, { ...deposit, events: {} }, corrupt, deposit];
+    expect([...assetTransferTxIds(stored)]).toEqual(["tx-in", "tx-out"]);
+    expect([...contributionMerchantIndex(stored)]).toEqual([]);
+  });
+});
+
 describe("«Відкладено за місяць»", () => {
   const jarIds = ["jar-1"];
+
+  it("ігнорує надходження в банку, якщо межа місяця пошкоджена", () => {
+    const transactions = [
+      {
+        accountId: "jar-1",
+        amount: 300,
+        time: new Date(2026, 2, 10).getTime() / 1000,
+      },
+    ];
+    expect(jarNetMinor(transactions, jarIds, "2026-03-01", "2026-04-01")).toBe(
+      300,
+    );
+    expect(jarNetMinor(transactions, jarIds, "2026-03-XX", "2026-04-01")).toBe(
+      0,
+    );
+    expect(jarNetMinor(transactions, jarIds, "2026-03-01", "unknown")).toBe(0);
+  });
   const t = (iso: string) => Math.floor(new Date(iso).getTime() / 1000);
   const jarTxs = [
     { accountId: "jar-1", amount: 200_000, time: t("2026-03-03T12:00:00") },
@@ -257,5 +319,11 @@ describe("«Відкладено за місяць»: курс дня внеск
       uahPerUnit: 41.5,
       asOf: "2026-03-10",
     });
+  });
+
+  it("не повертає нескінченний курс із пошкодженої суми", () => {
+    expect(
+      fxRateFromAmounts(Number.POSITIVE_INFINITY, 100, "2026-03-10"),
+    ).toBeNull();
   });
 });

@@ -46,6 +46,39 @@ function responseWithFailingText(): Response {
 
 let originalFetch: typeof fetch;
 
+it("preserves request overrides and omits authorization when the token is unavailable", async () => {
+  const fetchImpl = vi.fn<typeof fetch>(async () => jsonResponse({ ok: true }));
+  const http = createHttpClient({
+    fetchImpl,
+    getToken: () => null,
+    defaultHeaders: { "X-Client": "default" },
+  });
+  await http.request("/api/test", {
+    body: { value: 1 },
+    credentials: "omit",
+    headers: { "X-Client": "request" },
+  });
+  const [, init] = firstCall(fetchImpl);
+  expect(init).toMatchObject({
+    method: "POST",
+    credentials: "omit",
+    body: '{"value":1}',
+  });
+  const headers = new Headers(init?.headers);
+  expect(headers.get("X-Client")).toBe("request");
+  expect(headers.has("Authorization")).toBe(false);
+});
+
+it.each([new Error(), "Transport closed"])(
+  "gives a network error a fallback message when there is no Error message (%s)",
+  async (cause) => {
+    const fetchImpl = vi.fn<typeof fetch>().mockRejectedValueOnce(cause);
+    await expect(
+      createHttpClient({ fetchImpl }).get("/api/test"),
+    ).rejects.toMatchObject({ kind: "network", message: "Мережева помилка" });
+  },
+);
+
 beforeEach(() => {
   originalFetch = globalThis.fetch;
 });
@@ -69,6 +102,48 @@ describe("httpClient — успішні запити", () => {
     expect(init.credentials).toBe("include");
     const headers = init.headers as Headers;
     expect(headers.get("Accept")).toBe("application/json");
+  });
+
+  it.each([
+    {
+      traceByte: 10,
+      spanByte: 11,
+      expected: `00-${"0a".repeat(16)}-${"0b".repeat(8)}-01`,
+    },
+    { traceByte: 0, spanByte: 11, expected: null },
+    { traceByte: 10, spanByte: 0, expected: null },
+  ])(
+    "встановлює traceparent лише для ненульової пари ($traceByte, $spanByte)",
+    async ({ traceByte, spanByte, expected }) => {
+      vi.spyOn(globalThis.crypto, "getRandomValues").mockImplementation(
+        (bytes) => {
+          if (bytes instanceof Uint8Array) {
+            bytes.fill(bytes.length === 16 ? traceByte : spanByte);
+          }
+          return bytes;
+        },
+      );
+      const fetchMock = mockFetchOnce(jsonResponse({}));
+
+      await http.get("/api/ping");
+
+      const headers = (firstCall(fetchMock)[1] as RequestInit)
+        .headers as Headers;
+      expect(headers.get("traceparent")).toBe(expected);
+    },
+  );
+
+  it("виконує GET без traceparent, коли Web Crypto недоступний", async () => {
+    const fetchMock = mockFetchOnce(jsonResponse({}));
+    vi.stubGlobal("crypto", undefined);
+    try {
+      await http.get("/api/ping");
+      const headers = (firstCall(fetchMock)[1] as RequestInit)
+        .headers as Headers;
+      expect(headers.has("traceparent")).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("POST: автоматично серіалізує plain-обʼєкт і ставить Content-Type", async () => {
@@ -164,6 +239,27 @@ describe("httpClient — успішні запити", () => {
     await expect(client.get("/api/ping")).resolves.toEqual({ ok: true });
     const headers = (firstCall(fn)[1] as RequestInit).headers as Headers;
     expect(headers.get("X-Client")).toBe("api-client-test");
+  });
+
+  it("ignores null headers from runtime configuration and preserves defaults", async () => {
+    const defaultHeaders: Record<string, string> = JSON.parse(
+      '{"X-Client":"web","X-Default-Absent":null}',
+    );
+    const requestHeaders: Record<string, string> = JSON.parse(
+      '{"X-Client":null,"X-Request-Absent":null,"X-Request-Present":"yes"}',
+    );
+    const fetchImpl = vi.fn<typeof fetch>(async () =>
+      jsonResponse({ ok: true }),
+    );
+    const client = createHttpClient({ defaultHeaders, fetchImpl });
+
+    await client.get("/api/ping", { headers: requestHeaders });
+
+    const headers = new Headers(fetchImpl.mock.calls[0]?.[1]?.headers);
+    expect(headers.get("X-Client")).toBe("web");
+    expect(headers.get("X-Request-Present")).toBe("yes");
+    expect(headers.has("X-Default-Absent")).toBe(false);
+    expect(headers.has("X-Request-Absent")).toBe(false);
   });
 
   it("PUT серіалізує body і виставляє method", async () => {
@@ -269,6 +365,26 @@ describe("httpClient — помилки", () => {
 });
 
 describe("httpClient — apiPrefix versioning", () => {
+  it.each([
+    { prefix: "", path: "/api/me", url: "/api/me" },
+    { prefix: "api/v3/", path: "/api/me", url: "/api/v3/me" },
+    {
+      prefix: "/api/gateway",
+      path: "/api/gateway/ready",
+      url: "/api/gateway/ready",
+    },
+  ])("нормалізує префікс $prefix", async ({ prefix, path, url }) => {
+    const fn = mockFetchOnce(jsonResponse({ ok: true }));
+    await createHttpClient({ apiPrefix: prefix }).get(path);
+    expect(firstCall(fn)[0]).toBe(url);
+  });
+
+  it("додає нові query-параметри після наявних", async () => {
+    const fn = mockFetchOnce(jsonResponse({ ok: true }));
+    await http.get("healthz?probe=live", { query: { verbose: true } });
+    expect(firstCall(fn)[0]).toBe("/healthz?probe=live&verbose=true");
+  });
+
   it("за замовчуванням /api/* → /api/v1/*", async () => {
     const fn = mockFetchOnce(jsonResponse({ ok: true }));
     await http.get("/api/example");
@@ -343,6 +459,91 @@ describe("httpClient — apiPrefix versioning", () => {
 });
 
 describe("httpClient — AbortSignal", () => {
+  it.each(["залишили сторінку", null])(
+    "розпізнає вже скасований запит із причиною %j",
+    async (reason) => {
+      const controller = new AbortController();
+      controller.abort(reason);
+      const fetchImpl = vi.fn<typeof fetch>(async (_url, init) => {
+        expect(init?.signal?.aborted).toBe(true);
+        return Promise.reject(init?.signal?.reason);
+      });
+      const client = createHttpClient({ fetchImpl });
+      await expect(
+        client.get("/api/x", { signal: controller.signal, timeoutMs: 1000 }),
+      ).rejects.toMatchObject({ kind: "aborted", message: "Запит скасовано" });
+    },
+  );
+
+  it("переносить скасування під час читання відповіді й прибирає обробник", async () => {
+    const controller = new AbortController();
+    const remove = vi.spyOn(controller.signal, "removeEventListener");
+    const fetchImpl = vi.fn<typeof fetch>(async (_url, init) => {
+      const response = jsonResponse({ ok: true });
+      vi.spyOn(response, "text").mockImplementation(
+        () =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener(
+              "abort",
+              () => reject(init.signal?.reason),
+              { once: true },
+            );
+            controller.abort("закрили діалог");
+          }),
+      );
+      return response;
+    });
+    const client = createHttpClient({ fetchImpl });
+    await expect(
+      client.get("/api/x", { signal: controller.signal, timeoutMs: 1000 }),
+    ).rejects.toMatchObject({ kind: "aborted" });
+    expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
+  });
+
+  it.each([
+    ["AbortError", "Запит скасовано"],
+    ["TimeoutError", "Час очікування вичерпано"],
+  ])(
+    "класифікує %s під час читання тіла як скасування",
+    async (name, message) => {
+      const response = jsonResponse({ ok: true });
+      vi.spyOn(response, "text").mockRejectedValueOnce(
+        new DOMException(message, name),
+      );
+      mockFetchOnce(response);
+      await expect(http.get("/api/x")).rejects.toMatchObject({
+        kind: "aborted",
+        message,
+      });
+    },
+  );
+
+  it("зберігає причину таймауту, передану у fetch через сигнал", async () => {
+    vi.useFakeTimers();
+    const fetchImpl = vi.fn<typeof fetch>(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          const signal = init?.signal;
+          signal?.addEventListener("abort", () => reject(signal.reason), {
+            once: true,
+          });
+        }),
+    );
+    try {
+      const client = createHttpClient({ fetchImpl });
+      const caught = client
+        .get("/api/slow", { timeoutMs: 50 })
+        .catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(50);
+      expect(await caught).toMatchObject({
+        kind: "aborted",
+        message: "Час очікування вичерпано",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("прокидає signal у fetch", async () => {
     const fn = mockFetchOnce(jsonResponse({ ok: true }));
     const ac = new AbortController();
@@ -393,6 +594,7 @@ describe("httpClient — AbortSignal", () => {
     expect(parseRetryAfterMs("")).toBeUndefined();
     expect(parseRetryAfterMs("   ")).toBeUndefined();
     expect(parseRetryAfterMs("0")).toBeUndefined();
+    expect(parseRetryAfterMs("9".repeat(308))).toBeUndefined();
     expect(parseRetryAfterMs("not-a-date")).toBeUndefined();
     expect(parseRetryAfterMs("45")).toBe(45_000);
     // HTTP-date: 60 s у майбутньому

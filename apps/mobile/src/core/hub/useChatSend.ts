@@ -45,10 +45,26 @@ import {
 import { buildActionCard, type ChatActionCard } from "./hubChatActionCards";
 
 const REQUEST_TIMEOUT_MS = 90_000;
+const TOOL_UNAVAILABLE =
+  "Дію не виконано. Вона недоступна в мобільному застосунку.";
+
+function requestFailureMessage(error: unknown, timedOut: boolean): string {
+  const aborted =
+    (isApiError(error) && error.kind === "aborted") ||
+    (error as { name?: string } | null)?.name === "AbortError";
+  if (!aborted) return friendlyChatError(error);
+  return timedOut
+    ? "Час очікування вичерпано. Спробуй ще раз."
+    : "Запит скасовано.";
+}
 
 export interface UseChatSendOptions {
+  sessionId: string;
   messages: ChatMessage[];
-  setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>>;
+  updateSessionMessages: (
+    sessionId: string,
+    update: React.SetStateAction<ChatMessage[]>,
+  ) => void;
   initialMessage?: string;
   autoSendInitial?: boolean;
   onOpenCatalogue?: () => void;
@@ -97,8 +113,9 @@ function useOnlineStatus(): boolean {
 }
 
 export function useChatSend({
+  sessionId,
   messages,
-  setMessages,
+  updateSessionMessages,
   initialMessage,
   autoSendInitial,
   onOpenCatalogue,
@@ -124,7 +141,10 @@ export function useChatSend({
   const send = useCallback(
     async (text?: string, fromVoice = false): Promise<void> => {
       const msg = (text ?? input).trim();
-      if (!msg || loading) return;
+      if (!msg || loading || abortRef.current) return;
+
+      const setMessages = (update: React.SetStateAction<ChatMessage[]>) =>
+        updateSessionMessages(sessionId, update);
 
       if (isHelpCommand(msg)) {
         setInput("");
@@ -156,7 +176,7 @@ export function useChatSend({
 
       const userMsg = makeUserMsg(msg);
       const nextMsgs = [...messages, userMsg];
-      setMessages(nextMsgs);
+      setMessages((previous) => [...previous, userMsg]);
       setInput("");
       setLoading(true);
 
@@ -165,7 +185,6 @@ export function useChatSend({
         .slice(-10)
         .map((m) => ({ role: m.role, content: m.text }));
 
-      abortRef.current?.abort();
       const ac = new AbortController();
       abortRef.current = ac;
       const signal = ac.signal;
@@ -234,15 +253,9 @@ export function useChatSend({
             return [{ id, name, input }];
           });
 
-          // Mobile не виконує tool-handler-и локально — підставляємо
-          // заглушку «not yet supported» так, щоб сервер міг завершити
-          // турн. Користувач все одно побачить картку для кожного
-          // tool-call-у.
-          const stubResultText =
-            "(tool execution не підтримана на мобільному клієнті, дія виконається у web)";
           const toolResults = toolCalls.map((tc) => ({
             tool_use_id: tc.id,
-            content: stubResultText,
+            content: TOOL_UNAVAILABLE,
           }));
 
           const cards: ChatActionCard[] = toolCalls
@@ -250,25 +263,35 @@ export function useChatSend({
               buildActionCard({
                 name: tc.name,
                 input: tc.input,
-                result: stubResultText,
+                result: TOOL_UNAVAILABLE,
+                failed: true,
               }),
             )
             .filter((c): c is ChatActionCard => c !== null);
 
           const assistantId = newMsgId();
-          const prefix =
-            toolCalls.map((tc) => `✓ ${tc.name}`).join("\n") + "\n\n";
+          const notice =
+            "Дії чату в цьому запиті не виконано. Спробуй у вебверсії.";
           setMessages((m) => [
             ...m,
             {
               id: assistantId,
               role: "assistant",
-              text: prefix,
+              text: notice,
               ...(cards.length > 0 ? { cards } : {}),
             },
           ]);
 
           let followUpText = "";
+          let statusMessage = "";
+          const updateReply = (suffix: string) => {
+            const text = [notice, suffix].filter(Boolean).join("\n\n");
+            setMessages((messages) =>
+              messages.map((message) =>
+                message.id === assistantId ? { ...message, text } : message,
+              ),
+            );
+          };
           try {
             const res2 = await api.chat.stream(
               {
@@ -282,16 +305,10 @@ export function useChatSend({
             );
             const ct = res2.headers.get("content-type") || "";
             if (res2.ok && ct.includes("text/event-stream")) {
-              let acc = "";
               await consumeHubChatSse(res2, (delta) => {
-                acc += delta;
-                setMessages((m) =>
-                  m.map((x) =>
-                    x.id === assistantId ? { ...x, text: prefix + acc } : x,
-                  ),
-                );
+                followUpText += delta;
+                updateReply(followUpText);
               });
-              followUpText = acc;
             } else {
               const raw2 = await res2.text();
               let parsed: { error?: string; text?: string } = {};
@@ -311,53 +328,44 @@ export function useChatSend({
                 });
               }
               followUpText = parsed.text ?? "";
-              setMessages((m) =>
-                m.map((x) =>
-                  x.id === assistantId
-                    ? { ...x, text: prefix + followUpText }
-                    : x,
-                ),
-              );
+              updateReply(followUpText);
             }
           } catch (e2) {
-            setMessages((m) =>
-              m.map((x) =>
-                x.id === assistantId
-                  ? { ...x, text: `${prefix}\n\n${friendlyChatError(e2)}` }
-                  : x,
-              ),
+            statusMessage = requestFailureMessage(e2, timedOut);
+            updateReply(
+              [followUpText.trimEnd(), statusMessage]
+                .filter(Boolean)
+                .join("\n\n"),
             );
           }
 
-          // Озвучуємо follow-up-стрім (або prefix-зведення дій, якщо
-          // follow-up порожній) — web-паритет.
-          maybeSpeak(followUpText || prefix);
+          maybeSpeak(statusMessage || followUpText || notice);
         } else {
           const reply = data.text || "Немає відповіді.";
           setMessages((m) => [...m, makeAssistantMsg(reply)]);
           maybeSpeak(reply);
         }
       } catch (e) {
-        const isAbort =
-          (isApiError(e) && e.kind === "aborted") ||
-          (e as { name?: string } | null)?.name === "AbortError";
-        if (isAbort && timedOut) {
-          setMessages((m) => [
-            ...m,
-            makeAssistantMsg("Час очікування вичерпано. Спробуй ще раз."),
-          ]);
-        } else if (isAbort) {
-          setMessages((m) => [...m, makeAssistantMsg("Запит скасовано.")]);
-        } else {
-          setMessages((m) => [...m, makeAssistantMsg(friendlyChatError(e))]);
-        }
+        setMessages((m) => [
+          ...m,
+          makeAssistantMsg(requestFailureMessage(e, timedOut)),
+        ]);
       } finally {
         clearTimeout(timeoutId);
         if (abortRef.current === ac) abortRef.current = null;
         setLoading(false);
       }
     },
-    [api, input, loading, messages, online, onOpenCatalogue, setMessages],
+    [
+      api,
+      input,
+      loading,
+      messages,
+      online,
+      onOpenCatalogue,
+      sessionId,
+      updateSessionMessages,
+    ],
   );
 
   sendRef.current = send;

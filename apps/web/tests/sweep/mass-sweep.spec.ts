@@ -108,6 +108,11 @@ for (const routeCase of ROUTES) {
             timeout: process.env["SWEEP_RICH"] === "1" ? 20_000 : 8_000,
           });
         // Скелетон Фізрука має role=status без aria-busy.
+        if (routeCase.id === "FIZRUK_WORKOUTS") {
+          await page
+            .getByRole("status", { name: "Завантажую тренування" })
+            .waitFor({ state: "hidden", timeout: 20_000 });
+        }
         if (routeCase.id === "FIZRUK_DASHBOARD") {
           await page
             .getByRole("status", { name: "Завантаження дашборду" })

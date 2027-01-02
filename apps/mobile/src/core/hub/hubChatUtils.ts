@@ -4,7 +4,7 @@
  *
  * The web version reads from `window.location.hash` for `getActiveModule`
  * and uses `requestIdleCallback`; both have no RN counterparts. On mobile
- * we keep the message-constructors, the SSE consumer, the friendly-error
+ * we keep the message-constructors, the friendly-error
  * helpers and the `/help`-command sniffer — that is everything the mobile
  * chat actually needs.
  *
@@ -12,7 +12,13 @@
  * adapter wrappers from the web file are unnecessary here.
  */
 
+import {
+  CHAT_RESPONSE_TOO_LONG_TEXT,
+  CHAT_STREAM_INTERRUPTED,
+} from "@sergeant/api-client";
 import { safeReadLS, safeRemoveLS, safeWriteLS } from "@/lib/storage";
+
+export { consumeChatSynthesisSse as consumeHubChatSse } from "@sergeant/api-client";
 
 export const CHAT_HISTORY_WRITE_DEBOUNCE_MS = 600;
 
@@ -127,45 +133,9 @@ export function friendlyChatError(e: unknown): string {
   if (/failed to fetch|network|load failed/i.test(msg)) {
     return "Немає зʼєднання з мережею або сервер недоступний.";
   }
+  if (msg === CHAT_STREAM_INTERRUPTED) return `${msg}. Спробуй ще раз.`;
+  if (msg === CHAT_RESPONSE_TOO_LONG_TEXT) return msg;
   return `Помилка: ${msg}`;
-}
-
-/**
- * Поточний RN-runtime (Hermes 0.76) має `ReadableStream` із
- * `getReader()` — той же протокол, що в web-builds, тож SSE-consumer
- * портується без змін. Виклик зберігає сумісність з web-сервером:
- * `data: { "t": "delta" } \n` рядки + терміналізуючий `[DONE]`.
- */
-export async function consumeHubChatSse(
-  response: Response,
-  onDelta: (delta: string) => void,
-): Promise<void> {
-  if (!response.body) return;
-  const reader = response.body.getReader();
-  const dec = new TextDecoder();
-  let buf = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });
-    for (;;) {
-      const nl = buf.indexOf("\n");
-      if (nl === -1) break;
-      const line = buf.slice(0, nl).replace(/\r$/, "");
-      buf = buf.slice(nl + 1);
-      if (!line.startsWith("data: ")) continue;
-      const raw = line.slice(6).trim();
-      if (raw === "[DONE]") return;
-      let j: { t?: string; err?: string };
-      try {
-        j = JSON.parse(raw);
-      } catch {
-        continue;
-      }
-      if (j.err) throw new Error(j.err);
-      if (j.t) onDelta(j.t);
-    }
-  }
 }
 
 const HELP_RE = /^\/(help|допомога|команди|інструменти)\s*$/i;

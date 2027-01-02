@@ -1,3 +1,4 @@
+// Status: Active.
 import { describe, expect, it } from "vitest";
 import {
   getCategory,
@@ -5,7 +6,26 @@ import {
   getIncomeCategory,
   getIncomeCategoryForTransaction,
   keywordMatches,
+  resolveExpenseCategoryMeta,
 } from "./categories";
+
+it("зберігає явні ручні категорії продуктів і подарунків", () => {
+  expect(resolveExpenseCategoryMeta("groceries")).toMatchObject({
+    id: "groceries",
+  });
+  expect(resolveExpenseCategoryMeta(null)).toBeNull();
+  expect(
+    getIncomeCategoryForTransaction({
+      source: "manual",
+      categoryId: "gift",
+      description: "Зарплата",
+    }).id,
+  ).toBe("gift");
+});
+
+it("порожнє ключове слово не підходить до жодної операції", () => {
+  expect(keywordMatches("покупка", "")).toBe(false);
+});
 
 describe("getCategory — поповнення банки", () => {
   // Звіт власника 2026-10-01: «Поповнення «На закриття боргів🙏»» −72,35

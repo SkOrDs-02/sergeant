@@ -38,8 +38,12 @@ export interface Macros {
  */
 export function finiteOrNull(x: unknown): number | null {
   if (x == null || x === "") return null;
-  const n = Number(x);
-  return Number.isFinite(n) ? n : null;
+  try {
+    const n = Number(x);
+    return Number.isFinite(n) ? n : null;
+  } catch {
+    return null;
+  }
 }
 
 function nonNegOrNull(n: number | null): number | null {
@@ -54,8 +58,7 @@ function nonNegOrNull(n: number | null): number | null {
  * `normalizeMacrosNullable`, which preserves `null` for "not entered".
  */
 export function clampNonNegative(n: unknown): number {
-  const v = Number(n);
-  return Number.isFinite(v) ? Math.max(0, v) : 0;
+  return Math.max(0, finiteOrNull(n) ?? 0);
 }
 
 /**
@@ -79,7 +82,7 @@ export function normalizeMacrosNullable(mac: unknown): NullableMacros {
 export const LLM_MACRO_LIMITS = { kcalMax: 10_000, gramsMax: 1_000 } as const;
 
 function withinOrNull(n: number | null, max: number): number | null {
-  return n != null && n >= 0 && n <= max ? n : null;
+  return n != null && n <= max ? n : null;
 }
 
 /**

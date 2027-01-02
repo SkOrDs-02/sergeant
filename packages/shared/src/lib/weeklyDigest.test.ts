@@ -4,6 +4,7 @@ import { STORAGE_KEYS } from "./storageKeys";
 import {
   FRESH_DIGEST_AGE_MS,
   digestStorageKey,
+  getLiveWeeklyDigestWeekKey,
   getWeekKey,
   hasLiveWeeklyDigest,
   loadDigest,
@@ -69,6 +70,53 @@ describe("loadDigest", () => {
     seedDigest(store, "2026-04-20", { generatedAt: 123, finyk: { x: 1 } });
     const res = loadDigest("2026-04-20", store);
     expect(res).toEqual({ generatedAt: 123, finyk: { x: 1 } });
+  });
+
+  it("keeps readable fields and drops malformed presentation data in an older digest", () => {
+    const store = new MemoryStore();
+    seedDigest(store, "2026-04-20", {
+      generatedAt: "broken",
+      weekKey: ["2026-04-20"],
+      weekRange: "20–26 квітня",
+      overallRecommendations: [
+        "Заплануй витрати",
+        { text: "старий формат" },
+        null,
+        " ",
+      ],
+      finyk: {
+        summary: "Витрати за тиждень",
+        comment: { legacy: true },
+        recommendations: ["Переглянь ліміти", 7, ""],
+        extra: { total: 700 },
+      },
+      fizruk: { summary: "Тренування", recommendations: "старий формат" },
+      nutrition: null,
+      routine: ["не розділ звіту"],
+    });
+    expect(loadDigest("2026-04-20", store)).toEqual({
+      weekRange: "20–26 квітня",
+      overallRecommendations: ["Заплануй витрати"],
+      finyk: {
+        summary: "Витрати за тиждень",
+        recommendations: ["Переглянь ліміти"],
+        extra: { total: 700 },
+      },
+      fizruk: { summary: "Тренування" },
+      nutrition: null,
+    });
+  });
+
+  it("ignores a non-array recommendation field and an object masquerading as a timestamp", () => {
+    const store = new MemoryStore();
+    seedDigest(store, "2026-04-20", {
+      generatedAt: { toString: null, valueOf: null },
+      overallRecommendations: 42,
+      routine: { summary: "Дві звички" },
+    });
+    expect(loadDigest("2026-04-20", store)).toEqual({
+      routine: { summary: "Дві звички" },
+    });
   });
 
   it("returns null for malformed JSON", () => {
@@ -165,6 +213,28 @@ describe("hasLiveWeeklyDigest", () => {
       generatedAt: new Date(fri.getTime() + 1_000).toISOString(),
     });
     expect(hasLiveWeeklyDigest(store, fri)).toBe(false);
+  });
+});
+
+describe("getLiveWeeklyDigestWeekKey", () => {
+  it("selects the earlier report at exactly 48h and expires it one millisecond later", () => {
+    const store = new MemoryStore();
+    const now = new Date("2026-04-21T10:00:00");
+    seedDigest(store, "2026-04-13", {
+      generatedAt: now.getTime() - FRESH_DIGEST_AGE_MS,
+    });
+    expect(getLiveWeeklyDigestWeekKey(store, now)).toBe("2026-04-13");
+    expect(
+      getLiveWeeklyDigestWeekKey(store, new Date(now.getTime() + 1)),
+    ).toBeNull();
+  });
+
+  it("selects the current report ahead of a fresh earlier report", () => {
+    const store = new MemoryStore();
+    const now = new Date("2026-04-21T10:00:00");
+    seedDigest(store, "2026-04-13", { generatedAt: now.toISOString() });
+    seedDigest(store, "2026-04-20", { routine: { summary: "Новий звіт" } });
+    expect(getLiveWeeklyDigestWeekKey(store, now)).toBe("2026-04-20");
   });
 });
 

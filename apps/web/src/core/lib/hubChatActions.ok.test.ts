@@ -18,6 +18,7 @@
  * наступив, пишучи цей файл).
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { executeActions } from "./hubChatActions";
 
 const crossMock = vi.fn();
 
@@ -32,8 +33,6 @@ vi.mock("./chatActions/crossActions", async (orig) => {
 const PROBE = [{ name: "__ok_probe__", input: {} }] as never;
 
 async function runProbe() {
-  vi.resetModules();
-  const { executeActions } = await import("./hubChatActions");
   const [r] = await executeActions(PROBE);
   return r;
 }
@@ -96,8 +95,6 @@ describe("executeActions — ok як структурний сигнал", () =>
 
   it("latencyMs присутній і невідʼємний для КОЖНОГО виклику батчу", async () => {
     crossMock.mockReturnValue("Готово");
-    vi.resetModules();
-    const { executeActions } = await import("./hubChatActions");
     const rs = await executeActions([
       { name: "__ok_probe__", input: {} },
       { name: "__ok_probe__", input: {} },

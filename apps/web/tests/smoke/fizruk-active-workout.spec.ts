@@ -147,20 +147,13 @@ test("@critical fizruk: start → set → refresh → resume → finish", async 
   await page.getByRole("button", { name: /Підхід 1: зроблено/ }).click();
   // У сесії відлік малює докована панель (`SessionDock`), і саме вона несе
   // `data-testid="rest-timer"`, поки триває відпочинок.
-  await expect(page.getByTestId("rest-timer")).toBeVisible();
-  // Скоуп саме на панель таймера, а не на `role="timer"`: цей role описує
-  // лише циферблат із цифрами, а ще один `role="timer"` — тривалість у
-  // верхній смузі сесії. Скоуп без нього був би неоднозначним після
-  // відкриття аркуша завершення з власною «Пропустити».
-  await page
-    .getByTestId("rest-timer")
-    .getByRole("button", { name: "Пропустити" })
-    .click();
-  await page.waitForTimeout(2_500);
+  const restTimer = page.getByTestId("rest-timer");
+  await expect(restTimer).toBeVisible();
 
-  // F5 повертає той самий екран вправи: id вправи живе в URL.
+  // F5 повертає той самий екран вправи та незавершений відлік відпочинку.
   await page.reload({ waitUntil: "domcontentloaded" });
   await waitForInitialSqliteRefresh(page, "fizruk");
+  await expect(restTimer).toBeVisible();
   // Після перезавантаження аркуш теж не вигулькує сам.
   await expect(readiness).toBeHidden();
   await expect(
@@ -169,6 +162,11 @@ test("@critical fizruk: start → set → refresh → resume → finish", async 
   await expect(
     page.getByRole("spinbutton", { name: "Кількість повторень" }),
   ).toHaveValue("8");
+  await restTimer.getByRole("button", { name: "Пропустити" }).click();
+  await expect(restTimer).toBeHidden();
+  await expect
+    .poll(() => readMirroredEventNames(page))
+    .toContain("fizruk_rest_timer_done");
 
   await page.getByRole("button", { name: "Завершити" }).click();
   // Фз-2 (2026-11-18): «Завершити» у шапці спершу питає «Завершити зараз?»,

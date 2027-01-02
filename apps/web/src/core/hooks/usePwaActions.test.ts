@@ -1,28 +1,8 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
-
-// ─── Collaborator mocks ───────────────────────────────────────────────────────
-
-const { safeWriteLSMock, consumePwaActionMock } = vi.hoisted(() => ({
-  safeWriteLSMock: vi.fn(),
-  consumePwaActionMock: vi.fn(() => null as string | null),
-}));
-
-vi.mock("@shared/lib/storage/storage", () => ({
-  safeWriteLS: safeWriteLSMock,
-  safeReadStringLS: vi.fn(() => null),
-  safeRemoveLS: vi.fn(),
-}));
-
-vi.mock("../app/pwaAction", () => ({
-  PWA_ACTION_KEY: "pwa_pending_action",
-  consumePwaAction: consumePwaActionMock,
-}));
-
-// ─── Import after mocks ───────────────────────────────────────────────────────
-
-import { usePwaActions, type PwaAction } from "./usePwaActions";
+import { PWA_ACTION_KEY } from "../app/pwaAction";
+import { usePwaActions } from "./usePwaActions";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -36,8 +16,9 @@ function params(action?: string): URLSearchParams {
 
 describe("usePwaActions", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    consumePwaActionMock.mockReturnValue(null);
+    sessionStorage.clear();
+    localStorage.clear();
+    window.history.replaceState(null, "", "/");
   });
 
   it("returns null pwaAction when no URL param and no stored action", () => {
@@ -50,12 +31,10 @@ describe("usePwaActions", () => {
     expect(result.current.pwaAction).toBe("add_expense");
   });
 
-  it("writes valid URL action to localStorage via safeWriteLS", () => {
+  it("keeps a valid URL action in the current tab until the module handles it", () => {
     renderHook(() => usePwaActions(params("start_workout")));
-    expect(safeWriteLSMock).toHaveBeenCalledWith(
-      "pwa_pending_action",
-      "start_workout",
-    );
+    expect(sessionStorage.getItem(PWA_ACTION_KEY)).toBe("start_workout");
+    expect(localStorage.getItem(PWA_ACTION_KEY)).toBeNull();
   });
 
   it("ignores invalid URL param values", () => {
@@ -65,34 +44,41 @@ describe("usePwaActions", () => {
     expect(result.current.pwaAction).toBeNull();
   });
 
-  it("falls back to consumed storage action when URL param is absent", () => {
-    consumePwaActionMock.mockReturnValue("add_meal");
+  it("falls back to the pending tab action when URL param is absent", () => {
+    sessionStorage.setItem(PWA_ACTION_KEY, "add_meal");
     const { result } = renderHook(() => usePwaActions(params()));
     expect(result.current.pwaAction).toBe("add_meal");
   });
 
   it("ignores an invalid storage action", () => {
-    consumePwaActionMock.mockReturnValue("bogus");
+    sessionStorage.setItem(PWA_ACTION_KEY, "bogus");
     const { result } = renderHook(() => usePwaActions(params()));
     expect(result.current.pwaAction).toBeNull();
   });
 
-  it("clearPwaAction sets pwaAction to null", () => {
-    consumePwaActionMock.mockReturnValue("add_habit");
-    const { result } = renderHook(() => usePwaActions(params()));
+  it("clearPwaAction removes the pending action so remount cannot reopen the form", () => {
+    sessionStorage.setItem(PWA_ACTION_KEY, "add_habit");
+    localStorage.setItem(PWA_ACTION_KEY, "add_habit");
+    const { result, unmount } = renderHook(() => usePwaActions(params()));
     expect(result.current.pwaAction).toBe("add_habit");
     act(() => {
       result.current.clearPwaAction();
     });
     expect(result.current.pwaAction).toBeNull();
+    expect(sessionStorage.getItem(PWA_ACTION_KEY)).toBeNull();
+    expect(localStorage.getItem(PWA_ACTION_KEY)).toBeNull();
+    unmount();
+    const reopened = renderHook(() => usePwaActions(params()));
+    expect(reopened.result.current.pwaAction).toBeNull();
   });
 
   it("setPwaAction updates pwaAction to the given value", () => {
     const { result } = renderHook(() => usePwaActions(params()));
     act(() => {
-      result.current.setPwaAction("add_meal_photo" as PwaAction);
+      result.current.setPwaAction("add_meal_photo");
     });
     expect(result.current.pwaAction).toBe("add_meal_photo");
+    expect(sessionStorage.getItem(PWA_ACTION_KEY)).toBe("add_meal_photo");
   });
 
   it("exposes the full set of valid actions", () => {
@@ -105,8 +91,56 @@ describe("usePwaActions", () => {
   });
 
   it("URL action takes precedence over stored action", () => {
-    consumePwaActionMock.mockReturnValue("add_habit");
+    sessionStorage.setItem(PWA_ACTION_KEY, "add_habit");
     const { result } = renderHook(() => usePwaActions(params("add_expense")));
     expect(result.current.pwaAction).toBe("add_expense");
+  });
+
+  it("clears the handled query parameter while keeping URL and router state", () => {
+    const state = { idx: 1, key: "log" };
+    window.history.replaceState(
+      state,
+      "",
+      "/nutrition/log?action=add_meal&source=pwa#day",
+    );
+    const { result } = renderHook(() => usePwaActions(params("add_meal")));
+
+    act(() => result.current.clearPwaAction());
+
+    expect(window.location.pathname).toBe("/nutrition/log");
+    expect(window.location.search).toBe("?source=pwa");
+    expect(window.location.hash).toBe("#day");
+    expect(window.history.state).toEqual(state);
+  });
+
+  it("keeps the current URL when called without an action to acknowledge", () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/nutrition/log?action=other&source=pwa",
+    );
+    const { result } = renderHook(() => usePwaActions(params("other")));
+    expect(result.current.pwaAction).toBeNull();
+
+    act(() => result.current.clearPwaAction());
+
+    expect(window.location.search).toBe("?action=other&source=pwa");
+  });
+
+  it("clears the tab action even when the browser rejects changing history", () => {
+    window.history.replaceState(null, "", "/nutrition/log?action=add_meal");
+    const { result } = renderHook(() => usePwaActions(params("add_meal")));
+    const replace = vi
+      .spyOn(window.history, "replaceState")
+      .mockImplementationOnce(() => {
+        throw new DOMException("blocked", "SecurityError");
+      });
+    try {
+      act(() => result.current.clearPwaAction());
+      expect(result.current.pwaAction).toBeNull();
+      expect(sessionStorage.getItem(PWA_ACTION_KEY)).toBeNull();
+    } finally {
+      replace.mockRestore();
+    }
   });
 });

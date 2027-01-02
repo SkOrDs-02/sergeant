@@ -147,6 +147,7 @@ export function isRetryableIngestError(err: unknown): boolean {
 interface MemoryIngestModuleState {
   queue: Queue<MemoryIngestPayload> | null;
   worker: Worker<MemoryIngestPayload> | null;
+  sampleInterval: ReturnType<typeof setInterval> | undefined;
   // BullMQ не закриває externally-наданий ioredis — тримаємо ref-и самі
   // і quit()-имо у `closeMemoryIngestModule()`. Інакше vitest leaks-перевірка
   // показує open handles, а shutdown контейнера в Coolify брудний.
@@ -163,6 +164,7 @@ interface MemoryIngestModuleState {
 const state: MemoryIngestModuleState = {
   queue: null,
   worker: null,
+  sampleInterval: undefined,
   queueConnection: null,
   workerConnection: null,
   inflightFallbacks: new Set(),
@@ -616,7 +618,7 @@ async function runDirectDispatch(payload: MemoryIngestPayload): Promise<void> {
 }
 
 export interface StartedMemoryIngestWorker {
-  /** Очікує inflight job-и і закриває Worker + Queue connections. */
+  /** Зупиняє вимірювання черги, очікує задачі в роботі та закриває зʼєднання. */
   close(): Promise<void>;
 }
 
@@ -627,7 +629,7 @@ export interface StartedMemoryIngestWorker {
  * атомарно.
  */
 export function startMemoryIngestWorker(): StartedMemoryIngestWorker | null {
-  if (state.worker) return { close: () => closeMemoryIngestModule() };
+  if (state.worker) return { close: closeMemoryIngestModule };
 
   // Не стартуємо worker, якщо AI memory вимкнений — інакше BullMQ-worker
   // тримає Redis-connection відкритим без потреби. Producers все одно
@@ -661,10 +663,11 @@ export function startMemoryIngestWorker(): StartedMemoryIngestWorker | null {
     });
     // Retries exhausted — write до DLQ. BullMQ emit-ить `failed` після КОЖНОЇ
     // failed-спроби; ми пишемо лише коли retries-exhausted (final-attempt).
+    // Ліміт збережено в задачі під час постановки. Конфіг воркера міг змінитися.
     if (
       job &&
       isRetryableIngestError(err) &&
-      job.attemptsMade >= env.AI_MEMORY_INGEST_ATTEMPTS
+      job.attemptsMade >= Math.max(1, job.opts.attempts ?? 1)
     ) {
       aiMemoryIngestProcessedTotal.inc({
         outcome: "dlq",
@@ -687,19 +690,15 @@ export function startMemoryIngestWorker(): StartedMemoryIngestWorker | null {
 
   // Periodic depth sampling — те саме рішення, що й у authMail-worker.
   // BullMQ не emit-ить per-state-change events, polling простіший.
-  const sampleInterval = setInterval(() => {
+  state.sampleInterval = setInterval(() => {
     void sampleMemoryIngestQueueDepth().catch(() => {
       /* metrics-only, ignore */
     });
   }, 30_000);
-  if (typeof sampleInterval.unref === "function") sampleInterval.unref();
+  if (typeof state.sampleInterval.unref === "function")
+    state.sampleInterval.unref();
 
-  return {
-    async close() {
-      clearInterval(sampleInterval);
-      await closeMemoryIngestModule();
-    },
-  };
+  return { close: closeMemoryIngestModule };
 }
 
 async function sampleMemoryIngestQueueDepth(): Promise<void> {
@@ -791,6 +790,9 @@ export async function getMemoryIngestWorkerStats(): Promise<MemoryIngestWorkerSt
 }
 
 async function closeMemoryIngestModule(): Promise<void> {
+  clearInterval(state.sampleInterval);
+  state.sampleInterval = undefined;
+
   if (state.inflightFallbacks.size > 0) {
     await Promise.allSettled([...state.inflightFallbacks]);
   }
@@ -852,6 +854,8 @@ async function closeBullConnection(
 export function __resetMemoryIngestQueueForTesting(
   service?: AiMemoryService,
 ): void {
+  clearInterval(state.sampleInterval);
+  state.sampleInterval = undefined;
   state.queue = null;
   state.worker = null;
   state.queueConnection = null;

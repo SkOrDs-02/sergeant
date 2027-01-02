@@ -21,6 +21,7 @@ import {
   BillingProvidersResponseBodySchema,
   billingCheckoutConflictCode,
   createBillingEndpoints,
+  manualAccessConflictCode,
 } from "./billing";
 
 type FetchMock = ReturnType<typeof vi.fn>;
@@ -368,6 +369,15 @@ describe("billingCheckoutConflictCode", () => {
     },
   );
 
+  it.each([null, "Conflict"])(
+    "ігнорує 409 без структурованого коду: %j",
+    async (body) => {
+      expect(
+        billingCheckoutConflictCode(await checkoutError(409, body)),
+      ).toBeNull();
+    },
+  );
+
   it("null для 409 з чужим кодом, для не-409 і для не-ApiError", async () => {
     expect(
       billingCheckoutConflictCode(
@@ -382,4 +392,28 @@ describe("billingCheckoutConflictCode", () => {
     expect(billingCheckoutConflictCode(new Error("boom"))).toBeNull();
     expect(billingCheckoutConflictCode(null)).toBeNull();
   });
+});
+
+describe("manualAccessConflictCode", () => {
+  it.each([
+    { status: 409, body: null },
+    { status: 409, body: "Conflict" },
+    { status: 409, body: { code: "ALREADY_SUBSCRIBED" } },
+    { status: 503, body: { code: "MANUAL_ACCESS_ALREADY_REQUESTED" } },
+  ])(
+    "не приймає відповідь $status з тілом $body за стан заявки",
+    async ({ status, body }) => {
+      globalThis.fetch = vi.fn(async () => jsonResponse(body, { status }));
+      const billing = createBillingEndpoints(
+        createHttpClient({ baseUrl: "https://api.example.com" }),
+      );
+
+      const error: unknown = await billing
+        .requestManualAccess({ surface: "week_plan" })
+        .catch((cause: unknown) => cause);
+
+      expect(isApiError(error)).toBe(true);
+      expect(manualAccessConflictCode(error)).toBeNull();
+    },
+  );
 });

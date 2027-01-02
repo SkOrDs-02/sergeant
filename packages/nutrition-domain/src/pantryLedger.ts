@@ -214,6 +214,10 @@ export function derivePantryQty(events: readonly PantryEvent[]): number | null {
   for (let i = checkpointIdx + 1; i < live.length; i += 1) {
     const event = live[i]!;
 
+    // Після останнього валідного чекпойнта лишаються лише чекпойнти без
+    // кількості. Їхні одиниці також не беруть участі у згортці.
+    if (isPantryCheckpoint(event.kind)) continue;
+
     // Одиниці мусять збігатись. `null` = «та сама, що в чекпойнта»:
     // старі/backfill-події одиниці могли не нести.
     // Порівняння за нормалізованою одиницею («гр» = «г»); різні одиниці
@@ -231,11 +235,6 @@ export function derivePantryQty(events: readonly PantryEvent[]): number | null {
       }
     }
 
-    if (isPantryCheckpoint(event.kind)) {
-      // Недосяжно для валідних даних (ми взяли ОСТАННІЙ чекпойнт), але
-      // лишається явним: чекпойнт без `absQty` не має тихо ставати дельтою.
-      continue;
-    }
     if (!isFiniteNumber(event.deltaQty)) {
       // Дельта без числа робить суму невизначеною. Пропустити її — значить
       // збрехати на розмір цієї дельти.

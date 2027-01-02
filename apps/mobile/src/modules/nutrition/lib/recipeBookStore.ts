@@ -158,30 +158,33 @@ export function importRecipesFromJson(
   let list: unknown[] = [];
   if (Array.isArray(parsed)) {
     list = parsed;
-  } else if (
-    parsed &&
-    typeof parsed === "object" &&
-    "recipes" in parsed &&
-    Array.isArray((parsed as { recipes: unknown }).recipes)
-  ) {
-    list = (parsed as { recipes: unknown[] }).recipes;
-  } else if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-    list = [parsed];
+  } else if (parsed && typeof parsed === "object") {
+    if ("recipes" in parsed) {
+      if (!Array.isArray(parsed.recipes)) {
+        return { ok: false, error: "Очікується обʼєкт рецепта або масив" };
+      }
+      list = parsed.recipes;
+    } else {
+      list = [parsed];
+    }
   } else {
     return { ok: false, error: "Очікується обʼєкт рецепта або масив" };
   }
 
-  if (list.length === 0) {
+  const recipeObjects = list.filter(
+    (item) => item !== null && typeof item === "object" && !Array.isArray(item),
+  );
+  if (recipeObjects.length === 0) {
     return { ok: false, error: "Порожній список" };
   }
 
   const byId = new Map<string, SavedRecipe>(
     loadSavedRecipes().map((r) => [r.id, r]),
   );
-  for (const item of list) {
+  for (const item of recipeObjects) {
     const next = normalizeSavedRecipe(item);
     byId.set(next.id, { ...next, updatedAt: Date.now() });
   }
   saveRecipeBook([...byId.values()]);
-  return { ok: true, count: list.length };
+  return { ok: true, count: recipeObjects.length };
 }

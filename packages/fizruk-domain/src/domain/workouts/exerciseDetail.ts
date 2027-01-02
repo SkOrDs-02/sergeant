@@ -242,15 +242,14 @@ export function computeExerciseBest(
     const isLatest = workout?.id === lastWorkoutId;
     const sets = Array.isArray(item.sets) ? item.sets : [];
     const volumeItem = itemHasVolume(item);
-    // Історія відсортована новішим-першим, тож перша силова позиція і є
-    // остання сесія. Порівнюємо рядки, а не беремо `history[0]`: останнє
-    // тренування могло бути кардіо, і тоді 1RM старіє від силового, а не
-    // від будь-якого запису.
+    // Останнє тренування могло бути кардіо. Силові сесії порівнюємо
+    // за моментом, бо ISO-мітки можуть мати різні часові зміщення.
     const startedAt = workout?.startedAt;
-    if (typeof startedAt === "string" && startedAt.length > 0) {
-      if (lastStrengthAt === null || startedAt > lastStrengthAt) {
-        lastStrengthAt = startedAt;
-      }
+    if (
+      typeof startedAt === "string" &&
+      compareIsoDesc(startedAt, lastStrengthAt) < 0
+    ) {
+      lastStrengthAt = startedAt;
     }
     for (const s of sets) {
       // Розминка й незроблене — не рекорд і не верхній підхід (П-Фз3-1).

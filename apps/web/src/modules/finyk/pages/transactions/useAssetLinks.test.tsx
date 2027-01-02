@@ -8,6 +8,7 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { computeMonthlySaved } from "@sergeant/finyk-domain/domain/assets/savings";
+import { FINYK_ASSET_LINK_SUGGESTION_REJECTED_TX_KEY } from "@sergeant/finyk-domain/storage-keys";
 import type { Transaction } from "@sergeant/finyk-domain/domain/types";
 import type { ManualAsset } from "../../hooks/useStorage";
 import {
@@ -58,6 +59,12 @@ function setup(
   activeTx: Transaction[],
   initial = [deposit, fund],
   transferTxIds: ReadonlySet<string> = new Set(),
+  visibility: Partial<
+    Pick<
+      Parameters<typeof useAssetLinks>[0],
+      "hiddenTxIds" | "excludedTxIds" | "storageReady"
+    >
+  > = {},
 ) {
   const overrideCategory = vi.fn();
   const hook = renderHook(() => {
@@ -71,6 +78,7 @@ function setup(
       manualAssets: assets,
       setManualAssets: setAssets,
       overrideCategory,
+      ...visibility,
     });
     return { assets, links };
   });
@@ -89,6 +97,95 @@ describe("useAssetLinks", () => {
   beforeEach(() => {
     localStorage.clear();
     markStorageReady();
+  });
+
+  it("показує інвестиційну підказку після прогріву зі зламаним списком відмов", () => {
+    markStorageBooting();
+    const { hook } = setup([tx("deposit", -100_000, "Відкриття депозиту")]);
+    expect(hook.result.current.links.suggestions).toEqual([]);
+    localStorage.setItem(
+      FINYK_ASSET_LINK_SUGGESTION_REJECTED_TX_KEY,
+      JSON.stringify({ invalid: true }),
+    );
+
+    act(() => markStorageReady());
+
+    expect(
+      hook.result.current.links.suggestions.map((item) => item.tx.id),
+    ).toEqual(["deposit"]);
+  });
+
+  it("не плутає збережений рядок зі списком ідентифікаторів", () => {
+    localStorage.setItem(
+      FINYK_ASSET_LINK_SUGGESTION_REJECTED_TX_KEY,
+      JSON.stringify("deposit"),
+    );
+    const { hook } = setup([tx("d", -100_000, "Відкриття депозиту")]);
+    expect(
+      hook.result.current.links.suggestions.map((item) => item.tx.id),
+    ).toEqual(["d"]);
+  });
+
+  it("показує лише видимі банківські операції з ненульовою сумою", () => {
+    const items = [
+      tx("visible", -100_000, "Відкриття депозиту"),
+      tx("hidden", -100_000, "Відкриття депозиту"),
+      tx("excluded", -100_000, "Відкриття депозиту"),
+      tx("zero", 0, "Відкриття депозиту"),
+      { ...tx("manual", -100_000, "Відкриття депозиту"), manual: true },
+    ];
+    const { hook } = setup(items, [deposit], new Set(), {
+      hiddenTxIds: ["hidden"],
+      excludedTxIds: new Set(["excluded"]),
+    });
+    expect(
+      hook.result.current.links.suggestions.map((item) => item.tx.id),
+    ).toEqual(["visible"]);
+  });
+
+  it("привʼязує внесок до другого вибраного депозиту, пропускаючи закритий", () => {
+    const debit = tx("debit", -100_000, "Відкриття депозиту");
+    const closed: ManualAsset = { ...deposit, id: "closed", status: "closed" };
+    const second = { ...deposit, id: "second" };
+    const { hook } = setup([debit], [closed, deposit, second]);
+    const [suggestion] = hook.result.current.links.suggestions;
+    expect(suggestion?.assets.map((asset) => asset.id)).toEqual([
+      "dep",
+      "second",
+    ]);
+
+    act(() => hook.result.current.links.accept(suggestion!, "second"));
+
+    expect(eventsOf(hook.result.current.assets, "dep")).toEqual([]);
+    expect(eventsOf(hook.result.current.assets, "second")).toEqual([
+      expect.objectContaining({ txId: "debit", type: "contribution" }),
+    ]);
+  });
+
+  it("дозволяє відвʼязати стару операцію від закритого активу", () => {
+    const debit = tx("debit", -100_000, "Внесок");
+    const closed: ManualAsset = {
+      ...deposit,
+      status: "closed",
+      events: [
+        {
+          id: "old",
+          type: "contribution",
+          date: "2026-03-05",
+          amountMinor: 100_000,
+          txId: debit.id,
+        },
+      ],
+    };
+    const { hook } = setup([debit], [closed]);
+    const action = hook.result.current.links.linkFor(debit);
+    expect(action?.assets).toEqual([]);
+    expect(action?.current).toEqual({ assetId: "dep", type: "contribution" });
+
+    act(() => action!.onUnlink());
+
+    expect(eventsOf(hook.result.current.assets, "dep")).toEqual([]);
+    expect(hook.result.current.links.linkFor(debit)).toBeUndefined();
   });
 
   it("внесок, перенос на інший актив і відвʼязка — одна операція в одному активі", () => {

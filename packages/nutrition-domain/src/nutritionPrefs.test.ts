@@ -89,6 +89,11 @@ describe("normalizeNutritionPrefs", () => {
     ])("повертає defaults для %s", (_label, input) => {
       expect(normalizeNutritionPrefs(input)).toEqual(defaultNutritionPrefs());
     });
+
+    it("відкриває налаштування з defaults після пошкодженого об’єкта кількості", () => {
+      const corrupted = { dailyTargetKcal: { valueOf: null, toString: null } };
+      expect(normalizeNutritionPrefs(corrupted)).toEqual(defaultNutritionPrefs());
+    });
   });
 
   describe("scalar coercion", () => {

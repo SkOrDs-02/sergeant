@@ -172,8 +172,7 @@ describe("refreshFizrukSqliteState", () => {
     expect(cache.measurements[0]).toMatchObject({
       id: "m1",
       at: "2026-05-05T06:00:00.000Z",
-      bicepLCm: 35,
-      bicepRCm: 35,
+      bicepCm: 35,
       mood: 5,
     });
     expect(cache.dailyLog[0]).toEqual({

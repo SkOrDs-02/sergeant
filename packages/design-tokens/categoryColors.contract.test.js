@@ -19,7 +19,8 @@
  * Last validated: 2026-08-11
  * Status: Active
  */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import { fileURLToPath } from "node:url";
 import {
   categoryColors,
   categoryFallbackOrder,
@@ -78,6 +79,34 @@ const hueGap = (a, b) => {
 const MIN_GAP_TO_ACCENT = 15;
 
 describe("@sergeant/design-tokens — контракт categoryColors", () => {
+  it("команда генератора друкує рядок токенів для кожної категорії", async () => {
+    const argv = process.argv;
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      process.argv = [
+        argv[0],
+        fileURLToPath(new URL("./categoryColors.gen.js", import.meta.url)),
+      ];
+      vi.resetModules();
+      await import("./categoryColors.gen.js");
+
+      expect(log).toHaveBeenCalledTimes(Object.keys(categoryColors).length);
+      for (const [id, tokens] of Object.entries(categoryColors)) {
+        const [hue, chroma] = CATEGORY_HUES[id];
+        const values = Object.entries(tokens)
+          .map(([key, color]) => `${key}: "${color}"`)
+          .join(", ");
+        const annotation = chroma === 1 ? `H ${hue}` : `H ${hue}, C×${chroma}`;
+        expect(log).toHaveBeenCalledWith(
+          `  ${id}: { ${values} }, // ${annotation}`,
+        );
+      }
+    } finally {
+      process.argv = argv;
+      log.mockRestore();
+    }
+  });
+
   it("літерал у tokens.js збігається з виводом генератора", () => {
     expect(categoryColors).toEqual(buildCategoryColors());
   });

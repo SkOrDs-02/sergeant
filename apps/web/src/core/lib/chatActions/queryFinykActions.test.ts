@@ -97,6 +97,30 @@ function seed(): void {
 // query_transactions
 // ---------------------------------------------------------------------------
 describe("query_transactions", () => {
+  it.each([{ date_from: "2026-4-01" }, { date_to: "2026-04-31" }])(
+    "просить виправити межу пошуку замість розширення діапазону %j",
+    (dates) => {
+      seed();
+      expect(
+        call({
+          name: "query_transactions",
+          input: { query: "АТБ", ...dates },
+        }),
+      ).toBe("Вкажи дійсні дати періоду у форматі YYYY-MM-DD.");
+    },
+  );
+
+  it("лишає порожню кінцеву межу відкритою, а чинну початкову застосовує", () => {
+    seed();
+    const out = call({
+      name: "query_transactions",
+      input: { query: "АТБ", date_from: " 2026-04-10 ", date_to: " " },
+    });
+    expect(out).toContain("m_atb");
+    expect(out).toContain("200 грн");
+    expect(out).not.toContain("m_march");
+  });
+
   it("happy: finds by text query with count and sum", () => {
     seed();
     const out = call({ name: "query_transactions", input: { query: "АТБ" } });
@@ -169,6 +193,16 @@ describe("query_transactions", () => {
 // aggregate_spending
 // ---------------------------------------------------------------------------
 describe("aggregate_spending", () => {
+  it.each([{ date_to: "2026-04-31" }, { date_from: "2026-4-01" }])(
+    "просить виправити невалідну межу фінансового періоду %j",
+    (input) => {
+      seed();
+      expect(call({ name: "aggregate_spending", input })).toBe(
+        "Вкажи дійсні дати періоду у форматі YYYY-MM-DD.",
+      );
+    },
+  );
+
   it("happy: groups expenses by category for default (current month)", () => {
     seed();
     const out = call({ name: "aggregate_spending", input: {} });
@@ -226,6 +260,20 @@ describe("aggregate_spending", () => {
 // compare_periods
 // ---------------------------------------------------------------------------
 describe("compare_periods", () => {
+  it("просить виправити неіснуючу дату перед порівнянням сум", () => {
+    seed();
+    const out = call({
+      name: "compare_periods",
+      input: {
+        period_a_from: "2026-04-01",
+        period_a_to: "2026-04-31",
+        period_b_from: "2026-03-01",
+        period_b_to: "2026-03-31",
+      },
+    });
+    expect(out).toContain("Потрібні обидва періоди");
+  });
+
   it("happy: compares spending across two months", () => {
     seed();
     const out = call({
@@ -750,6 +798,47 @@ describe("повернення в тулзах чату", () => {
       input: { date_from: "2026-04-01", date_to: "2026-04-30" },
     });
     expect(out).toMatch(/2\s000 грн усього/);
+  });
+
+  it("розкладає спліт за категоріями й віднімає повернення від відповідної частки", () => {
+    __setFinykSqliteStateCacheForTests({
+      txCategories: { b_split: "food", b_refund: "refund:transport" },
+      txSplits: {
+        b_split: [
+          { categoryId: "food", amount: 350 },
+          { categoryId: "food", amount: 250 },
+          { categoryId: "transport", amount: 400 },
+          { categoryId: "internal_transfer", amount: 100 },
+        ],
+      } as never,
+      excludedStatTxIds: ["b_refund"],
+    });
+    __setFinykMonoMirrorCacheForTests({
+      transactions: [
+        {
+          id: "b_split",
+          date: "2026-04-10",
+          time: sec("2026-04-10T12:00:00+03:00"),
+          description: "Оплата",
+          amount: -110000,
+        },
+        {
+          id: "b_refund",
+          date: "2026-04-12",
+          time: sec("2026-04-12T12:00:00+03:00"),
+          description: "Повернення",
+          amount: 15000,
+        },
+      ] as never[],
+    });
+
+    const out = call({
+      name: "aggregate_spending",
+      input: { date_from: "2026-04-01", date_to: "2026-04-30" },
+    });
+    expect(out).toContain("850 грн усього (1 операц.)");
+    expect(out).toContain("Продукти: 600 грн (1)");
+    expect(out).toContain("Транспорт: 250 грн (1)");
   });
 
   it("маркер повернення не потрапляє до відповіді пошуку", () => {

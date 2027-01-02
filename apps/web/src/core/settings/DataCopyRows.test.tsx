@@ -1,11 +1,13 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 
 const apiMocks = vi.hoisted(() => ({
@@ -48,23 +50,20 @@ vi.mock("../auth/AuthContext", () => ({
   useAuthOptional: () => authState.value,
 }));
 
-vi.mock("../hub/HubBackupPanel", () => ({
-  HubBackupPanel: ({
-    children,
-    lastLabel,
-  }: {
-    children?: ReactNode;
-    lastLabel?: string;
-  }) => (
-    <div data-testid="hub-backup-panel">
-      {children}
-      {lastLabel && <p>Остання копія: {lastLabel}</p>}
-    </div>
-  ),
+const restore = vi.hoisted(() => ({ apply: vi.fn(), error: vi.fn() }));
+vi.mock("../hub/hubBackup", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../hub/hubBackup")>()),
+  applyHubBackupPayload: restore.apply,
+}));
+vi.mock("../hub/useHubRestoreReady", () => ({
+  useHubRestoreBlock: () => null,
+}));
+vi.mock("@shared/hooks/useToast", () => ({
+  useToast: () => ({ error: restore.error }),
 }));
 
-import type { ReactNode } from "react";
 import { messages } from "@shared/i18n/uk";
+import { trackOutboxWrite } from "../syncEngine/outboxCheckpoint";
 import { DataCopyRows } from "./DataCopyRows";
 
 const renderRows = () => render(<DataCopyRows />);
@@ -75,6 +74,7 @@ const openPart = () =>
 describe("DataCopyRows", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    archive.busy = false;
     // Дефолт — «провайдера немає», як було до цієї правки: наявні тести
     // нижче не знають про сесію і не мають почати від неї залежати.
     authState.value = null;
@@ -88,7 +88,7 @@ describe("DataCopyRows", () => {
   it("renders the backup panel and data-rights actions", () => {
     renderRows();
     openPart();
-    expect(screen.getByTestId("hub-backup-panel")).toBeInTheDocument();
+    expect(screen.getByText("Відновити з файлу")).toBeInTheDocument();
     expect(screen.getByText("Завантажити JSON")).toBeInTheDocument();
     expect(screen.getByText("Завантажити CSV")).toBeInTheDocument();
     expect(screen.queryByText("Видалити акаунт")).not.toBeInTheDocument();
@@ -255,6 +255,107 @@ describe("DataCopyRows", () => {
       fireEvent.click(screen.getByRole("button", { name: "Зберегти все" }));
       expect(archive.saveArchive).toHaveBeenCalledWith("all");
       expect(screen.getByText(/Остання копія/)).toBeInTheDocument();
+    });
+
+    it("блокує відновлення, доки збирається локальний архів", () => {
+      archive.busy = true;
+      const { rerender } = renderRows();
+      const restoreButton = screen.getByRole("button", {
+        name: "Відновити з файлу",
+      });
+      expect(restoreButton).toBeDisabled();
+
+      archive.busy = false;
+      rerender(<DataCopyRows />);
+      expect(restoreButton).toBeEnabled();
+    });
+
+    it("блокує локальні експорти, доки відновлення пише дані й чергу синхронізації", async () => {
+      let finishApply!: () => void;
+      let failOutbox!: (error: Error) => void;
+      const apply = new Promise<void>((resolve) => {
+        finishApply = resolve;
+      });
+      const outbox = new Promise<void>((_, reject) => {
+        failOutbox = reject;
+      });
+      restore.apply.mockImplementationOnce(() => {
+        trackOutboxWrite(outbox);
+        return apply;
+      });
+
+      const { container } = renderRows();
+      const file = new File(
+        [
+          JSON.stringify({
+            kind: "hub-backup",
+            schemaVersion: 1,
+            routine: { habits: [], completions: {} },
+          }),
+        ],
+        "restore.json",
+        { type: "application/json" },
+      );
+      fireEvent.change(container.querySelector('input[type="file"]')!, {
+        target: { files: [file] },
+      });
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Додати відсутнє" }),
+      );
+      expect(restore.apply).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+
+      try {
+        const saveAll = screen.getByRole("button", { name: "Зберегти все" });
+        expect.soft(saveAll).toBeDisabled();
+        fireEvent.click(saveAll);
+        expect.soft(archive.saveArchive).not.toHaveBeenCalled();
+
+        await act(async () => finishApply());
+        expect.soft(saveAll).toBeDisabled();
+
+        fireEvent.click(
+          screen.getByRole("button", { name: /Що буде в архіві/ }),
+        );
+        const contents = screen.getByRole("dialog", {
+          name: "Що буде в архіві",
+        });
+        const saveFromContents = within(contents).getByRole("button", {
+          name: "Зберегти все",
+        });
+        expect.soft(saveFromContents).toBeDisabled();
+        fireEvent.keyDown(document, { key: "Escape" });
+
+        openPart();
+        const saveFinyk = screen.getByRole("button", {
+          name: "Зберегти: Лише Фінік",
+        });
+        const saveMonth = screen.getByRole("button", {
+          name: "Зберегти: Операції за місяць",
+        });
+        expect.soft(saveFinyk).toBeDisabled();
+        expect.soft(saveMonth).toBeDisabled();
+        fireEvent.click(saveFinyk);
+        fireEvent.click(saveMonth);
+        expect.soft(archive.saveArchive).not.toHaveBeenCalled();
+        expect.soft(archive.saveOperations).not.toHaveBeenCalled();
+
+        await act(async () => failOutbox(new Error("SQLITE_BUSY")));
+        expect(restore.error).toHaveBeenCalledWith(
+          expect.stringContaining("не всі стали в чергу синхронізації"),
+          undefined,
+          expect.anything(),
+        );
+        expect(saveFinyk).toBeEnabled();
+        expect(saveMonth).toBeEnabled();
+        fireEvent.keyDown(document, { key: "Escape" });
+        expect(saveAll).toBeEnabled();
+      } finally {
+        await act(async () => {
+          finishApply();
+          failOutbox(new Error("SQLITE_BUSY"));
+        });
+      }
     });
 
     it("«Лише Фінік» просить лише його і дату повної копії не рухає", () => {

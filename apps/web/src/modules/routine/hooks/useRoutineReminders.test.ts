@@ -75,11 +75,11 @@ let showNotificationMock: Mock;
 
 function installNotificationApi(permission: NotificationPermission): void {
   showNotificationMock = vi.fn().mockResolvedValue(undefined);
-  const registration = { showNotification: showNotificationMock };
+  const registration = { active: {}, showNotification: showNotificationMock };
   Object.defineProperty(navigator, "serviceWorker", {
     configurable: true,
     value: {
-      ready: Promise.resolve(registration),
+      getRegistration: vi.fn().mockResolvedValue(registration),
       controller: null,
       // No-op for the Permissions API path inside useNotificationPermission.
       addEventListener: vi.fn(),
@@ -125,7 +125,7 @@ function makeState(
  * `scheduleNext()` timer (which would re-enter `fireAndSchedule` forever
  * under fake timers). The hook fires its first notification synchronously
  * on mount via `showNotification`, which only awaits the already-resolved
- * `navigator.serviceWorker.ready` promise — a few microtask turns settle it.
+ * service worker registration lookup — a few microtask turns settle it.
  */
 async function flushMicrotasks(): Promise<void> {
   for (let i = 0; i < 5; i++) await Promise.resolve();

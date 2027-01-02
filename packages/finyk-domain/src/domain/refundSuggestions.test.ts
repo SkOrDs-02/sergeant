@@ -20,6 +20,21 @@ const tx = (
 describe("suggestRefundLinks", () => {
   const debit = tx("d", -10_000, BASE, "Rozetka");
 
+  it("пропускає відсутні й нульові записи поруч із частковим поверненням", () => {
+    const refund = tx("r", 4_000, BASE + DAY, "Повернення Rozetka");
+    const valid = suggestRefundLinks([debit, refund]);
+    expect(valid).toHaveLength(1);
+    expect(
+      suggestRefundLinks([
+        null,
+        debit,
+        tx("zero", 0, BASE, "Rozetka"),
+        undefined,
+        refund,
+      ]),
+    ).toEqual(valid);
+  });
+
   it("часткове повернення з префіксом і єдиною витратою: high", () => {
     expect(
       suggestRefundLinks([

@@ -66,6 +66,17 @@ describe("ensureCameraPermission — requestPermissions повертає 'limite
 });
 
 describe("scanBarcodeNative — дозвіл через 'limited' після запиту", () => {
+  it("повертає код, навіть якщо плагін не надав формат", async () => {
+    checkPermissions.mockResolvedValue({ camera: "granted" });
+    scan.mockResolvedValue({ barcodes: [{ rawValue: "4820000000000" }] });
+    const { scanBarcodeNative } = await import("./barcodeNative.js");
+
+    await expect(scanBarcodeNative()).resolves.toMatchObject({
+      code: "4820000000000",
+      format: "",
+    });
+  });
+
   it("виконує scan якщо requestPermissions повертає 'limited' (permission-gate не блокує)", async () => {
     // Після `checkPermissions → prompt → requestPermissions → limited`
     // `ensureCameraPermission` повертає `true`, і `scanBarcodeNative` має

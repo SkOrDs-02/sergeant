@@ -37,10 +37,12 @@ export function EditDateField({
 
 export function MealSaveButtons({
   editing,
+  disabled,
   onSave,
   onCancel,
 }: {
   editing: boolean;
+  disabled?: boolean;
   onSave: () => void;
   onCancel: () => void;
 }) {
@@ -50,6 +52,7 @@ export function MealSaveButtons({
         type="button"
         variant="solid"
         className="h-12 min-h-[44px]"
+        disabled={disabled}
         onClick={onSave}
       >
         {editing ? copy.saveEdit : copy.save}

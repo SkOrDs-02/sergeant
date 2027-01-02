@@ -1,6 +1,11 @@
+// Status: Active.
 import { describe, expect, it } from "vitest";
+import { INTERNAL_TRANSFER_ID } from "../constants";
 import { collectRefundCredits } from "./refundCredits";
-import { netSpendWithRefunds } from "./refundNetSpend";
+import {
+  distributeRefundAcrossDays,
+  netSpendWithRefunds,
+} from "./refundNetSpend";
 import {
   calcFinykPeriodAggregate,
   calcFinykSpendingByDate,
@@ -60,6 +65,89 @@ const credits2 = collectRefundCredits({
   excludedStatTxIds: ["r1"],
 });
 const stat2 = tx2.filter((t) => t.id !== "r1");
+
+describe("чисті витрати зі сплітами й фільтрами", () => {
+  const when = "2026-11-02T12:00:00+02:00";
+  const split = exp("split", when, 10_001);
+  const transactions = [
+    null,
+    split,
+    exp("excluded", when, 5_000),
+    exp("older", "2026-10-11T12:00:00+03:00", 4_000),
+    exp("transfer", when, 3_000),
+    inc("return", when, 7_500),
+  ];
+  const txSplits = {
+    split: [
+      { categoryId: "food", amount: 50.01 },
+      { categoryId: "shopping", amount: 20 },
+      { categoryId: INTERNAL_TRANSFER_ID, amount: 30 },
+    ],
+    transfer: [{ categoryId: INTERNAL_TRANSFER_ID, amount: 30 }],
+  };
+  const foodCredit = {
+    txId: "return",
+    timeMs: Date.parse(when),
+    amountMinor: 7_500,
+    categoryId: "food",
+  };
+
+  it.each([
+    { excludedTxIds: ["excluded"] },
+    { excludedTxIds: new Set(["excluded"]) },
+  ])(
+    "не переносить надлишок повернення між частинами витрати (%#)",
+    ({ excludedTxIds }) => {
+      const { rawTotal, ...result } = netSpendWithRefunds({
+        transactions,
+        excludedTxIds,
+        txSplits,
+        inWindow: (tx) =>
+          "time" in tx && typeof tx.time === "number" && tx.time * 1000 >= NOV,
+        refundCredits: [foodCredit],
+      });
+      expect(Math.round(rawTotal * 100)).toBe(7_001);
+      expect(result).toEqual({
+        netByCategory: { food: 0, shopping: 20 },
+        appliedMinorByCategory: { food: 5_001 },
+        appliedTotalMinor: 5_001,
+        netTotal: 20,
+      });
+    },
+  );
+
+  it("зіставляє витрату й повернення в одному кошику звіту", () => {
+    const result = netSpendWithRefunds({
+      transactions: [split],
+      txSplits,
+      categoryKey: () => "essentials",
+      refundCategoryKey: (id) => (id === "food" ? "essentials" : "other"),
+      refundCredits: [{ ...foodCredit, amountMinor: 2_500 }],
+    });
+    expect(result.netByCategory).toEqual({ essentials: 45.01 });
+    expect(result.appliedMinorByCategory).toEqual({ essentials: 2_500 });
+    expect(result.netTotal).toBe(45.01);
+  });
+
+  it("віднімає кредит у день повернення, а залишок знімає з пізніших витрат", () => {
+    const result = distributeRefundAcrossDays(
+      { "2026-11-01": 50, "2026-11-04": 25.01, "2026-11-08": 10 },
+      { "2026-11-01": 1_007, "2026-11-07": 1_000 },
+      2_007,
+    );
+    expect(result).toEqual({
+      "2026-11-01": 39.93,
+      "2026-11-04": 25.01,
+      "2026-11-08": 0,
+    });
+    expect(
+      Object.values(result).reduce(
+        (minor, day) => minor + Math.round(day * 100),
+        0,
+      ),
+    ).toBe(6_494);
+  });
+});
 
 describe("refund: єдине правило нетто по категорії", () => {
   it("1. надлишок кредиту не з'їдає інші категорії: листопад 2000", () => {

@@ -121,6 +121,48 @@ describe("subscribeNativePush: permission contract", () => {
 });
 
 describe("subscribeNativePush: registrationError з порожнім error-рядком", () => {
+  it("чекає обидва слухачі, перш ніж запускати реєстрацію", async () => {
+    getPlatform.mockReturnValue("android");
+    requestPermissions.mockResolvedValue({ receive: "granted" });
+    let releaseListener = () => {};
+    const listenerReady = new Promise<void>((resolve) => {
+      releaseListener = resolve;
+    });
+    const initialImplementation = addListener.getMockImplementation()!;
+    addListener.mockImplementation(async (kind, listener) => {
+      if (kind !== "registrationError")
+        return initialImplementation(kind, listener);
+      await listenerReady;
+      const handle = await initialImplementation(kind, listener);
+      for (const fn of listeners.registration) fn({ value: "previous-token" });
+      fireRegistrationError("Попередня реєстрація");
+      return handle;
+    });
+    register.mockImplementation(async () => {
+      fireRegistrationError("Не вдалося зареєструвати пристрій");
+    });
+    const { subscribeNativePush } = await import("./pushNative.js");
+    const result = subscribeNativePush().catch((error: unknown) => error);
+    await vi.waitFor(() => expect(addListener).toHaveBeenCalledTimes(2));
+    const earlyCalls = register.mock.calls.length;
+    releaseListener();
+
+    expect(earlyCalls).toBe(0);
+    expect(await result).toMatchObject({
+      message: "Не вдалося зареєструвати пристрій",
+    });
+    expect(handleRemove).toHaveBeenCalledTimes(2);
+  });
+
+  it("повідомляє про збій, якщо плагін повернув помилку реєстрації рядком", async () => {
+    getPlatform.mockReturnValue("ios");
+    requestPermissions.mockResolvedValue({ receive: "granted" });
+    register.mockRejectedValueOnce("native failure");
+    const { subscribeNativePush } = await import("./pushNative.js");
+
+    await expect(subscribeNativePush()).rejects.toThrow("push-register-failed");
+  });
+
   it("використовує fallback 'push-registration-error' коли error='' (e.error || fallback)", async () => {
     // Деякі Android-девайси передають порожній рядок замість null у
     // RegistrationError. Код: `new Error(e.error || "push-registration-error")`

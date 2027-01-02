@@ -50,6 +50,7 @@ export const hubChatAttachmentsMessages = {
   startLabel: "Початок",
   exerciseLabel: (name: string) => `Вправа для «${name}»`,
   createExercise: (name: string) => `Створити нову: ${name}`,
+  matchExerciseByName: "Зіставити за назвою",
   checkExercise: "Перевір вправу",
   effortLabel: (n: number) => `Важкість підходу ${n}`,
   effortNone: "Без позначки",

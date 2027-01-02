@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import {
   manualExpenseToTransaction,
   normalizeTransaction,
@@ -47,6 +47,44 @@ function renderBars(selected: string | null, onSelect = vi.fn()) {
 }
 
 describe("AccountBars", () => {
+  it("віднімає підтверджене повернення в розбивці за рахунками", () => {
+    const refund = normalizeTransaction(
+      { id: "refund", amount: 4_000, date: at },
+      { accountId: CASH_ACCOUNT_ID },
+    );
+    render(
+      <AccountBars
+        title="За рахунками"
+        transactions={[...txs, refund]}
+        previousTransactions={null}
+        excludedTxIds={new Set(["w", refund.id])}
+        txSplits={{}}
+        refundCredits={[
+          {
+            txId: refund.id,
+            timeMs: Date.parse(at),
+            categoryId: "food",
+            amountMinor: 4_000,
+          },
+        ]}
+        accounts={[]}
+        selected={null}
+        onSelect={vi.fn()}
+        showBalance
+      />,
+    );
+    expect(
+      within(
+        screen.getByRole("button", { name: /Готівка на руках/ }),
+      ).getByText(/160/),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("button", { name: /Без рахунку/ })).getByText(
+        /50/,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("показує готівку й «Без рахунку», виключене зняття не потрапляє в рядки", () => {
     renderBars(null);
     expect(screen.getByText("Готівка на руках")).toBeTruthy();

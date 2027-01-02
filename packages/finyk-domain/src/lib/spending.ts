@@ -62,7 +62,7 @@ export function calcFinykSpendingTotal(
   let total = 0;
   for (const tx of list) {
     if (!tx || excluded.has(tx.id)) continue;
-    if (!(tx.amount < 0)) continue;
+    if (!Number.isFinite(tx.amount) || tx.amount >= 0) continue;
     const amt = getTxStatAmount(tx, txSplits);
     if (Number.isFinite(amt) && amt > 0) total += amt;
   }
@@ -82,6 +82,7 @@ export function calcFinykSpendingTotal(
         txCategories,
         customCategories,
         refundCredits: inWindow,
+        inWindow: (tx) => Number.isFinite(tx.amount),
       }).netTotal;
     }
   }
@@ -106,6 +107,10 @@ export function calcFinykSpendingByDate(
   }: SpendingByDateOptions,
 ): { total: number; daily: Record<string, number> } {
   const daily: Record<string, number> = {};
+  const dayOf = (ms: number) => {
+    const date = new Date(ms);
+    return Number.isFinite(date.getTime()) ? localDateKeyFn(date) : null;
+  };
   const list = Array.isArray(transactions) ? transactions : [];
   const excluded =
     excludedTxIds instanceof Set
@@ -114,9 +119,9 @@ export function calcFinykSpendingByDate(
 
   for (const tx of list) {
     if (!tx || excluded.has(tx.id)) continue;
-    if (!(tx.amount < 0)) continue;
-    const dk = localDateKeyFn(new Date(txTimeMs(tx.time)));
-    if (!dateSet.has(dk)) continue;
+    if (!Number.isFinite(tx.amount) || tx.amount >= 0) continue;
+    const dk = dayOf(txTimeMs(tx.time));
+    if (dk === null || !dateSet.has(dk)) continue;
     const amt = getTxStatAmount(tx, txSplits);
     if (!Number.isFinite(amt) || amt <= 0) continue;
     daily[dk] = (daily[dk] || 0) + amt;
@@ -126,10 +131,14 @@ export function calcFinykSpendingByDate(
   // а не проти суми дня повернення: день без витрат не губить кредит.
   // Знятість розкладається по днях детерміновано (день повернення, далі
   // найпізніші), тож стовпчики сумуються в той самий підсумок, що й картка.
-  const dayOf = (tx: Tx) => localDateKeyFn(new Date(txTimeMs(tx.time)));
-  const periodCredits = (refundCredits ?? []).filter((c) =>
-    dateSet.has(localDateKeyFn(new Date(c.timeMs))),
-  );
+  const periodCredits: RefundCredit[] = [];
+  const creditByDay: Record<string, number> = {};
+  for (const credit of refundCredits ?? []) {
+    const dk = dayOf(credit.timeMs);
+    if (dk === null || !dateSet.has(dk)) continue;
+    periodCredits.push(credit);
+    creditByDay[dk] = (creditByDay[dk] ?? 0) + credit.amountMinor;
+  }
   if (periodCredits.length > 0) {
     const net = netSpendWithRefunds({
       transactions: list,
@@ -138,13 +147,11 @@ export function calcFinykSpendingByDate(
       txCategories,
       customCategories,
       refundCredits: periodCredits,
-      inWindow: (tx) => dateSet.has(dayOf(tx as Tx)),
+      inWindow: (tx) => {
+        const dk = dayOf(txTimeMs((tx as Tx).time));
+        return Number.isFinite(tx.amount) && dk !== null && dateSet.has(dk);
+      },
     });
-    const creditByDay: Record<string, number> = {};
-    for (const c of periodCredits) {
-      const dk = localDateKeyFn(new Date(c.timeMs));
-      creditByDay[dk] = (creditByDay[dk] ?? 0) + c.amountMinor;
-    }
     const spread = distributeRefundAcrossDays(
       daily,
       creditByDay,
@@ -235,12 +242,12 @@ export function calcFinykPeriodAggregate(
   const byCategory: Record<string, number> = {};
 
   for (const tx of list) {
-    if (!tx) continue;
+    if (!tx || !Number.isFinite(tx.amount)) continue;
     if (excluded.has(tx.id)) continue;
     const ms = txTimeMs(tx.time);
     if (!Number.isFinite(ms) || ms < start || ms >= end) continue;
     txCount++;
-    const raw = tx.amount ?? 0;
+    const raw = tx.amount;
     if (raw < 0) {
       const amt = getTxStatAmount(tx, txSplits);
       if (!Number.isFinite(amt) || amt <= 0) continue;
@@ -269,7 +276,12 @@ export function calcFinykPeriodAggregate(
       refundCredits: windowed,
       inWindow: (tx) => {
         const ms = txTimeMs((tx as Tx).time);
-        return Number.isFinite(ms) && ms >= start && ms < end;
+        return (
+          Number.isFinite(tx.amount) &&
+          Number.isFinite(ms) &&
+          ms >= start &&
+          ms < end
+        );
       },
       categoryKey: categoryKey as ((tx: SpendingTxLike) => string) | undefined,
       refundCategoryKey,

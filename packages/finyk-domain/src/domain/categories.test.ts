@@ -1,3 +1,4 @@
+// Status: Active.
 import { describe, it, expect } from "vitest";
 import { categoryColors } from "@sergeant/design-tokens";
 import {
@@ -14,6 +15,11 @@ import {
 } from "../lib/manualTaxonomy";
 
 describe("categories: getCatColor", () => {
+  it("відновлює колір за ідентифікатором, якщо старий список категорій відсутній", () => {
+    expect(getCatColor("custom_missing", null as never)).toBe(
+      getCatColor("custom_missing"),
+    );
+  });
   // Очікування читаємо з токенів, а не з літерала: інакше кожен зсув
   // hue в `categoryColors.gen.js` ламав би цей тест, хоча контракт
   // («колір категорії приходить із дизайн-токенів») не змінився. Сам

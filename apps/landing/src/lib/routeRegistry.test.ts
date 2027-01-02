@@ -1,9 +1,12 @@
+// Status: Active.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { ROUTES } from "../routing/serverRoutes";
+import { loadPage } from "../routing/loadPage";
 import { ROUTE_META } from "./pageMeta";
+import { GUIDES } from "./guideCatalog";
 
 /**
  * Гейт двох реєстрів. `ROUTE_PAGES` (`routing/routes.ts`) і `routeMeta.json` незалежні, а
@@ -41,8 +44,25 @@ const indexedRoutes = Object.entries(ROUTE_META).filter(
 );
 
 describe("реєстри маршрутів", () => {
+  it.each(Object.entries(ROUTES))(
+    "однаково обирає сторінку %s у клієнті й пререндері",
+    async (route, component) => {
+      expect(await loadPage(route)).toBe(component);
+    },
+  );
+
+  it("підвантажує сторінку 404 для невідомого маршруту", async () => {
+    expect(await loadPage("/invalid-route")).toBe(ROUTES["/404"]);
+  });
   it("ROUTES і routeMeta.json описують той самий набір маршрутів", () => {
     expect(Object.keys(ROUTES).sort()).toEqual(Object.keys(ROUTE_META).sort());
+  });
+
+  it("каталог містить рівно по одній картці кожного маршруту гайда", () => {
+    const routes = Object.keys(ROUTES).filter((route) =>
+      route.startsWith("/guides/"),
+    );
+    expect(GUIDES.map((guide) => guide.href).sort()).toEqual(routes.sort());
   });
 
   it("llms.txt перелічує кожен індексований маршрут і жодного зайвого", () => {

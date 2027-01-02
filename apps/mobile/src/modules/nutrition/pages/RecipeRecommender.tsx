@@ -25,7 +25,8 @@ import {
   View,
 } from "react-native";
 
-import { useApiClient } from "@sergeant/api-client/react";
+import { useApiClient, useUser } from "@sergeant/api-client/react";
+import { isApiError } from "@sergeant/api-client";
 import {
   deviceDayKey,
   labelForMealType,
@@ -66,7 +67,50 @@ export interface RecipeRecommenderProps {
   onClose?: () => void;
 }
 
-export function RecipeRecommender({ testID, onClose }: RecipeRecommenderProps) {
+export function RecipeRecommender(props: RecipeRecommenderProps) {
+  const { data: session, error, refetch } = useUser();
+  const guest =
+    isApiError(error) && error.kind === "http" && error.status === 401;
+  if (!session && !guest) {
+    return (
+      <View
+        testID={props.testID}
+        className="flex-1 items-center justify-center gap-4"
+      >
+        {error ? (
+          <>
+            <Text className="text-fg-muted">Не вдалося перевірити сесію.</Text>
+            <Button variant="secondary" onPress={() => void refetch()}>
+              Спробувати знову
+            </Button>
+          </>
+        ) : (
+          <ActivityIndicator accessibilityLabel="Перевіряю сесію…" />
+        )}
+        {props.onClose ? (
+          <Button variant="ghost" onPress={props.onClose}>
+            Назад
+          </Button>
+        ) : null}
+      </View>
+    );
+  }
+  const userId = guest ? undefined : session?.user?.id;
+  const cacheScope = userId ? `user:${userId}` : "guest";
+  return (
+    <ScopedRecipeRecommender
+      {...props}
+      key={cacheScope}
+      cacheScope={cacheScope}
+    />
+  );
+}
+
+function ScopedRecipeRecommender({
+  testID,
+  onClose,
+  cacheScope,
+}: RecipeRecommenderProps & { cacheScope: string }) {
   const api = useApiClient();
   const toast = useToast();
   const { prefs, updatePrefs } = useNutritionPrefs();
@@ -74,10 +118,13 @@ export function RecipeRecommender({ testID, onClose }: RecipeRecommenderProps) {
   const { addMeal } = useNutritionLog();
 
   const recipeCacheKey = useMemo(
-    // Комора одна на всі місця, тож і кеш рецептів один: скоуп ключа —
-    // увесь запас, а не окрема полиця (активної комори більше немає).
-    () => buildRecipeCacheKey("all", pantryItems, prefs),
-    [pantryItems, prefs],
+    // Область сесії поза хешем запасу та налаштувань.
+    () =>
+      JSON.stringify([
+        cacheScope,
+        buildRecipeCacheKey("all", pantryItems, prefs),
+      ]),
+    [cacheScope, pantryItems, prefs],
   );
 
   const [recipes, setRecipes] = useState<RecommendedRecipe[]>([]);
@@ -87,10 +134,9 @@ export function RecipeRecommender({ testID, onClose }: RecipeRecommenderProps) {
   const [savedIds, setSavedIds] = useState<Record<string, true>>({});
   const [fromCache, setFromCache] = useState(false);
 
-  // Hydrate з session-кеша при зміні ключа (склад/налаштування). Показуємо
-  // останній результат + підказку про оновлення — паритет з web banner-ом.
+  // Читаємо кеш при відкритті й зміні складу або налаштувань.
   // Render-time update avoids `react-hooks/set-state-in-effect` (init 0021).
-  const [prevCacheKey, setPrevCacheKey] = useState(recipeCacheKey);
+  const [prevCacheKey, setPrevCacheKey] = useState<string | null>(null);
   if (recipeCacheKey !== prevCacheKey) {
     setPrevCacheKey(recipeCacheKey);
     const cached = readRecipeCache<RecommendedRecipe>(recipeCacheKey);

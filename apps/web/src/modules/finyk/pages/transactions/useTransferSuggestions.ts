@@ -34,7 +34,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useKyivDayNow } from "@shared/hooks/useKyivDayNow";
 import { useStorageReady } from "../../../../core/db/storageReady";
-import { safeReadLS, safeWriteLS } from "@shared/lib/storage/storage";
+import { safeWriteLS } from "@shared/lib/storage/storage";
 import { getKyivDayKey } from "@shared/lib/time/kyivTime";
 import {
   filterTransferSuggestions,
@@ -52,6 +52,10 @@ import type {
   Transaction,
   TxCategoriesMap,
 } from "@sergeant/finyk-domain/domain/types";
+import {
+  readRejectedSuggestionIds,
+  readTransferSnoozes,
+} from "./suggestionPreferences";
 
 export interface UseTransferSuggestionsArgs {
   /** `false`, поки SQLite-кеш не прогрітий: підтверджені ще без категорії. */
@@ -81,19 +85,15 @@ interface TransferDecisions {
   snoozedPairs: Record<string, string>;
 }
 
-function readStringSet(key: string): Set<string> {
-  return new Set(safeReadLS<string[]>(key, []) ?? []);
-}
-
 function readDecisions(): TransferDecisions {
   return {
-    rejectedPairs: readStringSet(FINYK_TRANSFER_SUGGESTION_REJECTED_KEY),
-    rejectedTxIds: readStringSet(FINYK_TRANSFER_SUGGESTION_REJECTED_TX_KEY),
-    snoozedPairs:
-      safeReadLS<Record<string, string>>(
-        FINYK_TRANSFER_SUGGESTION_SNOOZED_KEY,
-        {},
-      ) ?? {},
+    rejectedPairs: readRejectedSuggestionIds(
+      FINYK_TRANSFER_SUGGESTION_REJECTED_KEY,
+    ),
+    rejectedTxIds: readRejectedSuggestionIds(
+      FINYK_TRANSFER_SUGGESTION_REJECTED_TX_KEY,
+    ),
+    snoozedPairs: readTransferSnoozes(),
   };
 }
 

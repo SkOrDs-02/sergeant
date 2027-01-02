@@ -248,6 +248,21 @@ describe("ShoppingListCard — manual add", () => {
     expect(onAddItem).toHaveBeenCalledWith({ name: "Молоко" });
   });
 
+  it("зберігає введений товар, якщо сховище відхилило ручний запис", () => {
+    const onAddItem = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+    render(<ShoppingListCard {...baseProps({ onAddItem })} />);
+    const input = screen.getByPlaceholderText("Товар");
+    fireEvent.change(input, { target: { value: "кускус 300 г" } });
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(input).toHaveValue("кускус 300 г");
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onAddItem).toHaveBeenCalledTimes(2);
+    expect(onAddItem).toHaveBeenLastCalledWith({ name: "кускус 300 г" });
+    expect(input).toHaveValue("");
+  });
+
   it("does not call onAddItem for a whitespace-only value", () => {
     const onAddItem = vi.fn();
     render(<ShoppingListCard {...baseProps({ onAddItem })} />);

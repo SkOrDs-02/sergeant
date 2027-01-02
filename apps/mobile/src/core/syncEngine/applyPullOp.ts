@@ -1,6 +1,8 @@
 import type { SyncV2PullOp } from "@sergeant/api-client";
 import type { SqliteMigrationClient } from "@sergeant/db-schema/migrate/sqlite";
 
+import { applyNutritionGoalPeriodsPull } from "./applyPullGoalPeriods";
+
 export type ApplyPullOutcome = "applied" | "skipped" | "rejected";
 
 /** Mirrors `SYNC_V2_SUPPORTED_TABLES` on the server (`syncV2.ts`). */
@@ -13,6 +15,7 @@ export const CLIENT_PULL_SUPPORTED_TABLES = new Set<string>([
   "routine_prefs",
   "routine_habit_order",
   "routine_completion_notes",
+  "routine_habit_skips",
   // W1-ROUTINE-APPEND стадія 1 — append-only журнал відміток.
   "routine_completion_events",
   "fizruk_workouts",
@@ -29,6 +32,7 @@ export const CLIENT_PULL_SUPPORTED_TABLES = new Set<string>([
   "nutrition_meals",
   "nutrition_pantries",
   "nutrition_pantry_items",
+  "nutrition_goal_periods",
   "nutrition_prefs",
   "nutrition_recipes",
   "nutrition_water_log",
@@ -310,6 +314,9 @@ async function applyGenericRegistryRow(
   }
 
   const payload: Record<string, unknown> = { ...row, updated_at: op.client_ts };
+  // Live upserts can omit deleted_at; clear any local tombstone while
+  // retaining an explicit deletion timestamp carried by a server snapshot.
+  if (hasDeletedAt) payload["deleted_at"] = row["deleted_at"] ?? null;
   const insertCols = columns.filter((col) => payload[col] !== undefined);
   if (!insertCols.includes("updated_at") && hasUpdatedAt) {
     insertCols.push("updated_at");
@@ -419,6 +426,7 @@ const SPECIAL_HANDLERS: Record<
   routine_entries: applyRoutineEntries,
   routine_streaks: applyRoutineStreaks,
   routine_completion_events: applyRoutineCompletionEvents,
+  nutrition_goal_periods: applyNutritionGoalPeriodsPull,
 };
 
 /**

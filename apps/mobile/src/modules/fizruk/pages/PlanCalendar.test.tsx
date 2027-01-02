@@ -11,19 +11,26 @@
  *   - Month navigation (‹ / ›) moves the cursor and the title follows.
  */
 
-import { fireEvent, render } from "@testing-library/react-native";
+import { act, fireEvent, render } from "@testing-library/react-native";
 
 import { type PlannedWorkoutLike } from "@sergeant/fizruk-domain/domain/plan/index";
-import type { WorkoutTemplate } from "@sergeant/fizruk-domain/domain/types";
+import type {
+  Workout,
+  WorkoutTemplate,
+} from "@sergeant/fizruk-domain/domain/types";
 
 import { _getMMKVInstance } from "@/lib/storage";
 
 import {
+  __setFizrukSqliteCacheForTests,
   clearFizrukSqliteCache,
   getCachedFizrukSqliteState,
   type CachedMonthlyPlanState,
 } from "../lib/sqliteReader";
-import { __resetFizrukSqliteReadGateForTests } from "../lib/sqliteReadGate";
+import {
+  __resetFizrukSqliteReadGateForTests,
+  notifyFizrukSqliteCacheRefresh,
+} from "../lib/sqliteReadGate";
 
 import { PlanCalendar } from "./PlanCalendar";
 
@@ -216,9 +223,16 @@ describe("PlanCalendar (mobile)", () => {
       id: "wheavy",
       planned: false,
       startedAt: "2025-03-10T08:00:00.000Z",
+      endedAt: "2025-03-10T09:00:00.000Z",
+      groups: [],
+      warmup: null,
+      cooldown: null,
+      note: "",
       items: [
         {
           id: "bench",
+          exerciseId: "bench",
+          primaryGroup: "chest",
           type: "strength" as const,
           nameUk: "Жим лежачи",
           musclesPrimary: ["chest"],
@@ -229,7 +243,25 @@ describe("PlanCalendar (mobile)", () => {
           })),
         },
       ],
-    } satisfies PlannedWorkoutLike;
+    } satisfies Workout;
+
+    it("оновлює прогноз у відкритому календарі після завантаження тренувань із SQLite", () => {
+      const { getByLabelText, getAllByTestId } = render(
+        <PlanCalendar now={NOW} templates={[]} dailyLog={[]} />,
+      );
+      expect(getByLabelText(/^День 11.*немає недавніх тренувань/)).toBeTruthy();
+
+      act(() => {
+        __setFizrukSqliteCacheForTests({ workouts: [HEAVY_CHEST] });
+        notifyFizrukSqliteCacheRefresh();
+      });
+
+      expect(getByLabelText(/^День 11.*перевантаження/)).toBeTruthy();
+      fireEvent.press(getByLabelText(/^День 11/));
+      expect(
+        getAllByTestId("plan-recovery-summary-overworked"),
+      ).not.toHaveLength(0);
+    });
 
     it("marks the day after a heavy session as overworked (red dot)", () => {
       const { getAllByTestId } = render(
@@ -309,5 +341,36 @@ describe("PlanCalendar (mobile)", () => {
     // Template b's name appears under day 15 — the cell shows the
     // template label.
     expect(getByText("Спина + біцепс")).toBeTruthy();
+  });
+
+  it("оновлює вибраний шаблон у відкритій картці після синхронізації", () => {
+    function planFor(templateId: string): CachedMonthlyPlanState {
+      return {
+        reminderEnabled: false,
+        reminderHour: 12,
+        reminderMinute: 0,
+        days: { "2025-03-15": { templateId } },
+      };
+    }
+    __setFizrukSqliteCacheForTests({ monthlyPlan: planFor("tpl_a") });
+    const { getByLabelText } = render(
+      <PlanCalendar now={NOW} templates={SAMPLE_TEMPLATES} workouts={[]} />,
+    );
+    fireEvent.press(getByLabelText(/^День 15/));
+    expect(getByLabelText("Груди + трицепс").props.className).toContain(
+      "border-emerald-500",
+    );
+
+    act(() => {
+      __setFizrukSqliteCacheForTests({ monthlyPlan: planFor("tpl_b") });
+      notifyFizrukSqliteCacheRefresh();
+    });
+
+    expect(getByLabelText("Спина + біцепс").props.className).toContain(
+      "border-emerald-500",
+    );
+    expect(getByLabelText("Груди + трицепс").props.className).not.toContain(
+      "border-emerald-500",
+    );
   });
 });

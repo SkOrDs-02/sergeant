@@ -6,6 +6,7 @@ import {
   isEquipmentMissing,
   matchKitchenEquipment,
   normalizeCustomEquipment,
+  normalizeKitchenEquipment,
 } from "./kitchenEquipment";
 
 const LONE =
@@ -205,6 +206,35 @@ describe("canonicalizePreferred", () => {
       const twice = canonicalizePreferred(once);
       expect(twice, JSON.stringify(s)).toBe(once);
     }
+  });
+});
+
+describe("normalizeKitchenEquipment", () => {
+  it("прибирає повтори й невідомі id зі збереженого списку в порядку першої появи", () => {
+    expect(
+      normalizeKitchenEquipment(["oven", "stove", "oven", "unknown", "grill"]),
+    ).toEqual(["oven", "stove", "grill"]);
+  });
+});
+
+describe("isEquipmentMissing", () => {
+  it("не попереджає, якщо рецепт не потребує приладу або техніку ще не вказано", () => {
+    expect(isEquipmentMissing(["stove"], [], null)).toBe(false);
+    expect(isEquipmentMissing([], [], { id: "oven" })).toBe(false);
+  });
+
+  it("звіряє потрібний стандартний прилад зі списком кухні", () => {
+    expect(isEquipmentMissing(["oven", "stove"], [], { id: "oven" })).toBe(
+      false,
+    );
+    expect(isEquipmentMissing(["stove"], [], { id: "oven" })).toBe(true);
+  });
+
+  it("вважає невказаний власний прилад відсутнім навіть із заповненим списком", () => {
+    expect(isEquipmentMissing([], ["Казан"], { id: "other" })).toBe(true);
+    expect(
+      isEquipmentMissing([], ["Казан"], { id: "other", label: null }),
+    ).toBe(true);
   });
 });
 

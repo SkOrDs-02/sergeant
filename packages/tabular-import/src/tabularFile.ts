@@ -4,7 +4,7 @@ import {
   htmlTableToGrid,
   looksLikeHtmlTable,
 } from "./htmlTableGrid.js";
-import { looksLikeZip } from "./zipReader.js";
+import { looksLikeZip, ZipFormatError } from "./zipReader.js";
 import { XlsxFormatError, xlsxToGrid } from "./xlsxGrid.js";
 
 export type TabularSourceKind = "csv" | "sheet";
@@ -62,6 +62,7 @@ export function detectDelimiterByStructure(text: string): CsvDelimiter {
   const sample = text.slice(0, DELIMITER_SAMPLE_BYTES);
   let best: CsvDelimiter = ",";
   let bestScore = 0;
+  let bestHasRepeatedWidth = false;
 
   for (const delimiter of CANDIDATES) {
     const rows = tokenizeCsv(sample, delimiter).filter((r) => !isBlankRow(r));
@@ -76,9 +77,14 @@ export function detectDelimiterByStructure(text: string): CsvDelimiter {
       }
     }
     const score = modalRows * modalWidth;
-    if (score > bestScore) {
+    // Одна операція з комами в описі може дати більше полів за всю коротку
+    // виписку. Однакова ширина заголовка та операції є сильнішим сигналом.
+    const hasRepeatedWidth = modalRows >= 2;
+    if (!hasRepeatedWidth && bestHasRepeatedWidth) continue;
+    if ((hasRepeatedWidth && !bestHasRepeatedWidth) || score > bestScore) {
       bestScore = score;
       best = delimiter;
+      bestHasRepeatedWidth = hasRepeatedWidth;
     }
   }
   return best;
@@ -183,7 +189,7 @@ export function gridFromTabularFile(
     try {
       rows = xlsxToGrid(bytes, limit);
     } catch (err) {
-      if (err instanceof XlsxFormatError) {
+      if (err instanceof XlsxFormatError || err instanceof ZipFormatError) {
         throw new TabularImportError("unreadable_workbook");
       }
       throw new TabularImportError("unreadable_table");

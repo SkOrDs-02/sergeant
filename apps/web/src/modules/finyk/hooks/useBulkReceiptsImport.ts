@@ -22,12 +22,21 @@
  * Точка входу з бета-фідбеку №2 (2026-08-18) — `ReceiptScanSheet`
  * (пікер `multiple`, 2+ фото → стадія `batch`), НЕ `BulkImportSheet`.
  */
-import { useCallback, useState, type SetStateAction } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type SetStateAction,
+} from "react";
 import { useMutation } from "@tanstack/react-query";
 import { apiClient } from "@shared/api";
 import type { ReceiptDraft, ReceiptLookupRequest } from "@sergeant/api-client";
 import { formatReceiptError } from "../lib/receiptErrors";
-import { readReceiptImageFile } from "../lib/receiptImage";
+import {
+  readReceiptImageFile,
+  type ReceiptImagePayload,
+} from "../lib/receiptImage";
 import { parseDpsReceiptQrUrl } from "../lib/receiptQr";
 import { decodeQrFromImageFile } from "./useReceiptQrScanner";
 import { DPS_QR_SCAN_ENABLED } from "../components/receiptScan/dpsQrGate";
@@ -76,23 +85,23 @@ export interface UseBulkReceiptsImportOptions {
 
 async function fetchDraftForFile(
   file: File,
+  signal: AbortSignal,
   lookup: (req: ReceiptLookupRequest) => Promise<{ draft: ReceiptDraft }>,
-  analyze: (payload: {
-    image_base64: string;
-    mime_type: string;
-  }) => Promise<{ draft: ReceiptDraft }>,
+  analyze: (payload: ReceiptImagePayload) => Promise<{ draft: ReceiptDraft }>,
 ): Promise<ReceiptDraft> {
   // QR-lookup лише коли ДПС-гілка жива (`dpsQrGate.ts`) — інакше це
   // гарантована відмова + зайва латентність на КОЖНЕ фото пачки (той
   // самий гейт, що в одиночному `ReceiptScanSheet.handleFileSelected`).
   if (DPS_QR_SCAN_ENABLED) {
     const qrText = await decodeQrFromImageFile(file).catch(() => null);
+    signal.throwIfAborted();
     const lookupReq = qrText ? parseDpsReceiptQrUrl(qrText) : null;
     if (lookupReq) {
       try {
         const { draft } = await lookup(lookupReq);
         return draft;
       } catch {
+        signal.throwIfAborted();
         // ДПС не відповіла навіть з QR у фото — пробуємо vision на тому
         // самому фото (той самий "не питай юзера вдруге" принцип, що
         // одиночний флоу `ReceiptScanSheet`).
@@ -100,6 +109,7 @@ async function fetchDraftForFile(
     }
   }
   const imageResult = await readReceiptImageFile(file);
+  signal.throwIfAborted();
   if (!imageResult.ok) throw new Error(imageResult.error);
   const { draft } = await analyze(imageResult.payload);
   return draft;
@@ -112,14 +122,27 @@ export function useBulkReceiptsImport({
   const [items, setItems] = useState<BatchReceiptItem[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const recognition = useRef<AbortController | null>(null);
+
+  useEffect(() => () => recognition.current?.abort(), []);
 
   const lookupMutation = useMutation({
-    mutationFn: (req: ReceiptLookupRequest) =>
-      apiClient.finyk.lookupReceipt(req),
+    mutationFn: ({
+      body,
+      signal,
+    }: {
+      body: ReceiptLookupRequest;
+      signal: AbortSignal;
+    }) => apiClient.finyk.lookupReceipt(body, { signal }),
   });
   const analyzeMutation = useMutation({
-    mutationFn: (payload: { image_base64: string; mime_type: string }) =>
-      apiClient.finyk.analyzeReceipt(payload),
+    mutationFn: ({
+      body,
+      signal,
+    }: {
+      body: ReceiptImagePayload;
+      signal: AbortSignal;
+    }) => apiClient.finyk.analyzeReceipt(body, { signal }),
   });
   const { saveReceipt } = useReceiptSave({ storage, onReceiptLinked });
 
@@ -134,6 +157,10 @@ export function useBulkReceiptsImport({
 
   const startFiles = useCallback(
     async (files: File[]) => {
+      recognition.current?.abort();
+      const controller = new AbortController();
+      recognition.current = controller;
+      const { signal } = controller;
       const capped = files.slice(0, BATCH_RECEIPTS_MAX_FILES);
       const initial: BatchReceiptItem[] = capped.map((file, i) => ({
         id: `${i}-${file.name}-${file.size}`,
@@ -154,9 +181,11 @@ export function useBulkReceiptsImport({
         try {
           const draft = await fetchDraftForFile(
             file,
-            (req) => lookupMutation.mutateAsync(req),
-            (payload) => analyzeMutation.mutateAsync(payload),
+            signal,
+            (body) => lookupMutation.mutateAsync({ body, signal }),
+            (body) => analyzeMutation.mutateAsync({ body, signal }),
           );
+          if (signal.aborted) return;
           // Порожній драфт («схоже, не чек» — бета-фідбек №3) не має чого
           // зберігати: авто-виключаємо з галочки, бейдж пояснює чому;
           // людина може відкрити повний review, заповнити поля — і чек
@@ -167,6 +196,7 @@ export function useBulkReceiptsImport({
             included: !draftNeedsAttention(draft),
           });
         } catch (err) {
+          if (signal.aborted) return;
           patchItem(item.id, {
             status: "fetch-error",
             included: false,
@@ -174,6 +204,7 @@ export function useBulkReceiptsImport({
           });
         }
       }
+      recognition.current = null;
       setIsProcessing(false);
     },
     [lookupMutation, analyzeMutation, patchItem],
@@ -201,7 +232,8 @@ export function useBulkReceiptsImport({
           return {
             ...x,
             draft: nextDraft,
-            included: autoReinclude ? true : x.included,
+            included:
+              !receiptTotalMissing(nextDraft) && (x.included || autoReinclude),
           };
         }),
       );
@@ -253,6 +285,8 @@ export function useBulkReceiptsImport({
   }, [items, patchItem, saveReceipt]);
 
   const reset = useCallback(() => {
+    recognition.current?.abort();
+    recognition.current = null;
     setItems([]);
     setIsProcessing(false);
     setIsSaving(false);

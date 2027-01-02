@@ -9,11 +9,28 @@ import {
   rescaleTableWeights,
   setTableExercise,
   tableExerciseNames,
+  tableNotice,
   tableSummary,
   tableWarnings,
+  writeWorkoutTable,
   TABLE_LB_FACTOR,
 } from "./tableAttachment";
 import { AttachmentPrepError } from "./attachmentFiles";
+import {
+  countTableDuplicates,
+  recordAttachmentWorkoutTable,
+} from "../../../lib/chatActions/fizrukActions/attachmentWorkoutTable";
+
+vi.mock(
+  "../../../lib/chatActions/fizrukActions/attachmentWorkoutTable",
+  async (original) => ({
+    ...(await original<
+      typeof import("../../../lib/chatActions/fizrukActions/attachmentWorkoutTable")
+    >()),
+    countTableDuplicates: vi.fn(() => 0),
+    recordAttachmentWorkoutTable: vi.fn(),
+  }),
+);
 
 function table(rows: string[][]): AttachmentTableResponse {
   return {
@@ -48,6 +65,38 @@ beforeEach(() => {
 });
 
 describe("buildTableRecord", () => {
+  it("reports duplicate workout days and skipped rows together", () => {
+    const record = buildTableRecord(
+      table([["2026-12-01 18:00:00", "Squat", "", "5"]]),
+      0,
+    );
+    expect(tableNotice(record)).toBeNull();
+    if (!record.data) throw new Error("Expected workout table data");
+    expect(record.data.workouts[0]?.exercises[0]?.sets[0]?.weight).toBeNull();
+    record.data.skippedRows = 1;
+    vi.mocked(countTableDuplicates).mockReturnValueOnce(1);
+    expect(tableNotice(record)).toBe(
+      "За 1 день тренування вже є, його пропущу. 1 рядок без дати чи вправи пропустив.",
+    );
+  });
+
+  it("does not summarize or save a draft with no recognized table", async () => {
+    const record = {
+      ...buildTableRecord(
+        table([["2026-12-01 18:00:00", "Squat", "10", "5"]]),
+        0,
+      ),
+      data: null,
+    };
+    const card = { record, state: "pending" as const, reviewed: true };
+    expect(tableNotice(record)).toBeNull();
+    expect(tableSummary(record)).toBe("");
+    expect(tableWarnings(card)).toEqual([]);
+    await expect(writeWorkoutTable(card)).rejects.toThrow(
+      "not a workout table",
+    );
+  });
+
   it("одна картка на файл: усі тренування, спільне зіставлення вправ", () => {
     const record = buildTableRecord(
       table([
@@ -95,7 +144,25 @@ describe("buildTableRecord", () => {
       "squat_barbell",
     ]);
     const lb = rescaleTableWeights(picked, TABLE_LB_FACTOR);
-    expect(lb.workouts[0]!.exercises[0]!.sets[0]!.weight).toBe(45.36);
+    expect(lb.workouts[0]!.exercises[0]!.sets[0]!.weight).toBeCloseTo(
+      45.359237,
+      8,
+    );
+  });
+
+  it("зберігає точність початкових фунтів у чернетці й округлює один раз при записі", async () => {
+    const source = table([["2026-12-01 18:00:00", "Squat", "2.5", "5"]]);
+    source.mapping.weightUnit = "lb";
+    const record = buildTableRecord(source, 0);
+    expect(record.data?.workouts[0]?.exercises[0]?.sets[0]?.weight).toBeCloseTo(
+      1.133980925,
+      8,
+    );
+    const write = vi.mocked(recordAttachmentWorkoutTable);
+    write.mockReturnValueOnce({ written: 1, duplicates: 0, sets: 1 });
+    await writeWorkoutTable({ record, state: "pending", reviewed: true });
+    const saved = write.mock.lastCall?.[0];
+    expect(saved?.workouts[0]?.exercises[0]?.sets[0]?.weight).toBe(1.13);
   });
 
   it("без підходів і понад 200 тренувань: зрозуміла відмова", () => {

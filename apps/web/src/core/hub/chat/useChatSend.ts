@@ -51,7 +51,7 @@ import {
   reportExecutedTools,
   runSecondToolRound,
 } from "./secondToolRound";
-import { buildTurnCards, markCardsAfterFailedSynthesis } from "./turnCards";
+import { buildTurnCards, withFailedSynthesis } from "./turnCards";
 import { historyForServer, turnRefsField, withTurnRefs } from "./turnRefs";
 import { isFileTurn } from "./fileTurn";
 import {
@@ -586,7 +586,10 @@ export function useChatSend({
             const synthesisOpts = {
               signal,
               abort: () => ac.abort(),
-              onText: (acc: string) => patchTurn({ text: prefix + acc }),
+              onText: (acc: string) => {
+                followUpText = acc;
+                patchTurn({ text: prefix + acc });
+              },
             };
             // Той самий preset і на турі синтезу: інструкція має діяти й
             // після `remember`, і цей запит теж має списатись із
@@ -665,23 +668,13 @@ export function useChatSend({
             followUpText = outcome.kind === "text" ? outcome.text : "";
           } catch (e2) {
             synthesisFailed = true;
+            const errorText = friendlyChatError(e2);
             setTurnMessages((m) =>
-              m.map((x) => {
-                if (x.id !== assistantId) return x;
-                // AI-6: картки синтезу, що впав (див. `turnCards.ts`).
-                const patchedCards = x.cards
-                  ? markCardsAfterFailedSynthesis(x.cards)
-                  : undefined;
-                return {
-                  ...x,
-                  // `prefix` уже закінчується порожнім рядком, коли не
-                  // порожній сам; окремі `\n\n` дали б чотири переноси
-                  // з карткою і два ведучі — без неї.
-                  text: `${prefix}${friendlyChatError(e2)}`,
-                  error: true,
-                  ...(patchedCards ? { cards: patchedCards } : {}),
-                };
-              }),
+              m.map((x) =>
+                x.id === assistantId
+                  ? withFailedSynthesis(x, prefix, followUpText, errorText)
+                  : x,
+              ),
             );
           }
 

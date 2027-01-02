@@ -53,13 +53,15 @@ const water = {
 
 describe("лічильник: dual-write і читач", () => {
   let handle: Awaited<ReturnType<typeof createTestSqlite>>;
+  let clientTime: string;
 
   beforeEach(async () => {
     handle = await createTestSqlite();
+    clientTime = T1;
     registerRoutineDualWriteContext({
       getUserId: () => USER_ID,
       getMigrationClient: async () => handle.client,
-      getNow: () => T1,
+      getNow: () => clientTime,
       logger: vi.fn(),
     });
     vi.mocked(enqueueOutboxUpsert).mockClear();
@@ -137,6 +139,34 @@ describe("лічильник: dual-write і читач", () => {
     const after = state({ habits: [{ ...water, countTarget: 5 }] });
     expect(diffRoutineDualWriteOps(before, after).map((o) => o.kind)).toEqual([
       "habit-upsert",
+    ]);
+  });
+
+  it("скидає лічильник лише за вибраний день і синхронізує це один раз", async () => {
+    const previousDay = "2026-11-17";
+    const today = "2026-11-18";
+    const before = state({
+      habits: [water],
+      counts: { w: { [previousDay]: 3, [today]: 2 } },
+    });
+    await dualWriteRoutineState(state(), before);
+    vi.mocked(enqueueOutboxUpsert).mockClear();
+
+    clientTime = "2026-11-18T10:00:01.000+00:00";
+    const after = { ...before, counts: { w: { [previousDay]: 3 } } };
+    await dualWriteRoutineState(before, after);
+    const rehydrated = { ...after, counts: { w: { [previousDay]: 3 } } };
+    await dualWriteRoutineState(after, rehydrated);
+
+    const cache = await refreshSqliteRoutineState(handle.client, USER_ID);
+    expect(cache.counts).toEqual({ w: { [previousDay]: 3 } });
+    const payloads = vi.mocked(enqueueOutboxUpsert).mock.calls.map((c) => c[1]);
+    expect(payloads).toEqual([
+      expect.objectContaining({
+        table: "routine_habit_counts",
+        op: "delete",
+        row: { id: `w__${today}`, user_id: USER_ID },
+      }),
     ]);
   });
 });

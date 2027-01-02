@@ -90,7 +90,7 @@ export function ManualExpenseRateRow({
   if (!isManualFxCurrency(currency)) return null;
   const symbol = currencySymbol(currency);
   const own = rateOn === OWN_RATE;
-  const parsed = parseRate(rate);
+  const parsed = rateOn ? parseRate(rate) : null;
 
   return (
     <div className="mt-2">
@@ -118,7 +118,7 @@ export function ManualExpenseRateRow({
                     "{rate}",
                     formatNumberUk(parsed, {
                       minimumFractionDigits: 2,
-                      maximumFractionDigits: 4,
+                      maximumFractionDigits: 6,
                     }),
                   )
                   .replace("{symbol}", symbol)}, ${
@@ -134,20 +134,21 @@ export function ManualExpenseRateRow({
                 : t.loading}
           </span>
         </p>
-        <Button
-          type="button"
-          variant="text"
-          size="sm"
-          className="shrink-0"
-          disabled={disabled}
-          aria-label={own ? undefined : t.changeAria}
-          onClick={() => {
-            if (own) setValue("rate", UAH_FIELDS.rate);
-            setValue("rateOn", own ? UAH_FIELDS.rateOn : OWN_RATE);
-          }}
-        >
-          {own ? t.useNbu : t.change}
-        </Button>
+        {problem !== "signedOut" && (
+          <Button
+            type="button"
+            variant="text"
+            size="sm"
+            className="shrink-0"
+            disabled={disabled}
+            aria-label={own ? undefined : t.changeAria}
+            onClick={() =>
+              setValue("rateOn", own ? UAH_FIELDS.rateOn : OWN_RATE)
+            }
+          >
+            {own ? t.useNbu : t.change}
+          </Button>
+        )}
       </div>
       {own && (
         <div className="mt-1">

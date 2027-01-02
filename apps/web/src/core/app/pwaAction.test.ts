@@ -1,38 +1,41 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  PWA_ACTION_KEY,
+  clearPendingPwaAction,
+  readPendingPwaAction,
+  rememberPwaAction,
+} from "./pwaAction";
 
-const { safeReadStringLSMock, safeRemoveLSMock } = vi.hoisted(() => ({
-  safeReadStringLSMock: vi.fn(),
-  safeRemoveLSMock: vi.fn(),
-}));
-
-vi.mock("@shared/lib/storage/storage", () => ({
-  safeReadStringLS: safeReadStringLSMock,
-  safeRemoveLS: safeRemoveLSMock,
-}));
-
-import { consumePwaAction, PWA_ACTION_KEY } from "./pwaAction";
-
-describe("pwaAction — consumePwaAction", () => {
+describe("PWA pending action", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    sessionStorage.clear();
+    localStorage.clear();
   });
 
-  it("returns null when no pending action is stored", () => {
-    safeReadStringLSMock.mockReturnValue(null);
-    expect(consumePwaAction()).toBeNull();
-    expect(safeRemoveLSMock).not.toHaveBeenCalled();
+  it("returns null for absent and empty records", () => {
+    expect(readPendingPwaAction()).toBeNull();
+    sessionStorage.setItem(PWA_ACTION_KEY, "");
+    localStorage.setItem(PWA_ACTION_KEY, "");
+    expect(readPendingPwaAction()).toBeNull();
+    clearPendingPwaAction();
+    expect(sessionStorage.getItem(PWA_ACTION_KEY)).toBeNull();
+    expect(localStorage.getItem(PWA_ACTION_KEY)).toBeNull();
   });
 
-  it("returns the stored action and clears the key", () => {
-    safeReadStringLSMock.mockReturnValue("add-expense");
-    expect(consumePwaAction()).toBe("add-expense");
-    expect(safeReadStringLSMock).toHaveBeenCalledWith(PWA_ACTION_KEY);
-    expect(safeRemoveLSMock).toHaveBeenCalledWith(PWA_ACTION_KEY);
+  it("keeps the action in this tab until it is handled", () => {
+    rememberPwaAction("add_meal");
+    expect(readPendingPwaAction()).toBe("add_meal");
+    expect(readPendingPwaAction()).toBe("add_meal");
+    expect(localStorage.getItem(PWA_ACTION_KEY)).toBeNull();
+    clearPendingPwaAction();
+    expect(readPendingPwaAction()).toBeNull();
   });
 
-  it("treats empty strings as absent", () => {
-    safeReadStringLSMock.mockReturnValue("");
-    expect(consumePwaAction()).toBeNull();
-    expect(safeRemoveLSMock).not.toHaveBeenCalled();
+  it("uses a previously stored action if there is no tab action", () => {
+    localStorage.setItem(PWA_ACTION_KEY, "add_habit");
+    expect(readPendingPwaAction()).toBe("add_habit");
+    clearPendingPwaAction();
+    expect(localStorage.getItem(PWA_ACTION_KEY)).toBeNull();
   });
 });

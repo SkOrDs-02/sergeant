@@ -63,6 +63,10 @@
 
 - ESLint + jsx-a11y; кастомний `packages/eslint-plugin-sergeant-design`
 - Веб: Vitest + Playwright (у т.ч. a11y)
+- Запис історії вебдіалогу зберігає стан маршруту та ідентифікатори
+  відкритих батьківських діалогів. Під час навігації історією
+  [`useHistoryDismiss`](../../../apps/web/src/shared/hooks/useHistoryDismiss.ts)
+  закриває діалоги, яких немає в записі призначення.
 
 ## Примітки для редизайну / UI work
 

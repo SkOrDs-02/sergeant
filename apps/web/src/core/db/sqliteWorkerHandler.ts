@@ -15,7 +15,11 @@
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 
 import { kvvfsSnapshotToBytes } from "./kvvfsConvert";
-import { pruneOrphanPartitions, type PrunePool } from "./sqliteWorkerPrune";
+import {
+  pruneOrphanPartitions,
+  unlinkSqliteFile,
+  type PrunePool,
+} from "./sqliteWorkerPrune";
 import type {
   SqliteWorkerDiagnostics,
   SqliteWorkerRequest,
@@ -220,7 +224,7 @@ export function createSqliteWorkerHandler(): SqliteWorkerHandler {
         // `/sergeant-…db`. Голе ім'я тихо повертало `false`, і файл розділу
         // на виході не стирався взагалі, доки його не прибирав примусовий
         // prune на наступному старті (знайдено 2026-11-19).
-        if (pool && openDbName) pool.unlink(`/${openDbName}`);
+        if (pool && openDbName) unlinkSqliteFile(pool, `/${openDbName}`);
         return { id, ok: true, kind: "wipe" };
       }
       case "prune": {

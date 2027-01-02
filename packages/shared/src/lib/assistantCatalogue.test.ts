@@ -1,10 +1,12 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   ASSISTANT_CAPABILITIES,
   ASSISTANT_CAPABILITY_NEW_WINDOW_DAYS,
   CAPABILITY_MODULE_ORDER,
   CAPABILITY_MODULE_META,
   getCapabilityServerTool,
+  getToolModule,
+  getToolProgressLabel,
   getQuickActionCapabilities,
   groupCapabilitiesByModule,
   isActiveQuickActionModule,
@@ -16,6 +18,21 @@ import {
   type AssistantCapability,
   type CapabilityModule,
 } from "./assistantCatalogue";
+
+describe("серверний інструмент у каталозі", () => {
+  it("знаходить модуль і підпис кроку для відомого інструмента", () => {
+    expect(getToolModule("create_transaction")).toBe("finyk");
+    expect(getToolProgressLabel("set_budget_limit")).toBe("Ставлю ліміт");
+  });
+
+  it.each(["budget_risks", "unregistered-tool", ""])(
+    "використовує нейтральний стан для %j",
+    (tool) => {
+      expect(getToolModule(tool)).toBe("unknown");
+      expect(getToolProgressLabel(tool)).toBeNull();
+    },
+  );
+});
 
 // Mirrors RISKY_TOOLS in apps/web/src/core/lib/hubChatActionCards.ts.
 // Hardcoded here because @sergeant/shared cannot depend on app code.
@@ -364,6 +381,24 @@ describe("isRecentCapability", () => {
 
   it("29 days ago (1 day inside the boundary) is still recent", () => {
     expect(isRecentCapability("2026-08-13", NOW)).toBe(true);
+  });
+
+  it("прибирає позначку новинки рівно опівночі за Києвом", () => {
+    const since = "2026-08-12";
+    const midnight = new Date("2026-09-10T21:00:00.000Z");
+    const beforeMidnight = new Date(midnight.getTime() - 1);
+    const now = vi.spyOn(Date, "now").mockReturnValue(beforeMidnight.getTime());
+
+    try {
+      expect(isRecentCapability(since, beforeMidnight)).toBe(true);
+      expect(isRecentCapability(since)).toBe(true);
+
+      now.mockReturnValue(midnight.getTime());
+      expect(isRecentCapability(since, midnight)).toBe(false);
+      expect(isRecentCapability(since)).toBe(false);
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it("a release from ~4.5 months ago (the compare_weeks regression) is NOT recent", () => {

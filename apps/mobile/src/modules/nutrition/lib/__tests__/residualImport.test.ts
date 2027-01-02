@@ -23,7 +23,9 @@ import {
   WATER_LOG_KEY,
 } from "@sergeant/nutrition-domain";
 import { STORAGE_KEYS } from "@sergeant/shared";
+import Database from "better-sqlite3";
 
+import { migrateNutrition, type SqliteMigrationClient } from "../clientMigrate";
 import { __testing, importNutritionResidualFromMmkv } from "../residualImport";
 
 const allKeys = [
@@ -122,7 +124,11 @@ describe("importNutritionResidualFromMmkv", () => {
     mockSafeReadStringLS.mockImplementation((key: string) =>
       key === NUTRITION_ACTIVE_PANTRY_KEY ? "pantry-1" : null,
     );
-    mockApplyNutritionDualWriteOps.mockResolvedValue({ applied: 1 });
+    mockApplyNutritionDualWriteOps.mockResolvedValue({
+      applied: 1,
+      errored: 0,
+      skipped: 0,
+    });
 
     const client = { all: jest.fn() };
     await expect(
@@ -159,6 +165,103 @@ describe("importNutritionResidualFromMmkv", () => {
       "disk full",
     );
     warn.mockRestore();
+  });
+
+  it.each([0, 1])(
+    "retains all legacy keys and retries after an SQLite write failure with %i applied ops",
+    async (applied) => {
+      const waterLog = { "2026-05-04": 250, "2026-05-05": 450 };
+      mockSafeReadLS.mockImplementation((key: string) =>
+        key === WATER_LOG_KEY ? waterLog : null,
+      );
+      mockSafeReadStringLS.mockReturnValue(null);
+      mockApplyNutritionDualWriteOps
+        .mockResolvedValueOnce({ applied, errored: 2 - applied, skipped: 0 })
+        .mockResolvedValueOnce({ applied: 2, errored: 0, skipped: 0 });
+
+      const client = {} as never;
+      await expect(
+        importNutritionResidualFromMmkv(client, "user-1"),
+      ).resolves.toEqual({ imported: applied > 0, cleaned: false });
+      expect(mockSafeRemoveLS).not.toHaveBeenCalled();
+
+      await expect(
+        importNutritionResidualFromMmkv(client, "user-1"),
+      ).resolves.toEqual({ imported: true, cleaned: true });
+      const [first, retry] = mockApplyNutritionDualWriteOps.mock.calls;
+      expect(first?.[1]).toHaveLength(2);
+      expect(retry).toEqual(first);
+      expect(mockSafeRemoveLS.mock.calls.map(([key]) => key)).toEqual(allKeys);
+    },
+  );
+
+  it("recovers an interrupted water-log import and preserves a newer SQLite row", async () => {
+    const { applyNutritionDualWriteOps } = jest.requireActual<
+      typeof import("../sqliteWriter/adapter")
+    >("../sqliteWriter/adapter");
+    mockApplyNutritionDualWriteOps.mockImplementation((client, ops, options) =>
+      applyNutritionDualWriteOps(client, ops, { ...options, logger: () => {} }),
+    );
+    const legacy = new Map([
+      [WATER_LOG_KEY, { "2026-05-04": 250, "2026-05-05": 450 }],
+    ]);
+    mockSafeReadLS.mockImplementation((key: string) => legacy.get(key) ?? null);
+    mockSafeReadStringLS.mockReturnValue(null);
+    mockSafeRemoveLS.mockImplementation(
+      (key: string) => void legacy.delete(key),
+    );
+
+    const db = new Database(":memory:");
+    const client: SqliteMigrationClient = {
+      exec: (sql) => void db.exec(sql),
+      run: (sql, params) => void db.prepare(sql).run(...(params ?? [])),
+      all: <R extends Record<string, unknown>>(
+        sql: string,
+        params?: readonly unknown[],
+      ) => db.prepare<unknown[], R>(sql).all(...(params ?? [])),
+    };
+    try {
+      await migrateNutrition(client);
+      db.exec(`
+        CREATE TRIGGER reject_one_date BEFORE INSERT ON nutrition_water_log
+        WHEN NEW.date_key = '2026-05-05'
+        BEGIN
+          SELECT RAISE(ABORT, 'SQLite write interrupted');
+        END;
+      `);
+      const rows = db.prepare(
+        "SELECT date_key, volume_ml FROM nutrition_water_log ORDER BY date_key",
+      );
+
+      await expect(
+        importNutritionResidualFromMmkv(client, "user-1"),
+      ).resolves.toEqual({
+        imported: true,
+        cleaned: false,
+      });
+      expect(rows.all()).toEqual([{ date_key: "2026-05-04", volume_ml: 250 }]);
+      expect(legacy.has(WATER_LOG_KEY)).toBe(true);
+
+      db.exec(`
+        DROP TRIGGER reject_one_date;
+        UPDATE nutrition_water_log
+           SET volume_ml = 900, updated_at = '2026-05-06T10:00:00.000Z'
+         WHERE date_key = '2026-05-04';
+      `);
+      await expect(
+        importNutritionResidualFromMmkv(client, "user-1"),
+      ).resolves.toEqual({
+        imported: true,
+        cleaned: true,
+      });
+      expect(rows.all()).toEqual([
+        { date_key: "2026-05-04", volume_ml: 900 },
+        { date_key: "2026-05-05", volume_ml: 450 },
+      ]);
+      expect(legacy.has(WATER_LOG_KEY)).toBe(false);
+    } finally {
+      db.close();
+    }
   });
 
   it("normalizes internal snapshot extractors defensively", () => {

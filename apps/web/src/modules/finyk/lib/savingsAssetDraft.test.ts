@@ -18,6 +18,42 @@ describe("savingsAssetDraft", () => {
     expect(parseDecimal("abc")).toBeNull();
   });
 
+  describe("межі дат форми активу", () => {
+    const deposit = {
+      ...emptySavingsDraft("deposit", "2026-01-10"),
+      name: "Депозит",
+      invested: "100000",
+      ratePct: "15",
+    };
+    const ovdp = {
+      ...emptySavingsDraft("ovdp", "2026-01-01"),
+      name: "ОВДП",
+      invested: "9700",
+      count: "10",
+      couponRatePct: "16",
+    };
+
+    it.each([
+      ["дата початку депозиту", { ...deposit, date: "1969-12-31" }],
+      ["дата завершення депозиту", { ...deposit, endDate: "2100-01-02" }],
+      ["дата погашення ОВДП", { ...ovdp, maturityDate: "2100-01-02" }],
+    ] as const)("відхиляє дату за дозволеною межею: %s", (_, draft) => {
+      expect(buildSavingsAsset(draft, opts)).toBeNull();
+    });
+
+    it("зберігає включні межі дат і депозит без кінцевої дати", () => {
+      expect(
+        buildSavingsAsset({ ...deposit, date: "1970-01-01" }, opts)?.deposit,
+      ).toMatchObject({ startDate: "1970-01-01", endDate: null });
+      expect(
+        buildSavingsAsset({ ...deposit, endDate: "2100-01-01" }, opts)?.deposit,
+      ).toMatchObject({ endDate: "2100-01-01" });
+      expect(
+        buildSavingsAsset({ ...ovdp, maturityDate: "2100-01-01" }, opts)?.ovdp,
+      ).toMatchObject({ maturityDate: "2100-01-01" });
+    });
+  });
+
   it("депозит: дефолтний податок 23%, внесок і кешована вартість", () => {
     const draft = {
       ...emptySavingsDraft("deposit", "2026-01-10"),

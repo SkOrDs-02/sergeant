@@ -135,6 +135,16 @@ describe("normalizeFinykBackup", () => {
     ).toThrow(/networthHistory/);
   });
 
+  it("зберігає історію капіталу з резервної копії", () => {
+    const networthHistory = [
+      { month: "2026-10", networth: 145_500 },
+      { month: "2026-11", networth: -25_300 },
+    ];
+    expect(normalizeFinykBackup({ version: 1, networthHistory })).toMatchObject(
+      { networthHistory },
+    );
+  });
+
   it("rejects malformed customCategories rows", () => {
     expect(() =>
       normalizeFinykBackup({

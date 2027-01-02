@@ -65,6 +65,8 @@ export default function SiteHeader() {
   const currentProps = (href: string) =>
     href === current ? ({ "aria-current": "page" } as const) : {};
   const headerRef = useRef<HTMLElement>(null);
+  const menuToggleRef = useRef<HTMLElement>(null);
+  const mobileNavRef = useRef<HTMLElement>(null);
 
   // Відкрите меню має закриватись і без повторного тапу по бургеру:
   // Escape із клавіатури і тап повз меню – базові очікування від
@@ -72,7 +74,11 @@ export default function SiteHeader() {
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key !== "Escape") return;
+      if (mobileNavRef.current?.contains(document.activeElement)) {
+        menuToggleRef.current?.focus();
+      }
+      setOpen(false);
     };
     const onPointer = (e: PointerEvent) => {
       if (!headerRef.current?.contains(e.target as Node)) setOpen(false);
@@ -140,6 +146,7 @@ export default function SiteHeader() {
             className="group lg:hidden"
           >
             <summary
+              ref={menuToggleRef}
               aria-label={open ? "Закрити меню" : "Відкрити меню"}
               className="inline-flex min-h-11 min-w-11 cursor-pointer list-none items-center justify-center text-foreground-strong transition hover:bg-cardline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink [&::-webkit-details-marker]:hidden"
             >
@@ -165,6 +172,7 @@ export default function SiteHeader() {
             </summary>
             <nav
               id="mobile-nav"
+              ref={mobileNavRef}
               aria-label="Мобільна навігація"
               className="absolute left-0 right-0 top-full z-10 flex flex-col gap-0 border-b border-cardline bg-background px-5 pb-4 shadow-lg sm:px-8 lg:hidden"
             >
@@ -173,10 +181,12 @@ export default function SiteHeader() {
                   <p className="pt-4 text-xs font-bold text-subtle">
                     {group.label}
                   </p>
+                  {/* Явний tabIndex лишає посилання у порядку Tab у WebKit. */}
                   {group.items.map((item) => (
                     <a
                       key={item.href}
                       href={item.href}
+                      tabIndex={0}
                       className={mobileNavLink}
                       onClick={() => setOpen(false)}
                       {...currentProps(item.href)}

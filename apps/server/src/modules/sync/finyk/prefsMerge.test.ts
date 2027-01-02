@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   deviceTag,
+  FINYK_PREFS_META_MAX,
   legacyFullToDelta,
   hasMeta,
   stripPrefsRowMeta,
@@ -449,6 +450,38 @@ describe("повний знімок старого клієнта над ряд�
   });
 });
 
+describe("stripPrefsRowMeta", () => {
+  it("вирізає службові мітки з обʼєкта, не змінюючи рядок БД", () => {
+    const meta = Object.freeze({ floor: 123 });
+    const prefs = Object.freeze({ merchantRules: [], _sync: meta });
+    const row = Object.freeze({ prefs_json: prefs, show_balance: false });
+
+    const stripped = stripPrefsRowMeta(row);
+
+    expect(stripped).toEqual({
+      prefs_json: { merchantRules: [] },
+      show_balance: false,
+    });
+    expect(stripped).not.toBe(row);
+    expect(row.prefs_json._sync).toBe(meta);
+  });
+
+  it("залишає рядок зі скалярним значенням JSONB без змін", () => {
+    const row = { prefs_json: false, show_balance: true };
+    expect(stripPrefsRowMeta(row)).toBe(row);
+  });
+
+  it.each(["{", "null", "42", '"старий формат"', "[]"])(
+    "зберігає prefs_json без обʼєкта міток (%s) без змін",
+    (raw) => {
+      const row = { prefs_json: raw, show_balance: true };
+
+      expect(stripPrefsRowMeta(row)).toBe(row);
+      expect(row.prefs_json).toBe(raw);
+    },
+  );
+});
+
 describe("детермінований тайбрейк рівних міток", () => {
   const planA = { v: 2, scalars: { monthlyPlanJson: '{"income":1}' } } as const;
   const planB = { v: 2, scalars: { monthlyPlanJson: '{"income":2}' } } as const;
@@ -475,6 +508,105 @@ describe("детермінований тайбрейк рівних міток"
     expect(tagA).not.toBe(tagB);
     expect(run("A")).toBe(run("B"));
   });
+});
+
+describe("мітки синхронізації старих пристроїв", () => {
+  it("з однаковим часом правка без id пристрою не витісняє правку з тегом", () => {
+    const now = T("10:00");
+    const fromPhone = mergeFinykPrefsDelta(
+      blank(),
+      { v: 2, scalars: { showBalance: false } },
+      now,
+      deviceTag("phone"),
+    );
+
+    const withoutDevice = mergeFinykPrefsDelta(
+      fromPhone.state,
+      { v: 2, scalars: { showBalance: true } },
+      now,
+      deviceTag(null),
+    );
+
+    expect(withoutDevice.state.showBalance).toBe(false);
+    expect(withoutDevice.effective).toEqual({ v: 2 });
+  });
+
+  it("зливає рядок зі старими мітками без тегів і зберігає їх при обрізці", () => {
+    const now = T("10:00");
+    const excluded = Array.from(
+      { length: FINYK_PREFS_META_MAX - 2 },
+      (_, i) => `old-tx-${i}`,
+    );
+    const stored: FinykPrefsState = {
+      ...blank(),
+      excluded,
+      monthlyPlanJson: '{"income":10000}',
+      prefs: {
+        _sync: {
+          floor: 0,
+          ts: {
+            "s:bal": now,
+            "s:plan": now,
+            ...Object.fromEntries(excluded.map((id) => [`e:${id}`, now])),
+          },
+        },
+      },
+    };
+    const phone = deviceTag("phone");
+
+    const tied = mergeFinykPrefsDelta(
+      stored,
+      { v: 2, scalars: { showBalance: false } },
+      now,
+      phone,
+    );
+    expect(tied.state.showBalance).toBe(false);
+
+    const compacted = mergeFinykPrefsDelta(
+      tied.state,
+      exclude("new-tx"),
+      T("10:01"),
+      phone,
+    );
+    const meta = readMeta(compacted.state.prefs);
+
+    expect(compacted.state.monthlyPlanJson).toBe(stored.monthlyPlanJson);
+    expect(compacted.state.excluded).toContain("new-tx");
+    expect(Object.keys(meta.ts)).toHaveLength(FINYK_PREFS_META_MAX);
+    expect(meta.floor).toBe(now);
+    expect(meta.ts["s:plan"]).toBe(now);
+    expect(meta.dv).not.toHaveProperty("s:plan");
+    expect(meta.dv["s:bal"]).toBe(phone);
+  });
+});
+
+it("видалення без ідентичності для порожнього рахунку не створює мітки", () => {
+  const raw = { v: 2, cash: { clear: true } };
+  const delta = parseFinykPrefsDelta(raw);
+  expect(delta).toEqual(raw);
+  if (!delta) throw new Error("delta must parse");
+  const cleared = mergeFinykPrefsDelta(blank(), delta, T("10:00"));
+
+  expect(cashOf2(cleared.state)).toBeUndefined();
+  expect(cleared.effective).toEqual({ v: 2 });
+  expect(readMeta(cleared.state.prefs).ts).toEqual({});
+});
+
+it("валідує нову дельту над старим списком з пошкодженими правилами", () => {
+  const keep = rule("r1", "магазин");
+  const incoming = rule("r2", "кавʼярня", "cafe");
+  const stored: FinykPrefsState = {
+    ...blank(),
+    prefs: { merchantRules: [null, {}, keep] },
+  };
+
+  const next = apply(
+    stored,
+    { v: 2, rules: { upsert: [incoming], remove: [] } },
+    T("10:00"),
+  );
+
+  expect(next.prefs["merchantRules"]).toEqual([keep, incoming]);
 });
 
 describe("v2: ідентичність рахунку готівки (baseCreatedAt)", () => {
@@ -607,6 +739,23 @@ describe("legacy-знімок старого клієнта над рядком 
     ...over,
   });
 
+  it("перший старий знімок додає рахунок, якщо готівку ще не видаляли", () => {
+    const state = apply(blank(), exclude("tx-keep"), T("10:00"));
+    expect(readMeta(state.prefs).ts).not.toHaveProperty("cdel");
+
+    const snapshot = cols({
+      cashOnHand: { initialAmount: 1200, createdAt: 2000 },
+    });
+    const merged = leg(state, snapshot, T("10:01"));
+
+    expect(cashOf2(merged)).toMatchObject({
+      initialAmount: 1200,
+      createdAt: 2000,
+    });
+    expect(merged.excluded).toEqual(["tx-keep"]);
+    expect(readMeta(merged.prefs).ts["ca:2000"]).toBe(T("10:01"));
+  });
+
   it("не воскрешає видалений рахунок готівки й видалене правило", () => {
     let s = apply(
       blank(),
@@ -645,6 +794,52 @@ describe("legacy-знімок старого клієнта над рядком 
     expect((s.prefs["merchantRules"] as unknown[]).length).toBe(0);
   });
 
+  it.each([
+    ["10:01", false],
+    ["10:02", false],
+    ["10:03", true],
+  ])(
+    "приймає старий знімок з іншим рахунком лише після видалення (%s)",
+    (opTime, acceptsCash) => {
+      const previous = apply(
+        blank(),
+        { v: 2, cash: { create: { initialAmount: 900, createdAt: 1000 } } },
+        T("10:00"),
+      );
+      const deleted = apply(
+        previous,
+        { v: 2, cash: { clear: true, baseCreatedAt: 1000 } },
+        T("10:02"),
+      );
+      const snapshot = cols({
+        cashOnHand: {
+          initialAmount: 1200,
+          createdAt: 2000,
+          adjustments: [{ id: "cash-adjustment", amount: 500, at: 2100 }],
+        },
+      });
+      const merged = mergeFinykPrefsDelta(
+        deleted,
+        legacyFullToDelta(snapshot),
+        T(opTime),
+        "",
+        { legacy: true },
+      );
+
+      if (acceptsCash) {
+        expect(cashOf2(merged.state)).toMatchObject({
+          initialAmount: 1200,
+          createdAt: 2000,
+          adjustments: [{ id: "cash-adjustment", amount: 500, at: 2100 }],
+        });
+        expect(merged.effective.cash?.create?.createdAt).toBe(2000);
+      } else {
+        expect(cashOf2(merged.state)).toBeUndefined();
+        expect(merged.effective.cash).toBeUndefined();
+      }
+    },
+  );
+
   it("не перетирає чинний рахунок з іншою ідентичністю", () => {
     let s = apply(
       blank(),
@@ -667,6 +862,42 @@ describe("legacy-знімок старого клієнта над рядком 
     );
     expect(cashOf2(s)?.createdAt).toBe(2000);
     expect(cashOf2(s)?.initialAmount).toBe(1);
+  });
+
+  it("старий знімок не відновлює зняте виключення й скасоване відхилення підписки", () => {
+    const first = apply(
+      blank(),
+      {
+        v: 2,
+        excluded: { add: ["tx-restored"], remove: [] },
+        dismissed: { add: ["sub-restored"], remove: [] },
+      },
+      T("10:00"),
+    );
+    const restored = apply(
+      first,
+      {
+        v: 2,
+        excluded: { add: [], remove: ["tx-restored"] },
+        dismissed: { add: [], remove: ["sub-restored"] },
+      },
+      T("10:01"),
+    );
+
+    const uploaded = leg(
+      restored,
+      cols(
+        {},
+        {
+          excluded: ["tx-restored", "tx-new"],
+          dismissed: ["sub-restored", "sub-new"],
+        },
+      ),
+      T("10:03"),
+    );
+
+    expect(uploaded.excluded).toEqual(["tx-new"]);
+    expect(uploaded.dismissed).toEqual(["sub-new"]);
   });
 
   it("скаляри знімка утверджуються за LWW (showBalance=true, очищений план)", () => {
@@ -750,6 +981,77 @@ describe("невідомі й нові поля готівки та prefs_json",
     expect(
       (s.prefs["cashOnHand"] as Record<string, unknown>)["futureCash"],
     ).toBe(8);
+  });
+});
+
+it("давнє видалення сумісного поля не стирає новіший запис", () => {
+  const state = apply(
+    blank(),
+    { v: 2, extra: { set: { futureTop: "new" }, remove: [] } },
+    T("10:02"),
+  );
+  const remove: FinykPrefsDelta = {
+    v: 2,
+    extra: { set: {}, remove: ["futureTop"] },
+  };
+
+  const stale = mergeFinykPrefsDelta(state, remove, T("10:01"));
+  expect(stale.effective.extra).toBeUndefined();
+  expect(stale.state.prefs["futureTop"]).toBe("new");
+
+  const fresh = mergeFinykPrefsDelta(state, remove, T("10:03"));
+  expect(fresh.effective.extra).toEqual(remove.extra);
+  expect(fresh.state.prefs).not.toHaveProperty("futureTop");
+});
+
+describe("злиття над пошкодженими мітками сервера", () => {
+  const currentRule = rule("r1", "магазин");
+
+  it("зберігає правило й приймає дельту, коли карта міток пошкоджена", () => {
+    const stored: FinykPrefsState = {
+      ...blank(),
+      prefs: {
+        merchantRules: [currentRule],
+        _sync: { floor: "пошкоджене значення", ts: null, dv: [] },
+      },
+    };
+    const opTime = T("10:01");
+
+    const merged = apply(stored, exclude("tx-new"), opTime);
+
+    expect(merged.prefs["merchantRules"]).toEqual([currentRule]);
+    expect(merged.excluded).toEqual(["tx-new"]);
+    expect(merged.prefs["_sync"]).toEqual({
+      floor: 0,
+      ts: { "e:tx-new": opTime },
+      dv: { "e:tx-new": "" },
+    });
+  });
+
+  it("зберігає справні мітки поруч із пошкодженими значеннями", () => {
+    const ruleTime = T("10:00");
+    const stored: FinykPrefsState = {
+      ...blank(),
+      prefs: {
+        merchantRules: [currentRule],
+        _sync: {
+          floor: 0,
+          ts: { "r:r1": ruleTime, "r:r2": "не час" },
+          dv: { "r:r1": "phone", "r:r2": 42 },
+        },
+      },
+    };
+    const opTime = T("10:01");
+
+    const merged = apply(stored, exclude("tx-new"), opTime);
+
+    expect(merged.prefs["merchantRules"]).toEqual([currentRule]);
+    expect(merged.excluded).toEqual(["tx-new"]);
+    expect(merged.prefs["_sync"]).toEqual({
+      floor: 0,
+      ts: { "r:r1": ruleTime, "e:tx-new": opTime },
+      dv: { "r:r1": "phone", "e:tx-new": "" },
+    });
   });
 });
 

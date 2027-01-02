@@ -66,6 +66,20 @@ beforeEach(() => {
 });
 
 describe("recordAttachmentWorkoutTable", () => {
+  it("honors explicit creation even for an exact catalog name and shares the new ID across the table", () => {
+    const workouts = [workout("2026-12-01"), workout("2026-12-03")];
+    for (const w of workouts) w.exercises[0]!.catalogId = "__new__";
+    recordAttachmentWorkoutTable({ workouts, skippedRows: 0 }, NOW);
+
+    const created = vi.mocked(persistFizrukCustomExercises).mock.lastCall?.[0];
+    expect(created).toHaveLength(1);
+    const id = created?.[0]?.id;
+    expect(id).toMatch(/^custom_/);
+    expect(
+      persist.mock.lastCall?.[0].map((w) => w.items[0]?.exerciseId),
+    ).toEqual([id, id]);
+  });
+
   it("пише всі тренування одним збереженням, новіші першими", () => {
     const r = recordAttachmentWorkoutTable(
       {

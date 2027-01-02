@@ -13,7 +13,30 @@ import {
   PANTRY_CATEGORY_NAME_MAX_LEN,
   PANTRY_CATEGORY_RESOLVE_MAX_NAMES,
   PantryCategoryResolveSchema,
+  REFINE_PRIOR_RESULT_MAX_BYTES,
+  RefinePhotoSchema,
 } from "./api";
+
+describe("RefinePhotoSchema", () => {
+  const image_base64 = "a".repeat(100);
+
+  it("приймає запит без результату попереднього аналізу", () => {
+    expect(RefinePhotoSchema.safeParse({ image_base64 }).success).toBe(true);
+  });
+
+  it("перевіряє розмір JSON з багатобайтовими символами", () => {
+    const prior_result = "ї".repeat((REFINE_PRIOR_RESULT_MAX_BYTES - 2) / 2);
+    expect(
+      RefinePhotoSchema.safeParse({ image_base64, prior_result }).success,
+    ).toBe(true);
+    expect(
+      RefinePhotoSchema.safeParse({
+        image_base64,
+        prior_result: prior_result + "ї",
+      }).success,
+    ).toBe(false);
+  });
+});
 
 describe("BarcodeProductSchema", () => {
   it("accepts a fully-populated OFF product", () => {

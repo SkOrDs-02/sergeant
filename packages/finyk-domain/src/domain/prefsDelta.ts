@@ -224,10 +224,10 @@ function setDelta(prev: string[], next: string[]): IdSetDelta | undefined {
 
 function applySet(list: string[], d: IdSetDelta | undefined): string[] {
   if (!d) return list;
-  const out = [...list];
-  for (const id of strList(d.add)) if (!out.includes(id)) out.push(id);
+  const present = new Set(list);
+  const added = strList(d.add).filter((id) => !present.has(id));
   const drop = new Set(strList(d.remove));
-  return out.filter((x) => !drop.has(x));
+  return [...list, ...added].filter((id) => !drop.has(id));
 }
 
 export function isRule(v: unknown): v is Json {
@@ -651,6 +651,16 @@ function rulesOf(prefs: Json): Json[] {
     : [];
 }
 
+function rulesById(prefs: Json): Map<string, Json> {
+  const byId = new Map<string, Json>();
+  for (const rule of rulesOf(prefs)) {
+    const id = rule["id"] as string;
+    // Читання налаштувань і накладання дельти беруть перший старий дубль.
+    if (!byId.has(id)) byId.set(id, rule);
+  }
+  return byId;
+}
+
 /** Що змінилось між `prev` і `next`; `{ v: 2 }`, якщо нічого. */
 export function computePrefsDelta(
   prev: PrefsLike,
@@ -689,15 +699,13 @@ export function computePrefsDelta(
 
   const p = prefsObj(prev.prefsJson);
   const n = prefsObj(next.prefsJson);
-  const prevRules = rulesOf(p);
-  const nextRules = rulesOf(n);
-  const prevById = new Map(prevRules.map((r) => [r["id"] as string, r]));
-  const nextIds = new Set(nextRules.map((r) => r["id"] as string));
-  const upsert = nextRules.filter((r) => {
-    const old = prevById.get(r["id"] as string);
+  const prevRules = rulesById(p);
+  const nextRules = rulesById(n);
+  const upsert = [...nextRules.values()].filter((r) => {
+    const old = prevRules.get(r["id"] as string);
     return !old || stableStringify(old) !== stableStringify(r);
   });
-  const remove = [...prevById.keys()].filter((id) => !nextIds.has(id));
+  const remove = [...prevRules.keys()].filter((id) => !nextRules.has(id));
   if (upsert.length || remove.length) out.rules = { upsert, remove };
 
   const topExtra = extraDelta(p, n, PREFS_KNOWN_KEYS);
@@ -792,15 +800,25 @@ export function applyPrefsDelta(
     showBalance = delta.scalars.showBalance;
 
   if (delta.rules) {
-    let rules = rulesOf(prefs);
+    const rules = rulesOf(prefs);
+    const positions = new Map<string, number>();
+    rules.forEach((rule, index) => {
+      const id = rule["id"] as string;
+      // Як і раніше, у старому стані з дублем правимо першу позицію.
+      if (!positions.has(id)) positions.set(id, index);
+    });
     for (const r of delta.rules.upsert.filter(isRule)) {
-      const i = rules.findIndex((x) => x["id"] === r["id"]);
-      if (i >= 0) rules[i] = r;
-      else rules.push(r);
+      const id = r["id"] as string;
+      const index = positions.get(id);
+      if (index === undefined) {
+        positions.set(id, rules.length);
+        rules.push(r);
+      } else {
+        rules[index] = r;
+      }
     }
     const drop = new Set(strList(delta.rules.remove));
-    rules = rules.filter((r) => !drop.has(r["id"] as string));
-    prefs["merchantRules"] = rules;
+    prefs["merchantRules"] = rules.filter((r) => !drop.has(r["id"] as string));
   }
 
   applyExtra(prefs, delta.extra);

@@ -7,6 +7,7 @@ import { mergeItems } from "./mergeItems.js";
 import {
   capSources,
   consumeFromSources,
+  consumeFromSourcesDetailed,
   latestPackGrams,
   pantrySourcesInvariantHolds,
   sourcesTotal,
@@ -85,6 +86,15 @@ describe("receiptQtyToBase (рішення 7)", () => {
     expect(receiptQtyToBase(1, "уп")).toBeNull();
     expect(receiptQtyToBase(null, "кг")).toBeNull();
     expect(receiptQtyToBase(0, "кг")).toBeNull();
+  });
+
+  it("не створює синтетичну покупку без числового залишку або одиниці", () => {
+    expect(
+      syntheticSource({ name: "Борошно", qty: null, unit: "г" }),
+    ).toBeNull();
+    expect(
+      syntheticSource({ name: "Борошно", qty: 500, unit: null }),
+    ).toBeNull();
   });
 });
 
@@ -290,6 +300,78 @@ describe("consumeFromSources + applyConsumeToPantryItem (кейс 10)", () => {
     expect(next.sources![1]!.qty).toBe(1100);
   });
 
+  it("списує давнішу покупку першою, навіть якщо її чек імпортували пізніше", () => {
+    const recent = {
+      ...fromReceipt("Йогурт новий 300 г", 1, "300г", "2026-08-28"),
+      name: "Йогурт",
+    };
+    const older = {
+      ...fromReceipt("Йогурт старий 200 г", 1, "200г", "2026-08-23"),
+      name: "Йогурт",
+    };
+    const [stored] = mergeItems(mergeItems([], [recent]), [older]);
+    const result = applyConsumeToPantryItem(stored!, 120);
+
+    expect(result?.item?.qty).toBe(380);
+    expect(
+      result?.item?.sources?.map(({ addedAt, qty }) => [addedAt, qty]),
+    ).toEqual([
+      ["2026-08-28", 300],
+      ["2026-08-23", 80],
+    ]);
+    expect(stored?.sources?.map(({ qty }) => qty)).toEqual([300, 200]);
+  });
+
+  it("починає з давнішої покупки обраного варіанта й добирає зі старого залишку без дати", () => {
+    const recent = source("Йогурт обраний", 160, "г", "2026-08-28");
+    const other = source("Йогурт інший", 200, "г", "2026-08-25");
+    const older = source("Йогурт обраний", 80, "г", "2026-08-23");
+    const undated = { ...source("Залишок", 40, "г"), addedAt: null };
+
+    expect(
+      consumeFromSourcesDetailed(
+        [recent, other, older, undated],
+        100,
+        "Йогурт обраний",
+      ),
+    ).toEqual({
+      sources: [
+        recent,
+        other,
+        { ...undated, qty: 20, originalQty: 40, packCount: null },
+      ],
+      shortfall: 0,
+    });
+  });
+
+  it.each([
+    ["2026-08-23", "2026-08-23"],
+    ["2026-08-23T23:30:00-02:00", "2026-08-24T01:30:00Z"],
+  ])(
+    "зберігає порядок джерел з однаковою датою або моментом (%s, %s)",
+    (firstDate, secondDate) => {
+      const recent = source("Пізніша покупка", 50, "г", "2026-08-28");
+      const first = source("Перший чек", 50, "г", firstDate);
+      const second = source("Другий чек", 50, "г", secondDate);
+
+      expect(consumeFromSources([recent, first, second], 50)).toEqual([
+        recent,
+        second,
+      ]);
+    },
+  );
+
+  it("зберігає взаємний порядок старих джерел з невалідною або відсутньою датою", () => {
+    const dated = source("Датована покупка", 30, "г", "2026-08-26");
+    const invalid = source("Бита дата покупки", 30, "г", "2026-11-31");
+    const undated = { ...source("Залишок", 30, "г"), addedAt: null };
+
+    expect(consumeFromSources([dated, invalid, undated], 40)).toEqual([
+      dated,
+      { ...undated, qty: 20, originalQty: 30, packCount: null },
+    ]);
+  });
+
   it("вичерпаний варіант зникає, а нестача добирається з наступного", () => {
     const next = consumeFromSources(
       item.sources,
@@ -305,6 +387,36 @@ describe("consumeFromSources + applyConsumeToPantryItem (кейс 10)", () => {
     const res = applyConsumeToPantryItem(item, 5000)!;
     expect(res.item).toBeNull();
   });
+
+  it("не списує зайве з придатного залишку через пошкоджений відʼємний варіант", () => {
+    const good = source("Молоко", 1000);
+    const sources = [source("Старий запис", -100), good];
+    expect(consumeFromSourcesDetailed(sources, 200)).toEqual({
+      sources: [{ ...good, qty: 800, originalQty: 1000, packCount: null }],
+      shortfall: 0,
+    });
+    expect(good.qty).toBe(1000);
+  });
+
+  it("повертає фактичну нестачу за браку і пропускає нечисловий варіант", () => {
+    expect(
+      consumeFromSourcesDetailed(
+        [source("Пошкоджений", Number.NaN), source("Придатний", 120)],
+        200,
+        "Відсутній бренд",
+      ),
+    ).toEqual({ sources: [], shortfall: 80 });
+  });
+
+  it.each([0, -50, Number.NaN])(
+    "зберігає залишок і не створює нестачу для непридатного списання %s",
+    (amount) => {
+      const original = [source("Молоко", 900)];
+      const result = consumeFromSourcesDetailed(original, amount);
+      expect(result).toEqual({ sources: original, shortfall: 0 });
+      expect(original[0]?.qty).toBe(900);
+    },
+  );
 
   it("позиція без варіантів списується як раніше", () => {
     const plain: PantryItem = {

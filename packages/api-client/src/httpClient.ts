@@ -190,7 +190,11 @@ function combineSignals(
     if (userSignal.aborted) ac.abort(userSignal.reason);
     else userSignal.addEventListener("abort", onUserAbort, { once: true });
   }
-  const timer = setTimeout(() => ac.abort(new Error("timeout")), timeoutMs);
+  const timer = setTimeout(() => {
+    const error = new Error("timeout");
+    error.name = "TimeoutError";
+    ac.abort(error);
+  }, timeoutMs);
   return {
     signal: ac.signal,
     cancel: () => {
@@ -225,7 +229,7 @@ function safeParseJson(
  * HTTP `Retry-After` → мілісекунди. RFC 9110 §10.2.3 дозволяє дві форми:
  *   - `delta-seconds` (ціле ≥0)
  *   - `HTTP-date` (абсолютний час)
- * Повертаємо `undefined` для відсутніх, порожніх, мінусових, NaN.
+ * Повертаємо `undefined`, якщо обчислена затримка не є скінченною й додатною.
  */
 export function parseRetryAfterMs(
   value: string | null,
@@ -234,17 +238,10 @@ export function parseRetryAfterMs(
   if (!value) return undefined;
   const trimmed = value.trim();
   if (!trimmed) return undefined;
-  // Спочатку пробуємо delta-seconds — численний формат трапляється найчастіше
-  // (429-и від Monobank, Cloudflare тощо).
-  if (/^\d+$/.test(trimmed)) {
-    const sec = Number(trimmed);
-    if (!Number.isFinite(sec) || sec <= 0) return undefined;
-    return sec * 1000;
-  }
-  const absMs = Date.parse(trimmed);
-  if (!Number.isFinite(absMs)) return undefined;
-  const delta = absMs - nowMs;
-  return delta > 0 ? delta : undefined;
+  const delayMs = /^\d+$/.test(trimmed)
+    ? Number(trimmed) * 1000
+    : Date.parse(trimmed) - nowMs;
+  return Number.isFinite(delayMs) && delayMs > 0 ? delayMs : undefined;
 }
 
 /**
@@ -284,9 +281,8 @@ export function generateTraceparent(): string | null {
 
 function bytesToHex(bytes: Uint8Array): string {
   let out = "";
-  for (let i = 0; i < bytes.length; i++) {
-    const b = bytes[i] ?? 0;
-    out += b.toString(16).padStart(2, "0");
+  for (const byte of bytes) {
+    out += byte.toString(16).padStart(2, "0");
   }
   return out;
 }
@@ -301,6 +297,33 @@ function networkMessage(cause: unknown): string {
   }
   const msg = cause instanceof Error ? cause.message : "";
   return msg || "Мережева помилка";
+}
+
+/** Fetch може відхилити запит під час зʼєднання або читання тіла. */
+function transportError(
+  cause: unknown,
+  url: string,
+  signal?: AbortSignal,
+): ApiError {
+  const reason = signal?.aborted ? (signal.reason ?? cause) : cause;
+  const name = (reason as { name?: unknown } | null | undefined)?.name;
+  if (signal?.aborted || name === "AbortError" || name === "TimeoutError") {
+    return new ApiError({
+      kind: "aborted",
+      message:
+        name === "TimeoutError"
+          ? "Час очікування вичерпано"
+          : "Запит скасовано",
+      url,
+      cause,
+    });
+  }
+  return new ApiError({
+    kind: "network",
+    message: networkMessage(cause),
+    url,
+    cause,
+  });
 }
 
 /**
@@ -339,10 +362,8 @@ export function createHttpClient(config: HttpClientConfig = {}): HttpClient {
     // server-span-и до згенерованого traceId. Сервер віддає ту саму
     // traceId назад через `X-Trace-Id` — Sentry-events на клієнті можна
     // склеїти з server-логами одним grep-ом.
-    if (typeof globalThis !== "undefined") {
-      const tp = generateTraceparent();
-      if (tp) h.set("traceparent", tp);
-    }
+    const tp = generateTraceparent();
+    if (tp) h.set("traceparent", tp);
     if (defaultHeaders) {
       for (const [k, v] of Object.entries(defaultHeaders)) {
         if (v !== undefined && v !== null) h.set(k, v);
@@ -372,9 +393,8 @@ export function createHttpClient(config: HttpClientConfig = {}): HttpClient {
     const url = resolveUrl(baseUrl, prefixed, opts.query);
     const fetchFn = fetchImpl ?? globalThis.fetch;
     const headers = await buildHeaders(opts);
-    const { signal, cancel } = combineSignals(opts.signal, opts.timeoutMs);
-
     const reqBody = serializeBody(opts.body);
+    const { signal, cancel } = combineSignals(opts.signal, opts.timeoutMs);
     const init: RequestInit = {
       method: opts.method ?? (opts.body != null ? "POST" : "GET"),
       credentials: opts.credentials ?? defaultCredentials,
@@ -397,27 +417,7 @@ export function createHttpClient(config: HttpClientConfig = {}): HttpClient {
       }
     } catch (cause) {
       cancel();
-      const name =
-        cause && typeof (cause as { name?: unknown }).name === "string"
-          ? (cause as { name: string }).name
-          : "";
-      if (name === "AbortError" || name === "TimeoutError") {
-        throw new ApiError({
-          kind: "aborted",
-          message:
-            name === "TimeoutError"
-              ? "Час очікування вичерпано"
-              : "Запит скасовано",
-          url,
-          cause,
-        });
-      }
-      throw new ApiError({
-        kind: "network",
-        message: networkMessage(cause),
-        url,
-        cause,
-      });
+      throw transportError(cause, url, signal);
     }
 
     if (opts.parse === "raw") {
@@ -430,12 +430,7 @@ export function createHttpClient(config: HttpClientConfig = {}): HttpClient {
       bodyText = await res.text();
     } catch (cause) {
       cancel();
-      throw new ApiError({
-        kind: "network",
-        message: networkMessage(cause),
-        url,
-        cause,
-      });
+      throw transportError(cause, url, signal);
     }
     cancel();
 

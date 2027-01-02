@@ -270,6 +270,39 @@ describe("ItemEditSheet", () => {
     expect(undo).not.toHaveBeenCalled();
   });
 
+  it("після відмови запису лишає аркуш відкритим і дозволяє повторити", () => {
+    const undo = vi.fn();
+    const onAddToShopping = vi
+      .fn()
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true);
+    const onClose = vi.fn();
+    render(
+      <Harness
+        onFinish={() => undo}
+        onAddToShopping={onAddToShopping}
+        onClose={onClose}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Закінчилось" }));
+    fireEvent.click(screen.getByRole("button", { name: "Додати в покупки" }));
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Не вдалося додати в покупки. Спробуй ще раз.",
+    );
+    expect(
+      screen.getByRole("button", { name: "Повернути в комору" }),
+    ).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Додати в покупки" }));
+
+    expect(onAddToShopping).toHaveBeenNthCalledWith(1, "Молоко");
+    expect(onAddToShopping).toHaveBeenNthCalledWith(2, "Молоко");
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(undo).not.toHaveBeenCalled();
+  });
+
   it("«Повернути в комору» відкочує «Закінчилось»", () => {
     const undo = vi.fn();
     render(<Harness onFinish={() => undo} />);

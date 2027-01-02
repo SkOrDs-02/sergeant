@@ -107,13 +107,58 @@ describe("HabitForm", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("blocks a reversed date range and opens its options so the dates can be corrected", () => {
+    const onSubmit = jest.fn();
+    const onClose = jest.fn();
+    render(
+      <HabitForm
+        open
+        onClose={onClose}
+        routine={makeRoutine()}
+        onSubmit={onSubmit}
+        testID="habit-form"
+      />,
+    );
+    fireEvent.changeText(screen.getByLabelText("Назва звички"), "Читання");
+    fireEvent.press(screen.getByTestId("habit-form-advanced-toggle"));
+    fireEvent.changeText(screen.getByLabelText("Дата початку"), "2026-06-15");
+    fireEvent.changeText(
+      screen.getByLabelText("Дата завершення"),
+      "2026-06-14",
+    );
+    fireEvent.press(screen.getByTestId("habit-form-advanced-toggle"));
+    fireEvent.press(screen.getByText("Додати"));
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(
+      screen.getByText("Кінець не може бути раніше за початок."),
+    ).toBeTruthy();
+    fireEvent.changeText(
+      screen.getByLabelText("Дата завершення"),
+      "2026-06-15",
+    );
+    expect(
+      screen.queryByText("Кінець не може бути раніше за початок."),
+    ).toBeNull();
+    fireEvent.press(screen.getByText("Додати"));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        startDate: "2026-06-15",
+        endDate: "2026-06-15",
+      }),
+    );
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("exposes the weekday picker when recurrence flips to weekly", () => {
+    const onSubmit = jest.fn();
     render(
       <HabitForm
         open
         onClose={jest.fn()}
         routine={makeRoutine()}
-        onSubmit={jest.fn()}
+        onSubmit={onSubmit}
         testID="habit-form"
       />,
     );
@@ -128,6 +173,85 @@ describe("HabitForm", () => {
 
     expect(screen.getByTestId("habit-form-weekdays-day-0")).toBeTruthy();
     expect(screen.getByTestId("habit-form-weekdays-day-6")).toBeTruthy();
+    for (const day of [0, 2, 3, 4, 5, 6, 1]) {
+      fireEvent.press(screen.getByTestId(`habit-form-weekdays-day-${day}`));
+    }
+    expect(screen.getByTestId("habit-form-weekdays-day-1")).toBeChecked();
+    fireEvent.changeText(screen.getByLabelText("Назва звички"), "Планування");
+    fireEvent.press(screen.getByText("Додати"));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ recurrence: "weekly", weekdays: [1] }),
+    );
+  });
+
+  it.each([false, true])(
+    "saves schedule options (clear selections: %s)",
+    (clear) => {
+      const onSubmit = jest.fn();
+      render(
+        <HabitForm
+          open
+          onClose={jest.fn()}
+          routine={makeRoutine({
+            tags: [{ id: "study", name: "Навчання" }],
+            categories: [
+              { id: "home", name: "Вдома", emoji: "🏠" },
+              { id: "work", name: "Робота" },
+            ],
+          })}
+          onSubmit={onSubmit}
+          testID="habit-form"
+        />,
+      );
+      fireEvent.changeText(screen.getByLabelText("Назва звички"), "Читати");
+      fireEvent.press(screen.getByTestId("habit-form-emoji-toggle"));
+      fireEvent.press(screen.getByTestId("habit-form-emoji-run"));
+      expect(screen.queryByTestId("habit-form-emoji-run")).toBeNull();
+      fireEvent.press(screen.getByTestId("habit-form-reminder-twice"));
+      expect(screen.getByTestId("habit-form-reminder-twice")).toBeSelected();
+      fireEvent.press(screen.getByTestId("habit-form-advanced-toggle"));
+      fireEvent.press(screen.getByTestId("habit-form-tag-study"));
+      fireEvent.press(screen.getByTestId("habit-form-category-home"));
+      expect(screen.getByTestId("habit-form-tag-study")).toBeSelected();
+      expect(screen.getByTestId("habit-form-category-home")).toBeSelected();
+      if (clear) {
+        fireEvent.press(screen.getByTestId("habit-form-tag-none"));
+        fireEvent.press(screen.getByTestId("habit-form-category-none"));
+        fireEvent.press(screen.getByTestId("habit-form-reminder-clear"));
+      }
+      fireEvent.press(screen.getByText("Додати"));
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          emoji: "run",
+          tagIds: clear ? [] : ["study"],
+          categoryId: clear ? null : "home",
+          reminderTimes: clear ? [] : ["08:00", "20:00"],
+          timeOfDay: clear ? "" : "08:00",
+        }),
+      );
+    },
+  );
+
+  it("starts a clean draft after closing an unsaved form", () => {
+    const props = {
+      onClose: jest.fn(),
+      onSubmit: jest.fn(),
+      routine: makeRoutine(),
+    };
+    const sheet = render(<HabitForm {...props} open />);
+    fireEvent.press(screen.getByText("Додати"));
+    expect(screen.getByText("Додай назву звички.")).toBeTruthy();
+    fireEvent.changeText(screen.getByLabelText("Назва звички"), "Чернетка");
+    expect(screen.queryByText("Додай назву звички.")).toBeNull();
+    fireEvent.press(screen.getByText("Більше опцій"));
+    fireEvent.press(screen.getByText("Скасувати"));
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+    expect(props.onSubmit).not.toHaveBeenCalled();
+
+    sheet.rerender(<HabitForm {...props} open={false} />);
+    sheet.rerender(<HabitForm {...props} open />);
+    expect(screen.getByLabelText("Назва звички")).toHaveDisplayValue("");
+    expect(screen.queryByLabelText("Дата початку")).toBeNull();
   });
 
   it("populates every field when editing an existing habit", () => {

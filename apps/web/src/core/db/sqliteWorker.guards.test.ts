@@ -10,6 +10,7 @@
  * Перший тест ловить саме таку правку.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 
 vi.mock("@sqlite.org/sqlite-wasm", () => ({ default: vi.fn() }));
 
@@ -82,4 +83,40 @@ describe("вхідні гейти воркера", () => {
     // а `id: undefined` у відповіді клієнт усе одно не зміг би віднести.
     expect(posted).toHaveLength(0);
   });
+
+  it.each([
+    {
+      caseName: "рядкова помилка ініціалізації",
+      id: 12,
+      failure: "SQLite не ініціалізовано",
+      error: {
+        name: "Error",
+        message: "SQLite не ініціалізовано",
+        resultCode: null,
+      },
+    },
+    {
+      caseName: "помилка SQLite з числовим кодом",
+      id: 13,
+      failure: Object.assign(new Error("unable to open database file"), {
+        name: "SQLite3Error",
+        resultCode: 14,
+      }),
+      error: {
+        name: "SQLite3Error",
+        message: "unable to open database file",
+        resultCode: 14,
+      },
+    },
+  ])(
+    "повертає id і дані помилки: $caseName",
+    async ({ id, failure, error }) => {
+      vi.mocked(sqlite3InitModule).mockRejectedValueOnce(failure);
+      deliver("", { id, kind: "openMemory" });
+
+      await vi.waitFor(() => {
+        expect(posted).toEqual([{ id, ok: false, error }]);
+      });
+    },
+  );
 });

@@ -43,6 +43,8 @@ export interface ReportBarChartProps {
   colorClass: string;
   maxValue?: number;
   unit?: string;
+  todayKey?: string;
+  showRecordedZeros?: boolean;
 }
 
 export function ReportBarChart({
@@ -51,12 +53,16 @@ export function ReportBarChart({
   colorClass,
   maxValue,
   unit = "",
+  todayKey = localDateKey(),
+  showRecordedZeros = false,
 }: ReportBarChartProps) {
-  const [selected, setSelected] = useState<number | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
 
   const vals = dates.map((d) => data[d] ?? 0);
   const max = maxValue || Math.max(...vals, 1);
-  const hasData = vals.some((v) => v > 0);
+  const hasData = showRecordedZeros
+    ? dates.some((date) => data[date] !== undefined)
+    : vals.some((v) => v > 0);
   const isWeek = dates.length <= 7;
 
   if (!hasData) {
@@ -68,16 +74,15 @@ export function ReportBarChart({
   }
 
   const step = labelStep(dates.length);
-  const todayKey = localDateKey();
-  const selectedDate = selected !== null ? dates[selected] : undefined;
-  const selectedVal = selected !== null ? vals[selected] : undefined;
+  const selectedDate =
+    selected !== null && dates.includes(selected) ? selected : null;
 
   return (
     <View>
       <View className="mb-1 h-4 items-center justify-center">
-        {selectedDate !== undefined && selectedVal !== undefined ? (
+        {selectedDate !== null ? (
           <Text className="text-center text-2xs text-text">
-            {formatTooltip(selectedDate, selectedVal, unit)}
+            {formatTooltip(selectedDate, data[selectedDate] ?? 0, unit)}
           </Text>
         ) : null}
       </View>
@@ -86,17 +91,23 @@ export function ReportBarChart({
         className="h-20 flex-row items-end gap-0.5"
         accessibilityLabel="Графік"
       >
-        {vals.map((v, i) => {
-          const dk = dates[i];
-          if (dk === undefined) return null;
+        {dates.map((dk) => {
+          if (showRecordedZeros && data[dk] === undefined) {
+            return <View key={dk} className="flex-1" />;
+          }
+          const v = data[dk] ?? 0;
           const pct = Math.max(0, Math.min(100, (v / max) * 100));
           const isToday = dk === todayKey;
-          const isSelected = selected === i;
+          const isSelected = selectedDate === dk;
           return (
             <Pressable
               key={dk}
               accessibilityRole="button"
-              onPress={() => setSelected(isSelected ? null : i)}
+              accessibilityLabel={formatTooltip(dk, v, unit)}
+              accessibilityState={{ selected: isSelected }}
+              onPress={() =>
+                setSelected((previous) => (previous === dk ? null : dk))
+              }
               className="h-full flex-1 items-center justify-end"
             >
               <View
@@ -120,7 +131,7 @@ export function ReportBarChart({
             <Text
               key={d}
               className={`flex-1 text-center text-2xs leading-tight ${
-                selected === i ? "font-medium text-text" : "text-muted"
+                selectedDate === d ? "font-medium text-text" : "text-muted"
               }`}
             >
               {show ? formatLabel(d, isWeek) : ""}
@@ -136,18 +147,23 @@ export interface ReportDeltaProps {
   cur: number;
   prev: number;
   higherIsBetter?: boolean;
+  percentPoints?: boolean;
 }
 
 export function ReportDelta({
   cur,
   prev,
   higherIsBetter = true,
+  percentPoints = false,
 }: ReportDeltaProps) {
   if (prev === 0 && cur === 0) return null;
-  if (prev === 0) return <Text className="text-xs text-muted">—</Text>;
+  if (prev === 0 && !percentPoints)
+    return <Text className="text-xs text-muted">—</Text>;
 
   const diff = cur - prev;
-  const pct = Math.round((diff / prev) * 100);
+  const change = percentPoints
+    ? `${diff} п.п.`
+    : `${Math.round((diff / prev) * 100)}%`;
   const positive = higherIsBetter ? diff >= 0 : diff <= 0;
   const sign = diff >= 0 ? "+" : "";
   const trendingUp = diff >= 0;
@@ -163,7 +179,7 @@ export function ReportDelta({
       )}
       <Text className={`text-2xs ${colorClass}`}>
         {sign}
-        {pct}%
+        {change}
       </Text>
     </View>
   );

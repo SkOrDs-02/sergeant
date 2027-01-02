@@ -166,6 +166,33 @@ describe("parseLoosePantryText", () => {
         { name: "цукор", qty: 50000, unit: "г", notes: null },
       ]);
     });
+
+    it.each(["100001 десятків яєць", "Яйця 100001 десятків"])(
+      "застосовує межу кількості після переведення десятків у штуки: %s",
+      (input) => {
+        expect(parseLoosePantryText(input)).toEqual([
+          expect.objectContaining({ qty: null, unit: null }),
+        ]);
+      },
+    );
+
+    it("імпортує дробові й тисячні кількості з різних рядків списку", () => {
+      expect(
+        parseLoosePantryText(
+          "2 1/2 десятка яєць;\nБорошно 1 250 г, Молоко 0,5 л",
+        ),
+      ).toEqual([
+        { name: "яєць", qty: 25, unit: "шт", notes: null },
+        { name: "Борошно", qty: 1250, unit: "г", notes: null },
+        { name: "Молоко", qty: 0.5, unit: "л", notes: null },
+      ]);
+    });
+
+    it("приймає рівно граничну кількість у штуках після перерахунку", () => {
+      expect(parseLoosePantryText("Яйця 100000 десятків")).toEqual([
+        { name: "Яйця", qty: 1_000_000, unit: "шт", notes: null },
+      ]);
+    });
   });
 
   describe("відсоток це жирність, а не одиниця й не назва", () => {
@@ -260,6 +287,11 @@ describe("canonicalFoodKey", () => {
 
   it("passes through unknown single words", () => {
     expect(canonicalFoodKey("кіноа")).toBe("кіноа");
+  });
+
+  it("застосовує стемінг лише до слів із достатньою довжиною основи", () => {
+    expect(canonicalFoodKey("абрикосами")).toBe(canonicalFoodKey("абрикос"));
+    expect(canonicalFoodKey("чаями")).toBe("чаями");
   });
 
   it("нечутливий до регістру — «Яготинське молоко» зіставляється з нижнім", () => {

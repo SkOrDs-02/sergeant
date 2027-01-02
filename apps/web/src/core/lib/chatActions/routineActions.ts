@@ -527,10 +527,6 @@ export function handleRoutineAction(
       };
     }
     case "pause_habit": {
-      // Хвиля 4: тул пише ДАТОВАНИЙ інтервал, а не недатований прапор
-      // `paused`. Старий шлях був головною пасткою E-3 — опис обіцяв
-      // «зберігає історію», а насправді пауза ретроактивно вимивала
-      // звичку з усіх минулих вікон і обнуляла стрік.
       const { habit_id, paused, from, to } = (action as PauseHabitAction).input;
       const id = normalizeHabitId(habit_id);
       if (!id) return "Потрібен habit_id.";
@@ -551,8 +547,13 @@ export function handleRoutineAction(
         };
       }
 
-      const fromKey = isDateKey(from) ? from : todayKey;
-      const toKey = isDateKey(to) ? to : null;
+      // Типові значення лише для пропущених меж, а не невалідних дат.
+      if (from != null && !isDateKey(from))
+        return "Некоректна дата початку паузи. Укажи дійсну дату YYYY-MM-DD.";
+      if (to != null && !isDateKey(to))
+        return "Некоректна дата кінця паузи. Укажи дійсну дату YYYY-MM-DD.";
+      const fromKey = from ?? todayKey;
+      const toKey = to ?? null;
       if (toKey !== null && toKey < fromKey) {
         return "Кінець паузи не може бути раніше за початок.";
       }

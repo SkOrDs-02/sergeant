@@ -79,6 +79,7 @@ export const finykSavingsMessages = {
     eventAmount: "Сума",
     eventDate: "Дата",
     eventCount: "Облігацій, шт",
+    positiveCount: "Введи цілу кількість від 1.",
     addEvent: "Записати",
     deleteEventAria: "Видалити подію «{type}» від {date}",
     linkedTx: "з операції",

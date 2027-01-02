@@ -45,6 +45,21 @@ function fixture() {
 }
 
 describe("push batch UTF-8 body budget", () => {
+  it.each([0, -1, 0.5, Infinity, Number.MAX_SAFE_INTEGER + 1])(
+    "preserves queued operations when the configured byte budget is invalid (%s)",
+    async (maxBodyBytes) => {
+      const { deps } = fixture();
+
+      await expect(
+        runSyncEnginePushOnce(deps, { limit: 200, maxBodyBytes }),
+      ).rejects.toThrow("maxBodyBytes must be a positive safe integer");
+      expect(deps.push).not.toHaveBeenCalled();
+      expect(deps.markSuccess).not.toHaveBeenCalled();
+      expect(deps.markRetry).not.toHaveBeenCalled();
+      expect(deps.markRejected).not.toHaveBeenCalled();
+    },
+  );
+
   it("batch-deletes only rows with applied or duplicate receipts", async () => {
     const { deps } = fixture();
     const markSuccessBatch = vi.fn(async (_ids: readonly number[]) => {});

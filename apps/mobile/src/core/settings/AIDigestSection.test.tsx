@@ -68,6 +68,18 @@ describe("AIDigestSection", () => {
     );
     expect(raw2).toBe("0");
   });
+
+  it.each(["1", "0"])(
+    "restores the persisted monday-auto setting %s",
+    (value) => {
+      _getMMKVInstance().set(STORAGE_KEYS.WEEKLY_DIGEST_MONDAY_AUTO, value);
+      const { getByText, getByTestId } = render(<AIDigestSection />);
+      fireEvent.press(getByText("AI Звіт тижня"));
+      expect(getByTestId("aidigest-monday-auto-toggle").props.value).toBe(
+        value === "1",
+      );
+    },
+  );
 });
 
 describe("getWeekRange", () => {

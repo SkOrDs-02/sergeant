@@ -2,7 +2,7 @@
  * Фабрика централізованого storage-шару для модуля.
  *
  * Кожен модуль (finyk/fizruk/nutrition/routine) отримує ізольований екземпляр
- * зі своїми Map-ами pending/last-written, щоб debounce одного модуля не впливав
+ * зі своїм буфером відкладених записів, щоб debounce одного модуля не впливав
  * на інший. Ключі localStorage передаються абсолютні (повні назви) — фабрика
  * не додає префіксів автоматично, щоб не ламати сумісність існуючих даних.
  *
@@ -18,8 +18,8 @@
 
 // eslint-disable-next-line sergeant-design/no-flat-shared-lib -- log/ is a real subdir; consumed by storage/ for warn-level error reporting.
 import { logger } from "../log";
-import { webKVStore } from "./storage";
-import { safeJsonSet } from "./storageQuota";
+import { canUseWebKVStore, setWebKVStringChecked, webKVStore } from "./storage";
+import { DEFAULT_MAX_BYTES, estimateUtf8Bytes } from "./storageQuota";
 
 export const DEFAULT_DEBOUNCE_MS = 500;
 
@@ -46,7 +46,6 @@ export function createModuleStorage({
   defaultDebounceMs = DEFAULT_DEBOUNCE_MS,
 }: ModuleStorageOptions = {}): ModuleStorage {
   const moduleName = String(name);
-  const lastWrittenCache = new Map<string, string>();
   const pendingValues = new Map<string, unknown>();
   const pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -56,16 +55,6 @@ export function createModuleStorage({
     } catch {
       /* ignore logging errors */
     }
-  }
-
-  function hasLocalStorage(): boolean {
-    // Reads/writes are routed through `webKVStore`, which falls back to
-    // a memory store on SSR / restricted environments. We still gate on
-    // global `localStorage` existence so non-browser callers retain the
-    // historical no-op semantics (return `fallback`, return `false` from
-    // writes) instead of silently writing into the memory fallback.
-    const g = globalThis as { localStorage?: unknown };
-    return typeof g.localStorage !== "undefined" && g.localStorage !== null;
   }
 
   function safeStringify(value: unknown): string | undefined {
@@ -81,7 +70,7 @@ export function createModuleStorage({
     key: string,
     fallback: T | null = null,
   ): T | null {
-    if (!hasLocalStorage()) return fallback;
+    if (!canUseWebKVStore()) return fallback;
     const k = String(key);
     const raw = webKVStore.getString(k);
     if (raw === null) return fallback;
@@ -95,17 +84,18 @@ export function createModuleStorage({
   }
 
   function writeJSON(key: string, value: unknown): boolean {
-    if (!hasLocalStorage()) return false;
+    if (!canUseWebKVStore()) return false;
     const k = String(key);
-    try {
-      const res = safeJsonSet(k, value);
-      if (res && res.ok) {
-        const serialized = safeStringify(value);
-        if (serialized !== undefined) lastWrittenCache.set(k, serialized);
-        return true;
-      }
-      reportError(`write("${k}")`, res?.error || res?.reason || "unknown");
+    const serialized = safeStringify(value);
+    if (serialized === undefined) return false;
+    const bytes = estimateUtf8Bytes(serialized);
+    if (bytes > DEFAULT_MAX_BYTES) {
+      reportError(`write("${k}")`, "too_large");
       return false;
+    }
+    try {
+      setWebKVStringChecked(k, serialized);
+      return true;
     } catch (error) {
       reportError(`write("${k}")`, error);
       return false;
@@ -113,19 +103,19 @@ export function createModuleStorage({
   }
 
   function readRaw(key: string, fallback: string | null = null): string | null {
-    if (!hasLocalStorage()) return fallback;
+    if (!canUseWebKVStore()) return fallback;
     const v = webKVStore.getString(String(key));
     return v === null ? fallback : v;
   }
 
   function writeRaw(key: string, value: unknown): boolean {
-    if (!hasLocalStorage()) return false;
+    if (!canUseWebKVStore()) return false;
     webKVStore.setString(String(key), String(value ?? ""));
     return true;
   }
 
   function removeItem(key: string): boolean {
-    if (!hasLocalStorage()) return false;
+    if (!canUseWebKVStore()) return false;
     const k = String(key);
     // Скасовуємо відкладений запис, інакше пізніше перезапише null після видалення.
     const timer = pendingTimers.get(k);
@@ -134,7 +124,6 @@ export function createModuleStorage({
       pendingTimers.delete(k);
     }
     pendingValues.delete(k);
-    lastWrittenCache.delete(k);
     webKVStore.remove(k);
     return true;
   }
@@ -156,14 +145,13 @@ export function createModuleStorage({
     value: unknown,
     delay: number = defaultDebounceMs,
   ): void {
-    if (!hasLocalStorage()) return;
+    if (!canUseWebKVStore()) return;
     const k = String(key);
     const nextStr = safeStringify(value);
     if (nextStr === undefined) return;
 
-    const lastStr = lastWrittenCache.get(k);
     const hasPending = pendingTimers.has(k);
-    if (!hasPending && lastStr === nextStr) {
+    if (!hasPending && webKVStore.getString(k) === nextStr) {
       return; // Дані не змінились — запис не потрібен.
     }
 

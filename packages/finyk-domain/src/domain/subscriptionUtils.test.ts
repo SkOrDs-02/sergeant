@@ -6,6 +6,10 @@ import { describe, expect, it } from "vitest";
 import {
   getLastTxForSubscription,
   getSubscriptionAmountMeta,
+  getSubscriptionChargeHistory,
+  getSubscriptionsTotals,
+  detectSubscriptionPriceChange,
+  normalizeSubscriptionShape,
 } from "./subscriptionUtils.js";
 import { CURRENCY } from "../constants.js";
 
@@ -266,5 +270,60 @@ describe("D1: валюта суми = валюта рахунку", () => {
       },
     ]);
     expect(meta.currency).toBe("$");
+  });
+});
+
+describe("підписки зі старими некоректними сумами", () => {
+  const subscription = { keyword: "Netflix", expectedAmount: 5000 };
+
+  it.each([NaN, Number.NEGATIVE_INFINITY])(
+    "не рахує операцію з непридатною сумою %s списанням або зміною ціни",
+    (amount) => {
+      const valid = {
+        id: "old",
+        description: "Netflix",
+        amount: -4999,
+        time: 1,
+      };
+      const damaged = { ...valid, id: "new", amount, time: 2 };
+      const transactions = [valid, damaged];
+      expect(getSubscriptionChargeHistory(subscription, transactions)).toEqual([
+        valid,
+      ]);
+      expect(getLastTxForSubscription(subscription, transactions)).toBe(valid);
+      expect(
+        detectSubscriptionPriceChange(subscription, transactions),
+      ).toBeNull();
+    },
+  );
+
+  it("відновлює очікувану суму зі старого поля, якщо нове пошкоджене", () => {
+    const imported = normalizeSubscriptionShape({
+      keyword: "Netflix",
+      expectedAmount: Infinity,
+      amount: 49.99,
+    });
+    expect(getSubscriptionAmountMeta(imported, [])).toEqual({
+      amount: 49.99,
+      currency: "₴",
+      lastTx: null,
+    });
+  });
+
+  it("залишає непридатні суми поза місячним і річним підсумками", () => {
+    const missingAmount = { expectedAmount: Infinity, currency: "UAH" };
+    const overflow = { expectedAmount: 1000, currency: "USD" };
+    const valid = { expectedAmount: 4999, currency: "UAH" };
+    expect(
+      getSubscriptionsTotals([missingAmount, overflow, valid], [], {
+        [CURRENCY.USD]: Number.MAX_VALUE,
+      }),
+    ).toEqual({
+      perMonth: 49.99,
+      perYear: 599.88,
+      excluded: [overflow],
+      noAmount: [missingAmount],
+      needsBillingMonth: [],
+    });
   });
 });

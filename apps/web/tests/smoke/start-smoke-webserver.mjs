@@ -29,9 +29,9 @@ function spawnLogged(args, options = {}) {
   return child;
 }
 
-function runOnce(args) {
+function runOnce(args, options) {
   return new Promise((resolveRun, reject) => {
-    const child = spawnLogged(args);
+    const child = spawnLogged(args, options);
     child.on("exit", (code, signal) => {
       const index = children.indexOf(child);
       if (index >= 0) children.splice(index, 1);
@@ -161,17 +161,31 @@ try {
     "API server",
     api,
   );
-  await runOnce(["--filter", "@sergeant/web", "build"]);
-  const preview = spawnLogged([
-    "--filter",
-    "@sergeant/web",
-    "preview",
-    "--port",
-    String(Number(process.env.PW_PORT || 4173)),
-    "--strictPort",
-    "--host",
-    "127.0.0.1",
-  ]);
+  // CSP дозволяє same-origin API. На ізольованому стенді Vite проксіює
+  // /api до точного порту сесії, а тестові HTTP-клієнти йдуть туди напряму.
+  const webOptions = process.env.SERGEANT_SMOKE_ISOLATED
+    ? {
+        env: {
+          ...process.env,
+          VITE_API_BASE_URL: "",
+          VITE_API_PROXY_TARGET: `http://127.0.0.1:${process.env.PORT}`,
+        },
+      }
+    : undefined;
+  await runOnce(["--filter", "@sergeant/web", "build"], webOptions);
+  const preview = spawnLogged(
+    [
+      "--filter",
+      "@sergeant/web",
+      "preview",
+      "--port",
+      String(Number(process.env.PW_PORT || 4173)),
+      "--strictPort",
+      "--host",
+      "127.0.0.1",
+    ],
+    webOptions,
+  );
   preview.on("exit", (code, signal) => {
     stopChildren();
     process.exit(code ?? (signal ? 1 : 0));

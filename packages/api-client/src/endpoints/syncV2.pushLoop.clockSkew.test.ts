@@ -143,6 +143,33 @@ describe("runSyncEnginePushOnce — обрізана мітка (data-51)", () =
 });
 
 describe("runSyncEnginePushOnce — retry/clock_skew (data-51)", () => {
+  it.each([undefined, "invalid-date"])(
+    "чекає 5 хв, коли час сервера непридатний (%s)",
+    async (serverNow) => {
+      const { d, markRetry } = deps(
+        [row({ attempts: 9, clientTs: "2026-11-21T12:03:00.000Z" })],
+        {
+          accepted: 0,
+          last_op_id: 0,
+          ...(serverNow === undefined ? {} : { server_now: serverNow }),
+          results: [
+            { idempotency_key: IDEM, status: "retry", reason: "clock_skew" },
+          ],
+        },
+      );
+
+      const out = await runSyncEnginePushOnce(d, { limit: 10 });
+
+      expect(out.retried).toBe(1);
+      expect(markRetry.mock.calls[0]![1]).toEqual({
+        attempts: 9,
+        status: "pending",
+        nextRetryAt: new Date(NOW.getTime() + 5 * 60_000).toISOString(),
+        lastError: "server_retry:clock_skew",
+      });
+    },
+  );
+
   it("не палить спроби і чекає, поки сервер наздожене client_ts", async () => {
     const { d, markRetry } = deps(
       [row({ attempts: 9, clientTs: "2026-11-21T12:03:00.000Z" })],

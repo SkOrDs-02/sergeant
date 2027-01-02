@@ -7,7 +7,10 @@
  * **Stage 10 mobile mirror** extends the diff coverage from the
  * completion-only baseline to the full 7-table entity ops set.
  */
-import type { RoutineState } from "@sergeant/routine-domain";
+import {
+  applyMarkAllScheduledHabitsComplete,
+  type RoutineState,
+} from "@sergeant/routine-domain";
 
 import { buildCompletionRowId, diffRoutineDualWriteOps } from "../diff";
 
@@ -58,6 +61,62 @@ describe("diffRoutineDualWriteOps", () => {
         state: "done",
       },
     ]);
+  });
+
+  it("emits bulk completion only for open scheduled habits and no duplicate events on replay", () => {
+    const dateKey = "2026-05-05";
+    const bounds = { todayKey: dateKey };
+    const prev = makeState({
+      habits: [
+        { id: "a-water", name: "Випити воду", recurrence: "daily" },
+        {
+          id: "pause",
+          name: "Пробігтись",
+          recurrence: "daily",
+          pauseIntervals: [{ from: "2026-05-03", to: dateKey }],
+        },
+        { id: "done", name: "Прочитати сторінку", recurrence: "daily" },
+        { id: "z-stretch", name: "Розімʼятись", recurrence: "daily" },
+      ],
+      completions: { done: [dateKey] },
+    });
+
+    const marked = applyMarkAllScheduledHabitsComplete(prev, dateKey, bounds);
+
+    expect(diffRoutineDualWriteOps(prev, marked)).toEqual([
+      {
+        kind: "completion-add",
+        habitId: "a-water",
+        habitName: "Випити воду",
+        dateKey,
+      },
+      {
+        kind: "completion-add",
+        habitId: "z-stretch",
+        habitName: "Розімʼятись",
+        dateKey,
+      },
+      {
+        kind: "completion-event-append",
+        habitId: "a-water",
+        dateKey,
+        state: "done",
+      },
+      {
+        kind: "completion-event-append",
+        habitId: "z-stretch",
+        dateKey,
+        state: "done",
+      },
+    ]);
+
+    const reopened = { ...marked, completions: { ...marked.completions } };
+    const markedAgain = applyMarkAllScheduledHabitsComplete(
+      reopened,
+      dateKey,
+      bounds,
+    );
+    expect(diffRoutineDualWriteOps(marked, markedAgain)).toEqual([]);
   });
 
   it("emits completion-remove when a (habit, date) drops out", () => {

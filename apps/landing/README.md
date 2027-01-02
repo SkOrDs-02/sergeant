@@ -53,8 +53,13 @@ pnpm --filter @sergeant/landing preview:lhci    # превʼю на :4175 для
 `src/routing/serverRoutes.ts`. Спільні компоненти, контент і утиліти йдуть
 одним чанком `site` (`manualChunks` у `vite.config.ts`).
 
-Новий маршрут = запис у `routes.ts` і в `routeMeta.json`; розходження ловить
-`routeRegistry.test.ts`.
+Додавай новий маршрут у `routes.ts` і `routeMeta.json`. Для маршруту гайда
+додай також картку в `src/lib/guideCatalog.ts`. Тест `routeRegistry.test.ts`
+звіряє маршрути, метадані й картки каталогу.
+
+У мобільному меню `Tab` переводить фокус на посилання після відкриття,
+а `Escape` повертає його на перемикач. У WebKit посиланням у меню
+потрібен явний `tabIndex={0}`.
 
 ## Шрифти
 

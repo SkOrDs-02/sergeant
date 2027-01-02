@@ -2,11 +2,9 @@
  * Mobile port of `useMondayAutoDigest` (see
  * `apps/web/src/core/hub/HubDashboard.tsx`).
  *
- * The web hook auto-fires the weekly-digest generate mutation the
- * first time the hub mounts on a Monday when the user has opted in
- * via the `WEEKLY_DIGEST_MONDAY_AUTO` preference and no digest
- * exists yet for the current week. It waits 3 seconds so the user
- * can cancel / navigate away if the hub is loaded in passing.
+ * Mobile schedules the completed week on Monday when opted in via
+ * `WEEKLY_DIGEST_MONDAY_AUTO` and the report is missing. The delay lets
+ * the user navigate away before the request.
  *
  * `generate` надає `useWeeklyDigest().generate` з `HubDashboard`.
  */
@@ -15,7 +13,7 @@ import { useEffect, useRef } from "react";
 
 import { STORAGE_KEYS, getWeekKey } from "@sergeant/shared";
 
-import { safeReadLS } from "@/lib/storage";
+import { safeReadStringLS } from "@/lib/storage";
 
 import { loadDigest } from "./weeklyDigestStorage";
 
@@ -26,7 +24,7 @@ export interface UseMondayAutoDigestOptions {
    * Fires once when the Monday-auto rule passes. Supplied by the
    * caller so the hook stays independent of the mutation layer.
    */
-  generate: () => void;
+  generate: (weekKey: string) => void;
   /** Clock injection for tests. Defaults to `new Date()` per tick. */
   now?: Date;
   /**
@@ -52,21 +50,20 @@ export function useMondayAutoDigest({
     if (current.getDay() !== 1) return;
 
     // Rule 2: user has the preference opted in.
-    // Читаємо саме як рядок: `AIDigestSection` (web і mobile) персистить
-    // `"1"` / `"0"`, а не boolean. Прочитане як `boolean`, вимкнене `"0"`
-    // виявлялось truthy — автогенерація спрацьовувала при вимкненому
-    // тумблері й палила AI-квоту. Web-хук уже звіряється з `=== "1"`.
+    // AIDigestSection зберігає сирі рядки "1" і "0".
     const autoEnabled =
-      safeReadLS<string>(STORAGE_KEYS.WEEKLY_DIGEST_MONDAY_AUTO, "") === "1";
+      safeReadStringLS(STORAGE_KEYS.WEEKLY_DIGEST_MONDAY_AUTO) === "1";
     if (!autoEnabled) return;
 
-    // Rule 3: no digest already present for this week.
-    const weekKey = getWeekKey(current);
+    const previousWeek = new Date(current);
+    previousWeek.setDate(previousWeek.getDate() - 7);
+    const weekKey = getWeekKey(previousWeek);
     if (loadDigest(weekKey)) return;
 
-    firedRef.current = true;
     const timer = setTimeout(() => {
-      generate();
+      if (loadDigest(weekKey)) return;
+      firedRef.current = true;
+      generate(weekKey);
     }, AUTO_DIGEST_DELAY_MS);
     return () => clearTimeout(timer);
   }, [enabled, generate, now]);

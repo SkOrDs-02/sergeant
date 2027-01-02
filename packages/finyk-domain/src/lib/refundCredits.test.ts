@@ -1,4 +1,6 @@
+// Status: Active.
 import { describe, expect, it } from "vitest";
+import { INTERNAL_TRANSFER_ID } from "../constants";
 import {
   applyRefundCreditsToUahBuckets,
   collectRefundCredits,
@@ -8,6 +10,7 @@ import {
   parseRefundPreviousCategory,
   stripRefundMarker,
   resolveRefundCategoryId,
+  sumRefundCreditsByKey,
   type RefundCredit,
 } from "./refundCredits";
 import { netOfRefund } from "./refundNet";
@@ -51,6 +54,9 @@ function credit(over: Partial<RefundCredit> = {}): RefundCredit {
 }
 
 describe("refund marker", () => {
+  it("не читає звичайну категорію як маркер з попереднім значенням", () => {
+    expect(parseRefundPreviousCategory("salary|prev:cashback")).toBeNull();
+  });
   it("кодує й розбирає", () => {
     expect(parseRefundCategory(encodeRefundCategory("shopping"))).toBe(
       "shopping",
@@ -59,6 +65,50 @@ describe("refund marker", () => {
     expect(parseRefundCategory("refund:")).toBeNull();
     expect(parseRefundCategory(undefined)).toBeNull();
   });
+});
+
+it("групує кредити за їхніми категоріями без зовнішнього резолвера", () => {
+  expect([
+    ...sumRefundCreditsByKey([
+      credit({ amountMinor: 12_345 }),
+      credit({ amountMinor: 6_789 }),
+      credit({ amountMinor: 100, categoryId: "food" }),
+    ]),
+  ]).toEqual([
+    ["shopping", 19_134],
+    ["food", 100],
+  ]);
+});
+
+it("пропускає повернення без ідентифікатора чи коректного часу", () => {
+  expect(
+    collectRefundCredits({
+      transactions: [
+        null,
+        { ...refundTx, id: "" },
+        { ...refundTx, id: "invalid-date", time: "unknown" },
+        { ...refundTx, id: "no-date", time: 0 },
+        { ...refundTx, time: String(refundTx.time) },
+      ],
+      txCategories: {
+        "": "refund:shopping",
+        "invalid-date": "refund:shopping",
+        "no-date": "refund:shopping",
+        r1: "refund:shopping",
+      },
+      excludedStatTxIds: ["", "invalid-date", "no-date", "r1"],
+    }),
+  ).toEqual([credit()]);
+});
+
+it("не віднімає повернення від кошика внутрішніх переказів", () => {
+  expect(
+    resolveRefundCategoryId({
+      original: shop,
+      refund: refundTx,
+      txCategories: { p1: INTERNAL_TRANSFER_ID },
+    }),
+  ).toBe("other");
 });
 
 describe("collectRefundCredits", () => {
@@ -341,5 +391,71 @@ describe("маркер повернення з попередньою катег
     expect(stripRefundMarker("refund:shopping|prev:salary")).toBe("salary");
     expect(stripRefundMarker("food")).toBe("food");
     expect(stripRefundMarker(undefined)).toBe("");
+  });
+});
+
+describe("повернення після часткової синхронізації", () => {
+  it("повторне підтвердження зберігає явну категорію, яку можна повернути", () => {
+    const marked = encodeRefundCategory("shopping", "salary");
+    const repeated = encodeRefundCategory("shopping", marked);
+    expect(repeated).toBe(marked);
+    expect(parseRefundPreviousCategory(repeated)).toBe("salary");
+
+    const corrected = encodeRefundCategory("food", repeated);
+    expect(parseRefundCategory(corrected)).toBe("food");
+    expect(stripRefundMarker(corrected)).toBe("salary");
+  });
+
+  it("старий маркер без попередньої категорії не стає категорією після повтору", () => {
+    const repeated = encodeRefundCategory("food", "refund:shopping");
+    expect(repeated).toBe("refund:food");
+    expect(stripRefundMarker(repeated)).toBe("");
+  });
+
+  it("незалежні частини підтвердження дають кредит тільки після злиття", () => {
+    const markerState = {
+      transactions: [refundTx],
+      txCategories: { r1: encodeRefundCategory("shopping", "salary") },
+    };
+    const excludedState = {
+      transactions: [refundTx],
+      excludedStatTxIds: ["r1"],
+    };
+
+    expect(collectRefundCredits(markerState)).toEqual([]);
+    expect(collectRefundCredits(excludedState)).toEqual([]);
+    expect(collectRefundCredits({ ...markerState, ...excludedState })).toEqual([
+      credit(),
+    ]);
+  });
+
+  it("враховує межі київського місяця для старого часу в мілісекундах", () => {
+    const start = Date.parse("2026-11-30T22:00:00Z");
+    const end = Date.parse("2026-12-31T22:00:00Z");
+    const rows = [
+      { ...refundTx, id: "before", time: String(start - 1) },
+      { ...refundTx, id: "start", time: String(start) },
+      { ...refundTx, id: "last", time: String(end - 1) },
+      { ...refundTx, id: "next", time: String(end) },
+    ];
+    const credits = collectRefundCredits({
+      transactions: rows,
+      txCategories: Object.fromEntries(
+        rows.map(({ id }) => [id, "refund:shopping"]),
+      ),
+      excludedStatTxIds: rows.map(({ id }) => id),
+    });
+
+    expect(
+      filterRefundCreditsByWindow(credits, start, end).map(({ txId }) => txId),
+    ).toEqual(["start", "last"]);
+    expect(filterRefundCreditsByWindow(undefined, start)).toEqual([]);
+    expect(
+      collectRefundCredits({
+        transactions: null,
+        txCategories: { r1: "refund:shopping" },
+        excludedStatTxIds: ["r1"],
+      }),
+    ).toEqual([]);
   });
 });

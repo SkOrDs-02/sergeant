@@ -14,7 +14,7 @@
 import {
   digestStorageKey,
   loadDigest as sharedLoadDigest,
-  hasLiveWeeklyDigest as sharedHasLiveWeeklyDigest,
+  getLiveWeeklyDigestWeekKey as sharedGetLiveWeeklyDigestWeekKey,
   type StorageReader,
   type WeeklyDigestRecord,
 } from "@sergeant/shared";
@@ -38,14 +38,11 @@ export function loadDigest(weekKey: string): WeeklyDigestRecord | null {
   return sharedLoadDigest(weekKey, mobileStorageReader);
 }
 
-/**
- * True when the current weekly digest is "live" enough to warrant
- * prominent surfacing on the hub. See the shared helper for the
- * detailed rules (Monday / current-week digest / 48h prev-week
- * digest).
- */
-export function hasLiveWeeklyDigest(now: Date = new Date()): boolean {
-  return sharedHasLiveWeeklyDigest(mobileStorageReader, now);
+/** The cached week shown when opening the digest from the hub. */
+export function getLiveWeeklyDigestWeekKey(
+  now: Date = new Date(),
+): string | null {
+  return sharedGetLiveWeeklyDigestWeekKey(mobileStorageReader, now);
 }
 
 export function saveDigest(weekKey: string, data: unknown): void {

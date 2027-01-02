@@ -2,9 +2,11 @@ import { useRef, useState, type ReactNode } from "react";
 import { downloadJson } from "@sergeant/shared";
 import {
   BACKUP_RESTORE_READ_FAILED_MESSAGE,
+  BACKUP_RESTORE_STORAGE_UNAVAILABLE_MESSAGE,
   type BackupRestoreMode,
 } from "@shared/lib/backup/restoreMode";
 import { useAuthOptional } from "../auth/AuthContext";
+import { readActiveSqliteVfs } from "../db/storageBackendState";
 import { outboxCheckpoint } from "../syncEngine/outboxCheckpoint";
 import { Button } from "@shared/components/ui/Button";
 import { ConfirmDialog } from "@shared/components/ui/ConfirmDialog";
@@ -32,6 +34,8 @@ interface HubBackupPanelProps {
   children?: ReactNode;
   /** Коли копію зберігали востаннє, готовим текстом. */
   lastLabel?: string | undefined;
+  exportBusy?: boolean | undefined;
+  onRestoreBusyChange?: ((busy: boolean) => void) | undefined;
 }
 
 // Adversarial review (backup group) #2: назва модуля → людський опис. Ключі
@@ -84,7 +88,12 @@ function sectionsThatWillBeOverwritten(data: unknown): string[] {
   return sections;
 }
 
-export function HubBackupPanel({ lastLabel, children }: HubBackupPanelProps) {
+export function HubBackupPanel({
+  lastLabel,
+  children,
+  exportBusy = false,
+  onRestoreBusyChange,
+}: HubBackupPanelProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const toast = useToast();
   // Розібраний, ще НЕ застосований JSON. `null` — діалог закритий і дані
@@ -105,6 +114,7 @@ export function HubBackupPanel({ lastLabel, children }: HubBackupPanelProps) {
   // тому кнопка чекає готовності.
   const restoreBlock = useHubRestoreBlock();
   const ready = restoreBlock === null;
+  const storageUnavailable = restoreBlock === "storage";
   const signedIn = Boolean(useAuthOptional()?.user);
 
   const showParseError = (err: unknown) => {
@@ -115,6 +125,8 @@ export function HubBackupPanel({ lastLabel, children }: HubBackupPanelProps) {
       err instanceof Error && UA_TEXT_RE.test(err.message)
         ? err.message
         : "Не вдалось імпортувати файл. Перевір, що він не пошкоджений, і спробуй ще раз.";
+    // Стан тимчасового сховища вже показує панель.
+    if (message === BACKUP_RESTORE_STORAGE_UNAVAILABLE_MESSAGE) return;
     // Adversarial review (backup group) #8: цей самий тост тепер обслуговує
     // і невалідний файл (r.onload), і збій applyHubBackupPayload ПІСЛЯ
     // підтвердження (наприклад переповнення сховища) — в другому випадку
@@ -122,11 +134,17 @@ export function HubBackupPanel({ lastLabel, children }: HubBackupPanelProps) {
     // (лише знову відкриває file picker), тож лишаємо той самий CTA.
     toast.error(message, undefined, {
       label: "Обрати інший",
-      onClick: () => fileRef.current?.click(),
+      onClick: () => {
+        if (readActiveSqliteVfs() !== "memory") fileRef.current?.click();
+      },
     });
   };
 
   const runImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (storageUnavailable || readActiveSqliteVfs() === "memory") {
+      e.target.value = "";
+      return;
+    }
     const f = e.target.files?.[0];
     if (!f) return;
     const accept = (raw: string) => {
@@ -188,11 +206,20 @@ export function HubBackupPanel({ lastLabel, children }: HubBackupPanelProps) {
   };
 
   const confirmImport = async () => {
-    if (!pendingImport || busy) return;
+    if (
+      !pendingImport ||
+      busy ||
+      exportBusy ||
+      storageUnavailable ||
+      readActiveSqliteVfs() === "memory"
+    ) {
+      return;
+    }
     const { data } = pendingImport;
     const importMode = mode;
     setPendingImport(null);
     setBusy(true);
+    onRestoreBusyChange?.(true);
     try {
       if (importMode === "replace") {
         // Заміна видаляє й на сервері, тож спершу знімок поточного стану. Якщо
@@ -216,11 +243,12 @@ export function HubBackupPanel({ lastLabel, children }: HubBackupPanelProps) {
           "Дані записались на пристрої, але не всі стали в чергу синхронізації. Спробуй імпорт ще раз.",
         );
       }
-      window.location.reload();
+      if (readActiveSqliteVfs() !== "memory") window.location.reload();
     } catch (err) {
       showParseError(err);
     } finally {
       setBusy(false);
+      onRestoreBusyChange?.(false);
     }
   };
 
@@ -237,7 +265,7 @@ export function HubBackupPanel({ lastLabel, children }: HubBackupPanelProps) {
           variant="text"
           className="w-full"
           type="button"
-          disabled={!ready || busy}
+          disabled={!ready || busy || exportBusy}
           onClick={() => fileRef.current?.click()}
         >
           {busy ? copy.copyRestoring : copy.copyRestore}
@@ -255,9 +283,11 @@ export function HubBackupPanel({ lastLabel, children }: HubBackupPanelProps) {
           Дані ще завантажуються, відновлення скоро стане доступним.
         </p>
       )}
-      {restoreBlock === "failed" && (
+      {(restoreBlock === "failed" || storageUnavailable) && (
         <p className="text-style-body text-danger-strong" role="alert">
-          {BACKUP_RESTORE_READ_FAILED_MESSAGE}
+          {storageUnavailable
+            ? BACKUP_RESTORE_STORAGE_UNAVAILABLE_MESSAGE
+            : BACKUP_RESTORE_READ_FAILED_MESSAGE}
         </p>
       )}
       {restoreBlock === "sync" && (
@@ -271,7 +301,7 @@ export function HubBackupPanel({ lastLabel, children }: HubBackupPanelProps) {
         </p>
       )}
       <ConfirmDialog
-        open={pendingImport !== null}
+        open={pendingImport !== null && !exportBusy && !storageUnavailable}
         title={
           mode === "replace" ? "Замінити дані з файлу?" : "Додати дані з файлу?"
         }

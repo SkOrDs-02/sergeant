@@ -91,60 +91,73 @@ function ensureConfigured(): Promise<void> {
  * і видаляємо із legacy. Помилки не пробрасуємо — токен залишиться у legacy
  * і користувач не помітить downgrade.
  */
-let migratePromise: Promise<string | null> | null = null;
-function migrateLegacyTokenIfPresent(): Promise<string | null> {
-  if (migratePromise) return migratePromise;
-  migratePromise = (async () => {
-    try {
-      const { value } = await Preferences.get({ key: LEGACY_BEARER_KEY });
-      if (!value) return null;
+let legacyReadCompleted = false;
+let storageQueue = Promise.resolve();
+
+/** Перенесення зі старого сховища й видалення сесії виконуються послідовно. */
+function inStorageOrder<T>(operation: () => Promise<T>): Promise<T> {
+  const result = storageQueue.then(operation);
+  storageQueue = result.then(
+    () => {},
+    () => {},
+  );
+  return result;
+}
+
+async function migrateLegacyTokenIfPresent(): Promise<string | null> {
+  if (legacyReadCompleted) return null;
+  try {
+    const { value } = await Preferences.get({ key: LEGACY_BEARER_KEY });
+    if (value) {
       try {
         await SecureStorage.set(BEARER_KEY, value);
-        await Preferences.remove({ key: LEGACY_BEARER_KEY });
       } catch {
-        // Secure-storage недоступний — повертаємо legacy-значення без видалення,
-        // щоб юзер продовжив працювати на старому storage-і.
         return value;
       }
-      return value;
-    } catch {
-      return null;
     }
-  })();
-  return migratePromise;
+    legacyReadCompleted = true;
+    if (value) await removeLegacyToken();
+    return value;
+  } catch {
+    return null;
+  }
+}
+
+async function removeLegacyToken(): Promise<void> {
+  try {
+    await Preferences.remove({ key: LEGACY_BEARER_KEY });
+  } catch {
+    // Старий запис більше не використовується в цьому процесі.
+  }
 }
 
 /** Читає збережений bearer-токен або `null`, якщо користувач ще не логінувався. */
-export async function getBearerToken(): Promise<string | null> {
-  await ensureConfigured();
-  const fromSecure = (await SecureStorage.get(BEARER_KEY)) as string | null;
-  if (fromSecure !== null) return fromSecure;
-  // Перший read після оновлення додатка — токен ще у legacy. Мігруємо.
-  return migrateLegacyTokenIfPresent();
+export function getBearerToken(): Promise<string | null> {
+  return inStorageOrder(async () => {
+    await ensureConfigured();
+    const fromSecure = (await SecureStorage.get(BEARER_KEY)) as string | null;
+    return fromSecure ?? migrateLegacyTokenIfPresent();
+  });
 }
 
 /** Перезаписує bearer-токен (викликаємо після успішного `sign-in` / `sign-up`). */
-export async function setBearerToken(token: string): Promise<void> {
-  await ensureConfigured();
-  await SecureStorage.set(BEARER_KEY, token);
-  // Defensive cleanup на випадок, якщо у legacy-сховищі лежить застарілий токен:
-  // повторне видалення безпечне (no-op для відсутнього ключа).
-  try {
-    await Preferences.remove({ key: LEGACY_BEARER_KEY });
-  } catch {
-    // ignore — legacy-cleanup не блокує set-flow.
-  }
+export function setBearerToken(token: string): Promise<void> {
+  return inStorageOrder(async () => {
+    await ensureConfigured();
+    await SecureStorage.set(BEARER_KEY, token);
+    legacyReadCompleted = true;
+    await removeLegacyToken();
+  });
 }
 
 /** Видаляє bearer-токен (на `sign-out` або при 401 з невалідним токеном). */
-export async function clearBearerToken(): Promise<void> {
-  await ensureConfigured();
-  await SecureStorage.remove(BEARER_KEY);
-  try {
-    await Preferences.remove({ key: LEGACY_BEARER_KEY });
-  } catch {
-    // ignore — legacy-cleanup не блокує clear-flow.
-  }
+export function clearBearerToken(): Promise<void> {
+  return inStorageOrder(async () => {
+    await ensureConfigured();
+    await SecureStorage.remove(BEARER_KEY);
+    legacyReadCompleted = true;
+    await removeLegacyToken();
+  });
 }
 
 /**
@@ -153,5 +166,6 @@ export async function clearBearerToken(): Promise<void> {
  */
 export function _resetForTests(): void {
   configurePromise = null;
-  migratePromise = null;
+  legacyReadCompleted = false;
+  storageQueue = Promise.resolve();
 }

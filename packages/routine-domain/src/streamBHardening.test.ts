@@ -52,6 +52,60 @@ describe("видалення / undo звички", () => {
     // вхід не мутовано
     expect(s.skips?.["h1"]).toBeDefined();
   });
+
+  it("повертає підказку після видалення і зберігає історію іншої звички", () => {
+    const { state, id } = withHabit();
+    const other = applyCreateHabit(state, { name: "Вода", id: "water" });
+    const before: RoutineState = {
+      ...other,
+      prefs: {
+        ...other.prefs,
+        "habitCue:h1": "Після сніданку",
+        "habitCue:water": "Після прогулянки",
+      },
+      skips: {
+        water: { "2026-02-03": { reason: "sick", at: "2026-02-03T00:00:00Z" } },
+      },
+      counts: { water: { "2026-02-02": 2 } },
+    };
+
+    const snapshot = snapshotHabit(before, id);
+    const deleted = applyDeleteHabit(before, id);
+    expect(deleted.prefs["habitCue:h1"]).toBeUndefined();
+    expect(deleted.prefs["habitCue:water"]).toBe("Після прогулянки");
+
+    const restored = applyRestoreHabit(deleted, snapshot);
+    expect(restored.prefs).toEqual(before.prefs);
+    expect(restored.habitOrder).toEqual(before.habitOrder);
+    expect(restored.skips).toEqual(before.skips);
+    expect(restored.counts).toEqual(before.counts);
+  });
+
+  it("відновлює причину пропуску й лічильник поверх старого стану без цих мап", () => {
+    const { state, id } = withHabit({ countTarget: 3 });
+    const skippedDay = "2026-02-03";
+    const completedDay = "2026-02-02";
+    const skip = { reason: "sick", at: "2026-02-03T00:00:00Z" } as const;
+    const snapshot = snapshotHabit(
+      {
+        ...state,
+        completions: { [id]: [completedDay] },
+        skips: { [id]: { [skippedDay]: skip } },
+        counts: { [id]: { [completedDay]: 3 } },
+      },
+      id,
+    );
+    const deleted = applyDeleteHabit(state, id);
+    const legacyState: RoutineState = { ...deleted };
+    delete legacyState.skips;
+
+    const restored = applyRestoreHabit(legacyState, snapshot);
+    expect(restored.completions).toEqual({ [id]: [completedDay] });
+    expect(restored.skips).toEqual({ [id]: { [skippedDay]: skip } });
+    expect(restored.counts).toEqual({ [id]: { [completedDay]: 3 } });
+    expect(legacyState.skips).toBeUndefined();
+    expect(legacyState.counts).toBeUndefined();
+  });
 });
 
 describe("applySetHabitSkip", () => {

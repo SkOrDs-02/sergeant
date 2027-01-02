@@ -16,19 +16,26 @@
  *  - export / import backup buttons are rendered and wired.
  */
 
-import { fireEvent, render } from "@testing-library/react-native";
-import { downloadJson, STORAGE_KEYS } from "@sergeant/shared";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { downloadJson, pickJson, STORAGE_KEYS } from "@sergeant/shared";
 
-import { buildHubBackupPayload } from "@/core/hub/hubBackup";
+import {
+  applyHubBackupPayload,
+  buildHubBackupPayload,
+  type ApplyHubBackupResult,
+} from "@/core/hub/hubBackup";
 import { _getMMKVInstance } from "@/lib/storage";
 
 import { GeneralSection } from "./GeneralSection";
 
+const mockToastSuccess = jest.fn();
+const mockToastError = jest.fn();
+
 // Mock the Toast context so `useToast()` works in tests.
 jest.mock("@/components/ui/Toast", () => ({
   useToast: () => ({
-    success: jest.fn(),
-    error: jest.fn(),
+    success: mockToastSuccess,
+    error: mockToastError,
     info: jest.fn(),
   }),
 }));
@@ -149,10 +156,9 @@ describe("GeneralSection", () => {
     const { getByText, getByTestId } = render(<GeneralSection />);
     fireEvent.press(getByText("Загальні"));
 
-    fireEvent.press(getByTestId("general-export-backup"));
-
-    // Wait for the async handler to resolve.
-    await new Promise((r) => setTimeout(r, 0));
+    await act(async () => {
+      fireEvent.press(getByTestId("general-export-backup"));
+    });
 
     expect(buildHubBackupPayload).toHaveBeenCalled();
     expect(downloadJson).toHaveBeenCalledWith(
@@ -160,4 +166,98 @@ describe("GeneralSection", () => {
       expect.objectContaining({ kind: "hub-backup" }),
     );
   });
+
+  it("blocks a second import and export while waiting for the first restore", async () => {
+    const data = { kind: "hub-backup", schemaVersion: 1 };
+    jest
+      .mocked(pickJson)
+      .mockResolvedValueOnce({ data, filename: "backup.json" });
+    let finishRestore!: (value: ApplyHubBackupResult) => void;
+    const restoring = new Promise<ApplyHubBackupResult>((resolve) => {
+      finishRestore = resolve;
+    });
+    jest.mocked(applyHubBackupPayload).mockReturnValueOnce(restoring);
+
+    const { getByText, getByTestId, queryByTestId } = render(
+      <GeneralSection />,
+    );
+    fireEvent.press(getByText("Загальні"));
+    fireEvent.press(getByTestId("general-import-backup"));
+    await act(async () => {
+      fireEvent.press(getByTestId("confirm-dialog-confirm"));
+    });
+
+    await waitFor(() =>
+      expect(applyHubBackupPayload).toHaveBeenCalledWith(data),
+    );
+    const successWhilePending = mockToastSuccess.mock.calls.length;
+    fireEvent.press(getByTestId("general-import-backup"));
+    const secondConfirmation = queryByTestId("confirm-dialog-confirm");
+    fireEvent.press(getByTestId("general-export-backup"));
+    const exportsWhilePending = jest.mocked(downloadJson).mock.calls.length;
+    await act(async () => {
+      finishRestore({});
+    });
+
+    expect(successWhilePending).toBe(0);
+    expect(secondConfirmation).toBeNull();
+    expect(exportsWhilePending).toBe(0);
+    expect(mockToastSuccess).toHaveBeenCalledWith("Резервну копію відновлено");
+    fireEvent.press(getByTestId("general-import-backup"));
+    expect(getByTestId("confirm-dialog-confirm")).toBeTruthy();
+  });
+
+  it("allows opening a new import after the file picker is cancelled", async () => {
+    const { getByText, getByTestId } = render(<GeneralSection />);
+    fireEvent.press(getByText("Загальні"));
+
+    fireEvent.press(getByTestId("general-import-backup"));
+    await act(async () => {
+      await act(async () => {
+        fireEvent.press(getByTestId("confirm-dialog-confirm"));
+      });
+    });
+    expect(applyHubBackupPayload).not.toHaveBeenCalled();
+
+    fireEvent.press(getByTestId("general-import-backup"));
+    expect(getByTestId("confirm-dialog-confirm")).toBeTruthy();
+  });
+
+  it.each([
+    [{ fizrukFailed: true }, "Фізрука"],
+    [{ nutritionFailed: true }, "Їжі"],
+    [{ fizrukFailed: true, nutritionFailed: true }, "Фізрука й Їжі"],
+    [{ routineFailed: true }, "Рутини"],
+    [{ finykFailed: true }, "Фініка"],
+    [
+      {
+        finykFailed: true,
+        fizrukFailed: true,
+        nutritionFailed: true,
+        routineFailed: true,
+      },
+      "Фініка, Фізрука, Їжі й Рутини",
+    ],
+  ] as const)(
+    "reports restore failures %j without a success toast",
+    async (failure, modules) => {
+      const data = { kind: "hub-backup", schemaVersion: 1 };
+      jest
+        .mocked(pickJson)
+        .mockResolvedValueOnce({ data, filename: "backup.json" });
+      jest.mocked(applyHubBackupPayload).mockResolvedValueOnce(failure);
+
+      const { getByText, getByTestId } = render(<GeneralSection />);
+      fireEvent.press(getByText("Загальні"));
+      fireEvent.press(getByTestId("general-import-backup"));
+      fireEvent.press(getByTestId("confirm-dialog-confirm"));
+
+      await waitFor(() =>
+        expect(mockToastError).toHaveBeenCalledWith(
+          `Не вдалося відновити дані ${modules}.`,
+        ),
+      );
+      expect(mockToastSuccess).not.toHaveBeenCalled();
+    },
+  );
 });

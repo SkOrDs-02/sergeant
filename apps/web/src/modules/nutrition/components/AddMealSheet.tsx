@@ -30,6 +30,7 @@ import { Sheet } from "@shared/components/ui/Sheet";
 import { hapticSuccess } from "@shared/lib/adapters/haptic";
 import { clampText } from "@shared/lib/text/limits";
 import { parseDecimalInput } from "@shared/lib/format/numberInput";
+import { classifyDateBound } from "@shared/lib/time/dateBounds";
 import type { Meal } from "@sergeant/nutrition-domain";
 import type { NutritionPhotoResult } from "@shared/api";
 import { MEAL_TYPES } from "../lib/mealTypes";
@@ -141,6 +142,10 @@ export function AddMealSheet({
   const [sourceTab, setSourceTab] = useState<SourceTabId>("search");
   const [fromPantryItem, setFromPantryItem] = useState<string | null>(null);
   const [date, setDate] = useState("");
+  const invalidMoveDate =
+    date !== "" &&
+    date !== initialDate &&
+    classifyDateBound(date) === "invalid";
   // Спочатку спосіб і його панель (пошук, штрихкод, фото, ручний ввід),
   // потім форма запису. Панелі зберігають чернетки до закриття аркуша.
   // Редагування наявного запису одразу відкриває форму.
@@ -313,6 +318,8 @@ export function AddMealSheet({
   useScanTabAutoOpen(open, step, sourceTab, setScannerOpen);
 
   function handleSave() {
+    if (invalidMoveDate) return;
+
     // Fall back to the picked source's name when the user emptied the name
     // input (or a rare race where autofill never caught up). The source
     // already has an authoritative label — erroring out forces the user to
@@ -614,6 +621,7 @@ export function AddMealSheet({
           step === "source" ? undefined : (
             <MealSaveButtons
               editing={Boolean(initialMeal?.id)}
+              disabled={invalidMoveDate}
               onSave={handleSave}
               onCancel={onClose}
             />

@@ -30,25 +30,24 @@ export function useReduceMotion(): boolean {
   const [reduceMotion, setReduceMotion] = useState(false);
 
   useEffect(() => {
-    let mounted = true;
-    // Get initial value. The `mounted` guard + `.catch` avoid a
-    // set-state-after-unmount warning and an unhandled rejection when the
-    // accessibility probe never settles under test (see the flaky-tests
-    // note in apps/mobile/AGENTS.md).
+    let shouldUseInitialValue = true;
+    // Подія налаштування новіша за початковий знімок, навіть якщо
+    // нативне читання знімка завершується після події.
+    const subscription = AccessibilityInfo.addEventListener(
+      "reduceMotionChanged",
+      (enabled) => {
+        shouldUseInitialValue = false;
+        setReduceMotion(enabled);
+      },
+    );
     AccessibilityInfo.isReduceMotionEnabled()
       .then((enabled) => {
-        if (mounted) setReduceMotion(enabled);
+        if (shouldUseInitialValue) setReduceMotion(enabled);
       })
       .catch(() => {});
 
-    // Listen for changes
-    const subscription = AccessibilityInfo.addEventListener(
-      "reduceMotionChanged",
-      (enabled) => setReduceMotion(enabled),
-    );
-
     return () => {
-      mounted = false;
+      shouldUseInitialValue = false;
       subscription.remove();
     };
   }, []);

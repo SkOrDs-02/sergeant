@@ -1,7 +1,7 @@
 /**
- * Готовність до відновлення з файлу: dual-write контексти зареєстровані, теплі
- * кеші SQLite прогріті, а для залогіненого користувача ще й відбувся повний
- * pull з акаунта.
+ * Готовність до відновлення з файлу: SQLite зберігає дані між сеансами,
+ * dual-write контексти зареєстровані, кеші прогріті, а для залогіненого
+ * користувача ще й відбувся повний pull з акаунта.
  *
  * AI-CONTEXT: restore пише через dual-write, а diff для нього береться від
  * теплого кеша. Доти, доки контекст не зареєстрований (новий пристрій, перші
@@ -24,6 +24,7 @@
  * читається опитуванням (див. `useHubRestoreReady`).
  */
 import { readActiveSqliteUserId } from "../db/sqlite";
+import { readActiveSqliteVfs } from "../db/storageBackendState";
 import { hasCompletedInitialPull } from "../syncEngine/initialPullState";
 import { isSyncableUserId } from "../syncEngine/syncableUserId";
 import { getCachedFinykSqliteState } from "../../modules/finyk/lib/sqliteReader";
@@ -46,9 +47,10 @@ export type HubRestoreModule = "finyk" | "fizruk" | "routine" | "nutrition";
  * Чому імпорт зараз заблокований: `loading` (контекст не зареєстрований чи
  * кеш холодний), `failed` (диск Рутини не прочитано всю сесію: повтори читання
  * вичерпано, «скоро» тут було б неправдою), `sync` (локально все готово, але
- * повного pull з акаунта ще не було), `null` (можна).
+ * повного pull з акаунта ще не було), `storage` (SQLite лише в памʼяті),
+ * `null` (можна).
  */
-export type HubRestoreBlock = "loading" | "failed" | "sync" | null;
+export type HubRestoreBlock = "loading" | "failed" | "sync" | "storage" | null;
 
 /**
  * Для залогіненого користувача: чи наздогнала локальна репліка акаунт. Анонім
@@ -104,13 +106,14 @@ function isModuleReadFailed(module: HubRestoreModule): boolean {
 }
 
 export function isHubRestoreModuleReady(module: HubRestoreModule): boolean {
-  return isModuleLocallyReady(module) && isHubRestoreSynced();
+  return getHubRestoreModuleBlock(module) === null;
 }
 
 /** Причина блокування для окремого модуля (текст помилки restore). */
 export function getHubRestoreModuleBlock(
   module: HubRestoreModule,
 ): HubRestoreBlock {
+  if (readActiveSqliteVfs() === "memory") return "storage";
   if (!isModuleLocallyReady(module)) {
     return isModuleReadFailed(module) ? "failed" : "loading";
   }
@@ -126,6 +129,7 @@ const ALL_MODULES: readonly HubRestoreModule[] = [
 
 /** Причина блокування кнопки імпорту, або `null`, коли імпорт можна. */
 export function getHubRestoreBlock(): HubRestoreBlock {
+  if (readActiveSqliteVfs() === "memory") return "storage";
   if (ALL_MODULES.some(isModuleReadFailed)) return "failed";
   if (!ALL_MODULES.every(isModuleLocallyReady)) return "loading";
   return isHubRestoreSynced() ? null : "sync";

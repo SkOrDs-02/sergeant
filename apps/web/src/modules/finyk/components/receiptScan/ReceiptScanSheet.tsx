@@ -81,6 +81,7 @@ import { ReceiptReviewForm } from "./ReceiptReviewForm";
 import { useFinykVisionPaywall } from "./useFinykVisionPaywall";
 
 type Stage = "choose" | "camera" | "processing" | "review" | "batch";
+type ScanRequest<Body> = { body: Body; signal: AbortSignal };
 
 /** Стадія `processing` тривала до 20 секунд під одним незмінним «Шукаю
  * чек…» — рівно те, що тестерка описала як «фрозен скрін» (бета-фідбек
@@ -134,6 +135,7 @@ export function ReceiptScanSheet({
   const [processing, setProcessing] = useState<ScanStatusState>(RECOGNIZING);
   const [pendingPhotos, setPendingPhotos] = useState<File[] | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const scanController = useRef<AbortController | null>(null);
   const armPinchZoomReset = useResetPinchZoomAfterCameraCapture();
   const bulkReceipts = useBulkReceiptsImport({ storage, onReceiptLinked });
   // `reset` — стабільний (useCallback []), на відміну від обʼєкта `bulkReceipts`.
@@ -141,12 +143,12 @@ export function ReceiptScanSheet({
   const visionPaywall = useFinykVisionPaywall();
 
   const lookupMutation = useMutation({
-    mutationFn: (req: ReceiptLookupRequest) =>
-      apiClient.finyk.lookupReceipt(req),
+    mutationFn: ({ body, signal }: ScanRequest<ReceiptLookupRequest>) =>
+      apiClient.finyk.lookupReceipt(body, { signal }),
   });
   const analyzeMutation = useMutation({
-    mutationFn: (payload: ReceiptAnalyzeRequest) =>
-      apiClient.finyk.analyzeReceipt(payload),
+    mutationFn: ({ body, signal }: ScanRequest<ReceiptAnalyzeRequest>) =>
+      apiClient.finyk.analyzeReceipt(body, { signal }),
   });
   const {
     saveReceipt,
@@ -156,7 +158,7 @@ export function ReceiptScanSheet({
   } = useReceiptSave({ storage, onReceiptLinked });
 
   useEffect(() => {
-    if (open) return;
+    if (open) return () => scanController.current?.abort();
     // Deferred to a microtask — a synchronous `setState` directly in the
     // effect body trips `react-hooks/set-state-in-effect` (same pattern as
     // `ManualExpenseSheet.tsx`'s own reset-on-close effect).
@@ -171,7 +173,21 @@ export function ReceiptScanSheet({
       resetSave();
       resetBulkReceipts();
     });
+    return undefined;
   }, [open, resetSave, resetBulkReceipts]);
+
+  const startScan = () => {
+    scanController.current?.abort();
+    const controller = new AbortController();
+    scanController.current = controller;
+    return controller.signal;
+  };
+
+  const closeScanner = () => {
+    scanController.current?.abort();
+    resetBulkReceipts();
+    onClose();
+  };
 
   const openReview = (nextDraft: ReceiptDraft) => {
     setDraft(nextDraft);
@@ -192,10 +208,15 @@ export function ReceiptScanSheet({
     setFlowError(null);
     setProcessing(DPS_LOOKUP);
     setStage("processing");
+    const signal = startScan();
     try {
-      const { draft: nextDraft } = await lookupMutation.mutateAsync(req);
-      openReview(nextDraft);
+      const { draft: nextDraft } = await lookupMutation.mutateAsync({
+        body: req,
+        signal,
+      });
+      if (!signal.aborted) openReview(nextDraft);
     } catch (err) {
+      if (signal.aborted) return;
       setFlowError(formatReceiptError(err, "Не вдалось знайти чек."));
       setStage("camera");
       setCameraKey((k) => k + 1);
@@ -203,6 +224,7 @@ export function ReceiptScanSheet({
   };
 
   const analyzeSingleFile = async (file: File) => {
+    const signal = startScan();
     setFlowError(null);
     // Спінер до першого `await`: QR-декод і стиснення фото самі по собі
     // помітна пауза, і саме вона першою читається як зависання.
@@ -213,15 +235,19 @@ export function ReceiptScanSheet({
     // гарантована відмова + зайва латентність перед vision.
     if (DPS_QR_SCAN_ENABLED) {
       const qrText = await decodeQrFromImageFile(file).catch(() => null);
+      if (signal.aborted) return;
       const lookupReq = qrText ? parseDpsReceiptQrUrl(qrText) : null;
       if (lookupReq) {
         setProcessing(DPS_LOOKUP);
         try {
-          const { draft: nextDraft } =
-            await lookupMutation.mutateAsync(lookupReq);
-          openReview(nextDraft);
+          const { draft: nextDraft } = await lookupMutation.mutateAsync({
+            body: lookupReq,
+            signal,
+          });
+          if (!signal.aborted) openReview(nextDraft);
           return;
         } catch {
+          if (signal.aborted) return;
           // ДПС не відповіла навіть з QR у фото — пробуємо vision на ТОМУ Ж
           // фото замість повторного запиту дії від користувача (§ докстрінг).
         }
@@ -233,6 +259,7 @@ export function ReceiptScanSheet({
       return;
     }
     const imageResult = await readReceiptImageFile(file);
+    if (signal.aborted) return;
     if (!imageResult.ok) {
       setFlowError(imageResult.error);
       setStage("choose");
@@ -240,11 +267,13 @@ export function ReceiptScanSheet({
     }
     setProcessing(RECOGNIZING);
     try {
-      const { draft: nextDraft } = await analyzeMutation.mutateAsync(
-        imageResult.payload,
-      );
-      openReview(nextDraft);
+      const { draft: nextDraft } = await analyzeMutation.mutateAsync({
+        body: imageResult.payload,
+        signal,
+      });
+      if (!signal.aborted) openReview(nextDraft);
     } catch (err) {
+      if (signal.aborted) return;
       visionPaywall.onError(err);
       setFlowError(formatReceiptError(err, "Не вдалось розпізнати чек."));
       setStage("choose");
@@ -316,7 +345,7 @@ export function ReceiptScanSheet({
   return (
     <Sheet
       open={open}
-      onClose={onClose}
+      onClose={closeScanner}
       title={
         stage === "review" || editingItem
           ? "Перевір чек"
@@ -338,7 +367,7 @@ export function ReceiptScanSheet({
               <Button
                 variant="outline"
                 className="flex-1"
-                onClick={onClose}
+                onClick={closeScanner}
                 disabled={isSaving}
               >
                 Скасувати

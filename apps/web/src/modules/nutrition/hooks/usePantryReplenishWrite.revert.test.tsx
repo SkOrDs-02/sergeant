@@ -151,6 +151,181 @@ describe("відкат поповнення - хвости", () => {
     expect(appendMock).not.toHaveBeenCalled();
   });
 
+  it("записує та відкочує одну штуку для покупки без кількості", () => {
+    seed([{ id: "r1", name: "яйця", qty: 2, unit: "шт", notes: null }]);
+    const result = render();
+    let lines: ReturnType<typeof result.current.upsertItemForAutoImport> = [];
+
+    act(() => {
+      lines = result.current.upsertItemForAutoImport([
+        { name: "яйця", qty: null, unit: null, notes: null },
+      ]);
+    });
+    expect(result.current.pantryItems[0]?.qty).toBe(3);
+    expect(lines).toEqual([
+      expect.objectContaining({ rowId: "r1", addedQty: 1, unit: "шт" }),
+    ]);
+    expect(appendMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        itemId: "r1",
+        kind: "replenish",
+        deltaQty: 1,
+        unit: "шт",
+      }),
+    );
+
+    act(() => {
+      result.current.revertReplenish(lines);
+    });
+    expect(result.current.pantryItems[0]?.qty).toBe(2);
+    expect(appendMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        itemId: "r1",
+        kind: "replenish",
+        deltaQty: -1,
+        unit: "шт",
+      }),
+    );
+  });
+
+  it("відкладає структуровану позицію з неуточненою одиницею", () => {
+    seed([]);
+    const result = render();
+    const item = {
+      name: "арахісова паста",
+      qty: 350,
+      unit: "шт",
+      notes: null,
+      ambiguousQty: true,
+    };
+
+    act(() => {
+      expect(result.current.upsertItemForAutoImport([item])).toEqual([]);
+      expect(result.current.upsertItem(item)).toBe(true);
+    });
+    expect(result.current.pantryItems).toEqual([]);
+    expect(result.current.ambiguousPantryItems).toEqual([
+      expect.objectContaining(item),
+    ]);
+    expect(appendMock).not.toHaveBeenCalled();
+
+    act(() => result.current.resolveAmbiguousPantryItem(0, "г"));
+    expect(result.current.pantryItems[0]).toMatchObject({
+      qty: 350,
+      unit: "г",
+    });
+    expect(appendMock).toHaveBeenCalledOnce();
+  });
+
+  it("повертає переміщений рядок і фіксує кількість в обох місцях", () => {
+    const row = { id: "tea", name: "чай", qty: 250, unit: "г", notes: null };
+    __setNutritionSqliteCacheForTests({
+      pantries: [
+        { id: "home", name: "Дім", items: [], text: "" },
+        { id: "office", name: "Офіс", items: [row], text: "" },
+      ],
+      activePantryId: "home",
+    });
+    notifyNutritionSqliteCacheRefresh();
+    const result = render();
+    act(() =>
+      result.current.restoreRow({
+        ...row,
+        qty: 100,
+        pantryId: "home",
+        localIdx: 0,
+      }),
+    );
+
+    expect(result.current.pantryItems).toEqual([
+      expect.objectContaining({ id: "tea", pantryId: "home", qty: 100 }),
+    ]);
+    expect(appendMock.mock.calls.map(([event]) => event)).toEqual([
+      expect.objectContaining({
+        itemId: "tea",
+        pantryId: "office",
+        kind: "adjust",
+        absQty: 0,
+      }),
+      expect.objectContaining({
+        itemId: "tea",
+        pantryId: "home",
+        kind: "adjust",
+        absQty: 100,
+        unit: "г",
+      }),
+    ]);
+  });
+
+  it("відкат правки не відновлює видалений рядок, а відкат видалення відновлює", () => {
+    seed([]);
+    const result = render();
+    const before = {
+      id: "tea",
+      name: "чай",
+      qty: null,
+      unit: null,
+      notes: "подарунок",
+      pantryId: "home",
+      localIdx: 0,
+    };
+    act(() => result.current.restoreRow(before));
+    expect(result.current.pantryItems).toEqual([]);
+
+    act(() => result.current.restoreRow(before, { revive: true }));
+    expect(result.current.pantryItems).toEqual([
+      expect.objectContaining(before),
+    ]);
+    expect(appendMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      from: "г",
+      added: 250,
+      to: "кг",
+      actual: 1.25,
+      remaining: 1,
+      delta: -0.25,
+    },
+    { from: null, added: 2, to: null, actual: 3, remaining: 1, delta: -2 },
+    { from: null, added: 2, to: "г", actual: 3, remaining: 3, delta: null },
+  ])(
+    "відкат із записаної одиниці $from в актуальну $to",
+    ({ from, added, to, actual, remaining, delta }) => {
+      seed([]);
+      const result = render();
+      let lines: ReturnType<typeof result.current.upsertItemForAutoImport> = [];
+      act(() => {
+        lines = result.current.upsertItemForAutoImport([
+          { name: "борошно", qty: added, unit: from, notes: null },
+        ]);
+      });
+      expect(lines).toHaveLength(1);
+      act(() => result.current.onSaveItemEdit(0, "борошно", actual, to));
+      appendMock.mockClear();
+      act(() => {
+        expect(result.current.revertReplenish(lines)).toEqual({
+          unreverted: delta === null ? 1 : 0,
+        });
+      });
+
+      expect(result.current.pantryItems[0]).toMatchObject({
+        qty: remaining,
+        unit: to,
+      });
+      if (delta === null) expect(appendMock).not.toHaveBeenCalled();
+      else
+        expect(appendMock).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            kind: "replenish",
+            deltaQty: delta,
+            unit: to,
+          }),
+        );
+    },
+  );
+
   it("A4: відкат віднімає від актуальної кількості, а не від застарілого знімка", () => {
     seed([{ id: "r1", name: "рис", qty: 200, unit: "г", notes: null }]);
     const result = render();

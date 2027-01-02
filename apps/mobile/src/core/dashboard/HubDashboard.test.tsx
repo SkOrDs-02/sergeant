@@ -8,7 +8,9 @@
  * handle quick-add, so a chip fallback would just duplicate them.
  */
 
-import { fireEvent, render } from "@testing-library/react-native";
+import { ApiClientProvider } from "@sergeant/api-client/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render } from "@testing-library/react-native";
 import { Animated } from "react-native";
 
 import {
@@ -17,10 +19,14 @@ import {
   FIRST_REAL_ENTRY_KEY,
   FIRST_REAL_ENTRY_SOURCES,
   SOFT_AUTH_DISMISSED_KEY,
+  STORAGE_KEYS,
   type Rec,
 } from "@sergeant/shared";
 
 import { HubDashboard } from "./HubDashboard";
+import * as coachInsightHooks from "./useCoachInsight";
+import * as digestHooks from "./useWeeklyDigest";
+import { apiClient } from "@/api/apiClient";
 import { _getMMKVInstance } from "@/lib/storage";
 import { ToastProvider } from "@/components/ui/Toast";
 
@@ -85,19 +91,8 @@ const mockUserData: { data: { user: null | { name?: string } } } = {
   data: { user: null },
 };
 jest.mock("@sergeant/api-client/react", () => ({
+  ...jest.requireActual("@sergeant/api-client/react"),
   useUser: () => mockUserData,
-}));
-
-jest.mock("./useWeeklyDigest", () => ({
-  useWeeklyDigest: () => ({
-    digest: null,
-    loading: false,
-    error: null,
-    weekKey: "2026-01-01",
-    weekRange: "",
-    generate: jest.fn(),
-    isCurrentWeek: true,
-  }),
 }));
 
 // Аргумент хука ЗАПИСУЄМО, а не ковтаємо: `enabled` тут вирішує, чи піде
@@ -138,27 +133,138 @@ function resetStore() {
 }
 
 function renderDashboard() {
+  const queryClient = new QueryClient({
+    defaultOptions: { mutations: { gcTime: Infinity } },
+  });
   return render(
-    <ToastProvider>
-      <HubDashboard />
-    </ToastProvider>,
+    <ApiClientProvider client={apiClient}>
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>
+          <HubDashboard />
+        </ToastProvider>
+      </QueryClientProvider>
+    </ApiClientProvider>,
   );
 }
 
 function stubDashboardAnimation() {
-  jest.spyOn(Animated, "loop").mockImplementation(
-    () =>
-      ({
-        reset: jest.fn(),
-        start: jest.fn(),
-        stop: jest.fn(),
-      }) as never,
-  );
+  const inertAnimation = () => ({
+    reset: jest.fn(),
+    start: jest.fn(),
+    stop: jest.fn(),
+  });
+  jest.spyOn(Animated, "loop").mockImplementation(inertAnimation);
+  jest.spyOn(Animated, "timing").mockImplementation(inertAnimation);
 }
+
+describe("HubDashboard weekly digest", () => {
+  const monday = new Date("2026-12-21T12:00:00");
+  const dayLabel = (day: number) =>
+    new Date(2026, 11, day, 12).toLocaleDateString("uk-UA", {
+      day: "numeric",
+      month: "short",
+    });
+
+  function mockDigestGeneration() {
+    jest.spyOn(apiClient.coach, "postMemory").mockResolvedValue({ ok: true });
+    return jest.spyOn(apiClient.weeklyDigest, "generate").mockResolvedValue({
+      generatedAt: monday.toISOString(),
+      report: {
+        finyk: null,
+        fizruk: null,
+        nutrition: null,
+        routine: null,
+        overallRecommendations: ["Підсумок тестового тижня"],
+      },
+    });
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(monday);
+    stubDashboardAnimation();
+    resetStore();
+    mockUserData.data = { user: { name: "Test" } };
+  });
+
+  afterEach(() => {
+    cleanup();
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  it("automatically generates and opens the completed week on Monday", async () => {
+    const generate = mockDigestGeneration();
+    const getCoachMemory = jest
+      .spyOn(apiClient.coach, "getMemory")
+      .mockResolvedValue({});
+    const generateCoachInsight = jest
+      .spyOn(apiClient.coach, "postInsight")
+      .mockResolvedValue({ insight: "Порада коуча" });
+    jest
+      .spyOn(coachInsightHooks, "useCoachInsight")
+      .mockImplementation(
+        jest.requireActual<typeof coachInsightHooks>("./useCoachInsight")
+          .useCoachInsight,
+      );
+    _getMMKVInstance().set(STORAGE_KEYS.WEEKLY_DIGEST_MONDAY_AUTO, "1");
+    const { getByTestId, getByText, queryByText } = renderDashboard();
+
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(3000);
+    });
+
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(generate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        weekKey: "2026-12-14",
+        weekRange: `${dayLabel(14)} – ${dayLabel(20)}`,
+        ifAbsent: true,
+      }),
+    );
+
+    fireEvent.press(getByTestId("weekly-digest-footer-link"));
+
+    expect(getByText("Тиждень 2026-12-14")).toBeTruthy();
+    expect(getByText("★ Підсумок тестового тижня")).toBeTruthy();
+    expect(apiClient.coach.postMemory).toHaveBeenCalledTimes(1);
+    expect(getCoachMemory).not.toHaveBeenCalled();
+    expect(generateCoachInsight).not.toHaveBeenCalled();
+    expect(queryByText("Порада коуча")).toBeNull();
+  });
+
+  it("still generates the current week from the manual action", async () => {
+    const generate = mockDigestGeneration();
+    const { getByTestId, getByText } = renderDashboard();
+
+    fireEvent.press(getByTestId("weekly-digest-footer-link"));
+    await act(async () => {
+      fireEvent.press(getByText("Згенерувати звіт"));
+    });
+
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(generate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        weekKey: "2026-12-21",
+        weekRange: `${dayLabel(21)} – ${dayLabel(27)}`,
+      }),
+    );
+    expect(generate.mock.calls[0]?.[0]).not.toHaveProperty("ifAbsent");
+  });
+});
 
 describe("HubDashboard one-hero rule", () => {
   beforeEach(() => {
     stubDashboardAnimation();
+    jest.spyOn(digestHooks, "useWeeklyDigest").mockReturnValue({
+      digest: null,
+      loading: false,
+      error: null,
+      weekKey: "2026-01-01",
+      weekRange: "",
+      generate: jest.fn(),
+      isCurrentWeek: true,
+    });
     resetStore();
     mockUserData.data = { user: null };
     mockUseFinykDualWriteBoot.mockReset();

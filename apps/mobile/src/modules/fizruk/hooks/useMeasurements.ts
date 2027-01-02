@@ -15,6 +15,7 @@
 import { useCallback, useMemo, useState } from "react";
 
 import {
+  MEASUREMENT_FIELD_IDS,
   normaliseMeasurementDraft,
   removeMeasurement as removeInList,
   sortMeasurementsDesc,
@@ -45,44 +46,21 @@ function numericOrUndef(
   return typeof value === "number" ? value : undefined;
 }
 
-/**
- * Project a `FizrukMeasurementEntry` (the loose shape held by the
- * SQLite cache, mirrored 1:1 from web) onto the strict mobile
- * `MobileMeasurementEntry` shape used by the screen + selectors.
- *
- * The cache reader fans `bicep_cm` out into both `bicepLCm` and
- * `bicepRCm` for web parity; mobile collapses them back into a single
- * `bicepCm` here so the form / list / selectors keep working unchanged.
- */
+/** Normalize the fields shown by mobile while carrying the other SQLite values unchanged. */
 function projectMeasurementForMobile(
   entry: FizrukMeasurementEntry,
 ): MobileMeasurementEntry {
+  const result = { ...entry };
+  for (const field of MEASUREMENT_FIELD_IDS) {
+    const value = numericOrUndef(entry[field]);
+    if (value === undefined) delete result[field];
+    else result[field] = value;
+  }
   const bicepCm =
     numericOrUndef(entry.bicepCm) ??
     numericOrUndef(entry.bicepLCm) ??
     numericOrUndef(entry.bicepRCm);
-
-  const result: {
-    -readonly [K in keyof MobileMeasurementEntry]: MobileMeasurementEntry[K];
-  } = {
-    id: entry.id,
-    at: entry.at,
-  };
-  const weightKg = numericOrUndef(entry.weightKg);
-  if (weightKg !== undefined) result.weightKg = weightKg;
-  const waistCm = numericOrUndef(entry.waistCm);
-  if (waistCm !== undefined) result.waistCm = waistCm;
-  const chestCm = numericOrUndef(entry.chestCm);
-  if (chestCm !== undefined) result.chestCm = chestCm;
-  const hipsCm = numericOrUndef(entry.hipsCm);
-  if (hipsCm !== undefined) result.hipsCm = hipsCm;
   if (bicepCm !== undefined) result.bicepCm = bicepCm;
-  const sleepHours = numericOrUndef(entry.sleepHours);
-  if (sleepHours !== undefined) result.sleepHours = sleepHours;
-  const energyLevel = numericOrUndef(entry.energyLevel);
-  if (energyLevel !== undefined) result.energyLevel = energyLevel;
-  const mood = numericOrUndef(entry.mood);
-  if (mood !== undefined) result.mood = mood;
   return result;
 }
 
@@ -181,9 +159,16 @@ export function useMeasurements(): UseMeasurementsResult {
 
   const update = useCallback<UseMeasurementsResult["update"]>(
     (id, draft) => {
-      const exists = (Array.isArray(raw) ? raw : []).some((e) => e.id === id);
-      if (!exists) return null;
-      const nextEntry = normaliseMeasurementDraft(draft, id);
+      const current = raw.find((entry) => entry.id === id);
+      if (!current) return null;
+      // The draft owns only the displayed fields, including those cleared
+      // in the form. Preserve extra measurements from other devices.
+      const preserved = { ...current };
+      for (const field of MEASUREMENT_FIELD_IDS) delete preserved[field];
+      const nextEntry = {
+        ...preserved,
+        ...normaliseMeasurementDraft(draft, id),
+      };
       persist((prev) => upsertMeasurement(prev, nextEntry));
       return nextEntry;
     },

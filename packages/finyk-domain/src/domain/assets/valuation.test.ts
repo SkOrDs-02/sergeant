@@ -1,6 +1,7 @@
 /**
  * Розрахунок вартості рахунків-активів на числах зі спеки
  * `docs/work/specs/finyk-savings-assets.md` § Верифікація.
+ * Status: Active.
  */
 import { describe, expect, it } from "vitest";
 
@@ -9,12 +10,15 @@ import type { AssetEvent, ManualAsset } from "./types.js";
 import {
   DEFAULT_DEPOSIT_TAX_PCT,
   addMonthsKey,
+  assetInvestedMinor,
   assetValueMinor,
+  dayNumber,
   depositValueMinor,
   fundValueMinor,
   isAssetMatured,
   isFxRateStale,
   isOvdpWithdrawalCountAmbiguous,
+  localTodayKey,
   ovdpLots,
   ovdpCouponWindow,
   ovdpUpcomingCoupons,
@@ -42,6 +46,108 @@ function asset(partial: Partial<ManualAsset>): ManualAsset {
     ...partial,
   };
 }
+
+it("відхиляє неіснуючі дні замість перенесення операцій на інший місяць", () => {
+  expect(dayNumber("2026-02-29")).toBeNull();
+  expect(dayNumber("2026-04-31")).toBeNull();
+  expect(dayNumber("2026-13-01")).toBeNull();
+  expect(dayNumber("2024-02-29")).toBe(Date.UTC(2024, 1, 29) / 86_400_000);
+  expect(addMonthsKey("2026-02-31", 1)).toBeNull();
+  const events = [
+    ev("contribution", "2026-03-01", 100_000),
+    ev("withdrawal", "2026-02-30", 60_000),
+  ];
+  expect(assetInvestedMinor({ events }, "2026-03-02")).toBe(100_000);
+});
+
+it("зберігає локальний день пристрою й чотиризначний рік у календарі", () => {
+  expect(localTodayKey(new Date(2026, 2, 1, 0, 5))).toBe("2026-03-01");
+  expect(addMonthsKey("0099-12-31", 2)).toBe("0100-02-28");
+  expect(addMonthsKey("9999-12-31", 1)).toBeNull();
+});
+
+it("після оцінки фонду враховує повернення, ігнорує дохід і майбутні внески", () => {
+  const fund = asset({
+    kind: "fund",
+    events: [
+      ev("contribution", "2026-01-01", 500_000),
+      ev("valuation", "2026-02-01", 540_000),
+      ev("income", "2026-02-03", 20_000),
+      ev("withdrawal", "2026-02-10", 120_000),
+      ev("contribution", "2026-04-01", 700_000),
+    ],
+  });
+  expect(assetInvestedMinor(fund, "2026-03-01")).toBe(380_000);
+  expect(fundValueMinor(fund, "2026-03-01")).toBe(420_000);
+  expect(valueAsset(fund, "2026-03-01")).toMatchObject({
+    valueMinor: 420_000,
+    investedMinor: 380_000,
+    resultMinor: 40_000,
+  });
+});
+
+it.each([NaN, Infinity, -1, null, ""])(
+  "пошкоджена оцінка фонду %s не замінює попередню, а нульова замінює",
+  (value) => {
+    const fund = asset({
+      kind: "fund",
+      events: [
+        ev("contribution", "2026-01-01", 400_000),
+        ev("valuation", "2026-01-10", 450_000),
+        ev("valuation", "2026-02-01", value as number),
+        ev("valuation", "2026-03-01", 0),
+      ],
+    });
+    expect(fundValueMinor(fund, "2026-02-28")).toBe(450_000);
+    expect(fundValueMinor(fund, "2026-03-01")).toBe(0);
+  },
+);
+
+it("сума оцінки фонду, записана числовим рядком у старих даних, зберігає значення", () => {
+  const event = ev("valuation", "2026-02-01", "320000" as unknown as number);
+  expect(fundValueMinor({ events: [event] }, "2026-02-01")).toBe(320_000);
+});
+
+it("для старого депозиту чи ОВДП без параметрів показує вкладені кошти", () => {
+  const events = [
+    ev("contribution", "2026-01-01", 500_000),
+    ev("withdrawal", "2026-02-01", 100_000),
+  ];
+  expect(depositValueMinor({ events }, "2026-03-01")).toBe(400_000);
+  expect(ovdpValueMinor({ events }, "2026-03-01")).toBe(400_000);
+  expect(
+    isAssetMatured({ kind: "deposit", status: "closed" }, "2026-03-01"),
+  ).toBe(false);
+  expect(isAssetMatured({ kind: "ovdp" }, "unknown")).toBe(false);
+});
+
+it("пошкоджений залишок депозиту не зупиняє нарахування, а суворо нульовий залишок обнуляє його", () => {
+  const deposit = asset({
+    kind: "deposit",
+    deposit: {
+      startDate: "2024-01-31",
+      endDate: "2024-02-29",
+      ratePct: 36.5,
+      taxPct: 0,
+      capitalization: "end",
+    },
+    events: [
+      ev("contribution", "2024-01-31", 100_000),
+      ev("valuation", "2024-02-01", Infinity),
+    ],
+  });
+  expect(depositValueMinor(deposit, "2024-02-29")).toBe(102_900);
+  expect(depositValueMinor(deposit, "2024-03-01")).toBe(102_900);
+  expect(
+    depositValueMinor(
+      {
+        ...deposit,
+        events: [...deposit.events!, ev("valuation", "2024-02-29", 0)],
+      },
+      "2024-03-01",
+    ),
+  ).toBe(0);
+});
 
 describe("addMonthsKey", () => {
   it("тримає число, а коротший місяць бере останній день", () => {
@@ -148,6 +254,62 @@ describe("ОВДП за амортизованою вартістю", () => {
       taxPct: 0,
     },
     events: [ev("contribution", "2026-01-01", 970_000, { count: 10 })],
+  });
+
+  it("пошкоджені внески без суми чи кількості не створюють облігації", () => {
+    const corrupted = {
+      ...ovdp,
+      events: [
+        ...ovdp.events!,
+        ev("contribution", "2026-02-01", 0),
+        ev("contribution", "2026-03-01", NaN),
+        ev("contribution", "2026-04-01", 0, { count: Infinity }),
+      ],
+    };
+    expect(ovdpLots(corrupted, "2027-01-01")).toEqual(
+      ovdpLots(ovdp, "2027-01-01"),
+    );
+    expect(ovdpValueMinor(corrupted, "2027-01-01")).toBe(1_000_000);
+  });
+
+  it("пошкоджена нескінченна кількість у поверненні не списує облігації", () => {
+    const returned = ev("withdrawal", "2026-07-01", 0, { count: Infinity });
+    expect(
+      ovdpValueMinor(
+        { ...ovdp, events: [...ovdp.events!, returned] },
+        "2027-01-01",
+      ),
+    ).toBe(1_000_000);
+  });
+
+  it("виводить кількість із реальної суми купівлі, якщо явна кількість пошкоджена", () => {
+    const purchase = ev("contribution", "2026-01-01", 200_000, {
+      count: Infinity,
+    });
+    expect(
+      ovdpLots({ ...ovdp, events: [purchase] }, "2027-01-01").map(
+        ({ count }) => count,
+      ),
+    ).toEqual([2]);
+  });
+
+  it("не подвоює купон на дату погашення і не додає майбутні купівлі", () => {
+    const future = ev("contribution", "2027-01-02", 100_000, { count: 1 });
+    const withFuture = { ...ovdp, events: [...ovdp.events!, future] };
+    expect(ovdpUpcomingCoupons(ovdp.ovdp!, "2026-12-31")).toEqual([
+      "2027-01-01",
+    ]);
+    expect(ovdpUpcomingCoupons(ovdp.ovdp!, "2027-01-01")).toEqual([]);
+    expect(ovdpValueMinor(withFuture, "2027-01-01")).toBe(1_000_000);
+  });
+
+  it("не визначає купонне вікно, якщо дата за межами розрахункового горизонту", () => {
+    expect(
+      ovdpCouponWindow(
+        { ...ovdp.ovdp!, couponsPerYear: 12, maturityDate: "2200-01-01" },
+        "2026-01-01",
+      ),
+    ).toBeNull();
   });
 
   it("купонні дати від погашення кроком у пів року", () => {
@@ -357,6 +519,26 @@ describe("ОВДП: повернення без кількості", () => {
     expect(held([buy(), w], "2026-09-02")).toBe(6);
     expect(
       isOvdpWithdrawalCountAmbiguous({ events: [buy(), w], ovdp: params }, w),
+    ).toBe(false);
+  });
+
+  it("продає спочатку ранній лот і зберігає пропорційну ціну наступного", () => {
+    const b1 = ev("contribution", "2026-01-01", 300_000, { count: 3 });
+    const b2 = ev("contribution", "2026-02-01", 440_000, { count: 4 });
+    const b3 = ev("contribution", "2026-10-01", 250_000, { count: 2 });
+    const w1 = ev("withdrawal", "2026-07-01", 200_000, { count: 2 });
+    const w2 = ev("withdrawal", "2026-08-01", 200_000, { count: 2 });
+    const a = { events: [w2, b3, b2, w1, b1], ovdp: params };
+    expect(ovdpLots(a, "2026-07-31")).toMatchObject([
+      { count: 1, cost: 100_000 },
+      { count: 4, cost: 440_000 },
+    ]);
+    expect(ovdpLots(a, "2026-08-02")).toMatchObject([
+      { count: 3, cost: 330_000 },
+    ]);
+    expect(isOvdpWithdrawalCountAmbiguous(a, b1)).toBe(false);
+    expect(
+      isOvdpWithdrawalCountAmbiguous(a, ev("withdrawal", "2026-09-01", 0)),
     ).toBe(false);
   });
 });

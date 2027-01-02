@@ -77,6 +77,7 @@ interface WeekPlanDay {
 
 interface DailyPlanCardProps {
   prefs: NutritionPrefs;
+  prefsWritable?: boolean;
   setPrefs: Dispatch<SetStateAction<NutritionPrefs>>;
   pantryItems?: PantryItem[];
   busy?: boolean;
@@ -103,6 +104,7 @@ interface DailyPlanCardProps {
 
 export function DailyPlanCard({
   prefs,
+  prefsWritable = true,
   setPrefs,
   pantryItems,
   busy,
@@ -124,6 +126,8 @@ export function DailyPlanCard({
   // мають один тип, і заміна одного не повинна чіпати другий (D1).
   const [regenIndex, setRegenIndex] = useState<number | null>(null);
   const regeneratingIndex = dayPlanBusy ? regenIndex : null;
+  const planPrefsDisabled =
+    !prefsWritable || busy || dayPlanBusy || weekPlanBusy;
   const handleRegen = (
     mealType: string,
     mealIndex: number,
@@ -400,6 +404,7 @@ export function DailyPlanCard({
         <h2 className="text-style-title text-text">{t.conditions}</h2>
         <DailyPlanGoals
           prefs={prefs}
+          prefsWritable={prefsWritable}
           setPrefs={setPrefs}
           busy={busy}
           dayPlanBusy={dayPlanBusy}
@@ -407,13 +412,13 @@ export function DailyPlanCard({
         <PantryModeSelect
           prefs={prefs}
           setPrefs={setPrefs}
-          disabled={busy || dayPlanBusy || weekPlanBusy}
+          disabled={planPrefsDisabled}
         />
 
         <KitchenEquipmentSelect
           prefs={prefs}
           setPrefs={setPrefs}
-          disabled={busy || dayPlanBusy || weekPlanBusy}
+          disabled={planPrefsDisabled}
         />
       </div>
     </section>

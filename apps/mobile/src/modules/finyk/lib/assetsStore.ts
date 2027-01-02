@@ -5,9 +5,8 @@
  * `manualAssets` (`finyk_assets`), `manualDebts` (`finyk_debts`),
  * `receivables` (`finyk_recv`), `hiddenAccounts` (`finyk_hidden`).
  *
- * Stage 8 PR #057k-tombstone: MMKV writes removed. Init reads MMKV
- * as a synchronous first-paint fallback; the SQLite overlay snaps in
- * once warm. Mutations flow solely through the dual-write pipeline.
+ * Read from the SQLite cache as soon as it is warm. MMKV supplies the
+ * first-paint fallback while SQLite boots. Mutations flow through dual-write.
  */
 
 import { useCallback, useState } from "react";
@@ -28,7 +27,10 @@ import {
   idsFromArray,
   stateWithSlice,
 } from "./sqliteWriter/extract";
-import { getCachedFinykSqliteState } from "./sqliteReader";
+import {
+  getCachedFinykSqliteState,
+  type SqliteFinykCache,
+} from "./sqliteReader";
 import { useFinykSqliteReadTick } from "./sqliteReadGate";
 
 const KEY_ASSETS = FINYK_BACKUP_STORAGE_KEYS.manualAssets;
@@ -36,9 +38,13 @@ const KEY_DEBTS = FINYK_BACKUP_STORAGE_KEYS.manualDebts;
 const KEY_RECV = FINYK_BACKUP_STORAGE_KEYS.receivables;
 const KEY_HIDDEN = FINYK_BACKUP_STORAGE_KEYS.hiddenAccounts;
 
-function read<T>(key: string, fallback: T): T {
-  const v = safeReadLS<T>(key, fallback);
-  return v == null ? fallback : v;
+function readInitialSlice<T>(
+  key: string,
+  getSlice: (cache: SqliteFinykCache) => T[],
+): T[] {
+  const cache = getCachedFinykSqliteState();
+  if (cache.refreshedAt !== null) return getSlice(cache);
+  return safeReadLS<T[]>(key, null) ?? [];
 }
 
 /**
@@ -79,16 +85,20 @@ export function useFinykAssetsStore(
   seed?: FinykAssetsSeed,
 ): UseFinykAssetsStoreReturn {
   const [manualAssets, setAssetsState] = useState<ManualAsset[]>(
-    () => seed?.manualAssets ?? read<ManualAsset[]>(KEY_ASSETS, []),
+    () =>
+      seed?.manualAssets ?? readInitialSlice(KEY_ASSETS, (c) => c.manualAssets),
   );
   const [manualDebts, setDebtsState] = useState<AssetsDebt[]>(
-    () => seed?.manualDebts ?? read<AssetsDebt[]>(KEY_DEBTS, []),
+    () =>
+      seed?.manualDebts ?? readInitialSlice(KEY_DEBTS, (c) => c.manualDebts),
   );
   const [receivables, setRecvState] = useState<AssetsReceivable[]>(
-    () => seed?.receivables ?? read<AssetsReceivable[]>(KEY_RECV, []),
+    () => seed?.receivables ?? readInitialSlice(KEY_RECV, (c) => c.receivables),
   );
   const [hiddenAccounts, setHiddenState] = useState<string[]>(
-    () => seed?.hiddenAccounts ?? read<string[]>(KEY_HIDDEN, []),
+    () =>
+      seed?.hiddenAccounts ??
+      readInitialSlice(KEY_HIDDEN, (c) => c.hiddenAccounts),
   );
 
   // Stage 8 PR #057k-tombstone — overlay each persisted slice from

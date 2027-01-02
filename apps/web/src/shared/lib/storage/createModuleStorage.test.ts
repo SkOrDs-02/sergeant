@@ -34,6 +34,36 @@ describe("createModuleStorage: writeJSON round-trip", () => {
     expect(storage.writeJSON("k", { foo: "bar" })).toBe(true);
     expect(storage.readJSON("k")).toEqual({ foo: "bar" });
   });
+
+  it("повертає false, коли localStorage відхиляє запис через квоту", () => {
+    const setItem = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementationOnce(() => {
+        throw new DOMException("Storage quota exceeded", "QuotaExceededError");
+      });
+    try {
+      expect(storage.writeJSON("k", { foo: "bar" })).toBe(false);
+      expect(storage.readJSON("k")).toBeNull();
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
+  it("відхиляє завеликий JSON до звернення до сховища", () => {
+    expect(storage.writeJSON("huge", "я".repeat(2_000_000))).toBe(false);
+    expect(storage.readJSON("huge")).toBeNull();
+  });
+
+  it("лишає попередній JSON, коли нове значення має циклічне посилання", () => {
+    const cycle: { self?: unknown } = {};
+    cycle.self = cycle;
+    expect(storage.writeJSON("k", { valid: true })).toBe(true);
+
+    expect(storage.writeJSON("k", cycle)).toBe(false);
+    storage.writeJSONDebounced("k", cycle);
+    storage.flushPendingWrites();
+    expect(storage.readJSON("k")).toEqual({ valid: true });
+  });
 });
 
 describe("createModuleStorage: raw/remove", () => {
@@ -47,6 +77,27 @@ describe("createModuleStorage: raw/remove", () => {
     storage.removeItem("t");
     expect(storage.readRaw("t", null)).toBeNull();
   });
+});
+
+it("повертає резервні значення в середовищі без вебсховища", () => {
+  const local = vi.spyOn(globalThis, "localStorage", "get");
+  local.mockImplementation(
+    () => undefined as unknown as typeof globalThis.localStorage,
+  );
+  try {
+    expect(storage.readJSON("k", { fallback: true })).toEqual({
+      fallback: true,
+    });
+    expect(storage.readRaw("k", "fallback")).toBe("fallback");
+    expect(storage.writeJSON("k", {})).toBe(false);
+    expect(storage.writeRaw("k", "value")).toBe(false);
+    expect(storage.removeItem("k")).toBe(false);
+    storage.writeJSONDebounced("k", {});
+  } finally {
+    local.mockRestore();
+  }
+  storage.flushPendingWrites();
+  expect(storage.readJSON("k")).toBeNull();
 });
 
 describe("createModuleStorage: debounce + skip-if-equal", () => {
@@ -73,12 +124,45 @@ describe("createModuleStorage: debounce + skip-if-equal", () => {
     expect(JSON.parse(localStorage.getItem("q")!)).toBe(3);
   });
 
+  it("записує повторне значення, якщо поточне сховище вже не має ключа", () => {
+    expect(storage.writeJSON("k", { a: 1 })).toBe(true);
+    localStorage.removeItem("k");
+
+    storage.writeJSONDebounced("k", { a: 1 });
+    storage.flushPendingWrites();
+
+    expect(storage.readJSON("k")).toEqual({ a: 1 });
+  });
+
   it("flushPendingWrites одразу скидає буфер", () => {
     vi.useFakeTimers();
     storage.writeJSONDebounced("p", "v", 500);
     expect(localStorage.getItem("p")).toBeNull();
     storage.flushPendingWrites();
     expect(JSON.parse(localStorage.getItem("p")!)).toBe("v");
+  });
+
+  it("записує відкладене undefined як JSON null", () => {
+    storage.writeJSONDebounced("p", undefined);
+    storage.flushPendingWrites();
+    expect(storage.readRaw("p")).toBe("null");
+  });
+
+  it("скидає чернетку, коли сторінка прихована", () => {
+    vi.useFakeTimers();
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    try {
+      storage.writeJSONDebounced("draft", { amount: 350 });
+      visibility.mockReturnValue("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(storage.readJSON("draft")).toBeNull();
+
+      visibility.mockReturnValue("hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(storage.readJSON("draft")).toEqual({ amount: 350 });
+    } finally {
+      visibility.mockRestore();
+    }
   });
 
   it("removeItem скасовує pending write", () => {

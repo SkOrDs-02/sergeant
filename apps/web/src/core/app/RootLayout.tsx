@@ -389,7 +389,7 @@ function RootLayoutInner() {
   // Hub UI state (search, hub view tab)
   const ui = useHubUIState();
 
-  // PWA shortcut actions (from URL or localStorage)
+  // PWA shortcut actions (from URL or the current tab's pending state)
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
   const { pwaAction, setPwaAction, clearPwaAction, validActions } =

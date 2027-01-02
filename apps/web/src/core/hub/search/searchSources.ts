@@ -1,14 +1,17 @@
 import { FizrukData } from "@sergeant/fizruk-domain";
 import { deviceDayKey } from "@sergeant/shared";
 import { loadRoutineState } from "@routine/lib/routineStorage";
+import { getCachedSqliteRoutineState } from "@routine/lib/sqliteReader";
 import { getCachedFizrukSqliteState } from "@fizruk/lib/sqliteReader";
 import { workoutItemsLabel } from "@fizruk/lib/workoutItemsLabel";
 import { loadNutritionLog } from "@nutrition/lib/nutritionStorage";
+import { getCachedNutritionSqliteState } from "@nutrition/lib/sqliteReader";
 import { getVisibleFinykMonoMirrorState } from "@finyk/lib/monoMirrorReader";
 import { getCachedFinykSqliteState } from "@finyk/lib/sqliteReader";
+import { isFinykBalanceHidden } from "@finyk/lib/balanceVisibility";
 import { tokenize } from "../hubSearchEngine";
 import { searchActions, searchAiHandoff } from "./searchActions";
-import { finykManualSearchSnapshot, searchFinyk } from "./searchFinyk";
+import { searchFinyk } from "./searchFinyk";
 import { habitScheduleLabel } from "./habitScheduleLabel";
 import { scoreLru } from "./searchCache";
 import { dedupeHits } from "./searchDedupe";
@@ -141,13 +144,10 @@ function searchFizruk(tokens: string[]): Hit[] {
   return results.sort((a, b) => b._score - a._score).slice(0, 10);
 }
 
-function searchRoutine(tokens: string[]): Hit[] {
+function searchRoutine(tokens: string[], todayKey: string): Hit[] {
   const results: Hit[] = [];
   // `hub_routine_v1` is tombstoned — read the canonical SQLite warm cache.
   const habits = loadRoutineState().habits;
-  // Ціль тижня звички — особиста сутність: день за годинником пристрою
-  // (ADR-0078), а не київський `localDateKey`.
-  const todayKey = deviceDayKey();
   for (const h of habits) {
     // AI-CONTEXT (2026-08-21): тут стояло `${h.emoji || ""} ${h.name}`.
     // Після переходу Рутини на icon-slug-и (2026-08-03) поле `emoji`
@@ -211,18 +211,26 @@ function searchNutrition(tokens: string[]): Hit[] {
   return results.sort((a, b) => b._score - a._score).slice(0, 10);
 }
 
-/**
- * Build a cheap snapshot key that changes whenever the user's stored data
- * changes. We concatenate the raw string lengths (not full strings — avoids
- * hashing MBs of JSON) for the four scored sources. A length change always
- * means a content change; same-length edits (e.g. rename a habit) are rare
- * enough that a stale hit for one keystroke is acceptable.
- */
-function storageSnapshot(): string {
+const cacheRevisions = new WeakMap<object, number>();
+let nextCacheRevision = 0;
+
+// These SQLite readers replace their snapshots when they publish data.
+// Snapshot identity detects edits without scanning records on every keystroke.
+function cacheRevision(snapshot: object): number {
+  const revision = cacheRevisions.get(snapshot);
+  if (revision !== undefined) return revision;
+
+  const next = ++nextCacheRevision;
+  cacheRevisions.set(snapshot, next);
+  return next;
+}
+
+/** Build a cheap snapshot key from the canonical caches and local sources. */
+function storageSnapshot(todayKey: string): string {
   // routine / fizruk / nutrition / finyk-підписки живуть у SQLite warm
   // caches (їхні LS-ключі — tombstone). Build the cache half from the
   // canonical readers so the LRU still invalidates when that data changes
-  // (counts + ids + habit/meal/subscription names catch add/remove/rename).
+  // (identities, counts, IDs and names where applicable).
   // finyk_tx_cache is now tombstoned — derive change-signal from the mirror cache
   // (same semantics: length change + prefix/suffix fingerprint).
   const mirrorTxs = getVisibleFinykMonoMirrorState().transactions;
@@ -230,27 +238,13 @@ function storageSnapshot(): string {
     mirrorTxs.length === 0
       ? "0"
       : `${mirrorTxs.length}:${mirrorTxs[0]?.id ?? ""}:${mirrorTxs[mirrorTxs.length - 1]?.id ?? ""}`;
-  const subsSnapshot = getCachedFinykSqliteState()
-    .subscriptions.map((s) => `${s?.id ?? ""}${s?.name ?? ""}`)
-    .join("|");
-  const lsParts = [
+  return [
     mirrorSnapshot,
-    `s:${subsSnapshot}`,
-    finykManualSearchSnapshot(),
-  ];
-  const routine = loadRoutineState();
-  const fizruk = getCachedFizrukSqliteState();
-  const nutrition = loadNutritionLog();
-  const fizrukWarm = fizruk.refreshedAt !== null;
-  const cacheParts = [
-    `r:${routine.habits.map((h) => `${h.id}${h.name ?? ""}`).join("|")}`,
-    `w:${fizrukWarm ? fizruk.workouts.map((w) => w.id).join("|") : ""}`,
-    `x:${fizrukWarm ? fizruk.customExercises.map((e) => e.id).join("|") : ""}`,
-    `n:${Object.entries(nutrition)
-      .map(([d, day]) => `${d}#${day.meals?.length ?? 0}`)
-      .join("|")}`,
-  ];
-  return [...lsParts, ...cacheParts].join(",");
+    `m:${cacheRevision(getCachedFinykSqliteState())}:${isFinykBalanceHidden() ? 1 : 0}`,
+    `r:${cacheRevision(getCachedSqliteRoutineState())}:${todayKey}`,
+    `f:${cacheRevision(getCachedFizrukSqliteState())}`,
+    `n:${cacheRevision(getCachedNutritionSqliteState().log)}`,
+  ].join(",");
 }
 
 export function performSearch(query: string): Hit[] {
@@ -260,7 +254,9 @@ export function performSearch(query: string): Hit[] {
   if (tokens.length === 0) return searchActions(tokens);
 
   // LRU(16) hit: same query + same storage snapshot → return cached results.
-  const snapshot = storageSnapshot();
+  // The habit's weekly target belongs to the device day (ADR-0078).
+  const todayKey = deviceDayKey();
+  const snapshot = storageSnapshot(todayKey);
   const lruKey = `${query}\x00${snapshot}`;
   const cached = scoreLru.get(lruKey);
   if (cached !== undefined) return cached as Hit[];
@@ -277,7 +273,7 @@ export function performSearch(query: string): Hit[] {
     ...searchActions(tokens),
     ...searchFinyk(tokens),
     ...searchFizruk(tokens),
-    ...searchRoutine(tokens),
+    ...searchRoutine(tokens, todayKey),
     ...searchNutrition(tokens),
     ...searchSettings(tokens),
     ...searchProfile(tokens),

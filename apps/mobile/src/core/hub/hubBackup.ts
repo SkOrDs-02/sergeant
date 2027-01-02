@@ -60,7 +60,16 @@ interface HubBackupPayload {
   hub?: { lastModule?: string };
 }
 
+let restoreInProgress = false;
+
+function requireIdleBackup(): void {
+  if (restoreInProgress) {
+    throw new Error("Відновлення резервної копії ще триває.");
+  }
+}
+
 export function buildHubBackupPayload(): HubBackupPayload {
+  requireIdleBackup();
   let finyk: unknown;
   try {
     finyk = normalizeFinykBackup(readFinykBackupFromCache());
@@ -96,48 +105,58 @@ export function isHubBackupPayload(
   );
 }
 
-/**
- * Що довелося виправити/відкинути в секції Фініка під час імпорту.
- * `undefined`, коли секції не було або вона не читається взагалі.
- */
 export interface ApplyHubBackupResult {
+  /** Звіт нормалізації секції Фініка, якщо вона читається. */
   finyk?: FinykBackupReport | undefined;
+  /** Секція Фініка не підтвердила збереження. */
+  finykFailed?: true | undefined;
+  /** Секція Фізрука почала відновлюватися, але не підтвердила збереження. */
+  fizrukFailed?: true | undefined;
+  /** Секція Їжі не підтвердила збереження. */
+  nutritionFailed?: true | undefined;
+  /** Секція Рутини пошкоджена або не підтвердила збереження. */
+  routineFailed?: true | undefined;
 }
 
-export function applyHubBackupPayload(parsed: unknown): ApplyHubBackupResult {
-  const result: ApplyHubBackupResult = {};
+export async function applyHubBackupPayload(
+  parsed: unknown,
+): Promise<ApplyHubBackupResult> {
+  requireIdleBackup();
   if (!isHubBackupPayload(parsed)) {
     throw new Error("Некоректний файл резервної копії Hub.");
   }
+  restoreInProgress = true;
+  try {
+    return await applyHubBackupSections(parsed);
+  } finally {
+    restoreInProgress = false;
+  }
+}
 
+async function applyHubBackupSections(
+  parsed: HubBackupPayload,
+): Promise<ApplyHubBackupResult> {
+  const result: ApplyHubBackupResult = {};
   // Finyk — normalize then dual-write through the canonical slice helpers.
   if (parsed.finyk && typeof parsed.finyk === "object") {
     try {
       const { backup, report } = normalizeFinykBackupWithReport(parsed.finyk);
       result.finyk = report;
-      persistFinykNormalizedToStorage(backup as FinykBackup);
+      await persistFinykNormalizedToStorage(backup as FinykBackup);
     } catch {
-      // Backup payload not parseable as Finyk shape — skip. Other
-      // modules still apply.
+      result.finykFailed = true;
     }
   }
 
-  // Routine — module-level apply normalises + persists via SQLite
-  // dual-write. Wrapped in try/catch so a malformed routine slice
-  // doesn't abort the whole hub-import path.
-  if (
-    parsed.routine &&
-    typeof parsed.routine === "object" &&
-    (parsed.routine as Record<string, unknown>).kind === "hub-routine-backup"
-  ) {
+  if (parsed.routine != null) {
     try {
-      applyRoutineBackupPayload(parsed.routine);
+      await applyRoutineBackupPayload(parsed.routine);
     } catch {
-      /* skip — partial hub apply is intentional */
+      result.routineFailed = true;
     }
   }
 
-  // Fizruk — module-level apply parses each slot and triggers a single
+  // Fizruk — module-level apply parses each slot and awaits a single
   // dual-write batch covering workouts / measurements / custom-exercises
   // / templates / monthly-plan; the still-MMKV-only selected-template
   // slot is also restored.
@@ -147,15 +166,12 @@ export function applyHubBackupPayload(parsed: unknown): ApplyHubBackupResult {
     (parsed.fizruk as Record<string, unknown>).kind === "fizruk-full-backup"
   ) {
     try {
-      applyFizrukFullBackupPayload(parsed.fizruk);
+      await applyFizrukFullBackupPayload(parsed.fizruk);
     } catch {
-      /* skip — partial hub apply is intentional */
+      result.fizrukFailed = true;
     }
   }
 
-  // Nutrition — module-level apply routes each slice through dual-write
-  // (`savePantries` / `saveActivePantryId` / `saveNutritionPrefs` /
-  // `saveNutritionLog`).
   if (
     parsed.nutrition &&
     typeof parsed.nutrition === "object" &&
@@ -163,9 +179,9 @@ export function applyHubBackupPayload(parsed: unknown): ApplyHubBackupResult {
       "hub-nutrition-backup"
   ) {
     try {
-      applyNutritionBackupPayload(parsed.nutrition);
+      await applyNutritionBackupPayload(parsed.nutrition);
     } catch {
-      /* skip — partial hub apply is intentional */
+      result.nutritionFailed = true;
     }
   }
 

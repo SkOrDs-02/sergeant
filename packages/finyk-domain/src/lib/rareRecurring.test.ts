@@ -32,6 +32,57 @@ describe("detectRareRecurring", () => {
   ];
   const nowSec = at(2025, 6, 1);
 
+  it("keeps the latest historical yearly charge despite future and corrupted rows", () => {
+    const a = mk("a", at(2023, 1, 6), -120_000, "Domain Reg");
+    const b = mk("b", at(2024, 1, 6), -120_000, "Domain Reg");
+    const c = mk("c", at(2025, 1, 6), -120_000, "Domain Reg");
+    const future = mk("future", at(2026, 1, 6), -120_000, "Domain Reg");
+    const corrupted = mk("corrupt", at(2025, 2, 6), Number.NaN, "Domain Reg");
+    expect(
+      detectRareRecurring([future, c, corrupted, b, a], { nowSec }),
+    ).toEqual([
+      expect.objectContaining({
+        period: "yearly",
+        occurrences: 3,
+        avgAmount: 1200,
+        sampleTxIds: ["c", "b", "a"],
+        billingMonth: 1,
+      }),
+    ]);
+  });
+
+  it.each([81, 101])("accepts the quarterly band edge at %i days", (gap) => {
+    const recent = at(2025, 5, 1);
+    const charges = [0, 1, 2].map((index) =>
+      mk(`edge-${index}`, recent - index * gap * DAY, -12_000, "Insurance"),
+    );
+    expect(detectRareRecurring(charges, { nowSec })).toEqual([
+      expect.objectContaining({
+        period: "quarterly",
+        averageGapDays: gap,
+        sampleTxIds: ["edge-0", "edge-1", "edge-2"],
+      }),
+    ]);
+  });
+
+  it("сортує рідкі платежі за сумою, а рівні за сумою за свіжістю", () => {
+    const candidates = detectRareRecurring(
+      [
+        ...yearly,
+        mk("n1", at(2024, 2, 8), -120_000, "Cloud Backup", { mcc: 5815 }),
+        mk("n2", at(2025, 2, 8), -121_000, "Cloud Backup", { mcc: 5815 }),
+        mk("a1", at(2024, 2, 9), -180_000, "Design Suite", { mcc: 5815 }),
+        mk("a2", at(2025, 2, 9), -180_000, "Design Suite", { mcc: 5815 }),
+      ],
+      { nowSec },
+    );
+    expect(candidates.map(({ key }) => key)).toEqual([
+      "design suite",
+      "cloud backup",
+      "domain reg",
+    ]);
+  });
+
   it("річний платіж: detectRecurring його не бачить (вікно 120 днів), рідкий прохід бачить", () => {
     expect(detectRecurring(yearly, { nowSec })).toEqual([]);
     const [c] = detectRareRecurring(yearly, { nowSec });

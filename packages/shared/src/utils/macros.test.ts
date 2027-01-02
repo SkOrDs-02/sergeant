@@ -1,10 +1,44 @@
 import { describe, expect, it } from "vitest";
 import {
+  clampNonNegative,
+  finiteOrNull,
   macrosHasAnyValue,
   macrosToTotals,
+  normalizeLlmMacrosNullable,
   normalizeMacrosNullable,
   sumMacrosNullable,
 } from "./macros";
+
+describe("перетворення значень макросів", () => {
+  it.each([
+    { value: Symbol("kcal"), label: "символу" },
+    { value: Object.create(null), label: "об’єкта без числового перетворення" },
+  ])("застосовує запасне значення для $label", ({ value }) => {
+    expect(finiteOrNull(value)).toBeNull();
+    expect(clampNonNegative(value)).toBe(0);
+  });
+
+  it.each([
+    ["3.5", 3.5],
+    [-1, 0],
+    [Number.POSITIVE_INFINITY, 0],
+    [null, 0],
+    ["", 0],
+  ])("обмежує %j невідʼємним скінченним значенням", (value, expected) => {
+    expect(clampNonNegative(value)).toBe(expected);
+  });
+
+  it("зберігає точну межу LLM і позначає відсутні та завеликі значення", () => {
+    expect(
+      normalizeLlmMacrosNullable({
+        kcal: 10_000,
+        protein_g: 1_001,
+        fat_g: 1_000,
+        carbs_g: null,
+      }),
+    ).toEqual({ kcal: 10_000, protein_g: null, fat_g: 1_000, carbs_g: null });
+  });
+});
 
 describe("shared/lib/macros", () => {
   it("normalizes finite non-negative macro values from numeric strings", () => {
