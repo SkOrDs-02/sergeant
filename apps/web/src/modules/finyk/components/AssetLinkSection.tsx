@@ -36,13 +36,22 @@ export function AssetLinkSection({
   const [assetId, setAssetId] = useState<string>(api.assets[0]?.id ?? "");
   const asset = api.assets.find((a) => a.id === assetId);
   const prefill = asset ? txAmountInAsset(transaction, asset) : null;
-  const [amount, setAmount] = useState<string>("");
+  // null означає, що користувач ще не змінював підставлену суму.
+  const [amount, setAmount] = useState<string | null>(null);
   const [count, setCount] = useState("");
-  const shownAmount = amount || (prefill ? String(prefill / 100) : "");
+  const shownAmount = amount ?? (prefill ? String(prefill / 100) : "");
   const parsed = parseAmountToMinor(shownAmount);
   const isOvdpMove =
     asset?.["kind"] === "ovdp" &&
     (type === "contribution" || type === "withdrawal");
+  const resetFields = () => {
+    setAmount(null);
+    setCount("");
+  };
+  const finishEditing = () => {
+    resetFields();
+    setType(null);
+  };
 
   if (api.current) {
     const name =
@@ -94,13 +103,14 @@ export function AssetLinkSection({
             value={assetId}
             onChange={(id) => {
               setAssetId(id);
-              setAmount("");
+              resetFields();
             }}
             ariaLabel={t.pickAsset}
             variant="rows"
             size="sm"
           />
           <MoneyInput
+            key={assetId}
             aria-label={t.amountIn.replace(
               "{currency}",
               asset?.currency ?? "UAH",
@@ -139,7 +149,7 @@ export function AssetLinkSection({
                   parsed.minor,
                   isOvdpMove && Number.isInteger(n) && n > 0 ? n : undefined,
                 );
-                setType(null);
+                finishEditing();
               }}
             >
               {t.confirm}
@@ -148,7 +158,7 @@ export function AssetLinkSection({
               className="flex-1"
               size="sm"
               variant="outline"
-              onClick={() => setType(null)}
+              onClick={finishEditing}
             >
               {t.cancel}
             </Button>
