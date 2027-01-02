@@ -126,6 +126,7 @@ function TxListItemImpl({
       )}
       <div ref={rowInertRef} className={cn(selectMode && "pl-8", "relative")}>
         <SwipeToAction
+          wrapDesktopActions
           disabled={selectMode}
           onSwipeLeft={
             canSwipeLeft
@@ -151,8 +152,8 @@ function TxListItemImpl({
               : "Проведи вліво, щоб приховати"
           }
         >
-          <div className="flex items-center">
-            <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center">
+            <div className="min-w-0 flex-[1_1_12rem]">
               <TxRow
                 tx={tx}
                 onClick={
@@ -180,7 +181,7 @@ function TxListItemImpl({
             {repeatId && onRepeatExpense && (
               <IconButton
                 variant="ghost"
-                className="shrink-0"
+                className="ml-auto shrink-0"
                 aria-label={copy.repeatExpense + " " + selectionName(tx)}
                 title={copy.repeatExpense}
                 onClick={() => onRepeatExpense(repeatId)}

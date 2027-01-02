@@ -4,6 +4,7 @@
  * внесок в актив, надходження — як повернення з активу чи дохід з нього.
  * Логіку запису тримає `useAssetLinks.ts`, тут лише вибір і підтвердження.
  */
+import { Icon } from "@shared/components/ui/Icon";
 import { useState } from "react";
 import { messages } from "@shared/i18n";
 import { Button } from "@shared/components/ui/Button";
@@ -28,6 +29,7 @@ export function AssetLinkSection({
   transaction: Transaction;
   api: AssetLinkApi;
 }) {
+  const [open, setOpen] = useState(false);
   const isIncome = Number(transaction.amount) > 0;
   const types: LinkType[] = isIncome
     ? ["withdrawal", "income"]
@@ -72,12 +74,20 @@ export function AssetLinkSection({
   }
 
   return (
-    <section
-      data-testid="finyk-asset-link"
-      className="space-y-2 rounded-panel border border-line bg-panel p-3"
-    >
-      <p className="text-style-label text-text">{t.title}</p>
-      {type === null ? (
+    <section data-testid="finyk-asset-link" className="space-y-2">
+      <button
+        type="button"
+        className="focus-ring flex min-h-11 w-full items-center justify-between gap-2 rounded-lg text-left text-style-label text-text"
+        aria-expanded={open}
+        onClick={() => {
+          if (open) finishEditing();
+          setOpen(!open);
+        }}
+      >
+        {t.title}
+        <Icon name={open ? "chevron-up" : "chevron-down"} size="sm" />
+      </button>
+      {!open ? null : type === null ? (
         <>
           <div className="flex flex-wrap gap-2">
             {types.map((k) => (

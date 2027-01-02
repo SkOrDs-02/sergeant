@@ -63,6 +63,36 @@ describe("AssetLinkSuggestions", () => {
     expect(screen.queryByText(/₴/)).not.toBeInTheDocument();
   });
 
+  it("можна створити другий депозит або явно вибрати наявний", () => {
+    const s: AssetLinkSuggestion = {
+      ...suggestion,
+      kind: "deposit",
+      explicitOpening: true,
+      tx: { ...bondBuy, description: "Відкриття депозиту" },
+      assets: [{ id: "dep", name: "Мій вклад", currency: "EUR", amount: 0 }],
+    };
+    const accept = vi.fn();
+    render(
+      <AssetLinkSuggestions
+        suggestions={[s]}
+        accept={accept}
+        reject={vi.fn()}
+        createFrom={vi.fn()}
+      />,
+    );
+    const buttons = screen.getAllByRole("button");
+    expect(buttons[1]).toHaveTextContent("Новий депозит");
+    fireEvent.click(screen.getByRole("button", { name: "Поповнити наявний" }));
+    expect(accept).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Мій вклад.*EUR/ }));
+    expect(accept).toHaveBeenCalledWith(s, "dep");
+    fireEvent.click(screen.getByRole("button", { name: "Новий депозит" }));
+    expect(screen.getByLabelText("Назва активу")).toHaveValue(
+      "Відкриття депозиту",
+    );
+    expect(accept).toHaveBeenCalledTimes(1);
+  });
+
   it("без активу: «Створити актив» відкриває форму з даними операції", () => {
     const reject = vi.fn();
     render(
