@@ -92,3 +92,86 @@ for (const table of ["routine_habits", "routine_entries"] as const) {
     });
   }
 }
+
+const remoteCompletion = {
+  id: 10,
+  table: "routine_completion_events",
+  op: "insert" as const,
+  row: {
+    id: "h1|2026-10-17|2026-10-17T11:00:00.000Z|undone|peer",
+    user_id: USER,
+    habit_id: "h1",
+    date_key: "2026-10-17",
+    state: "undone",
+  },
+  client_ts: REMOTE,
+  server_ts: REMOTE,
+  origin_device_id: "peer",
+};
+
+it("counts overlapping deliveries of one completion event as a single write", async () => {
+  const outcomes = await Promise.all([
+    applyPullOp(client, remoteCompletion, USER, "this-device"),
+    applyPullOp(client, { ...remoteCompletion, id: 11 }, USER, "this-device"),
+  ]);
+
+  expect(outcomes.sort()).toEqual(["applied", "skipped"]);
+  expect(db.prepare("SELECT * FROM routine_completion_events").all()).toEqual([
+    {
+      ...remoteCompletion.row,
+      occurred_at: REMOTE,
+      tz_offset_min: null,
+      day_anchor: "unknown",
+      source: "ui",
+      device_id: null,
+      created_at: REMOTE,
+    },
+  ]);
+});
+
+it.each([{ id: null }, { date_key: null }])(
+  "rejects a completion event missing its identity or day (%j)",
+  async (missingField) => {
+    expect(
+      await applyPullOp(
+        client,
+        {
+          ...remoteCompletion,
+          row: { ...remoteCompletion.row, ...missingField },
+        },
+        USER,
+        "this-device",
+      ),
+    ).toBe("rejected");
+    expect(
+      db.prepare("SELECT id FROM routine_completion_events").all(),
+    ).toEqual([]);
+  },
+);
+
+it("keeps the sending device's day key when its offset is unreadable", async () => {
+  const op = {
+    ...remoteCompletion,
+    row: {
+      ...remoteCompletion.row,
+      id: "h1|2026-10-18|2026-10-17T23:30:00.000Z|undone|peer",
+      date_key: "2026-10-18",
+      occurred_at: "2026-10-17T23:30:00.000Z",
+      tz_offset_min: 90.5,
+      day_anchor: "device-local",
+    },
+  };
+  expect(await applyPullOp(client, op, USER, "this-device")).toBe("applied");
+  expect(
+    db
+      .prepare(
+        "SELECT date_key, occurred_at, tz_offset_min, day_anchor FROM routine_completion_events",
+      )
+      .get(),
+  ).toEqual({
+    date_key: "2026-10-18",
+    occurred_at: "2026-10-17T23:30:00.000Z",
+    tz_offset_min: null,
+    day_anchor: "device-local",
+  });
+});
