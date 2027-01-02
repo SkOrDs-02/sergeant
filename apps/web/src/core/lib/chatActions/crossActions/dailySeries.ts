@@ -36,7 +36,7 @@ import { getKyivDayKey } from "@shared/lib/time/kyivTime";
 import { readFizrukDaily, readFizrukWorkoutMetric } from "./dailySeriesFizruk";
 import { readHabitRate } from "./dailySeriesHabits";
 import { dayMonth, netMonthlyRefunds } from "./dailySeriesRefunds";
-import { isConstant, trendFreeSpearman } from "./dailySeriesStats";
+import { isSparse, trendFreeSpearman } from "./dailySeriesStats";
 import { getTxStatAmount } from "../../../../modules/finyk/utils";
 import { readFinykStatsContext } from "../../../../modules/finyk/lib/lsStats";
 import { loadNutritionLog } from "../../../../modules/nutrition/lib/nutritionStorage";
@@ -569,11 +569,11 @@ export interface PairCorrelation {
   b: DailyMetric;
   n: number;
   /**
-   * `trendFreeSpearman`. `NaN`, коли хоч одна величина стала: тоді звʼязок
-   * не визначений.
+   * `trendFreeSpearman`. `NaN`, коли хоч одна величина майже не змінювалась
+   * (`isSparse`): тоді звʼязок не визначений.
    */
   r: number;
-  /** Метрики, що на всіх спільних днях мали одне й те саме значення. */
+  /** Метрики, що змінювались менш ніж три спільні дні. */
   constant: DailyMetric[];
   /**
    * Та сама пара на вужчих вибірках днів (`FoodDaySamples`). Порожньо, коли
@@ -639,7 +639,7 @@ function foodChecks(
   if (!foodDays || !(isFoodMetric(a) || isFoodMetric(b))) return [];
   const check = (only: ReadonlySet<string>) => {
     const { xs, ys, at } = sharedValues(series, a, b, only);
-    const flat = isConstant(xs) || isConstant(ys);
+    const flat = isSparse(xs) || isSparse(ys);
     return { n: xs.length, r: flat ? NaN : trendFreeSpearman(xs, ys, at) };
   };
   const complete = check(foodDays.complete);
@@ -666,8 +666,8 @@ export function computePairwiseCorrelations(
       const { xs, ys, at } = sharedValues(series, a, b);
       if (xs.length < MIN_N) continue;
       const constant: DailyMetric[] = [];
-      if (isConstant(xs)) constant.push(a);
-      if (isConstant(ys)) constant.push(b);
+      if (isSparse(xs)) constant.push(a);
+      if (isSparse(ys)) constant.push(b);
       // Не покладаємось на нульовий знаменник: сума дробів дає середнє з
       // похибкою, і стала величина отримала б випадковий `r`.
       const defined = constant.length === 0;
@@ -746,7 +746,7 @@ export function formatDailySeries(
       for (const c of correlations) {
         if (c.constant.length > 0) {
           lines.push(
-            `  ${c.a} ↔ ${c.b}: звʼязок оцінити не можна, n=${c.n}: ${c.constant.join(" і ")} без змін на всіх спільних днях`,
+            `  ${c.a} ↔ ${c.b}: звʼязок оцінити не можна, n=${c.n}: ${c.constant.join(" і ")} майже без змін на спільних днях`,
           );
           continue;
         }
