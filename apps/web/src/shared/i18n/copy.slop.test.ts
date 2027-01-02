@@ -101,6 +101,7 @@ const HINT_PREFIX = /(^|["'`])(Порада|Увага|Важливо|Підка
 const DENSITY_SURFACES = [
   "core/whatsNew/releases.ts",
   "shared/i18n/uk.core.ts",
+  "shared/i18n/uk.hub.ts",
   "core/onboarding/FirstActionSheet.tsx",
   "shared/components/ui/EmptyState.tsx",
 ];
