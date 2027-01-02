@@ -215,8 +215,7 @@ describe("useShoppingToPantry", () => {
     expect(call[0]).toBe("2 позиції у коморі");
     act(() => call[3].onClick());
     expect(pantry.revertReplenish).toHaveBeenCalledWith(lines);
-    // Гола «Сіль» нової позиції не має лінії відкату: прибирається за назвою.
-    expect(pantry.removeItem).toHaveBeenCalledWith("Сіль");
+    expect(pantry.removeItem).not.toHaveBeenCalled();
     expect(shopping.restoreItems).toHaveBeenCalledWith([
       { categoryName: "Інше", item: list.categories[0]!.items[0] },
       { categoryName: "Інше", item: list.categories[0]!.items[1] },

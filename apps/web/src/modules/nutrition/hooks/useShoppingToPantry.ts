@@ -19,7 +19,7 @@
  *
  * AI-CONTEXT: кожна зміна кількості пише подію `replenish` (ADR-0077) -
  * це робить `upsertItemForAutoImport`; відкат іде через `revertReplenish`
- * (чекпойнт `adjust`), журнал не мутується.
+ * (компенсуюча дельта), журнал не мутується.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pluralUa } from "@sergeant/shared";
@@ -31,11 +31,7 @@ import { useShoppingPantryMathEnabled } from "../lib/shoppingPantryMathToggle";
 import type { useToast } from "@shared/hooks/useToast";
 import { messages } from "@shared/i18n/uk";
 import { showUndoToast } from "@shared/lib/ui/undoToast";
-import {
-  canonicalFoodKey,
-  matchFoodName,
-  type PantryItem,
-} from "../lib/pantryTextParser";
+import { canonicalFoodKey, type PantryItem } from "../lib/pantryTextParser";
 import { rememberAmbiguousUnitChoice } from "../lib/pantryAmbiguousUnitMemory";
 import type { AmbiguousPantryUnit } from "../lib/pantryAmbiguousUnitMemory";
 import { shoppingItemToPantryItem } from "../lib/shoppingToPantry";
@@ -180,17 +176,6 @@ export function useShoppingToPantry({
         (i) => ids.has(i.id),
       );
       const p = pantryRef.current;
-      // Позиції без кількості, яких у коморі не було: «Повернути» мусить
-      // прибрати саме їх (лінії відкату є лише для позицій з кількістю).
-      const newBare = entries
-        .filter(
-          (e) =>
-            e.item.qty == null &&
-            !p.pantryItems.some(
-              (x) => matchFoodName(x.name) === matchFoodName(e.item.name),
-            ),
-        )
-        .map((e) => e.item.name);
       const lines = p.upsertItemForAutoImport(
         entries.map((e) => e.item),
         { silent: true },
@@ -216,7 +201,6 @@ export function useShoppingToPantry({
           if (reverted && reverted.unreverted > 0) {
             toast.warning("Не вдалося повернути: позицію змінено");
           }
-          for (const name of newBare) pantryRef.current.removeItem(name);
           shoppingRef.current.restoreItems(removed);
         },
       });
