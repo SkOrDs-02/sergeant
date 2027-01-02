@@ -150,13 +150,6 @@ export const crossModuleLinkMessages = {
    */
   daysToggleOpen: "Показати ці дні",
   daysToggleClose: "Сховати",
-  /** Відкриває чат із чернеткою; надсилає її сама людина. */
-  ask: "Запитати про це",
-  askIntro: "Поясни збіг «{title}».",
-  askDays: "Порівняно {days}.",
-  askOdd: "Дні, що не вкладаються: {days}.",
-  askQuestion:
-    "Що ще може його пояснювати і як це перевірити? Числа бери лише звідси.",
   ratePrompt: "Це порівняння допомогло?",
   helpful: "Так, допомогло",
   notHelpful: "Ні, не допомогло",

@@ -26,9 +26,9 @@ import { useFizrukSqliteReadTick } from "../../modules/fizruk/lib/sqliteReadGate
 import { useNutritionSqliteReadTick } from "../../modules/nutrition/lib/sqliteReadGate";
 import {
   CrossModuleLinkCard,
+  linkTitle,
   type CrossModuleLinkCardProps,
 } from "./CrossModuleLinkCard";
-import { linkTitle } from "./crossModuleLinkCopy";
 import { CrossModuleLinkRow } from "./CrossModuleLinkRow";
 import {
   buildCrossModuleSeries,
