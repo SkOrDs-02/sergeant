@@ -17,6 +17,7 @@ import {
   __resetApplyPullOpCachesForTests,
 } from "./applyPullOp.js";
 import { readPullSinceCursor, writePullSinceCursor } from "./syncOpCursor.js";
+import { restoreFromSnapshot } from "./snapshotRestore.js";
 
 function makeSqliteClient(db: BetterSqliteDatabase): SqliteMigrationClient {
   return {
@@ -1262,6 +1263,92 @@ describe("applyPullOp — nutrition_goal_periods (W1-KBJU-APPEND стадія 1)
     expect(rows[0]!.deleted_at).not.toBeNull();
   });
 
+  it("відновлює ретракцію зі знімка без переписування історичної цілі", async () => {
+    await runMigrations({
+      adapter: createSqliteAdapter(client),
+      files: ROUTINE_CLIENT_MIGRATIONS,
+      tableName: "__routine_migrations",
+    });
+    const retractedAt = "2026-07-27T08:00:00.000Z";
+    await applyPullOp(client, pullOp(), userId, "device-a");
+
+    const fetchSnapshot = async () => ({
+      ops: [
+        {
+          ...pullOp(),
+          id: 210,
+          client_ts: retractedAt,
+          server_ts: retractedAt,
+          origin_device_id: null,
+          row: { ...pullOp().row, kcal: 999, deleted_at: retractedAt },
+        },
+      ],
+      as_of_op_id: 210,
+      next_cursor: null,
+    });
+    const changedTables: string[] = [];
+    const deps = {
+      client,
+      userId,
+      fetchSnapshot,
+      isConstraintFailure: () => false,
+      onTableChanged: (table: string) => changedTables.push(table),
+    };
+    await restoreFromSnapshot(deps);
+    await restoreFromSnapshot(deps);
+    expect(
+      await applyPullOp(client, pullOp({ id: 211 }), userId, "device-a"),
+    ).toBe("skipped");
+    expect(
+      await client.all(
+        "SELECT kcal, deleted_at, updated_at FROM nutrition_goal_periods",
+      ),
+    ).toEqual([
+      { kcal: 1800, deleted_at: retractedAt, updated_at: retractedAt },
+    ]);
+    expect(changedTables).toEqual(["nutrition_goal_periods"]);
+    expect(await readPullSinceCursor(client, userId)).toBe(210);
+  });
+
+  it("не зараховує ретракцію відсутньої або вже ретрактованої цілі як запис", async () => {
+    const retractedAt = "2026-07-27T08:00:00.000Z";
+    const retract = {
+      ...pullOp(),
+      id: 211,
+      op: "delete" as const,
+      client_ts: retractedAt,
+    };
+    expect(await applyPullOp(client, retract, userId, "device-a")).toBe(
+      "skipped",
+    );
+    await applyPullOp(client, pullOp(), userId, "device-a");
+    expect(await applyPullOp(client, retract, userId, "device-a")).toBe(
+      "applied",
+    );
+    expect(
+      await applyPullOp(
+        client,
+        { ...retract, id: 212, client_ts: "2026-07-28T08:00:00.000Z" },
+        userId,
+        "device-a",
+      ),
+    ).toBe("skipped");
+    expect(
+      await client.all("SELECT deleted_at FROM nutrition_goal_periods"),
+    ).toEqual([{ deleted_at: retractedAt }]);
+  });
+
+  it("дві одночасні доставки тієї самої цілі дають один запис", async () => {
+    const outcomes = await Promise.all([
+      applyPullOp(client, pullOp(), userId, "device-a"),
+      applyPullOp(client, { ...pullOp(), id: 213 }, userId, "device-a"),
+    ]);
+    expect(outcomes.sort()).toEqual(["applied", "skipped"]);
+    expect(await client.all("SELECT kcal FROM nutrition_goal_periods")).toEqual(
+      [{ kcal: 1800 }],
+    );
+  });
+
   it("відхиляє чужий user_id і ISO-instant замість day key", async () => {
     expect(await applyPullOp(client, pullOp(), "other-user", "device-a")).toBe(
       "rejected",
@@ -1291,5 +1378,42 @@ describe("applyPullOp — nutrition_goal_periods (W1-KBJU-APPEND стадія 1)
       [PERIOD_ID],
     );
     expect(rows[0]!.kcal).toBeNull();
+  });
+
+  it("відхиляє ціль без ключа або дня початку", async () => {
+    for (const missing of [{ id: null }, { effective_from: null }]) {
+      const op = pullOp({ row: { ...pullOp().row, ...missing } });
+      expect(await applyPullOp(client, op, userId, "device-a")).toBe(
+        "rejected",
+      );
+    }
+    expect(await client.all("SELECT id FROM nutrition_goal_periods")).toEqual(
+      [],
+    );
+  });
+
+  it("підставляє походження й час створення для старої цілі без цих полів", async () => {
+    const op = pullOp({
+      row: {
+        id: PERIOD_ID,
+        user_id: userId,
+        effective_from: "2026-07-25",
+        kcal: 0,
+      },
+    });
+    expect(await applyPullOp(client, op, userId, "device-a")).toBe("applied");
+    expect(
+      await client.all(
+        "SELECT origin, created_at, kcal, water_ml, deleted_at FROM nutrition_goal_periods",
+      ),
+    ).toEqual([
+      {
+        origin: "manual",
+        created_at: op.client_ts,
+        kcal: 0,
+        water_ml: null,
+        deleted_at: null,
+      },
+    ]);
   });
 });
