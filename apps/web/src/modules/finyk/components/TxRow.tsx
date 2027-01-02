@@ -194,7 +194,7 @@ function TxRowImpl({
       {/* Main row */}
       <div
         className={cn(
-          "flex items-center justify-between py-3",
+          "flex flex-wrap items-center gap-x-2 gap-y-1 py-3",
           highlighted && "px-2",
           hidden && "opacity-35",
         )}
@@ -204,19 +204,19 @@ function TxRowImpl({
             type="button"
             onClick={onClick}
             className={cn(
-              "flex items-center gap-3 flex-1 min-w-0 cursor-pointer text-left",
+              "flex items-center gap-3 flex-[1_1_7rem] min-w-0 cursor-pointer text-left",
               "border-0 bg-transparent p-0 font-inherit",
             )}
           >
             {mainRowInner}
           </button>
         ) : (
-          <div className="flex items-center gap-3 flex-1 min-w-0">
+          <div className="flex items-center gap-3 flex-[1_1_7rem] min-w-0">
             {mainRowInner}
           </div>
         )}
 
-        <div className="shrink-0 ml-2 text-right">
+        <div className="shrink-0 ml-auto max-w-full text-right [overflow-wrap:anywhere]">
           {/* Запис заднім числом несе лише день (штамп 12:00 UTC): вигаданий
               час «14:00» не показуємо. */}
           {tx.time != null &&
@@ -245,6 +245,7 @@ function TxRowImpl({
                 доходу забарвлена, і тири мають брати її колір, а не сірий. */}
             <MaskedAmount masked={hideAmount}>
               <Money
+                className="whitespace-normal"
                 amount={tx.amount / 100}
                 signed
                 // Цілі суми без «,00»; копійки, коли вони є, видно завжди:
@@ -269,6 +270,7 @@ function TxRowImpl({
             >
               <MaskedAmount masked={hideAmount}>
                 <Money
+                  className="whitespace-normal"
                   amount={converted.amount / 100}
                   signed
                   kopecks
@@ -287,6 +289,7 @@ function TxRowImpl({
               <div className="text-style-caption text-muted tabular-nums">
                 <MaskedAmount masked={hideAmount}>
                   <Money
+                    className="whitespace-normal"
                     amount={tx.operationAmount / 100}
                     signed
                     kopecks
