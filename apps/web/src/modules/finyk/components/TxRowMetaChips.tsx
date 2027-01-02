@@ -120,9 +120,9 @@ export function TxRowMetaChips({
   const hasMeta = showAiMark || Boolean(showAccountName) || statuses.length > 0;
 
   return (
-    <div className="flex flex-wrap items-center gap-x-1.5 mt-0.5">
+    <div className="flex flex-wrap items-center gap-x-1.5 mt-0.5 [overflow-wrap:anywhere]">
       {uncategorized ? (
-        <span className="shrink-0 text-style-label text-danger-strong">
+        <span className="min-w-0 text-style-label text-danger-strong">
           {messages.finykRedesign.uncategorized}
         </span>
       ) : (
