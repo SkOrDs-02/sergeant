@@ -2,6 +2,7 @@ import { categorizeMcc } from "../../mono/mccCategories.js";
 import {
   getCategory,
   getIncomeCategory,
+  incomeCategoryByPhrase,
 } from "@sergeant/finyk-domain/lib/categories";
 import { MANUAL_INCOME_TAXONOMY } from "@sergeant/finyk-domain/lib/manualTaxonomy";
 import {
@@ -248,6 +249,9 @@ export function mapDescription(
   const desc = description.trim();
   if (!desc) return null;
   if (direction === "income") {
+    // «Повернення боргу» не повернення покупки: точна фраза йде першою.
+    const byPhrase = incomeCategoryByPhrase(desc);
+    if (byPhrase) return byPhrase.id;
     const normalized = normalize(desc);
     if (["повернення", "відшкодув"].some((word) => normalized.includes(word)))
       return "refund";
