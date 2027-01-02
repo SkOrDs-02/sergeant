@@ -14,9 +14,11 @@ module.exports = function (api) {
       // worklets plugin. That plugin isn't installed (and we don't need
       // NativeWind runtime resolution under Jest — tests just inspect the
       // `className` prop that reaches the RN primitive). In `test` env
-      // we therefore fall back to the plain expo preset.
+      // we therefore fall back to the plain Expo preset. The coverage worker
+      // advertises static ESM support, but the test-only dynamic import plugin
+      // still needs the CommonJS transform.
       isTest
-        ? "babel-preset-expo"
+        ? ["babel-preset-expo", { disableImportExportTransform: false }]
         : ["babel-preset-expo", { jsxImportSource: "nativewind" }],
       // `nativewind/babel` re-exports `react-native-css-interop/babel`,
       // which also requires `react-native-worklets/plugin`. Drop it under

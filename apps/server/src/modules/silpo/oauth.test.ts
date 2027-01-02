@@ -371,6 +371,23 @@ describe("забутий client_id (інцидент 2026-12-31)", () => {
     expect(db.clients.get("test-client-id")).toBe("client-c");
   });
 
+  it("metadata, проба й реєстрація йдуть із власним User-Agent, не з `node`", async () => {
+    const mock = fetchMock();
+    mock
+      .mockResolvedValueOnce(jsonResponse(METADATA))
+      .mockResolvedValueOnce(clientForgotten())
+      .mockResolvedValueOnce(jsonResponse({ client_id: "client-b" }, 201));
+
+    await connect(makeStateDb({ now: 1_700_000_000_000 }));
+
+    expect(mock).toHaveBeenCalledTimes(3);
+    for (const [, init] of mock.mock.calls as Array<[string, RequestInit]>) {
+      expect(new Headers(init.headers).get("user-agent")).toMatch(
+        /^Sergeant\//,
+      );
+    }
+  });
+
   it("паралельний /connect бере клієнта переможця, а не свого", async () => {
     const mock = fetchMock();
     const db = makeStateDb({ now: 1_700_000_000_000 });
