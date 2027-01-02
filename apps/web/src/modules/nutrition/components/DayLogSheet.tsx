@@ -161,7 +161,11 @@ export function DayLogSheet({
                 {list.map((meal) => (
                   <div key={meal.id}>
                     <SwipeToAction
-                      onSwipeLeft={() => onRemoveMeal?.(selectedDate, meal)}
+                      onSwipeLeft={
+                        onRemoveMeal
+                          ? () => onRemoveMeal(selectedDate, meal)
+                          : undefined
+                      }
                       rightLabel={
                         <span className="inline-flex items-center gap-1.5">
                           <Icon name="trash" size={18} aria-hidden />
