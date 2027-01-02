@@ -37,10 +37,12 @@ import { Button } from "@shared/components/ui/Button";
 import { cn } from "@shared/lib/ui/cn";
 import { messages } from "@shared/i18n/uk";
 import { formatDayKeyUk } from "@shared/lib/time/dayKeyLabel";
-import { deviceDayKey, pluralDays } from "@sergeant/shared";
+import { deviceDayKey } from "@sergeant/shared";
 import { SectionHeading } from "@shared/components/ui/SectionHeading";
 import { useBalanceHidden } from "@finyk/lib/balanceVisibility";
 import { formatClock } from "@shared/lib/time/formatClock";
+import { daysOfWindow, linkTitle } from "./crossModuleLinkCopy";
+import { discussLink } from "./linkDiscussion";
 import { LinkScatter } from "./LinkScatter";
 import {
   gradeCrossModuleLink,
@@ -49,7 +51,6 @@ import {
   formatObservationsUk,
   observationsWordUk,
   MIN_N,
-  WINDOW_DAYS,
 } from "./crossModuleLinkTiers";
 
 const SCORE_SCALE = [1, 2, 3, 4, 5];
@@ -165,29 +166,6 @@ export const MODULE_TEXT_CLASS: Record<CrossModuleLinkModule, string> = {
 };
 
 const MAX_EVIDENCE_DAY_ROWS = 14;
-
-/** Назва пари метрик; без метрик (сторі, стара фікстура) стоять модулі. */
-export function linkTitle(
-  poleA: CrossModuleLinkPole,
-  poleB: CrossModuleLinkPole,
-): string {
-  const copy = messages.crossModuleLink;
-  const name = (p: CrossModuleLinkPole) =>
-    p.metric ? copy.metricName[p.metric] : p.label;
-  const title = copy.pairTitle
-    .replace("{a}", name(poleA))
-    .replace("{b}", name(poleB));
-  return title.slice(0, 1).toUpperCase() + title.slice(1);
-}
-
-/** «10 днів із 60». */
-export function daysOfWindow(observations: number): string {
-  const n = Math.max(0, Math.round(observations));
-  return messages.crossModuleLink.daysOfWindow
-    .replace("{n}", String(n))
-    .replace("{unit}", pluralDays(n))
-    .replace("{window}", String(WINDOW_DAYS));
-}
 
 function formatDayLabel(key: string): string {
   // Канонічний парсер day-key (`dayKeyLabel.ts`) — таблиця доказової смуги
@@ -445,6 +423,22 @@ export function CrossModuleLinkCard({
                   : messages.crossModuleLink.daysToggleOpen}
               </Button>
             )}
+            <Button
+              variant="text"
+              onClick={() =>
+                discussLink({
+                  poleA,
+                  poleB,
+                  observations,
+                  strength,
+                  phrase: phrase ?? "",
+                  comparison,
+                  days: days ?? [],
+                })
+              }
+            >
+              {messages.crossModuleLink.ask}
+            </Button>
             <span className="ml-auto text-style-label text-muted">
               {messages.crossModuleLink.notCause.replace(
                 "{tier}",
