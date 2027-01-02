@@ -35,7 +35,11 @@ export function LinkTrend({ a, b }: { a: DailyMetric; b: DailyMetric }) {
             data-notable={w.notable || undefined}
             className={cn(
               "w-3 rounded-sm border",
-              w.notable ? "border-text bg-text" : "border-control bg-panelHi",
+              w.r === null
+                ? "border-transparent"
+                : w.notable
+                  ? "border-text bg-text"
+                  : "border-control bg-panelHi",
             )}
             style={{ height: `${Math.max(6, Math.abs(w.r ?? 0) * 100)}%` }}
           />
